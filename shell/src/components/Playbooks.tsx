@@ -31,8 +31,21 @@ function stateSentence(playbook: PlaybookInfo, reachable: boolean): string {
   return t('Off since {time}. Your assistant does not read them; the text stays here, so you can switch them on again.', { time: playbook.offSince ? fullTime(playbook.offSince) : '' });
 }
 
+/** Where instructions that came with a taken tile come from, and the person's word on them; null for the builder's own. */
+function takenSentence(playbook: PlaybookInfo): string | null {
+  const taken = playbook.taken;
+  if (!taken) return null;
+  const from = t('From the gallery shared with everyone, reviewed there, version {version}.', { version: taken.version });
+  if (taken.edited) return `${from} ${t('Changed by your builder since: your own now.')}`;
+  if (taken.stopped === 'hidden') return `${from} ${t('An administrator of this server hid the tile they came with, so they were switched off.')}`;
+  if (taken.stopped === 'dropped') return `${from} ${t('The gallery took the tile they came with away, so they were switched off.')}`;
+  if (taken.agreedAt) return `${from} ${t('You let your assistant follow them on {time}.', { time: fullTime(taken.agreedAt) })}`;
+  return `${from} ${t('You said no to them, so they stay off until you switch them on.')}`;
+}
+
 /** Why the switch cannot be turned on now, or null when it can. */
 function cannotSwitchOn(playbook: PlaybookInfo, reachable: boolean): string | null {
+  if (playbook.taken?.hidden) return t('An administrator of this server hides the tile they came with, so they cannot be switched on.');
   if (playbook.text === null) return t('These instructions do not have the form instructions for the assistant must have, so they cannot be switched on. Ask your builder to write them again.');
   if (!reachable) return t('Your workspace is offline. Start it to switch them on again.');
   return null;
@@ -102,6 +115,7 @@ function PlaybookBody({ playbook, state, client }: { playbook: PlaybookInfo; sta
   const reachable = canReach(state.board?.workspace);
   const blocked = playbook.state === 'off' && !playbook.pending ? cannotSwitchOn(playbook, reachable) : null;
   const { control, problem } = usePlaybookSwitch(playbook, state, client);
+  const taken = takenSentence(playbook);
   return (
     <div className="playbook-body" data-testid="playbook" data-widget={playbook.widget} data-state={playbook.state} data-pending={playbook.pending ? 'true' : 'false'}>
       <div className="page-switch">
@@ -114,6 +128,11 @@ function PlaybookBody({ playbook, state, client }: { playbook: PlaybookInfo; sta
         </span>
       </div>
       {problem}
+      {taken && (
+        <p className="field-hint" data-testid="playbook-taken">
+          {taken}
+        </p>
+      )}
       {playbook.rewritten && (
         <p className="dialog-notice" role="note">
           {t('Your builder wrote these instructions again while they were off. They stay off; this is the new text.')}
@@ -155,7 +174,11 @@ export function PlaybookDialog({ widget, title, client, onClose }: { widget: str
         <header className="dialog-head">
           <div>
             <h2 id={titleId}>{t('Instructions for the assistant')}</h2>
-            <p className="dialog-lead">{t('What your assistant follows when it works with “{title}”. Your builder writes them with the tile.', { title })}</p>
+            <p className="dialog-lead">
+              {playbook?.taken
+                ? t('What your assistant follows when it works with “{title}”. They came with the tile from the gallery.', { title })
+                : t('What your assistant follows when it works with “{title}”. Your builder writes them with the tile.', { title })}
+            </p>
           </div>
           <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
             <CloseIcon size={14} />

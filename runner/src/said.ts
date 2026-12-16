@@ -226,6 +226,7 @@ export const RUNNER_SAID = {
   'update.no_source': 'widgets/{name}/ has no record of being taken from this source now, so nothing was updated.',
   'update.changed': 'widgets/{name}/ changed since the update was shown, so nothing was updated. Look at the update again.',
   'update.failed': 'The tile could not be updated: {error}',
+  'update.playbook_changed': 'The instructions for the assistant of widgets/{name}/ changed since the update was shown, so nothing was updated. Look at the update again.',
 
   // --- Switching a tile's instructions for the assistant off and on ----------------------------------
   'playbook.no_tile': 'There is no tile widgets/{name}/ in the workspace now, so its instructions for the assistant were not switched on.',

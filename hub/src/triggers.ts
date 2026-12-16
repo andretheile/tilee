@@ -125,6 +125,12 @@ type TriggerRequest =
       place: boolean;
       /** The project of packages the entry goes with, which the hub set up in the workspace first: the runner takes the tile only when its own record has it at this lock. */
       project?: { name: string; lockSha256: string };
+      /**
+       * An idea of the product's gallery, on the person's yes to exactly this text on the page: the
+       * runner writes it as `playbooks/<name>.md` in the take's commit, only when its form and its
+       * SHA-256 hold. Never anything else's.
+       */
+      playbook?: { text: string; sha256: string };
     }
   /**
    * Before an update of a taken tile: the runner reads `widgets/<widget>/` as it is now and answers
@@ -145,6 +151,14 @@ type TriggerRequest =
       files: { path: string; content: string }[];
       /** As a take's: the project the runner's own record must have at this lock. */
       project?: { name: string; lockSha256: string };
+      /**
+       * An idea of the product's gallery whose instructions for the assistant the update changes: the
+       * text the person said yes to, written as `playbooks/<widget>.md`, or null, which takes the file
+       * out; in the update's commit, and only while that file is still the one shown (`playbookBase`,
+       * its SHA-256, null for none). Left out, the file stays as it is.
+       */
+      playbook?: { text: string; sha256: string } | null;
+      playbookBase?: string | null;
     }
   /**
    * The person switched a tile's instructions for the assistant off or on: the runner removes

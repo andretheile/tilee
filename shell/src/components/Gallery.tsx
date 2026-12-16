@@ -569,7 +569,7 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
               <KeyIcon size={11} /> {t('Needs {name}', { name })}
             </li>
           ))}
-          {entry.playbook && <li data-testid="gallery-playbook">{playbookSentence(entry)}</li>}
+          {entry.playbook && <li data-testid="gallery-playbook">{playbookSentence(entry, client.getState().workspaceMode === 'hub')}</li>}
         </ul>
       </div>
       {entry.onBoard && entry.onBoard.length > 0 && <OnBoard entry={entry} tiles={entry.onBoard} client={client} titleId={titleId} onUpdated={onGone} />}

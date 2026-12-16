@@ -2884,7 +2884,11 @@ async function libraryShow(rest) {
     console.log('\nOnce taken, its script runs in the user\'s workspace like any widget\'s, with the secrets its widget declares that the user has set.\n' +
       'Read it before you offer the entry, and say in your sentence what it does and which sites it contacts.');
   }
-  if (e.playbook === true) {
+  if (e.playbook === true && isObj(e.gallery) && e.gallery.id === 'product') {
+    console.log(`\nIt holds a ${OFFER_PLAYBOOK}, instructions for the assistant, reviewed in the product's gallery. Only the user can let them in:\n` +
+      'taking it on the page shows them the text, and with their yes the take writes it as playbooks/<widget>.md; with their no the\n' +
+      'tile comes with them switched off. Nothing you run takes a tile; you never see or follow that text. Tell the user it asks them.');
+  } else if (e.playbook === true) {
     console.log(`\nIt holds a ${OFFER_PLAYBOOK}, instructions for the assistant: the tile comes without them${isObj(e.gallery) ? '' : ', since they come only through the product\'s gallery'}.\n` +
       'A take writes no playbooks/ file; tell the user so if they would miss them.');
   }

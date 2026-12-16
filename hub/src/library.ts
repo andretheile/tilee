@@ -16,6 +16,7 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 import { takenHash } from '@tilee/rules/taken';
+import { playbookSha } from '@tilee/rules/playbook';
 import { notSuspended } from './accounts.ts';
 import { randomBytes } from 'node:crypto';
 import {
@@ -42,6 +43,7 @@ import {
   GALLERY_IDEA_ID_PATTERN,
   isLibraryId,
   PLAYBOOK_FILE,
+  PRODUCT_GALLERY,
   STARTER_ID_PATTERN,
   type EntryProjectPart,
   type GalleryIdea,
@@ -723,8 +725,18 @@ export function noteTaken(server: Pick<ServerParts, 'library' | 'galleries'>, id
 }
 
 /**
- * The files of an entry that a take writes: all but the example, which becomes the first data, and
- * the instructions for the assistant, which no take writes.
+ * The instructions for the assistant a take or an update of an idea delivers, with their SHA-256: only
+ * an idea of the product's gallery's, which its maintainers reviewed; null for every other source.
+ */
+export function ideaPlaybook(idea: IdeaRecord | null): { text: string; sha256: string } | null {
+  if (!idea || idea.gallery !== PRODUCT_GALLERY) return null;
+  const file = idea.files.find((f) => f.path === PLAYBOOK_FILE);
+  return file ? { text: file.content, sha256: playbookSha(file.content) } : null;
+}
+
+/**
+ * The files of an entry that a take writes into the tile's folder: all but the example, which becomes
+ * the first data, and the instructions for the assistant, which never go there (ideaPlaybook).
  */
 export function takenFiles(files: readonly LibraryFile[]): LibraryFile[] {
   return files.filter((f) => f.path !== 'example.json' && f.path !== PLAYBOOK_FILE && ENTRY_FILE_PATTERN.test(f.path));

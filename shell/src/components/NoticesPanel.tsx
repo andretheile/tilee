@@ -28,6 +28,7 @@ import { askProposal, failureText } from './Proposals.tsx';
 import { TermsDialog } from './Terms.tsx';
 import { joinAnd } from './Tile.tsx';
 import { TileRunDialog } from './TileRun.tsx';
+import { PlaybookDialog } from './Playbooks.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
 
 /** What a button of an entry does: leads somewhere (the panel closes), or acts here (it stays open, for an error). */
@@ -59,6 +60,7 @@ interface Entry {
 type PanelDialog =
   | { kind: 'tile-run'; connectorId: string; connector: string; widget: string; title: string }
   | { kind: 'update'; widget: string; title: string }
+  | { kind: 'playbook'; widget: string; title: string }
   | { kind: 'terms' }
   | { kind: 'shared-folder'; owner: string; tiles: { ref: string; title: string }[]; name: string };
 
@@ -328,6 +330,17 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         action: { label: t('Look at the update'), run: () => ctx.openDialog({ kind: 'update', widget: notice.tile.widget, title }) },
       };
     }
+    case 'playbook-stopped': {
+      const title = tileTitle(board, notice.tile);
+      return {
+        title: t('The instructions for “{title}” are off', { title }),
+        sentence:
+          notice.why === 'hidden'
+            ? t('An administrator of this server hid the tile they came with, so your assistant no longer follows them.')
+            : t('The gallery took the tile they came with away, so your assistant no longer follows them. You can switch them on again.'),
+        action: { label: t('Look at them'), run: () => ctx.openDialog({ kind: 'playbook', widget: notice.tile.widget, title }) },
+      };
+    }
     case 'copy-ready': {
       const title = tileTitle(board, notice.tile);
       return {
@@ -566,6 +579,7 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
         <TileRunDialog client={client} connectorId={dialog.connectorId} connector={dialog.connector} widget={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'update' && <TileUpdateDialog client={client} widget={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'playbook' && <PlaybookDialog widget={dialog.widget} title={dialog.title} client={client} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'terms' && <TermsDialog client={client} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shared-folder' && (
         <SharedFolderDialog owner={dialog.owner} tiles={dialog.tiles} name={dialog.name} board={board} state={state} client={client} onClose={() => setDialog(null)} />

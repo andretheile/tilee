@@ -55,7 +55,7 @@ describe('what the hub holds of a playbook', () => {
   it('the draft carries a tile\'s playbook, within its bounds; a published view never does, and nobody but the owner gets its text', async () => {
     expect((await draft(boardFiles({ 'playbooks/todo.md': TEXT, 'playbooks/gone.md': '# Gone\n' }))).status).toBe(200);
     // One of no tile is not kept; the owner reads the tile's, exactly as written.
-    expect(await list()).toEqual([{ widget: 'todo', title: 'Todo', state: 'on', pending: false, text: TEXT, sha256: SHA, offSince: null, rewritten: false }]);
+    expect(await list()).toEqual([{ widget: 'todo', title: 'Todo', state: 'on', pending: false, text: TEXT, sha256: SHA, offSince: null, rewritten: false, taken: null }]);
     expect((await board()).widgets.todo?.playbook).toBe('on');
     expect((await board()).widgets.notes?.playbook).toBeUndefined();
     expect(JSON.stringify(await board())).not.toContain('Count-steps-0451');

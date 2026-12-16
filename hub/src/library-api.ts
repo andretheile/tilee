@@ -14,6 +14,13 @@
 // What an answer shows of an entry is what its owner offered to every account of the server; what
 // it shows of a prepared copy is its owner's alone.
 //
+// An idea of the product's gallery that brings instructions for the assistant (playbook.md) delivers
+// them into a workspace only with the person's yes on the page: the take (or the update) names the
+// SHA-256 of the text the dialog showed, or says no, and the runner writes exactly that text as
+// `playbooks/<widget>.md` in the take's own commit. The server's own library, any other gallery and a
+// board on the hub deliver the tile without them (library.ts, ideaPlaybook). The hub keeps the record
+// of what came with each tile and of the person's word (playbooks.ts).
+//
 // An entry that goes with a project of packages, and an idea of a gallery that names a project of its
 // gallery, is taken only into a workspace with separate users,
 // with the person's yes given to the lock the page showed. The hub first makes the project as their
@@ -48,6 +55,7 @@ import {
   galleryName,
   galleryProjectOf,
   ideaBy,
+  ideaPlaybook,
   ideaView,
   noteTaken,
   parsedExample,
@@ -60,6 +68,7 @@ import {
   type LoadedStarter,
 } from './library.ts';
 import { cardTextIn, type IdeaRecord, type ProjectRecord } from './galleries.ts';
+import type { PlaybookDelivery } from './playbooks.ts';
 import { changesOf, recordOf, starterHash, takenTiles, type TakenRecord } from './tile-updates.ts';
 import { tileFacts, type TileFacts } from '@tilee/rules/taken';
 import { contributionFiles, creditProblem, ideaInputOf, ideaPath, IDEA_NAME_PATTERN, GALLERY_LIMITS } from './gallery-idea.ts';
@@ -102,6 +111,7 @@ import {
   type TakeChangedResponse,
   type TakeResponse,
   type TileUpdate,
+  type TileUpdatePlaybook,
   type TriggerOutcome,
 } from './shared/types.ts';
 import type { Language } from '../../gallery/render.mjs';
@@ -156,6 +166,8 @@ interface TakeWait {
   madeProject?: string;
   /** An update of a taken tile: it writes no example, and counts as no take of its source. */
   update?: true;
+  /** What came of the instructions for the assistant of an idea of the product's gallery, recorded once it is done. */
+  playbook?: PlaybookDelivery;
 }
 
 /**
@@ -460,8 +472,10 @@ const takeSchema = z.object(
     script: z.literal('seen', { error: 'script is "seen", once the page showed the script' }).optional(),
     // The yes to the project of packages the page showed: its `digest` (projectYes).
     project: z.string().regex(/^[0-9a-f]{64}$/, { error: 'project is the digest of the project the page showed' }).optional(),
+    // The yes to the instructions for the assistant the page showed (their SHA-256), or no.
+    playbook: z.string().regex(/^(?:[0-9a-f]{64}|no)$/, { error: 'playbook is the SHA-256 of the instructions shown, or "no"' }).optional(),
   },
-  { error: 'expected { "version": <the version shown>, "as": "<name>" or null, "place": true, "script": "seen", "project": "<sha256 of the lock shown>" }' },
+  { error: 'expected { "version": <the version shown>, "as": "<name>" or null, "place": true, "script": "seen", "project": "<sha256 of the lock shown>", "playbook": "<sha256 of the instructions shown>" or "no" }' },
 );
 
 const updateSchema = z.object(
@@ -471,8 +485,10 @@ const updateSchema = z.object(
     base: z.string({ error: 'base is required: the hash of the tile as it was shown' }).regex(/^[0-9a-f]{64}$/, { error: 'base is a SHA-256 in hex' }),
     script: z.literal('seen', { error: 'script is "seen", once the page showed the script' }).optional(),
     project: z.string().regex(/^[0-9a-f]{64}$/, { error: 'project is the digest of the project the page showed' }).optional(),
+    playbook: z.string().regex(/^(?:[0-9a-f]{64}|no)$/, { error: 'playbook is the SHA-256 of the instructions shown, or "no"' }).optional(),
+    playbookBase: z.string().regex(/^[0-9a-f]{64}$/, { error: 'playbookBase is the SHA-256 of the instructions in force as shown, or null' }).nullable().optional(),
   },
-  { error: 'expected { "hash", "base", "script": "seen", "project": "<digest of the project shown>" }' },
+  { error: 'expected { "hash", "base", "script": "seen", "project": "<digest of the project shown>", "playbook": "<sha256 of the instructions shown>" or "no", "playbookBase" }' },
 );
 
 /** A take that waits for its project's packages, by the id of the request that sets them up. */
@@ -491,6 +507,24 @@ interface ProjectTake {
   timer: NodeJS.Timeout;
   /** An update of this tile, from the taken files of this hash, rather than a take; `added` when the project is new to the workspace. */
   update?: { widget: string; base: string; added: boolean };
+  /** The instructions for the assistant the trigger carries, as a take's or an update's (PlaybookSend), and what is recorded once it is done. */
+  playbook: PlaybookSend;
+  delivery?: PlaybookDelivery;
+}
+
+/** What a take's or an update's trigger carries of the instructions for the assistant: nothing, the text to write, or (an update) the file to take out. */
+type PlaybookSend = { playbook?: { text: string; sha256: string } } | { playbook: { text: string; sha256: string } | null; playbookBase: string | null };
+
+/**
+ * What an update does to the tile's instructions for the assistant: what the dialog shows (`view`),
+ * the text whose yes or no it asks, whether the file goes without a question, and what is recorded
+ * when nothing is asked.
+ */
+interface PlaybookPlan {
+  view: TileUpdatePlaybook | null;
+  asked: { entry: string; version: number; text: string; sha256: string } | null;
+  removes: boolean;
+  quiet: PlaybookDelivery | null;
 }
 
 const fileSchema = z.object({ path: z.string().max(200), content: z.string() }, { error: 'each file is { "path", "content" }' });
@@ -606,7 +640,11 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       const idea = found.idea;
       let view = ideaView(idea, lang, galleries.store.taken(idea.gallery, idea.name), galleries.store.setting(idea.gallery), idea.project ? galleries.store.project(idea.gallery, idea.project) : null);
       if (session) view = { ...view, preview: previewUrl(server, ctx.config.widgetOrigin, user, session, 'g', idea.id, String(idea.version), lang) };
-      return entryFull(view, takenFiles(idea.files), parsedExample(idea.files.find((f) => f.path === 'example.json')?.content ?? 'null'));
+      const entry = entryFull(view, takenFiles(idea.files), parsedExample(idea.files.find((f) => f.path === 'example.json')?.content ?? 'null'));
+      // The instructions a take delivers with the person's yes, for the page to show; never to a run,
+      // and not to a board on the hub, whose take delivers none.
+      const playbook = session && !isHubNativeBoard(server, user) ? ideaPlaybook(idea) : null;
+      return playbook ? { ...entry, instructions: playbook } : entry;
     }
     const starter = found.starter;
     let view = starterView(starter, lang, library.starterTaken(starter.name), ctx.config.appName);
@@ -878,6 +916,8 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     let version: number;
     let hasScript: boolean;
     let example: unknown = null;
+    /** What comes of an idea's instructions for the assistant, by the person's word; none for every other source. */
+    let delivery: PlaybookDelivery | undefined;
     /** An idea's project of its gallery, as the hub lists it now (an idea is shown only with it). */
     const galleryProject: ProjectRecord | null = found.idea?.project ? galleries.store.project(found.idea.gallery, found.idea.project) : null;
     if (found.idea?.project && !galleryProject) return unknownEntry(c);
@@ -931,6 +971,17 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       if (project && !isProtected(server, user)) {
         return apiError(c, 409, 'not_protected', 'this tile runs a project, which needs a workspace with separate users; it needs an update by your administrator first');
       }
+      // Its instructions for the assistant, of the product's gallery only, into a workspace only: the
+      // yes names the text shown, or the person says no and they are kept off.
+      const playbook = hub ? null : ideaPlaybook(idea);
+      if (playbook && body.playbook === undefined) {
+        return apiError(c, 409, 'playbook_not_seen', 'this idea brings instructions for the assistant; show them, and take it with "playbook": their SHA-256 for the person\'s yes, or "no"');
+      }
+      if (playbook && body.playbook !== 'no' && body.playbook !== playbook.sha256) {
+        const changed: TakeChangedResponse = { error: { code: 'changed', message: 'the instructions for the assistant are not the ones shown; show them again before it is taken' }, entry: full(c, id) };
+        return c.json(changed, 409);
+      }
+      if (playbook) delivery = { kind: 'shown', entry: idea.id, version: idea.version, text: playbook.text, sha256: playbook.sha256, yes: body.playbook !== 'no' };
       // Its check again comes last, right before the take is written or sent (checkIdea, below).
       const recorded = withRecord(idea.files, ideaFrom(idea, galleryProject));
       if (!recorded || !idea.card) return unknownEntry(c);
@@ -1014,6 +1065,8 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       if (!server.triggers.isOnline(user)) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
     }
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    // The text the person said yes to goes with the take; with their no, none does.
+    const sent: PlaybookSend = delivery?.kind === 'shown' && delivery.yes ? { playbook: { text: delivery.text, sha256: delivery.sha256 } } : {};
     let projectThere = false;
     if (project && (found.entry || found.idea)) {
       // The project first: the person's own yes to a request of theirs, carried out at once; for an
@@ -1036,6 +1089,8 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
           files: toWrite,
           place: body.place ?? true,
           project: { name: project.name, lockSha256: project.lockSha256 },
+          playbook: sent,
+          ...(delivery ? { delivery } : {}),
           timer: setTimeout(() => {
             // Nothing is taken; a project that is done later is taken away then (projects.ts, done).
             if (projectTakes.get(asked.id) !== waiting) return;
@@ -1046,14 +1101,14 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
         };
         waiting.timer.unref();
         projectTakes.set(asked.id, waiting);
-        server.takes.add(take, { user, entry: id, version, lang });
+        server.takes.add(take, { user, entry: id, version, lang, ...(delivery ? { playbook: delivery } : {}) });
         if (!counted) library.noteTake(user);
         const answer: TakeResponse = { trigger: take, project: 'installing' };
         return c.json(answer, 202);
       }
       projectThere = true;
     }
-    const sent = server.triggers.send(user, {
+    const trigger = server.triggers.send(user, {
       type: 'library-take',
       entry: id,
       version,
@@ -1064,11 +1119,12 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       files: toWrite,
       place: body.place ?? true,
       ...(project ? { project: { name: project.name, lockSha256: project.lockSha256 } } : {}),
+      ...sent,
     });
-    if (!sent) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
-    server.takes.add(sent.id, { user, entry: id, version, lang });
+    if (!trigger) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+    server.takes.add(trigger.id, { user, entry: id, version, lang, ...(delivery ? { playbook: delivery } : {}) });
     if (!counted) library.noteTake(user);
-    const answer: TakeResponse = { trigger: sent.id, ...(projectThere ? { project: 'there' as const } : {}) };
+    const answer: TakeResponse = { trigger: trigger.id, ...(projectThere ? { project: 'there' as const } : {}) };
     return c.json(answer, 202);
   });
 
@@ -1102,7 +1158,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     // The project is there: now the tile, naming it, so that the runner checks its own record for it.
     const update = waiting.update;
     const sent = update
-      ? server.triggers.send(user, { type: 'library-update', widget: update.widget, entry: waiting.entry, version: waiting.version, base: update.base, files: waiting.files, project: waiting.project })
+      ? server.triggers.send(user, { type: 'library-update', widget: update.widget, entry: waiting.entry, version: waiting.version, base: update.base, files: waiting.files, project: waiting.project, ...waiting.playbook })
       : server.triggers.send(user, {
           type: 'library-take',
           entry: waiting.entry,
@@ -1113,6 +1169,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
           files: waiting.files,
           place: waiting.place,
           project: waiting.project,
+          ...(waiting.playbook.playbook ? { playbook: waiting.playbook.playbook } : {}),
         });
     if (!sent) {
       failTake(waiting, say(update ? 'library.update.project_offline' : 'library.take.project_offline', { name: waiting.project.name }));
@@ -1120,7 +1177,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       return { waited: false };
     }
     const made = !update || update.added ? { madeProject: waiting.project.name } : {};
-    server.takes.add(sent.id, { user, entry: waiting.entry, version: waiting.version, lang: waiting.lang, alias: waiting.take, ...made, ...(update ? { update: true as const } : {}) });
+    server.takes.add(sent.id, { user, entry: waiting.entry, version: waiting.version, lang: waiting.lang, alias: waiting.take, ...made, ...(update ? { update: true as const } : {}), ...(waiting.delivery ? { playbook: waiting.delivery } : {}) });
     return { waited: true };
   });
 
@@ -1205,6 +1262,36 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     return { change: standing.kind === 'none' ? 'added' : 'changed', view: entryProjectView(part) };
   };
 
+  /**
+   * What the update does to the tile's instructions for the assistant: only an idea of the product's
+   * gallery delivers them, and only the gallery's own (with their record) are changed or taken out;
+   * the builder's own for a tile of any other source stay as they are. Compared with the text in
+   * force, or the one kept while they are off. While a switch of them is under way, the update waits.
+   */
+  const playbookPlan = async (c: Context<Env>, user: string, widget: string, target: UpdateTarget, projectChanges: boolean): Promise<PlaybookPlan | Response> => {
+    const after = ideaPlaybook(target.idea);
+    const record = server.playbooks.taken(user, widget);
+    const none: PlaybookPlan = { view: null, asked: null, removes: false, quiet: null };
+    if (!after && !record) return none;
+    if (server.playbooks.switching(user, widget)) return apiError(c, 409, 'playbook_busy', 'a switch of this tile\'s instructions for the assistant is on its way to your workspace; wait for it');
+    const file = (await server.snapshots.get(user, 'draft'))?.snapshot.playbooks[widget] ?? null;
+    const off = server.playbooks.off(user, widget);
+    const before = off ?? (file ? { text: file.text, sha256: file.sha256 } : null);
+    const editedByBuilder = before !== null && before.sha256 !== record?.sha256;
+    const change = after && !before ? 'added' : !after && before ? 'removed' : after && before && after.sha256 !== before.sha256 ? 'changed' : null;
+    // The text stays, but the commands it names change with the project: asked again, while it is followed.
+    const reask = change === null && after !== null && projectChanges && !off;
+    const asked = change === 'added' || change === 'changed' || reask;
+    const view: TileUpdatePlaybook | null =
+      change !== null || reask ? { change, before: before?.text ?? null, after: after?.text ?? null, editedByBuilder, reask, asked, sha: after?.sha256 ?? null, base: file?.sha256 ?? null } : null;
+    if (asked) return { view, asked: { entry: target.idea!.id, version: target.to!, text: after!.text, sha256: after!.sha256 }, removes: false, quiet: null };
+    // The idea has none any more: the gallery's text goes with the update; one the builder changed stays as the person's own.
+    if (change === 'removed') return { view, asked: null, removes: !editedByBuilder, quiet: { kind: 'removed', own: editedByBuilder } };
+    // The same text with the new version; or a record whose file the builder took out, which goes.
+    if (after && record) return { ...none, quiet: { kind: 'same', version: target.to! } };
+    return record ? { ...none, quiet: { kind: 'removed', own: false } } : none;
+  };
+
   /** The runner's facts of the tile as it is now; or the answer that says why there are none. */
   const tileNow = async (c: Context<Env>, user: string, widget: string, entry: string): Promise<TileFacts | Response> => {
     const offline = () => apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
@@ -1231,6 +1318,8 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     const { title, record, target } = found;
     const project = projectChange(c, user, target.project);
     if (project instanceof Response) return project;
+    const playbook = await playbookPlan(c, user, widget, target, project !== null);
+    if (playbook instanceof Response) return playbook;
     const now = await tileNow(c, user, widget, record.id);
     if (now instanceof Response) return now;
     const { touched, ...changes } = changesOf(now, target.facts);
@@ -1248,6 +1337,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       edited: now.hash !== record.hash,
       hash: target.facts.hash,
       base: now.hash,
+      playbook: playbook.view,
     };
     return c.json(answer);
   });
@@ -1271,6 +1361,18 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     const project = projectChange(c, user, target.project);
     if (project instanceof Response) return project;
     if (project && body.project !== project.view.digest) return apiError(c, 409, 'changed', 'the project this version sets up is not the one shown; show the update again');
+    // Its instructions for the assistant: the person's yes to the text shown, or no, which takes the
+    // update and keeps them off; and the file in force as the dialog showed it.
+    const plan = await playbookPlan(c, user, widget, target, project !== null);
+    if (plan instanceof Response) return plan;
+    if ((plan.asked && body.playbook === undefined) || (plan.view && body.playbookBase === undefined)) {
+      return apiError(c, 409, 'playbook_not_seen', 'this update changes the instructions for the assistant; show them, and update with "playbook": their SHA-256 for the person\'s yes, or "no", and "playbookBase"');
+    }
+    if (plan.asked && body.playbook !== 'no' && body.playbook !== plan.asked.sha256) return apiError(c, 409, 'changed', 'the instructions for the assistant are not the ones shown; show the update again');
+    const yes = body.playbook !== 'no';
+    const delivery: PlaybookDelivery | null = plan.asked ? { kind: 'shown', ...plan.asked, yes } : plan.quiet;
+    const sent: PlaybookSend =
+      plan.asked || plan.removes ? { playbook: plan.asked && yes ? { text: plan.asked.text, sha256: plan.asked.sha256 } : null, playbookBase: body.playbookBase ?? null } : {};
     // A take's limits: one at a time, at most 60 an hour.
     const pending = () => apiError(c, 409, 'take_pending', 'a take or an update of this account is still on its way to the workspace; wait for its answer');
     if (server.takes.waiting(user).length > 0) return pending();
@@ -1316,6 +1418,8 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
           place: false,
           project: { name: part.name, lockSha256: part.lockSha256 },
           update: { widget, base: body.base, added: project.change === 'added' },
+          playbook: sent,
+          ...(delivery ? { delivery } : {}),
           timer: setTimeout(() => {
             if (projectTakes.get(asked.id) !== waiting) return;
             projectTakes.delete(asked.id);
@@ -1325,13 +1429,13 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
         };
         waiting.timer.unref();
         projectTakes.set(asked.id, waiting);
-        server.takes.add(take, { user, entry: record.id, version, lang, update: true });
+        server.takes.add(take, { user, entry: record.id, version, lang, update: true, ...(delivery ? { playbook: delivery } : {}) });
         library.noteTake(user);
         const answer: TakeResponse = { trigger: take, project: 'installing' };
         return c.json(answer, 202);
       }
     }
-    const sent = server.triggers.send(user, {
+    const trigger = server.triggers.send(user, {
       type: 'library-update',
       widget,
       entry: record.id,
@@ -1339,11 +1443,12 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       base: body.base,
       files,
       ...(part ? { project: { name: part.name, lockSha256: part.lockSha256 } } : {}),
+      ...sent,
     });
-    if (!sent) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
-    server.takes.add(sent.id, { user, entry: record.id, version, lang, update: true });
+    if (!trigger) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+    server.takes.add(trigger.id, { user, entry: record.id, version, lang, update: true, ...(delivery ? { playbook: delivery } : {}) });
     library.noteTake(user);
-    const answer: TakeResponse = { trigger: sent.id, ...(part ? { project: 'there' as const } : {}) };
+    const answer: TakeResponse = { trigger: trigger.id, ...(part ? { project: 'there' as const } : {}) };
     return c.json(answer, 202);
   });
 
@@ -1547,6 +1652,8 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     // The hub's record of whose page the copy is, at once, in the same
     // turn as the take stops waiting, so that the switch never finds neither (originPending).
     if (outcome.ok && outcome.widget && wait && !wait.update) noteTake(ctx, user, outcome.widget, wait.entry);
+    // What came of the tile's instructions for the assistant, recorded in the same turn: the person's no keeps them off.
+    if (outcome.ok && outcome.widget && wait?.playbook && WIDGET_NAME_PATTERN.test(outcome.widget)) server.playbooks.delivered(user, outcome.widget, wait.playbook);
     void (async () => {
       try {
       // An update leaves the tile's data as it is: a source's example is never written over it.

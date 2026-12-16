@@ -7,15 +7,19 @@
 // take), data kept in another form, and that changes made on the board since the take are replaced.
 // Everything of the source is shown as text. The yes names what the dialog showed; when that changed
 // meanwhile (409 `changed`), the dialog shows the update again and never updates by itself.
+// The tile's instructions for the assistant, when the update brings, changes or takes them out, or
+// its project changes under them, get a section of their own: a line diff from the text in force,
+// the whole new text, and the unticked box; without the tick the update comes with them switched off.
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import type { TakenTile, TileUpdate, TileUpdateScript, TriggerOutcome } from '@tilee/hub/shared';
+import type { TakenTile, TileUpdate, TileUpdatePlaybook, TileUpdateScript, TriggerOutcome } from '@tilee/hub/shared';
 import { errorSentence, HubError, notWoken, type BoardClient } from '../client.ts';
 import { secretsItGets } from '../gallery.ts';
 import { formatNumber, language, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { AlertIcon, CheckIcon, CloseIcon, KeyIcon, SpinnerIcon } from './icons.tsx';
-import { othersPageSentence, outsidePageSentence, ProjectPart, ShownText } from './Take.tsx';
+import { FollowBox, othersPageSentence, outsidePageSentence, playbookReachSentence, ProjectPart, ShownText } from './Take.tsx';
+import { lineDiff } from '../line-diff.ts';
 import { joinAnd } from './Tile.tsx';
 import { settingsPlace } from '../settings-place.ts';
 
@@ -105,6 +109,8 @@ export function TileUpdateDialog({ client, widget, title, onClose, onUpdated }: 
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [state, setState] = useState<Phase>({ phase: 'loading' });
+  /** The box of the instructions for the assistant: unticked for every update shown. */
+  const [follow, setFollow] = useState(false);
   const waiting = useSyncExternalStore(client.subscribe, () => client.getState().taking !== null);
   const live = useRef(true);
   useEffect(() => {
@@ -127,6 +133,7 @@ export function TileUpdateDialog({ client, widget, title, onClose, onUpdated }: 
       // Which of the secrets its scripts ask for are set already; when that cannot be known, the step names them all.
       const wanted = update.source.wantsSecrets;
       const gets = update.scriptFiles.length === 0 || wanted.length === 0 ? [] : await client.secretNames().then((names) => (names === null ? null : secretsItGets(wanted, names)), () => null);
+      if (live.current) setFollow(false);
       set({ phase: 'shown', update, gets, again });
     } catch (error) {
       set({ phase: 'failed', error: updateErrorText(error), update: null });
@@ -143,9 +150,11 @@ export function TileUpdateDialog({ client, widget, title, onClose, onUpdated }: 
   const yes = async (update: TileUpdate, gets: string[] | null) => {
     set({ phase: 'updating', update, gets, installing: false });
     try {
+      // The word on the instructions shown: their SHA-256 with the tick, else no; and the file in force as shown.
+      const playbook = update.playbook ? { ...(update.playbook.asked ? { playbook: follow && update.playbook.sha ? update.playbook.sha : 'no' } : {}), playbookBase: update.playbook.base } : {};
       const outcome: TriggerOutcome = await client.updateTile(
         widget,
-        { hash: update.hash, base: update.base, ...(update.scriptFiles.length > 0 ? { script: 'seen' as const } : {}), ...(update.project ? { project: update.project.view.digest } : {}) },
+        { hash: update.hash, base: update.base, ...(update.scriptFiles.length > 0 ? { script: 'seen' as const } : {}), ...(update.project ? { project: update.project.view.digest } : {}), ...playbook },
         language(),
         (project) => {
           if (project === 'installing') set({ phase: 'updating', update, gets, installing: true });
@@ -156,8 +165,8 @@ export function TileUpdateDialog({ client, widget, title, onClose, onUpdated }: 
         onUpdated?.();
         return;
       }
-      // The runner's word: the tile changed since it was shown, or it is gone.
-      if (outcome.messageSaid?.code === 'update.changed') {
+      // The runner's word: the tile or its instructions changed since it was shown, or it is gone.
+      if (outcome.messageSaid?.code === 'update.changed' || outcome.messageSaid?.code === 'update.playbook_changed') {
         await load(true);
         return;
       }
@@ -217,6 +226,7 @@ export function TileUpdateDialog({ client, widget, title, onClose, onUpdated }: 
           </p>
         )}
         {shown && state.phase !== 'done' && <UpdateBody update={shown} gets={state.phase === 'shown' || state.phase === 'updating' ? state.gets : null} />}
+        {shown && shown.playbook && state.phase !== 'done' && <UpdatePlaybook playbook={shown.playbook} version={shown.to} follow={follow} onFollow={setFollow} />}
         {state.phase === 'updating' && state.installing && (
           <p className="field-hint" role="status" data-testid="update-installing">
             {t('Installing the packages of its project in your workspace. This can take some minutes; the tile follows.')}
@@ -262,6 +272,9 @@ function UpdateBody({ update, gets }: { update: TileUpdate; gets: string[] | nul
   if (update.secretsAdded.length > 0) lines.push(t('It newly asks for {names}.', { names: joinAnd(update.secretsAdded) }));
   if (update.secretsRemoved.length > 0) lines.push(t('It no longer asks for {names}.', { names: joinAnd(update.secretsRemoved) }));
   if (update.hostsAdded.length > 0) lines.push(t('Its scripts newly contact {hosts}.', { hosts: joinAnd(update.hostsAdded) }));
+  if (update.playbook?.change === 'added') lines.push(t('It brings instructions for your assistant.'));
+  if (update.playbook?.change === 'changed') lines.push(t('Its instructions for your assistant change.'));
+  if (update.playbook?.change === 'removed') lines.push(t('It no longer brings instructions for your assistant.'));
   if (update.project) lines.push(update.project.change === 'added' ? t('It sets up the project {name} in your workspace.', { name: update.project.view.name }) : t('It changes the project {name} in your workspace.', { name: update.project.view.name }));
   if (lines.length === 0) lines.push(t('Its page and its scripts stay as they are; only its settings change.'));
   const scripts = update.scriptFiles;
@@ -348,5 +361,66 @@ function UpdateBody({ update, gets }: { update: TileUpdate; gets: string[] | nul
         </>
       )}
     </>
+  );
+}
+
+/**
+ * What the update does to the tile's instructions for the assistant: in words, a line diff from the
+ * text in force (or kept while off) to the new one, the whole new text, and the box when the
+ * person's word is asked.
+ */
+function UpdatePlaybook({ playbook, version, follow, onFollow }: { playbook: TileUpdatePlaybook; version: number | null; follow: boolean; onFollow: (follow: boolean) => void }) {
+  const headingId = useId();
+  const { change, before, after } = playbook;
+  const sentence =
+    change === 'added'
+      ? t('This version brings instructions for your assistant, from the gallery shared with everyone, reviewed there.')
+      : change === 'changed'
+        ? t('This version changes the instructions for your assistant, from the gallery shared with everyone, reviewed there. First what changes, then the whole new text.')
+        : change === 'removed'
+          ? playbook.editedByBuilder
+            ? t('This version has no instructions for your assistant any more. Your builder changed the ones you have, so they stay, as your own.')
+            : t('This version has no instructions for your assistant any more: the update takes them out.')
+          : t('Its project changes, and the instructions for your assistant act through it: say again whether your assistant follows them.');
+  return (
+    <section className="share-section" aria-labelledby={headingId} data-testid="update-playbook" data-change={change ?? 'reask'}>
+      <h3 id={headingId} className="share-heading">
+        {t('Instructions for your assistant')}
+      </h3>
+      <p className="share-hint">{sentence}</p>
+      {playbook.editedByBuilder && change !== 'removed' && (
+        <p className="panel-notice" data-tone="danger" role="note" data-testid="update-playbook-edited">
+          <AlertIcon size={14} />
+          <span>{t('Your builder changed the instructions you have, or wrote them: they are your own. The update replaces them with the gallery’s text; the tile’s history keeps them.')}</span>
+        </p>
+      )}
+      {playbook.asked && <p className="share-hint">{playbookReachSentence()}</p>}
+      {before !== null && after !== null && before !== after && (
+        <pre className="code-file-text playbook-text playbook-diff" tabIndex={0} aria-label={t('What changes in the instructions')} data-testid="update-playbook-diff">
+          {lineDiff(before, after).map((line, index) => (
+            <span key={index} className="playbook-diff-line" data-kind={line.kind}>
+              <span className="playbook-diff-mark" aria-label={line.kind === 'added' ? t('new line') : line.kind === 'removed' ? t('line taken out') : undefined}>
+                {line.kind === 'added' ? '+' : line.kind === 'removed' ? '−' : ' '}
+              </span>
+              <ShownText text={line.text} />
+            </span>
+          ))}
+        </pre>
+      )}
+      {after !== null && (
+        <>
+          <p className="share-hint">{version !== null ? t('The whole new text, version {version}:', { version: formatNumber(version) }) : t('The whole new text:')}</p>
+          <pre className="code-file-text playbook-text" tabIndex={0} aria-label={t('Instructions for your assistant')} data-testid="update-playbook-text">
+            <ShownText text={after} />
+          </pre>
+        </>
+      )}
+      {playbook.asked && (
+        <>
+          <FollowBox follow={follow} onFollow={onFollow} />
+          {!follow && <p className="field-hint">{t('Without the tick the tile is updated and the instructions come switched off; you can switch them on later in its menu.')}</p>}
+        </>
+      )}
+    </section>
   );
 }

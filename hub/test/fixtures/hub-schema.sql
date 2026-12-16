@@ -1,4 +1,4 @@
--- user_version 60
+-- user_version 61
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -287,6 +287,8 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 
 -- index sqlite_autoindex_sessions_1 on sessions
 
+-- index sqlite_autoindex_taken_playbooks_1 on taken_playbooks
+
 -- index sqlite_autoindex_tile_chats_1 on tile_chats
 
 -- index sqlite_autoindex_tile_chats_2 on tile_chats
@@ -330,6 +332,9 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_workspace_tokens_2 on workspace_tokens
 
 -- index sqlite_autoindex_workspace_usage_1 on workspace_usage
+
+-- index taken_playbooks_by_entry on taken_playbooks
+CREATE INDEX taken_playbooks_by_entry ON taken_playbooks (entry);
 
 -- index tile_chats_by_thread on tile_chats
 CREATE UNIQUE INDEX tile_chats_by_thread ON tile_chats (user_id, telegram_thread_id) WHERE telegram_thread_id IS NOT NULL;
@@ -1290,6 +1295,20 @@ CREATE TABLE share_log (
 
 -- table sqlite_sequence on sqlite_sequence
 CREATE TABLE sqlite_sequence(name,seq);
+
+-- table taken_playbooks on taken_playbooks
+CREATE TABLE taken_playbooks (
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget     TEXT NOT NULL,
+    entry      TEXT NOT NULL,
+    version    INTEGER NOT NULL,
+    sha256     TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    agreed_at  TEXT,
+    stopped    TEXT CHECK (stopped IN ('dropped', 'hidden')),
+    stopped_at TEXT,
+    PRIMARY KEY (user_id, widget)
+  ) STRICT;
 
 -- table telegram_inbox on telegram_inbox
 CREATE TABLE telegram_inbox (

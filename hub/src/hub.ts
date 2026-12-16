@@ -239,6 +239,8 @@ export const TOKEN_CHECK_MS = 2000;
 /** Sign-in attempts per client address in the window, and password hashes at once. */
 export const SIGN_IN_ATTEMPTS = 30;
 const SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
+/** How often the hub looks whether an idea that brought instructions for the assistant was hidden meanwhile. */
+const PLAYBOOK_SWEEP_MS = 30_000;
 export const PASSWORD_CHECKS = 2;
 
 function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions, store: DataStore, workers: HubWorkers): ServerParts {
@@ -709,6 +711,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
           noticesChanged(bus, user);
         }
         parts.embed?.libraryChanged();
+        // An idea the gallery no longer lists takes the instructions for the assistant it brought out of every workspace.
+        void parts.playbooks.sweep().catch((error: unknown) => log(`playbooks.sweep ${(error as Error).name}`));
       },
     }),
     proposals: config.galleryAccount
@@ -742,6 +746,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       changed: (user) => bus.publish(user, { event: 'playbooks', data: {} }),
       // The runs that waited for a switch off go now.
       released: (user) => parts.chat.dispatch(user),
+      standing: (entry) => parts.galleries.store.standing(entry),
+      wake: (user) => void parts.sleep.awake(user, 'setting'),
       now: options.now,
     }),
     hubBoards: new HubBoards(config.dataDir, options.now),
@@ -1201,6 +1207,13 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         void server.galleries.loadBuild();
         galleryRun = new AbortController();
         server.galleries.start(galleryRun.signal);
+        // An administrator hides an idea from another process (hub admin): the instructions for the
+        // assistant it brought are switched off within PLAYBOOK_SWEEP_MS, and at the start.
+        const sweep = () => void server.playbooks.sweep().catch((error: unknown) => (options.log ?? console.error)(`playbooks.sweep ${(error as Error).name}`));
+        sweep();
+        const timer = setInterval(sweep, PLAYBOOK_SWEEP_MS);
+        timer.unref();
+        galleryRun.signal.addEventListener('abort', () => clearInterval(timer), { once: true });
       }
 
       // The collector of a tile's libraries, and the round that tries again what failed for a while.

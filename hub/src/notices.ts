@@ -375,6 +375,12 @@ export class NoticeStore {
       }
     }
 
+    // Instructions for the assistant that came with a taken tile and that the hub switched off by itself.
+    const stopped = this.#db
+      .prepare('SELECT widget, stopped, stopped_at FROM taken_playbooks WHERE user_id = ? AND stopped IS NOT NULL AND stopped_at > ? ORDER BY stopped_at DESC LIMIT ?')
+      .all(account, newSince, PER_KIND) as { widget: string; stopped: 'dropped' | 'hidden'; stopped_at: string }[];
+    for (const row of stopped) if (draft[row.widget]) add('new', `playbook-stopped:${row.widget}:${row.stopped_at}`, row.stopped_at, { kind: 'playbook-stopped', tile: tile(row.widget), why: row.stopped });
+
     // A copy of one of the account's tiles that the builder prepared for others and that was not offered
     // since: once per copy (its hash), so that the person can close the Share dialog while the builder works.
     for (const copy of server.library.preparedSince(account, newSince).slice(0, PER_KIND)) {
