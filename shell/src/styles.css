@@ -11956,6 +11956,12 @@ button.ws-offline:hover {
   gap: 10px;
 }
 
+/* A file's long lines scroll in its own box, never widen the copy. */
+.copy-view,
+.copy-files {
+  min-width: 0;
+}
+
 .copy-card {
   display: grid;
   grid-template-columns: minmax(0, 11fr) minmax(0, 12fr);
@@ -12175,7 +12181,8 @@ summary.code-file-name {
   font-weight: var(--fw-strong);
 }
 
-.code-file-size {
+.code-file-size,
+.code-file-label {
   color: var(--board-muted);
   font-size: var(--fs-s);
 }
@@ -12222,6 +12229,12 @@ summary.code-file-name {
 .code-lines {
   counter-reset: line;
   padding-left: 0;
+}
+
+/* A copy's instructions for the assistant: prose, so its long lines wrap. */
+.playbook-lines {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .code-line {

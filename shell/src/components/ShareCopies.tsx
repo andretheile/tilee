@@ -36,6 +36,7 @@ import {
   type LibraryFile,
   type LibraryProblem,
   type OwnEntryState,
+  PLAYBOOK_FILE,
   type PreparedOffer,
   type ProposalCard,
   type ProposalView,
@@ -376,6 +377,7 @@ function CopyView({
   );
   const problems = offer.problems;
   const warnings = offer.warnings ?? [];
+  const playbook = offer.files.some((f) => f.path === PLAYBOOK_FILE);
   return (
     <div className="copy-view">
       {changed && (
@@ -412,6 +414,11 @@ function CopyView({
           <Hosts hosts={offer.project.hosts} />
           {offer.project.purpose && <p className="field-hint">{t('What it is for, as others will read it: {purpose}', { purpose: offer.project.purpose })}</p>}
         </div>
+      )}
+      {playbook && (
+        <p className="field-hint" data-testid="copy-playbook">
+          {t('It brings its instructions for the assistant (playbook.md), which you can read below with every file. Others get them only through the gallery shared with everyone: a take from this server’s gallery leaves them out.')}
+        </p>
       )}
       {problems.length > 0 && (
         <div className="offer-problems" data-testid="copy-problems">
@@ -456,12 +463,13 @@ function changeLines(changes: CopyChanges): string[] {
   for (const script of changes.scripts) lines.push(scriptLine(script));
   if (changes.secretsAdded.length > 0) lines.push(t('It newly asks for {names}.', { names: joinAnd(changes.secretsAdded) }));
   if (changes.secretsRemoved.length > 0) lines.push(t('It no longer asks for {names}.', { names: joinAnd(changes.secretsRemoved) }));
+  if (changes.playbook) lines.push(t('Its instructions for the assistant change.'));
   if (changes.hostsAdded.length > 0) lines.push(t('Its scripts newly contact {hosts}.', { hosts: joinAnd(changes.hostsAdded) }));
   if (changes.dataVersion) lines.push(t('It keeps its data in a newer form (version {version}, before {before}).', { version: changes.dataVersion.to, before: changes.dataVersion.from }));
   if (changes.scripts.length === 0 && changes.secretsAdded.length === 0 && changes.secretsRemoved.length === 0 && changes.hostsAdded.length === 0) {
     lines.push(t('Its scripts, the secrets it asks for and the addresses it contacts stay as they are.'));
   }
-  if (lines.length === 1 && !changes.page && !changes.card && !changes.example && !changes.dataVersion) lines.unshift(t('Only its settings change.'));
+  if (lines.length === 1 && !changes.page && !changes.card && !changes.example && !changes.dataVersion && !changes.playbook) lines.unshift(t('Only its settings change.'));
   return lines;
 }
 
@@ -1268,6 +1276,7 @@ export function OfferFile({ path, content, problems }: { path: string; content: 
     <details className="code-file" open={open} onToggle={(event) => setOpen(event.currentTarget.open)} data-file={path}>
       <summary className="code-file-name">
         <code>{path}</code>
+        {path === PLAYBOOK_FILE && <span className="code-file-label">{t('Instructions for the assistant')}</span>}
         <span className="code-file-size">{sizeText(size)}</span>
         {problems.length > 0 && (
           <span className="code-file-problems">
@@ -1276,7 +1285,7 @@ export function OfferFile({ path, content, problems }: { path: string; content: 
         )}
       </summary>
       {open && (
-        <pre className="code-file-text code-lines" tabIndex={0} aria-label={path}>
+        <pre className={path === PLAYBOOK_FILE ? 'code-file-text code-lines playbook-lines' : 'code-file-text code-lines'} tabIndex={0} aria-label={path}>
           {linesOf(content).map((line, index) => (
             <span key={index} className="code-line" data-line={index + 1} data-problem={marked.has(index + 1) ? '' : undefined}>
               <ShownText text={line} />

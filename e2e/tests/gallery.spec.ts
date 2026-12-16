@@ -434,6 +434,47 @@ test('the step of another person\'s entry with the keyboard alone and on a phone
   expect(await viewer.runner.waitForTrigger('library-take')).toMatchObject({ entry: note });
 });
 
+test('a copy with instructions for the assistant shows them to its owner before the offer; a take says it comes without them and writes none', async ({ world }) => {
+  const PLAYBOOK = '# Echo\n\nThe tile shows one greeting. Answer with it, and say when it was set.\n';
+  const owner = await person(world, 'gallery-playbook-owner-', 'en', { name: 'Ottilie Owner', viewport: { width: 390, height: 844 }, touch: true });
+  expect(await owner.runner.prepareOffer('echo', { ...NOTE_FILES, 'playbook.md': PLAYBOOK })).toBe(200);
+  await owner.page.goto('/');
+  await owner.page.locator(pinned('echo')).getByRole('button', { name: 'More for Echo' }).click();
+  await owner.page.getByRole('menuitem', { name: 'Share' }).click();
+  const dialog = owner.page.getByRole('dialog', { name: 'Share “Echo”' });
+  const copies = dialog.getByTestId('share-copies');
+  await expect(copies.getByTestId('copy-playbook')).toHaveText(
+    'It brings its instructions for the assistant (playbook.md), which you can read below with every file. Others get them only through the gallery shared with everyone: a take from this server’s gallery leaves them out.',
+  );
+  // Last of the files, with a label a person understands, and read as plain text.
+  const files = copies.getByTestId('copy-files');
+  await files.locator('summary').first().click();
+  await expect(files.locator('details.code-file summary code')).toHaveText(['index.html', 'widget.json', 'example.json', 'playbook.md']);
+  const file = files.locator('details[data-file="playbook.md"]');
+  await expect(file.locator('.code-file-label')).toHaveText('Instructions for the assistant');
+  await file.locator('summary').click();
+  await expect(file.locator('pre')).toHaveText(PLAYBOOK);
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await copies.getByTestId('server-consent').getByRole('checkbox').check();
+  await copies.getByRole('button', { name: 'Offer it here' }).click();
+  await expect(dialog.locator('.copy-stage[data-stage="server"]')).toHaveAttribute('data-state', 'done');
+  const entry = ((await api(owner.page, owner.origin, 'GET', '/api/library?lang=en')).body.entries as { id: string; widget: string; mine: boolean }[]).find((e) => e.mine && e.widget === 'echo')!.id;
+
+  const viewer = await person(world, 'gallery-playbook-viewer-', 'de', { viewport: { width: 390, height: 844 }, touch: true });
+  const page = viewer.page;
+  await page.goto('/gallery');
+  const without = say('de', 'It comes without the instructions for the assistant its maker wrote for it: those come only through the gallery shared with everyone.');
+  await expect(card(page, entry).getByTestId('gallery-playbook')).toHaveText(without);
+  await card(page, entry).getByRole('button', { name: say('de', 'Add to my board') }).click();
+  const step = page.locator('dialog.take-dialog');
+  await expect(step.getByTestId('take-playbook')).toHaveText(without);
+  await step.getByRole('button', { name: say('de', 'Add to my board') }).click();
+  const trigger = await viewer.runner.waitForTrigger('library-take');
+  expect(trigger.files?.map((f) => f.path)).toEqual(['index.html', 'widget.json']);
+  await expect.poll(() => viewer.runner.head?.message).toMatch(/^Add widgets\/echo(?:-\d+)?\/ from the library$/);
+  expect(Object.keys(viewer.runner.head!.files).filter((p) => p.startsWith('playbooks/'))).toEqual([]);
+});
+
 test("an offer card under a builder's answer takes another person's entry without a script through the same step", async ({ world }) => {
   const owner = await person(world, 'gallery-page-card-owner-', 'en', { name: 'Ottilie Owner' });
   const note = await offered(owner, 'note', NOTE_FILES);

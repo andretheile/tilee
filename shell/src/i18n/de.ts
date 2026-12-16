@@ -1006,6 +1006,12 @@ export const de = {
   'What changed since version {version}:': 'Was sich seit Version {version} geändert hat:',
   'Its title or description changes.': 'Ihr Titel oder ihre Beschreibung ändert sich.',
   'Its made-up example data changes.': 'Ihre ausgedachten Beispieldaten ändern sich.',
+  'Its instructions for the assistant change.': 'Ihre Anweisungen für den Assistenten ändern sich.',
+  'It comes without the instructions for the assistant its maker wrote for it.': 'Sie kommt ohne die Anweisungen für den Assistenten, die ihr Urheber für sie geschrieben hat.',
+  'It comes without the instructions for the assistant its maker wrote for it: those come only through the gallery shared with everyone.':
+    'Sie kommt ohne die Anweisungen für den Assistenten, die ihr Urheber für sie geschrieben hat: Die kommen nur über die Galerie, die mit allen geteilt wird.',
+  'It brings its instructions for the assistant (playbook.md), which you can read below with every file. Others get them only through the gallery shared with everyone: a take from this server’s gallery leaves them out.':
+    'Sie bringt ihre Anweisungen für den Assistenten mit (playbook.md); du kannst sie unten bei allen Dateien lesen. Andere bekommen sie nur über die Galerie, die mit allen geteilt wird: Wer sie aus der Galerie dieses Servers nimmt, bekommt sie ohne.',
   'It keeps its data in a newer form (version {version}, before {before}).': 'Sie speichert ihre Daten in einer neueren Form (Version {version}, vorher {before}).',
   'Its scripts, the secrets it asks for and the addresses it contacts stay as they are.':
     'Ihre Skripte, die Secrets, nach denen sie fragt, und die Adressen, die sie kontaktiert, bleiben, wie sie sind.',
@@ -3595,7 +3601,7 @@ export const de = {
   'something that looked like a login or an address; the hub did not keep it': 'etwas, das wie Anmeldedaten oder eine Adresse aussah; der Server hat es nicht behalten',
 
   // --- What the hub says: the library, why a copy cannot be offered (i18n/said.ts) ---
-  'Only index.html, widget.json, example.json and scripts named refresh.* or connect.* may be in an offer.': 'In einem Angebot dürfen nur index.html, widget.json, example.json und Skripte namens refresh.* oder connect.* sein.',
+  'Only index.html, widget.json, example.json, scripts named refresh.*, connect.* or job.* and playbook.md may be in an offer.': 'In einem Angebot dürfen nur index.html, widget.json, example.json, Skripte namens refresh.*, connect.* oder job.* und playbook.md sein.',
   'An offer holds files only, no folders.': 'Ein Angebot enthält nur Dateien, keine Ordner.',
   'This file is larger than 256 KB.': 'Diese Datei ist größer als 256 KB.',
   'The files of this offer are larger than 512 KB together.': 'Die Dateien dieses Angebots sind zusammen größer als 512 KB.',
@@ -3617,6 +3623,7 @@ export const de = {
   'A site of an account shows its own files and has no page of its own, so it cannot be offered.': 'Eine Website eines Kontos zeigt ihre eigenen Dateien und hat kein eigenes Dokument, darum lässt sie sich nicht anbieten.',
   'A tile with jobs can be offered only when it runs a project of packages of your workspace that is ready.': 'Eine Kachel mit Jobs lässt sich nur anbieten, wenn sie ein Projekt aus Paketen deines Arbeitsbereichs ausführt, das bereit ist.',
   'widget.json names {command}, which is not in this offer.': 'widget.json nennt {command}, das nicht in diesem Angebot ist.',
+  'The instructions for the assistant do not have the form they must have: {problem}': 'Die Anweisungen für den Assistenten haben nicht die Form, die sie haben müssen: {problem}',
   'widget.json does not name this script; an offer holds only the scripts its widget.json names.': 'widget.json nennt dieses Skript nicht; ein Angebot enthält nur die Skripte, die seine widget.json nennt.',
   'A tile with queries cannot be offered: they would read the database of whoever takes it.': 'Eine Kachel mit Abfragen lässt sich nicht anbieten: Sie würden die Datenbank dessen lesen, der sie übernimmt.',
   'The title has a control character or one that changes the direction of text.': 'Der Titel enthält ein Steuerzeichen oder eines, das die Schreibrichtung ändert.',
@@ -3624,7 +3631,7 @@ export const de = {
   'This copy and your data of the tile could not be compared in the time a check may take. Make the copy or the data smaller.': 'Diese Kopie und deine Daten der Kachel ließen sich nicht in der Zeit vergleichen, die eine Prüfung dauern darf. Mach die Kopie oder die Daten kleiner.',
   "This file is not the one the gallery's index names: its hash or its size differs.": 'Diese Datei ist nicht die, die der Index der Galerie nennt: Ihr Hash oder ihre Größe weicht ab.',
   "The gallery's index names this file, and it could not be read.": 'Der Index der Galerie nennt diese Datei, und sie ließ sich nicht lesen.',
-  "Only idea.json, index.html, widget.json, example.json and scripts named refresh.*, connect.* or job.* may be in an idea's folder.": 'In den Ordner einer Idee gehören nur idea.json, index.html, widget.json, example.json und Skripte namens refresh.*, connect.* oder job.*.',
+  "Only idea.json, index.html, widget.json, example.json, scripts named refresh.*, connect.* or job.* and playbook.md may be in an idea's folder.": 'In den Ordner einer Idee gehören nur idea.json, index.html, widget.json, example.json, Skripte namens refresh.*, connect.* oder job.* und playbook.md.',
   "An idea's folder holds files only: no folders and no links.": 'Der Ordner einer Idee enthält nur Dateien: keine Ordner und keine Links.',
   'idea.json is not accepted as it is: {problem}': 'idea.json wird so nicht angenommen: {problem}',
   "idea.json is missing: it holds the card's texts, the version and the licence.": 'idea.json fehlt: Sie enthält die Texte der Karte, die Version und die Lizenz.',

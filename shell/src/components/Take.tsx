@@ -18,7 +18,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { EntryProjectView, LibraryEntry, LibraryEntryFull, LibraryFile, TriggerOutcome } from '@tilee/hub/shared';
 import { errorSentence, HubError, isWaking, notWoken, type BoardClient } from '../client.ts';
-import { needsScriptStep, needsTakeStep, pageFile, scriptFiles, secretsItGets, visibleSegments } from '../gallery.ts';
+import { needsScriptStep, needsTakeStep, pageFile, playbookSentence, scriptFiles, secretsItGets, visibleSegments } from '../gallery.ts';
 import { language, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { AlertIcon, CloseIcon, KeyIcon } from './icons.tsx';
@@ -304,6 +304,12 @@ function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onTake }: 
               // Taking it again makes a second tile beside the one there; an update is in that tile's menu.
               <p className="dialog-lead" data-testid="take-on-board">
                 {entry.onBoard.map((tile) => onBoardLine(tile, (entry.onBoard?.length ?? 0) > 1)).join(' · ')}
+              </p>
+            )}
+            {entry.playbook && (
+              // A take writes no instructions for the assistant, whoever wrote them.
+              <p className="dialog-lead" data-testid="take-playbook">
+                {playbookSentence(entry)}
               </p>
             )}
             {madeForPeople(entry.files) && (
