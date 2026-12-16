@@ -248,6 +248,22 @@ create domain "äe" as text;`);
       expect(rowsOf(res.out)).toBe('16.090');
     });
 
+    it('a function opened to everyone is opened to board_ro instead, by the guard and at a start, so that a dump always writes it', () => {
+      expect(psqlAs('work', 'board', "create function miles(k numeric) returns numeric language sql immutable as 'select k / 1.609';").ok).toBe(true);
+      const opened = psqlAs('work', 'board', 'grant execute on function miles(numeric) to public;');
+      expect(opened.ok, opened.out).toBe(true);
+      expect(opened.out).toContain('public.miles(numeric) is open to the queries of tiles (board_ro), not to everyone');
+      const acl = () => psqlAs('db', 'board', "select array_to_string(proacl, ',') from pg_proc where oid = 'public.miles(numeric)'::regprocedure;").out.trim();
+      expect(acl()).toBe('board_rw=X/board_rw,board_ro=X/board_rw');
+      expect(rowsOf(prepared('runner', 'select round(miles($1::numeric)) as m', '16.09').out)).toBe('10');
+      // Opened to everyone by db, which the guard leaves alone: the next start makes it the same.
+      expect(psqlAs('db', 'board', 'revoke execute on function miles(numeric) from board_ro; grant execute on function miles(numeric) to public;').ok).toBe(true);
+      expect(acl()).toBe('board_rw=X/board_rw,=X/board_rw');
+      const started = psqlAs('db', 'board', read('board.sql'));
+      expect(started.ok, started.out).toBe(true);
+      expect(acl()).toBe('board_rw=X/board_rw,board_ro=X/board_rw');
+    });
+
     it('the owner cannot open all its functions to come at once: a default privilege for board_ro or everyone is refused', () => {
       for (const to of ['board_ro', 'public']) {
         const res = psqlAs('work', 'board', `alter default privileges grant execute on functions to ${to};`);

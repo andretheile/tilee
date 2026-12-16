@@ -19,7 +19,7 @@ A widget's data is what its tile shows right now, at most 1 MB. What a workspace
 - `stale` is true when the workspace could not be reached and this is the last answer the board kept. For anyone but you, where workspaces sleep, `asOf` is to the quarter of an hour and `stale` is left out: read it as false.
 - It rejects with an error whose `code` says why (`no_database`, `sql_error`, `timeout`, `too_large` and others): show a calm message then.
 - The query runs with the reading role's rights (`board_ro`, read only) for everyone who sees the widget, also when it is shared: never name a table in it that holds something its audience must not see.
-- A function you make in the database is closed to these queries until you open it for them: `GRANT EXECUTE ON FUNCTION km(numeric) TO board_ro;` (its name with its argument types). A query that calls a closed one fails with an error that says so.
+- A function you make in the database is closed to these queries until you open it for them: `GRANT EXECUTE ON FUNCTION km(numeric) TO board_ro;` (its name with its argument types). A grant `TO PUBLIC` (what a package made for any PostgreSQL does) becomes that grant to `board_ro`, so the function is open to the queries and comes back so from a backup. A query that calls a closed one fails with an error that says so.
 - Never open one that runs text it is given (`EXECUTE`, or a query built from its arguments): it would hand every table to everyone who sees the widget.
 - When the data change, a script writes the widget's data document (a time stamp will do), the widget hears `board.onData` and asks again.
 - A widget that only shows a small result can still have a refresh script store it with `bin/board data set` instead.

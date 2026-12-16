@@ -166,6 +166,16 @@ awk -v acl="^[0-9]+; 0 0 ACL ($acl_schemas) (FUNCTION|AGGREGATE) " 'NR == FNR { 
      ($0 in keep) || $0 ~ acl || /^[0-9]+; [0-9]+ [0-9]+ (BLOB|BLOB METADATA|BLOBS) - / || /^[0-9]+; [0-9]+ [0-9]+ COMMENT - LARGE OBJECT [0-9]+ / { print }' \
   "$work/public" "$work/all" >"$work/list"
 total="$(grep -c . "$work/list" || true)"
+# The workspace's functions in the dump that have no rights of their own in it: pg_dump writes none
+# for a function open to everyone (before the guard made such a grant one to board_ro), nor for one
+# from before functions were closed. Which of the two cannot be told, so they come back closed, and
+# are named. The names are the dump's: only shown, never used.
+no_rights="$(awk -v schemas="^($acl_schemas)\$" '
+  /^[0-9]+; [0-9]+ [0-9]+ (FUNCTION|AGGREGATE) / && $NF == "board_rw" && $5 ~ schemas {
+    k = $0; sub(/^[0-9]+; [0-9]+ [0-9]+ [A-Z]+ [^ ]+ /, "", k); sub(/ [^ ]+$/, "", k); made[$4 " " $5 " " k] = $5 "." k; next }
+  /^[0-9]+; 0 0 ACL [^ ]+ (FUNCTION|AGGREGATE) / {
+    k = $0; sub(/^[0-9]+; 0 0 ACL [^ ]+ [A-Z]+ /, "", k); sub(/ [^ ]+$/, "", k); righted[$6 " " $5 " " k] = 1 }
+  END { for (f in made) if (!(f in righted)) print made[f] }' "$work/all" | sort)"
 [[ "$total" -gt 0 ]] || die "$dump holds nothing of a workspace (no schema public, no project's schema, no large objects); nothing was replaced"
 # Every project's schema that is there now or in the dump is made again by the set-up.
 made_projects=()
@@ -232,6 +242,9 @@ if [[ ${#made_projects[@]} -gt 0 ]]; then
 fi
 echo "  not in a dump: a project's environment (its runner builds it again) and its sign-in"
 echo "  functions: those the dump opens to the tiles' queries are opened to them again, nothing else of the dump's rights"
+if [[ -n "$no_rights" ]]; then
+  echo "  $(grep -c . <<<"$no_rights") function(s) of the dump have no rights in it (open to everyone when it was taken, or from before functions were closed), so they come back closed to the tiles' queries; the builder opens one a tile needs with GRANT EXECUTE ON FUNCTION <name> TO board_ro: $(head -n 10 <<<"$no_rights" | awk 'NR > 1 { printf ", " } { printf "%s", $0 }' | terminal_safe)$([[ "$(grep -c . <<<"$no_rights")" -gt 10 ]] && echo ", ...")"
+fi
 while read -r name tables; do
   if [[ -n "$name" && "${tables:-0}" != 0 ]]; then
     echo "The dump holds nothing of project $name: its $tables tables are removed and not put back; the dump taken before the restore, $before, holds them."

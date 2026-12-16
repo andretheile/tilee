@@ -300,6 +300,20 @@ describe('scripts/restore-database and the projects\' schemas', () => {
     expect(r.restored).toEqual(PUBLIC);
   });
 
+  it('names the dump\'s functions that have no rights in it, which come back closed; one with rights in the dump is not named', () => {
+    const fns = [
+      '230; 1255 16500 FUNCTION public km(numeric) board_rw',
+      '231; 1255 16501 FUNCTION public open_to_all(text, integer) board_rw',
+      '232; 1255 16502 FUNCTION coach doubled(numeric) board_rw',
+      '233; 1255 16503 AGGREGATE coach total(numeric) board_rw',
+      '234; 1255 16504 FUNCTION board guard() db',
+    ];
+    const r = server([...PUBLIC, ...COACH, ...fns], []);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("  2 function(s) of the dump have no rights in it (open to everyone when it was taken, or from before functions were closed), so they come back closed to the tiles' queries; the builder opens one a tile needs with GRANT EXECUTE ON FUNCTION <name> TO board_ro: coach.total(numeric), public.open_to_all(text, integer)\n");
+    expect(server([...PUBLIC, ...COACH], []).out).not.toMatch(/have no rights in it/);
+  });
+
   it('a workspace without a project puts back the dump\'s projects\' schemas, made first by the set-up', () => {
     const r = server([...PUBLIC, ...COACH], []);
     expect(r.code, r.out).toBe(0);
