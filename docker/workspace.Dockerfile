@@ -307,6 +307,30 @@ RUN apt-get update \
  && /tmp/board-venv-check/bin/python -c 'import psycopg; print("psycopg", psycopg.__version__)' \
  && rm -rf /tmp/board-venv-check
 
+# Readers of spreadsheets, so that the builder can make a tile from a person's Excel or LibreOffice
+# file without installing anything (workspace-template/manual/spreadsheets.md): python-calamine for
+# the values of .xlsx, .xls and .ods, and openpyxl (with et-xmlfile, which it needs) for what only an
+# .xlsx keeps besides them (formulas, fill colours, comments, merged cells, dropdown lists). Debian 13
+# has no python-calamine, and its openpyxl pulls in lxml: so both come from PyPI as the embedding
+# service's packages do (docker/embed.Dockerfile), wheels only, each against its hash in
+# docker/python/requirements.txt, nothing they would pull in. They go into the system's own
+# /usr/local/lib/python3.13/dist-packages, where the builder's `python3` and every environment made
+# with --system-site-packages (a widget's, `bin/board venv`) find them as they find psycopg; a
+# project's environment does not. The build fails when either is not importable both ways, or not at
+# the version the file names.
+COPY docker/python/requirements.txt /tmp/board-python/requirements.txt
+RUN python3 -m venv /tmp/board-pip \
+ && /tmp/board-pip/bin/pip install --no-cache-dir --disable-pip-version-check --no-input \
+      --no-deps --require-hashes --only-binary=:all: \
+      --target /usr/local/lib/python3.13/dist-packages -r /tmp/board-python/requirements.txt \
+ && chmod -R a+rX,go-w /usr/local/lib/python3.13/dist-packages \
+ && rm -rf /tmp/board-pip \
+ && check='import sys, importlib.metadata as m, openpyxl, python_calamine; want = dict(l.split(" ")[0].split("==") for l in open(sys.argv[1]) if "==" in l); got = {n: m.version(n) for n in want}; got == want or sys.exit(f"spreadsheet readers: {got} instead of {want}"); all(p.__file__.startswith("/usr/local/lib/python3.13/dist-packages/") for p in (openpyxl, python_calamine)) or sys.exit("spreadsheet readers: not from /usr/local/lib/python3.13/dist-packages"); print("spreadsheet readers", got)' \
+ && python3 -I -c "${check}" /tmp/board-python/requirements.txt \
+ && python3 -m venv --system-site-packages /tmp/board-venv-check \
+ && /tmp/board-venv-check/bin/python -I -c "${check}" /tmp/board-python/requirements.txt \
+ && rm -rf /tmp/board-venv-check /tmp/board-python
+
 # GitHub Copilot CLI, from its release on GitHub (https://github.com/github/copilot-cli/
 # releases; the install script of https://gh.io/copilot-install takes the same package), at its fixed
 # version, checked against the SHA-256 the release publishes. The package is one program that unpacks
