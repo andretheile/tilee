@@ -371,6 +371,10 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
     },
   });
   expect(state.status, state.text).toBe(200);
+  // He set one of that project's settings: the value and the mark that he saved go with the project.
+  const saved = await w.api('PUT', '/api/projects/quentin_tally/settings', { ...as('quentin'), body: { values: { TALLY_KINDS: ['b'] } } });
+  expect(saved.status, saved.text).toBe(200);
+  expect(db.prepare("SELECT COUNT(*) AS n FROM project_settings WHERE user_id = 'quentin'").get()).toEqual({ n: 1 });
   await project({ ...repository, kind: 'update', commit: '2'.repeat(40), fromCommit: '1'.repeat(40) }, false);
   await project({ ...packages, kind: 'update', lock: lock2, fromLock: lock1Sha }, false);
   // A project a take makes names who offered the tile; quentin's names rosa, as one of hers would.
