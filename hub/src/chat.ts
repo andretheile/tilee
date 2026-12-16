@@ -812,6 +812,16 @@ export class ChatHub {
 
   // --- writing -----------------------------------------------------------------------------
 
+  /** Of a conversation's runs that are over, the last 500 stay. */
+  #pruneRuns(user: string, conversation: Conversation): void {
+    this.#db
+      .prepare(
+        `DELETE FROM chat_runs WHERE user_id = ? AND conversation = ? AND status NOT IN ('queued', 'running') AND seq <= (
+           SELECT seq FROM chat_runs WHERE user_id = ? AND conversation = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)`,
+      )
+      .run(user, conversation, user, conversation, MESSAGES_KEPT);
+  }
+
   #addMessage(user: string, message: Omit<ChatMessage, 'id' | 'at'>, key: string | null = null): ChatMessage {
     // A routine's run in a tile chat that is not open yet opens it now, or goes to the routines' conversation.
     const place = message.run && tileOfConversation(message.conversation) !== null ? (this.place(user, message.run) ?? message.conversation) : message.conversation;
@@ -856,12 +866,7 @@ export class ChatHub {
            SELECT seq FROM chat_messages WHERE user_id = ? AND conversation = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)`,
       )
       .run(user, stored.conversation, user, stored.conversation, MESSAGES_KEPT);
-    this.#db
-      .prepare(
-        `DELETE FROM chat_runs WHERE user_id = ? AND conversation = ? AND status NOT IN ('queued', 'running') AND seq <= (
-           SELECT seq FROM chat_runs WHERE user_id = ? AND conversation = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)`,
-      )
-      .run(user, stored.conversation, user, stored.conversation, MESSAGES_KEPT);
+    this.#pruneRuns(user, stored.conversation);
     if (appears) this.#options.routinesAppeared?.(user);
     this.#options.publish(user, { conversation: stored.conversation, message: stored });
     if (stored.role === 'user') this.#options.onUserMessage?.(user);
@@ -1686,6 +1691,8 @@ export class ChatHub {
       failure,
       via: this.#via(user, row.message_id),
     });
+    // A quiet routine keeps no message, which is what removes old runs otherwise: its runs would stay for ever.
+    if (routine) this.#pruneRuns(user, this.runConversation(user, id) ?? conversation);
     if (wasRunning) this.#dispatch(user, conversationMode(conversation));
   }
 
