@@ -3490,7 +3490,7 @@ async function fileKept(args) {
  * A widget's Python environment: in .board/venvs/<widget>, which is in
  * no commit and no snapshot, which the builder's commands (work) make and change, and which the
  * widget's scripts and jobs (script, job) use and cannot change. Made with --system-site-packages,
- * so that the image's own packages (psycopg) are found without a download.
+ * so that the image's own packages (psycopg, the readers of spreadsheets) are found without a download.
  */
 async function venvCommand(args) {
   const [name, ...more] = args;
@@ -3516,7 +3516,7 @@ async function venvCommand(args) {
     const installed = spawnSync(path.join(dir, 'bin', 'pip'), ['install', '--disable-pip-version-check', '--no-input', '-r', req], { cwd: widgetDir, stdio: ['ignore', 'inherit', 'inherit'] });
     if (installed.status !== 0) throw new CliError(`pip could not install what widgets/${name}/requirements.txt names (exit ${installed.status}). What it printed above says why.`);
   } else {
-    console.log(`No widgets/${name}/requirements.txt: the environment has the image's packages only (psycopg, the standard library). Name what the scripts need there, one package per line, and run this again.`);
+    console.log(`No widgets/${name}/requirements.txt: the environment has the image's packages only (psycopg, python_calamine, openpyxl, the standard library). Name what the scripts need there, one package per line, and run this again.`);
   }
   console.log(`The environment of "${name}" is ${dir}.\nA script or job of the widget starts with it by its first line:\n#!${python}`);
   return 0;

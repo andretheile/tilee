@@ -17,7 +17,7 @@ afterEach(cleanupTmp);
 /** The worked example of a connect script. */
 const EXAMPLES = ['examples/connect/connect.mjs', 'examples/connect/refresh.mjs', 'examples/connect/widget.json', 'examples/package-tile/connect.py', 'examples/package-tile/index.html', 'examples/package-tile/job.py', 'examples/package-tile/refresh.py', 'examples/package-tile/widget.json'];
 /** The builder's topic files (in git's order). */
-const MANUAL = ['manual/cover.md', 'manual/home.md', 'manual/jobs.md', 'manual/layout.md', 'manual/library.md', 'manual/look.md', 'manual/package-tiles.md', 'manual/projects.md', 'manual/python.md', 'manual/routines.md', 'manual/sites.md', 'manual/sources.md', 'manual/storage.md'];
+const MANUAL = ['manual/cover.md', 'manual/home.md', 'manual/jobs.md', 'manual/layout.md', 'manual/library.md', 'manual/look.md', 'manual/package-tiles.md', 'manual/projects.md', 'manual/python.md', 'manual/routines.md', 'manual/sites.md', 'manual/sources.md', 'manual/spreadsheets.md', 'manual/storage.md'];
 const HUB = 'http://hub:4400';
 
 const read = (dir: string, rel: string) => fs.readFileSync(path.join(dir, rel));
@@ -105,12 +105,13 @@ describe('the tooling of an existing workspace', () => {
       ['tooling.created', 'manual/cover.md'],
       ['tooling.created', 'manual/projects.md'],
       ['tooling.created', 'manual/package-tiles.md'],
+      ['tooling.created', 'manual/spreadsheets.md'],
       ['tooling.created', 'examples/package-tile/widget.json'],
       ['tooling.created', 'examples/package-tile/index.html'],
       ['tooling.created', 'examples/package-tile/refresh.py'],
       ['tooling.created', 'examples/package-tile/connect.py'],
       ['tooling.created', 'examples/package-tile/job.py'],
-      ['tooling.committed', 'bin/board,AGENTS.md,ASSISTANT.md,examples/connect/widget.json,examples/connect/connect.mjs,examples/connect/refresh.mjs,manual/storage.md,manual/jobs.md,manual/python.md,manual/library.md,manual/sites.md,manual/home.md,manual/routines.md,manual/sources.md,manual/layout.md,manual/look.md,manual/cover.md,manual/projects.md,manual/package-tiles.md,examples/package-tile/widget.json,examples/package-tile/index.html,examples/package-tile/refresh.py,examples/package-tile/connect.py,examples/package-tile/job.py'],
+      ['tooling.committed', 'bin/board,AGENTS.md,ASSISTANT.md,examples/connect/widget.json,examples/connect/connect.mjs,examples/connect/refresh.mjs,manual/storage.md,manual/jobs.md,manual/python.md,manual/library.md,manual/sites.md,manual/home.md,manual/routines.md,manual/sources.md,manual/layout.md,manual/look.md,manual/cover.md,manual/projects.md,manual/package-tiles.md,manual/spreadsheets.md,examples/package-tile/widget.json,examples/package-tile/index.html,examples/package-tile/refresh.py,examples/package-tile/connect.py,examples/package-tile/job.py'],
     ]);
     const record = JSON.parse(read(ws.dir, '.board/tooling.json').toString());
     expect(Object.keys(record.files).sort()).toEqual([...TOOLING_FILES].sort());

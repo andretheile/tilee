@@ -38,6 +38,10 @@ These are not part of this repository. Each comes under its own licence:
   - onnx-community's ONNX build of it
 
   `embed/model.json` names both, with their revisions and SHA-256 sums.
+- **The Python packages of the workspace image** (`docker/python/requirements.txt`), installed while
+  `docker/workspace.Dockerfile` is built: python-calamine, openpyxl and et-xmlfile, each under the
+  MIT licence (et-xmlfile has code of Python's standard library, under the Python licence, too),
+  which each carries in its own `*.dist-info` folder in the image.
 - **The base images** named in `docker/*.Dockerfile`, and the Debian packages installed into them.
 - **The coding agents' command-line programs** that `docker/workspace.Dockerfile` installs into the
   workspace image. Each comes under its vendor's own terms, and a built workspace image contains them.

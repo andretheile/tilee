@@ -1,0 +1,13 @@
+# The workspace image's own Python packages from PyPI, for docker/workspace.Dockerfile: installed with
+# `pip install --no-deps --require-hashes --only-binary=:all:`, so exactly these files and nothing
+# they would pull in. Wheels for Python 3.13 on Linux, amd64 and arm64 (python-calamine has one of
+# each; the others are one wheel for all). How to raise one: docker/README.md, "Raising a version".
+#
+# The readers of spreadsheets (workspace-template/manual/spreadsheets.md), each under the MIT licence.
+python-calamine==0.10.0 \
+    --hash=sha256:05f0068caa30486427ba83ca452354af4922e209bc45fcd279e76a9912b9b213 \
+    --hash=sha256:296d69adcfd9015029f5a378ad57ee473c67ca82aa280cdf1b61553a663243d8
+openpyxl==3.1.5 \
+    --hash=sha256:5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2
+et-xmlfile==2.0.0 \
+    --hash=sha256:7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa
