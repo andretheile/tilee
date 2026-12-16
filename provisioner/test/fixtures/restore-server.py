@@ -110,6 +110,10 @@ if me == 'psql':
     who = next((a[len('--username='):] for a in args if a.startswith('--username=')), 'db')
     commands = [args[i + 1] for i, a in enumerate(args) if a == '-c']
     query = '\n'.join(commands) if commands else sys.stdin.read()
+    # As the real psql: a -c is sent as it is, without its variables put in.
+    if any(re.search(r":'[a-z_]+'|:\"[a-z_]+\"", c) for c in commands):
+        print('ERROR:  syntax error at or near ":"', file=sys.stderr)
+        sys.exit(3)
     if who == 'restore':
         if 'session_user' in query:
             print('restore restore 0')

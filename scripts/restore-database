@@ -266,7 +266,11 @@ lend() {
     lent=0
   else
     lent=1
-    as_db -v name="$1" -c "select board.lend_restore(:'name')" -c "ALTER ROLE restore IN DATABASE board SET temp_file_limit = '${temp_kb:-0}kB'" >/dev/null
+    # (psql puts variables into what it reads, never into a -c.)
+    as_db -v name="$1" -v kb="${temp_kb:-0}kB" >/dev/null <<'SQL'
+select board.lend_restore(:'name');
+ALTER ROLE restore IN DATABASE board SET temp_file_limit = :'kb';
+SQL
   fi
 }
 
@@ -400,7 +404,7 @@ if [[ -n "$project" ]]; then
   [[ "$total" -gt 0 ]] || die "$dump holds nothing in its schema $project, so nothing was replaced"
   there=0
   case " ${now_projects[*]+${now_projects[*]}} " in *" $project "*) there=1 ;; esac
-  slot="$(as_db -v name="$project" -c "select slot from board.slots where schema = :'name'" 2>&1)" \
+  slot="$(as_db -v name="$project" <<<"select slot from board.slots where schema = :'name'" 2>&1)" \
     || die "the database of $handle could not be read: $(printf '%s' "$slot" | head -c 300 | terminal_safe)"
   [[ -z "$slot" || "$slot" =~ ^[1-4]$ ]] || die "the database of $handle could not be read: $(printf '%s' "$slot" | head -c 100 | terminal_safe)"
   replaced="nothing (there is no schema $project yet; the set-up makes it)"
@@ -502,7 +506,7 @@ SQL
   fi
   if [[ -z "$failed" ]]; then
     if [[ -n "$aside" ]]; then
-      as_db -v aside="$aside" -c 'DROP SCHEMA :"aside" CASCADE' >/dev/null 2>"$work/err" \
+      as_db -v aside="$aside" <<<'DROP SCHEMA :"aside" CASCADE' >/dev/null 2>"$work/err" \
         || echo "The schema set aside, \"$aside\", could not be dropped (as db: drop schema \"$aside\" cascade): $(head -c 300 "$work/err" | terminal_safe)" >&2
       aside=""
     fi
@@ -519,7 +523,7 @@ SQL
   if [[ "$there" == 1 ]]; then
     put_aside_back 2>"$work/err" || die "The dump's schema $project could not be put back, and the project's schema as it was could not be put back in its place either: it is in the schema \"$aside_name\", and $before holds it. $(head -c 300 "$work/err" | terminal_safe)"
   else
-    as_db -v name="$project" -c 'DROP SCHEMA IF EXISTS :"name" CASCADE' >/dev/null 2>&1 || true
+    as_db -v name="$project" <<<'DROP SCHEMA IF EXISTS :"name" CASCADE' >/dev/null 2>&1 || true
   fi
   if [[ -s "$work/stopped" ]]; then
     IFS='|' read -r outcome what <<<"$(stopped_why)"
