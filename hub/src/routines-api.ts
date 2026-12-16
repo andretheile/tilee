@@ -52,7 +52,7 @@ import {
   type RoutineSchedule,
   type RoutinesResponse,
 } from './shared/types.ts';
-import { TIME_PATTERN } from './timezones.ts';
+import { TIME_PATTERN } from '@tilee/rules/wall-clock';
 
 const noControl = (s: string) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(s);
 

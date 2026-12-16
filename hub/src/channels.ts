@@ -47,7 +47,7 @@ import { FailureLimiter, RateLimiter } from './limiter.ts';
 import type { MailHub } from './mail.ts';
 import { markdownAsPlainText } from './markdown-text.ts';
 import { say, type HubCode } from './said.ts';
-import { localDate } from './timezones.ts';
+import { localDate } from '@tilee/rules/wall-clock';
 import { cleanUploadName, UPLOAD_NAME_MAX, type UploadInfo } from './uploads.ts';
 import { uploadRefusal } from './uploads-api.ts';
 import { delay, isTopicGone, markdownMessage, plainMessage, TELEGRAM_TIMES, TelegramApi, TelegramError, UPDATES_MAX_BYTES, waitAfter, type TelegramTimes } from './telegram.ts';
