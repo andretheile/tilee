@@ -2,12 +2,15 @@
 //
 // widget.json names at most six steps in order, each with an id, a title in the tile's own words, and
 // what it does: `connect` (the tile's connect script), `job:<name>` (a job the same widget.json
-// declares) or `secret:<NAME>` (a secret it declares, which the person enters). The hub's check
-// (validate.ts) and bin/board's check say the same of a step that is not one.
+// declares), `secret:<NAME>` (a secret it declares, which the person enters) or `settings` (the
+// settings of the project the widget names, which the person sets). The hub's check (validate.ts)
+// and bin/board's check say the same of a step that is not one.
 //
 // Which steps are done comes from the tile's own data, the key `setup`: an object from a step's id to
 // true, which the tile's scripts write. The page reads it as data from outside: anything that is not
-// exactly such an object means that nothing is done.
+// exactly such an object means that nothing is done. A `settings` step is the exception: it is done
+// only as the hub knows it (every required setting has a value, and the person saved them once),
+// never by the tile's data.
 
 /** The most steps a tile names. */
 export const SETUP_STEPS_MAX = 6;
@@ -17,7 +20,7 @@ export const SETUP_ID_PATTERN = /^[a-z][a-z0-9-]{0,23}$/;
 export const SETUP_TITLE_MAX = 80;
 
 /** What a step does, as widget.json writes it. */
-export type SetupDoes = 'connect' | `job:${string}` | `secret:${string}`;
+export type SetupDoes = 'connect' | `job:${string}` | `secret:${string}` | 'settings';
 
 export interface WidgetSetupStep {
   id: string;
@@ -25,12 +28,13 @@ export interface WidgetSetupStep {
   does: SetupDoes;
 }
 
-/** What a step starts: the tile's connect script, one of its jobs, or the field of one of its secrets. */
-export type SetupAction = { kind: 'connect' } | { kind: 'job'; job: string } | { kind: 'secret'; name: string };
+/** What a step starts: the tile's connect script, one of its jobs, the field of one of its secrets, or its project's settings. */
+export type SetupAction = { kind: 'connect' } | { kind: 'job'; job: string } | { kind: 'secret'; name: string } | { kind: 'settings' };
 
-/** What `does` names, or null when it names none of the three. Whether the tile declares it is checked where widget.json is. */
+/** What `does` names, or null when it names none of the four. Whether the tile declares it is checked where widget.json is. */
 export function setupAction(does: unknown): SetupAction | null {
   if (does === 'connect') return { kind: 'connect' };
+  if (does === 'settings') return { kind: 'settings' };
   if (typeof does !== 'string') return null;
   if (does.startsWith('job:') && does.length > 4) return { kind: 'job', job: does.slice(4) };
   if (does.startsWith('secret:') && does.length > 7) return { kind: 'secret', name: does.slice(7) };

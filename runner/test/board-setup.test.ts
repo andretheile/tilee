@@ -40,8 +40,9 @@ const cases: [string, unknown, string | null][] = [
   ['a title with a zero-width space', [step('signin', 'connect', 'Sign​in')], '.title'],
   ['a title with a line feed', [step('signin', 'connect', 'Sign in\nnow')], '.title'],
   ['a title with a tag character', [step('signin', 'connect', 'Sign in\u{E0041}')], '.title'],
-  ['does that is none of the three', [step('signin', 'run:./connect.py')], 'must be "connect", "job:<name>" or "secret:<NAME>"'],
-  ['does "job:" without a name', [step('import', 'job:')], 'must be "connect", "job:<name>" or "secret:<NAME>"'],
+  ['does that is none of the four', [step('signin', 'run:./connect.py')], 'must be "connect", "job:<name>", "secret:<NAME>" or "settings"'],
+  ['does "job:" without a name', [step('import', 'job:')], 'must be "connect", "job:<name>", "secret:<NAME>" or "settings"'],
+  ['the settings of a project, where the widget names none', [step('choose', 'settings')], 'names no project'],
   ['a job the tile does not declare', [step('import', 'job:backfill')], 'the job "backfill"'],
   ['a secret no script declares', [step('key', 'secret:EXAMPLE_API_KEY')], 'the secret EXAMPLE_API_KEY'],
 ];
@@ -79,6 +80,15 @@ describe('bin/board check and the hub agree on a tile\'s set-up steps', () => {
       expect(checked).not.toBeNull();
       expect(checked?.setup).toBeUndefined();
     }
+  });
+
+  it('the settings of the project the widget names: a step of its own, beside the others', async () => {
+    const manifest = { ...base, project: 'example_sync', setup: [step('email', 'secret:EXAMPLE_EMAIL'), step('choose', 'settings'), step('signin', 'connect')] };
+    const problems: Problem[] = [];
+    expect(validateManifest(manifest, 'widgets/sync/widget.json', problems)?.setup).toEqual(manifest.setup);
+    expect(problems.filter((p) => p.level === 'error' && p.message.includes('setup'))).toEqual([]);
+    const local = await localSetupLines(manifest);
+    expect(local.filter((line) => line.startsWith('error')), local.join('\n')).toEqual([]);
   });
 
   it('a step\'s unknown field is a warning in both, and the steps stay', async () => {

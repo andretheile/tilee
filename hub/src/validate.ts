@@ -839,7 +839,8 @@ const SETUP_NOT_READ = 'setup is read only for a tile with a page of its own; it
 
 /**
  * `setup`: at most six steps in order, each `{ "id", "title", "does" }`, where `does` names the
- * connect script, a job or a secret that the same widget.json declares. A list with a step that is
+ * connect script, a job or a secret that the same widget.json declares, or the settings of the
+ * project it names. A list with a step that is
  * not one is left out whole with an error, so that the page never shows steps out of their order.
  */
 function setupOf(raw: unknown, manifest: WidgetManifest, file: string, problems: Problem[]): WidgetSetupStep[] | null {
@@ -867,9 +868,10 @@ function setupOf(raw: unknown, manifest: WidgetManifest, file: string, problems:
       return left(`${where}.title must be plain text of 1 to ${SETUP_TITLE_MAX} characters, without hidden characters`);
     }
     const action = setupAction(step.does);
-    if (!action) return left(`${where}.does must be "connect", "job:<name>" or "secret:<NAME>"`);
+    if (!action) return left(`${where}.does must be "connect", "job:<name>", "secret:<NAME>" or "settings"`);
     if (action.kind === 'connect' && !manifest.connect) return left(`${where}.does is "connect", but widget.json declares no connect script`);
     if (action.kind === 'job' && !manifest.jobs?.[action.job]) return left(`${where}.does names the job "${action.job.slice(0, 40)}", which widget.json does not declare`);
+    if (action.kind === 'settings' && !manifest.project) return left(`${where}.does is "settings", but widget.json names no project (the settings are those of the project it names)`);
     if (action.kind === 'secret' && !secrets.has(action.name)) {
       return left(`${where}.does names the secret ${action.name.slice(0, 64)}, which no script of widget.json declares`);
     }

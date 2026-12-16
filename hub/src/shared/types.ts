@@ -730,6 +730,20 @@ interface ProjectStateView {
   env: 'python' | 'node' | null;
   /** The runner's own sentence about its state. */
   message: string | null;
+  /** What the page needs to know of its settings without reading them (their part opens with the GET). */
+  settings: ProjectSettingsSummary;
+}
+
+/**
+ * A project's settings in the list of projects: whether its contract declares any (`state` as in
+ * ProjectSettingsResponse), how many, the required ones without a value, and when the person first
+ * saved them. A tile's `settings` step is done when `missing` is empty and `savedAt` is set.
+ */
+export interface ProjectSettingsSummary {
+  state: ProjectSettingsResponse['state'];
+  count: number;
+  missing: string[];
+  savedAt: string | null;
 }
 
 /** A project as the page shows it. */

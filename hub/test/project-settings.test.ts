@@ -143,6 +143,20 @@ describe('the person sets the values, on the page', () => {
     expect((await world.api('GET', '/api/projects/NOT-A-NAME/settings', { as: 'alice' })).status).toBe(404);
   });
 
+  it('the list of projects says of each what the page needs for a tile\'s settings step: declared, how many, what is missing, the first save', async () => {
+    const summary = async () => ((await world.api('GET', '/api/projects', { as: 'alice' })).body.projects as Array<{ name: string; settings: unknown }>).find((p) => p.name === 'coach_tool')?.settings;
+    await project();
+    expect(await summary()).toEqual({ state: 'not_read', count: 0, missing: [], savedAt: null });
+    await reading(LOCK1, DECLARED1);
+    expect(await summary()).toEqual({ state: 'declared', count: 8, missing: ['COACH_HOME'], savedAt: null });
+    expect((await put({ COACH_HOME: 'Lisbon' })).status).toBe(200);
+    expect(await summary()).toEqual({ state: 'declared', count: 8, missing: [], savedAt: '2026-12-16T10:00:00.000Z' });
+    // An update with a new required setting: missing again, the first save stays.
+    await project(LOCK2, 'update');
+    await reading(LOCK2, DECLARED2);
+    expect(await summary()).toEqual({ state: 'declared', count: 7, missing: ['COACH_GOAL'], savedAt: '2026-12-16T10:00:00.000Z' });
+  });
+
   it('every type\'s value taken as the environment gets it, the account\'s never; the runner is sent the list with a new version', async () => {
     await project();
     await reading(LOCK1, DECLARED1);

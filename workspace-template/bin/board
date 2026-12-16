@@ -702,7 +702,9 @@ function setupProblem(m) {
       if (!isObj(jobs[does.slice(4)])) return `${where}.does" names the job "${does.slice(4, 44)}", which widget.json does not declare`;
     } else if (does.startsWith('secret:') && does.length > 7) {
       if (!secrets.has(does.slice(7))) return `${where}.does" names the secret ${does.slice(7, 71)}, which no script of widget.json declares`;
-    } else return `${where}.does" must be "connect", "job:<name>" or "secret:<NAME>"`;
+    } else if (does === 'settings') {
+      if (typeof m.project !== 'string' || !m.project) return `${where}.does" is "settings", but widget.json names no project (the settings are those of the project it names)`;
+    } else return `${where}.does" must be "connect", "job:<name>", "secret:<NAME>" or "settings"`;
   }
   return null;
 }
