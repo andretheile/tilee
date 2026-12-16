@@ -60,6 +60,7 @@ import {
 import { sqlShapeProblem } from './sql-shape.ts';
 import { hiddenCharacterIn } from '@tilee/rules/project-request';
 import { readAsk } from '@tilee/rules/job-ask';
+import { readWindow } from '@tilee/rules/refresh-window';
 import { SETUP_ID_PATTERN, SETUP_STEPS_MAX, SETUP_TITLE_MAX, setupAction, type SetupDoes, type WidgetSetupStep } from './shared/setup.ts';
 
 const DEFAULT_WIDGET_SIZE = { w: 4, h: 3 } as const;
@@ -110,6 +111,13 @@ const pinnedEntrySchema = z
 const folderPlaceSchema = z.object(placeFields, expected('an object')).refine((entry) => entry.x + entry.w <= GRID_COLUMNS, insideGrid);
 
 const everyPattern = /^([1-9][0-9]*)([mhd])$/;
+const EVERY_UNIT_MS = { m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
+
+/** A refresh's `every` (everyPattern) in milliseconds. */
+function everyMs(every: string): number {
+  const match = everyPattern.exec(every)!;
+  return Number(match[1]) * EVERY_UNIT_MS[match[2] as keyof typeof EVERY_UNIT_MS];
+}
 
 const manifestSchema = z.object(
   {
@@ -133,6 +141,8 @@ const manifestSchema = z.object(
           secrets: z.unknown().optional(),
           // Checked below, for the same reason.
           whileAsleep: z.unknown().optional(),
+          // Checked below (rules/refresh-window.ts), for the same reason.
+          window: z.unknown().optional(),
           // Checked below, for the same reason.
           database: z.unknown().optional(),
         },
@@ -738,6 +748,13 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     if (whileAsleep === true) manifest.refresh.whileAsleep = true;
     else if (whileAsleep !== undefined && whileAsleep !== false) {
       problems.push({ level: 'warning', file, message: 'refresh.whileAsleep must be true (the script also runs while nobody looks at the board, waking a sleeping workspace for it) or false; it is ignored' });
+    }
+    // Hours of the day in which it runs every few minutes; one that is not right keeps the runner
+    // from running the script at all, as a `database` that is not true or false does.
+    if (data.refresh.window !== undefined) {
+      const window = readWindow(data.refresh.window, everyMs(every));
+      if ('window' in window) manifest.refresh.window = window.window;
+      else problems.push({ level: 'error', file, message: `${window.problem}; the workspace does not run the script until it is` });
     }
     // The script uses the workspace database, so the runner ensures it exists first.
     const database = data.refresh.database;

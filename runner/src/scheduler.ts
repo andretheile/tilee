@@ -7,12 +7,16 @@
 // applied after every run that started, whatever its outcome; its error output is redacted before it
 // becomes the status message. A script that declares that it writes the file space ("files": true)
 // is not started while the workspace is over its allowance; its status says why.
+// A script with a refresh window (rules/refresh-window.ts) runs at the window's interval during its
+// hours in the account's time zone, which the hub tells, until the script ends the window for the
+// day (endWindow, `bin/board window end`); when it ended is reported with its status and seeded back.
 
 import { plain, say, type Said, type Sentence } from './said.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import type { RefreshState } from './hub.ts';
 import { isProblem, type RefreshEntry, type RefreshSpec } from './manifest.ts';
+import { nextRefresh, windowOn, windowOpen } from '@tilee/rules/refresh-window';
 import type { Launch, ScriptExit, ScriptHandle } from './process.ts';
 import type { SecretRun } from './secrets.ts';
 
@@ -96,6 +100,10 @@ export class RefreshScheduler {
   private started = false;
   /** While the runner is ready to sleep, nothing new starts. */
   private paused = false;
+  /** The account's time zone, in which the windows are (the hub's word; UTC until it has said). */
+  private timeZone = 'UTC';
+  /** When each script last ended its window, kept when a widget disappears for a moment, as its record. */
+  private readonly ended = new Map<string, number>();
 
   constructor(opts: SchedulerOptions) {
     this.opts = { ...opts, timeLimitMs: opts.timeLimitMs ?? 60_000, maxConcurrent: opts.maxConcurrent ?? 2 };
@@ -153,7 +161,56 @@ export class RefreshScheduler {
   private firstRun(name: string, spec: RefreshSpec, now: number): number {
     const record = this.records.get(name);
     if (!record || (record.command !== null && record.command !== spec.command) || record.lastRun === null) return now;
-    return Math.max(now, record.lastRun + spec.everyMs);
+    return Math.max(now, this.after(name, spec, record.lastRun));
+  }
+
+  /** The run after one that started at `last`: its interval, or its window's (rules/refresh-window.ts). */
+  private after(name: string, spec: RefreshSpec, last: number): number {
+    return nextRefresh(last, spec.everyMs, spec.window, this.timeZone, this.ended.get(name) ?? null);
+  }
+
+  /** The schedules of the scripts that wait, anew: their windows or their ends changed. */
+  private reschedule(): void {
+    const now = Date.now();
+    for (const [name, entry] of this.entries) {
+      if (!isProblem(entry.entry) && entry.entry.window && !entry.running && !entry.queued) entry.nextRun = this.firstRun(name, entry.entry, now);
+    }
+    this.opts.onStatus();
+    this.tick();
+  }
+
+  /** The account's time zone, as the hub says it; a change moves the windows. */
+  setTimeZone(timeZone: string | null): void {
+    if (!timeZone || timeZone === this.timeZone) return;
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone });
+    } catch {
+      return;
+    }
+    this.timeZone = timeZone;
+    this.reschedule();
+  }
+
+  /**
+   * `bin/board window end` from a widget's refresh script: what it waited for came, so its window is
+   * over for today and its own interval holds until tomorrow's. Only while the window is open.
+   */
+  endWindow(name: string): { ok: true; already: boolean; until: string } | { ok: false; code: 'no_window' | 'not_open'; message: string } {
+    const entry = this.entries.get(name);
+    if (!entry || isProblem(entry.entry) || !entry.entry.window) return { ok: false, code: 'no_window', message: `widget "${name}" has no refresh window ("refresh.window" in its widget.json)` };
+    const window = entry.entry.window;
+    const now = Date.now();
+    const { start, end } = windowOn(now, window, this.timeZone);
+    const until = new Date(end).toISOString();
+    const ended = this.ended.get(name) ?? null;
+    if (ended !== null && ended >= start && now < end) return { ok: true, already: true, until };
+    if (!windowOpen(now, window, this.timeZone, ended)) {
+      return { ok: false, code: 'not_open', message: `the window of widget "${name}" is not open now: it is from ${window.from} to ${window.until} (${this.timeZone})` };
+    }
+    this.ended.set(name, now);
+    this.opts.log.info('refresh.window-ended', { widget: name });
+    this.reschedule();
+    return { ok: true, already: false, until };
   }
 
   /**
@@ -165,6 +222,8 @@ export class RefreshScheduler {
     const now = Date.now();
     let changed = false;
     for (const [name, s] of Object.entries(statuses)) {
+      const ended = s.windowEnded ? Date.parse(s.windowEnded) : NaN;
+      if (!this.ended.has(name) && Number.isFinite(ended)) this.ended.set(name, ended);
       if (this.records.has(name)) continue;
       const lastRun = s.lastRun ? Date.parse(s.lastRun) : NaN;
       if (!Number.isFinite(lastRun)) continue;
@@ -258,6 +317,7 @@ export class RefreshScheduler {
         continue;
       }
       // A script that has not run yet (with this command) is reported with ok and lastRun null.
+      const ended = entry.entry.window ? this.ended.get(name) : undefined;
       out[name] = {
         ok: same ? record.ok : null,
         lastRun: same ? iso(record.lastRun) : null,
@@ -266,6 +326,7 @@ export class RefreshScheduler {
         message: same ? record.message : '',
         ...(same && record.messageSaid ? { messageSaid: record.messageSaid } : {}),
         ...(same && record.missing.length ? { missingSecrets: record.missing } : {}),
+        ...(ended !== undefined ? { windowEnded: new Date(ended).toISOString() } : {}),
       };
     }
     return out;
@@ -411,8 +472,8 @@ export class RefreshScheduler {
       // The schedule follows the start time; a run that overran its slot waits a full interval.
       const current = entry.entry;
       if (!isProblem(current)) {
-        const next = startedAt + current.everyMs;
-        entry.nextRun = next > finishedAt ? next : finishedAt + current.everyMs;
+        const next = this.after(name, current, startedAt);
+        entry.nextRun = next > finishedAt ? next : this.after(name, current, finishedAt);
         if (current.command !== spec.command) entry.nextRun = finishedAt; // settings changed while it ran
       }
       const fields = { widget: name, ok, ms: finishedAt - startedAt, nextRun: iso(entry.nextRun) ?? undefined, missingSecrets: missing.join(',') || undefined };
@@ -444,5 +505,6 @@ function sameEntry(a: RefreshEntry, b: RefreshEntry): boolean {
   if (isProblem(a) || isProblem(b)) {
     return isProblem(a) && isProblem(b) && a.command === b.command && a.error === b.error;
   }
-  return a.command === b.command && a.everyMs === b.everyMs && a.script === b.script && a.secrets.join(',') === b.secrets.join(',') && a.files === b.files && a.database === b.database;
+  const window = (w: RefreshSpec['window']) => (w ? `${w.from}-${w.until}/${w.every}` : '');
+  return a.command === b.command && a.everyMs === b.everyMs && a.script === b.script && a.secrets.join(',') === b.secrets.join(',') && a.files === b.files && a.database === b.database && window(a.window) === window(b.window);
 }

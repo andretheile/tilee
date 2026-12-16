@@ -59,6 +59,20 @@ export interface RefreshState {
   messageSaid?: Said;
   /** Declared secrets that were not set for the last run; left out when none. */
   missingSecrets?: string[];
+  /** When the script last ended its refresh window (`bin/board window end`); left out when never, or without a window. */
+  windowEnded?: string;
+}
+
+/** What the hub keeps of the scripts' last runs, and the account's time zone, in which their windows are. */
+export interface RefreshSeed {
+  widgets: Record<string, RefreshState>;
+  timeZone: string | null;
+}
+
+/** The account's time zone in a hub's answer about the refresh status, or null. */
+export function timeZoneOf(body: unknown): string | null {
+  const zone = body && typeof body === 'object' ? (body as { timezone?: unknown }).timezone : undefined;
+  return typeof zone === 'string' && zone.length <= 64 ? zone : null;
 }
 
 /** `messageSaid`: the code of the runner's sentence; none for text no code covers. */
@@ -383,15 +397,16 @@ export class HubClient {
     return this.request('PUT', '/api/workspace/history', body, 60_000);
   }
 
-  putRefreshStatus(widgets: Record<string, RefreshState>): Promise<unknown> {
-    return this.request('PUT', '/api/workspace/refresh-status', { widgets });
+  /** The report; the hub answers with the account's time zone, which may have changed since. */
+  async putRefreshStatus(widgets: Record<string, RefreshState>): Promise<string | null> {
+    return timeZoneOf(await this.request('PUT', '/api/workspace/refresh-status', { widgets }));
   }
 
   /** What the hub kept of the last report, to start the schedules from (scheduler.ts, seed). */
-  async getRefreshStatus(): Promise<Record<string, RefreshState>> {
+  async getRefreshStatus(): Promise<RefreshSeed> {
     const body = (await this.request('GET', '/api/workspace/refresh-status')) as { widgets?: unknown } | null;
     const widgets = body?.widgets;
-    return widgets && typeof widgets === 'object' && !Array.isArray(widgets) ? (widgets as Record<string, RefreshState>) : {};
+    return { widgets: widgets && typeof widgets === 'object' && !Array.isArray(widgets) ? (widgets as Record<string, RefreshState>) : {}, timeZone: timeZoneOf(body) };
   }
 
   postTriggerResult(id: string, result: TriggerResult): Promise<unknown> {

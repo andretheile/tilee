@@ -16,6 +16,7 @@ import {
   type WidgetManifest,
 } from './shared/types.ts';
 import { capProblems, parseJson, validateBoard, validateManifest, validateTheme } from './validate.ts';
+import { windowsOverLimit } from '@tilee/rules/refresh-window';
 
 export interface WidgetSnapshot {
   manifest: WidgetManifest;
@@ -215,6 +216,13 @@ async function loadWidgets(
     if (!html.ok) problems.push(fileProblem(htmlPath, html));
 
     if (manifest && html.ok) widgets[name] = { manifest, revision: revisionOf(html.text) };
+  }
+  // The windows beyond the hours a workspace has for them are not used, and the runner leaves out
+  // the same (rules/refresh-window.ts). A tile that runs at a connector keeps no workspace awake.
+  const windows = Object.entries(widgets).flatMap(([name, w]) => (w.manifest.refresh?.window && !w.manifest.runsAt ? [{ name, window: w.manifest.refresh.window }] : []));
+  for (const [name, why] of windowsOverLimit(windows)) {
+    delete widgets[name]!.manifest.refresh!.window;
+    problems.push({ level: 'error', file: `widgets/${name}/widget.json`, message: why });
   }
   return { widgets, dirs };
 }

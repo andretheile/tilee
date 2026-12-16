@@ -6,7 +6,7 @@
 // one of them fails; the page of its account wakes it and the board is served meanwhile; a chat
 // message, a job, an upload and a sign-in sent to a sleeping workspace are carried out after the
 // wake, in order; a routine due while it sleeps runs; a refresh with whileAsleep wakes it and no other
-// does; a viewer's query is answered from the stored answer, wakes at most once in 10 minutes, and a
+// does; a refresh window wakes it when it opens and keeps it awake until it closes or its script ends it; a viewer's query is answered from the stored answer, wakes at most once in 10 minutes, and a
 // visitor without an account wakes nothing else; a wake that fails is told and can be tried again;
 // the budget puts the longest unused to sleep and tells the person when none can be; the hub
 // restarted while a workspace wakes. And the races: a message between the runner's yes and the
@@ -970,6 +970,127 @@ describe('refresh while asleep', () => {
     }
     const check = await world.api('GET', '/api/check', { as: 'alice' });
     expect(check.body.problems).toContainEqual(expect.objectContaining({ level: 'warning', message: expect.stringContaining('refresh.whileAsleep must be true') }));
+  });
+});
+
+describe('a refresh window', () => {
+  // Europe/Berlin, an hour ahead of UTC in December: the window is 05:00 to 10:00 there.
+  const WINDOW = { from: '05:00', until: '10:00', every: '5m' };
+  const at = (utc: string) => Date.parse(utc);
+  const widget = (refresh: Record<string, unknown>) => JSON.stringify({ version: 1, title: 'Sleep', refresh: { command: './refresh.mjs', every: '6h', ...refresh } });
+
+  async function draft(files: Record<string, string>): Promise<void> {
+    for (const kind of ['published', 'draft']) {
+      const res = await world.api('PUT', `/api/workspace/snapshot/${kind}`, { token: 'alice', body: { commit: 'abc1234', files: boardFiles(files) } });
+      expect(res.status, res.text).toBe(200);
+    }
+  }
+
+  async function report(status: Record<string, unknown> = {}): Promise<{ timezone: string }> {
+    const res = await world.api('PUT', '/api/workspace/refresh-status', { token: 'alice', body: { widgets: { night: { ok: true, lastRun: new Date(now()).toISOString(), nextRun: null, message: '', ...status } } } });
+    expect(res.status, res.text).toBe(200);
+    return res.body;
+  }
+
+  beforeEach(async () => {
+    // 04:15 in Berlin.
+    offset = at('2026-12-14T03:15:00Z') - Date.now();
+    await setUp();
+    server().accounts.setTimezone('alice', 'Europe/Berlin');
+    await draft({ 'widgets/night/index.html': '<p>n</p>', 'widgets/night/widget.json': widget({ window: WINDOW }) });
+    expect((await report()).timezone).toBe('Europe/Berlin');
+  });
+
+  it('wakes a sleeping workspace when it opens, though it slept less than SLEEP_REFRESH_EVERY, keeps it awake while it is open, and lets it sleep once its script ended it', async () => {
+    const board = await world.api<BoardResponse>('GET', '/api/board', { as: 'alice' });
+    expect(board.body.widgets.night?.manifest.refresh).toEqual({ command: './refresh.mjs', every: '6h', window: WINDOW });
+    await fallAsleep();
+    // 04:59:30 in Berlin: not yet.
+    advance(at('2026-12-14T03:59:30Z') - now());
+    await sleep().tick();
+    expect(jobsOf('start')).toHaveLength(0);
+    // 05:00:15: it has slept a quarter of an hour, and wakes.
+    advance(45_000);
+    await sleep().tick();
+    await wakeUp();
+    expect(rows('SELECT reason FROM workspace_wakes WHERE user_id = ?', 'alice').at(-1)).toEqual({ reason: 'scheduled-refresh' });
+    // Nothing else to do for an hour and a half: it is not asked to sleep while the window is open.
+    const asked = triggers('alice', 'sleep').length;
+    for (let i = 0; i < 9; i++) {
+      advance(10 * MIN);
+      await sleep().tick();
+    }
+    expect(triggers('alice', 'sleep')).toHaveLength(asked);
+    // 06:40: what the script waited for came, and it ended the window; the workspace had nothing to do
+    // before, so it is asked at once.
+    advance(at('2026-12-14T05:40:00Z') - now());
+    await report({ windowEnded: new Date(now()).toISOString() });
+    expect(server().records.refreshStatus('alice').night?.windowEnded).toBe('2026-12-14T05:40:00.000Z');
+    await sleep().tick();
+    await nextTrigger('alice', 'sleep', asked + 1);
+  });
+
+  it('after its hours the workspace sleeps, and the next day\'s window wakes it again', async () => {
+    advance(at('2026-12-14T04:30:00Z') - now());
+    await sleep().tick();
+    advance(at('2026-12-14T08:59:00Z') - now());
+    await sleep().tick();
+    expect(triggers('alice', 'sleep')).toHaveLength(0);
+    // 10:00:30 in Berlin: closed.
+    advance(at('2026-12-14T09:00:30Z') - now());
+    await report();
+    await sleep().tick();
+    const ask = await nextTrigger('alice', 'sleep');
+    expect(await world.answer('alice', ask.id, true)).toBe(200);
+    const stop = await nextJob('stop');
+    expect((await provisioner.step(stop.id, 'accepted')).status).toBe(200);
+    runnerDown('alice');
+    expect((await provisioner.done(stop.id, true, null, 'stopped')).status).toBe(200);
+    // A window ended yesterday counts for nothing today: 05:00 the next day wakes it.
+    await report({ windowEnded: '2026-12-14T05:40:00.000Z' });
+    advance(at('2026-12-15T03:59:00Z') - now());
+    await sleep().tick();
+    expect(jobsOf('start')).toHaveLength(0);
+    advance(2 * MIN);
+    await sleep().tick();
+    await nextJob('start');
+  });
+
+  it('hub admin sleep says no while a window is open', async () => {
+    advance(at('2026-12-14T04:30:00Z') - now());
+    const out: string[] = [];
+    const asked = runSleepCommand(['sleep', 'alice'], world.hub.config, { out: (l) => out.push(l), err: () => {} }, { waitMs: 4000, pollMs: 50, now });
+    await new Promise((r) => setTimeout(r, 50));
+    await sleep().tick();
+    expect(await asked).toBe(3);
+    expect(out.join('\n')).toContain('the refresh window of the tile night is open until 2026-12-14T09:00:00.000Z');
+  });
+
+  it('a window that is not right is an error, and the windows of a workspace together have at most 8 hours', async () => {
+    await draft({
+      'widgets/a-one/index.html': '<p>1</p>',
+      'widgets/a-one/widget.json': widget({ window: { from: '04:00', until: '09:00', every: '5m' } }),
+      'widgets/b-two/index.html': '<p>2</p>',
+      'widgets/b-two/widget.json': widget({ window: { from: '08:00', until: '11:00', every: '10m' } }),
+      'widgets/c-three/index.html': '<p>3</p>',
+      'widgets/c-three/widget.json': widget({ window: { from: '12:00', until: '13:30', every: '5m' } }),
+      'widgets/d-four/index.html': '<p>4</p>',
+      'widgets/d-four/widget.json': widget({ window: { from: '05:00', until: '12:00', every: '5m' } }),
+      'widgets/e-five/index.html': '<p>5</p>',
+      'widgets/e-five/widget.json': widget({ window: { from: '05:00', until: '06:00', every: '2m' } }),
+    });
+    const check = await world.api('GET', '/api/check', { as: 'alice' });
+    const problems = check.body.problems as Array<{ level: string; file: string; message: string }>;
+    const of = (name: string) => problems.filter((p) => p.file === `widgets/${name}/widget.json`);
+    // 04:00 to 09:00 and 08:00 to 11:00 are seven hours together; the third would make eight and a half.
+    expect(of('a-one')).toEqual([]);
+    expect(of('b-two')).toEqual([]);
+    expect(of('c-three')).toEqual([expect.objectContaining({ level: 'error', message: expect.stringContaining('cover at most 8 hours of the day together, and those of "a-one", "b-two" cover 7 hours') })]);
+    expect(of('d-four')).toEqual([expect.objectContaining({ level: 'error', message: expect.stringContaining('"refresh.window" is 7 hours long; a window is at most 6 hours') })]);
+    expect(of('e-five')).toEqual([expect.objectContaining({ level: 'error', message: expect.stringContaining('"refresh.window.every" is a number of minutes from "5m" to "15m"') })]);
+    const board = await world.api<BoardResponse>('GET', '/api/board', { as: 'alice' });
+    expect(board.body.widgets['c-three']?.manifest.refresh?.window).toBeUndefined();
+    expect(board.body.widgets['b-two']?.manifest.refresh?.window).toEqual({ from: '08:00', until: '11:00', every: '10m' });
   });
 });
 

@@ -65,6 +65,8 @@ export const refreshStatusSchema = z.object({
           .array(z.string().refine(isSecretName, { error: 'missingSecrets holds secret names' }))
           .max(MAX_SECRETS, { error: `missingSecrets holds at most ${MAX_SECRETS} names` })
           .optional(),
+        // When the script last ended its refresh window for the day.
+        windowEnded: isoTime.optional(),
       }),
     )
     .refine((widgets) => Object.keys(widgets).length <= 200, { error: 'at most 200 widgets' }),
@@ -86,6 +88,7 @@ export function refreshStatuses(widgets: z.infer<typeof refreshStatusSchema>['wi
     // Its code only with the whole message.
     if (s.messageSaid && (s.message ?? '').length <= 500) statuses[name]!.messageSaid = s.messageSaid;
     if (s.missingSecrets && s.missingSecrets.length > 0) statuses[name]!.missingSecrets = [...new Set(s.missingSecrets)];
+    if (s.windowEnded) statuses[name]!.windowEnded = new Date(s.windowEnded).toISOString();
   }
   return statuses;
 }
@@ -316,12 +319,14 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     forgetLinesOfFailedRefreshes(ctx, user, changed);
     // Only a tile whose refresh turns into a problem, or out of one, changes the notices; not every run.
     if (refreshProblemsChanged(before, changed)) noticesChanged(bus, user);
-    return c.json({ ok: true });
+    // The account's time zone, in which the refresh windows are: a change reaches the runner here.
+    return c.json({ ok: true, timezone: server.routines.timezone(user) });
   });
 
   // What the hub kept of the runner's last report, for a runner that starts
-  // again (it may have slept): a script runs at its start only when its time has passed.
-  app.get('/api/workspace/refresh-status', (c) => c.json({ widgets: server.records.refreshStatus(c.get('user')) }));
+  // again (it may have slept): a script runs at its start only when its time has passed. With the
+  // account's time zone, in which the refresh windows are.
+  app.get('/api/workspace/refresh-status', (c) => c.json({ widgets: server.records.refreshStatus(c.get('user')), timezone: server.routines.timezone(c.get('user')) }));
 
   // The page, the workspace token, and a builder run's token (`bin/board refresh`).
   // With `?wait=1` the answer comes once the script has finished, with its result, so
