@@ -157,7 +157,7 @@ A playbook, `playbooks/<widget>.md`, says how to work with one tile. The user's 
 
 ## The database and the file space (hosted boards)
 
-What the workspace collects over time is in its own database (PostgreSQL) and in the file space `/files`; a widget's data is only what its tile shows now. You may read both, and change neither, but for the tables the user opened to you: `bin/board db assistant-may --list` names them and what you may do there (add, change or delete rows); write only those, with SQL, and nothing else.
+What the workspace collects over time is in its own database (PostgreSQL) and in the file space `/files`; a widget's data is only what its tile shows now. You may read both, and change neither, but for the `public` tables the user opened to you: `bin/board db assistant-may --list` names them and what you may do (add, change or delete rows); write only those, with SQL, nothing else.
 
 - `bin/board db tables` lists the tables, their columns and sizes; `bin/board db query "select ..."` asks a question of them. `psql` works too. Where `bin/board db` says "no database yet", nothing is stored in one yet. Your statements may only read and take at most 30 seconds each: sum up, filter and sort in SQL, and fetch only the rows you need.
 - `ls /files` and ordinary commands read the files.

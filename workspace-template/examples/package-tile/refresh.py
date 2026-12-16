@@ -240,11 +240,12 @@ class Run:
 
 
 def database_address():
-    """The workspace's database, as a libpq address, with the project's schema first on its search path."""
+    """The workspace's database, as a libpq address, with the project's schema alone on its search path: the
+    project reaches nothing else of the database, not the schema public."""
     host = os.environ.get('PGHOST', '/run/board/db').replace('/', '%2F')
     database = os.environ.get('PGDATABASE', 'board')
     schema = os.environ.get('PROJECT_SCHEMA', 'public')
-    return f'postgresql:///{database}?host={host}&options=-csearch_path%3D{schema}%2Cpublic'
+    return f'postgresql:///{database}?host={host}&options=-csearch_path%3D{schema}'
 
 
 def files_folder():
