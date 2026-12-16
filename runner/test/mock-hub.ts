@@ -3084,6 +3084,8 @@ export class MockHub {
     // bin/board suggest, any run for its own run.
     const next = /^\/api\/workspace\/runs\/([^/]+)\/next$/.exec(path);
     if (next) return method === 'POST' && decodeURIComponent(next[1] ?? '') === run;
+    // bin/board project settings --propose, any run (the hub refuses a routine's in the route).
+    if (/^\/api\/workspace\/projects\/[^/]+\/settings\/proposals$/.test(path)) return method === 'POST';
     // bin/board tell, an assistant's run for its own run.
     const told = /^\/api\/workspace\/runs\/([^/]+)\/tell$/.exec(path);
     if (told) return mode === 'assistant' && method === 'POST' && decodeURIComponent(told[1] ?? '') === run;

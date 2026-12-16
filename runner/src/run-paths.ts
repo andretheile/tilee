@@ -16,6 +16,8 @@
  *   GET, HEAD, POST /api/routines
  *   PATCH, DELETE   /api/routines/:id
  *   POST            /api/workspace/runs/:run/next   (bin/board suggest)
+ *   POST            /api/workspace/projects/:name/settings/proposals   (bin/board project settings --propose;
+ *                                                  the hub refuses a routine's run)
  * An assistant or routine run only:
  *   PUT, DELETE     /api/now-note                         (bin/board now note, now remove-note)
  *   POST            /api/workspace/runs/:run/suggestion
@@ -44,6 +46,7 @@ export function runMayAsk(mode: 'builder' | 'assistant', method: string, pathnam
   if (/^\/api\/workspace\/runs\/[^/]+\/suggestion$/.test(pathname)) return mode === 'assistant' && method === 'POST';
   // The next steps under the run's answer (bin/board suggest).
   if (/^\/api\/workspace\/runs\/[^/]+\/next$/.test(pathname)) return method === 'POST';
+  if (/^\/api\/workspace\/projects\/[^/]+\/settings\/proposals$/.test(pathname)) return method === 'POST';
   // What an assistant's run sends to the person's channels on purpose.
   if (/^\/api\/workspace\/runs\/[^/]+\/tell$/.test(pathname)) return mode === 'assistant' && method === 'POST';
   // `bin/board file list` and `remove`; giving is the socket's own path.

@@ -337,8 +337,8 @@ export class ProjectHub {
   /** Its settings as the list shows them: the page reads the settings themselves when it opens their part. */
   #settingsSummary(user: string, name: string, source: string): ProjectSettingsSummary {
     const view = source === 'packages' ? this.#settings?.view(user, name) : null;
-    if (!view) return { state: source === 'packages' ? 'not_read' : 'repository', count: 0, missing: [], savedAt: null };
-    return { state: view.state, count: view.settings.length, missing: view.missing, savedAt: view.savedAt };
+    if (!view) return { state: source === 'packages' ? 'not_read' : 'repository', count: 0, missing: [], savedAt: null, proposals: [] };
+    return { state: view.state, count: view.settings.length, missing: view.missing, savedAt: view.savedAt, proposals: view.proposals };
   }
 
   /**

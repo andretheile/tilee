@@ -1,6 +1,7 @@
 // A project's settings, the values, on the hub: only the person sets them, on the page, each checked
 // against what the package's contract declares, all or none; what an update of the package, a removal
-// and a new connection of the runner do to them; the versioned list the runner is sent.
+// and a new connection of the runner do to them; the versioned list the runner is sent; what a
+// builder's or an assistant's run proposes, and the person sets with one press or puts away.
 
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -95,8 +96,11 @@ const rows = (sql: string, ...params: string[]) => {
   }
 };
 
+let clock = Date.parse('2026-12-16T10:00:00.000Z');
+
 beforeEach(async () => {
-  world = await createWorld({ now: () => Date.parse('2026-12-16T10:00:00.000Z'), routineTickMs: 0, jobSweepMs: 0 });
+  clock = Date.parse('2026-12-16T10:00:00.000Z');
+  world = await createWorld({ now: () => clock, routineTickMs: 0, jobSweepMs: 0 });
   world.addUser('alice');
   world.separateUsers('alice');
   expect((await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: REPORT })).status).toBe(200);
@@ -146,15 +150,15 @@ describe('the person sets the values, on the page', () => {
   it('the list of projects says of each what the page needs for a tile\'s settings step: declared, how many, what is missing, the first save', async () => {
     const summary = async () => ((await world.api('GET', '/api/projects', { as: 'alice' })).body.projects as Array<{ name: string; settings: unknown }>).find((p) => p.name === 'coach_tool')?.settings;
     await project();
-    expect(await summary()).toEqual({ state: 'not_read', count: 0, missing: [], savedAt: null });
+    expect(await summary()).toEqual({ state: 'not_read', count: 0, missing: [], savedAt: null, proposals: [] });
     await reading(LOCK1, DECLARED1);
-    expect(await summary()).toEqual({ state: 'declared', count: 8, missing: ['COACH_HOME'], savedAt: null });
+    expect(await summary()).toEqual({ state: 'declared', count: 8, missing: ['COACH_HOME'], savedAt: null, proposals: [] });
     expect((await put({ COACH_HOME: 'Lisbon' })).status).toBe(200);
-    expect(await summary()).toEqual({ state: 'declared', count: 8, missing: [], savedAt: '2026-12-16T10:00:00.000Z' });
+    expect(await summary()).toEqual({ state: 'declared', count: 8, missing: [], savedAt: '2026-12-16T10:00:00.000Z', proposals: [] });
     // An update with a new required setting: missing again, the first save stays.
     await project(LOCK2, 'update');
     await reading(LOCK2, DECLARED2);
-    expect(await summary()).toEqual({ state: 'declared', count: 7, missing: ['COACH_GOAL'], savedAt: '2026-12-16T10:00:00.000Z' });
+    expect(await summary()).toEqual({ state: 'declared', count: 7, missing: ['COACH_GOAL'], savedAt: '2026-12-16T10:00:00.000Z', proposals: [] });
   });
 
   it('every type\'s value taken as the environment gets it, the account\'s never; the runner is sent the list with a new version', async () => {
@@ -314,5 +318,169 @@ describe('what an event does to the values', () => {
     await project();
     const after = await world.runner('alice');
     expect(await waitFor(() => lists(after)[0])).toMatchObject({ type: 'project-settings', version: 0, projects: [] });
+  });
+});
+
+describe('a run proposes a value, the person sets it', () => {
+  const propose = (token: string, name: string, value: string, project = 'coach_tool') =>
+    world.api('POST', `/api/workspace/projects/${project}/settings/proposals`, { ...bearer(token), body: { name, value } });
+  const waiting = async () => (await get()).body.proposals as Array<Record<string, any>>;
+  const setIt = (id: string, init: Record<string, unknown> = { as: 'alice' }) => world.api('POST', `/api/projects/coach_tool/settings/proposals/${id}/set`, init);
+
+  async function routineToken(): Promise<string> {
+    const made = await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look.', schedule: { kind: 'daily', times: ['07:00'] } } });
+    expect(made.status, made.text).toBe(201);
+    const before = triggersOf(runner, 'agent-run').length;
+    expect((await world.api('POST', `/api/routines/${made.body.id}/run`, { as: 'alice' })).status).toBeLessThan(300);
+    return (await waitFor(() => triggersOf(runner, 'agent-run')[before])).runToken as string;
+  }
+
+  it('a builder\'s and an assistant\'s run in a chat propose; each refusal is a sentence the agent can act on', async () => {
+    await project();
+    await reading(LOCK1, DECLARED1);
+    const assistant = await runToken('assistant');
+    const made = await propose(assistant, 'COACH_NAME', 'Kai');
+    expect(made.status, made.text).toBe(201);
+    expect(made.body.message).toContain('Nothing is set yet: the person sets it with one press under your answer, or in Settings, Projects.');
+    const run = triggersOf(runner, 'agent-run').at(-1)!.run;
+    expect(await waiting()).toEqual([
+      { id: made.body.proposal, project: 'coach_tool', setting: expect.objectContaining({ env: 'COACH_NAME', label: { en: "Coach's name", de: 'Name des Coachs' } }), value: 'Kai', current: 'Thresy', by: 'assistant', run, at: '2026-12-16T10:00:00.000Z' },
+    ]);
+    // The list of projects carries it, for the card under the answer.
+    expect((await world.api('GET', '/api/projects', { as: 'alice' })).body.projects[0].settings.proposals).toHaveLength(1);
+    // Nothing is set by a proposal.
+    expect(rows('SELECT 1 FROM project_settings')).toEqual([]);
+
+    const refusal = async (res: Promise<{ status: number; body: any }>, status: number, code: string, words: string) => {
+      const r = await res;
+      expect(r.status, JSON.stringify(r.body)).toBe(status);
+      expect(r.body.error.code).toBe(code);
+      expect(r.body.error.message).toContain(words);
+    };
+    await refusal(propose(assistant, 'COACH_CYCLE', 'true'), 403, 'consent_setting', 'only the person turns it on, themselves, in Settings, Projects. Never propose it');
+    await refusal(propose(assistant, 'COACH_TZ', 'Europe/Lisbon'), 409, 'account_setting', "COACH_TZ is always the account's time zone, never set for the project: the person changes it in Settings, Time zone");
+    await refusal(propose(assistant, 'COACH_LANGUAGE', 'de'), 409, 'account_setting', 'Settings, Look');
+    await refusal(propose(assistant, 'COACH_MOOD', 'calm'), 404, 'unknown_setting', 'coach_tool declares no setting COACH_MOOD: bin/board project settings coach_tool lists them.');
+    // The same sentence the person gets under the field, with the name.
+    await refusal(propose(assistant, 'COACH_NAME', 'K'.repeat(41)), 400, 'invalid_value', 'COACH_NAME: Must be at most 40 characters. Nothing was proposed.');
+    await refusal(propose(assistant, 'COACH_PER_PASS', '99'), 400, 'invalid_value', 'COACH_PER_PASS: Must be at most 50.');
+    await refusal(propose(assistant, 'COACH_SPORTS', 'run'), 409, 'same_value', 'COACH_SPORTS is "run" already: nothing to propose.');
+    await refusal(propose(assistant, 'COACH_SEX', ''), 409, 'same_value', 'COACH_SEX is not set already');
+    await refusal(propose(assistant, 'COACH_NAME', 'Kai', 'no_such'), 404, 'not_found', 'There is no project no_such');
+    // A script or a job (the workspace token) and a routine's run.
+    await refusal(world.api('POST', '/api/workspace/projects/coach_tool/settings/proposals', { token: 'alice', body: { name: 'COACH_NAME', value: 'Kai' } }), 403, 'run_token_required', "A tile's script or job does not propose a setting");
+    // None of the refused made or changed a proposal.
+    expect((await waiting()).map((p) => [p.setting.env, p.value])).toEqual([['COACH_NAME', 'Kai']]);
+    // The builder proposes too.
+    const builder = await runToken('builder');
+    expect((await propose(builder, 'COACH_SPORTS', 'ride,run')).status).toBe(201);
+    expect((await waiting()).find((p) => p.setting.env === 'COACH_SPORTS')).toMatchObject({ value: 'run,ride', current: 'run', by: 'builder' });
+  });
+
+  it("a routine's run is refused, with why", async () => {
+    await project();
+    await reading(LOCK1, DECLARED1);
+    const routine = await routineToken();
+    const res = await propose(routine, 'COACH_NAME', 'Mo');
+    expect(res.status).toBe(403);
+    expect(res.body.error).toMatchObject({ code: 'not_for_routines' });
+    expect(res.body.error.message).toContain("A routine's run does not propose a setting: nobody is there to answer it.");
+    expect(await waiting()).toEqual([]);
+  });
+
+  it('a new proposal for the same setting replaces the one that waits; at most 20 an hour per workspace', async () => {
+    await project();
+    await reading(LOCK1, DECLARED1);
+    const assistant = await runToken('assistant');
+    const first = await propose(assistant, 'COACH_HOME', 'Porto');
+    const second = await propose(assistant, 'COACH_HOME', 'Lisbon');
+    expect(second.body).toMatchObject({ replaced: true });
+    expect(second.body.message).toContain('in place of the proposal that waited for it');
+    expect((await waiting()).map((p) => [p.id, p.value])).toEqual([[second.body.proposal, 'Lisbon']]);
+    expect(first.body.proposal).not.toBe(second.body.proposal);
+    for (let i = 3; i <= 20; i++) expect((await propose(assistant, 'COACH_HOME', `Town ${i}`)).status).toBe(201);
+    const over = await propose(assistant, 'COACH_NAME', 'Kai');
+    expect(over.status).toBe(429);
+    expect(over.body.error).toMatchObject({ code: 'too_many_proposals' });
+    expect(over.body.error.message).toContain('Tell the person what to set in Settings, Projects instead.');
+    // A refused one does not count, and an hour later there is room again.
+    clock += 60 * 60_000 + 1;
+    expect((await propose(assistant, 'COACH_NAME', 'Kai')).status).toBe(201);
+  });
+
+  it('Set: the person\'s own act, on the page alone, checked again; Not now puts it away; saving the setting ends it', async () => {
+    await project();
+    await reading(LOCK1, DECLARED1);
+    const assistant = await runToken('assistant');
+    const kai = (await propose(assistant, 'COACH_NAME', 'Kai')).body.proposal as string;
+    const porto = (await propose(assistant, 'COACH_HOME', 'Porto')).body.proposal as string;
+    // Another token, and another account, cannot set it.
+    for (const init of [{ token: 'alice' }, bearer(assistant), bearer(await runToken('builder'))]) expect((await setIt(kai, init)).status).toBe(403);
+    world.addUser('bob');
+    expect((await setIt(kai, { as: 'bob' })).status).toBe(404);
+    expect((await world.api('DELETE', `/api/projects/coach_tool/settings/proposals/${kai}`, { ...bearer(assistant) })).status).toBe(403);
+    expect(rows('SELECT 1 FROM project_settings')).toEqual([]);
+
+    const set = await setIt(kai);
+    expect(set.status, set.text).toBe(200);
+    expect(byName(set.body).COACH_NAME).toMatchObject({ value: 'Kai', from: 'person', change: { how: 'proposal:assistant', at: '2026-12-16T10:00:00.000Z' } });
+    expect(set.body.proposals.map((p: { id: string }) => p.id)).toEqual([porto]);
+    // Setting one value is not saving the form: the set-up step still waits for the person's Save.
+    expect(set.body.savedAt).toBeNull();
+    expect(await waitFor(() => lists()[0])).toMatchObject({ version: 1, projects: [{ name: 'coach_tool', values: { COACH_NAME: 'Kai' } }] });
+    expect((await setIt(kai)).body.error.code).toBe('proposal_gone');
+
+    // Not now.
+    const lisbon = (await propose(assistant, 'COACH_HOME', 'Lisbon')).body.proposal as string;
+    expect((await world.api('DELETE', `/api/projects/coach_tool/settings/proposals/${lisbon}`, { as: 'alice' })).status).toBe(200);
+    expect(await waiting()).toEqual([]);
+    expect((await world.api('DELETE', `/api/projects/coach_tool/settings/proposals/${lisbon}`, { as: 'alice' })).status).toBe(404);
+
+    // The person saves that setting themselves: the proposal waits no longer.
+    await propose(assistant, 'COACH_HOME', 'Faro');
+    expect((await put({ COACH_HOME: 'Braga' })).status).toBe(200);
+    expect(await waiting()).toEqual([]);
+  });
+
+  it('a proposal whose value no longer fits at Set is refused and goes; an update that takes the setting away ends it; so does removing the project', async () => {
+    await project();
+    await reading(LOCK1, DECLARED1);
+    const assistant = await runToken('assistant');
+    const name = (await propose(assistant, 'COACH_NAME', 'Kaiser')).body.proposal as string;
+    // The hub's record moves on (as a contract read again would leave it, before the pruning).
+    const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'));
+    db.prepare("UPDATE workspace_projects SET settings_json = ? WHERE user_id = 'alice' AND name = 'coach_tool'").run(JSON.stringify(normal(DECLARED2)));
+    db.close();
+    const unfit = await setIt(name);
+    expect(unfit.status).toBe(409);
+    expect(unfit.body.error.code).toBe('proposal_unfit');
+    expect(rows('SELECT 1 FROM project_setting_proposals')).toEqual([]);
+    expect(rows('SELECT 1 FROM project_settings')).toEqual([]);
+
+    // An update: a proposal for a setting no longer declared, or whose value no longer fits, goes; one that fits stays.
+    await reading(LOCK1, DECLARED1);
+    const sex = await propose(assistant, 'COACH_SEX', 'f');
+    expect(sex.status, sex.text).toBe(201);
+    await propose(assistant, 'COACH_NAME', 'Kaiser');
+    await propose(assistant, 'COACH_HOME', 'Porto');
+    await project(LOCK2, 'update');
+    expect((await reading(LOCK2, DECLARED2)).status).toBe(200);
+    expect((await waiting()).map((p) => [p.setting.env, p.value])).toEqual([['COACH_HOME', 'Porto']]);
+
+    expect((await world.api('DELETE', '/api/projects/coach_tool', { as: 'alice' })).status).toBe(200);
+    expect(rows('SELECT 1 FROM project_setting_proposals')).toEqual([]);
+  });
+
+  it('a waiting proposal is in Waiting of the notices, until it is answered', async () => {
+    await project();
+    await reading(LOCK1, DECLARED1);
+    const assistant = await runToken('assistant');
+    const id = (await propose(assistant, 'COACH_NAME', 'Kai')).body.proposal as string;
+    const notices = async () => ((await world.api('GET', '/api/notices', { as: 'alice' })).body.notices as Array<Record<string, any>>).filter((n) => n.kind === 'setting-proposal');
+    expect(await notices()).toEqual([
+      expect.objectContaining({ key: `setting-proposal:${id}`, group: 'waiting', proposal: id, project: 'coach_tool', setting: 'COACH_NAME', label: { en: "Coach's name", de: 'Name des Coachs' }, by: 'assistant' }),
+    ]);
+    expect((await setIt(id)).status).toBe(200);
+    expect(await notices()).toEqual([]);
   });
 });

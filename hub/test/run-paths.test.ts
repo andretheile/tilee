@@ -36,7 +36,7 @@ const NAMED = [
   '/api/db/assistant-grants',
   '/api/now', '/api/now/todo', '/api/now/@ann/todo', '/api/routines', '/api/routines/rt_1', '/api/routines/rt_1/run',
   '/api/workspace/runs/run_1/suggestion', '/api/workspace/refresh/todo', '/api/workspace/secrets', '/api/library', '/api/library/lib_1',
-  '/api/workspace/jobs/requests', '/api/widgets/search',
+  '/api/workspace/jobs/requests', '/api/widgets/search', '/api/workspace/projects/coach/settings/proposals',
 ];
 const OTHERS = [
   '/api/agents', '/api/agents/claude/check', '/api/agents/active', '/api/assets', '/api/board', '/api/chat', '/api/chat/messages', '/api/db',

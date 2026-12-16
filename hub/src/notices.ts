@@ -35,6 +35,7 @@ import { channelsOf } from './routines.ts';
 import { storedSaid } from './said.ts';
 import type { SharedTarget } from './shares.ts';
 import { newerVersions, recordOf } from './tile-updates.ts';
+import { readSettings, type SettingWords } from '@tilee/rules/project-settings';
 import {
   AGENT_NAMES,
   folderName,
@@ -106,6 +107,16 @@ function strings(raw: string | null): string[] {
     return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
   } catch {
     return [];
+  }
+}
+
+/** The package's words for a setting's name, from the declared list the hub keeps; null without. */
+function settingLabel(json: string | null, name: string): SettingWords | null {
+  try {
+    const read = readSettings(JSON.parse(json ?? 'null'));
+    return 'problem' in read ? null : (read.settings.optional.find((s) => s.env === name)?.label ?? null);
+  } catch {
+    return null;
   }
 }
 
@@ -349,6 +360,16 @@ export class NoticeStore {
       .all(account, now - PENDING_DAYS * DAY_MS, PER_KIND) as { id: string; kind: 'add' | 'update'; name: string; requested_at: number }[];
     for (const row of projects) {
       add('waiting', `project-request:${row.id}`, new Date(row.requested_at).toISOString(), { kind: 'project-request', request: row.id, name: row.name, change: row.kind });
+    }
+    // A value a run proposes for a project's setting, while it waits (one per setting at most).
+    const proposals = this.#db
+      .prepare(
+        `SELECT q.id, q.project, q.name, q.by_whom, q.proposed_at, p.settings_json FROM project_setting_proposals q
+         JOIN workspace_projects p ON p.user_id = q.user_id AND p.name = q.project WHERE q.user_id = ? ORDER BY q.proposed_at DESC LIMIT ?`,
+      )
+      .all(account, PER_KIND) as { id: string; project: string; name: string; by_whom: 'builder' | 'assistant'; proposed_at: string; settings_json: string | null }[];
+    for (const row of proposals) {
+      add('waiting', `setting-proposal:${row.id}`, row.proposed_at, { kind: 'setting-proposal', proposal: row.id, project: row.project, setting: row.name, label: settingLabel(row.settings_json, row.name), by: row.by_whom });
     }
     const grants = this.#db
       .prepare("SELECT table_name, requested_at FROM assistant_db_grants WHERE user_id = ? AND wants IS NOT NULL AND wants <> '[]' ORDER BY table_name LIMIT ?")
