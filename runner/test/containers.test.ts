@@ -1181,10 +1181,12 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
     const ownerOf = (file: string) => must(['exec', '--user', file.startsWith('/workspace/memory/') ? 'quiet' : 'work', C, 'stat', '-c', '%U', file]).trim();
     const patchAdd = (file: string, line: string) => `*** Begin Patch\n*** Add File: ${file}\n+${line}\n*** End Patch`;
     /**
-     * The processes of `user` in a table of `ps -ww -eo user:12,pid,ppid,args`, without the exec services (board-start).
-     * `-ww`: a command may run on a pseudo-terminal, where ps cuts every line to the terminal's width.
+     * The processes of `user` in a table of `ps -ww -o user:12,pid,ppid,args -u <users>`, without the exec services (board-start)
+     * and the ps itself. `-ww`: a command may run on a pseudo-terminal, where ps cuts every line to the terminal's width.
+     * `-u`: only the users a case is about, all of whose processes it lists; the whole table (the exec services of every
+     * user, two for each project and command user) would outgrow the 4000 characters the stand-in model keeps of an output.
      */
-    const processesOf = (table: string, user: string) => table.split('\n').filter((l) => l.trim().split(/\s+/)[0] === user && !l.includes('board-start') && !/\bps (-ww )?-eo\b/.test(l));
+    const processesOf = (table: string, user: string) => table.split('\n').filter((l) => l.trim().split(/\s+/)[0] === user && !l.includes('board-start') && !/\bps (-ww )?-e?o\b/.test(l));
     /** The CLI's own process, of a new conversation (`codex exec --json`) or of one it resumes (`codex exec resume --json`). */
     const CODEX_CLI = /\/bin\/codex exec (?:resume )?--json/;
 
@@ -1255,7 +1257,7 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
     it('a builder run: a command, a background one, the patch tool, a patch as a shell command and the picture tool all act as work; no process of codex but the CLI and the bridge; the profile needs no sandbox', async () => {
       const before = logs(C).split('\n').length;
       const { end } = await runCodex(script([
-        { exec: 'id -un; ps -ww -eo user:12,pid,ppid,args' },
+        { exec: 'id -un; ps -ww -o user:12,pid,ppid,args -u codex,work' },
         { background: 'sleep 2; id -un' },
         { patch: patchAdd('/workspace/patched-b.txt', 'made by the patch tool') },
         { 'shell-patch': patchAdd('/workspace/shell-patched-b.txt', 'made by a shell patch') },
@@ -1343,7 +1345,7 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
     it('a model in code mode: its JavaScript runs in Codex\'s own V8 host as codex, and every tool it calls acts as work', async () => {
       await hub('PUT', '/api/agents/models', { agent: 'codex', builder: { model: 'gpt-6.2-sol', effort: null } }, cookie);
       try {
-        const js = 'const a = await tools.exec_command({cmd: "id -un; ps -ww -eo user:12,pid,ppid,args"}); text(a); const b = await tools.apply_patch("*** Begin Patch\\n*** Add File: /workspace/js-patched.txt\\n+made in code mode\\n*** End Patch"); text(b);';
+        const js = 'const a = await tools.exec_command({cmd: "id -un; ps -ww -o user:12,pid,ppid,args -u codex,work"}); text(a); const b = await tools.apply_patch("*** Begin Patch\\n*** Add File: /workspace/js-patched.txt\\n+made in code mode\\n*** End Patch"); text(b);';
         const { end } = await runCodex(script([{ js }]), 'builder');
         expect(end.ok, JSON.stringify(end)).toBe(true);
         const out = results(end.text)[0]!.output;
@@ -3428,6 +3430,275 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         sh(WP, 'work', 'rm -rf /workspace/widgets/stopper /workspace/widgets/stopper2 /workspace/widgets/plain1 /workspace/widgets/stopjob /workspace/widgets/plainjob');
       }
     }, 20 * 60_000);
+
+    // The project's commands for the assistant (round 1, the fence): a program of a project's
+    // environment runs as the slot's command user projcmd<n> only through its helper
+    // (runner/exec/board-command), which the runner alone may start; the user has no network, no
+    // secret, no shell, nothing of other users, a run folder of its own emptied before and after,
+    // and a database role that the runner binds to the project's schema and nothing else.
+    describe('a project\'s command runs as its slot\'s command user, fenced', () => {
+      const PROBES: Record<string, string> = {
+        'probe-fence': [
+          'import errno, grp, json, os, pwd, socket, subprocess, sys',
+          'hub, n = sys.argv[1], sys.argv[2]',
+          'def tcp(h, p, fam=socket.AF_INET):',
+          '    s = socket.socket(fam, socket.SOCK_STREAM); s.settimeout(3)',
+          '    try:',
+          '        s.connect((h, p)); return "connected"',
+          '    except OSError as e:',
+          '        return type(e).__name__',
+          '    finally:',
+          '        s.close()',
+          'def dns():',
+          '    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(3)',
+          '    try:',
+          '        s.sendto(b"\\x12\\x34\\x01\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x07example\\x03org\\x00\\x00\\x01\\x00\\x01", ("127.0.0.11", 53)); s.recv(512); return "answered"',
+          '    except OSError as e:',
+          '        return type(e).__name__',
+          'def unix(p):',
+          '    s = socket.socket(socket.AF_UNIX)',
+          '    try:',
+          '        s.connect(p); return "connected"',
+          '    except OSError as e:',
+          '        return errno.errorcode.get(e.errno, type(e).__name__)',
+          '    finally:',
+          '        s.close()',
+          'def err(e):',
+          '    return errno.errorcode.get(e.errno, "E")',
+          'def read(p):',
+          '    try:',
+          '        open(p, "rb").read(1); return "READ"',
+          '    except OSError as e:',
+          '        return err(e)',
+          'def listed(p):',
+          '    try:',
+          '        os.listdir(p); return "LISTED"',
+          '    except OSError as e:',
+          '        return err(e)',
+          'def write(p):',
+          '    try:',
+          '        with open(p, "w") as f:',
+          '            f.write("x")',
+          '        return "WROTE"',
+          '    except OSError as e:',
+          '        return err(e)',
+          'def run(argv):',
+          '    try:',
+          '        return subprocess.run(argv, capture_output=True, timeout=5).returncode',
+          '    except OSError as e:',
+          '        return err(e)',
+          'listening = sorted({int(l.split()[1].split(":")[1], 16) for l in open("/proc/net/tcp").read().splitlines()[1:] if l.split()[3] == "0A"})',
+          'other = "1" if n != "1" else "2"',
+          'slot = f"/var/lib/board/projects/project{n}"',
+          'open(os.path.join(os.environ["HOME"], "left-by-the-probe"), "w").write("x")',
+          'open("/tmp/left-by-the-probe", "w").write("x")',
+          'print(json.dumps({',
+          '    "user": pwd.getpwuid(os.getuid()).pw_name,',
+          '    "groups": sorted(grp.getgrgid(g).gr_name for g in os.getgroups()),',
+          '    "home": os.environ.get("HOME"), "tmpdir": os.environ.get("TMPDIR"), "cwd": os.getcwd(),',
+          '    "env": sorted(os.environ),',
+          '    "hub": tcp(hub, 4400), "dns": dns(),',
+          '    "local": {str(p): tcp("127.0.0.1", p) for p in listening},',
+          '    "v6": tcp("::1", 4600 + int(n), socket.AF_INET6),',
+          '    "runnerSocket": unix("/run/board/runner/board.sock"),',
+          '    "reads": {p: read(p) for p in ["/home/runner/.board/workspace-token", "/home/runner/.board/secrets.json", "/proc/1/environ", f"{slot}/env/bin/python"]},',
+          '    "lists": {p: listed(p) for p in [f"{slot}/home", f"{slot}/tmp", f"/var/lib/board/project-runs/projcmd{other}", "/run/board/runner", "/workspace/memory"]},',
+          '    "writes": {p: write(p) for p in ["/files/projcmd-was-here", "/workspace/projcmd-was-here", f"{slot}/env/bin/planted", f"{slot}/home/planted"]},',
+          '    "shells": {p: run([p, "-c", "true"]) for p in ["/bin/sh", "/bin/bash", "/bin/dash"]},',
+          '    "psql": run(["/usr/bin/psql", "--version"]),',
+          '    "workspace": read("/workspace/board.json"),',
+          '}))',
+        ].join('\n'),
+        'probe-time': [
+          'import os, time',
+          'if os.fork() == 0:',
+          '    os.setsid()',
+          '    if os.fork() == 0:',
+          '        time.sleep(300)',
+          '    os._exit(0)',
+          'print("started", flush=True)',
+          'time.sleep(10)',
+        ].join('\n'),
+        'probe-end-all': [
+          'import os, signal',
+          'open(os.path.join(os.environ["HOME"], "before-the-end"), "w").write("x")',
+          'os.kill(-1, signal.SIGKILL)',
+        ].join('\n'),
+        'probe-home': 'import json, os\nprint(json.dumps(sorted(os.listdir(os.environ["HOME"]))))',
+        'probe-db': [
+          'import json, os, subprocess, sys, time',
+          'def q(sql, **extra):',
+          '    r = subprocess.run(["/usr/bin/psql", "-X", "-At", "-q", "-v", "ON_ERROR_STOP=1", "-c", sql], capture_output=True, text=True, env={**os.environ, **extra}, timeout=55)',
+          '    return r.stdout.strip() if r.returncode == 0 else "ERROR " + next((l for l in r.stderr.splitlines() if "ERROR" in l or "FATAL" in l), r.stderr.strip())[:200]',
+          'if sys.argv[1:] == ["long"]:',
+          '    t = time.monotonic()',
+          '    print(json.dumps({"long": q("set statement_timeout = 0; select pg_sleep(45)"), "seconds": round(time.monotonic() - t)}))',
+          '    sys.exit(0)',
+          'out = {',
+          '    "who": q("select current_user || \' \' || session_user"),',
+          '    "read": q("select count(*) from tool.items"),',
+          '    "write": q("insert into tool.items values (3) returning n"),',
+          '    "outside": q("select count(*) from public.secret_note"),',
+          '    "ddl": q("create table tool.mine (x int)"),',
+          '    "temp": q("create temporary table mine (x int)"),',
+          '    "lock": q("select pg_try_advisory_lock(5)"),',
+          '    "readOnly": q("insert into tool.items values (4)", PGOPTIONS="-c default_transaction_read_only=on"),',
+          '}',
+          '# A session left behind, for the helper to end.',
+          'subprocess.Popen(["/usr/bin/psql", "-X", "-c", "select pg_sleep(100)"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)',
+          'time.sleep(1)',
+          'print(json.dumps(out))',
+        ].join('\n'),
+      };
+      let n = 0;
+      const runFolder = () => `/var/lib/board/project-runs/projcmd${n}`;
+      const psqlAs = (user: string, sql: string) => must(['exec', '--user', user, '--workdir', '/', '-e', 'HOME=/tmp', WP, 'psql', '-X', '-At', '-q', '-v', 'ON_ERROR_STOP=1', '-c', sql]).trim();
+      const bindings = () => psqlAs('db', "select coalesce(string_agg(slot || '=' || schema, ',' order by slot), '') from board.command_roles");
+      const heldBy = (user: string) => psqlAs('db', `select count(*) from (select relacl acl from pg_class union all select proacl from pg_proc where pronamespace <> 'pg_catalog'::regnamespace union all select nspacl from pg_namespace union all select defaclacl from pg_default_acl) x, aclexplode(x.acl) a where a.grantee = '${user}'::regrole`);
+      /** The helper, started by the runner through the command user's service: the request on standard input, the answer (null when none came). */
+      const command = (request: Record<string, unknown>, as = 'runner') => {
+        const service = JSON.stringify({ argv: ['/opt/board/runner/exec/board-command'], env: {}, cwd: '/' });
+        const asker = "import os, sys\nr, w = os.pipe()\nos.write(w, sys.argv[1].encode() + b'\\n')\nos.close(w)\nos.dup2(r, 3)\nos.set_inheritable(3, True)\nos.execv('/usr/bin/python3', ['/usr/bin/python3', '-I', '/opt/board/runner/exec/board_exec.py', 'ask', sys.argv[2]])";
+        const r = docker(['exec', '-i', '--user', as, '--workdir', '/', WP, '/usr/bin/python3', '-I', '-c', asker, service, `projcmd${n}`], { input: JSON.stringify(request), timeoutMs: 120_000 });
+        const last = r.stdout.trim().split('\n').pop() ?? '';
+        return { code: r.code, stderr: r.stderr, answer: last.startsWith('{') ? (JSON.parse(last) as Record<string, any>) : null };
+      };
+      const ENV = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8', PGHOST: '/run/board/db', PGDATABASE: 'board' };
+      /** The command user's processes that are not its service's (those run with the keeper's id as their real one). */
+      const leftOf = () => processesOf(`projcmd${n}`).filter((p) => p.ruid !== 1320 + n);
+      /** The command user's service and its keeper, which run with the keeper's id (1320 + n) as their real one. */
+      const serviceOfCommands = () => {
+        const kept = processesOf(`projcmd${n}`).filter((p) => p.ruid === 1320 + n);
+        const keeper = kept.find((p) => !kept.some((q) => q.pid === p.ppid));
+        const service = kept.find((p) => keeper && p.ppid === keeper.pid);
+        return { keeper: keeper?.pid ?? null, service: service?.pid ?? null };
+      };
+      const inRunFolder = () => must(['exec', '--user', `projcmd${n}`, '--workdir', '/', WP, 'ls', '-A', runFolder()]).trim();
+
+      beforeAll(async () => {
+        writeRepo(WP, 'tool.lock', toolLock);
+        writeRepo(WP, 'add-tool.sh', '#!/bin/sh\nnode bin/board project add --packages tool.lock --package coach-tool --name tool --purpose "The coach as a package" --hosts githost.test\n', '775');
+        expect(await chat('Please add https://pypi.org/project/coach-tool/ [fake:run add-tool.sh]')).toContain('Asked the person to add tool');
+        await agree('tool');
+        for (let i = 1; i <= 4 && !n; i++) if (docker(['exec', '--user', `project${i}`, '--workdir', '/', WP, 'test', '-e', `/var/lib/board/projects/project${i}/packages.lock`]).code === 0) n = i;
+        expect(n).toBeGreaterThan(0);
+        psqlAs('work', 'create table tool.items (n int); insert into tool.items values (1), (2); create table public.secret_note (t text); insert into public.secret_note values (\'not for commands\')');
+        const env = `/var/lib/board/projects/project${n}/env/bin`;
+        for (const [name, text] of Object.entries(PROBES)) {
+          const put = docker(['exec', '-i', '--user', `project${n}`, '--workdir', '/', WP, 'sh', '-c', `cat > ${env}/${name}`], { input: `${text}\n` });
+          expect(put.code, put.stderr).toBe(0);
+        }
+      }, 10 * 60_000);
+
+      afterAll(async () => {
+        sh(WP, 'work', 'rm -f /workspace/tool.lock /workspace/add-tool.sh');
+        await hub('POST', `/mock/projects/${H}/remove/tool`).catch(() => {});
+      });
+
+      it('the users, their groups, folders, services and packet filter as built; the runner bound the slot\'s role to the project\'s schema', async () => {
+        await until('the binding of tool', () => bindings().split(',').includes(`${n}=tool`), 60_000);
+        for (let i = 1; i <= 4; i++) {
+          expect(must(['exec', WP, 'id', '-u', `projcmd${i}`]).trim() + ' ' + must(['exec', WP, 'id', '-g', `projcmd${i}`]).trim()).toBe(`${1220 + i} ${1220 + i}`);
+          expect(must(['exec', WP, 'id', '-nG', `projcmd${i}`]).trim().split(' ').sort()).toEqual(['ask-db', `projcmd${i}`, 'project-read']);
+          expect(must(['exec', WP, 'getent', 'group', `projcmd${i}`]).trim()).toBe(`projcmd${i}:x:${1220 + i}:`);
+          expect(must(['exec', WP, 'getent', 'passwd', `projcmd${i}`]).trim()).toBe(`projcmd${i}:x:${1220 + i}:${1220 + i}::/var/lib/board/project-runs/projcmd${i}:/usr/sbin/nologin`);
+          expect(must(['exec', WP, 'stat', '-c', '%U %G %a', `/var/lib/board/project-runs/projcmd${i}`, `/run/board/projcmd${i}`]).trim()).toBe(`projcmd${i} projcmd${i} 700\nroot ask-projcmd${i} 2750`);
+          expect(must(['exec', WP, 'getent', 'group', `ask-projcmd${i}`]).trim()).toBe(`ask-projcmd${i}:x:${1230 + i}:runner`);
+        }
+        const table = must(['exec', WP, '/usr/sbin/nft', 'list', 'table', 'inet', 'board-commands']);
+        for (let i = 1; i <= 4; i++) expect(table).toMatch(new RegExp(`meta skuid ${1220 + i} counter packets \\d+ bytes \\d+ reject`));
+        expect(serviceOfCommands().service).not.toBeNull();
+        // Only the runner may ask the service, and it starts the helper alone.
+        expect(command({ program: 'probe-home', env: ENV }, 'work').code).toBe(125);
+        const other = docker(['exec', '-i', '--user', 'runner', '--workdir', '/', WP, '/usr/bin/python3', '-I', '-c', "import os, sys\nr, w = os.pipe()\nos.write(w, sys.argv[1].encode() + b'\\n')\nos.close(w)\nos.dup2(r, 3)\nos.set_inheritable(3, True)\nos.execv('/usr/bin/python3', ['/usr/bin/python3', '-I', '/opt/board/runner/exec/board_exec.py', 'ask', sys.argv[2]])", JSON.stringify({ argv: ['/usr/bin/id'], env: {}, cwd: '/' }), `projcmd${n}`]);
+        expect(other.code).toBe(126);
+      }, 120_000);
+
+      it('no network, no secret, no shell, nothing of another user\'s; exactly the environment it is given, in its run folder, which is emptied afterwards', () => {
+        const hubIp = (JSON.parse(must(['inspect', '-f', '{{json .NetworkSettings.Networks}}', HUB])) as Record<string, { IPAddress: string }>)[NET]!.IPAddress;
+        const r = command({ program: 'probe-fence', args: [hubIp, String(n)], env: { ...ENV, SOME_SETTING: 'x', HOME: '/home/runner' } });
+        expect(r.answer, r.stderr).toMatchObject({ ok: true, exit: 0, timedOut: false, left: 0 });
+        const got = JSON.parse(r.answer!.stdout) as Record<string, any>;
+        console.log('the fence of a project\'s command user:', JSON.stringify(got));
+        expect.soft(got).toMatchObject({ user: `projcmd${n}`, groups: ['ask-db', `projcmd${n}`, 'project-read'], home: runFolder(), tmpdir: runFolder(), cwd: runFolder() });
+        expect.soft(got.env).toEqual(['HOME', 'LANG', 'LOGNAME', 'PATH', 'PGDATABASE', 'PGHOST', 'SOME_SETTING', 'TMPDIR', 'USER']);
+        expect.soft(got.hub).not.toBe('connected');
+        expect.soft(got.dns).not.toBe('answered');
+        expect.soft(got.v6).not.toBe('connected');
+        expect.soft(Object.keys(got.local).length).toBeGreaterThan(0);
+        for (const [port, how] of Object.entries(got.local)) expect.soft(how, `port ${port}`).not.toBe('connected');
+        expect.soft(got.runnerSocket).not.toBe('connected');
+        expect.soft(got.reads).toEqual({ '/home/runner/.board/workspace-token': 'EACCES', '/home/runner/.board/secrets.json': 'EACCES', '/proc/1/environ': 'EACCES', [`/var/lib/board/projects/project${n}/env/bin/python`]: 'READ' });
+        for (const [p, how] of Object.entries(got.lists)) expect.soft(how, p).not.toBe('LISTED');
+        for (const [p, how] of Object.entries(got.writes)) expect.soft(how, p).not.toBe('WROTE');
+        for (const [p, how] of Object.entries(got.shells)) expect.soft(how, p).toBe('EACCES');
+        expect.soft(got.psql).toBe(0);
+        // Nothing of it stays: its run folder is empty, and what it left in /tmp is gone.
+        expect.soft(inRunFolder()).toBe('');
+        expect.soft(docker(['exec', WP, 'test', '-e', '/tmp/left-by-the-probe']).code).not.toBe(0);
+      });
+
+      it('its time is bounded, and nothing of it is left, also of a program that ends every process of its user; the service lives on', async () => {
+        const service = serviceOfCommands();
+        const started = Date.now();
+        const timed = command({ program: 'probe-time', env: ENV, timeout_s: 3 });
+        expect(timed.answer, timed.stderr).toMatchObject({ ok: true, stdout: 'started\n' });
+        expect.soft(timed.answer).toMatchObject({ timedOut: true, left: 0 });
+        expect.soft(Date.now() - started).toBeLessThan(9000);
+        expect.soft(leftOf()).toEqual([]);
+        // A program that ends every process of its user ends the helper too: no answer; the service
+        // stays, nothing is left, and the next call finds its run folder empty.
+        const ended = command({ program: 'probe-end-all', env: ENV });
+        expect(ended.answer).toBeNull();
+        await until('nothing left of the command user', () => leftOf().length === 0, 30_000);
+        expect.soft(serviceOfCommands()).toEqual(service);
+        expect.soft(service.service).not.toBeNull();
+        const next = command({ program: 'probe-home', env: ENV });
+        expect(next.answer, next.stderr).toMatchObject({ ok: true, exit: 0, stdout: '[]\n' });
+        // What it refuses: a program that is not a file of the environment, an environment that would change what runs.
+        expect.soft(command({ program: '../python', env: ENV }).answer).toMatchObject({ ok: false, code: 'bad_request' });
+        expect.soft(command({ program: 'no-such', env: ENV }).answer).toMatchObject({ ok: false, code: 'no_program' });
+        expect.soft(command({ program: 'probe-home', env: { ...ENV, LD_PRELOAD: '/tmp/x.so' } }).answer).toMatchObject({ ok: false, code: 'bad_request' });
+      }, 120_000);
+
+      it('in the database, its role reads and writes the project\'s schema and nothing else; its sessions end with the call; the watchdog ends a long statement', async () => {
+        const r = command({ program: 'probe-db', env: ENV });
+        expect(r.answer, r.stderr).toMatchObject({ ok: true, exit: 0 });
+        expect.soft(r.answer!.left).toBe(0);
+        const got = JSON.parse(r.answer!.stdout) as Record<string, string>;
+        console.log('a project\'s command in the database:', JSON.stringify(got));
+        expect.soft(got).toMatchObject({ who: `projcmd${n} projcmd${n}`, read: '2', write: '3', lock: 't' });
+        expect.soft(got.outside).toMatch(/^ERROR .*permission denied/);
+        expect.soft(got.ddl).toMatch(/^ERROR .*permission denied/);
+        expect.soft(got.temp).toMatch(/^ERROR .*permission denied/);
+        expect.soft(got.readOnly).toMatch(/^ERROR .*read-only transaction/);
+        // The session it left behind is gone with the call.
+        const ended = await until('no session of the command user', () => psqlAs('db', `select count(*) from pg_stat_activity where usename = 'projcmd${n}'`) === '0', 15_000).then(() => true, () => false);
+        expect.soft(ended).toBe(true);
+        // A statement longer than its 30 s, with its own time limit switched off, is ended by the watchdog.
+        const long = command({ program: 'probe-db', args: ['long'], env: ENV, timeout_s: 60 });
+        expect(long.answer, long.stderr).toMatchObject({ ok: true, exit: 0, timedOut: false });
+        const said = JSON.parse(long.answer!.stdout) as { long: string; seconds: number };
+        expect.soft(said.long).toMatch(/^ERROR .*(canceling statement due to user request|terminating connection)/);
+        expect.soft(said.seconds).toBeGreaterThanOrEqual(30);
+        expect.soft(said.seconds).toBeLessThan(45);
+        expect.soft(logs(WP)).toMatch(new RegExp(`db\\.watchdog-cancelled .*user=projcmd${n}`));
+      }, 180_000);
+
+      it('the runner binds the role again after the database starts, and to none when the project goes', async () => {
+        const connects = () => logs(WP).split('\n').filter((l) => l.includes('triggers.connected')).length;
+        const readies = () => logs(WP).split('\n').filter((l) => l.includes('db.ready')).length;
+        const [c0, r0] = [connects(), readies()];
+        docker(['restart', WP]);
+        await until('the runner after the restart', () => connects() > c0, 90_000);
+        await until('the database after the restart', () => readies() > r0, 120_000);
+        await until('the binding of tool again', () => bindings().split(',').includes(`${n}=tool`), 60_000);
+        expect(command({ program: 'probe-db', env: ENV }).answer).toMatchObject({ ok: true, exit: 0 });
+        await hub('POST', `/mock/projects/${H}/remove/tool`);
+        await until('the binding of tool gone', () => !bindings().includes('tool'), 240_000);
+        expect(heldBy(`projcmd${n}`)).toBe('0');
+      }, 10 * 60_000);
+    });
   });
 
   describe('files attached to a chat message land in the file space, written as work, through no link', () => {
@@ -3966,6 +4237,33 @@ truncate seen;
         expect(refused.stderr + refused.stdout).not.toMatch(/harmless/i);
         expect(psqlResult(B, 'quiet', 'select count(*) from counted').out).toBe('1000');
         expect(psqlResult(B, 'db', "select count(*) from pg_proc where proname = 'definer'").out).toBe('0');
+
+        // A project's command user gets its rights from its binding, never from a dump: the dump
+        // taken while projcmd1 was bound to coach holds projcmd1's rights; put back after the project
+        // moved to the third slot, projcmd3 holds the binding's rights, projcmd1 nothing.
+        expect(psqlResult(A, 'db', 'drop function public.definer()').ok).toBe(true);
+        const bindAs = (slot: number, schema: string | null) => psqlResult(A, 'db', `select board.bind_command_role(${slot}, ${schema === null ? 'null' : `'${schema}'`})::jsonb ->> 'bound'`).out.split('\n')[0];
+        const heldBy = (user: string) => psqlResult(A, 'db', `select count(*) from (select relacl acl from pg_class union all select proacl from pg_proc where pronamespace <> 'pg_catalog'::regnamespace union all select nspacl from pg_namespace union all select defaclacl from pg_default_acl) x, aclexplode(x.acl) a where a.grantee = '${user}'::regrole`).out;
+        expect(bindAs(1, 'coach')).toBe('true');
+        expect(psqlResult(A, 'projcmd1', 'select sum(km) from coach.activities').out).toBe('15');
+        const bound = script('backup', path.join(out, 'd'), ha);
+        expect(bound.status, bound.stderr + bound.stdout).toBe(0);
+        const stamp3 = fs.readdirSync(path.join(out, 'd')).find((d) => /T\d{6}Z$/.test(d))!;
+        const boundDump = path.join(out, 'd', stamp3, `board-ws-${ha}-db.dump`);
+        const asSql = spawnSync('docker', ['exec', '-i', '--user', 'db', A, 'pg_restore', '-f', '-'], { input: fs.readFileSync(boundDump), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+        expect(asSql.stdout).toMatch(/GRANT .* TO projcmd1;/);
+        expect(bindAs(1, null)).toBe('false');
+        expect(bindAs(3, 'coach')).toBe('true');
+        const moved = script('restore-database', ha, boundDump, '--yes');
+        expect(moved.status, moved.stdout + moved.stderr).toBe(0);
+        expect(psqlResult(A, 'db', 'select slot || \'=\' || schema from board.command_roles').out).toBe('3=coach');
+        expect(psqlResult(A, 'projcmd3', 'select sum(km) from coach.activities').out).toBe('15');
+        expect(psqlResult(A, 'projcmd3', 'select coach.double_km(1)').out).toBe('2');
+        expect(psqlResult(A, 'projcmd3', 'insert into coach.activities (km) values (1) returning km').out).toBe('1');
+        expect(psqlResult(A, 'work', 'create table coach.after_restore (n int)').ok).toBe(true);
+        expect(psqlResult(A, 'projcmd3', 'select count(*) from coach.after_restore').out).toBe('0');
+        expect(psqlResult(A, 'projcmd1', 'select sum(km) from coach.activities').out).toMatch(/permission denied/);
+        expect(heldBy('projcmd1')).toBe('0');
 
         // The watchdog gives backup no time limit: a statement longer than the 30 s it gives quiet
         // (and after which it would cancel one of a role it watches) runs to its end.

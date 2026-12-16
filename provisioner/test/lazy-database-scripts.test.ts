@@ -277,9 +277,9 @@ describe('scripts/restore-database and the projects\' schemas', () => {
       'board-db schema coach',
       'board-db schema tides',
       'pg_restore --username=backup --dbname=board --no-owner --verbose',
+      'functions schemas=public,coach,tides',
       'board-db schema coach',
       'board-db schema tides',
-      'functions schemas=public,coach,tides',
     ]);
     // The schemas' own entries and what is no project's stay out; of the rights only the functions' come.
     expect(r.restored).toEqual([...PUBLIC, COACH[1], COACH[2], COACH[3], COACH[5]]);
@@ -296,7 +296,7 @@ describe('scripts/restore-database and the projects\' schemas', () => {
     const named = /the dump taken before the restore, (\S+), holds them/.exec(r.out)![1];
     expect(r.out).toContain(`Dumped the database as it was to ${named}`);
     expect(r.log[0]).toBe('tables of coach,tides');
-    expect(r.log.slice(2)).toEqual(['remove schemas=coach,tides', 'board-db schema coach', 'board-db schema tides', 'pg_restore --username=backup --dbname=board --no-owner --verbose', 'board-db schema coach', 'board-db schema tides', 'functions schemas=public,coach,tides']);
+    expect(r.log.slice(2)).toEqual(['remove schemas=coach,tides', 'board-db schema coach', 'board-db schema tides', 'pg_restore --username=backup --dbname=board --no-owner --verbose', 'functions schemas=public,coach,tides', 'board-db schema coach', 'board-db schema tides']);
     expect(r.restored).toEqual(PUBLIC);
   });
 
@@ -317,7 +317,7 @@ describe('scripts/restore-database and the projects\' schemas', () => {
   it('a workspace without a project puts back the dump\'s projects\' schemas, made first by the set-up', () => {
     const r = server([...PUBLIC, ...COACH], []);
     expect(r.code, r.out).toBe(0);
-    expect(r.log.slice(1)).toEqual(['remove schemas=', 'board-db schema coach', 'pg_restore --username=backup --dbname=board --no-owner --verbose', 'board-db schema coach', 'functions schemas=public,coach']);
+    expect(r.log.slice(1)).toEqual(['remove schemas=', 'board-db schema coach', 'pg_restore --username=backup --dbname=board --no-owner --verbose', 'functions schemas=public,coach', 'board-db schema coach']);
     expect(r.out).not.toMatch(/The dump holds nothing of project/);
   });
 

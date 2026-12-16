@@ -217,7 +217,7 @@ describe.skipIf(!ON)('the real Antigravity CLI in the workspace image, against a
 
   it('a builder run: each command runs as work through board-sh; one left running, one stopped, one given input; no variable, descriptor or search-path entry of the CLI\'s own reaches a command', async () => {
     const r = await runAgy('builder', script([
-      { exec: 'id -un; ps -ww -eo user:12,pid,ppid,args' },
+      { exec: 'id -un; ps -ww -o user:12,pid,ppid,args -u agy,work' },
       { exec: 'export BOARD_X=one; cd /tmp/board/builder; echo "first $(id -un)" > step.txt; pwd' },
       { exec: 'echo "BOARD_X=$BOARD_X"; pwd; cat /tmp/board/builder/step.txt; id -un' },
       { background: 'sleep 3; id -un' },
@@ -234,7 +234,7 @@ describe.skipIf(!ON)('the real Antigravity CLI in the workspace image, against a
     const mine = processesOf(t, 'agy');
     // Of agy: the CLI (and the test's wrapper, which became it) and board-sh only; no bash of its own.
     expect(mine.filter((l) => !/\bagy --output-format stream-json\b/.test(l) && !l.includes(`${SHIM}/bash`)), t).toEqual([]);
-    expect(t.split('\n').some((l) => /^work\s+\d+\s+\d+\s+ps -ww -eo user:12,pid,ppid,args$/.test(l.trim())), t).toBe(true);
+    expect(t.split('\n').some((l) => /^work\s+\d+\s+\d+\s+ps -ww -o user:12,pid,ppid,args -u agy,work$/.test(l.trim())), t).toBe(true);
     expect(t.split('\n').some((l) => new RegExp(`^agy\\s+\\d+\\s+\\d+\\s+/usr/bin/python3 -IB ${SHIM}/bash -c id -un;`).test(l.trim())), t).toBe(true);
     // Nothing of a shell is kept between two commands; what the first left in a file, the second reads.
     expect(printed(r.results[1]!.output)).toBe('/tmp/board/builder');

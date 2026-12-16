@@ -37,7 +37,8 @@
 #      ever connects before the roles and the guard are in place, also when the database is made
 #      while the workspace runs.
 #   4. While it runs, a watchdog looks at every session once a second: a statement of board_ro that
-#      runs longer than 30 seconds, or of board_rw longer than 10 minutes, is cancelled and then
+#      runs longer than 30 seconds (also of a project's command user, projcmd1 to projcmd4), or of
+#      board_rw longer than 10 minutes, is cancelled and then
 #      ended, whatever the session set for itself; so is a session that holds a transaction open,
 #      idle, for as long; and an assistant's transaction that holds more than a reading lock for
 #      longer than its 30 seconds.
@@ -55,7 +56,9 @@
 # shutdown) before the container stops; {"id", "assistant_grants": [...]} applies the person's
 # tables for the assistant, and {"id", "assistant_table": "<name>"} says what a table is (both by
 # board.sql's functions); {"id", "schema": "<name>"} makes a project's schema (nobody but db may
-# make one); {"id", "ensure": true} makes the database and {"id", "drop_empty": true} removes an
+# make one); {"id", "command_role": {"slot": 1..4, "schema": "<name>" | null}} binds that project
+# slot's command user (projcmd<slot>) to the project's schema or to none, and ends its sessions
+# when that changed; {"id", "ensure": true} makes the database and {"id", "drop_empty": true} removes an
 # empty one, and these two the control socket /run/board/db/.control.sock (db's, mode 600) takes
 # too, and nothing else.
 
@@ -94,7 +97,8 @@ NO_DATABASE_YET = 'no database yet'
 # gets the last failure's reason at once.
 RETRY_SECONDS = 60
 # The login roles and the time a statement of each may take (seconds).
-LIMITS = {'work': 600, 'script': 600, 'job': 600, 'quiet': 30, 'runner': 30, 'project1': 600, 'project2': 600, 'project3': 600, 'project4': 600}
+LIMITS = {'work': 600, 'script': 600, 'job': 600, 'quiet': 30, 'runner': 30, 'project1': 600, 'project2': 600, 'project3': 600, 'project4': 600,
+          'projcmd1': 30, 'projcmd2': 30, 'projcmd3': 30, 'projcmd4': 30}
 # How long a cancelled statement may take to go before its session is ended.
 CANCEL_GRACE = 10
 READY_SECONDS = 300
@@ -613,6 +617,27 @@ class Watchdog:
             self.drop()
             return {'error': str(e)[:200]}
 
+    def command_role(self, ask):
+        """{"slot": 1..4, "schema": name or null}: board.bind_command_role."""
+        slot = ask.get('slot') if isinstance(ask, dict) else None
+        name = ask.get('schema') if isinstance(ask, dict) else None
+        if type(slot) is not int or not 1 <= slot <= 4 or not (name is None or project_schema_name(name)):
+            return {'refused': 'a slot 1 to 4 and a project\'s name or null'}
+        try:
+            with Pg('board', timeout=15) as pg:
+                was = pg.query(f'select schema from board.command_roles where slot = {slot}')
+                rows = pg.query(f"select board.bind_command_role({slot}, {'null' if name is None else literal(name)})::text")
+            answer = json.loads(rows[0][0])
+        except (OSError, PgError, ValueError) as e:
+            return {'error': str(e)[:200]}
+        was = was[0][0] if was else None
+        if was != (name if answer.get('bound') else None):
+            # A right taken back is gone for a session only at its next statement: a binding that
+            # changed ends the role's sessions (bound again to the same schema, it lost nothing).
+            self.end_sessions(f'projcmd{slot}')
+            say('command-role', slot=slot, schema=name, bound=bool(answer.get('bound')))
+        return answer
+
     def assistant(self, request):
         """{"assistant_grants": [...]} applies the hub's list; {"assistant_table": name} says what a table is."""
         try:
@@ -879,7 +904,8 @@ def next_requests(channel, control, timeout):
 PROJECT_SCHEMA = re.compile(r'^[a-z][a-z0-9_]{0,31}$')
 # The workspace's roles besides the owner: what a project's schema gives them is put right each time
 # it is made.
-SCHEMA_ROLES = 'public, board_ro, board_assistant, work, script, job, quiet, runner, backup, project1, project2, project3, project4'
+SCHEMA_ROLES = ('public, board_ro, board_assistant, work, script, job, quiet, runner, backup, project1, project2, project3, project4, '
+                'projcmd1, projcmd2, projcmd3, projcmd4')
 
 
 def project_schema_name(name):
@@ -903,7 +929,8 @@ def project_schema(name):
     A project's schema, named as the project, the writing role's (its
     migrations run there as board_rw), which the reading role reads, also tables made later. Made
     again for a schema that is there, it puts its owner's grants right: the reading role uses it and
-    reads every table and sequence, no other role of the workspace holds anything on it.
+    reads every table and sequence, the command user bound to it (board.command_roles) gets its
+    binding again, no other role of the workspace holds anything on it.
     """
     if not project_schema_name(name):
         return {'error': 'not a project\'s name'}
@@ -922,6 +949,7 @@ def project_schema(name):
             pg.query(f'alter default privileges for role board_rw in schema {i} grant select on sequences to board_ro')
             pg.query(f'grant select on all tables in schema {i} to board_ro')
             pg.query(f'grant select on all sequences in schema {i} to board_ro')
+            pg.query(f'select board.rebind_command_roles({literal(name)})')
             pg.query('commit')
         say('schema', name=name)
         return {'schema': name}
@@ -1125,6 +1153,12 @@ def serve(fd):
                 # A project's schema (the runner made sure of a database first).
                 if channel.state == 'ready':
                     respond(project_schema(request.get('schema')))
+                else:
+                    respond({'error': 'there is no database in this start'})
+            elif 'command_role' in request:
+                # A project slot's command user bound to its project's schema, or to none.
+                if channel.state == 'ready':
+                    respond(watchdog.command_role(request.get('command_role')))
                 else:
                     respond({'error': 'there is no database in this start'})
             elif request.get('stop'):
