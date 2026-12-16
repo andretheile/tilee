@@ -472,8 +472,11 @@ export class DatabaseLink implements Database {
   async bindCommandRole(slot: number, schema: string | null): Promise<void> {
     if (this.current.state !== 'ready') return;
     const answer = await this.ask({ command_role: { slot, schema } }, 20_000);
-    if (typeof answer.error === 'string' || typeof answer.refused === 'string' || (schema !== null && answer.bound !== true)) {
-      this.opts.log.error('db.command-role-failed', { slot, schema, reason: String(answer.error ?? answer.refused ?? answer.reason ?? 'not bound').slice(0, 200) });
+    if (typeof answer.error === 'string' || typeof answer.refused === 'string') {
+      this.opts.log.error('db.command-role-failed', { slot, schema, reason: String(answer.error ?? answer.refused).slice(0, 200) });
+    } else if (schema !== null && answer.bound !== true) {
+      // The project's schema is not made yet (the database became ready first): its making binds it.
+      this.opts.log.info('db.command-role-unbound', { slot, schema, reason: String(answer.reason ?? 'not bound').slice(0, 200) });
     }
   }
 
