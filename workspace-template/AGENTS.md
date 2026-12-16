@@ -194,7 +194,7 @@ For "undo the last change to <widget>", look at `git log -- widgets/<name>` (`bi
 - `pinned` is the stable board: 12 columns, rows of 88 px. `x`, `y`, `w`, `h` are integers, `x + w <= 12`, and tiles must not overlap.
 - Never move, resize or remove a pinned tile unless the user asks. Put a new widget in the first free spot unless the user says where. For "next to X" with no free spot beside X, put it directly below X and tell the user. To remove a widget, take it out of `pinned` or its folder's `subTiles`, `page.pinned` and the Now zone; delete `widgets/<name>/` only when the user asks you to delete it.
 - An entry may be a folder of tiles (`folder`, `subTiles`), which opens as a page of its own; a tile is in at most one. Read `manual/layout.md` before you make, change or remove a folder.
-- `"page": { "pinned": [...] }`, when present, is the arrangement of the user's public page, set on the board page. Keep it as it is; who sees a widget there is the user's choice, not the file's.
+- Keep fields you do not change: `"page": { "pinned": [...] }`, the public page (who sees what there is the user's choice), and an entry's `"phone"`, its place on a phone (`manual/layout.md`).
 
 ## A site as a tile
 
