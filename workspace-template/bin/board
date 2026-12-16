@@ -115,7 +115,8 @@ const USAGE = `Usage: bin/board <command>
   db create                    In a builder run: make the database now, if there is none yet (once, a
                                few seconds); db query and db import make it too
   db query "<sql>" [--csv]     Run SQL there and print the answer (read only in an assistant run unless opened)
-  db tables                    List its tables, with their columns, rows (estimated) and sizes
+  db tables                    List the tables of the schema public, with their columns, rows (estimated)
+                               and sizes; a project's tables are in its own schema
   db size                      How large it is
   db import <table> <file|->   Load a CSV file with a header row, or JSON (a list of objects, or one
                                object per line), into an existing table; columns by name
@@ -3609,7 +3610,9 @@ async function dbAbout() {
       ? ' (read only)'
       : role === 'board_assistant'
         ? ' (read only, plus tables opened to the assistant)'
-        : ' (you may make tables and write)';
+        : role.startsWith('proj_')
+          ? ' (its project\'s own schema only)'
+          : ' (you may make tables and write in the schema public; a project\'s schema you only read)';
     console.log(`The workspace's database runs. You act as ${role}${rights}.\n` +
       `Reach it with psql, or any PostgreSQL driver: host ${env.PGHOST} (the socket's folder), database ${env.PGDATABASE}, your own user name, no password.\n` +
       'bin/board db tables lists what is there.');
