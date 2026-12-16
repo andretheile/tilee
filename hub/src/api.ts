@@ -74,6 +74,7 @@ import { tilePages } from './tile-libraries.ts';
 import type { WorkspaceSnapshot } from './workspace.ts';
 import { registerProjectRoutes } from './projects-api.ts';
 import { registerNoticeRoutes } from './notices-api.ts';
+import { registerPlaybookRoutes } from './playbooks-api.ts';
 import { isHubNativeBoard } from './hub-board.ts';
 import { newerVersions } from './tile-updates.ts';
 
@@ -199,6 +200,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerLibraryRoutes(app, ctx);
   // The notices panel: what waits, what is broken, what is new.
   registerNoticeRoutes(app, ctx);
+  // The tiles' instructions for the assistant: read, and switched off and on, by their owner only.
+  registerPlaybookRoutes(app, ctx);
 
   /** `?view=` in server mode: `draft` (the owner's default) or `published`. Local mode has one view. */
   const viewParam = (c: Context<Env>): BoardView | Response => {
@@ -225,6 +228,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     const atConnector = ctx.server ? await tileRunInfos(ctx.server, user) : new Map();
     // The owner's working board in a workspace: whose tiles' sources have a newer version, one lookup per kind.
     const updates = ctx.server && view === 'draft' && !isHubNativeBoard(ctx.server, user) ? newerVersions(ctx.server, snapshot.widgets) : new Map<string, { to: number | null }>();
+    // Which tiles have instructions for the assistant, on the owner's working board only.
+    const playbooks = ctx.server && view === 'draft' && !isHubNativeBoard(ctx.server, user) ? ctx.server.playbooks.states(user, snapshot) : new Map<string, 'on' | 'off'>();
     const widgets: Record<string, WidgetInfo> = {};
     for (const [name, widget] of Object.entries(snapshot.widgets)) {
       // A widget's pictures are part of what its frame shows.
@@ -256,6 +261,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       }
       const update = updates.get(name);
       if (update) info.update = update;
+      const playbook = playbooks.get(name);
+      if (playbook) info.playbook = playbook;
       widgets[name] = info;
     }
     // Widgets other users share, referenced as @owner/name.

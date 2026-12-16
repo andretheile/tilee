@@ -1,4 +1,4 @@
--- user_version 59
+-- user_version 60
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -246,6 +246,8 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_people_marks_1 on people_marks
 
 -- index sqlite_autoindex_people_switches_1 on people_switches
+
+-- index sqlite_autoindex_playbook_consents_1 on playbook_consents
 
 -- index sqlite_autoindex_project_requests_1 on project_requests
 
@@ -1093,6 +1095,18 @@ CREATE TABLE people_switches (
     author      TEXT NOT NULL,
     switched_at TEXT NOT NULL,
     PRIMARY KEY (owner_id, widget)
+  ) STRICT;
+
+-- table playbook_consents on playbook_consents
+CREATE TABLE playbook_consents (
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget     TEXT NOT NULL,
+    sha256     TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    decided_at TEXT NOT NULL,
+    pending    INTEGER NOT NULL CHECK (pending IN (0, 1)),
+    rewritten  INTEGER NOT NULL DEFAULT 0 CHECK (rewritten IN (0, 1)),
+    PRIMARY KEY (user_id, widget)
   ) STRICT;
 
 -- table project_requests on project_requests

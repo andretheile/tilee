@@ -86,7 +86,13 @@ export interface Trigger {
     | 'db-assistant-grants'
     | 'db-assistant-table'
     // The board's files for the person's download.
-    | 'export';
+    | 'export'
+    // A tile's instructions for the assistant, switched off or on again.
+    | 'playbook-set';
+  /** `playbook-set`: on or off, and for on the text and its SHA-256. */
+  on?: boolean;
+  text?: string;
+  sha256?: string;
   /**
    * `library-take`: the entry or starter, its version and title, the
    * name the copy should get (the runner takes the first free one, skipping `avoid`), its files
@@ -333,8 +339,9 @@ export interface FakeRunnerOptions {
 /** The files a take writes: the page, the manifest and the scripts. */
 const TAKE_FILE = /^(?:index\.html|widget\.json|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
-/** What a snapshot may hold. */
+/** What a snapshot may hold; a tile's instructions for the assistant only the draft. */
 const SNAPSHOT_PATH = /^(?:board\.json|theme\.json|widgets\/[a-z0-9][a-z0-9-]{0,39}\/(?:index\.html|widget\.json))$/;
+const PLAYBOOK_PATH = /^playbooks\/([a-z0-9][a-z0-9-]{0,39})\.md$/;
 
 let counter = 0;
 
@@ -809,7 +816,9 @@ export class FakeRunner {
 
   async uploadSnapshot(kind: 'draft' | 'published', files: Files, commit = this.head?.sha ?? null): Promise<void> {
     // As the real runner: only the paths of a snapshot, never a script of a widget.
-    const uploaded = Object.fromEntries(Object.entries(files).filter(([p]) => SNAPSHOT_PATH.test(p)));
+    const uploaded = Object.fromEntries(
+      Object.entries(files).filter(([p]) => SNAPSHOT_PATH.test(p) || (kind === 'draft' && files[`widgets/${PLAYBOOK_PATH.exec(p)?.[1]}/widget.json`] !== undefined)),
+    );
     await this.#call('PUT', `/api/workspace/snapshot/${kind}`, { commit, files: uploaded });
   }
 
@@ -967,6 +976,31 @@ export class FakeRunner {
     const message = `Restore ${title} from ${when} UTC (${version.sha.slice(0, 7)})`;
     this.commits.unshift({ sha: shaFor('restore'), message, at: new Date().toISOString(), author: 'runner', files });
     this.draft = { ...files };
+    await this.syncAll();
+    return { ok: true, message };
+  }
+
+  /**
+   * A tile's instructions for the assistant, as the real runner switches them (runner/src/playbooks.ts):
+   * off (`text` null) takes them out of the working folder and, where committed, in a commit of their
+   * own; on writes the text the hub kept and commits it.
+   */
+  async setPlaybook(widget: string, text: string | null): Promise<{ ok: boolean; message: string }> {
+    const path = `playbooks/${widget}.md`;
+    const files = { ...(this.head?.files ?? {}) };
+    const draft = { ...this.draft };
+    delete draft[path];
+    if (text !== null) draft[path] = text;
+    if (text === null && files[path] === undefined) {
+      this.draft = draft;
+      await this.syncAll();
+      return { ok: true, message: '' };
+    }
+    delete files[path];
+    if (text !== null) files[path] = text;
+    const message = `${text === null ? 'Switch off' : 'Switch on'} the assistant's instructions for widgets/${widget}/`;
+    this.commits.unshift({ sha: shaFor('playbook'), message, at: new Date().toISOString(), author: 'runner', files });
+    this.draft = draft;
     await this.syncAll();
     return { ok: true, message };
   }
@@ -1439,6 +1473,8 @@ export class FakeRunner {
         result = this.checkUpdate(trigger);
       } else if (trigger.type === 'library-update') {
         result = await this.updateEntry(trigger);
+      } else if (trigger.type === 'playbook-set' && trigger.widget) {
+        result = await this.setPlaybook(trigger.widget, trigger.on === true ? (trigger.text ?? '') : null);
       } else if (trigger.type === 'sleep') {
         // Ready to sleep (the real runner ends its schedules and uploads first), or not now.
         result = this.#options.refuseSleep ? { ok: false, message: this.#options.refuseSleep } : { ok: true };

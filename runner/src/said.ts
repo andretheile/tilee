@@ -227,6 +227,11 @@ export const RUNNER_SAID = {
   'update.changed': 'widgets/{name}/ changed since the update was shown, so nothing was updated. Look at the update again.',
   'update.failed': 'The tile could not be updated: {error}',
 
+  // --- Switching a tile's instructions for the assistant off and on ----------------------------------
+  'playbook.no_tile': 'There is no tile widgets/{name}/ in the workspace now, so its instructions for the assistant were not switched on.',
+  'playbook.changed': 'The instructions for the assistant of widgets/{name}/ changed in the workspace meanwhile, so nothing was switched on. Look at them again.',
+  'playbook.failed': 'The instructions for the assistant could not be switched: {error}',
+
   // --- A refresh script ------------------------------------------------------------------------------
   'refresh.time_limit': 'stopped after the {n} s time limit',
   'refresh.could_not_start': 'could not start: {error}',

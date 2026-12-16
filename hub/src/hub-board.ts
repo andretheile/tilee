@@ -239,6 +239,8 @@ export function readSnapshotFiles(snapshots: SnapshotStore, userId: string, view
  */
 async function readBoardFiles(server: ServerParts, user: string, view: BoardView, other?: Readonly<Record<string, string>>): Promise<{ files: Record<string, string>; lost: string[] }> {
   const { files, damaged } = await server.snapshots.readChecked(user, view);
+  // The playbooks a workspace's draft had are no board's: a board on the hub has no assistant.
+  for (const rel of Object.keys(files)) if (rel.startsWith('playbooks/')) delete files[rel];
   const lost: string[] = [];
   for (const { path: rel, sha256 } of damaged) {
     if (sha256 === null) {
@@ -477,7 +479,8 @@ async function runEdit(ctx: HubContext, user: string, plan: (views: Views, lang:
     const id = randomBytes(20).toString('hex');
     const check = async (files: Record<string, string>): Promise<CheckedUpload | Refusal> => {
       const body = new TextEncoder().encode(JSON.stringify({ commit: id, files }));
-      const checked = await ctx.workers.run<UploadCheck>('snapshot', { body }, transferOf(body));
+      // A board on the hub has no assistant: it holds no playbook in either view.
+      const checked = await ctx.workers.run<UploadCheck>('snapshot', { body, view: 'published' }, transferOf(body));
       return checked.ok ? checked.upload : { status: checked.status, code: checked.code, message: checked.message };
     };
     const forPublished = await check(published);
@@ -1205,7 +1208,7 @@ async function cameToHub(ctx: HubContext, user: string, handedOver: boolean): Pr
     if (published && draft?.digest !== published.digest) {
       const { files } = await readBoardFiles(server, user, 'published');
       const body = new TextEncoder().encode(JSON.stringify({ commit: published.commit, files }));
-      const checked = await ctx.workers.run<UploadCheck>('snapshot', { body }, transferOf(body));
+      const checked = await ctx.workers.run<UploadCheck>('snapshot', { body, view: 'published' }, transferOf(body));
       if (checked.ok) {
         const dr = await server.snapshots.put(user, 'draft', checked.upload, { linkFrom: { view: 'published', paths: new Set(Object.keys(files)) } });
         await afterViewPut(ctx, user, 'draft', dr.previous, dr.current, published);
@@ -1226,7 +1229,7 @@ async function cameToHub(ctx: HubContext, user: string, handedOver: boolean): Pr
   const files = published ? (await readBoardFiles(server, user, 'published')).files : defaultBoard(lang);
   const id = randomBytes(20).toString('hex');
   const body = new TextEncoder().encode(JSON.stringify({ commit: id, files }));
-  const checked = await ctx.workers.run<UploadCheck>('snapshot', { body }, transferOf(body));
+  const checked = await ctx.workers.run<UploadCheck>('snapshot', { body, view: 'published' }, transferOf(body));
   if (!checked.ok) {
     // What the view holds is no board the hub can write: logged, and tried again at the next edit or start.
     console.error(`hubboard.came-to-hub ${user}: ${checked.code}`);

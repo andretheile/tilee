@@ -245,6 +245,8 @@ import { askDigestPart, readAsk } from '../../rules/job-ask.ts';
 import { tileRunDigest } from '../src/tile-runs.ts';
 
 export const ALLOWED_PATH = /^(board\.json|theme\.json|widgets\/[a-z0-9][a-z0-9-]{0,39}\/(index\.html|widget\.json))$/;
+/** A tile's playbook, which only a draft may carry, as the hub takes it. */
+const PLAYBOOK_PATH = /^playbooks\/[a-z0-9][a-z0-9-]{0,39}\.md$/;
 const WIDGET_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const TOKEN_FORMAT = /^bw_[A-Za-z0-9_-]{43}$/;
 const MB = 1024 * 1024;
@@ -1588,7 +1590,7 @@ export class MockHub {
       const widgets = new Set<string>();
       let total = 0;
       for (const [p, text] of Object.entries(files)) {
-        if (!ALLOWED_PATH.test(p)) throw new ApiError(400, 'invalid_path', `Path not allowed: ${p}`);
+        if (!ALLOWED_PATH.test(p) && !(kind === 'draft' && PLAYBOOK_PATH.test(p))) throw new ApiError(400, 'invalid_path', `Path not allowed: ${p}`);
         if (typeof text !== 'string') throw new ApiError(400, 'invalid_body', `File ${p} must be a string`);
         const size = Buffer.byteLength(text);
         if (size > MB) throw new ApiError(413, 'too_large', `${p} is larger than 1 MB`);

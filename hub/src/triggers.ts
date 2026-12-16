@@ -146,6 +146,13 @@ type TriggerRequest =
       /** As a take's: the project the runner's own record must have at this lock. */
       project?: { name: string; lockSha256: string };
     }
+  /**
+   * The person switched a tile's instructions for the assistant off or on: the runner removes
+   * `playbooks/<widget>.md`, or writes exactly `text` there (only when its form and its SHA-256 hold),
+   * in one commit. The hub keeps only the tile's name while it waits, never the text.
+   */
+  | { type: 'playbook-set'; widget: string; on: false }
+  | { type: 'playbook-set'; widget: string; on: true; text: string; sha256: string }
   /** The person asks for the checksums of the kept originals again (none named: all). */
   | { type: 'kept-verify'; refs?: string[] }
   /** A connector's tiles, or their addresses, changed: it asks for them again (GET /api/connector/tiles). */
@@ -278,6 +285,9 @@ function recordOf(trigger: Trigger): TriggerRecord {
     case 'library-update':
       record.widget = trigger.widget;
       record.entry = trigger.entry;
+      break;
+    case 'playbook-set':
+      record.widget = trigger.widget;
       break;
     case 'sync':
     case 'sleep':

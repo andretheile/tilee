@@ -1475,6 +1475,24 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE gallery_proposals ADD COLUMN replaced_by TEXT;
   `,
+  // 60: a tile's instructions for the assistant that the person switched off (playbooks.ts): one row
+  // per person and tile, with the text they read and its SHA-256, so that they can read it while it is
+  // off and switch exactly that on again; `pending` is 1 while the workspace still holds the file (the
+  // switch is on its way, or waits for the workspace), and the assistant starts no run meanwhile;
+  // `rewritten` is 1 once the builder wrote the file again while it was off. A tile's instructions
+  // that are on have no row. The row goes with its tile and with the account (ON DELETE CASCADE).
+  `
+  CREATE TABLE playbook_consents (
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget     TEXT NOT NULL,
+    sha256     TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    decided_at TEXT NOT NULL,
+    pending    INTEGER NOT NULL CHECK (pending IN (0, 1)),
+    rewritten  INTEGER NOT NULL DEFAULT 0 CHECK (rewritten IN (0, 1)),
+    PRIMARY KEY (user_id, widget)
+  ) STRICT;
+  `,
 ];
 
 /** The schema version this code works with. */

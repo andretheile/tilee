@@ -347,7 +347,7 @@ describe('a view left half new, and room on the hub', () => {
     const store = new SnapshotStore(dataDir, { log: () => {} });
     const board = { 'board.json': JSON.stringify({ version: 1, title: 'B', pinned: [] }), 'theme.json': JSON.stringify({ version: 1 }) };
     const upload = async (f: Record<string, string>) => {
-      const checked = await checkSnapshotUpload(new TextEncoder().encode(JSON.stringify({ commit: 'a'.repeat(40), files: f })));
+      const checked = await checkSnapshotUpload(new TextEncoder().encode(JSON.stringify({ commit: 'a'.repeat(40), files: f })), 'draft');
       if (!checked.ok) throw new Error(checked.message);
       return checked.upload;
     };

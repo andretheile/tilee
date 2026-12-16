@@ -427,7 +427,7 @@ describe('what stays on this server with the account', () => {
   async function aliceWithTheRest() {
     const { dir } = await aliceOnA();
     const snapshots = new SnapshotStore(dir);
-    const checked = await checkSnapshotUpload(new TextEncoder().encode(JSON.stringify({ commit: 'abc1234', files: boardFiles({ 'widgets/todo/index.html': '<p>only-in-the-view-0451</p>' }) })));
+    const checked = await checkSnapshotUpload(new TextEncoder().encode(JSON.stringify({ commit: 'abc1234', files: boardFiles({ 'widgets/todo/index.html': '<p>only-in-the-view-0451</p>' }) })), 'published');
     if (!checked.ok) throw new Error(checked.message);
     await snapshots.put('alice', 'published', checked.upload);
     const id = 'f'.repeat(24);

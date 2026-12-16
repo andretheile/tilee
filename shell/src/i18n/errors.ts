@@ -214,6 +214,10 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   not_prepared: () => t('Nothing is prepared for the gallery yet: the builder makes the copy first.'),
   consent_outdated: () => t('The text of the consent changed. Read it again before you offer.'),
   changed: () => t('This changed since it was shown. Look at it again.'),
+  // A tile's instructions for the assistant.
+  no_playbook: () => t('This tile has no instructions for the assistant.'),
+  playbook_broken: () => t('These instructions do not have the form instructions for the assistant must have, so they cannot be switched on. Ask your builder to write them again.'),
+  playbook_busy: () => t('A switch of these instructions is on its way to your workspace. Wait for it.'),
   not_offerable: () => t('The copy cannot be offered as it is: the builder has to change it first.'),
   entry_removed: () => t('An administrator removed this entry from the gallery. Withdraw it first; a later offer is then a new entry.'),
   too_many_entries: () => t('You have as many entries in the gallery as an account may have. Withdraw one first.'),

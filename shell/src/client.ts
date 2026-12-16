@@ -56,6 +56,8 @@ import {
   type Conversation,
   type TileChat,
   type TileChatsResponse,
+  type PlaybookInfo,
+  type PlaybooksResponse,
   type CurrentRun,
   type DataBy,
   type DataResponse,
@@ -175,7 +177,7 @@ type Auth = 'unknown' | 'signed-in' | 'signed-out';
 /** A restore, refresh or agent sign-out the owner asked for, until the runner answers or it times out. */
 export interface TriggerState {
   id: string;
-  type: 'restore' | 'refresh' | 'logout';
+  type: 'restore' | 'refresh' | 'logout' | 'playbook-set';
   widget?: string;
   sha?: string;
   agent?: AgentName;
@@ -318,6 +320,8 @@ export interface ClientState {
   chatUnseen: PerConversation<boolean>;
   /** Server mode: the chats of tiles, loaded with the chat, then kept current. */
   tileChats: TileChat[] | null;
+  /** The tiles' instructions for the assistant, once asked for (loadPlaybooks): read again whenever they or the board change. */
+  playbooks: PlaybookInfo[] | null;
   /** Runs waiting in each mode's one queue (the assistant's: the board's chat and the tile chats together). */
   chatQueued: Record<ChatMode, number>;
   /** Server mode: loaded when the routines panel is first opened, then kept current. */
@@ -1100,6 +1104,7 @@ function firstState(): ClientState {
     chatTab: DEFAULT_CONVERSATION,
     chatUnseen: NOTHING_UNSEEN,
     tileChats: null,
+    playbooks: null,
     chatQueued: { assistant: 0, builder: 0 },
     routines: null,
     routinesError: null,
@@ -1302,8 +1307,9 @@ export class BoardClient implements DataSource {
     on<{ id: string }>('build', ({ id }) => heardPageBuild(id));
     on('board', () => {
       void this.refreshBoard();
-      // What the widgets want follows the draft.
+      // What the widgets want follows the draft, and so do their instructions for the assistant.
       void this.loadSecrets();
+      if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     });
     on<{ name: string; revision: string; view?: BoardView }>('widget', ({ name, revision, view }) => {
       const board = this.#state.board;
@@ -1378,6 +1384,12 @@ export class BoardClient implements DataSource {
     // A tile chat opened or removed, here or in another tab.
     on('tile-chats', () => {
       if (this.#state.tileChats) void this.loadTileChats();
+    });
+    // The tiles' instructions for the assistant: switched, under way, written again or gone; the
+    // board says which tiles have them.
+    on('playbooks', () => {
+      void this.refreshBoard();
+      if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     });
 
     // The Now zone, as data: the board carries it.
@@ -1462,6 +1474,7 @@ export class BoardClient implements DataSource {
     if (this.#server) void this.loadAgents();
     for (const conversation of this.#conversations()) if (this.#state.chats[conversation]) void this.loadChat(conversation);
     if (this.#state.tileChats) void this.loadTileChats();
+    if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     if (this.#state.routines) void this.loadRoutines();
     if (this.#server) void this.loadAssets();
     void this.loadSecrets();
@@ -2013,6 +2026,25 @@ export class BoardClient implements DataSource {
     const { trigger } = await this.#call<{ trigger: string }>('POST', `/api/widgets/${encodeURIComponent(name)}/history/restore`, { sha });
     this.#addTrigger({ id: trigger, type: 'restore', widget: name, sha, status: 'pending', message: '' });
     return trigger;
+  }
+
+  // --- the tiles' instructions for the assistant -------------------------------------------
+
+  /** Every tile's instructions for the assistant, as the hub gives them to their owner only. */
+  async loadPlaybooks(): Promise<void> {
+    const { playbooks } = await this.#call<PlaybooksResponse>('GET', '/api/playbooks');
+    this.#set({ playbooks });
+  }
+
+  /**
+   * Switches a tile's instructions off, or on again by the SHA-256 of the text shown. The hub's
+   * refusal is thrown; the runner's answer comes as a trigger of the tile.
+   */
+  async setPlaybook(widget: string, on: boolean, sha?: string): Promise<void> {
+    const { playbook, trigger } = await this.#call<{ playbook: PlaybookInfo; trigger: string | null }>('PUT', `/api/playbooks/${encodeURIComponent(widget)}`, on ? { on, sha } : { on });
+    const list = this.#state.playbooks ?? [];
+    this.#set({ playbooks: list.some((p) => p.widget === widget) ? list.map((p) => (p.widget === widget ? playbook : p)) : [...list, playbook] });
+    if (trigger) this.#addTrigger({ id: trigger, type: 'playbook-set', widget, status: 'pending', message: '' });
   }
 
   /** Asks the runner to run a widget's refresh script now. */

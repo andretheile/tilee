@@ -72,7 +72,7 @@ async function ownHub(browser: Browser, env: Record<string, string>, handle: str
 
 const PERSON = {
   Board: ['Look'],
-  Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board'],
+  Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board', 'Instructions for the assistant'],
   Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Connectors'],
   Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
   Account: ['Time zone', 'Download and delete'],
@@ -297,7 +297,7 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
     await page.getByRole('button', { name: 'Account: Chief Admin' }).waitFor();
     expect(await structure(page)).toEqual({
       Board: ['Look'],
-      Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board'],
+      Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board', 'Instructions for the assistant'],
       Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Workspace', 'Connectors'],
       Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
       Account: ['Time zone', 'Passkeys', 'Download and delete'],
@@ -417,7 +417,7 @@ test('in German: the menu, the headings and the entries in the account\'s langua
   expect(await menuNames(page)).toEqual([de.Arrange, de.Gallery, de['Shared with me'], de.Help, de['First steps'], de.Settings, de['Sign out']]);
   const held = await structure(page);
   expect(Object.keys(held)).toEqual(['Board', 'Agent', 'Daten', 'Teilen', 'Konto']);
-  expect(held.Agent).toEqual(['Anmeldung der Agenten', 'Modelle und Internet', 'Routinen', 'Nachrichten außerhalb des Boards']);
+  expect(held.Agent).toEqual(['Anmeldung der Agenten', 'Modelle und Internet', 'Routinen', 'Nachrichten außerhalb des Boards', 'Anweisungen für den Assistenten']);
   expect(held.Konto).toEqual(['Zeitzone', 'Herunterladen und löschen']);
   await expect(page.getByRole('navigation', { name: de.Settings })).toBeVisible();
   await settingsList(page).getByRole('link', { name: 'Dein Name in Kacheln' }).click();

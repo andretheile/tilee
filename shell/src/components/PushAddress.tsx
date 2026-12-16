@@ -10,7 +10,7 @@ import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { updateLabel } from './TileUpdate.tsx';
-import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HistoryIcon, JobIcon, MoreIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, ShareIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
+import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HistoryIcon, JobIcon, MoreIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, ShareIcon, SpinnerIcon, TermsIcon, WrenchIcon } from './icons.tsx';
 
 /**
  * The "…" button of a tile and its menu, which holds everything there is to do with the tile; its bar
@@ -21,7 +21,8 @@ import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HistoryIcon
  * as a page; `onRefresh`: runs its script or routine now; `onJobs`: its list of jobs, under this
  * button; `connect`: its connect script; `onSetup`: brings the tile's set-up card back, while one of
  * its steps is open; `onHome`: what of a tile runs at the person's connector, and their yes to it;
- * `onUpdate`: the update of a taken tile whose source has a newer version, only then; `onHistory`: the
+ * `onUpdate`: the update of a taken tile whose source has a newer version, only then; `onPlaybook`:
+ * the tile's instructions for the assistant, where it has some or had them switched off; `onHistory`: the
  * widget's own history, where its push address is too; `phone`: the person's switch that sends the
  * tile's lines in Today to their phone too, while Telegram is paired; `places`: where the tile stands, its folder's
  * commands ("Put into folder…", "Take out of …", "Show on the cover"), wherever the board can be
@@ -40,6 +41,7 @@ export function TileMenu({
   onSetup,
   onHome,
   onUpdate,
+  onPlaybook,
   onHistory,
   places = [],
   arrange,
@@ -57,6 +59,7 @@ export function TileMenu({
   onHome?: () => void;
   /** The tile's source has a newer version: its number (null for a starter), and the update's dialog. */
   onUpdate?: { to: number | null; open: () => void };
+  onPlaybook?: () => void;
   onHistory?: () => void;
   places?: readonly TileMenuEntry[];
   arrange?: TileMenuEntry;
@@ -95,6 +98,7 @@ export function TileMenu({
     ...(onSetup ? [{ key: 'setup', label: t('Set-up'), icon: <WrenchIcon size={14} />, run: onSetup }] : []),
     ...(onHome ? [{ key: 'home', label: t('At home'), icon: <PlugIcon size={14} />, dialog: true, run: back(onHome) }] : []),
     ...(onUpdate ? [{ key: 'update', label: updateLabel(onUpdate.to), icon: <DownloadIcon size={14} />, dialog: true, run: back(onUpdate.open) }] : []),
+    ...(onPlaybook ? [{ key: 'playbook', label: t('Instructions for the assistant'), icon: <TermsIcon size={14} />, dialog: true, run: back(onPlaybook) }] : []),
     ...(onHistory ? [{ key: 'history', label: t('History'), icon: <HistoryIcon size={14} />, dialog: true, run: back(onHistory) }] : []),
     ...places.map((entry) => ({ ...entry, run: back(entry.run) })),
     ...(arrange ? [{ ...arrange, run: back(arrange.run) }] : []),

@@ -19,6 +19,44 @@ describe('allowed paths', () => {
   });
 });
 
+describe('a tile\'s playbook', () => {
+  it('goes into the draft with its tile, within a playbook\'s size, and never into a published snapshot', async () => {
+    const dir = tmpDir();
+    const env = gitEnv(tmpDir('home-'));
+    initRepo(dir, env);
+    writeWorkspace(dir);
+    write(dir, 'playbooks/notes.md', '# Notes\n\nThe tile lists notes.\n');
+    // One of no tile, one too large, and a file that only looks like one.
+    write(dir, 'playbooks/gone.md', '# Gone\n');
+    write(dir, 'widgets/big/widget.json', '{"title":"Big"}');
+    write(dir, 'widgets/big/index.html', '<p>big</p>');
+    write(dir, 'playbooks/big.md', `${'a'.repeat(12_000)}\n`);
+    write(dir, 'playbooks/notes.txt', 'x\n');
+    const head = commitAll(dir, env, 'Board with playbooks');
+
+    const built = await buildDraft(dir, head);
+    expect(Object.keys(built.snapshot.files).filter((p) => p.startsWith('playbooks/'))).toEqual(['playbooks/notes.md']);
+    expect(built.snapshot.files['playbooks/notes.md']).toBe('# Notes\n\nThe tile lists notes.\n');
+    expect(built.skipped).toEqual([{ path: 'playbooks/big.md', reason: 'larger than a playbook may be (12001 bytes, at most 12000)' }]);
+    const shipped = await buildPublished(new Git(dir, env), head);
+    expect(Object.keys(shipped.snapshot.files).some((p) => p.startsWith('playbooks/'))).toBe(false);
+  });
+
+  it('is never read through a link, neither the file nor playbooks/', async () => {
+    const dir = tmpDir();
+    const outside = tmpDir();
+    write(outside, 'notes.md', '# Outside, do not upload\n');
+    writeWorkspace(dir);
+    fs.symlinkSync(path.join(outside, 'notes.md'), path.join(dir, 'playbooks-file.md'));
+    fs.mkdirSync(path.join(dir, 'playbooks'));
+    fs.symlinkSync(path.join(outside, 'notes.md'), path.join(dir, 'playbooks/notes.md'));
+    expect(JSON.stringify((await buildDraft(dir, null)).snapshot)).not.toContain('do not upload');
+    fs.rmSync(path.join(dir, 'playbooks'), { recursive: true });
+    fs.symlinkSync(outside, path.join(dir, 'playbooks'));
+    expect(JSON.stringify((await buildDraft(dir, null)).snapshot)).not.toContain('do not upload');
+  });
+});
+
 describe('draft snapshot', () => {
   it('contains only allowed paths from the working folder', async () => {
     const dir = tmpDir();
