@@ -359,6 +359,62 @@ describe('a project of packages from PyPI named by a lock', () => {
     expect((await w.api('PUT', '/api/workspace/projects/state', { token: 'alice', body: { projects: [{ ...state.projects[0], lock: 'x' }] } })).status).toBe(400);
   });
 
+  it('what a package\'s contract declares: kept for the lock of the record, checked again with the shared rules, nothing kept that they refuse, gone with another lock', async () => {
+    const { w, runner } = await setup();
+    await agreeTo(w, runner, (await post(w, packages())).body.id);
+    const columns = () => {
+      const db = new DatabaseSync(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
+      try {
+        const r = db.prepare("SELECT contract_json, settings_json, commands_offered_json FROM workspace_projects WHERE name = 'garmin_sync'").get() as Record<string, string | null>;
+        return { contract: r.contract_json ? JSON.parse(r.contract_json) : null, settings: r.settings_json ? JSON.parse(r.settings_json) : null, commands: r.commands_offered_json ? JSON.parse(r.commands_offered_json) : null };
+      } finally {
+        db.close();
+      }
+    };
+    expect(columns()).toEqual({ contract: null, settings: null, commands: null });
+    const settings = { no_dotenv_env: 'SYNC_NO_DOTENV', optional: [{ env: 'SYNC_SPORTS', type: 'choices', default: 'run', choices: [{ value: 'run' }, { value: 'ride' }] }] };
+    const offered = { scripts: ['garmin-sync'], commands: [{ name: 'plan-show', argv: ['garmin-sync', 'plan', 'show'], summary: 'Shows the plan', writes: false, tables: [], timeout_s: 30 }], exit_codes: { ok: 0, busy: 5 } };
+    const contract = { lock: sha(LOCK1), found: true, problem: null, settings, settingsProblem: null, commands: offered, commandsProblem: null };
+    const report = (c: Record<string, unknown>, lock = sha(LOCK1)) =>
+      w.api('PUT', '/api/workspace/projects/state', { token: 'alice', body: { projects: [{ name: 'garmin_sync', state: 'ready', commit: null, lock, env: 'python', message: null, contract: c }] } });
+    expect((await report(contract)).status).toBe(200);
+    const kept = columns();
+    expect(kept.contract).toEqual({ lock: sha(LOCK1), found: true, problem: null, settingsProblem: null, commandsProblem: null });
+    expect(kept.settings).toEqual(settings);
+    expect(kept.commands).toEqual({ ...offered, commands: [{ ...offered.commands[0], digest: expect.stringMatching(/^[0-9a-f]{64}$/) }] });
+    // Nothing changes for the person: the page shows no part of it yet.
+    expect(JSON.stringify((await w.api('GET', '/api/projects', { as: 'alice' })).body)).not.toContain('SYNC_SPORTS');
+
+    // A runner that sends what the rules refuse: the hub keeps none of it, and says why.
+    const bad = {
+      ...contract,
+      settings: { optional: [{ env: 'PGHOST', type: 'text', default: '/elsewhere' }] },
+      commands: { ...offered, commands: [{ ...offered.commands[0], argv: ['sh', '-c', 'x'] }] },
+    };
+    expect((await report(bad)).status).toBe(200);
+    expect(columns()).toEqual({
+      contract: expect.objectContaining({ settingsProblem: expect.stringContaining('the workspace sent settings the rules refuse: [settings].optional[0]: "env" PGHOST starts with PG'), commandsProblem: expect.stringContaining('the workspace sent commands the rules refuse') }),
+      settings: null,
+      commands: null,
+    });
+    const scriptsLie = { ...contract, settings: null, commands: { ...offered, scripts: ['garmin-sync'], commands: [{ ...offered.commands[0], argv: ['other-tool', 'show'] }] } };
+    expect((await report(scriptsLie)).status).toBe(200);
+    expect(columns().contract.commandsProblem).toContain('none of the package\'s own console scripts');
+    // A reading for another lock than the record's is not kept; a field the form does not have is refused whole.
+    expect((await report(contract)).status).toBe(200);
+    expect((await report({ ...contract, settings: null, lock: sha(LOCK2) })).status).toBe(200);
+    expect(columns().settings).toEqual(settings);
+    expect((await report({ ...contract, extra: 1 })).status).toBe(400);
+    expect((await report({ ...contract, problem: 'a‮b' })).status).toBe(400);
+    // A contract that is none: what is said of the file, nothing of its sections.
+    expect((await report({ ...contract, problem: 'contract.toml is not TOML (line 3, column 1)' })).status).toBe(200);
+    expect(columns()).toEqual({ contract: { lock: sha(LOCK1), found: true, problem: 'contract.toml is not TOML (line 3, column 1)', settingsProblem: null, commandsProblem: null }, settings: null, commands: null });
+    expect((await report(contract)).status).toBe(200);
+    // The record moves to another lock: what was read of the old one goes.
+    await agreeTo(w, runner, (await post(w, packages({ kind: 'update', lock: LOCK2, fromLock: sha(LOCK1) }))).body.id);
+    expect(columns()).toEqual({ contract: null, settings: null, commands: null });
+  });
+
   it('a request about packages counts with the others: one waiting per project, a rate, room for four', async () => {
     const { w } = await setup();
     expect((await post(w, packages())).status).toBe(201);

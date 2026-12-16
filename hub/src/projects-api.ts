@@ -19,9 +19,12 @@ import type { Env } from './auth.ts';
 import { workspaceStatus, type HubContext } from './context.ts';
 import { apiError, readBody } from './http.ts';
 import { PROJECT_REQUEST_MAX_BYTES, hiddenCharacterIn, projectRequestProblem, type ProjectRequestBody } from '@tilee/rules/project-request';
+import { COMMANDS_OFFERED_MAX_BYTES } from '@tilee/rules/project-commands';
+import { SETTINGS_DECLARED_MAX_BYTES } from '@tilee/rules/project-settings';
 import { PROJECT_COMMIT_PATTERN, PROJECT_SLOTS, projectNameProblem, type ProjectsResponse } from './shared/types.ts';
 
 const REQUEST_ID = /^[0-9a-f-]{36}$/;
+const STATE_MAX_BYTES = PROJECT_SLOTS * (SETTINGS_DECLARED_MAX_BYTES + COMMANDS_OFFERED_MAX_BYTES + 4 * 1024) + 16 * 1024;
 
 const name = z.string().refine((v) => projectNameProblem(v) === null, { error: 'not a project name' });
 const commit = z.string().regex(PROJECT_COMMIT_PATTERN);
@@ -44,6 +47,19 @@ const stateSchema = z.strictObject({
         lock: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional(),
         env: z.enum(['python', 'node']).nullable(),
         message: text(300).nullable(),
+        // Packages: what the runner read of the package's contract. Its sections are checked again
+        // with the shared rules by the record (projects.ts), which keeps nothing the rules refuse.
+        contract: z
+          .strictObject({
+            lock: z.string().regex(/^[0-9a-f]{64}$/),
+            found: z.boolean(),
+            problem: text(300).nullable(),
+            settings: z.unknown(),
+            settingsProblem: text(300).nullable(),
+            commands: z.unknown(),
+            commandsProblem: text(300).nullable(),
+          })
+          .optional(),
       }),
     )
     .max(PROJECT_SLOTS),
@@ -145,7 +161,9 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.put(
     '/api/workspace/projects/state',
-    bodyLimit({ maxSize: 16 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'The state of the projects is at most 16 KB.') }),
+    // With each project's contract: its settings (SETTINGS_DECLARED_MAX_BYTES) and its commands
+    // (COMMANDS_OFFERED_MAX_BYTES), for each of PROJECT_SLOTS projects, and room for the rest.
+    bodyLimit({ maxSize: STATE_MAX_BYTES, onError: (c) => apiError(c, 413, 'payload_too_large', `The state of the projects is at most ${STATE_MAX_BYTES / 1024} KB.`) }),
     async (c) => {
       const refused = runnerOnly(c);
       if (refused) return refused;

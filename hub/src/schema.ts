@@ -1515,6 +1515,19 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX taken_playbooks_by_entry ON taken_playbooks (entry);
   `,
+  // 62: what a project of packages' contract declares, as the runner read it from the installed
+  // package and the hub checked it again with the same rules (rules/project-settings.ts,
+  // rules/project-commands.ts). contract_json: the reading itself, for the lock it was read from
+  // ({ lock, found, problem, settingsProblem, commandsProblem }); settings_json: the
+  // declared [settings] in the rules' form, NULL when none are declared or they were refused;
+  // commands_offered_json: the [assistant] commands the package offers, each with its digest, and
+  // what its exit codes mean, NULL when none. All NULL until a runner reports a reading, for a
+  // repository, and again when the record moves to another lock.
+  `
+  ALTER TABLE workspace_projects ADD COLUMN contract_json TEXT;
+  ALTER TABLE workspace_projects ADD COLUMN settings_json TEXT;
+  ALTER TABLE workspace_projects ADD COLUMN commands_offered_json TEXT;
+  `,
 ];
 
 /** The schema version this code works with. */

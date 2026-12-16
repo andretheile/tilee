@@ -125,8 +125,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 61', async () => {
-    expect(SCHEMA_VERSION).toBe(61);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 62', async () => {
+    expect(SCHEMA_VERSION).toBe(62);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -655,7 +655,7 @@ describe('step 61: instructions for the assistant that came with a taken tile', 
     db.prepare("INSERT INTO playbook_consents (user_id, widget, sha256, text, decided_at, pending) VALUES ('alice', 'steps', 'a1', '# Steps\n', '2026-12-16T09:00:00Z', 0)").run();
     db.close();
     openHubDb(dataDir).close();
-    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(61);
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
     expect(rows(dataDir, 'SELECT user_id, widget, pending FROM playbook_consents')).toEqual([{ user_id: 'alice', widget: 'steps', pending: 0 }]);
     expect(rows(dataDir, 'SELECT * FROM taken_playbooks')).toEqual([]);
     const after = openHubDb(dataDir);
@@ -672,6 +672,38 @@ describe('step 61: instructions for the assistant that came with a taken tile', 
     expect(after.prepare('SELECT user_id FROM taken_playbooks').all()).toEqual([{ user_id: 'bob' }]);
     after.close();
     const fresh = await tempDir('hub-step-61-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 62: what a project of packages\' contract declares', () => {
+  it('a database at 61 with a project of packages and a repository comes to 62 with both as they were and nothing read of a contract; the columns take a reading; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-62-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 14));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 61 });
+    db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')").run();
+    db.prepare(
+      "INSERT INTO workspace_projects (user_id, name, source, package, lock, lock_sha256, hosts, purpose, agreed_at, state) VALUES ('alice', 'sync', 'packages', 'example-sync', 'example-sync==1.0 --hash=sha256:aa', ?, '[]', 'Syncs', 1, 'ready')",
+    ).run('a'.repeat(64));
+    db.prepare("INSERT INTO workspace_projects (user_id, name, source, url, commit_id, hosts, purpose, agreed_at, state) VALUES ('alice', 'tool', 'repository', 'https://githost.test/a/b', ?, '[]', 'A tool', 1, 'ready')").run('1'.repeat(40));
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(62);
+    expect(rows(dataDir, 'SELECT name, state, contract_json, settings_json, commands_offered_json FROM workspace_projects ORDER BY name')).toEqual([
+      { name: 'sync', state: 'ready', contract_json: null, settings_json: null, commands_offered_json: null },
+      { name: 'tool', state: 'ready', contract_json: null, settings_json: null, commands_offered_json: null },
+    ]);
+    const after = openHubDb(dataDir);
+    after.prepare("UPDATE workspace_projects SET contract_json = '{}', settings_json = '{\"optional\":[]}', commands_offered_json = NULL WHERE name = 'sync'").run();
+    expect(after.prepare("SELECT settings_json FROM workspace_projects WHERE name = 'sync'").get()).toEqual({ settings_json: '{"optional":[]}' });
+    after.prepare("DELETE FROM users WHERE id = 'alice'").run();
+    expect(after.prepare('SELECT name FROM workspace_projects').all()).toEqual([]);
+    after.close();
+    const fresh = await tempDir('hub-step-62-new-');
     openHubDb(fresh).close();
     const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
     expect(objects(dataDir)).toEqual(objects(fresh));
