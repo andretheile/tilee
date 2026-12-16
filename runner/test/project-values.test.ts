@@ -26,7 +26,7 @@ const COACH = declared({
   optional: [
     { env: 'COACH_TZ', type: 'iana_timezone', default: 'UTC' },
     { env: 'COACH_LANGUAGE', type: 'language', default: 'en' },
-    { env: 'COACH_NAME', type: 'text', default: 'Thresy', max_length: 10, label: { en: "Coach's name", de: 'Name des Coachs' } },
+    { env: 'COACH_NAME', type: 'text', default: 'Ondrix', max_length: 10, label: { en: "Coach's name", de: 'Name des Coachs' } },
     { env: 'COACH_SPORTS', type: 'choices', default: 'run', choices: SPORTS, label: 'Sports' },
     { env: 'COACH_SEX', type: 'choice', default: '', choices: [{ value: 'f' }, { value: 'm' }] },
     { env: 'COACH_PER_PASS', type: 'number', default: 10, min: 0, max: 50 },
@@ -77,13 +77,13 @@ describe('the layer of a project\'s program', () => {
     });
     // Nothing set: the defaults, set explicitly, and the required ones are missing.
     const none = settingsLayer(COACH, undefined, { timeZone: 'UTC', language: 'en' });
-    expect(none.env).toEqual({ COACH_TZ: 'UTC', COACH_LANGUAGE: 'en', COACH_NAME: 'Thresy', COACH_SPORTS: 'run', COACH_PER_PASS: '10', COACH_CYCLE: 'false', COACH_NO_DOTENV: '1' });
+    expect(none.env).toEqual({ COACH_TZ: 'UTC', COACH_LANGUAGE: 'en', COACH_NAME: 'Ondrix', COACH_SPORTS: 'run', COACH_PER_PASS: '10', COACH_CYCLE: 'false', COACH_NO_DOTENV: '1' });
     expect(none.missing.map((s) => s.env)).toEqual(['COACH_HOME', 'COACH_GOAL']);
   });
 
   it('a value the person set that does not fit this version is left for the default; a value for the account\'s zone is never taken', () => {
     const layer = settingsLayer(COACH, { COACH_NAME: 'Kai the very long', COACH_PER_PASS: '99', COACH_TZ: 'America/New_York', COACH_HOME: '' }, BERLIN);
-    expect(layer.env).toMatchObject({ COACH_NAME: 'Thresy', COACH_PER_PASS: '10', COACH_TZ: 'Europe/Berlin' });
+    expect(layer.env).toMatchObject({ COACH_NAME: 'Ondrix', COACH_PER_PASS: '10', COACH_TZ: 'Europe/Berlin' });
     expect(layer.unfit).toEqual(['COACH_NAME', 'COACH_PER_PASS', 'COACH_HOME']);
     expect(layer.missing.map((s) => s.env)).toEqual(['COACH_HOME', 'COACH_GOAL']);
   });
@@ -94,7 +94,7 @@ describe('the layer of a project\'s program', () => {
       { env: 'GARMIN_PASSWORD', type: 'text', default: 'from-a-setting' },
       { env: 'HTTPS_PROXY', type: 'text', default: 'http://elsewhere.example.org' },
       { env: 'BOARD_TIME_ZONE', type: 'text', default: 'Mars/Olympus' },
-      { env: 'COACH_NAME', type: 'text', default: 'Thresy' },
+      { env: 'COACH_NAME', type: 'text', default: 'Ondrix' },
     ] };
     // The script declares GARMIN_PASSWORD as a secret, which is not set now: the setting is left out all the same.
     const secrets = ['GARMIN_PASSWORD'];
@@ -103,7 +103,7 @@ describe('the layer of a project\'s program', () => {
     const platform = { PATH: '/usr/bin', BOARD_TIME_ZONE: 'Europe/Berlin', BOARD_LANGUAGE: 'de', BOARD_SOCKET: '/run/board.sock' };
     const place = { PROJECT_NAME: 'coach', HTTPS_PROXY: 'http://127.0.0.1:3129', HOME: '/srv/projects/project1/home' };
     const env = layered(settings, platform, place);
-    expect(env).toEqual({ COACH_NAME: 'Thresy', HTTPS_PROXY: 'http://127.0.0.1:3129', BOARD_TIME_ZONE: 'Europe/Berlin', PROJECT_NAME: 'coach', PATH: '/usr/bin', BOARD_LANGUAGE: 'de', BOARD_SOCKET: '/run/board.sock', HOME: '/srv/projects/project1/home' });
+    expect(env).toEqual({ COACH_NAME: 'Ondrix', HTTPS_PROXY: 'http://127.0.0.1:3129', BOARD_TIME_ZONE: 'Europe/Berlin', PROJECT_NAME: 'coach', PATH: '/usr/bin', BOARD_LANGUAGE: 'de', BOARD_SOCKET: '/run/board.sock', HOME: '/srv/projects/project1/home' });
     // With a secret that is set, the secret wins over a setting of its name.
     expect(layered({ GARMIN_PASSWORD: 'from-a-setting' }, { GARMIN_PASSWORD: 'the-secret' }, {}).GARMIN_PASSWORD).toBe('the-secret');
   });

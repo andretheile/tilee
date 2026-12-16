@@ -49,7 +49,7 @@ const DECLARED1 = {
   optional: [
     { env: 'COACH_TZ', type: 'iana_timezone', default: 'UTC', label: { en: 'Time zone', de: 'Zeitzone' }, help: { en: "The athlete's time zone; decides the local today.", de: 'Die Zeitzone der Sportlerin; sie bestimmt das heutige Datum.' } },
     { env: 'COACH_LANGUAGE', type: 'language', default: 'en', label: { en: 'Language', de: 'Sprache' }, help: 'The language the coach speaks.' },
-    { env: 'COACH_NAME', type: 'text', default: 'Thresy', max_length: 40, label: { en: "Coach's name", de: 'Name des Coachs' }, help: { en: 'The name the coach uses for itself.', de: 'Der Name, mit dem sich der Coach nennt.' } },
+    { env: 'COACH_NAME', type: 'text', default: 'Ondrix', max_length: 40, label: { en: "Coach's name", de: 'Name des Coachs' }, help: { en: 'The name the coach uses for itself.', de: 'Der Name, mit dem sich der Coach nennt.' } },
     { env: 'COACH_HOME', type: 'text', label: { en: 'Where you usually train', de: 'Wo du meist trainierst' }, help: { en: 'A place name or lat,lon, for weather and routes.', de: 'Ein Ortsname oder Breite,Länge, für Wetter und Routen.' } },
     { env: 'COACH_SPORTS', type: 'choices', default: 'run', choices: SPORTS, label: { en: 'Sports', de: 'Sportarten' }, help: { en: 'The sports the coach coaches.', de: 'Die Sportarten, die der Coach betreut.' } },
     { env: 'COACH_SEX', type: 'choice', default: '', choices: [{ value: 'f', label: { en: 'Female', de: 'Weiblich' } }, { value: 'm', label: { en: 'Male', de: 'Männlich' } }], label: { en: 'Sex for training load', de: 'Geschlecht für die Trainingslast' } },
@@ -144,7 +144,7 @@ test('Settings, Projects: before the reading, then every kind of field set and s
   await expect(row(form, 'COACH_LANGUAGE').getByTestId('project-setting-account')).toContainText('Your account’s: English');
   await expect(row(form, 'COACH_LANGUAGE').getByRole('link', { name: 'Change it in Settings, Look' })).toBeVisible();
   // The defaults; the required one not set yet.
-  await expect(form.getByLabel("Coach's name")).toHaveValue('Thresy');
+  await expect(form.getByLabel("Coach's name")).toHaveValue('Ondrix');
   await expect(form.getByLabel('Where you usually train')).toHaveValue('');
   await expect(row(form, 'COACH_HOME')).toContainText('Not set yet: the project’s programs do not start until it is.');
   await expect(form.getByRole('group', { name: 'Sports' }).getByRole('checkbox', { name: 'Running' })).toBeChecked();
@@ -171,7 +171,7 @@ test('Settings, Projects: before the reading, then every kind of field set and s
   // The required setting without a value: its sentence too.
   await expect(row(form, 'COACH_HOME').locator('.project-setting-problem')).toHaveText('Needs a value: the package needs it.');
   await expect(row(form, 'COACH_NAME').locator('.project-setting-problem')).toHaveCount(0);
-  expect(await valueOf(page, 'COACH_NAME')).toMatchObject({ value: 'Thresy', from: 'default' });
+  expect(await valueOf(page, 'COACH_NAME')).toMatchObject({ value: 'Ondrix', from: 'default' });
   expect((await settingsOf(page)).savedAt).toBeNull();
   await shot(settings, 'settings3-refused-desktop');
 
@@ -270,7 +270,7 @@ test('in German: the page\'s words, the package\'s German labels, a refusal in G
   await expect(settings.getByRole('heading', { name: G('Settings') })).toBeVisible();
   const form = settings.getByTestId('project-settings-form');
   await expect(form.locator('.project-settings-words')).toHaveText(G('The names and explanations of these settings are the package’s own words, as {package} gives them.', { package: 'coach-tool 1.0.0' }));
-  await expect(form.getByLabel('Name des Coachs')).toHaveValue('Thresy');
+  await expect(form.getByLabel('Name des Coachs')).toHaveValue('Ondrix');
   await expect(row(form, 'COACH_NAME').locator('q')).toHaveText('Der Name, mit dem sich der Coach nennt.');
   // A help in English only: shown in English.
   await expect(row(form, 'COACH_LANGUAGE').locator('q')).toHaveText('The language the coach speaks.');
@@ -321,11 +321,11 @@ test('the assistant proposes: a card under its answer and first on the project\'
   const panel = await openChat(page);
   await say(page, 'Call me coach Kai');
   const card = panel.getByRole('group', { name: "The assistant suggests a value for Coach's name" });
-  await expect(card).toHaveText(/The assistant suggests: Coach's name, coach_tool: Thresy → Kai/);
+  await expect(card).toHaveText(/The assistant suggests: Coach's name, coach_tool: Ondrix → Kai/);
   await expect(card.locator('.setting-proposal-value')).toHaveText('Kai');
   await shot(panel, 'settings4-chat-desktop');
   // Nothing is set before the press.
-  expect((await settingsOfFull(page)).settings.find((s) => s.env === 'COACH_NAME')).toMatchObject({ value: 'Thresy', from: 'default' });
+  expect((await settingsOfFull(page)).settings.find((s) => s.env === 'COACH_NAME')).toMatchObject({ value: 'Ondrix', from: 'default' });
   await card.getByRole('button', { name: 'Set' }).click();
   await expect(card).toHaveCount(0);
   const named = (await settingsOfFull(page)).settings.find((s) => s.env === 'COACH_NAME');
@@ -370,7 +370,7 @@ test('a proposal in German, and under the answer at a phone\'s width', async ({ 
   await input.fill('Nenn mich Coach Kai');
   await input.press('Enter');
   const card = panel.getByRole('group', { name: G('The assistant suggests a value for {setting}', { setting: 'Name des Coachs' }) });
-  await expect(card).toHaveText(new RegExp(G('The assistant suggests: {setting}, {project}: {old} → {new}', { setting: 'Name des Coachs', project: 'coach_tool', old: 'Thresy', new: 'Kai' })));
+  await expect(card).toHaveText(new RegExp(G('The assistant suggests: {setting}, {project}: {old} → {new}', { setting: 'Name des Coachs', project: 'coach_tool', old: 'Ondrix', new: 'Kai' })));
   await expect(card.getByRole('button', { name: G('Not now') })).toBeVisible();
   expect(await sideways(page)).toBeLessThanOrEqual(0);
   await shot(panel, 'settings4-chat-390-german');

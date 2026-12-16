@@ -896,7 +896,7 @@ export interface ProjectSettingsResponse {
    */
   state: 'declared' | 'none' | 'refused' | 'not_read' | 'repository';
   problem: string | null;
-  /** The main package and its version, such as `thresy 0.4.0`; null for a repository. */
+  /** The main package and its version, such as `loanshelf 1.4.0`; null for a repository. */
   package: string | null;
   settings: ProjectSettingView[];
   /** The required settings that have no value: the project's programs do not start. */

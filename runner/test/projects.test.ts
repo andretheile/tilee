@@ -1329,7 +1329,7 @@ describe('a project of packages from PyPI named by a lock', () => {
       'optional = [',
       '  { env = "COACH_TZ", default = "UTC", type = "iana_timezone" },',
       '  { env = "COACH_LANGUAGE", default = "en", type = "language" },',
-      '  { env = "COACH_NAME", default = "Thresy", type = "text", max_length = 20 },',
+      '  { env = "COACH_NAME", default = "Ondrix", type = "text", max_length = 20 },',
       '  { env = "COACH_HOME", type = "text", label = "Where you train" },',
       '  { env = "COACH_TOKEN_HINT", default = "x", type = "text" },',
       ']',
@@ -1343,7 +1343,7 @@ describe('a project of packages from PyPI named by a lock', () => {
     expect(await w.manager.requestAdd(NAMED, { packages: lock, package: 'coach-tool', purpose: 'Coaching' })).toMatchObject({ ok: true });
     expect(await agree(w, 0)).toEqual({ ok: true, message: '' });
     // Nothing set yet: the defaults, the account's zone and language, the .env switch; the home is missing.
-    expect(w.manager.settingsEnv('coach_tool')).toEqual({ COACH_TZ: 'Europe/Berlin', COACH_LANGUAGE: 'de', COACH_NAME: 'Thresy', COACH_TOKEN_HINT: 'x', COACH_NO_DOTENV: '1' });
+    expect(w.manager.settingsEnv('coach_tool')).toEqual({ COACH_TZ: 'Europe/Berlin', COACH_LANGUAGE: 'de', COACH_NAME: 'Ondrix', COACH_TOKEN_HINT: 'x', COACH_NO_DOTENV: '1' });
     expect(w.manager.settingsMissing('coach_tool').map((s) => s.env)).toEqual(['COACH_HOME']);
     // The hub's list: the person's values; a name the script declares as a secret is left out.
     expect(w.manager.setValues({ version: 1, projects: [{ name: 'coach_tool', values: { COACH_NAME: 'Kai', COACH_HOME: 'Lisbon-0815' } }, { name: 'other', values: { X_A: 'b' } }] })).toEqual({ ok: true, message: '' });

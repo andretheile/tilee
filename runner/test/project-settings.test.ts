@@ -1,8 +1,9 @@
 // What a package's contract declares: the shared rules of its settings (rules/project-settings.ts) and
 // of the commands it offers the assistant (rules/project-commands.ts), the helper's reading of the file
 // as data (runner/exec/board-project, op contract, here as the developer: the container test runs it as
-// the project's user), and what the runner keeps and shows of it (project-contract.ts). A copy of a real
-// package's contract of today (fixtures/thresy-contract.toml) is read as it is.
+// the project's user), and what the runner keeps and shows of it (project-contract.ts). A contract of
+// today of a real package's size and manner (fixtures/package-contract.toml, a made-up package's) is
+// read as it is.
 
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -33,7 +34,7 @@ import { RUNNER_DIR, cleanupTmp, tmpDir } from './helpers.ts';
 afterEach(cleanupTmp);
 
 const HELPER = path.join(RUNNER_DIR, 'exec', 'board-project');
-const THRESY = fs.readFileSync(path.join(RUNNER_DIR, 'test', 'fixtures', 'thresy-contract.toml'), 'utf8');
+const PACKAGE_CONTRACT = fs.readFileSync(path.join(RUNNER_DIR, 'test', 'fixtures', 'package-contract.toml'), 'utf8');
 const problemOf = (raw: unknown, names?: Map<string, string>) => {
   const r = readSettings(raw, names);
   return 'problem' in r ? r.problem : null;
@@ -292,33 +293,33 @@ describe('the helper reads the contract of the installed package, as data', () =
     const { slot, sha } = slotWith({ 'example_sync/__init__.py': '', 'example_sync/contract.toml': text }, opts);
     return helper(slot, sha);
   };
-  const thresyLike = THRESY.replace('name = "thresy"', `name = "${MAIN}"`).replaceAll('"coach"', '"example"');
+  const realSized = PACKAGE_CONTRACT.replace('name = "loanshelf"', `name = "${MAIN}"`).replaceAll('"shelf"', '"example"');
 
-  it('a real package\'s contract of today, as it is: its settings stand under the older names, its .env switch left out, no commands offered; the runner keeps, reports and shows that', () => {
-    const answer = contractOf(thresyLike);
+  it('a real-sized contract of today, as a package\'s author writes it: its settings stand under the older names, its .env switch left out, no commands offered; the runner keeps, reports and shows that', () => {
+    const answer = contractOf(realSized);
     expect(answer).toMatchObject({ ok: true, scripts: ['example'], contract: { found: true, file: 'example_sync/contract.toml' } });
     const reading = readContract('b'.repeat(64), answer.contract, answer.scripts);
     expect(reading).toMatchObject({ found: true, problem: null, settingsProblem: null, commands: null, commandsProblem: null });
-    expect(reading.settings!.no_dotenv_env).toBe('COACH_NO_DOTENV');
+    expect(reading.settings!.no_dotenv_env).toBe('SHELF_NO_DOTENV');
     expect(reading.settings!.optional.map((s) => `${s.env}:${s.type}:${s.default}`)).toEqual([
-      'COACH_TZ:time_zone:UTC',
-      'COACH_SPORTS:text:run',
-      'COACH_DEBRIEF_SPORTS:text:',
-      'COACH_ATHLETE_SEX:text:',
-      'COACH_CYCLE_TRACKING:switch:false',
-      'COACH_LIFESTYLE_TRACKING:switch:false',
-      'COACH_SYNC_FEEDS:text:all',
-      'COACH_SYNC_FEEDS_EXCLUDE:text:',
-      'COACH_SYNC_FEEDS_PER_PASS:number:10',
+      'SHELF_TIME_ZONE:time_zone:UTC',
+      'SHELF_BRANCHES:text:central',
+      'SHELF_REMIND_DAYS:number:3',
+      'SHELF_AUTO_RENEW:switch:false',
+      'SHELF_READER_NAME:text:',
+      'SHELF_HOLDS_SYNC:switch:true',
+      'SHELF_FORMATS:text:book,audiobook',
+      'SHELF_EXCLUDE_FORMATS:text:',
+      'SHELF_PAGES_PER_PASS:number:4',
     ]);
-    expect(reading.settingsNotes).toEqual([expect.stringContaining('COACH_NO_DOTENV is the contract\'s no_dotenv_env')]);
+    expect(reading.settingsNotes).toEqual([expect.stringContaining('SHELF_NO_DOTENV is the contract\'s no_dotenv_env')]);
     expect(storedReading(JSON.parse(JSON.stringify(reading)))).toEqual(reading);
-    const text = settingsText('thresy', 'example-sync 1.0.0', reading, null);
-    expect(text).toContain('thresy (example-sync 1.0.0) declares 9 settings in its contract');
-    expect(text).toContain('COACH_TZ  time zone: always the account\'s');
-    expect(text).toContain('COACH_SYNC_FEEDS_PER_PASS  whole number');
+    const text = settingsText('loans', 'example-sync 1.0.0', reading, null);
+    expect(text).toContain('loans (example-sync 1.0.0) declares 9 settings in its contract');
+    expect(text).toContain('SHELF_TIME_ZONE  time zone: always the account\'s');
+    expect(text).toContain('SHELF_PAGES_PER_PASS  whole number');
     for (const line of text.split('\n').slice(4)) expect(line).toMatch(/^(\| |[A-Z][A-Z0-9_]+  )/);
-    expect(commandsText('thresy', 'example-sync 1.0.0', reading, null)).toBe('thresy (example-sync 1.0.0) offers no commands in its contract (it has no [assistant] section).');
+    expect(commandsText('loans', 'example-sync 1.0.0', reading, null)).toBe('loans (example-sync 1.0.0) offers no commands in its contract (it has no [assistant] section).');
   });
 
   it('what its author is to write: the settings and the command list of the designs stand', () => {
@@ -328,7 +329,7 @@ describe('the helper reads the contract of the installed package, as data', () =
       'optional = [',
       '  { env = "COACH_TZ", type = "iana_timezone", default = "UTC", help = "The athlete\'s time zone." },',
       '  { env = "COACH_LANGUAGE", type = "language", default = "en", help = "The language the coach speaks." },',
-      '  { env = "COACH_NAME", type = "text", default = "Thresy", max_length = 40, label = { en = "Coach\'s name", de = "Name des Coachs" } },',
+      '  { env = "COACH_NAME", type = "text", default = "Ondrix", max_length = 40, label = { en = "Coach\'s name", de = "Name des Coachs" } },',
       '  { env = "COACH_SPORTS", type = "choices", default = "run", label = { en = "Sports", de = "Sportarten" }, choices = [ { value = "run", label = { en = "Running", de = "Laufen" } }, { value = "ride", label = { en = "Cycling", de = "Radfahren" } } ] },',
       '  { env = "COACH_ATHLETE_SEX", type = "choice", default = "", choices = [ { value = "f", label = "Female" }, { value = "m", label = "Male" } ] },',
       '  { env = "COACH_CYCLE_TRACKING", type = "switch", default = "false", consent = "health", label = "Cycle and pregnancy data" },',
@@ -336,23 +337,23 @@ describe('the helper reads the contract of the installed package, as data', () =
       ']',
     ].join('\n');
     const commands = [
-      '[[assistant.commands]]', 'name = "plan-add"', 'argv = ["example", "plan", "add"]', 'summary = "Adds a planned workout"', 'writes = true', 'tables = ["activities"]', 'timeout_s = 20',
-      '[[assistant.commands]]', 'name = "plan-show"', 'argv = ["example", "plan", "show"]', 'summary = "Shows the plan"',
+      '[[assistant.commands]]', 'name = "hold-add"', 'argv = ["example", "hold", "add"]', 'summary = "Places a hold on a title"', 'writes = true', 'tables = ["holds"]', 'timeout_s = 20',
+      '[[assistant.commands]]', 'name = "hold-show"', 'argv = ["example", "hold", "show"]', 'summary = "Shows the holds"',
     ].join('\n');
-    const text = thresyLike.replace(/\[settings\][\s\S]*?\n\]\n/, `${settings}\n`).replace('[database]', `${commands}\n\n[database]`);
+    const text = realSized.replace(/\[settings\][\s\S]*?\n\]\n/, `${settings}\n`).replace('[database]', `${commands}\n\n[database]`);
     const answer = contractOf(text);
     const reading = readContract('b'.repeat(64), answer.contract, answer.scripts);
     expect(reading.settingsProblem).toBeNull();
     expect(reading.commandsProblem).toBeNull();
     expect(reading.settings!.optional.map((s) => s.type)).toEqual(['time_zone', 'language', 'text', 'choices', 'choice', 'switch', 'number']);
-    expect(reading.commands!.commands.map((c) => c.name)).toEqual(['plan-add', 'plan-show']);
-    expect(reading.commands!.exit_codes).toMatchObject({ busy: 5, rate_limited: 75 });
-    expect(commandsText('thresy', 'example-sync 1.0.0', reading, null)).toContain('plan-add: example plan add …  changes its tables activities; at most 20 s\n| Adds a planned workout');
+    expect(reading.commands!.commands.map((c) => c.name)).toEqual(['hold-add', 'hold-show']);
+    expect(reading.commands!.exit_codes).toMatchObject({ locked: 6, throttled: 75 });
+    expect(commandsText('loans', 'example-sync 1.0.0', reading, null)).toContain('hold-add: example hold add …  changes its tables holds; at most 20 s\n| Places a hold on a title');
     // A settings section that breaks the rules does not take the commands with it.
     const broken = readContract('b'.repeat(64), contractOf(text.replace('"COACH_NAME"', '"PGHOST"')).contract, answer.scripts);
     expect(broken).toMatchObject({ settings: null, settingsProblem: expect.stringContaining('PGHOST starts with PG'), commandsProblem: null });
     expect(broken.commands!.commands).toHaveLength(2);
-    expect(settingsText('thresy', 'example-sync 1.0.0', broken, null)).toContain('break the rules and count as not declared');
+    expect(settingsText('loans', 'example-sync 1.0.0', broken, null)).toContain('break the rules and count as not declared');
   });
 
   it('none, or one that cannot be read: too large (looked at before it is read), not TOML, not UTF-8, not schema 1, another package\'s, not the file RECORD names, two of them, a link', () => {

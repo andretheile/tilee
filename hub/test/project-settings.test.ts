@@ -32,7 +32,7 @@ const DECLARED1 = {
   optional: [
     { env: 'COACH_TZ', type: 'iana_timezone', default: 'UTC' },
     { env: 'COACH_LANGUAGE', type: 'language', default: 'en' },
-    { env: 'COACH_NAME', type: 'text', default: 'Thresy', max_length: 40, label: { en: "Coach's name", de: 'Name des Coachs' } },
+    { env: 'COACH_NAME', type: 'text', default: 'Ondrix', max_length: 40, label: { en: "Coach's name", de: 'Name des Coachs' } },
     { env: 'COACH_PER_PASS', type: 'number', default: 10, min: 0, max: 50, advanced: true },
     { env: 'COACH_SPORTS', type: 'choices', default: 'run', choices: SPORTS, label: { en: 'Sports', de: 'Sportarten' } },
     { env: 'COACH_SEX', type: 'choice', default: '', choices: [{ value: 'f' }, { value: 'm' }] },
@@ -122,7 +122,7 @@ describe('the person sets the values, on the page', () => {
     world.addUser('bob');
     expect((await world.api('GET', '/api/projects/coach_tool/settings', { as: 'bob' })).status).toBe(404);
     expect((await world.api('PUT', '/api/projects/coach_tool/settings', { as: 'bob', body: { values: { COACH_NAME: 'Mallory' } } })).status).toBe(404);
-    expect(byName((await get()).body).COACH_NAME).toMatchObject({ value: 'Thresy', from: 'default' });
+    expect(byName((await get()).body).COACH_NAME).toMatchObject({ value: 'Ondrix', from: 'default' });
     expect(lists()).toEqual([]);
   });
 
@@ -138,7 +138,7 @@ describe('the person sets the values, on the page', () => {
     const s = byName(view);
     expect(s.COACH_TZ).toMatchObject({ type: 'time_zone', value: 'Europe/Berlin', from: 'account', required: false });
     expect(s.COACH_LANGUAGE).toMatchObject({ type: 'language', value: 'de', from: 'account' });
-    expect(s.COACH_NAME).toMatchObject({ label: { en: "Coach's name", de: 'Name des Coachs' }, max_length: 40, default: 'Thresy', value: 'Thresy', from: 'default', change: null });
+    expect(s.COACH_NAME).toMatchObject({ label: { en: "Coach's name", de: 'Name des Coachs' }, max_length: 40, default: 'Ondrix', value: 'Ondrix', from: 'default', change: null });
     expect(s.COACH_PER_PASS).toMatchObject({ type: 'number', value: '10', from: 'default', advanced: true });
     expect(s.COACH_CYCLE).toMatchObject({ consent: 'health', value: 'false', from: 'default' });
     expect(s.COACH_HOME).toMatchObject({ required: true, value: '', from: null });
@@ -181,7 +181,7 @@ describe('the person sets the values, on the page', () => {
     expect(await waitFor(() => lists()[1])).toMatchObject({ version: 2, projects: [{ values: { COACH_PER_PASS: '7', COACH_CYCLE: 'false', COACH_SPORTS: 'ride' } }] });
     // null: back to the default; "" for a choice that is not required: not set.
     const back = await put({ COACH_NAME: null, COACH_SEX: '' });
-    expect(byName(back.body).COACH_NAME).toMatchObject({ value: 'Thresy', from: 'default', change: null });
+    expect(byName(back.body).COACH_NAME).toMatchObject({ value: 'Ondrix', from: 'default', change: null });
     expect(byName(back.body).COACH_SEX).toMatchObject({ value: '', from: 'person' });
     expect((await waitFor(() => lists()[2])).projects[0].values).not.toHaveProperty('COACH_NAME');
     // The same values again change nothing the runner gets.
@@ -344,7 +344,7 @@ describe('a run proposes a value, the person sets it', () => {
     expect(made.body.message).toContain('Nothing is set yet: the person sets it with one press under your answer, or in Settings, Projects.');
     const run = triggersOf(runner, 'agent-run').at(-1)!.run;
     expect(await waiting()).toEqual([
-      { id: made.body.proposal, project: 'coach_tool', setting: expect.objectContaining({ env: 'COACH_NAME', label: { en: "Coach's name", de: 'Name des Coachs' } }), value: 'Kai', current: 'Thresy', by: 'assistant', run, at: '2026-12-16T10:00:00.000Z' },
+      { id: made.body.proposal, project: 'coach_tool', setting: expect.objectContaining({ env: 'COACH_NAME', label: { en: "Coach's name", de: 'Name des Coachs' } }), value: 'Kai', current: 'Ondrix', by: 'assistant', run, at: '2026-12-16T10:00:00.000Z' },
     ]);
     // The list of projects carries it, for the card under the answer.
     expect((await world.api('GET', '/api/projects', { as: 'alice' })).body.projects[0].settings.proposals).toHaveLength(1);

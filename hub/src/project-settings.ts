@@ -99,7 +99,7 @@ function declaredOf(json: string | null): DeclaredSettings | null {
   }
 }
 
-/** The main package and its version, as the lock names them: `thresy 0.4.0`. */
+/** The main package and its version, as the lock names them: `loanshelf 1.4.0`. */
 export function packageWords(pkg: string | null, lock: string | null): string | null {
   if (!pkg) return null;
   const read = packageLock(lock);
