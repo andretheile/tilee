@@ -563,7 +563,7 @@ DECLARE
   rid oid;
   ro oid := (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = 'board_ro');
   rw oid := (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = 'board_rw');
-  cmd oid;
+  cmds oid[];
   readers oid[];
   x record;
   role_name text;
@@ -576,7 +576,8 @@ BEGIN
   IF rid IS NULL OR rid <> (SELECT nspowner FROM pg_catalog.pg_namespace WHERE oid = sid) THEN
     RETURN;
   END IF;
-  cmd := (SELECT r.oid FROM board.slots s JOIN pg_catalog.pg_roles r ON r.rolname = 'projcmd' || s.slot WHERE s.schema = nsp_name);
+  -- The bound command user, when the schema's project has a slot (none or one).
+  cmds := ARRAY(SELECT r.oid FROM board.slots s JOIN pg_catalog.pg_roles r ON r.rolname = 'projcmd' || s.slot WHERE s.schema = nsp_name);
   readers := ARRAY[ro, rw];
   -- The project's functions and procedures run with its rights, whoever calls them.
   FOR x IN SELECT p.oid::regprocedure AS sig FROM pg_catalog.pg_proc p
@@ -598,9 +599,9 @@ BEGIN
              CASE WHEN c.relkind = 'S' THEN 'S' WHEN c.relkind IN ('r', 'p', 'v') THEN 'w' ELSE 'm' END AS kind,
              bool_or(NOT (a.privilege_type = ANY (
                CASE WHEN a.grantee = ANY (readers) THEN ARRAY['SELECT']
-                    WHEN a.grantee = cmd AND c.relkind IN ('r', 'p', 'v') THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
-                    WHEN a.grantee = cmd AND c.relkind = 'S' THEN ARRAY['SELECT', 'USAGE']
-                    WHEN a.grantee = cmd THEN ARRAY['SELECT']
+                    WHEN a.grantee = ANY (cmds) AND c.relkind IN ('r', 'p', 'v') THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+                    WHEN a.grantee = ANY (cmds) AND c.relkind = 'S' THEN ARRAY['SELECT', 'USAGE']
+                    WHEN a.grantee = ANY (cmds) THEN ARRAY['SELECT']
                     ELSE ARRAY[]::text[] END))) AS more,
              bool_or(a.is_grantable) AS passes
       FROM pg_catalog.pg_class c
@@ -615,15 +616,15 @@ BEGIN
       GROUP BY c.oid, c.relkind, a.grantee
       HAVING bool_or(a.is_grantable OR NOT (a.privilege_type = ANY (
                CASE WHEN a.grantee = ANY (readers) THEN ARRAY['SELECT']
-                    WHEN a.grantee = cmd AND c.relkind IN ('r', 'p', 'v') THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
-                    WHEN a.grantee = cmd AND c.relkind = 'S' THEN ARRAY['SELECT', 'USAGE']
-                    WHEN a.grantee = cmd THEN ARRAY['SELECT']
+                    WHEN a.grantee = ANY (cmds) AND c.relkind IN ('r', 'p', 'v') THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+                    WHEN a.grantee = ANY (cmds) AND c.relkind = 'S' THEN ARRAY['SELECT', 'USAGE']
+                    WHEN a.grantee = ANY (cmds) THEN ARRAY['SELECT']
                     ELSE ARRAY[]::text[] END)))
     ) h
     GROUP BY h.grantee, h.kind
   LOOP
     role_name := CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.quote_ident(pg_catalog.pg_get_userbyid(x.grantee)) END;
-    IF NOT (x.grantee = ANY (readers) OR x.grantee = cmd) THEN
+    IF NOT (x.grantee = ANY (readers) OR x.grantee = ANY (cmds)) THEN
       EXECUTE pg_catalog.format('REVOKE ALL ON TABLE %s FROM %s', x.rels, role_name);
       RAISE NOTICE '% holds nothing on the project''s schema %: taken back on %', role_name, nsp_name, x.rels;
       CONTINUE;
@@ -631,16 +632,16 @@ BEGIN
     -- Each statement mends what it looks at whole: the guard runs again after it, and finds the rest.
     IF x.more IS NOT NULL THEN
       EXECUTE pg_catalog.format('REVOKE %s ON %s %s FROM %s',
-        CASE WHEN x.kind = 'S' AND x.grantee = cmd THEN 'UPDATE'
+        CASE WHEN x.kind = 'S' AND x.grantee = ANY (cmds) THEN 'UPDATE'
              WHEN x.kind = 'S' THEN 'USAGE, UPDATE'
-             WHEN x.kind = 'w' AND x.grantee = cmd THEN 'TRUNCATE, REFERENCES, TRIGGER, MAINTAIN'
+             WHEN x.kind = 'w' AND x.grantee = ANY (cmds) THEN 'TRUNCATE, REFERENCES, TRIGGER, MAINTAIN'
              ELSE 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN' END,
         CASE WHEN x.kind = 'S' THEN 'SEQUENCE' ELSE 'TABLE' END, x.more, role_name);
     END IF;
     IF x.passes IS NOT NULL THEN
       EXECUTE pg_catalog.format('REVOKE GRANT OPTION FOR ALL ON %s %s FROM %s', CASE WHEN x.kind = 'S' THEN 'SEQUENCE' ELSE 'TABLE' END, x.passes, role_name);
     END IF;
-    IF x.grantee = cmd THEN
+    IF x.grantee = ANY (cmds) THEN
       RAISE NOTICE '% only reads and writes rows in the project''s schema %: what was more taken back on %', role_name, nsp_name, x.rels;
     ELSE
       RAISE NOTICE '% only reads in the project''s schema %: what was more taken back on %', role_name, nsp_name, x.rels;
@@ -663,17 +664,17 @@ BEGIN
       FROM pg_catalog.pg_proc p, pg_catalog.aclexplode(coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))) a
       WHERE p.pronamespace = sid AND (touched IS NULL OR p.oid = ANY (touched)) AND a.grantee <> p.proowner
       GROUP BY p.oid, a.grantee
-      HAVING bool_or(a.is_grantable OR NOT (a.grantee = ANY (readers) OR a.grantee = cmd))
+      HAVING bool_or(a.is_grantable OR NOT (a.grantee = ANY (readers) OR a.grantee = ANY (cmds)))
     ) h
     GROUP BY h.grantee
   LOOP
     role_name := CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.quote_ident(pg_catalog.pg_get_userbyid(x.grantee)) END;
-    IF x.grantee = ANY (readers) OR x.grantee = cmd THEN
+    IF x.grantee = ANY (readers) OR x.grantee = ANY (cmds) THEN
       EXECUTE pg_catalog.format('REVOKE GRANT OPTION FOR EXECUTE ON ROUTINE %s FROM %s', x.fns, role_name);
     ELSE
       EXECUTE pg_catalog.format('REVOKE ALL ON ROUTINE %s FROM %s', x.fns, role_name);
     END IF;
-    IF x.grantee <> 0 AND NOT (x.grantee = ANY (readers) OR x.grantee = cmd) THEN
+    IF x.grantee <> 0 AND NOT (x.grantee = ANY (readers) OR x.grantee = ANY (cmds)) THEN
       RAISE NOTICE '% holds nothing on the project''s schema %: taken back on %', role_name, nsp_name, x.fns;
     END IF;
   END LOOP;
@@ -690,7 +691,7 @@ BEGIN
   FOR x IN SELECT a.grantee, pg_catalog.string_agg(DISTINCT t.oid::regtype::text, ', ') AS types
            FROM pg_catalog.pg_type t, pg_catalog.aclexplode(t.typacl) a
            WHERE t.typnamespace = sid AND t.typacl IS NOT NULL AND (touched IS NULL OR t.oid = ANY (touched))
-             AND a.grantee NOT IN (0, t.typowner) AND NOT (a.grantee = ANY (readers) OR a.grantee = cmd)
+             AND a.grantee NOT IN (0, t.typowner) AND NOT (a.grantee = ANY (readers) OR a.grantee = ANY (cmds))
            GROUP BY a.grantee LOOP
     EXECUTE pg_catalog.format('REVOKE ALL ON TYPE %s FROM %I', x.types, pg_catalog.pg_get_userbyid(x.grantee));
     RAISE NOTICE '% holds nothing on the project''s schema %: taken back on %', pg_catalog.pg_get_userbyid(x.grantee), nsp_name, x.types;
@@ -703,9 +704,9 @@ BEGIN
            FROM pg_catalog.pg_namespace n, pg_catalog.aclexplode(n.nspacl) a
            WHERE n.oid = sid AND a.grantee <> rid
            GROUP BY a.grantee
-           HAVING bool_or(a.is_grantable OR a.privilege_type <> 'USAGE' OR NOT (a.grantee = ANY (readers) OR a.grantee = cmd)) LOOP
+           HAVING bool_or(a.is_grantable OR a.privilege_type <> 'USAGE' OR NOT (a.grantee = ANY (readers) OR a.grantee = ANY (cmds))) LOOP
     role_name := CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.quote_ident(pg_catalog.pg_get_userbyid(x.grantee)) END;
-    IF x.grantee = ANY (readers) OR x.grantee = cmd THEN
+    IF x.grantee = ANY (readers) OR x.grantee = ANY (cmds) THEN
       IF x.more THEN
         EXECUTE pg_catalog.format('REVOKE CREATE ON SCHEMA %I FROM %s', nsp_name, role_name);
       END IF;
@@ -717,11 +718,11 @@ BEGIN
     END IF;
     RAISE NOTICE '% holds no more than USAGE on the project''s schema %: taken back', role_name, nsp_name;
   END LOOP;
-  FOR x IN SELECT r.grantee FROM unnest(readers || cmd) r(grantee)
+  FOR x IN SELECT r.grantee FROM unnest(readers || cmds) r(grantee)
            WHERE r.grantee IS NOT NULL AND NOT EXISTS (SELECT FROM pg_catalog.pg_namespace n, pg_catalog.aclexplode(n.nspacl) a
                                                        WHERE n.oid = sid AND a.grantee = r.grantee AND a.privilege_type = 'USAGE') LOOP
     EXECUTE pg_catalog.format('GRANT USAGE ON SCHEMA %I TO %I', nsp_name, pg_catalog.pg_get_userbyid(x.grantee));
-    IF x.grantee <> cmd THEN
+    IF NOT (x.grantee = ANY (cmds)) THEN
       RAISE NOTICE 'the project''s schema % stays readable to the workspace (backups, tiles, the builder): USAGE given back to %', nsp_name, pg_catalog.pg_get_userbyid(x.grantee);
     END IF;
   END LOOP;
@@ -736,7 +737,7 @@ BEGIN
       AND NOT (d.defaclrole = rid AND d.defaclnamespace = 0 AND d.defaclobjtype = 'T' AND a.grantee = 0 AND a.privilege_type = 'USAGE' AND NOT a.is_grantable)
       AND NOT (d.defaclrole = rid AND d.defaclnamespace = sid AND NOT a.is_grantable AND (
              (a.grantee = ANY (readers) AND a.privilege_type = CASE d.defaclobjtype WHEN 'r' THEN 'SELECT' WHEN 'S' THEN 'SELECT' WHEN 'f' THEN 'EXECUTE' WHEN 'T' THEN 'USAGE' END)
-          OR (a.grantee = cmd AND a.privilege_type = ANY (CASE d.defaclobjtype WHEN 'r' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE'] WHEN 'S' THEN ARRAY['SELECT', 'USAGE']
+          OR (a.grantee = ANY (cmds) AND a.privilege_type = ANY (CASE d.defaclobjtype WHEN 'r' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE'] WHEN 'S' THEN ARRAY['SELECT', 'USAGE']
                                                                               WHEN 'f' THEN ARRAY['EXECUTE'] WHEN 'T' THEN ARRAY['USAGE'] END))))
   LOOP
     kind := CASE x.defaclobjtype WHEN 'r' THEN 'TABLES' WHEN 'S' THEN 'SEQUENCES' WHEN 'f' THEN 'FUNCTIONS' WHEN 'T' THEN 'TYPES' ELSE 'SCHEMAS' END;
@@ -754,7 +755,7 @@ BEGIN
   FOR x IN SELECT k.objtype, k.privs, r.grantee
            FROM (VALUES ('r', 'SELECT', false), ('S', 'SELECT', false), ('f', 'EXECUTE', false),
                         ('r', 'SELECT, INSERT, UPDATE, DELETE', true), ('S', 'USAGE, SELECT', true), ('f', 'EXECUTE', true)) k(objtype, privs, forcmd),
-                unnest(CASE WHEN k.forcmd THEN ARRAY[cmd] ELSE readers END) r(grantee)
+                unnest(CASE WHEN k.forcmd THEN cmds ELSE readers END) r(grantee)
            WHERE r.grantee IS NOT NULL
              AND EXISTS (SELECT FROM unnest(pg_catalog.string_to_array(k.privs, ', ')) w(priv)
                          WHERE NOT EXISTS (SELECT FROM pg_catalog.pg_default_acl d, pg_catalog.aclexplode(d.defaclacl) a
@@ -1006,6 +1007,17 @@ BEGIN
   END LOOP;
   IF NOT EXISTS (SELECT FROM pg_catalog.pg_auth_members a WHERE a.member = rid AND a.roleid = bp) THEN
     EXECUTE pg_catalog.format('GRANT board_project TO %I WITH INHERIT TRUE, SET FALSE, ADMIN FALSE', owner_name);
+  END IF;
+  -- An extension's objects are never a project's (db makes extensions in public only).
+  SELECT e.extname INTO x FROM pg_catalog.pg_extension e
+  WHERE e.extnamespace = sid
+     OR EXISTS (SELECT FROM pg_catalog.pg_depend d JOIN pg_catalog.pg_class c ON d.classid = 'pg_catalog.pg_class'::regclass AND c.oid = d.objid
+                WHERE d.refobjid = e.oid AND d.refclassid = 'pg_catalog.pg_extension'::regclass AND d.deptype = 'e' AND c.relnamespace = sid)
+     OR EXISTS (SELECT FROM pg_catalog.pg_depend d JOIN pg_catalog.pg_proc p ON d.classid = 'pg_catalog.pg_proc'::regclass AND p.oid = d.objid
+                WHERE d.refobjid = e.oid AND d.refclassid = 'pg_catalog.pg_extension'::regclass AND d.deptype = 'e' AND p.pronamespace = sid)
+  LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'the extension % has objects in the schema %, and an extension''s objects are never a project''s', x.extname, nsp_name;
   END IF;
   -- The schema and everything in it. A relation's indexes, the sequences its columns own and its row
   -- type go with it; a type's array type and a range's multirange with the type.
