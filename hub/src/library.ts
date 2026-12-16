@@ -41,6 +41,7 @@ import {
   ENTRY_FILE_PATTERN,
   GALLERY_IDEA_ID_PATTERN,
   isLibraryId,
+  PLAYBOOK_FILE,
   STARTER_ID_PATTERN,
   type EntryProjectPart,
   type GalleryIdea,
@@ -192,6 +193,8 @@ export interface EntryRecord {
   offeredAt: string;
   /** The project of packages this version goes with, as the hub copied it at the offer; null for none. */
   project: EntryProjectPart | null;
+  /** Its files hold instructions for the assistant (playbook.md), which no take writes. */
+  hasPlaybook: boolean;
 }
 
 interface EntryRow {
@@ -216,10 +219,14 @@ interface EntryRow {
   offered_by: string;
   offered_at: string;
   project: string | null;
+  /** Not a column: whether its files hold playbook.md (HAS_PLAYBOOK). */
+  has_playbook: number;
 }
 
+/** Whether a version's files hold instructions for the assistant, read in SQL so that a list needs no files. */
+const HAS_PLAYBOOK = `EXISTS (SELECT 1 FROM json_each(v.files) WHERE json_extract(value, '$.path') = '${PLAYBOOK_FILE}') AS has_playbook`;
 const ENTRY_COLUMNS = `e.id, e.user_id, u.name AS owner_name, e.widget, e.version, e.created_at, e.removed_at, e.taken,
-  v.title, v.description, v.contacts, v.wants_secrets, v.has_script, v.size, v.shown, v.consent, v.offered_by, v.offered_at, v.project`;
+  v.title, v.description, v.contacts, v.wants_secrets, v.has_script, v.size, v.shown, v.consent, v.offered_by, v.offered_at, v.project, ${HAS_PLAYBOOK}`;
 const ENTRY_FROM = 'FROM library_entries e JOIN library_versions v ON v.entry_id = e.id AND v.version = e.version JOIN users u ON u.id = e.user_id';
 /** One entry with its files. */
 const ENTRY_SELECT = `SELECT ${ENTRY_COLUMNS}, v.files, v.example ${ENTRY_FROM}`;
@@ -273,6 +280,7 @@ function recordOf(row: EntryRow): EntryRecord {
     offeredBy: row.offered_by,
     offeredAt: row.offered_at,
     project: projectOf(row.project),
+    hasPlaybook: row.has_playbook === 1,
   };
 }
 
@@ -632,6 +640,7 @@ export function entryView(entry: EntryRecord, asker: string): LibraryEntry {
     widget: entry.widget,
     offeredAt: entry.offeredAt,
     ...(entry.project ? { project: entryProjectView(entry.project) } : {}),
+    ...(entry.hasPlaybook ? { playbook: true as const } : {}),
   };
 }
 
@@ -689,6 +698,7 @@ export function ideaView(idea: IdeaRecord, lang: Language, taken: number, settin
     offeredAt: null,
     gallery: { id: idea.gallery, host: setting?.host ?? null },
     ...(project ? { project: entryProjectView(galleryProjectOf(project, lang)) } : {}),
+    ...(idea.hasPlaybook ? { playbook: true as const } : {}),
   };
 }
 
@@ -712,9 +722,12 @@ export function noteTaken(server: Pick<ServerParts, 'library' | 'galleries'>, id
   else server.library.noteTaken(id, taker);
 }
 
-/** The files of an entry that a take writes: all but the example, which becomes the first data. */
+/**
+ * The files of an entry that a take writes: all but the example, which becomes the first data, and
+ * the instructions for the assistant, which no take writes.
+ */
 export function takenFiles(files: readonly LibraryFile[]): LibraryFile[] {
-  return files.filter((f) => f.path !== 'example.json' && ENTRY_FILE_PATTERN.test(f.path));
+  return files.filter((f) => f.path !== 'example.json' && f.path !== PLAYBOOK_FILE && ENTRY_FILE_PATTERN.test(f.path));
 }
 
 /** An entry with its files and example (`GET /api/library/:id`). */

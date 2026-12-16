@@ -200,6 +200,25 @@ describe('every refusal of an offer, with its file and line', () => {
     expect(faults(copy({ 'example.json': '[{ "setup": true }]' }))).toEqual([]);
   });
 
+  it('instructions for the assistant (playbook.md): kept last, judged by the form of a playbook, searched as every file', () => {
+    const playbook = '# Counter\n\nThe tile shows one number. Answer with it.\n';
+    const judged = judgeCopy(copy({ 'playbook.md': playbook }), [], { value: 'Ann Example at the river' }, 'counter');
+    expect(judged.problems).toEqual([]);
+    expect(judged.files.map((f) => f.path)).toEqual(['index.html', 'widget.json', 'example.json', 'playbook.md']);
+    expect(judged.shown).not.toBe(judgeCopy(copy(), [], null, 'counter').shown);
+    // Its form: a tab, HTML and a link are each a fault of their line.
+    expect(faults(copy({ 'playbook.md': '# Counter\n\n\tindented\n<b>bold</b>\n[see](there)\n' }))).toEqual([
+      { file: 'playbook.md', line: 3, reason: 'playbook' },
+      { file: 'playbook.md', line: 4, reason: 'playbook' },
+      { file: 'playbook.md', line: 5, reason: 'playbook' },
+    ]);
+    expect(faults(copy({ 'playbook.md': `${'a'.repeat(12_001)}\n` }))).toEqual([{ file: 'playbook.md', line: null, reason: 'playbook' }]);
+    expect(judgeCopy(copy({ 'playbook.md': 'no newline' }), [], null, 'counter').problems[0]).toMatchObject({ reason: 'playbook', messageSaid: { code: 'library.problem.playbook' } });
+    // The owner's data and a mail address, as in every file.
+    expect(faults(copy({ 'playbook.md': '# Counter\n\nAnn Example at the river counts.\n' }), { value: 'Ann Example at the river' })).toEqual([{ file: 'playbook.md', line: 3, reason: 'owner_data' }]);
+    expect(faults(copy({ 'playbook.md': '# Counter\n\nWrite to ann@example.org.\n' }))).toContainEqual({ file: 'playbook.md', line: 3, reason: 'email' });
+  });
+
   it('keeps at most 100 faults of one copy', () => {
     const lines = Array.from({ length: 300 }, (_, i) => `<p>person${i}@example.org</p>`).join('\n');
     expect(judgeCopy(copy({ 'index.html': `${PAGE}${lines}` }), [], null, 'counter').problems).toHaveLength(PROBLEMS_KEPT);

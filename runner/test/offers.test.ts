@@ -1,5 +1,5 @@
 // Prepared offers: what of `offers/<widget>/` goes up to the hub, and when. Only index.html,
-// widget.json, example.json and the refresh and connect scripts, each within its limits; everything
+// widget.json, example.json, the refresh, connect and job scripts and playbook.md, each within its limits; everything
 // else is a fault that names the file; the value of a secret never leaves the workspace (the file
 // goes up redacted, with a fault and its line); the runner uploads the copies of the latest commit,
 // deletes what is gone, and asks the hub after every connect what it has.
@@ -33,7 +33,7 @@ const finder = (values: Record<string, string>) => {
 };
 
 describe('the copy that goes up', () => {
-  it('takes exactly index.html, widget.json, example.json and the refresh, connect and job scripts, and names everything else as a fault', () => {
+  it('takes exactly index.html, widget.json, example.json, the refresh, connect and job scripts and playbook.md, and names everything else as a fault', () => {
     const copy = prepareCopy(
       [
         file('index.html', '<p>x</p>'),
@@ -42,6 +42,8 @@ describe('the copy that goes up', () => {
         file('refresh.mjs', '#!/usr/bin/env node'),
         file('connect.py', 'print(1)'),
         file('job.py', 'print(2)'),
+        file('playbook.md', '# X\n'),
+        file('playbook.txt', 'x'),
         file('job.py.orig', 'old'),
         file('notes.txt', 'mine'),
         file('refresh.mjs.bak', 'old'),
@@ -52,7 +54,7 @@ describe('the copy that goes up', () => {
       ],
       null,
     );
-    expect(copy.files.map((f) => f.path)).toEqual(['connect.py', 'example.json', 'index.html', 'job.py', 'refresh.mjs', 'widget.json']);
+    expect(copy.files.map((f) => f.path)).toEqual(['connect.py', 'example.json', 'index.html', 'job.py', 'playbook.md', 'refresh.mjs', 'widget.json']);
     expect(copy.problems).toEqual([
       { file: 'README.md', line: null, reason: 'not_allowed' },
       { file: 'fifo', line: null, reason: 'not_allowed' },
@@ -60,6 +62,7 @@ describe('the copy that goes up', () => {
       { file: 'job.py.orig', line: null, reason: 'not_allowed' },
       { file: 'lib/', line: null, reason: 'not_allowed' },
       { file: 'notes.txt', line: null, reason: 'not_allowed' },
+      { file: 'playbook.txt', line: null, reason: 'not_allowed' },
       { file: 'refresh.mjs.bak', line: null, reason: 'not_allowed' },
     ]);
     expect(copy.hash).toMatch(/^[0-9a-f]{64}$/);

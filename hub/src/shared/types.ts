@@ -4119,8 +4119,17 @@ export function isLibraryId(id: unknown): id is string {
   return typeof id === 'string' && (ENTRY_ID_PATTERN.test(id) || STARTER_ID_PATTERN.test(id) || GALLERY_IDEA_ID_PATTERN.test(id));
 }
 
-/** The files a prepared copy, an entry of this server and an idea of a gallery may have: the page, the manifest, the example and its scripts. */
-export const ENTRY_FILE_PATTERN = /^(?:index\.html|widget\.json|example\.json|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
+/**
+ * The files a prepared copy, an entry of this server and an idea of a gallery may have: the page, the
+ * manifest, the example, its scripts and its instructions for the assistant (PLAYBOOK_FILE).
+ */
+export const ENTRY_FILE_PATTERN = /^(?:index\.html|widget\.json|example\.json|playbook\.md|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
+/**
+ * A tile's instructions for the assistant, its playbook (`playbooks/<widget>.md` of a workspace), as a
+ * file of a prepared copy, an entry and an idea. It travels with them on the way to the product's
+ * gallery; no take and no update writes it.
+ */
+export const PLAYBOOK_FILE = 'playbook.md';
 /** The scripts of an entry of this server: refresh.*, connect.* and job.*. */
 export const ENTRY_SCRIPT_PATTERN = /^(?:refresh|connect|job)\.[a-z0-9]{1,8}$/;
 
@@ -4204,6 +4213,8 @@ export interface LibraryEntry {
   project?: EntryProjectView;
   /** The asker's tiles taken from it, by their record of their source; left out for none. */
   onBoard?: TakenTile[];
+  /** Its files hold instructions for the assistant (PLAYBOOK_FILE), which a take leaves out; left out for none. */
+  playbook?: true;
 }
 
 /** A tile of the asker's board taken from an entry, a starter or an idea, by its record. */
@@ -4294,6 +4305,8 @@ const LIBRARY_FAULTS = [
   'version',
   // A project of a gallery: its project.json, its lock.
   'project_json', 'lock',
+  // Instructions for the assistant that break the form of a playbook (rules/playbook.ts).
+  'playbook',
 ] as const;
 export type LibraryFault = (typeof LIBRARY_FAULTS)[number];
 
@@ -4370,6 +4383,8 @@ export interface CopyChanges {
   card: boolean;
   /** Its example data. */
   example: boolean;
+  /** Its instructions for the assistant (PLAYBOOK_FILE): added, changed or removed. */
+  playbook: boolean;
 }
 
 /**

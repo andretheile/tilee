@@ -45,7 +45,7 @@ import {
 import type { GallerySetting } from './gallery-settings.ts';
 import { PUBLIC_ONLY, systemLookup, type AddressPolicy, type Lookup } from './net-guard.ts';
 import { say } from './said.ts';
-import { GALLERY_IDEA_ID_PATTERN, galleryIdeaId, galleryProjectId, PRODUCT_GALLERY, type LibraryFile, type LibraryProblem } from './shared/types.ts';
+import { GALLERY_IDEA_ID_PATTERN, galleryIdeaId, galleryProjectId, PLAYBOOK_FILE, PRODUCT_GALLERY, type LibraryFile, type LibraryProblem } from './shared/types.ts';
 import { BusyError, type HubWorkers } from './workers.ts';
 
 /** The build's copy of the product's gallery. */
@@ -69,6 +69,8 @@ export interface IdeaRecord {
   /** Every file, idea.json among them; empty in a list. */
   files: LibraryFile[];
   hasScript: boolean;
+  /** Its files hold instructions for the assistant (playbook.md), which no take writes. */
+  hasPlaybook: boolean;
   contacts: string[];
   wantsSecrets: string[];
   /** The project of its gallery it names; null for none. */
@@ -128,6 +130,8 @@ interface IdeaRow {
   card: string;
   files: string;
   has_script: number;
+  /** Not a column: whether the index entry names playbook.md (HAS_PLAYBOOK). */
+  has_playbook: number;
   contacts: string;
   wants_secrets: string;
   project: string | null;
@@ -135,6 +139,9 @@ interface IdeaRow {
   bytes: number;
   judged_at: string;
 }
+
+/** Whether an idea's index entry names its instructions for the assistant, read in SQL so that a list needs no files. */
+const HAS_PLAYBOOK = `EXISTS (SELECT 1 FROM json_each(entry, '$.files') WHERE json_extract(value, '$.path') = '${PLAYBOOK_FILE}') AS has_playbook`;
 
 interface ProjectRow {
   gallery: string;
@@ -183,6 +190,7 @@ function recordOf(row: IdeaRow): IdeaRecord {
     card: parsed<IdeaCard | null>(row.card, null),
     files: parsed<LibraryFile[]>(row.files, []).filter((f) => f && typeof f.path === 'string' && typeof f.content === 'string'),
     hasScript: row.has_script === 1,
+    hasPlaybook: row.has_playbook === 1,
     contacts: parsed<string[]>(row.contacts, []),
     wantsSecrets: parsed<string[]>(row.wants_secrets, []),
     project: row.project,
@@ -528,7 +536,7 @@ export class GalleryStore {
     const order = this.settings.map((g) => g.id);
     if (order.length === 0) return [];
     // A list needs neither the files nor the index entry: they are read for one idea only.
-    const columns = withFiles ? '*' : "gallery, name, source, version, digest, judged_by, 'null' AS entry, card, '[]' AS files, has_script, contacts, wants_secrets, project, size, bytes, judged_at";
+    const columns = withFiles ? `*, ${HAS_PLAYBOOK}` : `gallery, name, source, version, digest, judged_by, 'null' AS entry, card, '[]' AS files, has_script, ${HAS_PLAYBOOK}, contacts, wants_secrets, project, size, bytes, judged_at`;
     const where = only ? ' AND gallery = ? AND name = ?' : '';
     const rows = this.#db
       .prepare(`SELECT ${columns} FROM gallery_ideas WHERE gallery IN (SELECT value FROM json_each(?))${where}`)
@@ -661,7 +669,7 @@ export class GalleryStore {
    */
   all(): (IdeaRecord & { hidden: boolean; leftOut: LeftOut | null; taken: number })[] {
     const order = this.settings.map((g) => g.id);
-    const rows = this.#db.prepare("SELECT gallery, name, source, version, digest, judged_by, entry, card, '[]' AS files, has_script, contacts, wants_secrets, project, size, bytes, judged_at FROM gallery_ideas WHERE gallery IN (SELECT value FROM json_each(?))").all(JSON.stringify(order)) as unknown as IdeaRow[];
+    const rows = this.#db.prepare(`SELECT gallery, name, source, version, digest, judged_by, entry, card, '[]' AS files, has_script, ${HAS_PLAYBOOK}, contacts, wants_secrets, project, size, bytes, judged_at FROM gallery_ideas WHERE gallery IN (SELECT value FROM json_each(?))`).all(JSON.stringify(order)) as unknown as IdeaRow[];
     const hidden = this.#hidden();
     const projects = this.#visibleProjects();
     return rows

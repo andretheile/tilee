@@ -10,9 +10,9 @@
 // within it is refused with a fault that says so. A fault is never waved through; the copy is
 // changed instead. The faults:
 //
-//   - a file that is not index.html, widget.json, example.json or a script widget.json names (at most
-//     one refresh.* and one connect.*, and one job.* for an entry that goes with a project of
-//     packages), a folder, a link, a file that is not text, one over 256 KB, or all of them over
+//   - a file that is not index.html, widget.json, example.json, playbook.md or a script widget.json
+//     names (at most one refresh.* and one connect.*, and one job.* for an entry that goes with a
+//     project of packages), a folder, a link, a file that is not text, one over 256 KB, or all of them over
 //     512 KB (the runner says so, and the hub checks the names and sizes again);
 //   - the value of one of the owner's secrets (the runner's, which redacted it before upload);
 //   - a string value of 12 or more characters from the owner's stored data of that widget, and an
@@ -26,7 +26,10 @@
 //     that is not in the copy; index.html, widget.json or example.json missing, or example.json not JSON;
 //   - an example.json with a top-level key `setup`: a take makes the example the tile's first data,
 //     and the set-up card reads its steps from that key, so the taker's card would show steps as done
-//     that nobody did.
+//     that nobody did;
+//   - a playbook.md (the tile's instructions for the assistant) that breaks the form of a playbook
+//     (rules/playbook.ts). It is searched for addresses, keys and the owner's data as every file is.
+//     It goes with the entry only on its way to the product's gallery: no take writes it.
 //
 // A tile that names a project (`"project"`) is an entry only when the project is, in the record of
 // the person who offers it, a project of packages that is ready: only the caller can know that, and
@@ -40,11 +43,13 @@ import { createHash, randomBytes, randomFillSync } from 'node:crypto';
 import { say, type Sentence } from './said.ts';
 import { contactsOf } from '@tilee/rules/taken';
 import { emailOffsets, isTokenRun, KEY_SHAPES, LONG_RUN } from '@tilee/rules/private-text';
+import { playbookProblems } from '@tilee/rules/playbook';
 import type { ProjectStanding } from './projects.ts';
 import {
   ENTRY_FILE_PATTERN,
   ENTRY_SCRIPT_PATTERN,
   LIBRARY_LIMITS,
+  PLAYBOOK_FILE,
   type EntryProjectPart,
   type LibraryFault,
   type LibraryFile,
@@ -118,7 +123,7 @@ function cleanName(file: string): string {
 
 /** What the hub reads of a copy without looking into its text (cheap, and enough for `shown`). */
 export interface ReadCopy {
-  /** The copy's files that may be in an entry, in a fixed order: index.html, widget.json, example.json, the scripts. */
+  /** The copy's files that may be in an entry, in a fixed order: index.html, widget.json, example.json, the scripts, playbook.md. */
   files: LibraryFile[];
   manifest: WidgetManifest | null;
   /** example.json, parsed; null when it is missing or not JSON. */
@@ -155,10 +160,12 @@ export type ProjectLookup = (name: string) => ProjectStanding | GalleryProjectSt
 export type JudgedCopy = ReadCopy;
 
 const ORDER = ['index.html', 'widget.json', 'example.json'];
+/** A file's place: the page, the manifest and the example first, then the scripts by name, the playbook last. */
+const rank = (path: string): number => (path === PLAYBOOK_FILE ? ORDER.length + 1 : ORDER.includes(path) ? ORDER.indexOf(path) : ORDER.length);
 function fileOrder(a: { path: string }, b: { path: string }): number {
-  const ra = ORDER.indexOf(a.path);
-  const rb = ORDER.indexOf(b.path);
-  if (ra !== rb) return (ra === -1 ? ORDER.length : ra) - (rb === -1 ? ORDER.length : rb);
+  const ra = rank(a.path);
+  const rb = rank(b.path);
+  if (ra !== rb) return ra - rb;
   return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
 }
 
@@ -312,6 +319,9 @@ export function readCopy(given: readonly LibraryFile[], runnerProblems: readonly
       problems.push(problem('example.json', at ? lineAt(exampleJson.content, at.index) : null, 'example_setup', say('library.problem.example_setup')));
     }
   }
+  // The instructions for the assistant, in the form every playbook has.
+  const playbook = byName.get(PLAYBOOK_FILE);
+  if (playbook) for (const p of playbookProblems(playbook.content)) problems.push(problem(PLAYBOOK_FILE, p.line, 'playbook', say('library.problem.playbook', { problem: p.message })));
 
   const title = (manifest?.title ?? '').trim() || fallbackTitle;
   const description = manifest?.description?.trim() ?? '';
