@@ -2,7 +2,8 @@
 // from a positive finding (the volume was looked at and is empty); when the look itself fails,
 // remove-workspace dumps, or archives the stopped files, or removes nothing; backup says that the
 // dump failed. Each case runs the scripts against a small stand-in docker (bash) that keeps its
-// state in a folder; nothing real is touched.
+// state in a folder; nothing real is touched. A dump holds the schema public and every project's
+// schema, and restore-database puts back both (against a stand-in server).
 //
 //   pnpm --filter @tilee/provisioner exec vitest run test/lazy-database-scripts.test.ts
 
@@ -71,6 +72,7 @@ case "$1" in
     if has exec_fails; then echo "Error response from daemon: Container board-ws-ann is paused, unpause the container before exec" >&2; exit 1; fi
     if [[ "$*" == *board-db-presence* ]]; then has look_fails && exit 1; if has cluster; then echo present; else echo absent; fi; exit 0; fi
     if [[ "$*" == *PG_VERSION* ]]; then has cluster && exit 0; exit 1; fi
+    if [[ "$*" == *board-db\\ schemas* ]]; then has cluster || exit 1; cat "$S/schemas" 2>/dev/null; exit 0; fi
     if [[ "$*" == *pg_dump* ]]; then has cluster && { echo DUMP; exit 0; }; exit 1; fi
     if [[ "$*" == *board-db\\ drop-empty* ]]; then echo dropped >> "$S/dropped"; echo "removed empty database"; exit 0; fi
     if [[ "$*" == *--user\\ work*python3* ]]; then code="\${@: -1}"; python3 -I -c "\${code//\\/workspace\\/widgets/$S/widgets}"; exit $?; fi
@@ -209,6 +211,90 @@ describe('scripts/backup when the look at the database fails', () => {
 
   it('a workspace whose volume was looked at and is empty is skipped, running or stopped', () => {
     for (const running of [false, true]) expect(backup(PR, world({ running, image: true, cluster: false }))).toMatch(/board-ws-ann-db: no database yet \(skipped\)/);
+  });
+
+  it('the dump of a running workspace takes the schema public and each project\'s schema board-db names, nothing else', () => {
+    const w = world({ running: true, image: true, cluster: true });
+    fs.writeFileSync(path.join(w.state, 'schemas'), 'coach\nsleep_log\n');
+    expect(backup(PR, w)).toMatch(/board-ws-ann-db\.dump/);
+    const dumps = fs.readFileSync(path.join(w.state, 'calls'), 'utf8').split('\n').filter((l) => l.includes('pg_dump'));
+    expect(dumps).toEqual(['docker exec --user db board-ws-ann pg_dump --username=backup --dbname=board --schema=public --schema=coach --schema=sleep_log --large-objects --format=custom --compress=6']);
+  });
+});
+
+// scripts/restore-database against a stand-in server (fixtures/restore-server.py): docker exec runs
+// here, with stand-ins for psql, pg_restore and pg_dump; board-db's own commands are played.
+describe('scripts/restore-database and the projects\' schemas', () => {
+  const STAND_IN = path.join(import.meta.dirname, 'fixtures', 'restore-server.py');
+  const TOC_HEAD = [';', '; Archive created at 2026-12-01 10:00:00 UTC', ';'];
+  const PUBLIC = ['215; 1259 16400 TABLE public runs board_rw', '3400; 0 16400 TABLE DATA public runs board_rw'];
+  const COACH = [
+    '6; 2615 16389 SCHEMA - coach board_rw',
+    '216; 1259 16401 TABLE coach activities board_rw',
+    '217; 1259 16402 SEQUENCE coach activities_id_seq board_rw',
+    '3401; 0 16401 TABLE DATA coach activities board_rw',
+    '3500; 0 0 ACL - SCHEMA coach board_rw',
+  ];
+  // What is no project's: the schema board (db's), a schema of board_rw's under no project's name.
+  const OTHERS = ['7; 2615 16390 SCHEMA - board db', '218; 1259 16403 TABLE board settled db', '8; 2615 16391 SCHEMA - Odd board_rw', '219; 1259 16404 TABLE Odd x board_rw'];
+  const server = (toc: string[], now: string[], fails = false) => {
+    const state = tmp('restore-state-');
+    const bin = tmp('restore-bin-');
+    for (const name of ['docker', 'psql', 'pg_restore', 'pg_dump']) fs.symlinkSync(STAND_IN, path.join(bin, name));
+    fs.writeFileSync(path.join(state, 'toc'), [...TOC_HEAD, ...toc].join('\n') + '\n');
+    fs.writeFileSync(path.join(state, 'schemas-now'), now.map((n) => `${n}\n`).join(''));
+    if (fails) fs.writeFileSync(path.join(state, 'schema-fails'), '');
+    const dump = path.join(state, 'given.dump');
+    fs.writeFileSync(dump, 'PGDMP a dump');
+    const r = spawnSync('/bin/bash', [path.join(PR, 'restore-database'), 'ann', dump, '--yes'], {
+      encoding: 'utf8',
+      env: { PATH: `${bin}:/usr/bin:/bin`, HOME: tmp('restore-home-'), LANG: 'C', FAKE_STATE: state, BOARD_REMOVED_DIR: tmp('restore-removed-'), BOARD_RESTORE_WATCH_SECONDS: '0.05' },
+      timeout: 60_000,
+    });
+    const read = (f: string) => (fs.existsSync(path.join(state, f)) ? fs.readFileSync(path.join(state, f), 'utf8') : '');
+    return { code: r.status, out: r.stdout + r.stderr, log: read('log').trim().split('\n'), restored: read('restored-list').trim().split('\n') };
+  };
+
+  it('removes every project\'s schema there now, makes each again with the set-up before and after, and puts back the dump\'s', () => {
+    const r = server([...PUBLIC, ...COACH, ...OTHERS], ['coach', 'tides']);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain('removed:  counts of public,coach,tides');
+    expect(r.out).toContain('put back: public: 1 tables, 0 views, 0 sequences, 0 functions, 0 types; project coach: 1 tables, 0 views, 1 sequences, 0 functions, 0 types; 5 entries of the dump in all');
+    expect(r.out).toContain('the schema of each project (coach, tides)');
+    expect(r.out).toContain("not in a dump: a project's environment (its runner builds it again) and its sign-in");
+    // The dump of the database as it was holds the projects' schemas too.
+    expect(r.log[0]).toBe('pg_dump --username=backup --dbname=board --schema=public --schema=coach --schema=tides --large-objects --format=custom --compress=6');
+    expect(r.log.slice(1)).toEqual([
+      'remove schemas=coach,tides',
+      'board-db schema coach',
+      'board-db schema tides',
+      'pg_restore --username=backup --dbname=board --no-owner --no-privileges --verbose',
+      'board-db schema coach',
+      'board-db schema tides',
+    ]);
+    // The schemas' own entries, their rights and what is no project's stay out.
+    expect(r.restored).toEqual([...PUBLIC, COACH[1], COACH[2], COACH[3]]);
+  });
+
+  it('a dump without a project\'s schema (taken before backups held them) puts back the schema public; the projects\' schemas are made again, empty', () => {
+    const r = server(PUBLIC, ['coach']);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain('put back: public: 1 tables, 0 views, 0 sequences, 0 functions, 0 types; 2 entries of the dump in all');
+    expect(r.log.slice(1)).toEqual(['remove schemas=coach', 'board-db schema coach', 'pg_restore --username=backup --dbname=board --no-owner --no-privileges --verbose', 'board-db schema coach']);
+    expect(r.restored).toEqual(PUBLIC);
+  });
+
+  it('a workspace without a project puts back the dump\'s projects\' schemas, made first by the set-up', () => {
+    const r = server([...PUBLIC, ...COACH], []);
+    expect(r.code, r.out).toBe(0);
+    expect(r.log.slice(1)).toEqual(['remove schemas=', 'board-db schema coach', 'pg_restore --username=backup --dbname=board --no-owner --no-privileges --verbose', 'board-db schema coach']);
+  });
+
+  it('when the set-up cannot make a project\'s schema, nothing is put back, and it says where the database as it was is', () => {
+    const r = server([...PUBLIC, ...COACH], ['coach'], true);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/the projects' schemas could not be made, so the dump was not put back; the database is now empty, and \S+before-restore\.dump holds what was in it:\n {2}coach: board-db: the schema could not be made/);
+    expect(r.log.some((l) => l.startsWith('pg_restore'))).toBe(false);
   });
 });
 

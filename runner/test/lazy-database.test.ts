@@ -881,6 +881,92 @@ describe('lazy PostgreSQL database in runner', () => {
     await until(() => ensured.length > 0, 10_000, 'the taken tile to make the database');
   });
 
+  it('the projects\' schemas: board-db names those of board_rw under a project\'s name, dumps them with public, and makes one with its owner and rights put right', () => {
+    const PROJECTS = `
+import importlib.machinery, importlib.util, io, json, sys, types
+loader = importlib.machinery.SourceFileLoader("boarddb", sys.argv[1])
+spec = importlib.util.spec_from_loader("boarddb", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+asked = []
+owner = {"coach": "board_rw", "tides": "db"}
+class FakePg:
+    def __init__(self, *a, **k): pass
+    def __enter__(self): return self
+    def __exit__(self, *a): asked.append("(closed)")
+    def query(self, sql):
+        asked.append(sql)
+        if "nspowner = (select" in sql:
+            return [["Odd"], ["coach"], ["pg_x"], ["public"], ["sleep_log"]]
+        if "pg_get_userbyid(nspowner)" in sql:
+            return [[owner[sql.split("'")[-2]]]]
+        if "pg_database_size" in sql:
+            return [["4096"]]
+        return []
+m.Pg = FakePg
+out = {}
+out["names"] = m.project_schema_names(FakePg())
+del asked[:]
+out["made"] = m.project_schema("coach")
+out["madeAsked"] = list(asked)
+del asked[:]
+out["notOurs"] = m.project_schema("tides")
+out["notOursAsked"] = list(asked)
+del asked[:]
+out["notAProject"] = [m.project_schema(n) for n in ("Odd", "board", "public", "pg_x")]
+out["notAProjectAsked"] = list(asked)
+ran = []
+m.cluster_state = lambda: {"state": "cluster"}
+m.lock_volume = lambda: object()
+m.setup = lambda path=None: None
+class FakeServer:
+    def start(self, alone=False): pass
+    def wait_ready(self): return None
+    def stop(self, seconds=15): pass
+m.Server = FakeServer
+m.subprocess = types.SimpleNamespace(run=lambda cmd, **k: ran.append(cmd) or types.SimpleNamespace(returncode=0, stderr=b""), DEVNULL=None, PIPE=None)
+sys.stdout = types.SimpleNamespace(buffer=io.BytesIO(), flush=lambda: None, write=lambda t: None)
+sys.stderr = io.StringIO()
+out["dumped"] = m.dump()
+out["dump"] = ran[0][3:]
+listed = io.StringIO()
+sys.stdout = listed
+out["schemasExit"] = m.main(["schemas"])
+out["schemas"] = listed.getvalue()
+sys.stdout = sys.__stdout__
+print(json.dumps(out))
+`;
+    const r = spawnSync(python, ['-I', '-B', '-c', PROJECTS, BOARD_DB], { encoding: 'utf8' });
+    expect(r.status, r.stderr).toBe(0);
+    const out = JSON.parse(r.stdout) as Record<string, any>;
+    // Owned by board_rw is what the database says; a name that is no project's is never taken.
+    expect(out.names).toEqual(['coach', 'sleep_log']);
+    expect(out.made).toEqual({ schema: 'coach' });
+    expect(out.madeAsked).toEqual([
+      'set search_path = pg_catalog, pg_temp',
+      'begin',
+      'create schema if not exists "coach" authorization board_rw',
+      "select pg_catalog.pg_get_userbyid(nspowner) from pg_catalog.pg_namespace where nspname = 'coach'",
+      'revoke all on schema "coach" from public, board_ro, board_assistant, work, script, job, quiet, runner, backup, project1, project2, project3, project4',
+      'grant usage on schema "coach" to board_ro',
+      'alter default privileges for role board_rw in schema "coach" grant select on tables to board_ro',
+      'alter default privileges for role board_rw in schema "coach" grant select on sequences to board_ro',
+      'grant select on all tables in schema "coach" to board_ro',
+      'grant select on all sequences in schema "coach" to board_ro',
+      'commit',
+      '(closed)',
+    ]);
+    // A schema of that name that is not board_rw's gets no grant, and nothing of it stays.
+    expect(out.notOurs).toEqual({ error: "the schema tides is not the workspace's" });
+    expect(out.notOursAsked.slice(-2)).toEqual(["select pg_catalog.pg_get_userbyid(nspowner) from pg_catalog.pg_namespace where nspname = 'tides'", '(closed)']);
+    expect(out.notAProject).toEqual(Array(4).fill({ error: "not a project's name" }));
+    expect(out.notAProjectAsked).toEqual([]);
+    expect(out.dumped).toBe(0);
+    expect(out.dump).toEqual(['--username=backup', '--dbname=board', '--schema=public', '--schema=coach', '--schema=sleep_log', '--large-objects', '--format=custom', '--compress=6']);
+    expect(out.schemasExit).toBe(0);
+    expect(out.schemas).toBe('coach\nsleep_log\n');
+  });
+
   it('shell scripts pass bash -n syntax validation (lib.sh, ws, backup, restore-database, remove-workspace)', () => {
     for (const rel of ['scripts/lib.sh', 'scripts/ws', 'scripts/backup', 'scripts/restore-database', 'scripts/remove-workspace']) {
       execFileSync('bash', ['-n', path.join(REPO_ROOT, rel)]);
