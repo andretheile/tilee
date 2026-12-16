@@ -3256,6 +3256,13 @@ export interface ChatMessage {
    */
   changedOffered?: string[];
   /**
+   * On an answer of a chat run that ended well: what the agent suggests the person would likely say
+   * next (`bin/board suggest`), at most three, each one line of at most 80 characters. The page
+   * shows them as buttons under the newest answer of its chat only, and a press sends exactly that
+   * text as the person's message.
+   */
+  next?: string[];
+  /**
    * Files and pictures the assistant or builder gave to the person (`file:<id>`
    * references resolved by GET /api/chat into viewer-sealed widget-origin addresses).
    */

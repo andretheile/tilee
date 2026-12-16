@@ -268,6 +268,7 @@ export function sourceTokenGuard(refuse: (c: Context, message: string) => Respon
  *   DELETE          /api/now/:widget            a name, or a reference @owner/name
  *   GET, HEAD, POST /api/routines               what a token creates is a proposal
  *   PATCH, DELETE   /api/routines/:id
+ *   POST            /api/workspace/runs/:run/next   its own run's next steps (chat-api.ts)
  * An assistant or routine run only:
  *   PUT, DELETE     /api/now-note                         the assistant's note at the top of Today
  *   POST            /api/workspace/runs/:run/suggestion   its own run (chat-api.ts)
@@ -302,6 +303,8 @@ export function runTokenMay(kind: RunKind, method: string, pathname: string): bo
   if (pathname === '/api/routines') return read || method === 'POST';
   if (/^\/api\/routines\/[^/]+$/.test(pathname)) return method === 'PATCH' || method === 'DELETE';
   if (/^\/api\/workspace\/runs\/[^/]+\/suggestion$/.test(pathname)) return mode === 'assistant' && method === 'POST';
+  // What any run suggests the person would say next (a routine's is answered with why nobody can press it).
+  if (/^\/api\/workspace\/runs\/[^/]+\/next$/.test(pathname)) return method === 'POST';
   // What an assistant's run sends to the person's channels on purpose.
   if (/^\/api\/workspace\/runs\/[^/]+\/tell$/.test(pathname)) return mode === 'assistant' && method === 'POST';
   // What was given to the person, listed and removed by a run (`bin/board file list` and `remove`);

@@ -24,6 +24,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { choicesFor, INTERNET_DEFAULTS, isModelName, MODEL_DEFAULTS, type ModelSettings } from './models.ts';
 import { cannotSentence, plain, reported, say, sentences, storedSaid, type HubCode, type Sentence } from './said.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
+import { CONTROL_OR_BIDI } from './library-check.ts';
 import {
   AGENT_LABELS,
   CHAT_COMMANDS,
@@ -347,26 +348,30 @@ const cut = (text: string, max: number): string => (text.length > max ? text.sli
 const conversationOf = (value: string): Conversation => (isConversation(value) ? value : 'builder');
 const routineOf = (id: string | null, title: string | null): RoutineRef | undefined => (id ? { id, title: title ?? '' } : undefined);
 
-/** The offer cards of a run, as stored; only well-formed ones. */
-export function offersOf(raw: string | null): OfferCard[] | undefined {
-  if (!raw) return undefined;
-  try {
-    return cardsOf(JSON.parse(raw) as unknown);
-  } catch {
-    return undefined;
-  }
-}
-
 /**
- * What stands under an agent's answer besides its text, as `chat_messages.offers` keeps it: the
- * offer cards, the tiles the run prepared a copy for others of, and the tiles in the gallery it
- * changed. Stored as the list of cards alone where there is nothing else (as every answer until
- * these were added), else as an object of the three.
+ * What stands under an agent's answer besides its text, as `chat_messages.offers` keeps it (and
+ * `chat_runs.offers` while the run goes): the offer cards, the tiles the run prepared a copy for
+ * others of, the tiles in the gallery it changed, and the next steps it suggests. Stored as the
+ * list of cards alone where there is nothing else (as every answer until the others were added),
+ * else as an object of them.
  */
 export interface AnswerParts {
   offers?: OfferCard[];
   prepared?: string[];
   changedOffered?: string[];
+  next?: string[];
+}
+
+/** At most this many next steps under an answer, each one line of at most NEXT_STEP_MAX characters. */
+export const NEXT_STEPS_MAX = 3;
+export const NEXT_STEP_MAX = 80;
+
+/** A next step as the page shows it and sends it: one line of text, without a character that does not show or turns text around. */
+export function nextStepProblem(text: string): string | null {
+  if (text.trim() !== text || text === '') return 'a suggestion is one line of text, without spaces around it';
+  if ([...text].length > NEXT_STEP_MAX) return `a suggestion has at most ${NEXT_STEP_MAX} characters`;
+  if (CONTROL_OR_BIDI.test(text)) return 'a suggestion may not hold a line break, a control character or one that changes the direction of text';
+  return null;
 }
 
 /** An answer's parts, as stored; only well-formed ones. */
@@ -379,11 +384,12 @@ export function answerPartsOf(raw: string | null): AnswerParts {
       return offers ? { offers } : {};
     }
     if (!parsed || typeof parsed !== 'object') return {};
-    const { offers, prepared, changedOffered } = parsed as Record<string, unknown>;
+    const { offers, prepared, changedOffered, next } = parsed as Record<string, unknown>;
     const cards = cardsOf(offers);
     const copies = widgetsOf(prepared);
     const changed = widgetsOf(changedOffered);
-    return { ...(cards ? { offers: cards } : {}), ...(copies ? { prepared: copies } : {}), ...(changed ? { changedOffered: changed } : {}) };
+    const steps = Array.isArray(next) ? next.filter((t): t is string => typeof t === 'string' && nextStepProblem(t) === null).slice(0, NEXT_STEPS_MAX) : [];
+    return { ...(cards ? { offers: cards } : {}), ...(copies ? { prepared: copies } : {}), ...(changed ? { changedOffered: changed } : {}), ...(steps.length ? { next: steps } : {}) };
   } catch {
     return {};
   }
@@ -394,8 +400,9 @@ export function answerPartsJson(parts: AnswerParts): string | null {
   const offers = parts.offers?.slice(0, LIBRARY_LIMITS.offerCards) ?? [];
   const prepared = parts.prepared?.slice(0, ANSWER_TILES_MAX) ?? [];
   const changedOffered = parts.changedOffered?.slice(0, ANSWER_TILES_MAX) ?? [];
-  if (prepared.length === 0 && changedOffered.length === 0) return offers.length > 0 ? JSON.stringify(offers) : null;
-  return JSON.stringify({ ...(offers.length ? { offers } : {}), ...(prepared.length ? { prepared } : {}), ...(changedOffered.length ? { changedOffered } : {}) });
+  const next = parts.next?.slice(0, NEXT_STEPS_MAX) ?? [];
+  if (prepared.length === 0 && changedOffered.length === 0 && next.length === 0) return offers.length > 0 ? JSON.stringify(offers) : null;
+  return JSON.stringify({ ...(offers.length ? { offers } : {}), ...(prepared.length ? { prepared } : {}), ...(changedOffered.length ? { changedOffered } : {}), ...(next.length ? { next } : {}) });
 }
 
 function widgetsOf(value: unknown): string[] | undefined {
@@ -1372,8 +1379,26 @@ export class ChatHub {
     if (!row || row.conversation !== 'builder' || row.origin !== 'chat') return 'not_found';
     if (row.status !== 'running') return 'ended';
     const kept = cards.slice(0, LIBRARY_LIMITS.offerCards).map((c) => ({ entry: c.entry, sentence: c.sentence.slice(0, LIBRARY_LIMITS.offerSentence) }));
-    this.#db.prepare('UPDATE chat_runs SET offers = ? WHERE id = ? AND user_id = ?').run(JSON.stringify(kept), id, user);
+    this.#db.prepare('UPDATE chat_runs SET offers = ? WHERE id = ? AND user_id = ?').run(answerPartsJson({ ...answerPartsOf(row.offers), offers: kept }), id, user);
     return 'ok';
+  }
+
+  /**
+   * A chat run suggests what the person would likely say next: at most three texts, each a message
+   * as it stands (checked by the caller, nextStepProblem); a second call replaces the first. None
+   * where nobody can press them: a routine's run (`routine`), and a run whose message came through a
+   * channel, whose answer goes back there (`channel`, with the channel).
+   */
+  suggestNext(user: string, id: string, texts: readonly string[]): { result: 'ok' | 'not_found' | 'ended' } | { result: 'routine' } | { result: 'channel'; channel: ChannelName } {
+    const row = this.#run(user, id);
+    if (!row) return { result: 'not_found' };
+    if (row.status !== 'running') return { result: 'ended' };
+    if (row.origin === 'routine') return { result: 'routine' };
+    const channel = this.#via(user, row.message_id);
+    if (channel) return { result: 'channel', channel };
+    const next = texts.slice(0, NEXT_STEPS_MAX);
+    this.#db.prepare('UPDATE chat_runs SET offers = ? WHERE id = ? AND user_id = ?').run(answerPartsJson({ ...answerPartsOf(row.offers), next }), id, user);
+    return { result: 'ok' };
   }
 
   /** Stops a waiting run at once, or asks the runner to stop a running one. */
@@ -1492,7 +1517,10 @@ export class ChatHub {
     const quiet = row.origin === 'routine' && row.quiet === 1;
     const about = { conversation, run: id, ...(routine ? { routine } : {}) };
     const suggestion = suggestionOf(row.suggestion);
-    const offers = offersOf(row.offers);
+    const under = answerPartsOf(row.offers);
+    const offers = under.offers;
+    // The next steps of a run that ended well, from the chat (suggestNext).
+    const next = status === 'done' && row.origin === 'chat' ? under.next : undefined;
     const text = quiet && saysNothing(answer) ? '' : answer;
     // What a channel is told of this run's end.
     let told: string | null = null;
@@ -1505,7 +1533,7 @@ export class ChatHub {
       row.conversation === 'builder' && row.origin === 'chat' && status === 'done'
         ? (extra.widgets ?? []).filter((w) => !copies.includes(w) && this.#options.offered?.(user, w) === true).slice(0, ANSWER_TILES_MAX)
         : [];
-    const parts = { ...(offers ? { offers } : {}), ...(copies.length ? { prepared: copies } : {}), ...(changed.length ? { changedOffered: changed } : {}) };
+    const parts = { ...(offers ? { offers } : {}), ...(copies.length ? { prepared: copies } : {}), ...(changed.length ? { changedOffered: changed } : {}), ...(next ? { next } : {}) };
     if (text || suggestion || offers || copies.length > 0) {
       // The agent's own words, or the hub's sentence for an answer that is a suggestion or offer cards only.
       const said = text ? plain(cut(text, ANSWER_MAX)) : offers ? say('chat.offers_only') : copies.length > 0 ? say('chat.copy_only') : say('chat.suggestion_only');
