@@ -72,6 +72,7 @@ A workspace container is one person's. Its main defence is that every role in it
 | `imap` (1014) | The mail helper (`runner/exec/board-mail`), for one call of an assistant's or routine's `bin/board mail`, started only by its service | Nothing of the workspace (no home, no repo); the mailbox's password for that one call, on its standard input; the network only to TCP port 993 of a public address the runner looked up and checked (`table inet board-imap`), no name lookups |
 | `db` (1009) | The workspace's database server, nothing else | Its own volume |
 | `project1` to `project4` (1201 to 1204) | The code of a project the person added, and its tiles' scripts | Its own folder; the database as `board_rw`; the file space; the network only through the runner's proxy, to the hosts the person agreed to |
+| `projcmd1` to `projcmd4` (1221 to 1224) | One program of a project's environment (`<slot>/env/bin/`) at a time, for the runner, through the helper `runner/exec/board-command` | That project's environment, read-only; its own run folder (`/var/lib/board/project-runs/projcmd<n>`, its home and temporary folder, emptied before and after each call); the database as itself, bound to that project's schema; **no network at all** (`table inet board-commands`), no secrets, no runner socket, no file space |
 
 How it holds: the container starts as root with exactly three capabilities (SETUID, SETGID, NET_ADMIN) and `no-new-privileges`. The start program (`runner/exec/board-start`) sets the packet filter, starts one service per user (`runner/exec/board_exec.py`) and becomes `runner`; after that no process is root, none has a capability, and no program is setuid, so the services are the only way from one user to another, and each checks who may ask it. A service ends every process of its user when the call it made ends, so nothing of a run outlives it, and every process of `work` or `quiet` is ended before and after each run. Environment variables of the container reach every user: never put a sign-in or a token there.
 
@@ -125,6 +126,7 @@ Each workspace has a PostgreSQL server of its own, running as `db` and listening
 | `board_rw` | `work`, `script`, `job` and the projects' users, each logging in as itself | Everything in the database `board`, schema `public` and each project's schema (which `db` makes for it and a backup holds); no schemas of its own, extensions, `SECURITY DEFINER` functions or server files (a guard refuses them) |
 | `board_assistant` | `quiet` | Read, and write only the tables the person opened to the assistant |
 | `board_ro` | `runner` (tiles' queries and the page's view) | Read |
+| `projcmd1` to `projcmd4` | The projects' command users, each logging in as itself | Only what the runner binds it to, the schema of the project its slot holds (none while the slot is empty): read its tables and views, write the rows of its base tables, use its sequences and call its functions; nothing outside it, no table, view or schema of its own, no temporary table; a guard takes back whatever would reach further. Two connections; a statement or an idle transaction ends after 30 seconds |
 | `backup` | Only the Unix user `db`, for `scripts/backup` and `scripts/restore-database` | Acts as `board_rw`, without time limits |
 | `db` | The server, and an administrator with `scripts/ws <handle> --as db psql` | Administer. Never used for a workspace's content: a function, view or trigger the workspace made would run with `db`'s rights. Look at the tables as `work` or `quiet` instead |
 
@@ -149,6 +151,7 @@ In Settings, Agent sign-in, per signed-in agent. The runner runs two short runs 
 docker exec board-ws-ann ps -eo user,pid,ppid,args                 # runner is pid 1; each CLI under its own user
 docker exec board-ws-ann sh -c 'grep -H CapEff /proc/[0-9]*/status'  # all zero, except your own docker exec
 docker exec board-ws-ann /usr/sbin/nft list table inet board-quiet # the rule for quiet, with its counter
+docker exec board-ws-ann /usr/sbin/nft list table inet board-commands # the rules for projcmd1 to projcmd4
 scripts/ws ann --as quiet curl -m 5 http://hub:4400/api/health     # fails: quiet has no network
 scripts/ws ann --as claude cat /home/runner/.board/workspace-token # Permission denied
 scripts/ws ann --as claude /bin/bash                               # Permission denied: the real shells are closed to the CLIs

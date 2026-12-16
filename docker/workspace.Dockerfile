@@ -470,11 +470,11 @@ RUN if [ "${WITH_OPENCODE}" = "1" ]; then \
 #   tmp-assistant  the CLI users, quiet                         /tmp/board/assistant, an assistant run's
 #   ask-<user>     who may connect to /run/board/<user>/        the exec service of <user>, and for
 #                                                               ask-runner the runner's socket for bin/board
-#   ask-db         work, script, job, quiet, runner, db         the database's socket: not
-#                                                               the CLI users, who cannot connect at all
+#   ask-db         work, script, job, quiet, runner, db, the    the database's socket: not
+#                  projects' users and command users            the CLI users, who cannot connect at all
 #   files          work, script, job, runner                    writing the file space /files;
 #                                                               quiet and the CLI users read it as others
-#   shell          every user but the CLI users                 running the real shells
+#   shell          every user but the CLI users and projcmd<n>  running the real shells
 #   posix-sh       the members of shell, and grok               running /bin/sh (dash) alone
 #
 # The socket folders belong to root: the start program sets up every socket in them as root, so that
@@ -572,6 +572,29 @@ RUN groupadd --gid 1200 project-read \
  && install -d -m 0755 -o runner -g runner /var/lib/board/project-commands \
  && for n in 1 2 3 4; do install -d -m 0750 -o "project${n}" -g project-read "/var/lib/board/projects/project${n}"; done \
  && for n in 1 2 3 4; do if getent passwd "$((1300 + n))" >/dev/null; then echo "uid $((1300 + n)) is a project service's keeper's" >&2; exit 1; fi; done \
+ && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
+# The fenced user of each project slot, for the commands of a project that the runner runs on the
+# assistant's behalf (runner/exec/board-command): projcmd1 to projcmd4 (uids 1221 to 1224, each with
+# its own group of that number). Each reads the projects' folders (project-read: its slot's env/) and
+# reaches the database's socket (ask-db), as the login role of its own name, which the runner binds
+# to the slot's project schema alone (board.sql). It is in no other group: not ask-runner (no
+# bin/board), not files (no writes to /files), not shell (no /bin/bash, no /bin/sh). Its home and
+# temporary folder is a run folder of its own (/var/lib/board/project-runs/projcmd<n>, 0700), which
+# the helper empties before and after every call. Its exec service, which only the runner may ask
+# (ask-projcmd<n>, 1231 to 1234), starts that helper and nothing else, with its keeper's id (1320 + n)
+# as the real and saved one (board-start); board-start's packet filter rejects everything it sends.
+RUN install -d -m 0755 -o root -g root /var/lib/board/project-runs \
+ && for n in 1 2 3 4; do \
+      groupadd --gid "$((1230 + n))" "ask-projcmd${n}" \
+   && useradd --uid "$((1220 + n))" --user-group --no-create-home --home-dir "/var/lib/board/project-runs/projcmd${n}" --shell /usr/sbin/nologin --groups ask-db,project-read "projcmd${n}" \
+   && test "$(id -g "projcmd${n}")" = "$((1220 + n))" \
+   && test "$(id -nG "projcmd${n}" | tr ' ' '\n' | sort | tr '\n' ' ')" = "ask-db project-read projcmd${n} " \
+   && test "$(getent group "projcmd${n}" | cut -d: -f4)" = "" \
+   && install -d -m 2750 -o root -g "ask-projcmd${n}" "/run/board/projcmd${n}" \
+   && install -d -m 0700 -o "projcmd${n}" -g "projcmd${n}" "/var/lib/board/project-runs/projcmd${n}" \
+   && if getent passwd "$((1320 + n))" >/dev/null; then echo "uid $((1320 + n)) is a command service's keeper's" >&2; exit 1; fi; \
+    done \
+ && usermod --append --groups ask-projcmd1,ask-projcmd2,ask-projcmd3,ask-projcmd4 runner \
  && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
 # The users of a connector's tiles (compose.connector.yaml, runner/src/connector.ts): home1 to
 # home4 (uids 1401 to 1404, each with its own group of the same number), one per tile the person
@@ -716,6 +739,7 @@ RUN install -d -m 0755 /opt/board/shim \
  && for cli in claude codex copilot agy opencode grok; do may=""; [ "$cli" = grok ] && may="$dash"; python3 -I -c 'import os, pwd, sys; name, may = sys.argv[1], sys.argv[2]; pw = pwd.getpwnam(name); os.setgroups(os.getgrouplist(name, pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); left = [s for s in sys.argv[3:] if os.access(s, os.X_OK) and os.path.realpath(s) != may]; sys.exit(name + " can still run " + " ".join(left) if left else 0)' "$cli" "$may" $(grep '^/' /etc/shells) || exit 1; done \
  && python3 -I -c 'import os, pwd, sys; pw = pwd.getpwnam("grok"); os.setgroups(os.getgrouplist("grok", pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); sys.exit(0 if os.access("/bin/sh", os.X_OK) and not os.access("/bin/bash", os.X_OK) else "grok must run /bin/sh and not bash")' \
  && python3 -I -c 'import os, pwd, sys; pw = pwd.getpwnam("work"); os.setgroups(os.getgrouplist("work", pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); sys.exit(0 if os.access("/bin/bash", os.X_OK) and os.access("/bin/sh", os.X_OK) else "work cannot run the real shells")' \
+ && for n in 1 2 3 4; do python3 -I -c 'import os, pwd, sys; name = sys.argv[1]; pw = pwd.getpwnam(name); os.setgroups(os.getgrouplist(name, pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); left = [s for s in sys.argv[2:] if os.access(s, os.X_OK)]; sys.exit(name + " can still run " + " ".join(left) if left else 0)' "projcmd${n}" $(grep '^/' /etc/shells) || exit 1; done \
  && /opt/board/shim/bash --version
 
 # GitHub Copilot CLI takes the managed settings (its log says so: "device MDM policy

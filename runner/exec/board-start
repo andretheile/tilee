@@ -6,8 +6,9 @@
 #      workspace token in its environment, or volumes that are not prepared for this image
 #      (scripts/add-workspace prepares them);
 #   2. sets the rule that rejects everything the user `quiet` sends, in a table of its own, the
-#      one by which a CLI user's own socket answers only that CLI user, in another, and the one that
-#      lets the mail helper's user `imap` reach port 993 of public addresses and nothing else;
+#      one by which a CLI user's own socket answers only that CLI user, in another, the one that
+#      lets the mail helper's user `imap` reach port 993 of public addresses and nothing else, and
+#      the one that rejects everything the projects' command users `projcmd1` to `projcmd4` send;
 #   3. sets up, while it is root, the listening socket of every exec service and the runner's
 #      socket for bin/board, in folders that belong to root (a user can neither replace nor remove
 #      its service's socket, and a client checks that the listener was set up by root);
@@ -58,8 +59,15 @@ PROJECT_PORT_BASE = 4600
 # no file, no other process has it. The service acts as the project's user (its effective id), but a
 # process of the project can neither signal nor trace it.
 KEEPER_UID_BASE = 1300
+# The fenced user of each project slot, for the project's commands that the runner runs
+# (runner/exec/board-command): no network, no secrets, the database only as the role of its own name.
+# Its service keeps a keeper's id too (1320 + n), so that a command that ends every process of its
+# user does not end the service.
+COMMAND_USERS = ('projcmd1', 'projcmd2', 'projcmd3', 'projcmd4')
+COMMAND_KEEPER_UID_BASE = 1320
+KEEPERS = {**{u: KEEPER_UID_BASE + i for i, u in enumerate(PROJECT_USERS, 1)}, **{u: COMMAND_KEEPER_UID_BASE + i for i, u in enumerate(COMMAND_USERS, 1)}}
 PR_SET_DUMPABLE = 4
-SERVICES = (*CLI_USERS, 'script', 'job', 'work', 'quiet', 'imap', *PROJECT_USERS)
+SERVICES = (*CLI_USERS, 'script', 'job', 'work', 'quiet', 'imap', *PROJECT_USERS, *COMMAND_USERS)
 # The mail helper's user reaches TCP port 993 of public addresses and nothing else: every range
 # below is refused (runner/src/project-proxy.ts, CLOSED_RANGES, the runner's own check of the
 # address, which also refuses the container's own networks), and so is every other port, every
@@ -207,6 +215,7 @@ def packet_filter():
     cli_sockets()
     project_network()
     imap_network()
+    command_network()
 
 
 def cli_rules(uids):
@@ -317,6 +326,37 @@ def imap_network():
     say('packet-filter', table='inet board-imap', uid=uid)
 
 
+def command_rules(uids):
+    """
+    The projects' command users reach nothing at all: no name lookups, no address, no port of the
+    runner's proxy, IPv4 and IPv6 alike. The database is a Unix socket, which no packet filter sees.
+    """
+    lines = [
+        'add table inet board-commands',
+        'flush table inet board-commands',
+        'table inet board-commands {',
+        '  chain output {',
+        '    type filter hook output priority filter; policy accept;',
+        *(f'    meta skuid {uid} counter reject' for uid in uids),
+        '  }',
+        '}',
+    ]
+    return '\n'.join(lines) + '\n'
+
+
+def command_network():
+    uids = [pwd.getpwnam(name).pw_uid for name in COMMAND_USERS]
+    done = subprocess.run([NFT, '-f', '-'], input=command_rules(uids), text=True, capture_output=True)
+    if done.returncode != 0:
+        fail(f'could not set the packet filter rule for the projects\' command users ({done.stderr.strip()[:300]}); the container needs NET_ADMIN.')
+    listed = subprocess.run([NFT, 'list', 'table', 'inet', 'board-commands'], text=True, capture_output=True).stdout
+    mine = [l for l in listed.splitlines() if 'reject' in l]
+    missing = [uid for uid in uids if not any(f'meta skuid {uid} ' in l or f'meta skuid {pwd.getpwuid(uid).pw_name} ' in l for l in mine)]
+    if missing:
+        fail('the packet filter rule for the projects\' command users is not in place.')
+    say('packet-filter', table='inet board-commands', uids=','.join(map(str, uids)))
+
+
 def drop_to(user):
     pw = pwd.getpwnam(user)
     os.setgroups(os.getgrouplist(user, pw.pw_gid))
@@ -331,13 +371,13 @@ def drop_to(user):
 
 def drop_to_project(user):
     """
-    The project's user as the effective id, its keeper's id as the real and
-    saved one, the project's groups; no capability, and not dumpable (no process of the project's user
-    may trace it, whatever Yama says).
+    The project's (or its command user's) user as the effective id, its keeper's id as the real and
+    saved one, that user's groups; no capability, and not dumpable (no process of that user may trace
+    it, whatever Yama says).
     """
     import ctypes
     pw = pwd.getpwnam(user)
-    keeper = KEEPER_UID_BASE + PROJECT_USERS.index(user) + 1
+    keeper = KEEPERS[user]
     os.setgroups(os.getgrouplist(user, pw.pw_gid))
     os.setresgid(pw.pw_gid, pw.pw_gid, pw.pw_gid)
     os.setresuid(keeper, pw.pw_uid, keeper)
@@ -415,6 +455,10 @@ def policy():
     # The mail helper, by its full path and nothing else, for the runner alone; nothing of it stays
     # after its call.
     rules['imap'] = {'mail': runner, 'end-all': runner, 'idle-end': True}
+    # A project's command user: the command helper by its full path and nothing else, for the runner
+    # alone; nothing of it stays after its call.
+    for name in COMMAND_USERS:
+        rules[name] = {'command': runner, 'end-all': runner, 'idle-end': True}
     return rules
 
 
@@ -512,7 +556,7 @@ def start_services(sockets, services=SERVICES, rules=None):
                 for other, sock in sockets.items():
                     if other != service:
                         sock.close()
-                project = service in PROJECT_USERS
+                project = service in KEEPERS
                 if project:
                     drop_to_project(service)
                 else:
