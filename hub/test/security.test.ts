@@ -176,7 +176,7 @@ describe('routines that an agent makes or changes', () => {
     await world.answer('alice', trigger.id, true);
     expect((await withRun(trigger.runToken, 'POST', '/api/routines', planted)).body).toMatchObject({ approved: false, proposedRun: trigger.run });
     await end(trigger.run, 'NOTHING');
-    const messages = (await world.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body.messages;
+    const messages = (await world.api<ChatResponse>('GET', '/api/chat?conversation=routines', { as: 'alice' })).body.messages;
     expect(messages).toEqual([expect.objectContaining({ role: 'notice', notice: 'routine', run: trigger.run, routine: { id: own.id, title: 'Morning' } })]);
   });
 });

@@ -857,6 +857,8 @@ test('the real hub and a real workspace container, started as on the server, dri
       });
       expect(ranAs(W.container, last)).toBe('quiet');
       const chat = await openChat(page);
+      // A routine without a tile reports in "Routines".
+      await chat.locator('.chat-tile-chip[data-conversation="routines"]').click();
       await expect(chat.locator('.chat-msg[data-role="agent"][data-routine] .chat-bubble').last()).toContainText('/opt/board-e2e/who.sh: exit 0: quiet');
       await closeChat(page);
     });
