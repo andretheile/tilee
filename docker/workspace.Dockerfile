@@ -588,7 +588,7 @@ RUN install -d -m 0755 -o root -g root /var/lib/board/project-runs \
       groupadd --gid "$((1230 + n))" "ask-projcmd${n}" \
    && useradd --uid "$((1220 + n))" --user-group --no-create-home --home-dir "/var/lib/board/project-runs/projcmd${n}" --shell /usr/sbin/nologin --groups ask-db,project-read "projcmd${n}" \
    && test "$(id -g "projcmd${n}")" = "$((1220 + n))" \
-   && test "$(id -nG "projcmd${n}" | tr ' ' '\n' | sort | tr '\n' ' ')" = "ask-db project-read projcmd${n} " \
+   && test "$(id -nG "projcmd${n}" | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ')" = "ask-db projcmd${n} project-read " \
    && test "$(getent group "projcmd${n}" | cut -d: -f4)" = "" \
    && install -d -m 2750 -o root -g "ask-projcmd${n}" "/run/board/projcmd${n}" \
    && install -d -m 0700 -o "projcmd${n}" -g "projcmd${n}" "/var/lib/board/project-runs/projcmd${n}" \
