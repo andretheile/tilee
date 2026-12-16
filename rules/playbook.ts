@@ -69,6 +69,8 @@ const REFERENCE = /^\s*\[[^\]]+\]:/;
 const ADDRESS = /[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\bmailto:|\bjavascript:|\bdata:\S|\bfile:\S/i;
 const FENCE_OPEN = /^ {0,3}(`{3,})/;
 const TILDE_FENCE = /^ {0,3}~{3,}/;
+const NOT_ASCII = /[^\x00-\x7f]/;
+const CODE_NOT_ASCII = 'a character that is not ASCII inside backticks: write commands and names in ASCII only, so that none can be a look-alike';
 
 /** Everything wrong with a playbook's text, at most PLAYBOOK_PROBLEMS_MAX, in the order of its lines; none when it may be one. */
 export function playbookProblems(text: string): PlaybookProblem[] {
@@ -92,7 +94,7 @@ export function playbookProblems(text: string): PlaybookProblem[] {
   if (lines.length > PLAYBOOK_LIMITS.lines) add(null, 'too_many_lines', `the playbook has ${lines.length} lines, at most ${PLAYBOOK_LIMITS.lines}: shorten it`);
 
   let fence: { width: number; line: number } | null = null;
-  lines.forEach((line, i) => {
+  for (const [i, line] of lines.entries()) {
     const n = i + 1;
     if (line.endsWith('\r')) add(n, 'carriage_return', 'the line ends with a carriage return (CR): save the file with line feeds (LF) only');
     const chars = [...line];
@@ -112,14 +114,14 @@ export function playbookProblems(text: string): PlaybookProblem[] {
     if (fence) {
       const close = /^ {0,3}(`{3,})\s*$/.exec(line);
       if (close && close[1]!.length >= fence.width) fence = null;
-      else if (/[^\x00-\x7f]/.test(line)) add(n, 'code_not_ascii', 'a character that is not ASCII inside backticks: write commands and names in ASCII only, so that none can be a look-alike');
-      return;
+      else if (NOT_ASCII.test(line)) add(n, 'code_not_ascii', CODE_NOT_ASCII);
+      continue;
     }
     const open = FENCE_OPEN.exec(line);
     if (open) {
       fence = { width: open[1]!.length, line: n };
-      if (/[^\x00-\x7f]/.test(line)) add(n, 'code_not_ascii', 'a character that is not ASCII inside backticks: write commands and names in ASCII only, so that none can be a look-alike');
-      return;
+      if (NOT_ASCII.test(line)) add(n, 'code_not_ascii', CODE_NOT_ASCII);
+      continue;
     }
     if (TILDE_FENCE.test(line)) add(n, 'fence_tilde', 'a block fenced with ~~~: fence it with ``` instead');
     if (REFERENCE.test(line)) add(n, 'reference', 'a link reference ("[name]: ..."): write the text alone');
@@ -138,11 +140,11 @@ export function playbookProblems(text: string): PlaybookProblem[] {
         add(n, 'code_open', 'a code span that does not close on its line: close it with as many backticks as opened it');
         break;
       }
-      if (/[^\x00-\x7f]/.test(line.slice(tick + width, close))) add(n, 'code_not_ascii', 'a character that is not ASCII inside backticks: write commands and names in ASCII only, so that none can be a look-alike');
+      if (NOT_ASCII.test(line.slice(tick + width, close))) add(n, 'code_not_ascii', CODE_NOT_ASCII);
       at = close + width;
     }
     for (const [pattern, rule, message] of OUTSIDE_CODE) if (pattern.test(outside)) add(n, rule, message);
-  });
+  }
   if (fence) add(fence.line, 'code_open', 'a fenced block that is never closed: end it with a line of ```');
   return problems.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
 }
