@@ -147,6 +147,9 @@ const USAGE = `Usage: bin/board <command>
                                In a builder run: asks the user on the board page to move it
   project env <name>           In a builder run: build its environment again from its lock
   project settings <name>      The settings a package's contract declares (read by the workspace)
+  project settings <name> --propose NAME=value
+                               In a run of the chat: propose a value the user asked for; they set it
+                               with one press (never a health switch, a time zone or a language)
   project commands <name>      The commands a package's contract offers the assistant
   project diff <name> --to <commit|tag> [--from <commit|tag>] [-- <file> ...]
                                In a builder run: the change between two of its commits, fetched by
@@ -4168,6 +4171,36 @@ function readLock(file) {
   return fs.readFileSync(file, 'utf8');
 }
 
+/**
+ * `bin/board project settings <name> --propose NAME=value`: a builder's or an assistant's run in a
+ * chat proposes a value the person asked for; the person sets it with one press. Only the hub knows
+ * whether the run is a routine's (by its token), so it refuses that, and what does not fit.
+ */
+async function projectPropose(rest) {
+  const name = rest[0];
+  const at = rest.indexOf('--propose');
+  const pair = rest[at + 1];
+  if (!name || name.startsWith('-') || at !== 1 || pair === undefined || rest.length !== 3) {
+    throw usageError(`project settings needs <name> --propose NAME=value, such as bin/board project settings coach --propose COACH_NAME=Kai`);
+  }
+  const eq = pair.indexOf('=');
+  if (eq < 1) throw usageError(`--propose takes NAME=value, such as COACH_NAME=Kai (an empty value after = proposes "not set").`);
+  if (!process.env.BOARD_RUN_MODE) {
+    throw new CliError('A tile\'s script or job does not propose a setting: only a builder\'s or an assistant\'s run in a chat does, and only the person sets one, in Settings, Projects.');
+  }
+  let res;
+  try {
+    res = await hostedApi('POST', `/api/workspace/projects/${encodeURIComponent(name)}/settings/proposals`, JSON.stringify({ name: pair.slice(0, eq), value: pair.slice(eq + 1) }));
+  } catch (err) {
+    // The hub's sentence alone, without the path and the code.
+    if (err instanceof CliError) err.message = err.message.replace(/^The hub refused POST \/api\/workspace\/projects\/[^:]*: /, '').replace(/ \[[a-z_0-9]+\]$/, '');
+    throw err;
+  }
+  if (!res) throw new CliError('This board is local: it has no projects.');
+  console.log(res && typeof res.message === 'string' ? res.message : 'Proposed. The person sets it with one press.');
+  return 0;
+}
+
 async function projectSteps(args) {
   const [sub, ...rest] = args;
   // Making a lock needs no runner: it reads PyPI and writes a file.
@@ -4217,9 +4250,11 @@ async function projectSteps(args) {
     const name = rest[0];
     if (!name || name.startsWith('-')) throw usageError(`project env needs <name>\n${PROJECT_RULES}`);
     res = await runnerApi(socket, 'POST', `/runner/projects/${encodeURIComponent(name)}/env`, '{}', 960000);
+  } else if (sub === 'settings' && rest.includes('--propose')) {
+    return projectPropose(rest);
   } else if (sub === 'settings' || sub === 'commands') {
     const name = rest[0];
-    if (!name || name.startsWith('-') || rest.length > 1) throw usageError(`project ${sub} needs <name>\n${PROJECT_RULES}`);
+    if (!name || name.startsWith('-') || rest.length > 1) throw usageError(`project ${sub} needs <name>${sub === 'settings' ? ' [--propose NAME=value]' : ''}\n${PROJECT_RULES}`);
     res = await runnerApi(socket, 'GET', `/runner/projects/${encodeURIComponent(name)}/${sub}`, undefined, 60000);
   } else if (sub === 'diff') {
     const name = rest[0];

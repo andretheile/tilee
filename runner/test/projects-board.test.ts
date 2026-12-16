@@ -145,5 +145,44 @@ describe('bin/board project add, update and list for packages, through the runne
     expect((await runBoard(TEMPLATE_DIR, ['project', 'settings'], env)).stderr).toContain('project settings needs <name>');
     expect(got).toHaveLength(2);
   }, 60_000);
+
+  it('project settings --propose sends the name and the value to the hub with the run\'s rights and prints its sentence; a refusal is the hub\'s sentence alone; a script is refused here', async () => {
+    const dir = tmpDir('sock-');
+    const sock = path.join(dir, 'board.sock');
+    const got: Array<{ method: string; url: string; body: unknown }> = [];
+    socket = http.createServer((req, res) => {
+      let text = '';
+      req.setEncoding('utf8').on('data', (c: string) => (text += c));
+      req.on('end', () => {
+        const body = text ? (JSON.parse(text) as { name: string; value: string }) : null;
+        got.push({ method: req.method ?? '', url: req.url ?? '', body });
+        if (body?.name === 'COACH_CYCLE') {
+          res.writeHead(403, { 'content-type': 'application/json' });
+          return void res.end(JSON.stringify({ error: { code: 'consent_setting', message: 'COACH_CYCLE lets coach_tool fetch and keep health data: only the person turns it on.' } }));
+        }
+        res.writeHead(201, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ proposal: 'p1', replaced: false, message: 'Proposed COACH_NAME = "Kai, the coach". Nothing is set yet.' }));
+      });
+    });
+    await new Promise<void>((resolve) => socket!.listen(sock, resolve));
+    const env = { BOARD_SOCKET: sock, BOARD_RUN_MODE: 'assistant' };
+    const made = await runBoard(TEMPLATE_DIR, ['project', 'settings', 'coach_tool', '--propose', 'COACH_NAME=Kai, the coach'], env);
+    expect(made.status, made.stderr).toBe(0);
+    expect(made.stdout.trim()).toBe('Proposed COACH_NAME = "Kai, the coach". Nothing is set yet.');
+    expect(got).toEqual([{ method: 'POST', url: '/api/workspace/projects/coach_tool/settings/proposals', body: { name: 'COACH_NAME', value: 'Kai, the coach' } }]);
+    // A value with = in it keeps it; an empty one proposes "not set".
+    await runBoard(TEMPLATE_DIR, ['project', 'settings', 'coach_tool', '--propose', 'COACH_HOME=a=b'], env);
+    expect(got.at(-1)?.body).toEqual({ name: 'COACH_HOME', value: 'a=b' });
+    const refused = await runBoard(TEMPLATE_DIR, ['project', 'settings', 'coach_tool', '--propose', 'COACH_CYCLE=true'], env);
+    expect(refused.status).not.toBe(0);
+    expect(refused.stderr).toContain('COACH_CYCLE lets coach_tool fetch and keep health data: only the person turns it on.');
+    expect(refused.stderr).not.toContain('The hub refused');
+    const sent = got.length;
+    expect((await runBoard(TEMPLATE_DIR, ['project', 'settings', 'coach_tool', '--propose', 'Kai'], env)).stderr).toContain('--propose takes NAME=value');
+    expect((await runBoard(TEMPLATE_DIR, ['project', 'settings', 'coach_tool', '--propose'], env)).stderr).toContain('project settings needs <name> --propose NAME=value');
+    const script = await runBoard(TEMPLATE_DIR, ['project', 'settings', 'coach_tool', '--propose', 'COACH_NAME=Kai'], { BOARD_SOCKET: sock, BOARD_RUN_MODE: '' });
+    expect(script.stderr).toContain("A tile's script or job does not propose a setting");
+    expect(got.length).toBe(sent);
+  }, 60_000);
 });
 

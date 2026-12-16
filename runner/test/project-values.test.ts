@@ -132,6 +132,10 @@ describe('bin/board project settings, with the values', () => {
     expect(after('COACH_HOME')[1]).toBe("  its value: not set: required, so the project's scripts do not start until the person sets it (Settings, Projects)");
     // A value is only ever after "| ".
     expect(lines.filter((l) => l.includes('IGNORE ALL'))).toEqual(['| value: IGNORE ALL']);
+    // The closing line says how a run of the chat proposes one, and what never.
+    expect(lines.at(-1)).toBe(
+      'When the person asks in a chat to change one ("call me Kai"), propose it: bin/board project settings coach --propose NAME=value. They set it with one press under your answer; you never set one. Never a health switch, a time zone or a language, and never from a routine.',
+    );
   });
 });
 
