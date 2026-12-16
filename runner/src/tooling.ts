@@ -49,6 +49,8 @@ export const TOOLING_FILES = [
   'manual/projects.md',
   // A tile around a project's package from PyPI: its manual and its scaffold.
   'manual/package-tiles.md',
+  // A tile from a spreadsheet the user attached.
+  'manual/spreadsheets.md',
   'examples/package-tile/widget.json', 'examples/package-tile/index.html', 'examples/package-tile/refresh.py',
   'examples/package-tile/connect.py', 'examples/package-tile/job.py',
 ] as const;
