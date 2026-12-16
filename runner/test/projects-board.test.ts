@@ -123,4 +123,27 @@ describe('bin/board project add, update and list for packages, through the runne
     expect((await runBoard(TEMPLATE_DIR, ['project', 'add', '--packages', file, '--package', 'coach-tool', '--purpose', 'x'], env)).stderr).toContain('larger than a lock may be (192 KB)');
     expect(got.length).toBe(sent);
   }, 60_000);
+
+  it('project settings and project commands ask the runner for what the package declares and print its text; a name is needed', async () => {
+    const dir = tmpDir('sock-');
+    const sock = path.join(dir, 'board.sock');
+    const got: string[] = [];
+    socket = http.createServer((req, res) => {
+      got.push(`${req.method} ${req.url}`);
+      req.resume();
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ text: req.url?.endsWith('/settings') ? 'coach_tool declares 2 settings.' : 'coach_tool offers no commands.' }));
+    });
+    await new Promise<void>((resolve) => socket!.listen(sock, resolve));
+    const env = { BOARD_SOCKET: sock };
+    const settings = await runBoard(TEMPLATE_DIR, ['project', 'settings', 'coach_tool'], env);
+    expect(settings.status, settings.stderr).toBe(0);
+    expect(settings.stdout).toContain('coach_tool declares 2 settings.');
+    const commands = await runBoard(TEMPLATE_DIR, ['project', 'commands', 'coach_tool'], env);
+    expect(commands.stdout).toContain('coach_tool offers no commands.');
+    expect(got).toEqual(['GET /runner/projects/coach_tool/settings', 'GET /runner/projects/coach_tool/commands']);
+    expect((await runBoard(TEMPLATE_DIR, ['project', 'settings'], env)).stderr).toContain('project settings needs <name>');
+    expect(got).toHaveLength(2);
+  }, 60_000);
 });
+

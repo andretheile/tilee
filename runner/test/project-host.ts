@@ -204,7 +204,7 @@ export function bareRepo(root: string, owner: string, name: string): string {
  * with `scripts`, the console scripts its metadata names (command: module:function), and with
  * `requires`, the packages it depends on.
  */
-export function makeWheel(dir: string, name: string, version: string, module: string, source: string, scripts: Record<string, string> = {}, requires: string[] = []): string {
+export function makeWheel(dir: string, name: string, version: string, module: string, source: string, scripts: Record<string, string> = {}, requires: string[] = [], extra: Record<string, string> = {}): string {
   const dist = `${name.replace(/-/g, '_')}-${version}`;
   const file = path.join(dir, `${dist}-py3-none-any.whl`);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wheel-'));
@@ -213,6 +213,8 @@ export function makeWheel(dir: string, name: string, version: string, module: st
     [`${dist}.dist-info/METADATA`]: `Metadata-Version: 2.1\nName: ${name}\nVersion: ${version}\n${requires.map((r) => `Requires-Dist: ${r}\n`).join('')}`,
     [`${dist}.dist-info/WHEEL`]: 'Wheel-Version: 1.0\nGenerator: stand-in\nRoot-Is-Purelib: true\nTag: py3-none-any\n',
     ...(Object.keys(scripts).length ? { [`${dist}.dist-info/entry_points.txt`]: `[console_scripts]\n${Object.entries(scripts).map(([k, v]) => `${k} = ${v}`).join('\n')}\n` } : {}),
+    // More files of the wheel, such as a package's contract (`<folder>/contract.toml`).
+    ...extra,
   };
   const record: string[] = [];
   for (const [rel, text] of Object.entries(files)) {

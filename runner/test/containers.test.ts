@@ -2789,7 +2789,21 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         '                      "first": os.environ.get("PATH", "").split(":")[0], "projectDir": os.environ.get("PROJECT_DIR"), "pythonPath": os.environ.get("PYTHONPATH")}))',
         '    return 0',
         '',
-      ].join('\n'), { 'coach-tool-stats': 'coach_tool:main' }, ['tinydep==1.0.0']);
+      ].join('\n'), { 'coach-tool-stats': 'coach_tool:main' }, ['tinydep==1.0.0'], {
+        // Its contract, which the runner reads as the project's user from the installed wheel.
+        'coach_tool_contract/contract.toml': [
+          'schema_version = 1',
+          '[package]',
+          'name = "coach-tool"',
+          '[settings]',
+          'optional = [ { env = "COACH_SPORTS", type = "choices", default = "run", label = { en = "Sports", de = "Sportarten" }, choices = [ { value = "run" }, { value = "ride" } ] } ]',
+          '[[assistant.commands]]',
+          'name = "stats"',
+          'argv = ["coach-tool-stats", "show"]',
+          'summary = "Shows the stats"',
+          '',
+        ].join('\n'),
+      });
       const sha = (file: string) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
       toolLock = `coach-tool==1.0.0 --hash=sha256:${sha(tool)}\ntinydep==1.0.0 --hash=sha256:${sha(tinydep)}\n`;
       badLock = `coach-tool==1.0.0 --hash=sha256:${sha(tool)}\ntinydep==1.0.0 --hash=sha256:${'0'.repeat(64)}\n`;
@@ -3097,6 +3111,20 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         await until('the state of tool on the hub', async () => ((await state(H)).projects.state as Array<Record<string, unknown>>).some((p) => p.name === 'tool' && p.state === 'ready' && p.lock === lockSha), 120_000);
         expect(JSON.parse(must(['exec', WP, 'cat', '/workspace/projects.json'])).projects.tool).toEqual({ package: 'coach-tool', version: '1.0.0', lockSha256: lockSha, hosts: ['githost.test'], purpose: 'The coach as a package' });
 
+        // Its contract, read by the helper as project3 from the installed wheel: kept, reported, shown to the builder.
+        const read = docker(['exec', '-i', '--user', 'project3', WP, '/usr/bin/python3', '-I', '/opt/board/runner/exec/board-project', 'contract'], { input: JSON.stringify({ slot, package: 'coach-tool', sha256: lockSha }) });
+        expect(read.code, read.stderr).toBe(0);
+        expect(JSON.parse(read.stdout)).toMatchObject({ ok: true, scripts: ['coach-tool-stats'], contract: { found: true, file: 'coach_tool_contract/contract.toml' } });
+        // As another project's user, or as the assistant's, the slot is not theirs: nothing is read.
+        const other = docker(['exec', '-i', '--user', 'project2', WP, '/usr/bin/python3', '-I', '/opt/board/runner/exec/board-project', 'contract'], { input: JSON.stringify({ slot, package: 'coach-tool', sha256: lockSha }) });
+        expect(JSON.parse(other.stdout)).toMatchObject({ ok: false, code: 'bad_slot' });
+        const reported = await until('the contract of tool on the hub', async () => ((await state(H)).projects.state as Array<Record<string, unknown>>).find((p) => p.name === 'tool' && p.contract)?.contract as Record<string, unknown> | undefined, 120_000);
+        expect(reported).toMatchObject({ lock: lockSha, found: true, problem: null, settingsProblem: null, commandsProblem: null, settings: { optional: [{ env: 'COACH_SPORTS', type: 'choices', default: 'run' }] }, commands: { scripts: ['coach-tool-stats'], commands: [{ name: 'stats', argv: ['coach-tool-stats', 'show'], writes: false }] } });
+        writeRepo(WP, 'show-tool.sh', '#!/bin/sh\nnode bin/board project settings tool\nnode bin/board project commands tool\n', '775');
+        const shown = await chat('What does tool declare? [fake:run show-tool.sh]');
+        expect(shown).toContain('tool (coach-tool 1.0.0) declares 1 setting in its contract');
+        expect(shown).toContain('stats: coach-tool-stats show …  only reads');
+
         // A tile that names the project: its script runs as project3, the environment's bin first, no checkout on any path.
         writeRepo(WP, 'widgets/toolprobe/index.html', '<!doctype html><p>tool</p>');
         writeRepo(WP, 'widgets/toolprobe/refresh.sh', '#!/bin/sh\nset -e\nout=$(coach-tool-stats)\nprintf \'{"tool": %s, "python3": "%s"}\' "$out" "$(command -v python3)" | node ../../bin/board data set toolprobe -\n', '775');
@@ -3108,7 +3136,7 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         });
       } finally {
         // The person removes it: the folder is emptied, so that the tests after this one find the slots as before.
-        sh(WP, 'work', 'rm -rf /workspace/widgets/toolprobe /workspace/tool.lock');
+        sh(WP, 'work', 'rm -rf /workspace/widgets/toolprobe /workspace/tool.lock /workspace/show-tool.sh');
         await hub('POST', `/mock/projects/${H}/remove/tool`).catch(() => {});
       }
       await until('the folder of tool emptied', () => inSlot().join(',') === 'home,tmp', 240_000);

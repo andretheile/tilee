@@ -146,6 +146,8 @@ const USAGE = `Usage: bin/board <command>
   project update <name> [--ref <commit|tag> | --packages <lock file>] [--hosts <h1,h2>]
                                In a builder run: asks the user on the board page to move it
   project env <name>           In a builder run: build its environment again from its lock
+  project settings <name>      The settings a package's contract declares (read by the workspace)
+  project commands <name>      The commands a package's contract offers the assistant
   project diff <name> --to <commit|tag> [--from <commit|tag>] [-- <file> ...]
                                In a builder run: the change between two of its commits, fetched by
                                the runner (never run git or its code in its folder yourself)
@@ -4184,6 +4186,10 @@ async function projectSteps(args) {
     const name = rest[0];
     if (!name || name.startsWith('-')) throw usageError(`project env needs <name>\n${PROJECT_RULES}`);
     res = await runnerApi(socket, 'POST', `/runner/projects/${encodeURIComponent(name)}/env`, '{}', 960000);
+  } else if (sub === 'settings' || sub === 'commands') {
+    const name = rest[0];
+    if (!name || name.startsWith('-') || rest.length > 1) throw usageError(`project ${sub} needs <name>\n${PROJECT_RULES}`);
+    res = await runnerApi(socket, 'GET', `/runner/projects/${encodeURIComponent(name)}/${sub}`, undefined, 60000);
   } else if (sub === 'diff') {
     const name = rest[0];
     const cut = rest.indexOf('--');
@@ -4193,7 +4199,7 @@ async function projectSteps(args) {
     const f = projectFlags(flags, ['to', 'from']);
     res = await runnerApi(socket, 'POST', `/runner/projects/${encodeURIComponent(name)}/diff`, JSON.stringify({ ...f, paths }), 300000);
   } else {
-    throw usageError(`Unknown project command "${sub}": list, add, update, env, diff or lock.\n${PROJECT_RULES}`);
+    throw usageError(`Unknown project command "${sub}": list, add, update, env, diff, settings, commands or lock.\n${PROJECT_RULES}`);
   }
   console.log(res && typeof res.text === 'string' ? res.text : 'Done.');
   console.log(PROJECT_RULES);

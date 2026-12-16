@@ -79,7 +79,7 @@ DIFF_MAX = 512 * 1024
 # No op holds the runner's queue of projects longer than this, whatever the folder holds.
 OP_SECONDS = {'prepare': 30, 'clear': 120, 'head': 10, 'state': 10, 'du': 60, 'resolve': FETCH_SECONDS + 30,
               'fetch': FETCH_SECONDS + 30, 'inspect': 90, 'compare': 150, 'diff': 150, 'install': FETCH_SECONDS + 60,
-              'drop-stage': 120, 'env': ENV_SECONDS + 60, 'lock': 30, 'packages': ENV_SECONDS + 60}
+              'drop-stage': 120, 'env': ENV_SECONDS + 60, 'lock': 30, 'packages': ENV_SECONDS + 60, 'contract': 30}
 # A lock of packages (PACKAGE_LOCK_MAX_BYTES and _LINES of the request's description), and the most
 # an op's arguments may be: a lock with room for the rest.
 PACKAGE_LOCK_MAX_BYTES = 192 * 1024
@@ -1226,16 +1226,8 @@ def site_packages(env_dir):
     return None
 
 
-def main_commands(env_dir, main, version):
-    """
-    The main package's own commands: the console scripts its installed metadata names
-    (entry_points.txt of its .dist-info, read as a file, no code of it run), those pip made in the
-    environment's bin. Never another package's.
-    """
-    import configparser
-    site = site_packages(env_dir)
-    if not site:
-        return []
+def main_dist_info(site, main, version):
+    """The installed metadata folder (.dist-info) of the main package at the lock's version, or None."""
     for entry in sorted(os.listdir(site)):
         info = os.path.join(site, entry)
         if not entry.endswith('.dist-info') or not os.path.isdir(info) or os.path.islink(info):
@@ -1247,28 +1239,213 @@ def main_commands(env_dir, main, version):
             continue
         name = re.search(r'^Name:[ \t]*(\S+)[ \t]*$', head, re.M)
         found = re.search(r'^Version:[ \t]*(\S+)[ \t]*$', head, re.M)
-        if not name or package_key(name.group(1)) != package_key(main) or not found or found.group(1) != version:
+        if name and package_key(name.group(1)) == package_key(main) and found and found.group(1) == version:
+            return info
+    return None
+
+
+def main_commands(env_dir, main, version):
+    """
+    The main package's own commands: the console scripts its installed metadata names
+    (entry_points.txt of its .dist-info, read as a file, no code of it run), those pip made in the
+    environment's bin. Never another package's.
+    """
+    import configparser
+    site = site_packages(env_dir)
+    info = main_dist_info(site, main, version) if site else None
+    if not info:
+        return []
+    points = os.path.join(info, 'entry_points.txt')
+    if not os.path.isfile(points) or os.path.islink(points):
+        return []
+    parser = configparser.ConfigParser(interpolation=None, delimiters=('=',), strict=False)
+    parser.optionxform = str
+    try:
+        with open(points, 'rb') as f:
+            parser.read_string(f.read(64 * 1024).decode('utf-8', 'replace'))
+    except configparser.Error:
+        return []
+    names = list(parser['console_scripts'].keys())[:20] if parser.has_section('console_scripts') else []
+    out = []
+    for command in names:
+        if not COMMAND.match(command) or re.match(r'^(python|pip|activate|Activate|deactivate)', command):
             continue
-        points = os.path.join(info, 'entry_points.txt')
-        if not os.path.isfile(points) or os.path.islink(points):
-            return []
-        parser = configparser.ConfigParser(interpolation=None, delimiters=('=',), strict=False)
-        parser.optionxform = str
-        try:
-            with open(points, 'rb') as f:
-                parser.read_string(f.read(64 * 1024).decode('utf-8', 'replace'))
-        except configparser.Error:
-            return []
-        names = list(parser['console_scripts'].keys())[:20] if parser.has_section('console_scripts') else []
-        out = []
-        for command in names:
-            if not COMMAND.match(command) or re.match(r'^(python|pip|activate|Activate|deactivate)', command):
-                continue
-            made = os.path.join(env_dir, 'bin', command)
-            if os.path.isfile(made) and not os.path.islink(made):
-                out.append(command)
-        return out
-    return []
+        made = os.path.join(env_dir, 'bin', command)
+        if os.path.isfile(made) and not os.path.islink(made):
+            out.append(command)
+    return out
+
+
+# --------------------------------------------------------------------------- the package's contract
+
+# The contract a package may ship (<top-level package>/contract.toml), at most so large; the main
+# package's RECORD, at most so large, is how it is found.
+CONTRACT_MAX = 256 * 1024
+RECORD_MAX = 4 * MiB
+CONTRACT_PATH = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,99}/contract\.toml$')
+# What of the TOML is passed on: so deep and so many values, at most.
+CONTRACT_DEPTH = 8
+CONTRACT_VALUES = 20_000
+
+
+def plain(value, depth=0, budget=None):
+    """
+    A value read from TOML as JSON can carry it: tables, lists, texts, whole numbers, true and
+    false; a date, a time, a number that is not finite, what lies deeper than CONTRACT_DEPTH, and
+    what comes after CONTRACT_VALUES values become null, which the runner's check refuses where a
+    value is wanted. The texts stay as they are: the runner treats them as a stranger's.
+    """
+    budget = budget if budget is not None else [CONTRACT_VALUES]
+    budget[0] -= 1
+    if budget[0] < 0 or depth > CONTRACT_DEPTH:
+        return None
+    if isinstance(value, dict):
+        return {str(k): plain(v, depth + 1, budget) for k, v in value.items()}
+    if isinstance(value, list):
+        return [plain(v, depth + 1, budget) for v in value]
+    if isinstance(value, bool) or isinstance(value, str):
+        return value
+    if isinstance(value, int):
+        return value if -2**53 < value < 2**53 else None
+    if isinstance(value, float):
+        return value if value == value and value not in (float('inf'), float('-inf')) else None
+    return None
+
+
+def record_paths(info):
+    """The main package's RECORD as (path, hash) rows; a RECORD that is missing, too large or a link gives none."""
+    import csv
+    import io
+    path = os.path.join(info, 'RECORD')
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return []
+    if not stat.S_ISREG(st.st_mode) or st.st_size > RECORD_MAX:
+        return []
+    with open(path, 'rb') as f:
+        text = f.read(RECORD_MAX).decode('utf-8', 'replace')
+    rows = []
+    for row in csv.reader(io.StringIO(text)):
+        if row:
+            rows.append((row[0], row[1] if len(row) > 1 else ''))
+    return rows
+
+
+def read_contract(env_dir, main, version):
+    """
+    The main package's contract.toml, found through its RECORD (exactly one, directly in a top-level
+    package's folder), read as data with tomllib, never by importing anything of the package: at most
+    CONTRACT_MAX bytes, looked at before it is read; UTF-8; its hash the one RECORD names;
+    schema_version 1; [package].name the main package. Answers {found: false}, {found: true, problem}
+    (a sentence of this program's: nothing of the file counts), or {found: true, sections}: the parts
+    the runner checks, as plain values (plain()).
+    """
+    import base64
+    import hashlib
+    import tomllib
+    site = site_packages(env_dir)
+    info = main_dist_info(site, main, version) if site else None
+    if not info:
+        return {'found': False}
+    named = [(p, h) for p, h in record_paths(info) if CONTRACT_PATH.match(p)]
+    if not named:
+        return {'found': False}
+    if len(named) > 1:
+        return {'found': True, 'problem': f'the package names {len(named)} files contract.toml in its top-level folders; a package has one contract'}
+    rel, digest = named[0]
+    top = os.path.join(site, rel.split('/')[0])
+    full = os.path.join(site, rel)
+    try:
+        if os.path.islink(top) or not os.path.isdir(top):
+            raise FileNotFoundError
+        st = os.lstat(full)
+    except FileNotFoundError:
+        return {'found': True, 'problem': f'the package\'s RECORD names {rel}, which is not installed as a file'}
+    if not stat.S_ISREG(st.st_mode):
+        return {'found': True, 'problem': f'{rel} is not a plain file'}
+    if st.st_size > CONTRACT_MAX:
+        return {'found': True, 'problem': f'{rel} is {st.st_size // 1024} KB; a contract is at most {CONTRACT_MAX // 1024} KB'}
+    with open(full, 'rb') as f:
+        raw = f.read(CONTRACT_MAX + 1)
+    if len(raw) > CONTRACT_MAX:
+        return {'found': True, 'problem': f'{rel} is larger than {CONTRACT_MAX // 1024} KB; a contract is at most that'}
+    if digest.startswith('sha256='):
+        mine = base64.urlsafe_b64encode(hashlib.sha256(raw).digest()).rstrip(b'=').decode()
+        if mine != digest[len('sha256='):]:
+            return {'found': True, 'problem': f'{rel} is not the file the package\'s RECORD names (its hash differs)'}
+    try:
+        text = raw.decode('utf-8')
+    except UnicodeDecodeError:
+        return {'found': True, 'problem': f'{rel} is not UTF-8'}
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        where = re.search(r'line (\d+), column (\d+)', str(e))
+        return {'found': True, 'problem': f'{rel} is not TOML' + (f' (line {where.group(1)}, column {where.group(2)})' if where else '')}
+    except RecursionError:
+        return {'found': True, 'problem': f'{rel} nests its values deeper than is read'}
+    version_ = data.get('schema_version')
+    if version_ != 1 or isinstance(version_, bool):
+        return {'found': True, 'problem': f'{rel} has no schema_version = 1, the only form this workspace reads'}
+    package = data.get('package')
+    named_package = package.get('name') if isinstance(package, dict) else None
+    if not isinstance(named_package, str) or package_key(named_package) != package_key(main):
+        return {'found': True, 'problem': f'[package].name of {rel} is not {main}, the project\'s main package'}
+    table = lambda v: v if isinstance(v, dict) else {}  # noqa: E731
+    database, commands, secrets, disk = (table(data.get(k)) for k in ('database', 'commands', 'secrets', 'disk'))
+    sections = {
+        'settings': plain(data.get('settings')),
+        'assistant': plain(data.get('assistant')),
+        'exit_codes': plain(commands.get('exit_codes')),
+        'names': {
+            '[secrets].env': plain(secrets.get('env')),
+            '[database].env': plain(database.get('env')),
+            '[database].schema_env': plain(database.get('schema_env')),
+            '[disk].token_dir_env': plain(disk.get('token_dir_env')),
+            '[disk].data_dir_env': plain(disk.get('data_dir_env')),
+        },
+        'tables': plain(database.get('tables')),
+        'forbidden': {
+            '[database].migrate': plain(database.get('migrate')),
+            '[commands].login_start': plain(commands.get('login_start')),
+            '[commands].login_code': plain(commands.get('login_code')),
+            '[commands].sync_once': plain(commands.get('sync_once')),
+            '[commands].backfill': plain(commands.get('backfill')),
+        },
+    }
+    if len(json.dumps(sections)) > 2 * MiB:
+        return {'found': True, 'problem': f'{rel} holds more than is read of a contract'}
+    return {'found': True, 'file': rel, 'sections': sections}
+
+
+def contract_of(env_dir, main, version):
+    """read_contract, with a file that cannot be read said as such (the build itself is not undone for it)."""
+    try:
+        return read_contract(env_dir, main, version)
+    except (OSError, ValueError) as e:
+        return {'found': True, 'problem': f'the contract could not be read ({type(e).__name__})'}
+
+
+def op_contract(args):
+    """
+    The contract of the environment in force (one built before the runner read contracts): the main
+    package at the version of the slot's own lock, whose environment is whole (packages.sha256 is
+    the `sha256` the runner names). Answers {contract, scripts}.
+    """
+    slot = slot_dir(args)
+    main = args.get('package')
+    if not isinstance(main, str) or not main:
+        raise Refused('bad_request', 'the main package is needed')
+    mark = installed_lock(slot)
+    if mark is None or mark != args.get('sha256'):
+        raise Refused('not_installed', 'the environment of this lock is not whole; it is built again first')
+    with open(os.path.join(slot, 'packages.lock'), 'rb') as f:
+        lock = f.read(PACKAGE_LOCK_MAX_BYTES + 1).decode('utf-8', 'replace')
+    packages = checked_lock(lock, mark, main)
+    version = next(v for n, v in packages if package_key(n) == package_key(main))
+    env_dir = os.path.join(slot, 'env')
+    return {'ok': True, 'contract': contract_of(env_dir, main, version), 'scripts': main_commands(env_dir, main, version)}
 
 
 def moved_scripts(building, target):
@@ -1309,7 +1486,8 @@ def op_packages(args):
     (--require-hashes), no configuration (PIP_CONFIG_FILE is the null device, the environment is this
     program's), no cache, no index but the one given. Only when that succeeded does the new
     environment take the old one's place, with its lock; packages.sha256 is written last. When it
-    failed, the old lock and environment stay as they were. Answers {commands, log}.
+    failed, the old lock and environment stay as they were. Answers {commands, contract, log}: the
+    main package's contract as read_contract finds it in the new environment.
     """
     slot = slot_dir(args)
     lock = args.get('lock')
@@ -1351,6 +1529,8 @@ def op_packages(args):
               *(['--cert', ca] if isinstance(ca, str) and ca else []), '-r', staged],
              'the packages of the lock could not be installed (only ready-made packages are installed, each checked against its hash)')
         commands = main_commands(building, main, version)
+        # Its contract, read before the swap, from the environment that takes the old one's place.
+        contract = contract_of(building, main, version)
         moved_scripts(building, target)
         # The swap: packages.sha256 goes first and comes last, so that a swap that stops half way is
         # never taken for a whole environment (the runner builds it again).
@@ -1366,7 +1546,7 @@ def op_packages(args):
         remove(os.path.join(slot, 'commit'))
         write_file(slot, 'packages.sha256', sha + '\n')
         return {'ok': True, 'kind': 'python', 'lockFile': 'packages.lock', 'scripts': commands,
-                'commands': [{'name': c, 'path': os.path.join('env', 'bin', c)} for c in commands], 'log': tail(log)}
+                'commands': [{'name': c, 'path': os.path.join('env', 'bin', c)} for c in commands], 'contract': contract, 'log': tail(log)}
     except Refused as e:
         remove(building)
         remove(staged)
@@ -1381,7 +1561,7 @@ OPS = {
     'prepare': op_prepare, 'clear': op_clear, 'head': op_head, 'state': op_state, 'du': op_du,
     'resolve': op_resolve, 'fetch': op_fetch, 'inspect': op_inspect, 'compare': op_compare,
     'install': op_install, 'drop-stage': op_drop_stage, 'env': op_env, 'lock': op_lock, 'diff': op_diff,
-    'packages': op_packages,
+    'packages': op_packages, 'contract': op_contract,
 }
 
 
