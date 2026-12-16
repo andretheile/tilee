@@ -8,6 +8,7 @@
 #   schemas-now   the projects' schemas board-db names, one per line
 #   toc           what `pg_restore --list` says of the dump
 #   schema-fails  board-db schema fails for every name
+#   tables-now    "<project> <tables>" lines: the tables each project has now
 #   log           one line per thing asked
 import os
 import re
@@ -88,7 +89,7 @@ if me == 'pg_restore':
         entry = re.compile(r'^[0-9]+; [0-9]+ [0-9]+ (TABLE DATA|SEQUENCE SET|MATERIALIZED VIEW|[A-Z]+) (\S+) ')
         for line in toc:
             m = entry.match(line)
-            if line.startswith(';') or (m and m.group(2) in wanted):
+            if line.startswith(';') or (m and m.group(2) in wanted and not (m.group(1) == 'ACL' and '--no-privileges' in args)):
                 print(line)
         sys.exit(0)
     used = [a[len('--use-list='):] for a in args if a.startswith('--use-list=')]
@@ -110,6 +111,13 @@ if me == 'psql':
             log('remove schemas=' + (option('schemas') or ''))
         elif 'string_agg' in query:
             print('counts of ' + (option('schemas') or ''))
+        elif 'The tables of each project' in query:
+            log('tables of ' + (option('schemas') or ''))
+            sys.stdout.write(read('tables-now'))
+        elif 'board_restore_functions' in query:
+            log('functions schemas=' + (option('schemas') or ''))
+            print('f')
+            print('opened 2 of 3')
         sys.exit(0)
     if 'pg_ls_tmpdir' in query:
         print('1000 0')
