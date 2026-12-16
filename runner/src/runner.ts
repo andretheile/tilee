@@ -54,6 +54,7 @@ import { MAX_OFFERS, offerInFolder, offersAt, prepareCopy } from './offers.ts';
 import { restore, restoreWidget } from './restore.ts';
 import { foldersInBoard } from './folders.ts';
 import { checkTile, parseTake, parseUpdate, parseUpdateCheck, takeEntry, updateEntry } from './take.ts';
+import { parsePlaybookSet, setPlaybook } from './playbooks.ts';
 import { parsePublishedSite, parsePublishedWidget, parsePublishTrigger, PUBLISH_SITE_MAX_BYTES, PUBLISH_WIDGET_MAX_BYTES, publishedBy, publishWidget, type PublishResult } from './publish.ts';
 import { publishSite } from './site-publish.ts';
 import { PROJECT_SLOTS, PROJECTS_ROOT, ProjectManager, type ApplyTrigger, type ProjectRecord } from './projects.ts';
@@ -1362,6 +1363,25 @@ export class Runner {
   }
 
   /**
+   * `playbook-set`: the person switched a tile's instructions for the assistant off or on. One commit
+   * under the git lock, as the repository's writer (as a take), and the draft goes up, so that the
+   * hub sees the file gone or back before it answers the page.
+   */
+  private async setPlaybook(trigger: Trigger): Promise<TriggerResult> {
+    const set = parsePlaybookSet(trigger);
+    if ('error' in set) return { ok: false, message: set.error };
+    await this.editor.flush();
+    const run = () => setPlaybook(this.git, set);
+    const result = await this.withGitLock(() => (this.chat ? this.chat.asRepoWriter(run) : run()));
+    if (result.ok) {
+      this.log.info('playbook.set', { widget: set.widget, on: set.on, commit: result.commit?.slice(0, 7) });
+      if (result.commit) await this.headCheck.request();
+      await Promise.race([this.uploadDraftNow().catch(() => {}), sleep(TAKE_UPLOAD_WAIT_MS)]);
+    }
+    return { ok: result.ok, message: result.message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}) };
+  }
+
+  /**
    * `publish`. The runner fetches what the hub checked, checks it again, takes it as one
    * commit under the git lock as the repository's writer (as a take), sends the new HEAD up, and then
    * tells the hub how it went on the publish's own path, so that the source hears of it only once the
@@ -1609,6 +1629,9 @@ export class Runner {
           break;
         case 'library-update':
           result = await this.update(trigger);
+          break;
+        case 'playbook-set':
+          result = await this.setPlaybook(trigger);
           break;
         case 'publish':
           result = await this.publish(trigger);

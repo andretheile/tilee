@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PROMPT_PREFIX, commitSubject, foldersIn, mergeEvents } from '../src/chat.ts';
+import { PROMPT_PREFIX, commitSubject, foldersIn, mergeEvents, playbooksIn } from '../src/chat.ts';
 import { agentWorkspace, call, readPid, signIn, startAgentRunner } from './agents-helpers.ts';
 import { cleanupTmp, git, isAlive, until, write } from './helpers.ts';
 import { MockHub, type ChatRun, type RunEvent } from './mock-hub.ts';
@@ -386,6 +386,11 @@ describe('chat helpers', () => {
     expect(foldersIn(paths, 'widgets')).toEqual(['a', 'b']);
     expect(foldersIn(paths, 'offers')).toEqual(['a']);
     expect(foldersIn(Array.from({ length: 60 }, (_, i) => `widgets/w${String(i).padStart(2, '0')}/index.html`), 'widgets')).toHaveLength(50);
+  });
+
+  it('the tiles whose playbook a run changed are those of playbooks/<widget>.md, each once, sorted', () => {
+    const paths = ['playbooks/steps.md', 'playbooks/notes.md', 'playbooks/notes.md', 'playbooks/Not_A_Name.md', 'playbooks/notes.txt', 'playbooks/old/a.md', 'widgets/notes/index.html'];
+    expect(playbooksIn(paths)).toEqual(['notes', 'steps']);
   });
 
   it('the commit message is the first non-empty line, cut to 72 characters', () => {

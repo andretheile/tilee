@@ -24,8 +24,18 @@ export function isAllowedPath(path: string): boolean {
   );
 }
 
-/** The widget a path belongs to, or null for board.json and theme.json. */
+/**
+ * A tile's playbook, `playbooks/<name>.md`: the draft snapshot carries it, so that the owner can read
+ * what their assistant follows; a published snapshot never does.
+ */
+export function playbookOf(path: string): string | null {
+  const match = /^playbooks\/([^/]+)\.md$/.exec(path);
+  return match && WIDGET_NAME.test(match[1]!) ? match[1]! : null;
+}
+
+/** The widget a path belongs to (its playbook's too), or null for board.json and theme.json. */
 export function widgetOf(path: string): string | null {
   const parts = path.split('/');
-  return parts[0] === 'widgets' && parts.length === 3 ? (parts[1] ?? null) : null;
+  if (parts[0] === 'widgets' && parts.length === 3) return parts[1] ?? null;
+  return playbookOf(path);
 }
