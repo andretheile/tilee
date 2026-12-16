@@ -118,6 +118,13 @@ a {
   outline-offset: 2px;
 }
 
+/* The focus that came back to a tile's title when its sheet closed by the pointer (TileSheet): no ring
+   until the person uses a key. */
+[data-quiet-focus]:focus-visible,
+:root[data-style] [data-quiet-focus]:focus-visible {
+  outline: none;
+}
+
 /* ---------------------------------------------------------------- page and header */
 
 .page {
