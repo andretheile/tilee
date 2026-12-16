@@ -1301,6 +1301,52 @@ function lintWidget(name, problems) {
   for (const p of phoneNotes(html)) report(p.line, p.message);
 }
 
+// A script of a tile that names a project and gives one of the settings its contract declares a fixed
+// value itself (`'COACH_TZ': 'Europe/Berlin'`, `COACH_NAME = "Kai"`). Reading one is no note. Only
+// inside a run, through the runner (bin/board project settings), and silent when the names cannot be had.
+const SCRIPT_FILE_RE = /\.(py|mjs|cjs|js|sh)$/;
+
+async function settingNotes(widgets) {
+  const socket = runnerSocket();
+  if (!socket || !process.env.BOARD_RUN_MODE) return [];
+  const notes = [];
+  const declared = new Map();
+  for (const name of widgets) {
+    const m = readManifest(name);
+    if (!isObj(m) || typeof m.project !== 'string' || !/^[a-z][a-z0-9_]{0,31}$/.test(m.project)) continue;
+    if (!declared.has(m.project)) {
+      let names = [];
+      try {
+        const res = await runnerApi(socket, 'GET', `/runner/projects/${m.project}/settings`, undefined, 60000);
+        if (res && Array.isArray(res.names)) names = res.names.filter((n) => typeof n === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(n));
+      } catch { /* no names: no note */ }
+      declared.set(m.project, names);
+    }
+    const names = declared.get(m.project);
+    if (!names.length) continue;
+    const one = names.join('|'); // capital letters, digits and _ only
+    // A dict's or an object's entry, an assignment (env['X'] = too), or a shell's X=value; never == or a read.
+    const set = new RegExp(`(['"\`])(${one})\\1\\s*:\\s*['"\`\\d]|\\[\\s*(['"])(${one})\\3\\s*\\]\\s*=(?!=)\\s*['"\`\\d]|(?<![\\w$])(${one})\\s*=(?!=)\\s*['"\`\\d]|^\\s*(?:export\\s+)?(${one})=[^\\s$'"(]`);
+    const dir = path.join(ROOT, 'widgets', name);
+    let files = [];
+    try { files = fs.readdirSync(dir).filter((f) => SCRIPT_FILE_RE.test(f) && fs.statSync(path.join(dir, f)).isFile()); } catch { continue; }
+    for (const file of files) {
+      let text;
+      try { text = fs.readFileSync(path.join(dir, file), 'utf8'); } catch { continue; }
+      const seen = new Set();
+      text.split('\n').forEach((line, i) => {
+        if (/^\s*(#|\/\/)/.test(line)) return;
+        const hit = set.exec(line);
+        const setting = hit && (hit[2] || hit[4] || hit[5] || hit[6]);
+        if (!setting || seen.has(setting)) return;
+        seen.add(setting);
+        notes.push({ level: 'warning', file: `widgets/${name}/${file}:${i + 1}`, message: `gives ${setting}, a setting of the project ${m.project}, a fixed value of its own: a value of the person's belongs in the project's settings (Settings, Projects; bin/board project settings ${m.project}), which every script of the tile gets from the workspace. Read it from the environment and set none; propose a change with --propose (manual/package-tiles.md)` });
+      });
+    }
+  }
+  return notes;
+}
+
 // What a phone shows wrong, found in the page as it is written (manual/phone.md). Only what is wrong
 // nearly always: a chart whose text the browser shrinks with its drawing, and a field a phone zooms into.
 const SVG_TEXT_RE = /<text[\s>]|createElementNS\([^)]*?["']text["']|svg\w*\(\s*(?:[\w.]+\s*,\s*)?["']text["']/i;
@@ -1448,6 +1494,7 @@ async function check(extra) {
     ? (Array.isArray(report.problems) ? report.problems : []).filter((p) => !(isObj(p) && typeof p.file === 'string' && (p.file === 'sites' || p.file.startsWith('sites/'))))
     : [...local.problems];
   problems.push(...local.lint);
+  problems.push(...await settingNotes(local.widgets));
   problems.push(...checkPlaybooks());
   problems.push(...notShown(local, report ? await nowNames() : null));
   if (hubWidgets) {

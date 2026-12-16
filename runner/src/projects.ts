@@ -978,12 +978,14 @@ export class ProjectManager {
   }
 
   /** `bin/board project settings <name>`: the settings its contract declares. */
-  async settingsShown(name: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+  async settingsShown(name: string): Promise<{ ok: true; text: string; names: string[] } | { ok: false; error: string }> {
     const got = await this.readingFor(name);
     if ('error' in got) return { ok: false, error: got.error };
     const declared = got.reading?.settings;
     const sources = declared ? valueSources(declared, this.values.projects[name], this.account()) : null;
-    return { ok: true, text: settingsText(name, got.what, got.reading, got.absence ? { kind: got.absence } : null, sources) };
+    // The declared names alone, for bin/board check's note on a script that sets one itself.
+    const names = declared ? declared.optional.map((s) => s.env) : [];
+    return { ok: true, text: settingsText(name, got.what, got.reading, got.absence ? { kind: got.absence } : null, sources), names };
   }
 
   /** `bin/board project commands <name>`: the commands its contract offers the assistant. */

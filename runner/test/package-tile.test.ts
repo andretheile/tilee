@@ -7,6 +7,7 @@
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { Problem } from '../../hub/src/shared/types.ts';
@@ -32,7 +33,7 @@ describe('the scaffold\'s widget.json', () => {
     const problems: Problem[] = [];
     const checked = validateManifest(manifest, 'widgets/example-sync/widget.json', problems);
     expect(problems).toEqual([]);
-    expect(checked?.setup?.map((s) => s.does)).toEqual(['secret:EXAMPLE_EMAIL', 'secret:EXAMPLE_PASSWORD', 'connect', 'job:import']);
+    expect(checked?.setup?.map((s) => s.does)).toEqual(['settings', 'secret:EXAMPLE_EMAIL', 'secret:EXAMPLE_PASSWORD', 'connect', 'job:import']);
     // The import asks how far back, in days; neither its title nor its step's names a span.
     expect(checked?.jobs?.import).toMatchObject({ title: 'Import your history', ask: { type: 'choice', label: 'How far back', default: '730' } });
     expect(checked?.jobs?.import?.ask?.type === 'choice' && checked.jobs.import.ask.choices.map((c) => [c.value, c.label])).toEqual([
@@ -56,6 +57,63 @@ describe('the scaffold\'s widget.json', () => {
     const problems = (r.stdout + r.stderr).split('\n').filter((line) => /^(error|warning)/.test(line));
     expect(problems.filter((line) => !/example_sync/.test(line)), r.stdout + r.stderr).toEqual([]);
   });
+
+  it('bin/board check warns, inside a run, about a script that gives a setting of the project a fixed value of its own, and is silent otherwise', async () => {
+    const dir = tmpDir('ws-');
+    writeWorkspace(dir);
+    fs.mkdirSync(path.join(dir, 'bin'));
+    fs.copyFileSync(path.join(TEMPLATE_DIR, 'bin', 'board'), path.join(dir, 'bin', 'board'));
+    write(dir, 'board.json', JSON.stringify({ version: 1, title: 'T', pinned: [{ widget: 'example-sync', x: 0, y: 0, w: 4, h: 3 }, { widget: 'notes', x: 4, y: 0, w: 4, h: 3 }] }));
+    fs.cpSync(SCAFFOLD, path.join(dir, 'widgets', 'example-sync'), { recursive: true });
+    // A stand-in of the runner's socket: the declared names of example_sync, or (names: null) an answer without them; the hub away.
+    const sock = path.join(tmpDir('sock-'), 'board.sock');
+    let names: string[] | null = ['EXAMPLE_TZ', 'EXAMPLE_KINDS'];
+    const asked: string[] = [];
+    const server = http.createServer((req, res) => {
+      asked.push(`${req.method} ${req.url}`);
+      req.resume();
+      if (req.url === '/runner/projects/example_sync/settings') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return void res.end(JSON.stringify({ text: 'example_sync declares 2 settings.', ...(names ? { names } : {}) }));
+      }
+      res.writeHead(502, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: { code: 'hub_unreachable', message: 'away' } }));
+    });
+    await new Promise<void>((resolve) => server.listen(sock, resolve));
+    try {
+      const notes = async (env: NodeJS.ProcessEnv) => {
+        const r = await runBoard(dir, ['check'], { PGHOST: '', BOARD_SOCKET: sock, ...env });
+        return (r.stdout + r.stderr).split('\n').filter((line) => line.includes('a setting of the project'));
+      };
+      const builder = { BOARD_RUN_MODE: 'builder' };
+      // The scaffold as it is sets none of them.
+      expect(await notes(builder)).toEqual([]);
+      expect(asked).toContain('GET /runner/projects/example_sync/settings');
+      write(dir, 'widgets/example-sync/old.py', [
+        "EXTRA_ENV = {'EXAMPLE_NO_DOTENV': '1', 'EXAMPLE_TZ': 'Europe/Berlin'}",
+        "zone = os.environ.get('EXAMPLE_TZ', 'UTC')",
+        "if os.environ.get('EXAMPLE_KINDS') == 'a':",
+        '    pass',
+        '# EXAMPLE_KINDS = "b"',
+        'env["EXAMPLE_KINDS"] = "a,b"',
+        "env['EXAMPLE_KINDS'] = os.environ['BOARD_LANGUAGE']",
+        '',
+      ].join('\n'));
+      const found = await notes(builder);
+      expect(found).toHaveLength(2);
+      expect(found[0]).toContain('widgets/example-sync/old.py:1  gives EXAMPLE_TZ, a setting of the project example_sync, a fixed value of its own: a value of the person\'s belongs in the project\'s settings');
+      expect(found[0]).toMatch(/^warning /);
+      expect(found[1]).toContain('widgets/example-sync/old.py:6  gives EXAMPLE_KINDS');
+      // Outside a run, without the names, and without a runner: silent.
+      expect(await notes({ BOARD_RUN_MODE: '' })).toEqual([]);
+      names = null;
+      expect(await notes(builder)).toEqual([]);
+      const away = await runBoard(dir, ['check'], { PGHOST: '', BOARD_SOCKET: '', BOARD_HUB_URL: 'http://127.0.0.1:9', ...builder });
+      expect(away.stdout + away.stderr).not.toContain('a setting of the project');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }, 60_000);
 
   it('its scripts are executable and its page keeps to the board\'s colours', () => {
     for (const script of SCRIPTS) expect(fs.statSync(path.join(SCAFFOLD, script)).mode & 0o111, script).not.toBe(0);
@@ -200,6 +258,9 @@ function workspace(): Workspace {
         PYTHONPATH: path.join(dir, 'env', 'lib'),
         PROJECT_SCHEMA: 'example_sync',
         BOARD_TIME_ZONE: 'Europe/Berlin',
+        // The project's settings, as the runner gives them (Projects.settingsEnv): the account's zone, the .env switch at 1.
+        EXAMPLE_TZ: 'Europe/Berlin',
+        EXAMPLE_NO_DOTENV: '1',
         PGHOST: '/run/board/db',
         PGDATABASE: 'board',
         STAND_IN_DIR: state,
@@ -363,8 +424,8 @@ print(json.dumps([
     r.JOBS['import'] == c['commands']['backfill'],
     limit == f"{c['commands']['backfill_timeout_s'] // 3600}h",
     [r.OK, r.CODE_NEEDED, r.NOT_FINISHED, r.SIGNIN_NEEDED, r.BUSY, r.RATE_LIMITED] == [codes['ok'], codes['mfa_required'], codes['mfa_required'], codes['auth_required'], codes['busy'], codes['rate_limited']],
-    set(r.EXTRA_ENV) <= {o['env'] for o in c['settings']['optional']} | {c['settings']['no_dotenv_env']},
-    [r.TIME_ZONE_ENV] == [o['env'] for o in c['settings']['optional'] if o['type'] == 'iana_timezone'] and r.TIME_ZONE_ENV not in r.EXTRA_ENV,
+    not any(n in open(sys.argv[1] + '/' + f).read() for n in [o['env'] for o in c['settings']['optional']] + [c['settings']['no_dotenv_env']] for f in ['refresh.py', 'connect.py', 'job.py']),
+    [s['does'] for s in json.load(open(sys.argv[1] + '/widget.json'))['setup']].index('settings') < [s['does'] for s in json.load(open(sys.argv[1] + '/widget.json'))['setup']].index('connect'),
     all(v in shown for v in c['database']['views']),
     'note' in c['database']['view_columns']['daily'] and 'note' not in shown and '*' not in shown,
     all(h.endswith('example.org') for h in c['network']['hosts']),
