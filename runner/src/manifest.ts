@@ -10,6 +10,7 @@ import { MAX_SECRETS, secretNameProblem } from './secrets.ts';
 import { projectNameProblem } from './projects.ts';
 import type { ExecUser } from './exec.ts';
 import { readAsk, type JobAsk } from '@tilee/rules/job-ask';
+import { readWindow, windowsOverLimit, type RefreshWindow } from '@tilee/rules/refresh-window';
 
 /** A script inside a widget's folder, started without a shell. */
 export interface ScriptSpec {
@@ -34,6 +35,8 @@ export interface RefreshSpec extends ScriptSpec {
   files?: boolean;
   /** It uses the workspace's database, so the runner ensures the database exists before starting it. */
   database?: boolean;
+  /** Hours of the day in which it runs at the window's own interval (rules/refresh-window.ts). */
+  window?: RefreshWindow;
 }
 
 /** A widget's job, which the user starts. */
@@ -169,7 +172,7 @@ export async function resolveRefresh(widget: string, widgetDir: string, refresh:
   // A tile that names a connector in "runsAt" runs there, never here; one whose "runsAt" is not a
   // connector's name runs nowhere, and the hub's check says why.
   if (manifest.runsAt !== undefined) return null;
-  const r = refresh as { command?: unknown; every?: unknown; secrets?: unknown; files?: unknown; database?: unknown; whileAsleep?: unknown };
+  const r = refresh as { command?: unknown; every?: unknown; secrets?: unknown; files?: unknown; database?: unknown; whileAsleep?: unknown; window?: unknown };
   const command = typeof r.command === 'string' ? r.command.trim() : '';
   if (manifest.kind === 'embed') return { widget, command, error: 'an embed has no data, so it has no refresh script; remove "refresh"' };
   // A site's tile shows sites/<name>/ and has no data either; a job builds a site's files.
@@ -186,11 +189,13 @@ export async function resolveRefresh(widget: string, widgetDir: string, refresh:
   if (r.database !== undefined && typeof r.database !== 'boolean') return { widget, command, error: '"refresh.database" is true (the script uses the workspace database) or false' };
   // The hub wakes a sleeping workspace for it; the runner runs it as any other.
   if (r.whileAsleep !== undefined && typeof r.whileAsleep !== 'boolean') return { widget, command, error: '"refresh.whileAsleep" is true (the script also runs while nobody looks, waking a sleeping workspace for it) or false' };
+  const window = r.window === undefined ? null : readWindow(r.window, everyMs);
+  if (window && 'problem' in window) return { widget, command, error: window.problem };
   const resolved = await resolveScript(widget, widgetDir, command, 'refresh', files);
   if ('error' in resolved) return { widget, command, error: resolved.error };
   const project = manifestProject(manifest);
   if ('error' in project) return { widget, command, error: project.error };
-  return { widget, command, everyMs, ...resolved, cwd: widgetDir, secrets, files: r.files === true, ...project, ...(r.database === true ? { database: true } : {}) };
+  return { widget, command, everyMs, ...resolved, cwd: widgetDir, secrets, files: r.files === true, ...project, ...(r.database === true ? { database: true } : {}), ...(window ? { window: window.window } : {}) };
 }
 
 /** One job of a widget, read fresh from its widget.json when the user starts it. */
@@ -333,5 +338,8 @@ export async function readRefreshEntries(
     const entry = await resolveRefresh(name, widgetDir, manifest.refresh, manifest, files);
     if (entry) entries.set(name, entry);
   }
+  // The windows beyond the workspace's hours run without one, as the hub's check says.
+  const windows = [...entries.values()].flatMap((e) => (!isProblem(e) && e.window ? [{ name: e.widget, window: e.window }] : []));
+  for (const name of windowsOverLimit(windows).keys()) delete (entries.get(name) as RefreshSpec).window;
   return { entries, unreadable, needsDatabase };
 }

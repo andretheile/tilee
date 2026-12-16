@@ -59,7 +59,8 @@ import {
   type RoutinesResponse,
   type Weekday,
 } from './shared/types.ts';
-import { localDate, nextDaily, TIME_PATTERN } from './timezones.ts';
+import { localDate, TIME_PATTERN } from '@tilee/rules/wall-clock';
+import { nextDaily } from './timezones.ts';
 import type { TriggerHub } from './triggers.ts';
 
 export const ROUTINES_MAX = 20;

@@ -24,7 +24,7 @@ import { LATE_MS } from './channels.ts';
 import type { HubContext } from './context.ts';
 import { todayOf, type TodayTile } from './now-api.ts';
 import type { Language, NowLine, PhoneState } from './shared/types.ts';
-import { localDate } from './timezones.ts';
+import { localDate } from '@tilee/rules/wall-clock';
 
 /** Lines sent to the phone in a day: per tile and person, and per person over all tiles. */
 export const LINE_TELL_LIMITS = { perTile: 10, perPerson: 20 } as const;

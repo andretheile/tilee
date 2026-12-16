@@ -271,6 +271,8 @@ export interface RefreshState {
   message: string;
   /** Declared secrets that were not set for the last run; left out when none. */
   missingSecrets?: string[];
+  /** When the script last ended its refresh window; left out when never. */
+  windowEnded?: string;
 }
 
 export interface Trigger {
@@ -1656,7 +1658,7 @@ export class MockHub {
 
     // ---- refresh status, refresh on request
     // What the hub kept of the last report, for a runner that starts again.
-    if (path === '/api/workspace/refresh-status' && method === 'GET') return this.json(res, 200, { widgets: user.refresh ?? {} });
+    if (path === '/api/workspace/refresh-status' && method === 'GET') return this.json(res, 200, { widgets: user.refresh ?? {}, ...(user.timezone ? { timezone: user.timezone } : {}) });
     if (path === '/api/workspace/refresh-status' && method === 'PUT') {
       const body = (await this.body(req)) as { widgets?: unknown };
       const widgets = body?.widgets;
@@ -1665,13 +1667,13 @@ export class MockHub {
         const okTime = (v: unknown) => v === null || isIso(v);
         const missing = s?.missingSecrets;
         const okMissing = missing === undefined || (Array.isArray(missing) && missing.length <= 50 && missing.every(isSecretName));
-        if (!WIDGET_NAME.test(name) || !s || (s.ok !== null && typeof s.ok !== 'boolean') || !okTime(s.lastRun) || !okTime(s.lastSuccess) || !okTime(s.nextRun) || typeof s.message !== 'string' || s.message.length > 500 || !okMissing) {
+        if (!WIDGET_NAME.test(name) || !s || (s.ok !== null && typeof s.ok !== 'boolean') || !okTime(s.lastRun) || !okTime(s.lastSuccess) || !okTime(s.nextRun) || typeof s.message !== 'string' || s.message.length > 500 || !okMissing || (s.windowEnded !== undefined && !isIso(s.windowEnded))) {
           throw new ApiError(400, 'invalid_body', `Invalid refresh status for "${name}"`);
         }
       }
       user.refresh = { ...user.refresh, ...(widgets as Record<string, RefreshState>) }; // merged widget by widget
       user.uploads.push('status');
-      return this.json(res, 200, { ok: true });
+      return this.json(res, 200, { ok: true, ...(user.timezone ? { timezone: user.timezone } : {}) });
     }
     if ((m = /^\/api\/workspace\/refresh\/([^/]+)$/.exec(path)) && method === 'POST') {
       const widget = m[1] ?? '';

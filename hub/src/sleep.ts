@@ -20,6 +20,12 @@
 // is held in memory (`#waiters`), and a restart of the hub ends it with its connection, as every
 // request.
 //
+// A tile's refresh window (rules/refresh-window.ts) wakes a sleeping workspace when it opens and keeps
+// it awake while it is open, until the script ends it for the day; SLEEP_REFRESH_EVERY, which holds
+// for a refresh with `whileAsleep`, does not hold for it. The workspace stays awake rather than
+// sleeping between the window's runs: at intervals of 5 to 15 minutes a wake per run would cost a
+// start and a stop each time, more than the provisioner allows in an hour (STOPS_PER_HOUR).
+//
 // Sleeping needs the provisioner: without PROVISIONER_SOCKET, with SLEEP_AFTER=0, or
 // while the provisioner does not say in its inventory that it starts and stops a workspace
 // (`sleep`, its PROVISION_SLEEP and the workspace being its own or allowed), nothing here acts and
@@ -32,6 +38,7 @@ import type { TriggerHub } from './triggers.ts';
 import type { Notice } from './mail.ts';
 import type { SleepState, WorkspaceSleep } from './shared/types.ts';
 import { heldNow, holdReason } from './workspace-hold.ts';
+import { nextWindowStart, windowOn, windowOpen, type RefreshWindow } from '@tilee/rules/refresh-window';
 
 export type { SleepState } from './shared/types.ts';
 
@@ -153,6 +160,16 @@ interface Waiter {
   timer: NodeJS.Timeout;
 }
 
+/** What the hub knows of the account's refresh scripts that may wake its workspace (hub.ts). */
+export interface RefreshWakes {
+  /** The account's time zone, in which the windows are. */
+  timeZone: string;
+  /** Whether the draft has refresh scripts with `whileAsleep`, and the earliest next time the runner reported for one of them (ms), or null. */
+  whileAsleep: { any: boolean; next: number | null };
+  /** The refresh windows of the tiles that run in the workspace, with when their script last ended one (ms), or null. */
+  windows: Array<{ widget: string; window: RefreshWindow; endedAt: number | null }>;
+}
+
 interface SleepHubOptions {
   db: DatabaseSync;
   dataDir: string;
@@ -163,11 +180,8 @@ interface SleepHubOptions {
   inProgress(): InProgress[];
   /** Whether a check of an agent is going: something runs. */
   checking(user: string): boolean;
-  /**
-   * Whether the account's draft has refresh scripts with `whileAsleep`, and the earliest next
-   * time the runner reported for one of them (ms), or null.
-   */
-  whileAsleep(user: string): Promise<{ any: boolean; next: number | null }>;
+  /** The account's refresh scripts that wake its workspace: with `whileAsleep`, or a window. */
+  refreshWakes(user: string): Promise<RefreshWakes>;
   /** The workspace is awake again: what waited goes (chat.ts dispatches its queued runs). */
   awakeAgain(user: string): void;
   /** Its state changed: the `workspace` event. */
@@ -1078,18 +1092,34 @@ export class SleepHub {
     this.#set(user, 'falling_asleep', { job: null });
   }
 
-  /** When the sleeping workspace is woken for a refresh with `whileAsleep`, or null. */
+  /**
+   * When the workspace, were it asleep since `asleepSince`, is woken for a refresh: a refresh with
+   * `whileAsleep` at its time, but not before it has slept SLEEP_REFRESH_EVERY; a window at its
+   * opening, and at once while it is open (it stays awake through it). Null when nothing wakes it.
+   */
   async #refreshWake(user: string, asleepSince: number): Promise<number | null> {
-    const found = await this.#options.whileAsleep(user);
-    if (!found.any) return null;
-    // At the script's time, but not before it has slept SLEEP_REFRESH_EVERY.
-    return Math.max(found.next ?? 0, asleepSince + this.#times.refreshEveryMs);
+    const found = await this.#options.refreshWakes(user);
+    const at = this.#now();
+    let wake = found.whileAsleep.any ? Math.max(found.whileAsleep.next ?? 0, asleepSince + this.#times.refreshEveryMs) : null;
+    for (const { window, endedAt } of found.windows) {
+      const opens = windowOpen(at, window, found.timeZone, endedAt) ? at : nextWindowStart(at, window, found.timeZone);
+      wake = wake === null ? opens : Math.min(wake, opens);
+    }
+    return wake;
+  }
+
+  /** The tile whose refresh window is open now and keeps the workspace awake, with when it closes; null when none. */
+  async #openWindow(user: string): Promise<{ widget: string; until: number } | null> {
+    const found = await this.#options.refreshWakes(user);
+    const at = this.#now();
+    const open = found.windows.find(({ window, endedAt }) => windowOpen(at, window, found.timeZone, endedAt));
+    return open ? { widget: open.widget, until: windowOn(at, open.window, found.timeZone).end } : null;
   }
 
   /**
    * Every 15 seconds: workspaces with nothing to do for SLEEP_AFTER fall asleep; sleeping
-   * ones are woken for a routine a minute before its time and for a refresh with `whileAsleep`; what
-   * the admin CLI asked is done. Public for the tests.
+   * ones are woken for a routine a minute before its time, for a refresh with `whileAsleep` and for a
+   * refresh window; what the admin CLI asked is done. Public for the tests.
    */
   async tick(): Promise<void> {
     if (this.#closed || this.#ticking || !this.#options.provisioning) return;
@@ -1101,7 +1131,7 @@ export class SleepHub {
         if (this.#closed) return;
         if (!this.#exists(user)) continue;
         const row = this.#row(user);
-        if (row.asked && !row.answer) this.#asked(user, row);
+        if (row.asked && !row.answer) await this.#asked(user, row);
         // A stop not accepted within its 90 seconds (also one queued before a restart of the hub).
         if (row.state === 'falling_asleep' && row.job) this.#stopOverdue(user);
         // The conditions for falling asleep, kept as a time since which they have held. A wake's own
@@ -1118,7 +1148,7 @@ export class SleepHub {
         }
         if (current.state === 'asleep' && this.#startable(user)) {
           // What is due wakes it: a run that waits in its queue (it needs the runner), a
-          // routine a minute before its time and a refresh with whileAsleep; also
+          // routine a minute before its time, a refresh with whileAsleep and a refresh window; also
           // after a failed wake of any kind, then at most every 5 minutes.
           const queued = this.#queuedRun(user);
           const routine = this.#nextRoutine(user);
@@ -1134,7 +1164,9 @@ export class SleepHub {
         if (reasons.length > 0 || this.#openJob(user)?.type === 'start' || this.#gate(user) !== null) continue;
         const idle = this.#idleSince.get(user) ?? at;
         if (at - idle < this.#times.afterMs) continue;
-        // A refresh with whileAsleep due within 5 minutes, were it to sleep now.
+        // A refresh with whileAsleep due within 5 minutes, were it to sleep now, or a window that is
+        // open or opens within them. A window counts for nothing of the idle time: once it is over,
+        // or its script ended it, the workspace sleeps as soon as nothing else keeps it.
         const refresh = await this.#refreshWake(user, at);
         if (refresh !== null && refresh <= at + DUE_SOON_MS) continue;
         this.#fallAsleep(user, 'idle');
@@ -1145,7 +1177,7 @@ export class SleepHub {
   }
 
   /** `hub admin sleep` and `wake`, from the admin CLI's own process. */
-  #asked(user: string, row: Row): void {
+  async #asked(user: string, row: Row): Promise<void> {
     if (row.asked === 'wake') {
       if (row.state === 'awake') return this.#answerAdmin(user, this.#options.triggers.isOnline(user) ? 'awake' : 'awake, but its runner is not connected');
       if (!this.#startable(user)) return this.#answerAdmin(user, 'not awake: the provisioner does not start this workspace (PROVISION_SLEEP, allow-sleep)');
@@ -1167,6 +1199,9 @@ export class SleepHub {
     if (reasons.length > 0) return this.#answerAdmin(user, `not asleep: ${reasons.join('; ')}`);
     const gate = this.#gate(user, true);
     if (gate !== null) return this.#answerAdmin(user, `not asleep: ${gate}`);
+    // A window would wake it again within seconds.
+    const window = await this.#openWindow(user);
+    if (window) return this.#answerAdmin(user, `not asleep: the refresh window of the tile ${window.widget} is open until ${this.#iso(window.until)}`);
     this.#fallAsleep(user, 'admin');
   }
 

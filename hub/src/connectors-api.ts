@@ -587,7 +587,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
   app.get('/api/connector/refresh-status', async (c) => {
     const here = new Set((await runsHere(c)).map((s) => s.widget));
     const all = server.records.refreshStatus(c.get('user'));
-    return c.json({ widgets: Object.fromEntries(Object.entries(all).filter(([name]) => here.has(name))) });
+    return c.json({ widgets: Object.fromEntries(Object.entries(all).filter(([name]) => here.has(name))), timezone: server.routines.timezone(c.get('user')) });
   });
 
   app.put('/api/connector/refresh-status', bodyLimit({ maxSize: 1024 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the report may have at most 1 MB') }), async (c) => {
@@ -606,6 +606,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     forgetLinesOfFailedRefreshes(ctx, user, updated);
     // Only a tile whose refresh turns into a problem, or out of one, changes the notices.
     if (refreshProblemsChanged(before, updated)) noticesChanged(bus, user);
-    return c.json({ ok: true });
+    // The account's time zone, in which the refresh windows are.
+    return c.json({ ok: true, timezone: server.routines.timezone(user) });
   });
 }

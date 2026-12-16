@@ -18,6 +18,8 @@
 // hub to judge it with that run's token. And one for a refresh script or a job only: POST
 // /runner/routine-run, which asks the hub, with the workspace token, for a run of the
 // routine of the widget whose script or job the caller belongs to, naming that widget itself. And
+// one for a refresh script only: POST /runner/window-end, which ends the refresh window of the
+// script's own widget for the day (scheduler.ts), also at a connector. And
 // two for the kept originals: POST /runner/files/keep for a script or a job (the copy is read as the caller's
 // own user, never the runner's), GET /runner/files/kept for every caller it can place (a page of the
 // list of kept originals, from their ledger). And two for mail (mail.ts): POST /runner/mail for the
@@ -142,6 +144,8 @@ export function scriptMay(widget: string, method: string, pathname: string): boo
 
 /** The runner's own path for `bin/board routine run`. */
 const ROUTINE_RUN_PATH = '/runner/routine-run';
+/** The runner's own path for `bin/board window end`. */
+export const WINDOW_END_PATH = '/runner/window-end';
 /** The runner's own paths for `bin/board file keep` and `bin/board file kept`. */
 const FILE_KEEP_PATH = '/runner/files/keep';
 const FILE_KEPT_PATH = '/runner/files/kept';
@@ -334,6 +338,8 @@ interface BoardSocketOptions {
   fileKeep?: (caller: ScriptPlace, sourcePath: string, name: string | undefined, signal: AbortSignal) => Promise<{ status: number; body: unknown }>;
   /** GET /runner/files/kept?offset=&limit= for any caller it can place: a page of the list. */
   fileKept?: (offset: number, limit: number) => Promise<{ status: number; body: unknown }>;
+  /** POST /runner/window-end for a refresh script: ends its own widget's window for the day (scheduler.ts, endWindow). */
+  endWindow?: (widget: string) => { ok: true; already: boolean; until: string } | { ok: false; code: string; message: string };
   /** Lazily creates and starts PostgreSQL when a builder run or script invokes `bin/board db`. */
   ensureDatabase?: () => Promise<{ ok: boolean; error?: string }>;
   /**
@@ -526,14 +532,14 @@ export class BoardSocket {
     }
     if (this.opts.connector) {
       const placed = this.opts.decide(peer);
-      if (placed.kind !== 'script' || !scriptMay(placed.script.widget, method, url.pathname)) {
+      if (placed.kind !== 'script' || !(scriptMay(placed.script.widget, method, url.pathname) || url.pathname === WINDOW_END_PATH)) {
         req.resume();
         this.opts.log.warn('socket.refused', { uid: peer.uid, pid: peer.pid, method, path: url.pathname.slice(0, 120), reason: placed.kind === 'refused' ? placed.reason : 'not at a connector' });
         const own = placed.kind === 'script' ? placed.script.widget : '<widget>';
         return reply(
           403,
           'not_at_connector',
-          `At the connector a tile's script reads and writes its own tile's data (bin/board data get ${own}, bin/board data set ${own}), says its lines in Today (bin/board now say ${own}) and updates its declared secrets (bin/board secret update); nothing else of bin/board works here.`,
+          `At the connector a tile's script reads and writes its own tile's data (bin/board data get ${own}, bin/board data set ${own}), says its lines in Today (bin/board now say ${own}), updates its declared secrets (bin/board secret update) and ends its refresh window (bin/board window end); nothing else of bin/board works here.`,
         );
       }
     }
@@ -546,11 +552,13 @@ export class BoardSocket {
     const dbEnsure = url.pathname === DB_ENSURE_PATH;
     const mailPath = url.pathname === MAIL_PATH;
     const connectionsPath = url.pathname === CONNECTIONS_PATH;
-    const local = url.pathname === '/runner/usage' || offerCheck !== null || routineRun || fileKeep || fileKept || giveFile || dbEnsure || isProjects || mailPath || connectionsPath;
+    const windowEnd = url.pathname === WINDOW_END_PATH;
+    const local = url.pathname === '/runner/usage' || offerCheck !== null || routineRun || windowEnd || fileKeep || fileKept || giveFile || dbEnsure || isProjects || mailPath || connectionsPath;
     if (!url.pathname.startsWith('/api/') && !local) return reply(404, 'not_found', 'the runner passes on /api/ paths only');
     const placement = this.opts.decide(peer);
     const caller = placement.kind === 'run' ? `run ${placement.run.run}` : placement.kind === 'script' ? `script of ${placement.script.widget}` : 'nobody';
     if (routineRun) return this.routineRun(req, res, peer, placement, reply);
+    if (windowEnd) return this.windowEnd(req, res, peer, placement, reply);
     if (fileKeep) return this.fileKeep(req, res, peer, placement, reply);
     if (placement.kind === 'refused') {
       this.opts.log.warn('socket.refused', { uid: peer.uid, pid: peer.pid, method, path: url.pathname.slice(0, 120), reason: placement.reason });
@@ -809,6 +817,29 @@ export class BoardSocket {
     this.asks.left(gate, answer);
     res.writeHead(answer.status, { 'content-type': answer.contentType ?? 'application/json' });
     res.end(answer.body);
+  }
+
+  /**
+   * `bin/board window end` from a widget's refresh script: the window of the widget whose script the
+   * caller belongs to, which the placement says and nothing the script sends. A job, a connect script,
+   * a run of any kind and anyone else is refused.
+   */
+  private windowEnd(req: http.IncomingMessage, res: http.ServerResponse, peer: Peer, placement: Placement, reply: (status: number, code: string, message: string) => void): void {
+    req.resume();
+    if (placement.kind !== 'script' || placement.script.kind !== 'refresh') {
+      const who =
+        placement.kind === 'refused' ? `a process the runner did not place (${placement.reason})`
+        : placement.kind === 'run' ? (placement.run.mode === 'builder' ? "a builder's run" : "an assistant's or routine's run")
+        : `a ${placement.script.kind === 'job' ? 'job' : 'connect script'} of ${placement.script.widget}`;
+      this.opts.log.warn('socket.refused', { uid: peer.uid, pid: peer.pid, method: req.method ?? 'GET', path: WINDOW_END_PATH, reason: `window end: ${who}` });
+      return reply(403, 'not_a_refresh_script', `Only a widget's refresh script ends that widget's refresh window, and this request came from ${who}. To try it, run the script with bin/board refresh <widget>.`);
+    }
+    if (req.method !== 'POST') return reply(405, 'method_not_allowed', 'POST only');
+    if (!this.opts.endWindow) return reply(404, 'not_found', 'This runner keeps no refresh windows.');
+    const answer = this.opts.endWindow(placement.script.widget);
+    if (!answer.ok) return reply(409, answer.code, answer.message);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ended: true, already: answer.already, until: answer.until }));
   }
 
   /** An answer the runner gave itself, written of at most once a minute, with how many since the last line. */

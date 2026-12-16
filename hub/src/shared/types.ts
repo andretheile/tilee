@@ -3,6 +3,9 @@
 import type { ThemeTokens } from './theme.ts';
 import type { WidgetSetupStep } from './setup.ts';
 import type { JobAsk } from '@tilee/rules/job-ask';
+import type { RefreshWindow } from '@tilee/rules/refresh-window';
+
+export type { RefreshWindow } from '@tilee/rules/refresh-window';
 
 /**
  * Display name of the product, while APP_NAME sets none. The only place it is defined: the hub's
@@ -587,10 +590,11 @@ export interface WidgetManifest {
   dataVersion: number;
   /** `secrets`: the names the script gets; left out when it declares none. */
   /**
-   * `whileAsleep`: the script also runs while nobody looks, waking a sleeping workspace for it; left
-   * out when false.
+   * `whileAsleep`: outside its window the script also runs while nobody looks, waking a sleeping
+   * workspace for it; left out when false. `window`: hours of the day in which it runs at the window's
+   * own interval, also while the workspace would sleep (rules/refresh-window.ts).
    */
-  refresh?: { command: string; every: string; secrets?: string[]; whileAsleep?: true };
+  refresh?: { command: string; every: string; secrets?: string[]; whileAsleep?: true; window?: RefreshWindow };
   /** A script that connects a service, started only from the page. */
   connect?: WidgetConnect;
   /**
@@ -1152,6 +1156,8 @@ export interface RefreshStatus {
   messageSaid?: Said;
   /** Declared secrets that were not set for the last run; left out when none. */
   missingSecrets?: string[];
+  /** When the script last ended its refresh window for the day (`bin/board window end`); left out when never. */
+  windowEnded?: string;
 }
 
 export interface WorkspaceStatus {

@@ -678,6 +678,7 @@ export class Runner {
       projectAction: (run, method, pathname, body) => this.handleProjectAction(run, method, pathname, body),
       ...this.tablesAndKept.socket(),
       ensureDatabase: () => this.ensureDatabase(),
+      endWindow: (widget) => this.scheduler.endWindow(widget),
       ...(this.mail ? { mail: { ask: (peer, placement, body) => this.mail!.ask(peer, placement, body), connections: (peer, placement) => this.mail!.connections(peer, placement) } } : {}),
       log: this.log,
     });
@@ -821,9 +822,10 @@ export class Runner {
   private async seedSchedules(): Promise<void> {
     if (this.seeded || this.stopped) return;
     try {
-      const statuses = await this.hub.getRefreshStatus();
+      const seed = await this.hub.getRefreshStatus();
       this.seeded = true;
-      this.scheduler.seed(statuses);
+      this.scheduler.setTimeZone(seed.timeZone);
+      this.scheduler.seed(seed.widgets);
     } catch (error) {
       if (error instanceof HubError && !error.retryable) {
         this.seeded = true;
@@ -1161,7 +1163,7 @@ export class Runner {
       }
       case 'status': {
         const widgets = this.scheduler.status();
-        await this.hub.putRefreshStatus(widgets);
+        this.scheduler.setTimeZone(await this.hub.putRefreshStatus(widgets));
         return;
       }
       case 'projects': {

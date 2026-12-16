@@ -1,6 +1,19 @@
-# A routine that its widget starts (hosted boards)
+# A routine that its widget starts, and a refresh window (hosted boards)
 
 A routine that keeps a widget current (`--widget`) runs by its schedule (its `--daily` times, one or several, or `--every`). It can also run when that widget's refresh script or job notices something the user wants to hear about: a run was recorded, a parcel arrived, a meter passed a mark. Use it only for what needs the assistant (judgement, a message to the user); what a script can work out by itself, it stores with `bin/board data set`, which costs no model usage.
+
+## A refresh window: waiting for what comes once a day
+
+A tile whose script waits for one thing a day that arrives at a minute nobody knows (last night's sleep from a watch, a delivery note, the day's rate) gets a window in its `refresh`: hours of the day in which the script runs every few minutes.
+
+    "refresh": { "command": "./refresh.mjs", "every": "6h", "window": { "from": "05:00", "until": "10:00", "every": "5m" } }
+
+- `from` and `until`: times of day (HH:MM, 24 hours) in the user's time zone, as a routine's `--daily` times; `until` later than `from` on the same day. On the days the clocks change, the window keeps its wall-clock times.
+- The window's `every`: `5m` to `15m`, shorter than the refresh's own `every`, which holds outside the window. A window lasts at most 6 hours, and the windows of all tiles together cover at most 8 hours of the day; `bin/board check` names a window beyond that, which is not used.
+- A window runs also while the workspace sleeps: the workspace wakes when the window opens and stays awake until it closes. `"whileAsleep": true` speaks of the rest of the day only. The tile's menu tells the user that it keeps their workspace awake in those hours; say so in your answer too.
+- When what it waited for has come, the script stores it and then ends the window for today: `bin/board window end`. It names no widget: the runner ends the window of the widget whose refresh script runs it. From then on the refresh's own `every` holds until tomorrow's window, and the workspace may sleep. It exits 0 with `Ended: ...` or `Already ended: ...`, 1 with `Not ended (<code>): ...` when no window is open now or the widget has none, 3 when the runner cannot be reached; the script exits 0 whatever it said. A run with `bin/board refresh <widget>` is real here too: it ends today's window.
+
+The pattern this is for: a tile has one routine (one per widget). When something arrived, its refresh script starts it with `bin/board routine run --key <kind>:<id> --note "<kind>: <one line>"`, such as `--key sleep:2026-12-16 --note "sleep: 7 h 20 min"`, and then ends its window. The key's first part keeps the kinds of event apart, and a key that started a run starts none again (for 30 days). The routine's run sees the note, never the key: so the note begins with the same kind, and the prompt says what to do for each kind.
 
 ## Setting it up
 
