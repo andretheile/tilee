@@ -80,6 +80,9 @@ const USAGE = `Usage: bin/board <command>
                                now. Exit 0 started or already done (the key), 4 not now (busy or a
                                limit; nothing queued), 1 refused, 3 not reachable
   suggest-build "<request>"    In an assistant run: propose a change for the builder
+  suggest "<text>" ["<text>" ...]
+                               In a chat run: up to three next steps the user would likely say,
+                               shown as buttons under your answer; a press sends that text
   tell [--file <path> ...] "<text>"
                                In an assistant run: send the user a short message (and up to 4 files)
                                where they chose to be told (Telegram, mail), besides your answer
@@ -2262,6 +2265,39 @@ async function suggestBuild(args) {
   return 0;
 }
 
+// ---------------------------------------------------------------- next steps under the answer
+
+const MAX_NEXT_STEPS = 3;
+const MAX_NEXT_STEP = 80;
+/** What a next step may not hold: a line break or another control character, or one that turns text around (as HIDDEN_RE). */
+const NEXT_NOT_TEXT = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+
+async function suggestNext(args) {
+  const texts = args.map((a) => a.trim());
+  if (texts.length === 0 || texts.some((t) => t === '')) throw usageError('suggest needs one to three texts, each in quotes: suggest "<text>" ["<text>" ...].');
+  if (texts.length > MAX_NEXT_STEPS) throw new CliError(`At most ${MAX_NEXT_STEPS} suggestions; keep the likeliest.`, 2);
+  for (const t of texts) {
+    if (NEXT_NOT_TEXT.test(t)) throw new CliError(`"${visible(t)}" holds a line break, a control character or one that changes the direction of text. Each suggestion is one line of plain text.`, 2);
+    if ([...t].length > MAX_NEXT_STEP) throw new CliError(`"${t}" has ${[...t].length} characters; at most ${MAX_NEXT_STEP}. Say it shorter.`, 2);
+  }
+  if (new Set(texts).size !== texts.length) throw new CliError('Each suggestion once.', 2);
+  const run = process.env.BOARD_RUN;
+  if (!run || !/^[A-Za-z0-9_.:-]{1,128}$/.test(run)) {
+    throw new CliError('suggest works only in a run started by the board\'s chat (BOARD_RUN is not set). Say the next steps in your answer instead.');
+  }
+  const res = await hostedApi('POST', `/api/workspace/runs/${encodeURIComponent(run)}/next`, JSON.stringify({ texts }));
+  if (!res) { console.log('This board is local: it has no chat to show buttons in. Say the next steps in your answer instead.'); return 0; }
+  if (res.shown === false) {
+    console.log(res.reason === 'routine'
+      ? 'Not shown: nobody can press a button under a routine\'s answer. Let your answer stand without them.'
+      : 'Not shown: this answer goes to the user by their channel (Telegram or mail), where there are no buttons. Let your answer stand without them.');
+    return 0;
+  }
+  console.log(`Shown under your answer as ${texts.length === 1 ? 'a button' : `${texts.length} buttons`}; a press sends that text as the user's message.\n` +
+    'Do not repeat them in your answer. A second suggest in this run replaces these.');
+  return 0;
+}
+
 // ---------------------------------------------------------------- giving files
 
 const GIVEN_FILE_MAX_BYTES = 20 * 1024 * 1024;
@@ -2709,10 +2745,10 @@ async function libraryPrepare(rest) {
     '     and never a top-level key "setup" (it would show the set-up steps as done for whoever takes it).\n' +
     '  2. Take out what is personal: names, places, addresses, account and device ids, the user\'s own settings in the page and the\n' +
     '     scripts. Put in neutral values, or settings that whoever takes it fills in. Never a person\'s data, an address or a secret.\n' +
-    `  3. Run bin/board library prepare ${name} --check and fix every fault it names, in the copy.\n` +
-    '  4. Commit, and list in your answer what you changed in the copy.\n' +
-    '  5. Tell the user that the copy is ready: they offer it themselves in the tile\'s Share dialog on the board page, under\n' +
-    '     "Copies for others", where they see every file first; their notices tell them too. You never offer it.');
+    `  3. Run bin/board library prepare ${name} --check and fix every fault it names, in the copy, until it passes.\n` +
+    '  4. Commit, and end with a short answer: what the copy holds, what you replaced by made-up data, and for a widget\n' +
+    '     offered before what changed since that version. The copy, its consent and the button that offers it stand under\n' +
+    '     your answer by themselves: do not send the user to the Share dialog. You never offer it.');
   return 0;
 }
 
@@ -2744,9 +2780,18 @@ async function prepareCheck(name) {
     console.log('Worth changing, though it stops nothing (manual/cover.md):');
     for (const w of warnings) console.log(`  warning: offers/${name}/${w.file}${Number.isInteger(w.line) ? `:${w.line}` : ''}: ${w.message || w.reason}`);
   }
+  // The version in this server's gallery, and what this copy changes against it.
+  const offered = isObj(res) && isObj(res.offered) && Number.isInteger(res.offered.version) ? res.offered : null;
+  if (offered) {
+    const lines = offered.changes && isObj(offered.changes) ? copyChangeLines(offered.changes) : [];
+    console.log(lines.length > 0
+      ? `Version ${offered.version} of it is in this server's gallery. This copy changes against it:\n${lines.map((l) => `  - ${l}`).join('\n')}`
+      : `Version ${offered.version} of it is in this server's gallery, and this copy is the same.`);
+  }
   if (problems.length === 0) {
-    console.log(`offers/${name}/ can be offered: nothing in it is refused. Commit it, list in your answer what you changed in the copy,\n` +
-      'and tell the user that they offer it themselves in the tile\'s Share dialog on the board page, under "Copies for others". You never offer it.');
+    console.log(`offers/${name}/ can be offered: nothing in it is refused. Commit it and end with a short answer: what the copy holds,\n` +
+      'what you replaced by made-up data' + (offered ? ', and what changed since the version in the gallery' : '') + '. The next step stands under your\n' +
+      'answer by itself (the copy, the consent and the button that offers it): do not send the user to the Share dialog. You never offer it.');
     return 0;
   }
   console.log(`offers/${name}/ cannot be offered yet. Change the copy (never widgets/${name}/) and check again:`);
@@ -2755,6 +2800,22 @@ async function prepareCheck(name) {
     console.log(`  ${where}: ${p.message || p.reason}`);
   }
   return 1;
+}
+
+/** What a copy changes against the version in the gallery (the hub's CopyChanges), in lines. */
+function copyChangeLines(c) {
+  const names = (list) => (Array.isArray(list) ? list.filter((x) => typeof x === 'string') : []);
+  const lines = [];
+  if (c.page) lines.push('its page');
+  if (c.card) lines.push('its title or description');
+  if (c.example) lines.push('its example data');
+  for (const s of Array.isArray(c.scripts) ? c.scripts.filter(isObj) : []) lines.push(`${String(s.path)} (${String(s.change)})`);
+  if (names(c.secretsAdded).length) lines.push(`it newly asks for ${names(c.secretsAdded).join(', ')}`);
+  if (names(c.secretsRemoved).length) lines.push(`it no longer asks for ${names(c.secretsRemoved).join(', ')}`);
+  if (names(c.hostsAdded).length) lines.push(`its scripts newly contact ${names(c.hostsAdded).join(', ')}`);
+  if (isObj(c.dataVersion)) lines.push(`its data shape, from dataVersion ${c.dataVersion.from} to ${c.dataVersion.to}`);
+  if (lines.length === 0) lines.push('only its settings');
+  return lines;
 }
 
 /** `offer --entry <id> --say "<sentence>"` up to three times: the cards under the builder's answer. */
@@ -4070,6 +4131,7 @@ async function main(argv) {
     case 'now': return now(rest);
     case 'routine': case 'routines': return routine(rest);
     case 'suggest-build': return suggestBuild(rest);
+    case 'suggest': return suggestNext(rest);
     case 'tell': return tellUser(rest);
     case 'library': return library(rest);
     case 'offer': return offerCards(rest);

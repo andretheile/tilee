@@ -146,6 +146,7 @@ import {
   type ProposalView,
   type ContributionResponse,
   type PreparedOffer,
+  type CopyStanding,
   type TakeRequest,
   type TakeResponse,
   type TileUpdate,
@@ -4087,6 +4088,11 @@ export class BoardClient implements DataSource {
   /** The owner's prepared copy of a widget, judged now; 404 `not_prepared` when there is none. */
   preparedOffer(widget: string, lang: Language): Promise<PreparedOffer> {
     return this.#call<PreparedOffer>('GET', `/api/library/prepared/${encodeURIComponent(widget)}?lang=${lang}`);
+  }
+
+  /** Where a tile of the person's stands in this server's gallery, without its copy (nothing is judged). */
+  copyStanding(widget: string): Promise<CopyStanding> {
+    return this.#call<CopyStanding>('GET', `/api/library/standing/${encodeURIComponent(widget)}`);
   }
 
   /** Offers the copy whose hash the dialog showed, with the consent of `consent`'s version. */

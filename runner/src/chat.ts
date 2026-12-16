@@ -37,6 +37,7 @@ import type { HubClient, RunEvent, TriggerResult } from './hub.ts';
 import type { Logger } from './log.ts';
 import { modelNameProblem, modelNameText } from '@tilee/rules/model-names';
 import { errorText } from './log.ts';
+import { WIDGET_NAME } from './limits.ts';
 import { Outbox } from './outbox.ts';
 import { failure, redactSaid, say, type Said, type Sentence } from './said.ts';
 import type { SessionStore } from './sessions.ts';
@@ -96,6 +97,24 @@ const PROMPT_MAX = 32_000;
 // argument after the CLI's own model switch.
 /** A thinking level, a plain word such as `high`; the CLI decides which it accepts. */
 const EFFORT_LEVEL = /^[a-z][a-z0-9_-]{0,31}$/;
+
+/** The folders a builder run's commits changed and left in place: widgets, and prepared copies. */
+interface RunFolders {
+  widgets: string[];
+  offers: string[];
+}
+/** At most this many folders of each kind go with a run's end. */
+const RUN_FOLDERS_MAX = 50;
+
+/** The names of the folders under `top/` that the paths are in, those that are widget names, sorted. */
+export function foldersIn(paths: readonly string[], top: 'widgets' | 'offers'): string[] {
+  const names = new Set<string>();
+  for (const p of paths) {
+    const [first, name, rest] = p.split('/', 3);
+    if (first === top && name && rest !== undefined && WIDGET_NAME.test(name)) names.add(name);
+  }
+  return [...names].sort().slice(0, RUN_FOLDERS_MAX);
+}
 
 type RunMode = 'assistant' | 'builder';
 type RunOrigin = 'chat' | 'routine';
@@ -799,7 +818,7 @@ export class Chat {
     try {
       await this.checking; // an assistant run that just ended finishes its check first
       const headBefore = await this.opts.git.head().catch(() => null);
-      await this.runAgent(current, text, conversation, fresh, async (result) => ({ commit: await this.commitAfter(text, headBefore, current.run), result }));
+      await this.runAgent(current, text, conversation, fresh, async (result) => ({ ...(await this.commitAfter(text, headBefore, current.run)), result }));
     } finally {
       this.writers -= 1;
       this.epoch += 1;
@@ -863,7 +882,7 @@ export class Chat {
     text: string,
     conversation: string,
     fresh: boolean,
-    after: (result: ParsedResult) => Promise<{ commit: string | null; result: ParsedResult; reverted?: string[]; stray?: string | null; moved?: string[] }>,
+    after: (result: ParsedResult) => Promise<{ commit: string | null; result: ParsedResult; reverted?: string[]; stray?: string | null; moved?: string[]; folders?: RunFolders }>,
   ): Promise<void> {
     const { log, sessions, timings, dir } = this.opts;
     const adapter = this.opts.adapters[current.agent];
@@ -1001,6 +1020,8 @@ export class Chat {
       ...(end.reverted?.length ? { reverted: end.reverted } : {}),
       ...(end.stray ? { stray: end.stray } : {}),
       ...(end.stray && end.moved?.length ? { moved: end.moved } : {}),
+      ...(end.folders?.widgets.length ? { widgets: end.folders.widgets } : {}),
+      ...(end.folders?.offers.length ? { offers: end.folders.offers } : {}),
       ...(outcome.model ? { model: outcome.model } : {}),
       ...(effortIgnored ? { effortIgnored: true as const } : {}),
       ...(modelAs ? { modelAs } : {}),
@@ -1166,8 +1187,12 @@ export class Chat {
     }
   }
 
-  /** Commits what a builder run left uncommitted; returns HEAD when the run changed it. */
-  private commitAfter(text: string, headBefore: string | null, run: string): Promise<string | null> {
+  /**
+   * Commits what a builder run left uncommitted; returns HEAD when the run changed it, with the
+   * widgets and prepared copies whose folders its commits changed (the hub puts the next step of a
+   * copy, and the hint for a tile that changed since it was offered, under the answer).
+   */
+  private commitAfter(text: string, headBefore: string | null, run: string): Promise<{ commit: string | null; folders?: RunFolders }> {
     const { git, log } = this.opts;
     return this.opts.withGitLock(async () => {
       try {
@@ -1176,7 +1201,13 @@ export class Chat {
         log.warn('run.commit-failed', { run, error: errorText(error) });
       }
       const head = await git.head().catch(() => null);
-      return head && head !== headBefore ? head : null;
+      if (!head || head === headBefore) return { commit: null };
+      if (!headBefore) return { commit: head };
+      const paths = await git.changedPaths(headBefore, head).catch((error: unknown) => {
+        log.warn('run.changes-unknown', { run, error: errorText(error) });
+        return [];
+      });
+      return { commit: head, folders: { widgets: foldersIn(paths, 'widgets'), offers: foldersIn(paths, 'offers') } };
     });
   }
 }

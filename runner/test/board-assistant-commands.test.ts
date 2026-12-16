@@ -435,6 +435,55 @@ describe('bin/board suggest-build', () => {
   });
 });
 
+describe('bin/board suggest', () => {
+  it('in a chat run, of the builder or the assistant, sends one to three next steps, which the hub puts under the answer', async () => {
+    for (const mode of ['assistant', 'builder'] as const) {
+      const { run, token: runToken } = hub.issueRunToken('ann', 'chat', undefined, mode);
+      const env = { BOARD_TOKEN: runToken, BOARD_RUN: run, BOARD_RUN_MODE: mode };
+      const out = await board(['suggest', 'Yes, add the chart', 'No, keep it as it is'], env);
+      expect(out.status, out.stderr).toBe(0);
+      expect(out.stdout).toContain('Shown under your answer as 2 buttons; a press sends that text as the user\'s message.');
+      hub.endTestRun('ann', run, 'Shall I add a chart?');
+      expect(user().chat.messages.at(-1)).toMatchObject({ role: 'agent', text: 'Shall I add a chart?', next: ['Yes, add the chart', 'No, keep it as it is'] });
+    }
+  });
+
+  it('refuses what is not one line of plain text of at most 80 characters, more than three, and the same twice', async () => {
+    const { run, token: runToken } = hub.issueRunToken('ann');
+    const env = { BOARD_TOKEN: runToken, BOARD_RUN: run, BOARD_RUN_MODE: 'assistant' };
+    for (const [args, says] of [
+      [[], 'suggest needs one to three texts'],
+      [['  '], 'suggest needs one to three texts'],
+      [['a', 'b', 'c', 'd'], 'At most 3 suggestions'],
+      [['x'.repeat(81)], 'has 81 characters; at most 80'],
+      [['Yes\nand more'], 'holds a line break, a control character or one that changes the direction of text'],
+      [['Yes \u202eesrever'], 'one that changes the direction of text'],
+      [['Yes', 'Yes'], 'Each suggestion once.'],
+    ] as const) {
+      const out = await board(['suggest', ...args], env);
+      expect(out.status, JSON.stringify(args)).toBe(2);
+      expect(out.stderr, JSON.stringify(args)).toContain(says);
+    }
+    // 80 characters, counted as characters, not as UTF-16 units.
+    expect((await board(['suggest', '\u{1F600}'.repeat(80)], env)).status).toBe(0);
+    hub.endTestRun('ann', run, 'Done.');
+  });
+
+  it('says in one line where nobody can press a button, and where it does not work', async () => {
+    const { run, token: runToken } = hub.issueRunToken('ann', 'routine');
+    const routine = await board(['suggest', 'Show me more'], { BOARD_TOKEN: runToken, BOARD_RUN: run, BOARD_RUN_MODE: 'assistant' });
+    expect(routine.status, routine.stderr).toBe(0);
+    expect(routine.stdout.trim()).toBe('Not shown: nobody can press a button under a routine\'s answer. Let your answer stand without them.');
+    hub.endTestRun('ann', run, 'The day ahead.');
+    const outside = await board(['suggest', 'Show me more']);
+    expect(outside.status).toBe(1);
+    expect(outside.stderr).toContain('works only in a run started by the board\'s chat');
+    const onLocalBoard = await onLocal(['suggest', 'Show me more'], { BOARD_RUN: 'run_y' });
+    expect(onLocalBoard.status, onLocalBoard.stderr).toBe(0);
+    expect(onLocalBoard.stdout).toContain('This board is local: it has no chat to show buttons in.');
+  });
+});
+
 describe('bin/board tell', () => {
   it('in an assistant run, sends the text to the channels the user switched on, and says where it went', async () => {
     const { run, token: runToken } = hub.issueRunToken('ann');

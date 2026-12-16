@@ -1,11 +1,13 @@
-// "Copies for others", the second part of a tile's Share dialog: others take a copy of their own, with
-// made-up data in place of the person's. Three stages as one short path, each in its order:
+// "Copies for others", the second part of a tile's Share dialog, and the same path under a builder's
+// answer in the chat (`CopyPath`, one implementation for both places, each showing the copy as it is
+// now): others take a copy of their own, with made-up data in place of the person's. Three stages as
+// one short path, each in its order:
 //
 // 1. A copy with made-up data. The builder makes it in `offers/<widget>/`: the button asks it by
-//    itself (a message of the person's in the builder's chat, which starts a run on their agent), and
-//    the dialog may be closed meanwhile; the notices say when the copy is ready. The copy is shown here
-//    as it would be offered: live with its example, its facts, every file folded, what the hub refuses
-//    in it with its file and line.
+//    itself (a message of the person's in the builder's chat, which starts a run on their agent), or
+//    the person asks it in their own words there; the dialog may be closed meanwhile, and the answer
+//    has this path under it. The copy is shown as it would be offered: live with its example (folded
+//    at first in the chat), its facts, every file folded, what the hub refuses in it with its file and line.
 // 2. In this server's gallery: the consent with its full text, whose version goes with the offer, and
 //    the hash of what was shown (a copy that changed meanwhile is shown again).
 // 3. In the gallery for everyone, on a server with an account at the gallery's host only: the card,
@@ -61,6 +63,9 @@ type Copy =
 
 type StageState = 'done' | 'open' | 'waits' | 'later';
 
+/** Where the path stands: in the tile's Share dialog, or under a builder's answer in the chat. */
+export type CopyPlace = 'dialog' | 'chat';
+
 interface Props {
   /** The widget's name, the folder of its copy. */
   name: string;
@@ -73,11 +78,30 @@ interface Props {
   proposals: boolean;
 }
 
+/** Whether a tile changed after its copy was made, or, with no copy, after it was offered: the copy is outdated. */
+export function copyOutdated(changedAt: string | null, preparedAt: string | null, offeredAt: string | null): boolean {
+  const since = preparedAt ?? offeredAt;
+  return changedAt !== null && since !== null && Date.parse(changedAt) > Date.parse(since);
+}
+
 export function problemPlace(problem: Pick<LibraryProblem, 'file' | 'line'>): string {
   return problem.line === null ? problem.file : `${problem.file}:${problem.line}`;
 }
 
-export function ShareCopies({ name, title, client, state, tokens, proposals }: Props) {
+export function ShareCopies(props: Props) {
+  return (
+    <section className="share-section share-copies" aria-labelledby="share-copies" data-testid="share-copies">
+      <h3 id="share-copies" className="share-heading" tabIndex={-1}>
+        {t('Copies for others')}
+      </h3>
+      <p className="share-hint">{t('Others take a copy of their own, with made-up data in place of yours. Nobody sees a copy before you say yes.')}</p>
+      <CopyPath {...props} place="dialog" />
+    </section>
+  );
+}
+
+/** The three stages of a tile's copy for others, or the one step of its new version, as they are now. */
+export function CopyPath({ name, title, client, state, tokens, proposals, place }: Props & { place: CopyPlace }) {
   const lang = useLanguage();
   const now = useNow();
   const [copy, setCopy] = useState<Copy>({ kind: 'loading' });
@@ -139,9 +163,8 @@ export function ShareCopies({ name, title, client, state, tokens, proposals }: P
   const copyState: StageState = prepared ? 'done' : working ? 'waits' : 'open';
   const serverState: StageState = offered ? 'done' : prepared ? 'open' : 'later';
   const tileChangedAt = prepared ? prepared.tileChangedAt : copy.kind === 'none' ? copy.tileChangedAt : null;
-  /** The tile changed after its copy was made (or, with no copy, after it was offered). */
-  const since = prepared?.preparedAt ?? live?.offeredAt ?? null;
-  const outdated = tileChangedAt !== null && since !== null && Date.parse(tileChangedAt) > Date.parse(since);
+  const makingText = place === 'chat' ? t('The builder is making the copy.') : t('The builder is making the copy. You can close this: you hear it in your notices when the copy is ready.');
+  const outdated = copyOutdated(tileChangedAt, prepared?.preparedAt ?? null, live?.offeredAt ?? null);
 
   // The entry with its latest proposal and what a new one starts from, again with every `library` event.
   const [full, setFull] = useState<LibraryEntryFull | null>(null);
@@ -165,11 +188,7 @@ export function ShareCopies({ name, title, client, state, tokens, proposals }: P
   const [carried, setCarried] = useState<string | null>(null);
 
   return (
-    <section className="share-section share-copies" aria-labelledby="share-copies" data-testid="share-copies">
-      <h3 id="share-copies" className="share-heading" tabIndex={-1}>
-        {t('Copies for others')}
-      </h3>
-      <p className="share-hint">{t('Others take a copy of their own, with made-up data in place of yours. Nobody sees a copy before you say yes.')}</p>
+    <div className="copy-path" data-place={place}>
       {copy.kind === 'loading' && <p className="share-hint">{t('Loading…')}</p>}
       {copy.kind === 'error' && (
         <div className="panel-notice" data-tone="danger" role="alert">
@@ -185,7 +204,7 @@ export function ShareCopies({ name, title, client, state, tokens, proposals }: P
           <p>{offered && live ? t('Your tile changed since you offered version {version}.', { version: live.version }) : t('Your tile changed since this copy was made.')}</p>
           {working ? (
             <p className="copy-working" role="status">
-              <SpinnerIcon size={12} /> {t('The builder is making the copy. You can close this: you hear it in your notices when the copy is ready.')}
+              <SpinnerIcon size={12} /> {makingText}
             </p>
           ) : (
             <button type="button" className="button button-primary" disabled={asking} onClick={() => void request(prepareRequest(name))}>
@@ -197,6 +216,7 @@ export function ShareCopies({ name, title, client, state, tokens, proposals }: P
       )}
       {update && prepared && live && (
         <UpdatePath
+          place={place}
           name={name}
           title={title}
           client={client}
@@ -226,7 +246,7 @@ export function ShareCopies({ name, title, client, state, tokens, proposals }: P
             {prepared === null ? (
               working ? (
                 <p className="copy-working" role="status">
-                  <SpinnerIcon size={12} /> {t('The builder is making the copy. You can close this: you hear it in your notices when the copy is ready.')}
+                  <SpinnerIcon size={12} /> {makingText}
                 </p>
               ) : (
                 <>
@@ -240,7 +260,7 @@ export function ShareCopies({ name, title, client, state, tokens, proposals }: P
                 </>
               )
             ) : serverState === 'open' ? (
-              <CopyView offer={prepared} title={title} tokens={tokens} changed={changed > 0} working={working} onFix={() => void request(fixRequest(name))} />
+              <CopyView offer={prepared} title={title} tokens={tokens} changed={changed > 0} working={working} folded={place === 'chat'} onFix={() => void request(fixRequest(name))} />
             ) : null}
             {askError && (
               <p className="form-error" role="alert">
@@ -283,7 +303,7 @@ export function ShareCopies({ name, title, client, state, tokens, proposals }: P
           {askError}
         </p>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -307,9 +327,53 @@ function Stage({ n, stage, state, title, at, children }: { n: number; stage: str
 }
 
 /** The copy as it would be offered: live with its example, its facts and what goes with it, its files folded, and what has to change first. */
-function CopyView({ offer, title, tokens, changed, working, onFix, changes }: { offer: PreparedOffer; title: string; tokens: ThemeTokens; changed: boolean; working: boolean; onFix: () => void; changes?: CopyChanges }) {
+function CopyView({
+  offer,
+  title,
+  tokens,
+  changed,
+  working,
+  folded,
+  onFix,
+  changes,
+}: {
+  offer: PreparedOffer;
+  title: string;
+  tokens: ThemeTokens;
+  changed: boolean;
+  working: boolean;
+  /** The copy live with its example is folded at first (in the chat), and made only once opened. */
+  folded: boolean;
+  onFix: () => void;
+  changes?: CopyChanges;
+}) {
   /** Where the preview puts "Try it": below it, but before the frame in the page. */
   const [trySlot, setTrySlot] = useState<HTMLElement | null>(null);
+  const [unfolded, setUnfolded] = useState(false);
+  const card = (
+    <div className="copy-card">
+      <div className="tile offer-preview">
+        <PreviewFrame key={offer.shown} url={offer.preview} name={offer.widget} example={offer.example} title={offer.title || title} tokens={tokens} tryIn={trySlot} />
+      </div>
+      <div className="offer-facts">
+        <p className="gallery-card-title">{offer.title || title}</p>
+        {offer.description && <p className="offer-description">{offer.description}</p>}
+        <ul className="gallery-facts">
+          {offer.hasScript && offer.contacts.length > 0 && (
+            <li>
+              <PlugIcon size={11} /> {t('Gets its data from {hosts}', { hosts: joinAnd(offer.contacts) })}
+            </li>
+          )}
+          {offer.wantsSecrets.map((secret) => (
+            <li key={secret}>
+              <KeyIcon size={11} /> {t('Needs {name}', { name: secret })}
+            </li>
+          ))}
+        </ul>
+        <div className="preview-try-slot offer-try" ref={setTrySlot} />
+      </div>
+    </div>
+  );
   const problems = offer.problems;
   const warnings = offer.warnings ?? [];
   return (
@@ -329,29 +393,13 @@ function CopyView({ offer, title, tokens, changed, working, onFix, changes }: { 
             ))}
           </ul>
         </>
+      ) : folded ? (
+        <details className="copy-live" data-testid="copy-live" onToggle={(event) => setUnfolded(event.currentTarget.open)}>
+          <summary>{t('The copy as others get it: {title}', { title: offer.title || title })}</summary>
+          {unfolded && card}
+        </details>
       ) : (
-        <div className="copy-card">
-          <div className="tile offer-preview">
-            <PreviewFrame key={offer.shown} url={offer.preview} name={offer.widget} example={offer.example} title={offer.title || title} tokens={tokens} tryIn={trySlot} />
-          </div>
-          <div className="offer-facts">
-            <p className="gallery-card-title">{offer.title || title}</p>
-            {offer.description && <p className="offer-description">{offer.description}</p>}
-            <ul className="gallery-facts">
-              {offer.hasScript && offer.contacts.length > 0 && (
-                <li>
-                  <PlugIcon size={11} /> {t('Gets its data from {hosts}', { hosts: joinAnd(offer.contacts) })}
-                </li>
-              )}
-              {offer.wantsSecrets.map((secret) => (
-                <li key={secret}>
-                  <KeyIcon size={11} /> {t('Needs {name}', { name: secret })}
-                </li>
-              ))}
-            </ul>
-            <div className="preview-try-slot offer-try" ref={setTrySlot} />
-          </div>
-        </div>
+        card
       )}
       {offer.project && (
         <div className="offer-project" data-testid="offer-project">
@@ -567,6 +615,7 @@ function ServerStage({
  * the offer went is said at stage 3 (`onDone`).
  */
 function UpdatePath({
+  place,
   name,
   title,
   client,
@@ -582,6 +631,7 @@ function UpdatePath({
   onDone,
   onChanged,
 }: {
+  place: CopyPlace;
   name: string;
   title: string;
   client: BoardClient;
@@ -643,7 +693,7 @@ function UpdatePath({
     <div className="copy-update" data-testid="copy-update">
       <ol className="copy-stages">
         <Stage n={1} stage="copy" state="done" title={t('A new copy, version {version}', { version: next })} at={relativeTime(prepared.preparedAt, now)}>
-          <CopyView offer={prepared} title={title} tokens={tokens} changed={changed > 0} working={working} onFix={onFix} changes={prepared.changes ?? undefined} />
+          <CopyView offer={prepared} title={title} tokens={tokens} changed={changed > 0} working={working} folded={place === 'chat'} onFix={onFix} changes={prepared.changes ?? undefined} />
         </Stage>
         <Stage n={2} stage="server" state="open" title={t('Version {version} in this server’s gallery', { version: next })}>
           <p className="share-hint">{t('Copies people took keep their version until they say yes to this one.')}</p>
@@ -684,15 +734,17 @@ function UpdatePath({
         )}
       </ol>
       <div className="copy-foot">
-        <button
-          type="button"
-          className="button"
-          onClick={(event) => {
-            event.currentTarget.closest('dialog')?.close();
-          }}
-        >
-          {t('Not now')}
-        </button>
+        {place === 'dialog' && (
+          <button
+            type="button"
+            className="button"
+            onClick={(event) => {
+              event.currentTarget.closest('dialog')?.close();
+            }}
+          >
+            {t('Not now')}
+          </button>
+        )}
         <button type="button" className="button button-primary copy-commit" disabled={!ready || busy} onClick={() => void go()}>
           {busy && <SpinnerIcon size={13} />}
           {again ? t('Offer version {version} and propose it', { version: next }) : t('Offer version {version}', { version: next })}

@@ -8,7 +8,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Env } from './auth.ts';
 import { BUILDER_OFF_MESSAGE } from './builder-switch.ts';
-import { CHAT_TEXT_MAX, QUEUE_MAX, SUGGESTION_MAX } from './chat.ts';
+import { CHAT_TEXT_MAX, NEXT_STEPS_MAX, nextStepProblem, QUEUE_MAX, SUGGESTION_MAX } from './chat.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError, sayingError, readBody } from './http.ts';
 import type { Sentence } from './said.ts';
@@ -64,6 +64,12 @@ const messageSchema = z.object({
   key: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, { error: 'key is 8 to 64 letters, digits, "-" and "_"' }).optional(),
 });
 const newConversationSchema = z.object({ conversation });
+const nextSchema = z.object({
+  texts: z
+    .array(z.string({ error: 'each suggestion is a text' }), { error: 'texts is a list of suggestions' })
+    .min(1, { error: 'texts needs at least one suggestion' })
+    .max(NEXT_STEPS_MAX, { error: `at most ${NEXT_STEPS_MAX} suggestions` }),
+});
 const suggestionSchema = z.object({
   request: z
     .string({ error: 'request is required' })
@@ -323,6 +329,29 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     } finally {
       turn.done();
     }
+  });
+
+  // --- the next steps under an answer (`bin/board suggest`), any chat run's ---------------
+
+  app.post('/api/workspace/runs/:run/next', limit(4 * 1024), async (c) => {
+    const run = c.get('run');
+    if (c.get('auth') !== 'run' || !run) return apiError(c, 403, 'run_token_required', 'suggestions come from a run, with its run token');
+    // A run token reaches its own run only.
+    if (c.req.param('run') !== run.id) return unknownRun(c);
+    const body = await readBody(c, nextSchema);
+    if (body instanceof Response) return body;
+    for (const text of body.texts) {
+      const problem = nextStepProblem(text);
+      if (problem) return apiError(c, 400, 'invalid_suggestion', problem);
+    }
+    if (new Set(body.texts).size !== body.texts.length) return apiError(c, 400, 'invalid_suggestion', 'each suggestion once');
+    const answer = server.chat.suggestNext(c.get('user'), run.id, body.texts);
+    if (answer.result === 'not_found') return unknownRun(c);
+    if (answer.result === 'ended') return ended(c);
+    // Nobody can press a button there: said, and nothing is kept.
+    if (answer.result === 'routine') return c.json({ shown: false, reason: 'routine' });
+    if (answer.result === 'channel') return c.json({ shown: false, reason: 'channel', channel: answer.channel });
+    return c.json({ shown: true });
   });
 
   // --- the assistant's side ------------------------------------------

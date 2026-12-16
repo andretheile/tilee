@@ -509,7 +509,7 @@ export type RunEvent =
   | { type: 'activity'; label: string }
   | {
       type: 'end'; ok: boolean; text: string; error: { kind: ErrorKind; message: string } | null; commit: string | null; reverted?: string[]; stray?: string; moved?: string[];
-      model?: string; effortIgnored?: true; modelAs?: string;
+      model?: string; effortIgnored?: true; modelAs?: string; widgets?: string[]; offers?: string[];
     };
 
 export type RunKind = 'builder' | 'assistant' | 'routine';
@@ -551,6 +551,8 @@ export interface ChatMessage {
   routine?: RoutineRef;
   /** A build suggestion attached to an assistant's answer. */
   suggestion?: { request: string };
+  /** The next steps of the answer's run (bin/board suggest). */
+  next?: string[];
   /** The model that answered, as the runner reported it. */
   model?: string;
   /** The files the message carries. */
@@ -595,6 +597,8 @@ export interface ChatState {
   partial: Map<string, string>;
   /** The build suggestion of a run. */
   suggestions: Map<string, string>;
+  /** The next steps a run suggests (bin/board suggest). */
+  next: Map<string, string[]>;
   /** What a routine run gets as its prompt, and whether the routine is quiet. */
   routineRuns: Map<string, { prompt: string; quiet: boolean }>;
   idleTimers: Map<string, ReturnType<typeof setTimeout>>;
@@ -862,7 +866,7 @@ function newUser(id: string): UserState {
     pending: new Map(), outcomes: [], events: [], uploads: [], mailboxReports: 0, chatUploads: new Map(), given: new Map(), connections: 0, agentReports: 0, assumedSignedIn: new Set(), activeAgent: null, logins: new Map(), loginStarts: [],
     chat: {
       messages: [], runs: new Map(), conversations: { assistant: newConversationState(), builder: newConversationState() },
-      events: new Map(), partial: new Map(), suggestions: new Map(), routineRuns: new Map(), idleTimers: new Map(),
+      events: new Map(), partial: new Map(), suggestions: new Map(), next: new Map(), routineRuns: new Map(), idleTimers: new Map(),
     },
     now: [], tileLines: new Map(), todayLines: [], nowNote: null, routines: [], routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
     unprotectedReports: 0, secretsUnprotected: false, checks: new Map(), separation: {},
@@ -2075,6 +2079,8 @@ export class MockHub {
     const extra: Partial<ChatMessage> = {};
     if (run.routine) extra.routine = run.routine;
     if (suggestion) extra.suggestion = { request: suggestion };
+    const next = user.chat.next.get(run.id);
+    if (next && end.ok && run.origin === 'chat') extra.next = next;
     if (end.model) extra.model = end.model;
     // A quiet routine with nothing to tell leaves no message.
     // A quiet routine's failure shows only in the routines panel.
@@ -3066,6 +3072,9 @@ export class MockHub {
     if (/^\/api\/routines\/[^/]+$/.test(path)) return method === 'PATCH' || method === 'DELETE';
     const m = /^\/api\/workspace\/runs\/([^/]+)\/suggestion$/.exec(path);
     if (m) return mode === 'assistant' && method === 'POST' && decodeURIComponent(m[1] ?? '') === run;
+    // bin/board suggest, any run for its own run.
+    const next = /^\/api\/workspace\/runs\/([^/]+)\/next$/.exec(path);
+    if (next) return method === 'POST' && decodeURIComponent(next[1] ?? '') === run;
     // bin/board tell, an assistant's run for its own run.
     const told = /^\/api\/workspace\/runs\/([^/]+)\/tell$/.exec(path);
     if (told) return mode === 'assistant' && method === 'POST' && decodeURIComponent(told[1] ?? '') === run;
@@ -3101,6 +3110,19 @@ export class MockHub {
       if (typeof request !== 'string' || !request.trim() || request.length > 2000) throw new ApiError(400, 'invalid_request', '"request" is 1 to 2,000 characters');
       user.chat.suggestions.set(run.id, request.trim()); // one per run: a second replaces the first
       this.json(res, 200, { ok: true });
+      return true;
+    }
+
+    // ---- the next steps under a run's answer (bin/board suggest), with the run's own token; a routine's are not shown
+    if ((m = /^\/api\/workspace\/runs\/([^/]+)\/next$/.exec(path)) && method === 'POST') {
+      const run = user.chat.runs.get(decodeURIComponent(m[1] ?? ''));
+      if (!run) throw new ApiError(404, 'unknown_run', 'No such run');
+      if (run.status !== 'running') throw new ApiError(409, 'run_ended', 'This run has ended');
+      const { texts } = (await this.body(req, 4096)) as { texts?: unknown };
+      if (!Array.isArray(texts) || texts.length < 1 || texts.length > 3 || !texts.every((t) => typeof t === 'string' && t.length > 0 && [...t].length <= 80)) throw new ApiError(400, 'invalid_suggestion', 'one to three texts of at most 80 characters');
+      if (run.origin === 'routine') return (this.json(res, 200, { shown: false, reason: 'routine' }), true);
+      user.chat.next.set(run.id, texts as string[]); // a second replaces the first
+      this.json(res, 200, { shown: true });
       return true;
     }
 

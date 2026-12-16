@@ -11690,6 +11690,81 @@ button.ws-offline:hover {
   background: transparent;
 }
 
+/* ---------------------------------------------------------------- a tile's copy for others in the chat */
+
+/* The path of the Share dialog's "Copies for others" under the answer of the run that made the copy. */
+.chat-copy {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  background: var(--board-surface);
+}
+
+.chat-copy-title {
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.chat-copy .copy-stages {
+  border: 0;
+  border-radius: 0;
+}
+
+.chat-copy .copy-stage {
+  padding: 10px 2px;
+}
+
+.chat-copy-later {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.copy-live > summary {
+  cursor: pointer;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+}
+
+.copy-live[open] > summary {
+  margin-bottom: 8px;
+}
+
+/* The next steps under an answer, in one row: the page's own first, then the agent's suggestions. */
+.chat-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.chat-next:empty {
+  display: none;
+}
+
+.chat-next-hint {
+  display: contents;
+}
+
+.chat-next-note {
+  display: inline-flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 6px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.chat-next .chat-suggest {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* ---------------------------------------------------------------- offer cards in the chat */
 
 .chat-offers {
