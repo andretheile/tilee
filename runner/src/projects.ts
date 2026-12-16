@@ -49,8 +49,8 @@ export const PROJECTS_ROOT = '/var/lib/board/projects';
 const PROJECT_HELPER = '/opt/board/runner/exec/board-project';
 /**
  * Per project a folder of the runner's own (the image makes the root,
- * the runner's, mode 0755) that holds one link per command the project declares, and nothing else:
- * the one folder of the project on an assistant's search path.
+ * the runner's, mode 0755) that holds one small script per command the project declares, and
+ * nothing else: the one folder of the project on an assistant's search path.
  */
 const PROJECT_COMMANDS_ROOT = '/var/lib/board/project-commands';
 /** Names that are never a project's command: the image's own programs and the environment's. */
@@ -275,6 +275,8 @@ interface ProjectManagerOptions {
   ports?: readonly number[];
   /** The folder of a slot's commands (PROJECT_COMMANDS_ROOT/project<n>). */
   commandsDir?: (slot: number) => string;
+  /** The temporary folder of an assistant run, which its commands' user writes; null: the one they are given. */
+  commandsTmp?: string | null;
   /** Whether the image has a program of this name (tests give their own). */
   imageHas?: (name: string) => boolean;
   /** Tests only: how long a call of the helper may take, whatever its op (HELPER_LIMIT_MS otherwise). */
@@ -651,7 +653,7 @@ export class ProjectManager {
       if (found.ok && (p.source === 'packages' ? typeof found.commit === 'string' : typeof found.lock === 'string')) {
         if (s.commands) delete s.commands;
         s.env = null;
-        this.writeCommands(s);
+        this.writeCommands(null, s);
         this.saveSlots();
         await this.step(slot, [], 0, () => this.must(slot, 'clear', {}));
         found = { ok: true, commit: null, lock: null, env: null };
@@ -662,7 +664,7 @@ export class ProjectManager {
     if (p.source === 'packages') return this.ensurePackages(p, s, found);
     const at = found.ok && typeof found.commit === 'string' ? found.commit : null;
     if (at === p.commit && (s.env === null || (found.ok && found.env === s.env))) {
-      this.writeCommands(s);
+      this.writeCommands(p, s);
       return this.setState(p.name, 'ready', at, null, s.env);
     }
     try {
@@ -694,7 +696,7 @@ export class ProjectManager {
         s.env = 'python';
         this.saveSlots();
       }
-      this.writeCommands(s);
+      this.writeCommands(p, s);
       return this.setPackagesState(p.name, 'ready', at, null);
     }
     this.setPackagesState(p.name, 'building', at, null);
@@ -726,7 +728,7 @@ export class ProjectManager {
     const s = this.slots.get(name);
     if (s?.commands) {
       delete s.commands;
-      this.writeCommands(s);
+      this.writeCommands(null, s);
     }
     await this.step(slot, [], 0, async () => {
       const cleared = await this.must(slot, 'clear', {});
@@ -1158,7 +1160,7 @@ export class ProjectManager {
       s.env = 'python';
       if (taken.length) s.commands = taken;
       else delete s.commands;
-      this.writeCommands(s);
+      this.writeCommands(p, s);
       this.saveSlots();
     }
     return { ok: true, commands: taken.map((c) => c.name), refused, log };
@@ -1171,7 +1173,7 @@ export class ProjectManager {
     if (!built.ok) {
       if (s?.commands) {
         delete s.commands;
-        this.writeCommands(s);
+        this.writeCommands(null, s);
         this.saveSlots();
       }
       return built;
@@ -1186,7 +1188,7 @@ export class ProjectManager {
     if (s) {
       if (taken.length) s.commands = taken;
       else delete s.commands;
-      this.writeCommands(s);
+      this.writeCommands(p, s);
       this.saveSlots();
     }
     return { ok: true, kind: built.kind, lockFile: built.lockFile, commands: taken.map((c) => c.name), refused, log: built.log };
@@ -1201,13 +1203,34 @@ export class ProjectManager {
     return null;
   }
 
-  /** The slot's folder of commands, as the slot's state says: one link per command, nothing else. */
-  private writeCommands(s: SlotState): void {
+  /**
+   * The slot's folder of commands, as the slot's state says: one script per command, nothing else
+   * (none without a record). Each starts its command, as the assistant's command user, with what the
+   * project gives every program of its own (ownEnv), its schema first on the database's search path
+   * and the assistant's temporary folder; never the project's home, its proxy or a secret. The
+   * rest of the run's environment (the time zone among it) and the arguments pass through
+   * unchanged, and the command's exit code and output are the script's.
+   */
+  private writeCommands(p: ProjectRecord | null, s: SlotState): void {
     const dir = this.opts.commandsDir ? this.opts.commandsDir(s.slot) : path.join(PROJECT_COMMANDS_ROOT, `project${s.slot}`);
     try {
       fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
       for (const entry of fs.readdirSync(dir)) fs.rmSync(path.join(dir, entry), { force: true, recursive: true });
-      for (const c of s.commands ?? []) fs.symlinkSync(path.join(this.opts.slotDir(s.slot), c.path), path.join(dir, c.name));
+      if (!p) return;
+      const own = this.ownEnv(p, s.slot);
+      const lines = [
+        '#!/bin/sh',
+        `# A command of the project ${p.name} as an assistant run starts it, written by the runner.`,
+        ...Object.entries(own.vars).map(([key, value]) => `export ${key}=${shellQuoted(value)}`),
+        `export PATH=${shellQuoted(own.bins.join(':'))}"\${PATH:+:\$PATH}"`,
+        `export PGOPTIONS="\${PGOPTIONS:+\$PGOPTIONS }"${shellQuoted(searchPathOption(p.name))}`,
+        ...(this.opts.commandsTmp ? [`export TMPDIR=${shellQuoted(this.opts.commandsTmp)}`] : []),
+      ];
+      for (const c of s.commands ?? []) {
+        const file = path.join(dir, c.name);
+        fs.writeFileSync(file, `${[...lines, `exec ${shellQuoted(path.join(this.opts.slotDir(s.slot), c.path))} "$@"`].join('\n')}\n`, { mode: 0o755 });
+        fs.chmodSync(file, 0o755);
+      }
     } catch (error) {
       this.opts.log.warn('projects.commands-failed', { slot: s.slot, error: errorText(error) });
     }
@@ -1430,18 +1453,36 @@ export class ProjectManager {
   }
 
   /**
-   * What a refresh, job or connect script of a widget that names the project gets: its
-   * folder, its environment first on the path, its schema first on the database's search path, and
-   * the proxy as its way out. Never a fetch secret.
+   * What the project gives every program of its own, wherever it runs (a widget's script, the
+   * assistant's run of one of its commands): its names, its environment, and the folders whose
+   * programs come first on the path; nothing that reaches the network, nothing of its user's.
+   */
+  private ownEnv(p: ProjectRecord, slot: number): { vars: Record<string, string>; bins: string[] } {
+    const dir = this.opts.slotDir(slot);
+    const env = path.join(dir, 'env');
+    const vars = { PROJECT_NAME: p.name, PROJECT_ENV: env, PROJECT_SCHEMA: p.name };
+    // Packages have no checkout: their environment, and nothing else of the project, on the paths.
+    if (p.source === 'packages') return { vars, bins: [path.join(env, 'bin')] };
+    const repo = path.join(dir, 'repo');
+    return { vars: { ...vars, PROJECT_DIR: repo, PYTHONPATH: repo }, bins: [path.join(env, 'bin'), path.join(repo, 'node_modules', '.bin'), path.join(repo, 'bin')] };
+  }
+
+  /**
+   * What a refresh, job or connect script of a widget that names the project gets: what the project
+   * gives its programs (ownEnv), its schema first on the database's search path, its own home and
+   * temporary folder, and the proxy as its way out. Never a fetch secret.
    */
   envFor(name: string, base: NodeJS.ProcessEnv): Record<string, string> {
     const s = this.slots.get(name);
-    if (!s) return {};
+    const p = this.record.get(name);
+    if (!s || !p) return {};
     const dir = this.opts.slotDir(s.slot);
-    const env = path.join(dir, 'env');
+    const own = this.ownEnv(p, s.slot);
     const proxy = this.proxy.url(s.slot);
-    const way = {
-      PGOPTIONS: `${base.PGOPTIONS ? `${base.PGOPTIONS} ` : ''}-c search_path=${name},public`,
+    return {
+      ...own.vars,
+      PATH: [...own.bins, base.PATH ?? '/usr/local/bin:/usr/bin:/bin'].join(path.delimiter),
+      PGOPTIONS: `${base.PGOPTIONS ? `${base.PGOPTIONS} ` : ''}${searchPathOption(name)}`,
       HOME: path.join(dir, 'home'),
       TMPDIR: path.join(dir, 'tmp'),
       HTTPS_PROXY: proxy,
@@ -1452,21 +1493,6 @@ export class ProjectManager {
       no_proxy: '',
       NODE_USE_ENV_PROXY: '1',
       ...(this.opts.ca ? { SSL_CERT_FILE: this.opts.ca, NODE_EXTRA_CA_CERTS: this.opts.ca, REQUESTS_CA_BUNDLE: this.opts.ca } : {}),
-    };
-    // Packages have no checkout: their environment, and nothing else of the project, on the paths.
-    if (this.record.get(name)?.source === 'packages') {
-      return { PROJECT_NAME: name, PROJECT_ENV: env, PROJECT_SCHEMA: name, PATH: [path.join(env, 'bin'), base.PATH ?? '/usr/local/bin:/usr/bin:/bin'].join(path.delimiter), ...way };
-    }
-    const repo = path.join(dir, 'repo');
-    const bins = [path.join(env, 'bin'), path.join(repo, 'node_modules', '.bin'), path.join(repo, 'bin')];
-    return {
-      PROJECT_NAME: name,
-      PROJECT_DIR: repo,
-      PROJECT_ENV: env,
-      PROJECT_SCHEMA: name,
-      PATH: [...bins, base.PATH ?? '/usr/local/bin:/usr/bin:/bin'].join(path.delimiter),
-      PYTHONPATH: repo,
-      ...way,
     };
   }
 
@@ -1584,6 +1610,16 @@ const UNREADABLE = "the server's record of this project is one this workspace ca
 const FROM_BUILD_SHORT = '; what pip said last, text from outside:';
 function marked(text: string): string {
   return text.split('\n').map((line) => `| ${line}`).join('\n');
+}
+
+/** The database's option that puts the project's schema first on the search path. */
+function searchPathOption(name: string): string {
+  return `-c search_path=${name},public`;
+}
+
+/** A value as one word of sh, in single quotes. */
+function shellQuoted(value: string): string {
+  return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
 /** A command's place inside its slot: the environment's bin, or the checkout, and nowhere above. */

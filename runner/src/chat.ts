@@ -160,7 +160,7 @@ interface ChatOptions {
   timings: ChatTimings;
   /** A run ended and may have moved HEAD. */
   afterRun: () => void;
-  /** Installed project CLI bin dirs added to assistant PATH (read-only). */
+  /** The folders of the projects' own commands, appended to an assistant run's search path. */
   assistantPathDirs?: () => string[];
   /** The account's time zone (an IANA name), which every run and its commands get as BOARD_TIME_ZONE. */
   timeZone?: () => string;
@@ -663,9 +663,10 @@ export class Chat {
       // places for bash comes before the search path.
       env.COPILOT_BASH_PATH = `${shim}/bash`;
     }
-    // Installed projects' CLI commands are on the assistant's PATH (read-only),
-    // and named in BOARD_PROJECT_PATH, which /etc/profile.d/board-projects.sh appends again in a
-    // login shell (a CLI's commands run as `bash -l -c`, and /etc/profile sets PATH anew).
+    // The folders of the projects' own commands (one small script per command, which gives it its
+    // project's schema and names) are on an assistant run's PATH, and named in BOARD_PROJECT_PATH,
+    // which /etc/profile.d/board-projects.sh appends again in a login shell (a CLI's commands run as
+    // `bash -l -c`, and /etc/profile sets PATH anew).
     delete env.BOARD_PROJECT_PATH;
     if (current.mode === 'assistant' && this.opts.assistantPathDirs) {
       const extra = this.opts.assistantPathDirs();

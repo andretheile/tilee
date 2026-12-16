@@ -453,6 +453,7 @@ export class Runner {
       ...(projectsOpts.helper ? { helper: projectsOpts.helper } : {}),
       ...(projectsOpts.python ? { python: projectsOpts.python } : {}),
       baseEnv: this.scriptEnv,
+      commandsTmp: this.exec.tmp('assistant'),
       stateFile: projectsOpts.stateFile ?? path.join(stateDir, 'projects-slots.json'),
       hub: {
         record: async () => {
