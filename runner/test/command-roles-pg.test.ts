@@ -134,6 +134,11 @@ create view coach.inside as select km from coach.long_runs;`));
     denied(cmd('select * from coach.bank_twice;'));
     denied(cmd('select * from coach.bank_kept;'));
     expect(ok(cmd('select count(*) > 0 from coach.inside;'))).toBe('t');
+    // A view of the schema made to read outside later: it, and a view that reads it, are closed then.
+    ok(work(`create view coach.over_inside as select km from coach.inside;
+create or replace view coach.inside as select km from coach.long_runs where exists (select from public.bank);`));
+    denied(cmd('select * from coach.inside;'));
+    denied(cmd('select * from coach.over_inside;'));
   });
 
   it('writes no table whose writes reach further with board_rw\'s rights: a rule, a cascading foreign key from outside or from a table with a trigger, a table below it elsewhere', () => {
@@ -155,6 +160,17 @@ create table coach.plain (x int);`));
     denied(cmd('delete from coach.parent2;'));
     denied(cmd('insert into coach.base values (1);'));
     ok(cmd('insert into coach.plain values (1); delete from coach.plain;'));
+    // A table moved out of the schema keeps no right of the role's.
+    ok(work('create table coach.leaving (x int); alter table coach.leaving set schema public;'));
+    denied(cmd('select * from public.leaving;'));
+    // A foreign key with an action added later, from a table with a trigger, reaches a table that
+    // was written before.
+    ok(work(`create table coach.target (id int primary key);
+create table coach.source (tid int);
+create trigger spill_too after update on coach.source for each row execute function coach.spill();`));
+    ok(cmd('insert into coach.target values (1); delete from coach.target;'));
+    ok(work('alter table coach.source add foreign key (tid) references coach.target on delete set null;'));
+    denied(cmd('delete from coach.target;'));
     expect(ok(work("select count(*) from public.bank where iban in ('mine', 'spilled');"))).toBe('0');
   });
 
