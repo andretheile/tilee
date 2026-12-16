@@ -144,7 +144,11 @@ $$;
 -- also against board_rw, which owns the tables and could otherwise give them more, or make a
 -- function that runs with board_rw's rights for whoever calls it:
 --   - quiet and runner change no schema and no right at all, not even a comment;
---   - no function but db's runs with its owner's rights (SECURITY DEFINER);
+--   - a project's schema keeps the projects' model (below: board.project_hold, board.project_problem,
+--     board.project_outside), which runs first, so that what a project's statement gave too much is
+--     taken back rather than refused;
+--   - no function but db's, and a project's own in its schema, runs with its owner's rights
+--     (SECURITY DEFINER);
 --   - no function of board_rw's is open to everyone: a GRANT EXECUTE ... TO PUBLIC (how a package
 --     that also runs on a plain PostgreSQL opens its functions) becomes the grant to board_ro, the
 --     one role that reads (board_assistant inherits it; the login roles act as board_rw, board_ro or
