@@ -453,6 +453,7 @@ export class Runner {
       ...(projectsOpts.helper ? { helper: projectsOpts.helper } : {}),
       ...(projectsOpts.python ? { python: projectsOpts.python } : {}),
       baseEnv: this.scriptEnv,
+      commandsTmp: this.exec.tmp('assistant'),
       stateFile: projectsOpts.stateFile ?? path.join(stateDir, 'projects-slots.json'),
       hub: {
         record: async () => {
@@ -509,6 +510,7 @@ export class Runner {
             void this.headCheck.request();
           },
           assistantPathDirs: () => this.projects.assistantPathDirs(),
+          timeZone: () => this.scheduler.timeZone,
           // The agent is reported as signed out until its login changes.
           needsSignIn: (agent) => {
             const adapter = this.agents?.adapters[agent];
@@ -602,7 +604,7 @@ export class Runner {
     this.jobs = new Jobs({
       read: (widget, job) => readJob(this.dir, widget, job, this.git.files),
       spawn: this.exec.spawner('job'),
-      env: () => ({ ...this.scriptEnv, ...allowance?.env(), BOARD_SOCKET: this.socket.path }),
+      env: () => ({ ...this.scriptEnv, ...allowance?.env(), BOARD_SOCKET: this.socket.path, BOARD_TIME_ZONE: this.scheduler.timeZone }),
       secrets: scriptSecrets,
       project: (spec) => this.projectJob(spec),
       secretsOutDir: opts.jobsOutDir,
@@ -1905,7 +1907,7 @@ export class Runner {
     const session = new ConnectSession({
       id: connect,
       spec,
-      env: { ...this.scriptEnv, ...(project?.env ?? {}), BOARD_SOCKET: this.socket.path },
+      env: { ...this.scriptEnv, ...(project?.env ?? {}), BOARD_SOCKET: this.socket.path, BOARD_TIME_ZONE: this.scheduler.timeZone },
       spawn: project?.spawn ?? this.exec.spawner('script'),
       onStarted: (pid) => {
         this.scripts.set(pid, { widget: spec.widget, kind: 'connect' });

@@ -160,8 +160,10 @@ interface ChatOptions {
   timings: ChatTimings;
   /** A run ended and may have moved HEAD. */
   afterRun: () => void;
-  /** Installed project CLI bin dirs added to assistant PATH (read-only). */
+  /** The folders of the projects' own commands, appended to an assistant run's search path. */
   assistantPathDirs?: () => string[];
+  /** The account's time zone (an IANA name), which every run and its commands get as BOARD_TIME_ZONE. */
+  timeZone?: () => string;
   /** A run of this agent said it has no login and was stopped for it. */
   needsSignIn?: (agent: AgentName) => void;
   /**
@@ -631,10 +633,12 @@ export class Chat {
    * The agent's environment: no token at all, and no hub address; bin/board reaches the
    * hub through the runner's socket, which knows the run by its processes. Both kinds learn their
    * run id and kind, which `bin/board suggest-build` needs, and in a container the kind's temporary
-   * folder, which the CLI and its command user share.
+   * folder, which the CLI and its command user share, and the account's time zone.
    */
   private envFor(current: Current, given: { level: string; sites: readonly string[] } | null = null): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = { ...this.opts.env, BOARD_RUN: current.run, BOARD_RUN_MODE: current.mode };
+    const zone = this.opts.timeZone?.();
+    if (zone) env.BOARD_TIME_ZONE = zone;
     const workspaceToken = this.opts.env.BOARD_TOKEN;
     if (workspaceToken) for (const [key, value] of Object.entries(env)) if (value === workspaceToken) delete env[key];
     delete env.BOARD_TOKEN;
@@ -659,9 +663,10 @@ export class Chat {
       // places for bash comes before the search path.
       env.COPILOT_BASH_PATH = `${shim}/bash`;
     }
-    // Installed projects' CLI commands are on the assistant's PATH (read-only),
-    // and named in BOARD_PROJECT_PATH, which /etc/profile.d/board-projects.sh appends again in a
-    // login shell (a CLI's commands run as `bash -l -c`, and /etc/profile sets PATH anew).
+    // The folders of the projects' own commands (one small script per command, which gives it its
+    // project's schema and names) are on an assistant run's PATH, and named in BOARD_PROJECT_PATH,
+    // which /etc/profile.d/board-projects.sh appends again in a login shell (a CLI's commands run as
+    // `bash -l -c`, and /etc/profile sets PATH anew).
     delete env.BOARD_PROJECT_PATH;
     if (current.mode === 'assistant' && this.opts.assistantPathDirs) {
       const extra = this.opts.assistantPathDirs();

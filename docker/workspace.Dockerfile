@@ -610,7 +610,7 @@ RUN groupadd --gid 1123 ask-imap \
  && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
 # The projects' own commands on an assistant's search path also in a login shell (a CLI's
 # commands run as `bash -l -c`, and /etc/profile sets PATH anew): only the runner's folders of them
-# (/var/lib/board/project-commands/project<n>, one link per declared command), never an environment.
+# (/var/lib/board/project-commands/project<n>, one small script per declared command), never an environment.
 COPY docker/profile/board-projects.sh /etc/profile.d/board-projects.sh
 RUN chmod 0644 /etc/profile.d/board-projects.sh \
  && test "$(env -i BOARD_PROJECT_PATH=/var/lib/board/project-commands/project1:/var/lib/board/projects/project1/env/bin:/etc bash -l -c 'echo "$PATH"' | tr ':' '\n' | grep -c '^/var/lib/board/project-commands/project1$\|^/var/lib/board/projects/project1/env/bin$\|^/etc$')" = 1

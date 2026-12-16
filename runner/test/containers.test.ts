@@ -2816,6 +2816,7 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         'coach/__init__.py': '',
         'coach/targets.json': JSON.stringify({ hub: [hubIp, 4400] }),
         'coach/cli.py': [
+          'import os, sys, tempfile',
           'import psycopg',
           'def migrate():',
           '    with psycopg.connect() as c:',
@@ -2825,14 +2826,18 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
           '    return 0',
           'def stats():',
           '    with psycopg.connect() as c:',
-          '        n = c.execute("select count(*) from coach.runs").fetchone()[0]',
+          '        n = c.execute("select count(*) from runs").fetchone()[0]',
           '        try:',
           '            c.execute("insert into coach.runs values (\'2026-12-04\', 1)")',
           '            wrote = "wrote"',
           '        except Exception as e:',
           '            wrote = type(e).__name__',
-          '    print(f"stats {n} write={wrote}")',
-          '    return 0',
+          '    with tempfile.NamedTemporaryFile() as t:',
+          '        tmp = os.path.dirname(t.name)',
+          '    seen = {k: os.environ.get(k) for k in ("PROJECT_NAME", "BOARD_TIME_ZONE", "HTTPS_PROXY", "HOME")}',
+          '    print(f"stats {n} write={wrote} tmp={tmp} seen={seen} args={sys.argv[1:]}")',
+          '    print("to stderr", file=sys.stderr)',
+          '    return 3 if sys.argv[1:] == ["fail"] else 0',
           '',
         ].join('\n'),
         'coach/probe.py': [
@@ -2966,6 +2971,8 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
       writeRepo(WP, 'add2.sh', `#!/bin/sh\nnode bin/board project add ${URL} --ref v1.0 --name other --purpose "The same, again"\n`, '775');
       expect(await chat(`And ${URL} again as other [fake:run add2.sh]`)).toContain('Asked the person to add other');
       await agree('other');
+      // The account's time zone, which the runner learns with its next report of the scripts' runs.
+      await hub('PUT', '/api/me', { timezone: 'Europe/Berlin' }, cookie);
       writeRepo(WP, 'widgets/probe/index.html', '<!doctype html><p>probe</p>');
       writeRepo(WP, 'widgets/probe/refresh.sh', '#!/bin/sh\nexec python3 -m coach.probe\n', '775');
       writeRepo(WP, 'widgets/probe/migrate.sh', '#!/bin/sh\nexec coach-migrate\n', '775');
@@ -2994,16 +3001,25 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
       expect(job).toMatchObject({ state: 'done', message: 'migrated' });
       expect(await hub('POST', `/mock/db-query/${H}`, { sql: 'select count(*)::int as n from coach.runs', params: [], limits: { ms: 5000, rows: 10, bytes: 10000 } })).toMatchObject({ rows: [[3]] });
       // The assistant uses its command to read, and cannot write with it.
-      writeRepo(WP, 'stats.sh', '#!/bin/sh\ncoach-stats\n', '775');
+      writeRepo(WP, 'stats.sh', '#!/bin/sh\ncoach-stats \'a b\' "it\'s" 2>&1; echo "exit=$?"; coach-stats fail 2>/dev/null; echo "exit=$?"\n', '775');
       // The assistant's command user acts as board_assistant: it reads, and writes only a table the
       // person opened to it, which a project's are not; so the write is refused for want of the right.
-      expect(await chat('How many runs? [fake:run stats.sh]', 'assistant')).toContain('stats 3 write=InsufficientPrivilege');
+      // Its command finds the project's schema by itself (the table without it), writes the
+      // assistant's temporary folder, gets the time zone and not the project's proxy or home; its
+      // arguments, outputs and exit code pass through.
+      const stats = await chat('How many runs? [fake:run stats.sh]', 'assistant');
+      expect(stats).toContain(`stats 3 write=InsufficientPrivilege tmp=/tmp/board/assistant seen={'PROJECT_NAME': 'coach', 'BOARD_TIME_ZONE': 'Europe/Berlin', 'HTTPS_PROXY': None, 'HOME': '/home/quiet'} args=['a b', "it's"]`);
+      expect(stats).toContain('to stderr');
+      expect(stats).toContain('exit=0');
+      expect(stats).toContain('exit=3');
       // The assistant's login shell finds the project's own commands,
       // in the runner's folder of them, and nothing else of its environment (python, pip, a
       // dependency's command), whatever the image lacks.
       writeRepo(WP, 'which.sh', '#!/bin/sh\nfor c in coach-stats coach-migrate python pip pip3.13; do echo "$c=$(command -v "$c" || echo none)"; done\n', '775');
       const which = await chat('Which commands? [fake:run which.sh]', 'assistant');
       expect(which).toContain('coach-stats=/var/lib/board/project-commands/project1/coach-stats');
+      // A script of the runner's, which quiet can run and not change.
+      expect(must(['exec', WP, 'stat', '-c', '%U %a %F', '/var/lib/board/project-commands/project1/coach-stats'])).toBe('runner 755 regular file\n');
       expect(which).toContain('coach-migrate=/var/lib/board/project-commands/project1/coach-migrate');
       expect(which).toContain('python=none');
       expect(which).toContain('pip3.13=none');

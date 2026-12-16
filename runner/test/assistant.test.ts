@@ -131,7 +131,8 @@ describe('assistant runs', () => {
     const env = JSON.parse(fs.readFileSync(stateFile(s, `env-${run.id}.json`), 'utf8')) as Record<string, string>;
     expect(env.BOARD_TOKEN).toBeUndefined();
     expect(env.BOARD_HUB_URL).toBeUndefined();
-    expect(env).toMatchObject({ BOARD_RUN: run.id, BOARD_RUN_MODE: 'assistant', BOARD_SOCKET: expect.any(String) });
+    // The account's time zone, which its commands get too: UTC, as this hub has none for the account.
+    expect(env).toMatchObject({ BOARD_RUN: run.id, BOARD_RUN_MODE: 'assistant', BOARD_SOCKET: expect.any(String), BOARD_TIME_ZONE: 'UTC' });
     expect(JSON.stringify(env)).not.toContain(s.token);
     expect(JSON.stringify(env)).not.toMatch(/br_[A-Za-z0-9_-]{43}/);
     // The request went to the hub with the run's token: it counts as the assistant's.

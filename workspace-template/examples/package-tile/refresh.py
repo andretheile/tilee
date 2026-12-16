@@ -43,7 +43,10 @@ SESSION_SECRET = 'EXAMPLE_SESSION'
 DATABASE_ENV = 'EXAMPLE_DATABASE_URL'
 DATA_DIR_ENV = 'EXAMPLE_DATA_DIR'
 # [settings] optional: fixed values for the variables you set; the rest keep the package's defaults.
-EXTRA_ENV = {'EXAMPLE_NO_DOTENV': '1', 'EXAMPLE_TZ': 'UTC'}  # EXAMPLE_TZ: the user's zone, which you ask for
+EXTRA_ENV = {'EXAMPLE_NO_DOTENV': '1'}
+# [settings] optional, the one of type iana_timezone: it gets the user's time zone, which the workspace
+# gives every script as BOARD_TIME_ZONE. None when the package reads none.
+TIME_ZONE_ENV = 'EXAMPLE_TZ'
 # [database] migrate, and [commands].
 MIGRATE = ['example', 'db', 'migrate', '--json']
 LOGIN_START = ['example', 'login', '--json']
@@ -175,7 +178,7 @@ def unpack(value, folder):
 class Run:
     """
     The program's environment for one run: the sign-in's folder, the database's address, the fixed
-    settings, and (not for the sign-in) the tile's folder in the file space. At its end the sign-in's
+    settings, the user's time zone, and (not for the sign-in) the tile's folder in the file space. At its end the sign-in's
     files are kept, unless it is the sign-in's own run (connect.py keeps them itself) or `signed_out`.
     """
 
@@ -187,6 +190,8 @@ class Run:
         self.tokens = self.private / 'tokens'
         self.tokens.mkdir(mode=0o700)
         self.env = {**os.environ, **EXTRA_ENV}
+        if TIME_ZONE_ENV and os.environ.get('BOARD_TIME_ZONE'):
+            self.env[TIME_ZONE_ENV] = os.environ['BOARD_TIME_ZONE']
         self.before = '' if signin else self.env.get(SESSION_SECRET, '')
         for name in [SESSION_SECRET, *SIGNIN_ENV]:
             self.env.pop(name, None)

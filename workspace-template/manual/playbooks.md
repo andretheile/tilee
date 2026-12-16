@@ -9,7 +9,7 @@ Most tiles need none: the `description` in `widget.json` and the data-shape comm
 ## What it holds
 
 - What the tile shows, and what its data and tables mean: which table, which columns, in which units, what is missing when.
-- Which of the project's commands the assistant may use to look things up, each with an example call in backticks. Only its own console scripts are on the assistant's path, they run with the assistant's rights (no network, the database read-only), and you name only those that read: `manual/projects.md` ("For the assistant") says which commands those are.
+- Which of the project's commands the assistant may use to look things up, each with an example call in backticks, the command alone: it finds its project's schema and the user's time zone by itself. Only its own console scripts are on the assistant's path, they run with the assistant's rights (no network, the database read-only), and you name only those that read: `manual/projects.md` ("For the assistant") says which commands those are.
 - How to answer about the tile: what matters, what to compare it with, which units to use.
 - What a project's own instructions for agents say only as your own short summary, never copied.
 

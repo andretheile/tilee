@@ -12,13 +12,15 @@ interface FakeRun {
   startedAt: number;
   killedAt: number | null;
   finish(exit?: Partial<ScriptExit>): void;
+  /** What the scheduler added to the script's environment. */
+  env: Record<string, string>;
 }
 
 function fakeLauncher() {
   const runs: FakeRun[] = [];
   let active = 0;
   let maxActive = 0;
-  const launch: Launch = (spec) => {
+  const launch: Launch = (spec, env) => {
     let resolve!: (exit: ScriptExit) => void;
     const done = new Promise<ScriptExit>((r) => (resolve = r));
     active += 1;
@@ -28,6 +30,7 @@ function fakeLauncher() {
       widget: spec.widget,
       startedAt: Date.now(),
       killedAt: null,
+      env: env ?? {},
       finish(exit = {}) {
         if (ended) return;
         ended = true;
@@ -396,6 +399,19 @@ describe('a refresh window (fake time)', () => {
     await vi.advanceTimersByTimeAsync(at('2026-12-15T04:00:00Z') - Date.now());
     await finishLast(fake);
     expect(sched.status().night!.nextRun).toBe(iso('2026-12-15T04:05:00Z'));
+  });
+
+  it('every run is told the account\'s time zone: UTC until the hub has said, then the hub\'s word', async () => {
+    const { fake, sched } = setup();
+    sched.sync(entries(spec('weather', 30 * MIN)));
+    sched.start();
+    expect(fake.of('weather')[0]!.env).toEqual({ BOARD_TIME_ZONE: 'UTC' });
+    fake.of('weather')[0]!.finish();
+    sched.setTimeZone('Europe/Berlin');
+    sched.setTimeZone('Not/AZone');
+    expect(sched.timeZone).toBe('Europe/Berlin');
+    await vi.advanceTimersByTimeAsync(30 * MIN);
+    expect(fake.of('weather')[1]!.env).toEqual({ BOARD_TIME_ZONE: 'Europe/Berlin' });
   });
 
   it('the last run of the window is the one before its end; a script without a window cannot end one', async () => {
