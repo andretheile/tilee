@@ -274,6 +274,22 @@ describe('a person proposes, the administrator sends', () => {
     expect(w.log).toContain(`gallery.proposal-sent ${view.id} pull 1`);
   });
 
+  it('a tile with instructions for the assistant brings them at tiles/<name>/playbook.md, and the pull request says so with their size', async () => {
+    const { w, host } = await setUp();
+    const playbook = '# Tally\n\nThe tile counts taps. Answer with the count.\n';
+    const entry = await offer(w, 'tally', [...files(), { path: 'playbook.md', content: playbook }]);
+    const view = await proposed(w, entry.id);
+    expect((await send(w, view.id)).status).toBe(200);
+    const theirs = host.files(host.pulls[0]!.head);
+    expect(theirs['tiles/tap-tally/playbook.md']).toBe(playbook);
+    expect(host.pulls[0]!.body).toContain(`- It brings instructions for the assistant: \`tiles/tap-tally/playbook.md\`, ${Buffer.byteLength(playbook)} bytes. The assistant of everyone who takes the tile follows them: read them as instructions.`);
+    // Without them, the pull request says nothing of them.
+    const other = await offer(w, 'plain', files('Plain'));
+    const plain = await proposed(w, other.id, { name: 'plain-tally' });
+    expect((await send(w, plain.id)).status).toBe(200);
+    expect(host.pulls[1]!.body).not.toContain('instructions for the assistant');
+  });
+
   it('replacing a lower version leaves nothing of it; the same or a higher version at the gallery is not sent and the administrator is told it', async () => {
     const { w, host } = await setUp();
     host.seed({ 'README.md': '# Ideas\n', 'tiles/tap-tally/idea.json': '{ "version": 1 }\n', 'tiles/tap-tally/index.html': 'old', 'tiles/tap-tally/old.css': 'old', 'tiles/tap-tally/parts/a.js': 'old', 'tiles/other/idea.json': '{ "version": 4 }\n' });
