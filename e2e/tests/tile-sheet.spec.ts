@@ -630,6 +630,42 @@ test("a press on a free spot of a cover opens the tile at its normal size, also 
   await expect(page.locator(pinned('note')).getByTestId('frame-stopped')).toHaveCount(0);
 });
 
+test("the focus that comes back to the title shows its ring only after a key: not after a press beside the sheet, the close button or the browser's Back", async ({ world }) => {
+  const { page } = await board(world, 'sheetring');
+  const ring = () => titleButton(page).evaluate((el) => getComputedStyle(el).outlineStyle);
+  const closedAtTitle = async () => {
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(titleButton(page)).toBeFocused();
+  };
+  // A press beside the sheet.
+  await cover(page).locator('#view').click();
+  await expect(sheet(page)).toBeVisible();
+  await page.mouse.click(8, 300);
+  await closedAtTitle();
+  expect(await ring()).toBe('none');
+  // A key then shows where the keyboard is.
+  await page.keyboard.press('Shift');
+  expect(await ring()).toBe('solid');
+  // The browser's Back, after a press that opened it.
+  await titleButton(page).click();
+  await expect(sheet(page)).toBeVisible();
+  await page.goBack();
+  await closedAtTitle();
+  expect(await ring()).toBe('none');
+  // The close button.
+  await cover(page).locator('#view').click();
+  await sheet(page).getByRole('button', { name: 'Close Note' }).click();
+  await closedAtTitle();
+  expect(await ring()).toBe('none');
+  // Escape is a key: the ring is there.
+  await cover(page).locator('#view').click();
+  await expect(sheet(page)).toBeVisible();
+  await page.mouse.move(5, 5);
+  await page.keyboard.press('Escape');
+  await closedAtTitle();
+  expect(await ring()).toBe('solid');
+});
+
 test('a tile cannot open itself: its own message counts only right after a press in its frame while the pointer is on it', async ({ world }) => {
   const { page } = await board(world, 'sheetself');
   // A press in the frame on its button, which keeps the press; then the pointer leaves the frame.

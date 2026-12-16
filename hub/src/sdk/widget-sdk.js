@@ -117,6 +117,11 @@
   /* A press on a free spot of the cover opens the tile: the pointer says so there. */
   :root[data-view='cover'] body { cursor: pointer; }
   :root[data-view='cover'] :is(input, textarea, select, [contenteditable]:not([contenteditable='false']), [data-no-open]) { cursor: auto; }
+  /* The cover does not scroll in its frame, also where its page is longer than the tile: the browser
+     passes a swipe that nothing in the frame can take on to the board, so a finger that starts on a
+     tile scrolls the board. Nothing on the cover keeps a swipe from going on to the board either. */
+  :root[data-view='cover'], :root[data-view='cover'] body { overflow: hidden !important; }
+  :root[data-view='cover'], :root[data-view='cover'] * { overscroll-behavior: auto !important; }
 }`;
 
   /**
@@ -992,6 +997,17 @@
         if (!event.defaultPrevented) post({ type: 'board:open' });
       }, 0);
     });
+    // Safari on a phone sends a click only where an element on the way up from the spot listens for
+    // one; a listener on the window does not count, and a pointer cursor alone does not either
+    // (measured on an iPhone: with one on the body the click comes, and the frame takes the focus as
+    // the board asks). So the page's root and its body each get a listener that does nothing.
+    var nothing = function () {};
+    var givePress = function () {
+      listen.call(root, 'click', nothing);
+      if (document.body) listen.call(document.body, 'click', nothing);
+    };
+    if (document.body) givePress();
+    else listen.call(document, 'DOMContentLoaded', givePress);
   }
 
   // The widget tried to load or contact something the sandbox forbids (for example fetch).
