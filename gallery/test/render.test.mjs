@@ -235,6 +235,8 @@ describe('a starter\'s files', () => {
     bad({ refresh, connect: { command: './connect.mjs' } }, /"en" must be/);
     bad({ refresh, setup: [{ id: 'key', does: 'secret:KEY' }], en: { ...MANIFEST.en, steps: { key: 'Key' } }, de: { ...MANIFEST.de, steps: { key: 'Key' } } }, /declared secret/);
     bad({ refresh: { ...refresh, secrets: ['KEY'] }, setup: [{ id: 'key', does: 'secret:KEY' }], en: { ...MANIFEST.en, steps: { key: 'Key' } }, de: { ...MANIFEST.de, steps: {} } }, /steps/);
+    // A project's settings: a starter names no project.
+    bad({ refresh, setup: [{ id: 'choose', does: 'settings' }], en: { ...MANIFEST.en, steps: { choose: 'Choose' } }, de: { ...MANIFEST.de, steps: { choose: 'Wählen' } } }, /a starter names no project/);
   });
 
   it('says plainly which starter or file is missing', (t) => {

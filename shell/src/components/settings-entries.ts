@@ -120,7 +120,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     heading: 'data',
     icon: FileIcon,
     lead: () => t('Repositories and packages your workspace runs, at the commits and locks you agreed to, and what waits for your answer.'),
-    words: () => t('repository packages PyPI Python#search'),
+    words: () => t('repository packages PyPI Python settings Einstellungen#search'),
   },
   // Sources that publish into the account from outside.
   sources: {

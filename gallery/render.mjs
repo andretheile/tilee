@@ -241,6 +241,8 @@ export function checkStarterJson(raw, file = 'starter.json') {
     for (const step of raw.setup) {
       if (!isObject(step) || Object.keys(step).sort().join(',') !== 'does,id' || typeof step.id !== 'string' || !STEP_ID.test(step.id) || stepIds.includes(step.id)) bad('each step of "setup" is { "id", "does" }, its id once');
       const does = step.does;
+      // A project's settings: an idea of a shared gallery that names a project has them (the hub's check); a starter names none.
+      if (does === 'settings') bad(`setup step "${step.id}" does "settings", the settings of the project a tile names, and a starter names no project`);
       const fine = (does === 'connect' && raw.connect !== undefined) || (typeof does === 'string' && does.startsWith('secret:') && declared.has(does.slice(7)));
       if (!fine) bad(`setup step "${step.id}" must do "connect" (with a connect script) or "secret:<NAME>" (a declared secret)`);
       stepIds.push(step.id);

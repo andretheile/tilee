@@ -12962,6 +12962,103 @@ summary.code-file-name {
   color: var(--board-fg);
 }
 
+/* A project's settings: the part of its card under Settings, Projects, and the form a tile's set-up step shows. */
+.project-settings {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--board-border);
+}
+.project-settings-title {
+  margin: 0;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+}
+.project-settings-title:focus {
+  outline: none;
+}
+.project-settings-title:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.project-settings-form,
+.project-settings-rows {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.project-settings-form p {
+  margin: 0;
+}
+.project-setting {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.project-setting legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+.project-setting .field-hint,
+.project-setting .form-error {
+  display: block;
+  margin: 0;
+}
+.project-setting-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.project-setting-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-m);
+}
+.project-setting-box input {
+  accent-color: var(--board-accent);
+}
+.project-setting-account {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: var(--fs-m);
+}
+.project-settings-consent {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  background: var(--board-bg);
+}
+.project-settings-more > summary {
+  cursor: pointer;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+.project-settings-more[open] > .project-settings-rows {
+  margin-top: 10px;
+}
+.project-settings-reset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.project-settings-reset p {
+  flex: 1 1 200px;
+}
+.project-settings-actions {
+  justify-content: space-between;
+  margin-top: 0;
+}
+
 .given-file {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

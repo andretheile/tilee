@@ -47,7 +47,8 @@ import { PlaybookDialog } from './Playbooks.tsx';
 import { waitingWord } from './Waking.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
 import { PeopleStep } from './People.tsx';
-import { TileSetupCard, useTileSetup } from './TileSetup.tsx';
+import { hasSettings } from './ProjectSettings.tsx';
+import { TileSetupCard, useProject, useTileSetup } from './TileSetup.tsx';
 import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from './TileRun.tsx';
 import { settingsPlace } from '../settings-place.ts';
 import { openTile } from '../sheet.ts';
@@ -72,8 +73,8 @@ interface TileProps {
   onShare?: (name: string) => void;
   /** Server mode: opens the settings at Secrets, for a widget whose script misses one. */
   onSecrets?: () => void;
-  /** Server mode: opens the settings at Projects, for a tile whose project is not there or failed. */
-  onProjects?: () => void;
+  /** Server mode: opens the settings at Projects, for a tile whose project is not there or failed, or at its project's card. */
+  onProjects?: (project?: string) => void;
   /** In its sheet: closes it. */
   onClose?: () => void;
   /** In its sheet: the id of its title, which names the sheet. */
@@ -249,7 +250,10 @@ function OwnTile({
     steps: info && board.mode === 'server' && view === 'draft' && !info.embed && info.manifest.kind !== 'site' ? info.manifest.setup : undefined,
     handle: board.user ?? '',
     runsAt,
+    project: info?.manifest.project,
   });
+  // The project the tile names, where its settings can be set: the owner's own draft board.
+  const project = useProject(client, info && board.mode === 'server' && view === 'draft' && !info.embed && client.getState().actor === null ? info.manifest.project : undefined);
   // What went wrong in its frame, for the notices, which list it among the problems while it lasts.
   const stopped = info && fault?.revision === info.revision ? fault.message : null;
   const threw = info && runtimeError?.revision === info.revision ? runtimeError.message : null;
@@ -390,6 +394,8 @@ function OwnTile({
               connect={connect ? { label: connect.title, disabled: !reachable, title: reachable ? undefined : t('Your workspace is offline'), run: () => void client.startConnect(name) } : undefined}
               // While a step is open, the set-up card can be brought back.
               onSetup={setup?.open ? setup.showCard : undefined}
+              // Its project's settings, where the package declares some: their card under Settings, Projects.
+              onProjectSettings={project && hasSettings(project.settings) && onProjects ? () => onProjects(project.name) : undefined}
               // What runs at the connector, and the yes to it.
               onHome={runsAt?.connectorId && !acting && runsAt.state !== 'refused' && runsAt.state !== 'no_files' ? () => setHomeOpen(true) : undefined}
               // Only when what it was taken from has a newer version.

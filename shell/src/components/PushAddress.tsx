@@ -10,7 +10,7 @@ import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { updateLabel } from './TileUpdate.tsx';
-import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HistoryIcon, JobIcon, MoreIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, ShareIcon, SpinnerIcon, TermsIcon, WrenchIcon } from './icons.tsx';
+import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HistoryIcon, JobIcon, MoreIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, SettingsIcon, ShareIcon, SpinnerIcon, TermsIcon, WrenchIcon } from './icons.tsx';
 
 /**
  * The "…" button of a tile and its menu, which holds everything there is to do with the tile; its bar
@@ -20,7 +20,8 @@ import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HistoryIcon
  * `notes`: how current the tile is and who sees it, as lines; `site`: a site's public address, opened
  * as a page; `onRefresh`: runs its script or routine now; `onJobs`: its list of jobs, under this
  * button; `connect`: its connect script; `onSetup`: brings the tile's set-up card back, while one of
- * its steps is open; `onHome`: what of a tile runs at the person's connector, and their yes to it;
+ * its steps is open; `onProjectSettings`: the settings of the project the tile names, at its card
+ * under Settings, Projects, where its package declares some; `onHome`: what of a tile runs at the person's connector, and their yes to it;
  * `onUpdate`: the update of a taken tile whose source has a newer version, only then; `onPlaybook`:
  * the tile's instructions for the assistant, where it has some or had them switched off; `onHistory`: the
  * widget's own history, where its push address is too; `phone`: the person's switch that sends the
@@ -39,6 +40,7 @@ export function TileMenu({
   onJobs,
   connect,
   onSetup,
+  onProjectSettings,
   onHome,
   onUpdate,
   onPlaybook,
@@ -56,6 +58,7 @@ export function TileMenu({
   onJobs?: (button: HTMLElement) => void;
   connect?: TileRefresh;
   onSetup?: () => void;
+  onProjectSettings?: () => void;
   onHome?: () => void;
   /** The tile's source has a newer version: its number (null for a starter), and the update's dialog. */
   onUpdate?: { to: number | null; open: () => void };
@@ -96,6 +99,7 @@ export function TileMenu({
     ...(onJobs ? [{ key: 'jobs', label: t('Jobs'), icon: <JobIcon size={14} />, dialog: true, run: () => button.current && onJobs(button.current) }] : []),
     ...(connect ? [{ key: 'connect', label: connect.label, icon: <PlugIcon size={14} />, dialog: true, disabled: connect.disabled, title: connect.title, run: back(connect.run) }] : []),
     ...(onSetup ? [{ key: 'setup', label: t('Set-up'), icon: <WrenchIcon size={14} />, run: onSetup }] : []),
+    ...(onProjectSettings ? [{ key: 'project-settings', label: t('Settings of the project'), icon: <SettingsIcon size={14} />, dialog: true, run: back(onProjectSettings) }] : []),
     ...(onHome ? [{ key: 'home', label: t('At home'), icon: <PlugIcon size={14} />, dialog: true, run: back(onHome) }] : []),
     ...(onUpdate ? [{ key: 'update', label: updateLabel(onUpdate.to), icon: <DownloadIcon size={14} />, dialog: true, run: back(onUpdate.open) }] : []),
     ...(onPlaybook ? [{ key: 'playbook', label: t('Instructions for the assistant'), icon: <TermsIcon size={14} />, dialog: true, run: back(onPlaybook) }] : []),

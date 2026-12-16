@@ -19,7 +19,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { transaction } from './accounts.ts';
 import { packageKey, packageLock, type LockedPackage, type PackagesRequestBody, type ProjectRequestBody, type RepositoryRequestBody } from '@tilee/rules/project-request';
-import type { EntryProjectPart, EntryProjectView, PackageChanges, ProjectLicence, PackageVersion, ProjectRequestView, ProjectView, ProjectRecordForRunner } from './shared/types.ts';
+import type { EntryProjectPart, EntryProjectView, PackageChanges, ProjectLicence, PackageVersion, ProjectRequestView, ProjectSettingsSummary, ProjectView, ProjectRecordForRunner } from './shared/types.ts';
 import { PROJECT_SLOTS } from './shared/types.ts';
 import { commandDigestText, offeredContext, readCommands } from '@tilee/rules/project-commands';
 import { readSettings } from '@tilee/rules/project-settings';
@@ -300,6 +300,7 @@ export class ProjectHub {
         state: r.state as ProjectView['state'],
         env: r.state_env === 'python' || r.state_env === 'node' ? (r.state_env as 'python' | 'node') : null,
         message: r.state_message,
+        settings: this.#settingsSummary(user, r.name, r.source),
       };
       if (r.source === 'packages') {
         const packages = lockedPackages(r.lock);
@@ -331,6 +332,13 @@ export class ProjectHub {
         ...state,
       };
     });
+  }
+
+  /** Its settings as the list shows them: the page reads the settings themselves when it opens their part. */
+  #settingsSummary(user: string, name: string, source: string): ProjectSettingsSummary {
+    const view = source === 'packages' ? this.#settings?.view(user, name) : null;
+    if (!view) return { state: source === 'packages' ? 'not_read' : 'repository', count: 0, missing: [], savedAt: null };
+    return { state: view.state, count: view.settings.length, missing: view.missing, savedAt: view.savedAt };
   }
 
   /**
@@ -365,6 +373,8 @@ export class ProjectHub {
             this.#db
               .prepare('UPDATE workspace_projects SET contract_json = ?, settings_json = ?, commands_offered_json = ? WHERE user_id = ? AND name = ? AND lock_sha256 = ?')
               .run(kept.contract, kept.settings, kept.commands, user, p.name, row.lock_sha256);
+            // The page's list says what is declared now (a tile's settings step follows it).
+            changed = true;
             // The person's values follow what this version of the package declares (project-settings.ts).
             if (this.#settings?.follow(user, p.name, settingsReading(kept.contract, kept.settings), packageWords(row.package, row.lock))) {
               valuesChanged = true;

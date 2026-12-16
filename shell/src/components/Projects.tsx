@@ -8,11 +8,12 @@
 // lock and what an update changes, as the hub read them from the lock itself. Everything from the
 // runner is shown as text.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ProjectLicence, PackagesRequestView, ProjectRequestView, ProjectView, RepositoryRequestView } from '@tilee/hub/shared';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { FromPyPI, Hosts, MainPackage, PackagesList, Reach } from './ProjectParts.tsx';
+import { ProjectSettingsForm } from './ProjectSettings.tsx';
 
 const mb = (bytes: number) => (bytes / 1048576).toFixed(bytes < 10 * 1048576 ? 1 : 0);
 
@@ -195,15 +196,29 @@ const STATE: Record<ProjectView['state'], () => string> = {
   missing: () => t('not in the workspace yet'),
 };
 
-export function ProjectsSettings({ state, client }: { state: ClientState; client: BoardClient }) {
+/**
+ * `project`: the card to show first, from a tile's menu ("Settings of the project"): its part
+ * "Settings" comes into view and takes the focus once the list is there.
+ */
+export function ProjectsSettings({ state, client, project = null }: { state: ClientState; client: BoardClient; project?: string | null }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const shown = useRef<string | null>(null);
 
   useEffect(() => {
     void client.loadProjects();
   }, [client]);
 
   const data = state.projects;
+  const listed = Boolean(project && data?.projects.some((p) => p.name === project));
+  useEffect(() => {
+    if (!project || !listed || shown.current === project) return;
+    shown.current = project;
+    const heading = ref.current?.querySelector<HTMLElement>(`[data-project="${CSS.escape(project)}"] .project-settings-title`);
+    heading?.scrollIntoView({ block: 'start' });
+    heading?.focus({ preventScroll: true });
+  }, [project, listed]);
   const projects = data?.projects ?? [];
   const requests = data?.requests ?? [];
   const open = requests.filter((r) => r.status === 'pending' || r.status === 'applying');
@@ -222,7 +237,7 @@ export function ProjectsSettings({ state, client }: { state: ClientState; client
   };
 
   return (
-    <div className="settings-body projects-settings">
+    <div className="settings-body projects-settings" ref={ref}>
       <p className="field-hint">
         {t('A project is a program your workspace runs, from a repository or as packages from PyPI, such as your own sync or someone’s open-source tool, wrapped in tiles. Each runs as a user of its own and reaches only the hosts listed here. Nothing is added or changed without your yes here; at most {n} projects.', { n: String(data?.slots ?? 4) })}
       </p>
@@ -256,7 +271,7 @@ export function ProjectsSettings({ state, client }: { state: ClientState; client
         ) : (
           <ul className="project-list">
             {projects.map((p) => (
-              <li key={p.name} className="project-item">
+              <li key={p.name} className="project-item" data-project={p.name}>
                 <div className="project-item-head">
                   <strong>{p.name}</strong> <span className="badge">{STATE[p.state]()}</span>
                   {p.env && <span className="badge">{p.env}</span>}
@@ -283,6 +298,12 @@ export function ProjectsSettings({ state, client }: { state: ClientState; client
                     {p.source === 'packages' && p.offeredBy !== null ? t('What {name} says it is for: {purpose}', { name: p.offeredBy, purpose: p.purpose }) : t('What the builder says it is for: {purpose}', { purpose: p.purpose })}
                   </p>
                 )}
+                <section className="project-settings" aria-label={t('Settings of {name}', { name: p.name })} data-testid="project-settings">
+                  <h4 className="project-settings-title" tabIndex={-1}>
+                    {t('Settings')}
+                  </h4>
+                  <ProjectSettingsForm project={p.name} client={client} summary={p.settings} place="card" handle={state.board?.user ?? ''} />
+                </section>
                 <div className="project-actions">
                   <button
                     type="button"

@@ -70,6 +70,9 @@ function modified(event: React.MouseEvent): boolean {
   return event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 }
 
+/** A part of an entry to show first: the internet levels of Models and internet, or a project's card under Projects. */
+export type SettingsFocus = 'internet' | { project: string } | null;
+
 interface SettingsWindowProps {
   state: ClientState;
   client: BoardClient;
@@ -77,8 +80,8 @@ interface SettingsWindowProps {
   user: string;
   /** The entry the address names, or null for none in particular. */
   asked: ShownEntry | null;
-  /** A part of an entry to show first: the internet levels of Models and internet. */
-  focus: 'internet' | null;
+  /** A part of an entry to show first: the internet levels of Models and internet, a project's card under Projects. */
+  focus: SettingsFocus;
   /** Changes the address to another entry, or to none (the list, at a phone's width). */
   onChoose: (entry: ShownEntry | null) => void;
   onClose: () => void;
@@ -362,7 +365,7 @@ interface EntryContentProps {
   entry: ShownEntry;
   state: ClientState;
   client: BoardClient;
-  focus: 'internet' | null;
+  focus: SettingsFocus;
   onModels: () => void;
   onFirstSteps: () => void;
   onTitle: (title: string | null) => void;
@@ -376,7 +379,7 @@ function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onT
     case 'agents':
       return <AgentsPanel state={state} client={client} onModels={onModels} onFirstSteps={onFirstSteps} />;
     case 'agent':
-      return <AgentSettings state={state} client={client} focus={focus} />;
+      return <AgentSettings state={state} client={client} focus={focus === 'internet' ? 'internet' : null} />;
     case 'routines':
       return <RoutinesPanel state={state} client={client} onTitle={onTitle} />;
     case 'channels':
@@ -390,7 +393,7 @@ function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onT
     case 'database':
       return <DatabaseSettings state={state} client={client} />;
     case 'projects':
-      return <ProjectsSettings state={state} client={client} />;
+      return <ProjectsSettings state={state} client={client} project={focus !== null && typeof focus === 'object' ? focus.project : null} />;
     case 'sources':
       return <SourcesSettings state={state} client={client} />;
     case 'workspace':
