@@ -234,7 +234,7 @@ describe('connect scripts', () => {
   });
 
   it('a script that says done and exits with 0 stores what it wrote, its message redacted; one that says done but fails stores nothing', async () => {
-    const ok = `fs.appendFileSync(process.env.BOARD_SECRETS_OUT, 'SVC_TOKEN=token-from-connect-123456\\n'); say({ step: 'done', ok: true, message: 'Connected with ' + process.env.SVC_KEY });`;
+    const ok = `fs.appendFileSync(process.env.BOARD_SECRETS_OUT, 'SVC_TOKEN=token-from-connect-123456\\n'); say({ step: 'done', ok: true, message: 'Connected with ' + process.env.SVC_KEY + ' in ' + process.env.BOARD_TIME_ZONE });`;
     const s = await setup((dir) => {
       connectWidget(dir, 'good', ok, ['SVC_KEY', 'SVC_TOKEN']);
       connectWidget(dir, 'liar', `${ok.replace('token-from-connect', 'token-from-liar')} process.exitCode = 1;`, ['SVC_KEY', 'SVC_TOKEN']);
@@ -244,7 +244,8 @@ describe('connect scripts', () => {
     expect(await done(s, liar)).toEqual({ step: 'done', ok: false, message: 'The connect script said it was done, but exited with code 1; nothing was stored.' });
     expect(stored(s).SVC_TOKEN).toBeUndefined();
     const good = await connect(s, 'good');
-    expect(await done(s, good)).toEqual({ step: 'done', ok: true, message: 'Connected with [secret SVC_KEY]' });
+    // The account's time zone too: UTC, as this hub has none for the account.
+    expect(await done(s, good)).toEqual({ step: 'done', ok: true, message: 'Connected with [secret SVC_KEY] in UTC' });
     expect(stored(s).SVC_TOKEN.value).toBe('token-from-connect-123456');
   });
 

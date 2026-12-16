@@ -10,6 +10,7 @@
 // A script with a refresh window (rules/refresh-window.ts) runs at the window's interval during its
 // hours in the account's time zone, which the hub tells, until the script ends the window for the
 // day (endWindow, `bin/board window end`); when it ended is reported with its status and seeded back.
+// Each script gets that zone as BOARD_TIME_ZONE.
 
 import { plain, say, type Said, type Sentence } from './said.ts';
 import type { Logger } from './log.ts';
@@ -101,7 +102,7 @@ export class RefreshScheduler {
   /** While the runner is ready to sleep, nothing new starts. */
   private paused = false;
   /** The account's time zone, in which the windows are (the hub's word; UTC until it has said). */
-  private timeZone = 'UTC';
+  private zone = 'UTC';
   /** When each script last ended its window, kept when a widget disappears for a moment, as its record. */
   private readonly ended = new Map<string, number>();
 
@@ -166,7 +167,7 @@ export class RefreshScheduler {
 
   /** The run after one that started at `last`: its interval, or its window's (rules/refresh-window.ts). */
   private after(name: string, spec: RefreshSpec, last: number): number {
-    return nextRefresh(last, spec.everyMs, spec.window, this.timeZone, this.ended.get(name) ?? null);
+    return nextRefresh(last, spec.everyMs, spec.window, this.zone, this.ended.get(name) ?? null);
   }
 
   /** The schedules of the scripts that wait, anew: their windows or their ends changed. */
@@ -179,15 +180,24 @@ export class RefreshScheduler {
     this.tick();
   }
 
+  /**
+   * The account's time zone as an IANA name, which every script of a widget gets as BOARD_TIME_ZONE
+   * (the hub's word, learned at the start and with every report of the scripts' runs; UTC until it
+   * has said, as the hub's own when the person never chose one).
+   */
+  get timeZone(): string {
+    return this.zone;
+  }
+
   /** The account's time zone, as the hub says it; a change moves the windows. */
   setTimeZone(timeZone: string | null): void {
-    if (!timeZone || timeZone === this.timeZone) return;
+    if (!timeZone || timeZone === this.zone) return;
     try {
       new Intl.DateTimeFormat('en-US', { timeZone });
     } catch {
       return;
     }
-    this.timeZone = timeZone;
+    this.zone = timeZone;
     this.reschedule();
   }
 
@@ -200,12 +210,12 @@ export class RefreshScheduler {
     if (!entry || isProblem(entry.entry) || !entry.entry.window) return { ok: false, code: 'no_window', message: `widget "${name}" has no refresh window ("refresh.window" in its widget.json)` };
     const window = entry.entry.window;
     const now = Date.now();
-    const { start, end } = windowOn(now, window, this.timeZone);
+    const { start, end } = windowOn(now, window, this.zone);
     const until = new Date(end).toISOString();
     const ended = this.ended.get(name) ?? null;
     if (ended !== null && ended >= start && now < end) return { ok: true, already: true, until };
-    if (!windowOpen(now, window, this.timeZone, ended)) {
-      return { ok: false, code: 'not_open', message: `the window of widget "${name}" is not open now: it is from ${window.from} to ${window.until} (${this.timeZone})` };
+    if (!windowOpen(now, window, this.zone, ended)) {
+      return { ok: false, code: 'not_open', message: `the window of widget "${name}" is not open now: it is from ${window.from} to ${window.until} (${this.zone})` };
     }
     this.ended.set(name, now);
     this.opts.log.info('refresh.window-ended', { widget: name });
@@ -419,7 +429,7 @@ export class RefreshScheduler {
         await secrets?.finish(false);
         return { exit: { code: null, signal: 'SIGTERM', stderr: '' }, secrets: null };
       }
-      child = this.opts.launch(spec, secrets?.env);
+      child = this.opts.launch(spec, { ...secrets?.env, BOARD_TIME_ZONE: this.zone });
       return { exit: await child.done, secrets };
     })();
     const limit = setTimeout(() => {
