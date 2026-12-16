@@ -270,7 +270,7 @@ function ReadyCard({
               <KeyIcon size={11} /> {t('Needs {name}', { name })}
             </li>
           ))}
-          {entry.playbook && <li data-testid="offer-playbook">{playbookSentence(entry)}</li>}
+          {entry.playbook && <li data-testid="offer-playbook">{playbookSentence(entry, client.getState().workspaceMode === 'hub')}</li>}
         </ul>
       )}
       {state.phase === 'done' ? (

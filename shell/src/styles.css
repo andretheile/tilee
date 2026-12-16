@@ -13004,3 +13004,20 @@ summary.code-file-name {
 .gallery-card[data-gallery] .gallery-by {
   font-weight: var(--fw-regular);
 }
+
+/* An update's line diff of a tile's instructions for the assistant: new lines and lines taken out, tinted. */
+.playbook-diff-line {
+  display: block;
+}
+.playbook-diff-line[data-kind='added'] {
+  background: color-mix(in srgb, var(--board-success) 14%, transparent);
+}
+.playbook-diff-line[data-kind='removed'] {
+  background: color-mix(in srgb, var(--board-danger) 12%, transparent);
+  color: var(--board-muted);
+}
+.playbook-diff-mark {
+  display: inline-block;
+  width: 1.5ch;
+  user-select: none;
+}

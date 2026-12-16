@@ -853,6 +853,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'update.no_source': (v) => t('widgets/{name}/ has no record of being taken from this source now, so nothing was updated.', vals(v)),
   'update.changed': (v) => t('widgets/{name}/ changed since the update was shown, so nothing was updated. Look at the update again.', vals(v)),
   'update.failed': (v) => t('The tile could not be updated: {error}', vals(v)),
+  'update.playbook_changed': (v) => t('The instructions for the assistant of widgets/{name}/ changed since the update was shown, so nothing was updated. Look at the update again.', vals(v)),
 
   // --- Switching a tile's instructions for the assistant off and on (runner) ----------------------------
   'playbook.no_tile': (v) => t('There is no tile widgets/{name}/ in the workspace now, so its instructions for the assistant were not switched on.', vals(v)),
