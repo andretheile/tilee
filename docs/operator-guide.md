@@ -71,7 +71,7 @@ A workspace container is one person's. Its main defence is that every role in it
 | `job` (1010) | A tile's jobs, one at a time | What `script` reaches, with the secrets its job declares |
 | `imap` (1014) | The mail helper (`runner/exec/board-mail`), for one call of an assistant's or routine's `bin/board mail`, started only by its service | Nothing of the workspace (no home, no repo); the mailbox's password for that one call, on its standard input; the network only to TCP port 993 of a public address the runner looked up and checked (`table inet board-imap`), no name lookups |
 | `db` (1009) | The workspace's database server, nothing else | Its own volume |
-| `project1` to `project4` (1201 to 1204) | The code of a project the person added, and its tiles' scripts | Its own folder; the database as `board_rw`; the file space; the network only through the runner's proxy, to the hosts the person agreed to |
+| `project1` to `project4` (1201 to 1204) | The code of a project the person added, and its tiles' scripts | Its own folder; the database as the owner role of the project its slot holds (`proj_<name>`); the file space; the network only through the runner's proxy, to the hosts the person agreed to |
 | `projcmd1` to `projcmd4` (1221 to 1224) | One program of a project's environment (`<slot>/env/bin/`) at a time, for the runner, through the helper `runner/exec/board-command` | That project's environment, read-only; its own run folder (`/var/lib/board/project-runs/projcmd<n>`, its home and temporary folder, emptied before and after each call); the database as itself, bound to that project's schema; **no network at all** (`table inet board-commands`), no secrets, no runner socket, no file space |
 
 How it holds: the container starts as root with exactly three capabilities (SETUID, SETGID, NET_ADMIN) and `no-new-privileges`. The start program (`runner/exec/board-start`) sets the packet filter, starts one service per user (`runner/exec/board_exec.py`) and becomes `runner`; after that no process is root, none has a capability, and no program is setuid, so the services are the only way from one user to another, and each checks who may ask it. A service ends every process of its user when the call it made ends, so nothing of a run outlives it, and every process of `work` or `quiet` is ended before and after each run. Environment variables of the container reach every user: never put a sign-in or a token there.
@@ -123,15 +123,18 @@ Each workspace has a PostgreSQL server of its own, running as `db` and listening
 
 | Role | Who | May |
 |---|---|---|
-| `board_rw` | `work`, `script`, `job` and the projects' users, each logging in as itself | Everything in the database `board`, schema `public` and each project's schema (which `db` makes for it and a backup holds); no schemas of its own, extensions, `SECURITY DEFINER` functions or server files (a guard refuses them) |
+| `board_rw` | `work`, `script` and `job`, each logging in as itself | Everything in the schema `public` of the database `board`; read the projects' schemas and call their functions; no schemas of its own, extensions, `SECURITY DEFINER` functions or server files (a guard refuses them) |
+| `proj_<name>` | A project's user (`project1` to `project4`) while its slot holds the project `<name>`, which logs in as itself and acts as this role | Everything in the project's schema `<name>` (which `db` makes for it and a backup holds), nothing outside it; its functions run with its rights and find names in its schema (`SET search_path = <name>, pg_temp`), whoever calls them; a guard takes back whatever would reach further |
 | `board_assistant` | `quiet` | Read, and write only the tables the person opened to the assistant |
 | `board_ro` | `runner` (tiles' queries and the page's view) | Read |
 | `projcmd1` to `projcmd4` | The projects' command users, each logging in as itself | Only what the runner binds it to, the schema of the project its slot holds (none while the slot is empty): read its tables and views, write the rows of its base tables, use its sequences and call its functions; nothing outside it, no table, view or schema of its own, no temporary table; a guard takes back whatever would reach further. Two connections; a statement or an idle transaction ends after 30 seconds |
 | `backup` | Only the Unix user `db`, for `scripts/backup` and `scripts/restore-database` | Acts as `board_rw`, without time limits |
+| `restore` | Only the Unix user `db`, for `scripts/restore-database` | Nothing at rest: it is a member of no role. For the putting back of one project's schema the script lends it that project's owner role (`board.lend_restore`), so that it can act as `proj_<name>` and as nothing else, and takes the loan back afterwards; every start of the database takes it back too |
 | `db` | The server, and an administrator with `scripts/ws <handle> --as db psql` | Administer. Never used for a workspace's content: a function, view or trigger the workspace made would run with `db`'s rights. Look at the tables as `work` or `quiet` instead |
 
 The agent CLIs' users cannot connect at all. A watchdog cancels a read after 30 seconds and a write after 10 minutes, and when a run, script or job ends, its user's sessions are ended too. The server's memory is small (64 MB of shared buffers, 20 connections).
 
+- **A restore** (`scripts/restore-database <handle> <dump>`) puts a dump in place of what the workspace made in its database. It removes the schema `public` and every project's schema as `db` (all of it, or nothing), has the set-up make each project's schema anew with its owner role, puts back each project's schema by a `pg_restore` of its own as `restore` acting as that project's owner role, then the schema `public` and the large objects as `backup` acting as `board_rw`, and lets the set-up put the rights right again. Whatever a dump makes run while it is put back (a function behind a check, an index or a generated column) runs with the rights of the schema's owner, never as `db`; an entry of a project's schema that names something outside it, or tries to become another role, fails and is named object by object with the database's message. A dump's owners and rights are not used: a schema under a project's name comes back as that project's, also from a dump taken before projects had owner roles.
 - **The file space** `/files` is written by `work`, `script` and `job` and read by `quiet` and the CLIs; the hub and the tiles never see it, and it is in no git repository. Files attached to a chat message land in `/files/uploads/<date>/`. Kept originals (`/files/kept/`) belong to the runner and cannot be changed or removed by anyone in the workspace; only the person removes them, in the page.
 - **The allowance** (`BOARD_WS_ALLOWANCE`, 8 GB) is one limit for the file space and the database together, kept by the runner: over it, no job and no script that declares files starts. It is not a limit of the file system, and a job or script can also fill the container's own `/tmp`, which no allowance counts.
 - **Jobs** run as `job`, one at a time, for at most the time they declare (12 hours at most). Only the person starts one, in the page.
@@ -140,6 +143,24 @@ The agent CLIs' users cannot connect at all. A watchdog cancels a read after 30 
 ### Projects
 
 A person can have the builder bring in a program they already use, as a repository at a fixed commit or as packages from PyPI named by a lock (every package at its exact version with the sha256 of its files, installed as ready-made wheels only). The person names the repository, or the package's page on PyPI, in their own message and agrees in the page; the hub keeps that record, and the runner follows it. A project's code runs as one of the users `project1` to `project4`, which no other user can write to and no CLI user can read, with the secrets its tiles declare, and it reaches the network only through the runner's proxy, on port 443, to the public hosts the person agreed to. A repository that is not public is read with a secret the person agreed to for exactly that host. The builder's and the assistant's commands read a project's files as text and never as instructions. Updating a project waits for the person's yes in the page.
+
+### A project's database from another machine
+
+A person who ran a project's program on a machine of their own (with its own PostgreSQL) can bring its data into the project's schema of their workspace. The person on the old machine does this:
+
+1. Update the program there to the version the workspace's project has, or older. The workspace's package must be the same version as the old machine's or newer: its next refresh migrates the schema forward, never back.
+2. Stop the program, so that nothing writes while the copy is taken.
+3. Make a copy of the database and, in the copy, rename the schema that holds the program's tables (usually `public`) to the project's name, for example `coach`: `createdb -T mydata mydata_copy`, then `psql -d mydata_copy -c 'alter schema public rename to coach'`. The program's own database stays as it was.
+4. Dump only that schema, without owners or rights: `pg_dump -Fc -n coach --no-owner --no-privileges -d mydata_copy > coach.dump`. Then remove the copy (`dropdb mydata_copy`).
+5. Hand `coach.dump` to the administrator of the server, the way you hand over a private file.
+
+The administrator then runs, while the project's tile is idle:
+
+```sh
+scripts/restore-database ann coach.dump --project coach   # says what it replaces, asks for the handle
+```
+
+It takes only the schema `coach` of the dump and refuses a dump that has none. It says what it replaces (the project's schema as it is, and any view of the builder's over its tables, which goes with it), asks for the handle, and dumps the project's schema as it is to `~/board-removed/` first. Then it ends the sessions of the project's runs, sets the schema aside, has the set-up make it anew, puts the dump's schema back in one transaction as `restore` acting as the project's owner role, puts the rights right, and takes the loan back. When anything of it fails, nothing is changed: the schema set aside comes back as it was, and the script says why. When a run of the project made something in the schema meanwhile, it says so and asks you to run it again while the tile is idle. The project's next refresh migrates the schema to the package's version.
 
 ### "Check"
 

@@ -353,14 +353,14 @@ describe('scripts/import-workspace', () => {
     expect(run(m, 'import-workspace', [archive, '--as', 'bob', '--check-only']).out).not.toMatch(/projects' data|projects: /);
   }, 120_000);
 
-  it('the import\'s look at a dump names the projects\' schemas as the restore takes them: a schema of board_rw\'s under a project\'s name', async () => {
+  it('the import\'s look at a dump names the projects\' schemas as the restore takes them: a schema under a project\'s name, whatever owner the dump names', async () => {
     const dir = await tempDir('measure-dump-');
     const bin = path.join(dir, 'bin');
     fs.mkdirSync(bin);
     write(path.join(bin, 'pg_restore'), [
       '#!/bin/sh',
       'if [ "$1" = --list ]; then',
-      "  printf '%s\\n' ';' '6; 2615 16389 SCHEMA - coach board_rw' '7; 2615 16390 SCHEMA - board db' '8; 2615 16391 SCHEMA - board board_rw' '9; 2615 16392 SCHEMA - Odd board_rw' '10; 2615 16393 SCHEMA - tides db' '215; 1259 16400 TABLE coach activities board_rw' '11; 2615 16394 SCHEMA - pg_x board_rw' '12; 2615 16395 SCHEMA - sleep_log board_rw'",
+      "  printf '%s\\n' ';' '6; 2615 16389 SCHEMA - coach board_rw' '7; 2615 16390 SCHEMA - board db' '8; 2615 16391 SCHEMA - board board_rw' '9; 2615 16392 SCHEMA - Odd board_rw' '10; 2615 16393 SCHEMA - tides proj_tides' '215; 1259 16400 TABLE coach activities board_rw' '11; 2615 16394 SCHEMA - pg_x board_rw' '12; 2615 16395 SCHEMA - sleep_log board_rw' '13; 2615 16396 SCHEMA - runs' '14; 2615 16397 SCHEMA - information_schema db'",
       'else echo "CREATE TABLE coach.activities ();"; fi',
     ].join('\n') + '\n');
     fs.chmodSync(path.join(bin, 'pg_restore'), 0o755);
@@ -371,7 +371,7 @@ describe('scripts/import-workspace', () => {
       env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
     });
     expect(r.status, r.stderr).toBe(0);
-    expect(JSON.parse(r.stdout)).toEqual({ bytes: 34, entries: 8, schemas: ['coach', 'sleep_log'] });
+    expect(JSON.parse(r.stdout)).toEqual({ bytes: 34, entries: 10, schemas: ['coach', 'runs', 'sleep_log', 'tides'] });
   });
 
   it('--check-only makes every check and shows everything, and changes nothing; the data limit is one of them', async () => {
