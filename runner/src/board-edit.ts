@@ -43,7 +43,7 @@ import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { sleep } from './timing.ts';
 import { groupWritable } from './tooling.ts';
-import { allTileWidgets, boardWithLayout, boardWithPage, formatJson, isJsonObject, mergePinned, overlaps, parseBoardText, RULES_GRID_COLUMNS, RULES_GROUP_TITLE_MAX, RULES_MAX_TILES, type Entry, type Folder, type Merged, type Tile } from '@tilee/rules/board-rules';
+import { allTileWidgets, boardWithLayout, boardWithPage, formatJson, isJsonObject, mergePinned, overlaps, parseBoardText, RULES_GRID_COLUMNS, RULES_GROUP_TITLE_MAX, RULES_MAX_TILES, RULES_PHONE_MAX, type Entry, type Folder, type Merged, type Tile } from '@tilee/rules/board-rules';
 
 type EditKind = 'layout' | 'theme' | 'page' | 'projects';
 const KINDS: readonly EditKind[] = ['layout', 'page', 'theme', 'projects'];
@@ -136,6 +136,13 @@ function parseTiles(list: unknown[], what: string, allowFolders: boolean): Entry
     if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > RULES_GRID_COLUMNS || y + h > MAX_ROW) return { error: `${at} is outside the grid` };
     return { x, y, w, h };
   };
+  /** An entry's place in its column on a phone (the board's and a folder's tiles, never the page's), or why it is none. */
+  const phoneOf = (raw: Json, at: string): { phone?: number } | { error: string } => {
+    if (raw.phone === undefined) return {};
+    if (!allowFolders) return { error: `${at}: a tile of the page has no "phone"` };
+    if (!isInt(raw.phone) || raw.phone < 0 || raw.phone > RULES_PHONE_MAX) return { error: `${at}: "phone" must be a whole number from 0 to ${RULES_PHONE_MAX}` };
+    return { phone: raw.phone };
+  };
   /** One tile, checked against the tiles of its grid. */
   const tileOf = (raw: unknown, at: string, grid: readonly { x: number; y: number; w: number; h: number; widget?: string; folder?: string }[]): Tile | { error: string } => {
     if (!isObj(raw) || typeof raw.widget !== 'string' || !(WIDGET_NAME.test(raw.widget) || REF.test(raw.widget))) return { error: `${at} needs a widget name or @owner/name` };
@@ -143,7 +150,9 @@ function parseTiles(list: unknown[], what: string, allowFolders: boolean): Entry
     if (raw.subTiles !== undefined || raw.folder !== undefined) return { error: `${at} (${widget}): a tile has no "subTiles" or "folder"; a folder is { "folder", "groupTitle", "cover", x, y, w, h, "subTiles" }` };
     const place = placeOf(raw, `${at} (${widget})`);
     if ('error' in place) return place;
-    const tile: Tile = { widget, ...place };
+    const phone = phoneOf(raw, `${at} (${widget})`);
+    if ('error' in phone) return phone;
+    const tile: Tile = { widget, ...place, ...phone };
     if (names.has(widget)) return { error: `${at}: "${widget}" is pinned twice` };
     const other = grid.find((t) => overlaps(t, tile));
     if (other) return { error: `${at}: "${widget}" overlaps "${other.widget ?? other.folder}"` };
@@ -174,7 +183,9 @@ function parseTiles(list: unknown[], what: string, allowFolders: boolean): Entry
       if ('error' in sub) return sub;
       subTiles.push(sub);
     }
-    const folder: Folder = { folder: key, ...place, subTiles };
+    const phone = phoneOf(raw, `${at} (${key})`);
+    if ('error' in phone) return phone;
+    const folder: Folder = { folder: key, ...place, ...phone, subTiles };
     if (raw.groupTitle !== undefined) {
       if (typeof raw.groupTitle !== 'string' || raw.groupTitle.trim().length === 0 || raw.groupTitle.trim().length > RULES_GROUP_TITLE_MAX) {
         return { error: `${at} (${key}): groupTitle must be 1 to ${RULES_GROUP_TITLE_MAX} characters` };
@@ -186,7 +197,7 @@ function parseTiles(list: unknown[], what: string, allowFolders: boolean): Entry
       folder.cover = raw.cover;
     }
     keys.add(key);
-    pinned.push({ folder: folder.folder, ...(folder.groupTitle ? { groupTitle: folder.groupTitle } : {}), ...(folder.cover ? { cover: folder.cover } : {}), ...place, subTiles });
+    pinned.push({ folder: folder.folder, ...(folder.groupTitle ? { groupTitle: folder.groupTitle } : {}), ...(folder.cover ? { cover: folder.cover } : {}), ...place, ...phone, subTiles });
   }
   // A folder's key is a tile's name only when that tile is in the folder.
   for (const entry of pinned) {

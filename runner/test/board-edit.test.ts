@@ -315,6 +315,14 @@ describe('parseEdit and mergePinned', () => {
     for (const e of errors) expect(parseEdit(e), JSON.stringify(e).slice(0, 80)).toHaveProperty('error');
   });
 
+  it("keep the phone's order on a tile, a folder and a tile in a folder; refuse one that is not a whole number from 0 to 200, and one on the page", () => {
+    const pinned = [{ ...tile('a', 0, 0), phone: 1 }, { folder: 'f', groupTitle: 'F', x: 4, y: 0, w: 4, h: 3, phone: 0, subTiles: [{ ...tile('b', 0, 0), phone: 200 }] }];
+    expect(parseEdit({ layout: { pinned } })).toEqual({ kind: 'layout', pinned });
+    expect(parseEdit({ layout: { pinned: [{ ...tile('a', 0, 0), phone: 201 }] } })).toEqual({ error: 'pinned[0] (a): "phone" must be a whole number from 0 to 200' });
+    expect(parseEdit({ layout: { pinned: [{ ...pinned[1], phone: -1 }] } })).toEqual({ error: 'pinned[0] (f): "phone" must be a whole number from 0 to 200' });
+    expect(parseEdit({ page: { pinned: [{ ...tile('a', 0, 0), phone: 0 }] } })).toEqual({ error: 'page.pinned[0] (a): a tile of the page has no "phone"' });
+  });
+
   it('keep the page\'s tiles, the file\'s unseen ones moved down, and nothing the page left out', () => {
     const fromFile = [tile('a', 0, 0), tile('b', 4, 0), tile('new', 0, 3), { widget: 'odd', x: 'x' }, 'junk'];
     const unseen = (w: string) => w === 'new' || w === 'odd';

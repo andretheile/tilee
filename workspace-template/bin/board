@@ -1076,7 +1076,10 @@ const TILE_MAX_Y = 10000;
 const TILE_MAX_H = 48;
 const GROUP_TITLE_MAX = 60;
 const TILE_FIELDS = ['widget', 'x', 'y', 'w', 'h'];
-const FOLDER_FIELDS = ['folder', 'groupTitle', 'cover', 'x', 'y', 'w', 'h', 'subTiles'];
+// On the board and in a folder an entry may have its place in the column on a phone, which the user sets there.
+const BOARD_TILE_FIELDS = [...TILE_FIELDS, 'phone'];
+const FOLDER_FIELDS = ['folder', 'groupTitle', 'cover', 'x', 'y', 'w', 'h', 'phone', 'subTiles'];
+const PHONE_MAX = BOARD_MAX_TILES;
 const FOLDER_SHAPE = '{ "folder": "<key>", "groupTitle": "<its name>", "cover": "<one of its tiles>", "x", "y", "w", "h", "subTiles": [<its tiles>] }';
 
 /**
@@ -1122,6 +1125,7 @@ function checkTiles(list, where, known, bad, folders = false) {
       if (fields.includes(key) || key.startsWith('$')) continue;
       bad(`${at}.${key} is not a field of a tile and is ignored`, 'warning');
     }
+    if (fields.includes('phone')) checkPhone(p, at);
     return { widget: p.widget, ...place, at };
   };
   /**
@@ -1148,6 +1152,11 @@ function checkTiles(list, where, known, bad, folders = false) {
     shown.push(tile);
     return true;
   };
+  /** An entry's place in its column on a phone: the hub ignores one that is not a whole number from 0 to PHONE_MAX. */
+  const checkPhone = (p, at) => {
+    if (p.phone === undefined || (isInt(p.phone) && p.phone >= 0 && p.phone <= PHONE_MAX)) return;
+    bad(`${at}.phone must be a whole number from 0 to ${PHONE_MAX}, the entry's place in the column on a phone; it is ignored`, 'warning');
+  };
   /** A folder of the board: its key, place, name, cover and tiles, as the hub reads them. */
   const folderEntry = (p, at, shownHere) => {
     const notShown = (message) => { bad(`${message}; the folder is not shown`); return null; };
@@ -1158,6 +1167,7 @@ function checkTiles(list, where, known, bad, folders = false) {
     if (!place) return null;
     tiles.push({ ...p, index: tiles.length });
     for (const field of Object.keys(p)) if (!FOLDER_FIELDS.includes(field) && !field.startsWith('$')) bad(`${at}.${field} is not a field of a folder and is ignored`, 'warning');
+    checkPhone(p, at);
     const folder = { folder: key, ...place, at };
     if (overlapping(folder, shownHere, where)) return null;
     if (keys.has(key)) return notShown(`${at} is the folder "${key}" again (also ${keys.get(key)}), and a key names one folder`);
@@ -1168,7 +1178,7 @@ function checkTiles(list, where, known, bad, folders = false) {
       const subAt = `${at}.subTiles[${j}]`;
       if (isObj(s) && s.folder !== undefined) { bad(`${subAt} is a folder, and a folder holds tiles, never a folder; it is not shown`); return; }
       if (isObj(s) && typeof s.widget === 'string') folderOf.set(s.widget, key);
-      const sub = fieldsOf(s, subAt, TILE_FIELDS);
+      const sub = fieldsOf(s, subAt, BOARD_TILE_FIELDS);
       if (sub) shows(sub, subsShown, `${at}.subTiles`);
     });
     if (subsShown.length === 0) return notShown(`${at} ("${key}") has no tile that is shown, and a folder holds at least one`);
@@ -1197,7 +1207,7 @@ function checkTiles(list, where, known, bad, folders = false) {
     }
     // The shape from before folders: a tile with "subTiles". The hub shows the tile alone.
     const old = folders && isObj(p) && p.subTiles !== undefined;
-    const tile = fieldsOf(p, at, old ? [...TILE_FIELDS, 'subTiles', 'groupTitle', 'subMode'] : TILE_FIELDS);
+    const tile = fieldsOf(p, at, old ? [...TILE_FIELDS, 'subTiles', 'groupTitle', 'subMode'] : folders ? BOARD_TILE_FIELDS : TILE_FIELDS);
     if (!tile) return;
     // Free places are looked for beside every tile with a place, shown or not.
     tiles.push({ ...p, index: i });

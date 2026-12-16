@@ -21,6 +21,8 @@ const RULES_MAX_ROW = 10_000;
 export const RULES_MAX_TILES = 200;
 /** A folder's name, its `groupTitle`. */
 export const RULES_GROUP_TITLE_MAX = 60;
+/** The highest place an entry may have in its column on a phone (`phone`). */
+export const RULES_PHONE_MAX = RULES_MAX_TILES;
 /** How far down a new tile's free spot is looked for. */
 const PLACE_ROWS = 100_000;
 
@@ -29,19 +31,22 @@ type Json = Record<string, unknown>;
 export const isJsonObject = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isPrimitive = (v: unknown) => v === null || ['string', 'number', 'boolean'].includes(typeof v);
 const isInt = (v: unknown): v is number => Number.isInteger(v);
+/** An entry's place in its column on a phone, as it is kept: a whole number from 0 to RULES_PHONE_MAX, or none. */
+export const phoneField = (v: unknown): { phone?: number } => (isInt(v) && v >= 0 && v <= RULES_PHONE_MAX ? { phone: v } : {});
 
 /** An own property, also for a key such as "__proto__" that JSON.parse can produce. */
 function setOwn(target: Json, key: string, value: unknown): void {
   Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
 }
 
-/** A tile: five fields, on the board's grid or on a folder's own. */
+/** A tile: five fields, on the board's grid or on a folder's own, and on the board its place on a phone. */
 export interface Tile {
   widget: string;
   x: number;
   y: number;
   w: number;
   h: number;
+  phone?: number;
 }
 
 /**
@@ -56,6 +61,7 @@ export interface Folder {
   y: number;
   w: number;
   h: number;
+  phone?: number;
   subTiles: Tile[];
 }
 
@@ -169,7 +175,8 @@ export interface Merged {
  * name; a tile just put into a folder that the page has joins that folder's tiles. Each kept tile
  * passes the checks of a tile and is moved down, on its folder's own grid, below the tiles it would
  * overlap. A file over `RULES_MAX_TILES` tiles, counted first, gives nothing: such a board is not laid
- * out, so the page cannot have shown any of it.
+ * out, so the page cannot have shown any of it. Every entry, a folder's tiles too, keeps its place on
+ * a phone (`phone`) when it has a whole number there; an entry no longer pinned takes its own with it.
  */
 export function mergePinned(fromFile: unknown, page: readonly Entry[], unseen: (widget: string) => boolean, exists: (widget: string) => boolean): Merged {
   const kept: string[] = [];
@@ -182,10 +189,10 @@ export function mergePinned(fromFile: unknown, page: readonly Entry[], unseen: (
   };
   for (const entry of page) {
     if (!isFolderEntry(entry)) {
-      if (present(entry.widget)) placed.push({ widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h });
+      if (present(entry.widget)) placed.push({ widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h, ...phoneField(entry.phone) });
       continue;
     }
-    const subs = entry.subTiles.filter((sub) => present(sub.widget)).map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h }));
+    const subs = entry.subTiles.filter((sub) => present(sub.widget)).map(({ widget, x, y, w, h, phone }) => ({ widget, x, y, w, h, ...phoneField(phone) }));
     if (subs.length > 0) placed.push(folderOf(entry, subs));
   }
   const pinned: unknown[] = [...placed];
@@ -200,7 +207,7 @@ export function mergePinned(fromFile: unknown, page: readonly Entry[], unseen: (
       if (named.has(sub.widget) || !unseen(sub.widget)) continue;
       const { x, y, w, h } = sub;
       if (!isInt(x) || !isInt(y) || !isInt(w) || !isInt(h) || x < 0 || y < 0 || w < 1 || h < 1 || x + w > RULES_GRID_COLUMNS || y + h > RULES_MAX_ROW) continue;
-      const tile: Tile = { widget: sub.widget, x, y, w, h };
+      const tile: Tile = { widget: sub.widget, x, y, w, h, ...phoneField(sub.phone) };
       while (out.some((t) => overlaps(t, tile)) && tile.y < RULES_MAX_ROW) tile.y += 1;
       named.add(sub.widget);
       kept.push(sub.widget);
@@ -228,7 +235,7 @@ export function mergePinned(fromFile: unknown, page: readonly Entry[], unseen: (
       const subs = keepSubTiles(entry, []);
       if (subs.length === 0) continue;
       folders.add(key);
-      const folder = folderOf({ folder: key, groupTitle: typeof entry.groupTitle === 'string' ? entry.groupTitle.trim() : undefined, cover: typeof entry.cover === 'string' ? entry.cover : undefined, x, y, w, h, subTiles: [] }, subs);
+      const folder = folderOf({ folder: key, groupTitle: typeof entry.groupTitle === 'string' ? entry.groupTitle.trim() : undefined, cover: typeof entry.cover === 'string' ? entry.cover : undefined, x, y, w, h, ...phoneField(entry.phone), subTiles: [] }, subs);
       while (placed.some((t) => overlaps(t, folder)) && folder.y < RULES_MAX_ROW) folder.y += 1;
       placed.push(folder);
       pinned.push(folder);
@@ -242,7 +249,7 @@ export function mergePinned(fromFile: unknown, page: readonly Entry[], unseen: (
       pinned.push(entry); // the builder's own entry, as it wrote it; bin/board check reports it
       continue;
     }
-    const tile: Tile = { widget: entry.widget, x: x as number, y: y as number, w: w as number, h: h as number };
+    const tile: Tile = { widget: entry.widget, x: x as number, y: y as number, w: w as number, h: h as number, ...phoneField(entry.phone) };
     while (placed.some((t) => overlaps(t, tile)) && tile.y < RULES_MAX_ROW) tile.y += 1;
     placed.push(tile);
     pinned.push(tile);
@@ -252,7 +259,7 @@ export function mergePinned(fromFile: unknown, page: readonly Entry[], unseen: (
 
 /**
  * A folder as it is written: its key, its name when it is one the hub reads, its cover when that is
- * one of `subTiles`, its place, and `subTiles`.
+ * one of `subTiles`, its place, its place on a phone, and `subTiles`.
  */
 function folderOf(folder: Folder, subTiles: Tile[]): Folder {
   const title = folder.groupTitle?.trim();
@@ -265,6 +272,7 @@ function folderOf(folder: Folder, subTiles: Tile[]): Folder {
     y: folder.y,
     w: folder.w,
     h: folder.h,
+    ...phoneField(folder.phone),
     subTiles,
   };
 }

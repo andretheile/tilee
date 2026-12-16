@@ -299,6 +299,8 @@ export interface PinnedTile {
   y: number;
   w: number;
   h: number;
+  /** Its place in the column on a phone, on the board and in a folder (phoneOrder); never on the page. */
+  phone?: number;
 }
 
 /**
@@ -316,7 +318,29 @@ export interface PinnedFolder {
   y: number;
   w: number;
   h: number;
+  /** Its place in the board's column on a phone (phoneOrder). */
+  phone?: number;
   subTiles: PinnedTile[];
+}
+
+/** The highest `phone` an entry may have: a column holds at most as many entries as a board tiles. */
+export const PHONE_MAX = BOARD_MAX_WIDGETS;
+
+/**
+ * The order of entries in one column on a narrow screen (the board's, or a folder's own): those with
+ * `phone` by it, then the rest from the top, row by row, as the grid has them. A board nobody ordered
+ * on a phone has no `phone` at all and keeps the grid's order; a tile pinned since, without one, comes
+ * at the end. Two with the same number stand in the grid's order.
+ */
+export function phoneOrder<T extends { x: number; y: number; phone?: number }>(entries: readonly T[]): T[] {
+  const byPlace = (a: T, b: T) => a.y - b.y || a.x - b.x;
+  const numbered = entries.filter((e) => e.phone !== undefined).sort((a, b) => a.phone! - b.phone! || byPlace(a, b));
+  return [...numbered, ...entries.filter((e) => e.phone === undefined).sort(byPlace)];
+}
+
+/** `phone` of an entry as it is written: kept when it has one. */
+function phoneOf(entry: { phone?: number }): { phone?: number } {
+  return entry.phone !== undefined ? { phone: entry.phone } : {};
 }
 
 /** An entry of `pinned`: a tile or a folder. */
@@ -374,11 +398,11 @@ export function folderTiles(folder: PinnedFolder): PinnedTile[] {
   return cover ? [cover, ...sorted.filter((t) => t !== cover)] : sorted;
 }
 
-/** An entry as it is written: a tile's five fields; a folder's key, name, cover, place and tiles. */
+/** An entry as it is written: a tile's five fields and its `phone`; a folder's key, name, cover, place, `phone` and tiles. */
 export function normalizePinnedEntry(entry: PinnedEntry): PinnedEntry {
-  if (!isFolder(entry)) return { widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h };
+  if (!isFolder(entry)) return { widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h, ...phoneOf(entry) };
   const title = entry.groupTitle?.trim();
-  const subTiles = entry.subTiles.map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h }));
+  const subTiles = entry.subTiles.map((sub) => ({ widget: sub.widget, x: sub.x, y: sub.y, w: sub.w, h: sub.h, ...phoneOf(sub) }));
   const cover = entry.cover !== undefined && subTiles.some((t) => t.widget === entry.cover) ? entry.cover : undefined;
   return {
     folder: entry.folder,
@@ -388,6 +412,7 @@ export function normalizePinnedEntry(entry: PinnedEntry): PinnedEntry {
     y: entry.y,
     w: entry.w,
     h: entry.h,
+    ...phoneOf(entry),
     subTiles,
   };
 }

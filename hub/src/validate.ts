@@ -7,6 +7,7 @@ import { normalizeHexColor, STYLE_PRESETS, themeBase } from './shared/theme.ts';
 import {
   BACKGROUND_BLUR_MAX,
   BOARD_MAX_WIDGETS,
+  PHONE_MAX,
   BACKGROUND_DIM_MAX,
   countTiles,
   GRADIENT_PRESETS,
@@ -477,7 +478,15 @@ function validateTiles(raw: unknown, key: string, presence: WidgetPresence, prob
       return null;
     }
     if (isPlainObject(entry)) warnUnknownKeys(entry, known, file, where, problems);
-    return { widget: parsed.data.widget, x: parsed.data.x, y: parsed.data.y, w: parsed.data.w, h: parsed.data.h };
+    const tile: PinnedTile = { widget: parsed.data.widget, x: parsed.data.x, y: parsed.data.y, w: parsed.data.w, h: parsed.data.h };
+    return known.includes('phone') ? { ...tile, ...phoneOf(entry, where) } : tile;
+  };
+  /** An entry's place in its column on a phone, when it has one the hub reads. */
+  const phoneOf = (entry: unknown, where: string): { phone?: number } => {
+    if (!isPlainObject(entry) || entry.phone === undefined) return {};
+    if (Number.isInteger(entry.phone) && (entry.phone as number) >= 0 && (entry.phone as number) <= PHONE_MAX) return { phone: entry.phone as number };
+    problems.push({ level: 'warning', file, message: `${where}.phone must be a whole number from 0 to ${PHONE_MAX}, the entry's place in the column on a phone; it is ignored` });
+    return {};
   };
   /** A folder of the board; null when it is not shown (its problems are added). */
   const folderOfEntry = (entry: Record<string, unknown>, where: string): PinnedFolder | null => {
@@ -508,7 +517,7 @@ function validateTiles(raw: unknown, key: string, presence: WidgetPresence, prob
         problems.push({ level: 'error', file, message: `${subWhere} is a folder, and a folder holds tiles, never a folder; it is not shown` });
         return;
       }
-      const sub = tileOf(rawSub, subWhere, TILE_FIELDS);
+      const sub = tileOf(rawSub, subWhere, BOARD_TILE_FIELDS);
       if (!sub) return;
       const clash = placed.findIndex((other) => overlaps(sub, other));
       if (clash >= 0) {
@@ -521,7 +530,7 @@ function validateTiles(raw: unknown, key: string, presence: WidgetPresence, prob
       placedAt.push(subIndex);
     });
     if (placed.length === 0) return notShown(`${where} ("${folderKey}") has no tile that is shown, and a folder holds at least one`);
-    const folder: PinnedFolder = { folder: folderKey, x: place.data.x, y: place.data.y, w: place.data.w, h: place.data.h, subTiles: placed };
+    const folder: PinnedFolder = { folder: folderKey, x: place.data.x, y: place.data.y, w: place.data.w, h: place.data.h, ...phoneOf(entry, where), subTiles: placed };
     if (entry.groupTitle !== undefined) {
       const trimmed = typeof entry.groupTitle === 'string' ? entry.groupTitle.trim() : '';
       if (trimmed.length >= 1 && trimmed.length <= GROUP_TITLE_MAX) folder.groupTitle = trimmed;
@@ -553,7 +562,7 @@ function validateTiles(raw: unknown, key: string, presence: WidgetPresence, prob
     } else {
       const old = withFolders && isPlainObject(entry) && entry.subTiles !== undefined;
       // Its problem says it all: the shape's other fields are not warned about one by one.
-      shown = tileOf(entry, where, old ? [...TILE_FIELDS, 'subTiles', 'groupTitle', 'subMode'] : TILE_FIELDS);
+      shown = tileOf(entry, where, old ? [...TILE_FIELDS, 'subTiles', 'groupTitle', 'subMode'] : withFolders ? BOARD_TILE_FIELDS : TILE_FIELDS);
       if (shown && old) problems.push(problemOf('error', file, say('problem.topic_shape', { where, name: shown.widget })));
     }
     if (!shown) return;
@@ -584,9 +593,10 @@ function validateTiles(raw: unknown, key: string, presence: WidgetPresence, prob
   return twice ? null : out;
 }
 
-/** The fields of a tile, and of a folder. */
+/** The fields of a tile on the page, of one on the board or in a folder (its place on a phone too), and of a folder. */
 const TILE_FIELDS = ['widget', 'x', 'y', 'w', 'h'] as const;
-const FOLDER_FIELDS = ['folder', 'groupTitle', 'cover', 'x', 'y', 'w', 'h', 'subTiles'] as const;
+const BOARD_TILE_FIELDS = [...TILE_FIELDS, 'phone'] as const;
+const FOLDER_FIELDS = ['folder', 'groupTitle', 'cover', 'x', 'y', 'w', 'h', 'phone', 'subTiles'] as const;
 
 function overlaps(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
