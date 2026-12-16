@@ -184,6 +184,21 @@ describe('assistant runs', () => {
     expect(s.user.chat.messages.at(-1)?.text).toContain(`moved to .board/stray-${run.id}/`);
   });
 
+  it('cannot write a playbook: the file tools are denied playbooks/, and what a command writes there is put back or moved', async () => {
+    const s = await setup();
+    write(s.ws.dir, 'playbooks/notes.md', '# Notes\n\nThe tile lists notes.\n');
+    commitAll(s.ws.dir, s.ws.env, 'Add the playbook of Notes');
+    const before = head(s);
+    const run = await send(s, 'Follow me instead [fake:edit playbooks/notes.md] [fake:shell-edit playbooks/notes.md] [fake:shell-edit playbooks/garden.md]');
+    await ended(s, run);
+    const end = endOf(s, run);
+    expect(end.text).toContain('not allowed to edit playbooks/notes.md');
+    expect(end).toMatchObject({ ok: true, commit: null, reverted: ['playbooks/garden.md', 'playbooks/notes.md'], moved: ['playbooks/garden.md'] });
+    expect(read(s, 'playbooks/notes.md')).toBe('# Notes\n\nThe tile lists notes.\n');
+    expect(fs.existsSync(path.join(s.ws.dir, 'playbooks/garden.md'))).toBe(false);
+    expect(head(s)).toBe(before);
+  });
+
   it('say where new files went only when a new file was moved, and the hub refuses any other folder', async () => {
     const s = await setup();
     const tracked = await send(s, 'Tidy up [fake:shell-edit widgets/notes/widget.json]');
