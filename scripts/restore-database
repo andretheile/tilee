@@ -1,57 +1,66 @@
 #!/usr/bin/env bash
 # Puts a dump of a workspace's database back into the running workspace, in place of what is there
-# now.
+# now; or, with --project, one project's schema of a dump in place of that project's schema.
 #
 #   scripts/restore-database <handle> <dump>           says what it replaces, asks for the handle
 #   scripts/restore-database <handle> <dump> --yes     without asking (for scripts)
+#   ... --project <name>         only the schema <name> of the dump, in place of the project's schema
+#                                <name> and nothing else (a person's own data from a database outside
+#                                Tilee, its schema renamed to the project's name: docs/operator-guide.md)
 #   ... --max-bytes <n>          the database may grow to this while the dump is put back (default:
 #                                the workspace's allowance, BOARD_ALLOWANCE of its container)
 #   ... --max-seconds <n>        and the putting back may take this long (default 21600)
 #
-# Bounded: what a dump makes run while it is put back
-# (a materialized view's refresh, a function behind a check or an index) is bounded two ways. Its
-# temporary files, by PostgreSQL itself: the role backup gets temp_file_limit for the database board,
-# what --max-bytes leaves beside the database (a superuser's setting, which the dump cannot change),
-# and an entry that goes beyond it fails with PostgreSQL's error. Everything else, by a watch inside
-# the container, as the database's own role db, ten times a second (BOARD_RESTORE_WATCH_SECONDS): a
-# statement of the role backup that has run longer than BOARD_RESTORE_STATEMENT_SECONDS (default
-# 1800), a database and its temporary files beyond --max-bytes, or a putting back longer than
-# --max-seconds ends every session of backup in the database and the pg_restore process itself, by
-# its id; the script says what happened, "ended" only when it was, and exits with 1. The restore's
-# session is found by its role, never by a name it could change (application_name is anyone's to
-# set). (A time limit given to pg_restore's own session would not hold: it sets statement_timeout to
-# 0 itself.)
+# Who puts it back: a project's schema as the role restore, which only the Unix user db may become,
+# with that project's owner role (proj_<name>) lent to it for that one pg_restore and taken back
+# afterwards (board.lend_restore): pg_restore --role=proj_<name>, so that whatever the dump makes run
+# while it is put back (a check, a default, a generated column, an index on an expression, a
+# materialized view, a trigger, a function) runs with the project's rights and nothing else, and
+# restore, a member of nothing else, cannot become another role, also not from a crafted entry of the
+# dump. The schema public and the large objects as the role backup, which acts as the workspace's
+# own role board_rw. Never as db, the server's own role: a dump is content, from anyone.
 #
-# "In place of" means: everything the workspace made in its database (all that is in the schema
-# public: tables with their rows, views, sequences, functions, types and the rest; every project's
-# schema with all that is in it; and its large objects) is removed first, all of it or, when
-# something cannot be removed, nothing; then the dump's is made again. Afterwards the database holds
-# what the dump holds and nothing of what was there before. What the workspace's own set-up made
-# stays as it is: the roles and their rights, the extensions, the schema board with its guard. A
-# project's schema is made by the set-up too (runner/exec/board-db schema), each one that was there
-# and each one the dump holds, empty, before the dump is put back, and put right again afterwards:
-# it belongs to board_rw, board_ro uses it and reads its tables and sequences, the command user of
-# the slot that holds the project now (projcmd1 to projcmd4) gets what its binding gives, no other
-# role holds anything on it, whatever the dump says. Not in a dump, and so not put back: a project's
-# environment, which its runner builds again, and its sign-in. Before anything is removed, the
-# database as it is is dumped to $BOARD_REMOVED_DIR (default ~/board-removed), readable only by you.
+# Bounded: what a dump makes run is bounded two ways. Its temporary files, by PostgreSQL itself: the
+# roles backup and restore get temp_file_limit for the database board, what --max-bytes leaves beside
+# the database (a superuser's setting, which the dump cannot change), and an entry that goes beyond
+# it fails with PostgreSQL's error. Everything else, by a watch inside the container, as the
+# database's own role db, ten times a second (BOARD_RESTORE_WATCH_SECONDS): a statement of backup or
+# restore that has run longer than BOARD_RESTORE_STATEMENT_SECONDS (default 1800), a database and its
+# temporary files beyond --max-bytes, or a putting back longer than --max-seconds ends every session
+# of both roles in the database and the pg_restore process itself, by its id; the script says what
+# happened, "ended" only when it was, and exits with 1. The restore's sessions are found by their
+# role, never by a name they could change (application_name is anyone's to set).
 #
-# The dump is put back as the role backup, which acts as the workspace's own role board_rw, never as
-# db, the server's own role: a dump is the workspace's own content, and whatever is in it (a function
-# behind a check, an index on an expression, a default, a generated column, a trigger) runs while it
-# is put back, so it must run with no more rights than the workspace has anyway. Only the schema
-# public, the projects' schemas (the schemas of the dump that belong to board_rw) and the large
-# objects are taken from the dump, also from a dump of the whole database, without its owners and
-# rights (--no-owner, and of the dump's rights only those on its functions): the rights come from
-# the workspace's own set-up, as for anything it makes. A function of the workspace that the dump
-# opens to the tiles' queries (board_ro, or everyone) is opened to board_ro again, as the builder
-# opened it (GRANT EXECUTE ... TO board_ro); every other right on a function is taken back, and the
-# guard checks each grant as it checks the builder's. A dump that holds no project's schema (one taken before backups held them)
-# puts back the schema public and the large objects, and the projects' schemas are left empty.
+# A whole dump replaces everything the workspace made in its database (all that is in the schema
+# public, every project's schema with all that is in it, and its large objects): removed first, as
+# db, all of it or, when something cannot be removed, nothing; then the dump's is made again. What
+# the workspace's own set-up made stays: the roles and their rights, the extensions, the schema board
+# with its guard. Each project's schema, each one that was there and each one the dump holds (every
+# schema of the dump under a project's name, whatever owner the dump names: a dump from before the
+# projects had owner roles names board_rw), is made by the set-up (runner/exec/board-db schema)
+# before the dump is put back and put right again afterwards, whatever the dump did: it belongs to
+# its owner role, the workspace reads it, the slot that holds the project is bound to it again. Each
+# project's schema is put back first, by a pg_restore of its own, then the schema public (whose
+# views may read a project's tables) and the large objects. Of the dump's rights only those on the
+# functions of the schema public are read (a function the dump opened to the tiles' queries is opened
+# to board_ro again); a project's rights are its model's. Not in a dump, and so not put back: a
+# project's environment, which its runner builds again, and its sign-in. Before anything is removed,
+# the database as it is is dumped to $BOARD_REMOVED_DIR (default ~/board-removed), readable only by
+# you. What does not come back (a project's object that names the schema public, say) is said object
+# by object, with the database's own message, and the script then exits with 1; everything else of
+# the dump is back all the same.
 #
-# What does not come back is said object by object, with the database's own message, and the script
-# then exits with 1; everything else of the dump is back all the same. Needs the workspace running
-# and its database ready.
+# --project <name> takes only the schema <name> of the dump and refuses a dump without it. The
+# project's schema as it is is dumped to $BOARD_REMOVED_DIR first; then, as db, the sessions of the
+# slot that holds the project end and its schema is set aside (renamed <name>-before-restore); the
+# set-up makes the schema anew; the dump's is put back in one transaction, as restore acting as
+# proj_<name>; and the schema set aside is dropped (with what of the workspace's depends on it, a view
+# of the builder's over its tables, which the script names before you confirm). When the putting back
+# fails (a run of the project made something in the new schema meanwhile, or the dump holds what the
+# project cannot make), the new schema is dropped and the one set aside is renamed back: nothing was
+# changed, and the script says so.
+#
+# Needs the workspace running and its database ready.
 set -euo pipefail
 umask 077
 
@@ -60,19 +69,24 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$here/lib.sh"
 
 usage() {
-  sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
 handle=""
 dump=""
 yes=0
+project=""
 max_bytes=""
 max_seconds=21600
 statement_seconds="${BOARD_RESTORE_STATEMENT_SECONDS:-1800}"
 next=""
 for arg in "$@"; do
-  if [[ -n "$next" ]]; then
+  if [[ "$next" == --project ]]; then
+    project="$arg"
+    next=""
+    continue
+  elif [[ -n "$next" ]]; then
     [[ "$arg" =~ ^[1-9][0-9]*$ ]] || die "$next takes a whole number"
     if [[ "$next" == --max-bytes ]]; then max_bytes="$arg"; else max_seconds="$arg"; fi
     next=""
@@ -80,7 +94,7 @@ for arg in "$@"; do
   fi
   case "$arg" in
     --yes) yes=1 ;;
-    --max-bytes | --max-seconds) next="$arg" ;;
+    --max-bytes | --max-seconds | --project) next="$arg" ;;
     -h | --help) usage ;;
     -*) die "unknown option $arg" ;;
     *)
@@ -90,13 +104,19 @@ for arg in "$@"; do
       fi ;;
   esac
 done
+[[ "$next" != --project ]] || die "--project takes the name of a project"
 [[ -z "$next" ]] || die "$next takes a whole number"
 [[ -n "$handle" && -n "$dump" ]] || usage
+# A project's name, as board-db has it (runner/exec/board-db, PROJECT_SCHEMA).
+is_project_name() { [[ "$1" =~ ^[a-z][a-z0-9_]{0,31}$ && "$1" != pg_* && "$1" != public && "$1" != board && "$1" != information_schema ]]; }
+if [[ -n "$project" ]]; then
+  is_project_name "$project" || die "\"$project\" is not a project's name: lowercase letters, digits and _, at most 32, starting with a letter (not public, board or pg_...)"
+fi
 check_handle "$handle"
 set_names "$handle"
 hold_check "$handle"
 [[ -f "$dump" && -r "$dump" ]] || die "$dump is not a file you can read"
-[[ "$(head -c 5 "$dump")" == PGDMP ]] || die "$dump is not a dump in pg_dump's custom format (scripts/backup and scripts/remove-workspace write those)"
+[[ "$(head -c 5 "$dump")" == PGDMP ]] || die "$dump is not a dump in pg_dump's custom format (scripts/backup and scripts/remove-workspace write those; pg_dump -Fc for one of your own)"
 container_running "$CONTAINER" || die "$CONTAINER is not running; start it first (scripts/add-workspace $handle)"
 if [[ -z "$max_bytes" ]]; then
   max_bytes="$(docker container inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER" | sed -n 's/^BOARD_ALLOWANCE=\([0-9][0-9]*\)$/\1/p' | head -n 1)"
@@ -104,22 +124,33 @@ if [[ -z "$max_bytes" ]]; then
 fi
 
 work="$(mktemp -d)"
-list_in=""
+lists_in=()
 temp_limited=0
+lent=0
+aside=""
 cleanup() {
-  if [[ -n "$list_in" ]]; then docker exec --user db "$CONTAINER" rm -f -- "$list_in" "$list_in.pid" "$list_in.pid.end" >/dev/null 2>&1 || true; fi
+  if [[ -n "$aside" ]]; then put_aside_back >/dev/null 2>&1 && echo "Interrupted: the project's schema $project is as it was before." >&2 \
+    || echo "Interrupted: the project's schema $project could not be put back as it was; it is in the schema \"$aside\" (scripts/restore-database $handle <the dump in $BOARD_REMOVED_DIR> --project $project puts it back)." >&2; fi
+  if [[ ${#lists_in[@]} -gt 0 ]]; then docker exec --user db "$CONTAINER" sh -c 'for f; do rm -f -- "$f" "$f.pid" "$f.pid.end"; done' sh "${lists_in[@]}" >/dev/null 2>&1 || true; fi
   if [[ "$temp_limited" == 1 ]]; then unlimit_temp >/dev/null 2>&1 || true; fi
+  if [[ "$lent" == 1 ]]; then as_db -c "select board.lend_restore(null)" >/dev/null 2>&1 || true; fi
   rm -rf "$work"
 }
 trap cleanup EXIT
 
-# Everything below goes through the workspace's own server, as backup (the Unix user db may log in
-# as it, nobody else may), with nothing but pg_catalog on the search path. Standard input is passed on.
+# Everything below goes through the workspace's own server, with nothing but pg_catalog on the search
+# path, as backup or db (the Unix user db may log in as backup and restore, nobody else may).
+# Standard input is passed on.
 in_container() { docker exec -i --user db "$CONTAINER" "$@"; }
-as_backup() {
+as_role() {
+  local role="$1"
+  shift
   docker exec -i --user db -e PGOPTIONS='-c search_path=pg_catalog,pg_temp' "$CONTAINER" \
-    psql -X -At -q -v ON_ERROR_STOP=1 --username=backup --dbname=board "$@"
+    psql -X -At -q -v ON_ERROR_STOP=1 --username="$role" --dbname=board "$@"
 }
+as_backup() { as_role backup "$@"; }
+as_db() { as_role db "$@"; }
+board_db() { in_container /usr/bin/python3 -I /opt/board/runner/exec/board-db "$@" </dev/null; }
 
 # A restore is a first need. Only a volume that was looked at and is empty is
 # taken for one without a database; otherwise the next step says whether the database is ready.
@@ -129,50 +160,408 @@ if [[ "$(database_presence "$DB_VOLUME" "$WORKSPACE_IMAGE" || true)" == absent ]
     || die "could not create the database of $handle before restore: $(printf '%s' "$ensure_out" | head -c 300)"
 fi
 
-# The database is ready, and backup is what it must be: logged in as itself, acting as board_rw.
+# The database is ready, backup is what it must be (logged in as itself, acting as board_rw), and
+# restore is what it must be (logged in as itself, a member of nothing once a loan a run cut off
+# left behind is taken back).
 who="$(as_backup -c "select session_user || ' ' || current_user" 2>&1)" \
   || die "the database of $handle is not ready: $(printf '%s' "$who" | head -c 300 | terminal_safe)"
 [[ "$who" == "backup board_rw" ]] \
   || die "the database of $handle is not ready for this: the role backup is \"$who\", not backup acting as board_rw (scripts/add-workspace $handle --recreate sets it up)"
+who="$(as_db -c "select board.lend_restore(null)" >/dev/null 2>&1 && as_role restore -c "select session_user || ' ' || current_user || ' ' || (select count(*) from pg_catalog.pg_auth_members m where m.member = 'restore'::regrole)" 2>&1)" \
+  || who="$(printf '%s' "$who" | head -c 200)"
+[[ "$who" == "restore restore 0" ]] \
+  || die "the database of $handle is not ready for this: the role restore is \"$(printf '%s' "$who" | terminal_safe)\", not restore on its own, a member of nothing (scripts/add-workspace $handle --recreate sets it up with this image)"
+# A project's schema that a run of --project cut off set aside: put right first.
+left_aside="$(as_db -c "select string_agg(nspname, ', ') from pg_namespace where nspname like '%-before-restore'" 2>&1)" \
+  || die "the database of $handle could not be read: $(printf '%s' "$left_aside" | head -c 300 | terminal_safe)"
+if [[ -n "$left_aside" ]]; then
+  die "the database of $handle holds the schema $(printf '%s' "$left_aside" | terminal_safe), which a run of scripts/restore-database --project that was cut off set aside: it holds that project's schema as it was. Put it back first, as db: drop schema <name> cascade; alter schema \"<name>-before-restore\" rename to <name>; then runner/exec/board-db schema <name> (scripts/ws $handle --as db ...)"
+fi
 
-# The projects' schemas the database has now, as board-db names them (those of board_rw).
-schemas_now="$(in_container /usr/bin/python3 -I /opt/board/runner/exec/board-db schemas </dev/null 2>"$work/err")" \
+# The projects' schemas the database has now, as board-db names them (by name).
+schemas_now="$(board_db schemas 2>"$work/err")" \
   || die "the projects' schemas of $handle could not be read: $(head -c 300 "$work/err" | terminal_safe)"
 now_projects=()
 while IFS= read -r name; do
   if [[ -n "$name" ]]; then now_projects+=("$name"); fi
 done <<<"$schemas_now"
 
-# The dump's table of contents: the schema public, the projects' schemas (each schema of the dump
-# that belongs to board_rw, under a project's name), and the large objects (which belong to no
-# schema). Everything else (the schemas themselves, the schema board and its guard, the event
-# trigger, the extensions, the rights) is left out.
 in_container pg_restore --list <"$dump" >"$work/all" 2>"$work/err" \
   || die "pg_restore cannot read $dump: $(head -c 300 "$work/err" | terminal_safe)"
+created="$(sed -n 's/^; Archive created at //p' "$work/all" | head -n 1)"
+# The entries of one schema of the dump, without the schema's own entry, its owners and its rights.
+schema_list() {
+  in_container pg_restore --list --schema="$1" --no-owner --no-privileges <"$dump" 2>"$work/err" | grep -vE '^(;|$)' >"$2" || true
+  [[ -s "$work/err" ]] && die "pg_restore cannot read $dump: $(head -c 300 "$work/err" | terminal_safe)"
+  return 0
+}
+# What a list puts back, counted.
+kind() { grep -cE "^[0-9]+; [0-9]+ [0-9]+ $2 $3 " "$1" || true; }
+list_counts() {
+  echo "$(kind "$1" TABLE "$2") tables, $(($(kind "$1" VIEW "$2") + $(kind "$1" 'MATERIALIZED VIEW' "$2"))) views, $(kind "$1" SEQUENCE "$2") sequences, $(($(kind "$1" FUNCTION "$2") + $(kind "$1" PROCEDURE "$2") + $(kind "$1" AGGREGATE "$2"))) functions, $(($(kind "$1" TYPE "$2") + $(kind "$1" DOMAIN "$2"))) types"
+}
+# What the database holds now in the schemas named (comma-separated), counted by each schema's owner:
+# board_rw's in public, the owner role's in a project's schema.
+counts_now() {
+  as_backup -v schemas="$1" <<'SQL'
+SELECT string_agg(
+    CASE WHEN n.nspname = 'public' THEN 'public' ELSE 'project ' || n.nspname END || ': '
+    || (SELECT count(*) FROM pg_class c WHERE c.relnamespace = n.oid AND c.relowner = o.owner AND c.relkind IN ('r', 'p', 'f')) || ' tables, '
+    || (SELECT count(*) FROM pg_class c WHERE c.relnamespace = n.oid AND c.relowner = o.owner AND c.relkind IN ('v', 'm')) || ' views, '
+    || (SELECT count(*) FROM pg_class c WHERE c.relnamespace = n.oid AND c.relowner = o.owner AND c.relkind = 'S') || ' sequences, '
+    || (SELECT count(*) FROM pg_proc p WHERE p.pronamespace = n.oid AND p.proowner = o.owner) || ' functions, '
+    || (SELECT count(*) FROM pg_type t WHERE t.typnamespace = n.oid AND t.typowner = o.owner AND t.typtype IN ('c', 'd', 'e', 'r')
+          AND (t.typrelid = 0 OR (SELECT c.relkind FROM pg_class c WHERE c.oid = t.typrelid) = 'c')) || ' types',
+    '; ' ORDER BY n.nspname <> 'public', n.nspname)
+FROM pg_namespace n
+CROSS JOIN LATERAL (SELECT CASE WHEN n.nspname = 'public' THEN (SELECT r.oid FROM pg_roles r WHERE r.rolname = 'board_rw') ELSE n.nspowner END AS owner) o
+WHERE n.nspname = ANY (string_to_array(:'schemas', ','));
+SQL
+}
+removed_dir="${BOARD_REMOVED_DIR:-$HOME/board-removed}"
+stamp="$(date -u +%Y-%m-%dT%H%M%SZ)"
+others="$(as_backup -c "select count(*) || coalesce(' (' || string_agg(distinct usename, ', ') || ')', '') from pg_stat_activity where datname = 'board' and backend_type = 'client backend' and pid <> pg_backend_pid()" 2>&1)" || others="?"
+confirm() {
+  if [[ "$yes" != 1 ]]; then
+    [[ -t 0 ]] || die "this asks for confirmation; without a terminal, add --yes"
+    read -r -p "Type the handle to confirm: " answer
+    [[ "$answer" == "$handle" ]] || die "not confirmed; nothing was replaced"
+  fi
+}
+keep_dir() {
+  mkdir -p -m 700 "$removed_dir"
+  chmod 700 "$removed_dir" || die "cannot make $removed_dir readable only by you"
+}
+
+# The bound of --max-bytes, made hard where PostgreSQL can bound it itself: the temporary files of
+# every session of backup and restore in this database are limited to what --max-bytes leaves beside
+# the database as it is now, less a sixteenth for the rows the dump writes before its temporary
+# files, so that the watch does not end at the same moment what PostgreSQL refuses by itself
+# (temp_file_limit, for the roles in the database board, at most the server's own).
+# temp_file_limit is a superuser's setting: the dump can neither raise nor reset it in its session
+# (SET and RESET are refused), nor change the role. A sort, a hash or a temporary table of the dump's
+# that goes beyond it fails with PostgreSQL's own error, as that entry; the watch below stays for what
+# has no such limit (tables, a materialized view's data). The setting is taken back when the restore
+# ends, however it ends; one a killed run left behind only limits those roles' temporary files to
+# that bound, and the next restore sets its own (a loan to restore takes restore's back).
+temp_kb=""
+limit_temp() {
+  local limits size_now server_temp_kb
+  limits="$(as_db -c "select pg_database_size('board') || ' ' || setting from pg_settings where name = 'temp_file_limit'" 2>&1)" \
+    || { printf '%s' "$limits" | head -c 300; return 1; }
+  read -r size_now server_temp_kb <<<"$limits"
+  [[ "$size_now" =~ ^[0-9]+$ && "$server_temp_kb" =~ ^-?[0-9]+$ ]] || { printf '%s' "$limits" | head -c 100; return 1; }
+  temp_kb=$(( (max_bytes - size_now) / 16 * 15 / 1024 ))
+  (( temp_kb > 0 )) || temp_kb=0
+  if (( server_temp_kb >= 0 && server_temp_kb < temp_kb )); then temp_kb=$server_temp_kb; fi
+  temp_limited=1
+  as_db -c "ALTER ROLE backup IN DATABASE board SET temp_file_limit = '${temp_kb}kB'" -c "ALTER ROLE restore IN DATABASE board SET temp_file_limit = '${temp_kb}kB'" 2>&1 | head -c 300
+  echo "Temporary files of the restore are limited to $temp_kb kB (temp_file_limit of the roles backup and restore: what the bound of $max_bytes bytes leaves beside the database's $size_now, less a sixteenth; the dump cannot change it)"
+}
+unlimit_temp() { as_db -c "ALTER ROLE backup IN DATABASE board RESET temp_file_limit" -c "ALTER ROLE restore IN DATABASE board RESET temp_file_limit"; }
+# The project's owner role lent to restore (null: taken back), its temporary files limited again.
+lend() {
+  if [[ "$1" == null ]]; then
+    as_db -c "select board.lend_restore(null)" -c "ALTER ROLE restore IN DATABASE board RESET temp_file_limit" >/dev/null
+    lent=0
+  else
+    lent=1
+    as_db -v name="$1" -c "select board.lend_restore(:'name')" -c "ALTER ROLE restore IN DATABASE board SET temp_file_limit = '${temp_kb:-0}kB'" >/dev/null
+  fi
+}
+
+# What the dump makes run, under limits:
+# one program inside the container, as db, looks ten times a second (BOARD_RESTORE_WATCH_SECONDS, 0.1)
+# at the sessions of backup and restore (the only roles that put a dump back; no function of the dump
+# can change the role its session logged in as), at the database's size with its temporary files,
+# and at the time; each look is a psql of its own on the server's socket, not a docker exec. When one
+# is beyond its bound, that program ends pg_restore by its process id (written by the shell that
+# becomes it) and every session of both roles in the database at once, then says which; this script
+# then makes sure that none is left. What passes the bound before it is ended is what the database
+# writes between two looks: for a table or a materialized view, which one session fills, 22 to 98 MB
+# on the two test machines. Temporary files, which a disk at memory speed wrote faster than that, are
+# bounded by temp_file_limit above, not by this watch.
+watch_every="${BOARD_RESTORE_WATCH_SECONDS:-0.1}"
+[[ "$watch_every" =~ ^([0-9]+)?(\.[0-9]+)?$ && "$watch_every" != "" && "$watch_every" != "." ]] || die "BOARD_RESTORE_WATCH_SECONDS is a number of seconds, such as 0.1"
+restore_sessions="from pg_stat_activity where datname = 'board' and usename in ('backup', 'restore')"
+look_sql="select pg_database_size('board') + coalesce((select sum(size) from pg_ls_tmpdir()), 0) || ' ' || coalesce(max(extract(epoch from now() - query_start))::bigint, 0) $restore_sessions and state = 'active'"
+end_sql="select count(pg_terminate_backend(pid)) $restore_sessions"
+end_restore() {
+  in_container sh -c 'p="$(cat "$1" 2>/dev/null)"; case "$p" in ""|*[!0-9]*) ;; *) kill -KILL "$p" 2>/dev/null ;; esac; true' sh "$1" >/dev/null 2>&1 || true
+  as_db -c "$end_sql" >/dev/null 2>&1 || true
+  local left="" _
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    left="$(as_db -c "select count(*) $restore_sessions" 2>/dev/null || echo '?')"
+    [[ "$left" == 0 ]] && return 0
+    sleep 1
+  done
+  return 1
+}
+# The watcher inside the container. It ends by itself once pg_restore is gone (its process, or the
+# mark this script leaves when pg_restore has returned), so that nothing of it outlives the restore.
+watch_restore() {
+  docker exec -i --user db -e PGOPTIONS='-c search_path=pg_catalog,pg_temp' "$CONTAINER" sh -c '
+max=$1 stmt=$2 total=$3 every=$4 pidfile=$5 look=$6 stop=$7
+start=$(date +%s) seen=""
+while :; do
+  [ -e "$pidfile.end" ] && exit 0
+  p=$(cat "$pidfile" 2>/dev/null)
+  if [ -n "$p" ]; then seen=1; kill -0 "$p" 2>/dev/null || exit 0; elif [ -n "$seen" ]; then exit 0; fi
+  now=$(date +%s)
+  why=""
+  set -- $(psql -X -At -q --username=db --dbname=board -c "$look" 2>/dev/null)
+  case "${1:-}" in ""|*[!0-9]*) ;; *) [ "$1" -gt "$max" ] && why="size $1" ;; esac
+  if [ -z "$why" ]; then case "${2:-}" in ""|*[!0-9]*) ;; *) [ "$2" -gt "$stmt" ] && why=statement ;; esac; fi
+  if [ -z "$why" ] && [ $((now - start)) -gt "$total" ]; then why=time; fi
+  if [ -n "$why" ]; then
+    case "$p" in ""|*[!0-9]*) ;; *) kill -KILL "$p" 2>/dev/null ;; esac
+    psql -X -At -q --username=db --dbname=board -c "$stop" >/dev/null 2>&1
+    echo "$why"
+    exit 0
+  fi
+  sleep "$every"
+done' sh "$max_bytes" "$statement_seconds" "$1" "$watch_every" "$2" "$look_sql" "$end_sql"
+}
+# One pg_restore of the entries in list $2, logged in as $1, with the options that follow, watched;
+# what it said is added to $work/restore. Returns pg_restore's status; when the watch ended it,
+# $work/stopped says so and why. The time of --max-seconds is for all of them together.
+began="$(date +%s)"
+put_back() {
+  local user="$1" list="$2" list_in pid_in left watcher status
+  shift 2
+  left=$(( max_seconds - ($(date +%s) - began) ))
+  if (( left <= 0 )); then echo "ended time" >"$work/stopped"; return 1; fi
+  list_in="$(in_container sh -c 'umask 077 && f="$(mktemp)" && cat >"$f" && printf "%s\n" "$f"' <"$list")" \
+    || { echo "could not hand the list of what to put back to $CONTAINER" >>"$work/restore"; return 1; }
+  lists_in+=("$list_in")
+  pid_in="$list_in.pid"
+  watch_restore "$left" "$pid_in" </dev/null >"$work/why" 2>/dev/null &
+  watcher=$!
+  set +e
+  docker exec -i --user db -e PGAPPNAME=board-restore "$CONTAINER" \
+    sh -c 'f="$1"; p="$2"; shift 2; echo $$ >"$p" && exec pg_restore --dbname=board --verbose --use-list="$f" "$@"' sh "$list_in" "$pid_in" --username="$user" "$@" \
+    <"$dump" >>"$work/out" 2>>"$work/restore"
+  status=$?
+  # pg_restore has returned: the watcher ends at its next look, having said whether it ended it.
+  in_container sh -c ': >"$1"' sh "$pid_in.end" >/dev/null 2>&1
+  for _ in $(seq 1 100); do
+    kill -0 "$watcher" 2>/dev/null || break
+    sleep 0.1
+  done
+  kill "$watcher" 2>/dev/null
+  wait "$watcher" 2>/dev/null
+  if [[ -s "$work/why" ]]; then
+    if end_restore "$pid_in"; then echo "ended $(head -n 1 "$work/why")" >"$work/stopped"; else echo "not-ended $(head -n 1 "$work/why")" >"$work/stopped"; fi
+    status=1
+  fi
+  set -e
+  return "$status"
+}
+# Why the watch ended a putting back, in words.
+stopped_why() {
+  local outcome kind bytes what
+  read -r outcome kind bytes <"$work/stopped"
+  case "$kind" in
+    size) what="the database and its temporary files grew to $bytes bytes, beyond the $max_bytes it may take (the dump makes the database build that much while it is put back, a materialized view or a function in it)" ;;
+    statement) what="one of its statements ran longer than $statement_seconds seconds (BOARD_RESTORE_STATEMENT_SECONDS)" ;;
+    *) what="it took longer than $max_seconds seconds" ;;
+  esac
+  echo "$outcome|$what"
+}
+# pg_restore says "from TOC entry <id>; <oid> <oid> <kind> <schema> <name> <owner>" for the entry it
+# was at, then the error with the database's own message, its detail and context, and the statement
+# it ran (left out here). Its warnings (but the count of errors) are passed on as they are.
+report_restore() {
+  awk -v notes="$work/notes" '
+    /^pg_restore: from TOC entry / { entry = $0; sub(/^pg_restore: from TOC entry [0-9]+; [0-9]+ [0-9]+ /, "", entry); next }
+    /^pg_restore: error: / {
+      line = $0; sub(/^pg_restore: error: /, "", line)
+      if (entry != "") printf "  did not come back: %s\n    %s\n", entry, line
+      else printf "  %s\n", line
+      entry = ""; more = 1; next
+    }
+    /^pg_restore: warning: / && !/^pg_restore: warning: errors ignored on restore/ { print > notes; more = 0; next }
+    /^pg_restore: / || /^Command was:/ { more = 0; next }
+    more && /^(ERROR|DETAIL|HINT|CONTEXT): / { printf "    %s\n", $0 }
+  ' "$work/restore" >"$work/report"
+  # What the database says names what the dump holds, which may come from anyone (an archive): it is
+  # shown without what a terminal would act on.
+  if [[ -s "$work/notes" ]]; then terminal_safe <"$work/notes"; fi
+}
+: >"$work/restore"
+
+if [[ -n "$project" ]]; then
+  # ------------------------------------------------------------- one project's schema (--project)
+  aside_name="$project-before-restore"
+  grep -qE "^[0-9]+; [0-9]+ [0-9]+ SCHEMA - $project( |\$)" "$work/all" \
+    || die "$dump holds no schema $project, so nothing was replaced (a database of your own: rename the schema that holds its tables to $project and dump only it with pg_dump -Fc -n $project --no-owner --no-privileges; docs/operator-guide.md)"
+  schema_list "$project" "$work/list.$project"
+  total="$(grep -c . "$work/list.$project" || true)"
+  [[ "$total" -gt 0 ]] || die "$dump holds nothing in its schema $project, so nothing was replaced"
+  there=0
+  case " ${now_projects[*]+${now_projects[*]}} " in *" $project "*) there=1 ;; esac
+  slot="$(as_db -v name="$project" -c "select slot from board.slots where schema = :'name'" 2>&1)" \
+    || die "the database of $handle could not be read: $(printf '%s' "$slot" | head -c 300 | terminal_safe)"
+  [[ -z "$slot" || "$slot" =~ ^[1-4]$ ]] || die "the database of $handle could not be read: $(printf '%s' "$slot" | head -c 100 | terminal_safe)"
+  replaced="nothing (there is no schema $project yet; the set-up makes it)"
+  dependents=""
+  if [[ "$there" == 1 ]]; then
+    replaced="$(counts_now "$project" 2>&1)" || die "the database of $handle could not be read: $(printf '%s' "$replaced" | head -c 300 | terminal_safe)"
+    # What of the workspace's outside the schema depends on something in it (a view of the builder's
+    # over its tables): it goes with the schema.
+    dependents="$(as_db -v name="$project" <<'SQL' 2>&1
+SELECT string_agg(DISTINCT x.what, ', ') FROM (
+  SELECT CASE WHEN d.classid = 'pg_rewrite'::regclass THEN (SELECT 'view ' || w.ev_class::regclass::text FROM pg_rewrite w WHERE w.oid = d.objid)
+              ELSE pg_describe_object(d.classid, d.objid, 0) END AS what,
+         CASE WHEN d.classid = 'pg_rewrite'::regclass THEN (SELECT c.relnamespace FROM pg_rewrite w JOIN pg_class c ON c.oid = w.ev_class WHERE w.oid = d.objid)
+              WHEN d.classid = 'pg_attrdef'::regclass THEN (SELECT c.relnamespace FROM pg_attrdef a JOIN pg_class c ON c.oid = a.adrelid WHERE a.oid = d.objid)
+              WHEN d.classid = 'pg_trigger'::regclass THEN (SELECT c.relnamespace FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid WHERE g.oid = d.objid)
+              WHEN d.classid = 'pg_constraint'::regclass THEN (SELECT coalesce(c.relnamespace, k.connamespace) FROM pg_constraint k LEFT JOIN pg_class c ON c.oid = k.conrelid WHERE k.oid = d.objid)
+              ELSE (SELECT n.oid FROM pg_namespace n WHERE n.nspname = (pg_identify_object(d.classid, d.objid, 0)).schema) END AS nsp
+  FROM pg_depend d
+  WHERE d.deptype = 'n' AND (
+        (d.refclassid = 'pg_class'::regclass AND d.refobjid IN (SELECT c.oid FROM pg_class c WHERE c.relnamespace = (SELECT oid FROM pg_namespace WHERE nspname = :'name')))
+     OR (d.refclassid = 'pg_proc'::regclass AND d.refobjid IN (SELECT p.oid FROM pg_proc p WHERE p.pronamespace = (SELECT oid FROM pg_namespace WHERE nspname = :'name')))
+     OR (d.refclassid = 'pg_type'::regclass AND d.refobjid IN (SELECT t.oid FROM pg_type t WHERE t.typnamespace = (SELECT oid FROM pg_namespace WHERE nspname = :'name'))))
+) x
+WHERE x.nsp IS DISTINCT FROM (SELECT oid FROM pg_namespace WHERE nspname = :'name');
+SQL
+)" || die "the database of $handle could not be read: $(printf '%s' "$dependents" | head -c 300 | terminal_safe)"
+  fi
+  before="$removed_dir/$DB_VOLUME-$stamp-$project-before-restore.dump"
+  echo "This puts the schema $project of $dump${created:+ (dumped $created)} into the database of the workspace $handle ($CONTAINER), in place of the project's schema $project:"
+  echo "  replaced: $replaced"
+  echo "  put back: $(list_counts "$work/list.$project" "$project"); $total entries of the dump in all, in one transaction, as the role restore acting as the project's owner role proj_$project (the project's rights, nothing else of the database); its owners and rights are the project's, not the dump's"
+  echo "  kept:     everything else of the database (the schema public, the other projects' schemas, the large objects)"
+  if [[ -n "$dependents" ]]; then
+    echo "  removed with the project's schema as it is, since they depend on it (the builder makes them again): $(printf '%s' "$dependents" | terminal_safe)"
+  fi
+  if [[ -n "$slot" ]]; then
+    echo "  the sessions of the project's runs (project$slot, projcmd$slot) are ended; a run that makes something in the schema while the dump is put back makes the putting back fail, and then nothing is changed"
+  fi
+  echo "  open sessions in the database besides this one: $others"
+  confirm
+
+  if [[ "$there" == 1 ]]; then
+    keep_dir
+    if ! docker exec --user db "$CONTAINER" pg_dump --username=backup --dbname=board --schema="$project" --format=custom --compress=6 >"$before" 2>"$work/err"; then
+      rm -f "$before"
+      die "the project's schema as it is could not be dumped, so nothing was replaced: $(head -c 300 "$work/err" | terminal_safe)"
+    fi
+    chmod 600 "$before"
+    echo "Dumped the project's schema $project as it was to $before"
+  fi
+
+  # The schema set aside, as db, in one transaction: the slot's sessions ended, the schema renamed
+  # (out of the projects' names, so that nothing takes it for a project's), its functions running as
+  # their callers while it is aside (only a project's own schema has functions with its rights).
+  # Renamed back when the putting back fails.
+  put_aside_back() {
+    as_db --single-transaction -v name="$project" -v aside="$aside" >/dev/null <<'SQL'
+SET lock_timeout = '30s';
+DROP SCHEMA IF EXISTS :"name" CASCADE;
+ALTER SCHEMA :"aside" RENAME TO :"name";
+SQL
+    aside=""
+    board_db schema "$project" >/dev/null
+  }
+  if [[ "$there" == 1 ]]; then
+    set_aside="$(as_db --single-transaction -v name="$project" -v aside="$aside_name" -v slot="${slot:-0}" 2>&1 <<'SQL'
+SET lock_timeout = '30s';
+SELECT set_config('board_restore.aside', :'aside', true) IS NULL;
+SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
+WHERE datname = 'board' AND usename IN ('project' || :'slot', 'projcmd' || :'slot') AND backend_type = 'client backend';
+ALTER SCHEMA :"name" RENAME TO :"aside";
+DO $$
+DECLARE
+  f record;
+BEGIN
+  FOR f IN SELECT p.oid::regprocedure AS sig FROM pg_proc p
+           WHERE p.pronamespace = (SELECT n.oid FROM pg_namespace n WHERE n.nspname = current_setting('board_restore.aside')) AND p.prosecdef LOOP
+    EXECUTE format('ALTER ROUTINE %s SECURITY INVOKER', f.sig);
+  END LOOP;
+END
+$$;
+SQL
+)" || die "the project's schema could not be set aside, so nothing was replaced: $(printf '%s' "$set_aside" | grep -v '^[0-9]*$' | head -n 5 | terminal_safe)"
+    aside="$aside_name"
+  fi
+  failed=""
+  if ! out="$(board_db schema "$project" 2>&1)"; then
+    failed="the set-up could not make the schema anew: $(printf '%s' "$out" | head -c 300)"
+  fi
+  if [[ -z "$failed" ]]; then
+    limit_note="$(limit_temp)" || failed="the database's size could not be read: $limit_note"
+  fi
+  if [[ -z "$failed" ]]; then
+    echo "$limit_note"
+    lend "$project"
+    put_back restore "$work/list.$project" --role="proj_$project" --no-owner --no-privileges --single-transaction || failed="putting back"
+    lend null
+    if unlimit_temp >/dev/null 2>&1; then temp_limited=0; fi
+  fi
+  if [[ -z "$failed" ]]; then
+    if [[ -n "$aside" ]]; then
+      as_db -v aside="$aside" -c 'DROP SCHEMA :"aside" CASCADE' >/dev/null 2>"$work/err" \
+        || echo "The schema set aside, \"$aside\", could not be dropped (as db: drop schema \"$aside\" cascade): $(head -c 300 "$work/err" | terminal_safe)" >&2
+      aside=""
+    fi
+    board_db schema "$project" >/dev/null 2>"$work/err" \
+      || die "Put back the schema $project of the dump, but its rights could not be put right (runner/exec/board-db schema $project, as db in $CONTAINER, puts them right): $(head -c 300 "$work/err" | terminal_safe)"
+    report_restore
+    kept_note=""
+    if [[ "$there" == 1 ]]; then kept_note=" What was there before is in $before."; fi
+    echo "Put back all $total entries of the schema $project, as restore acting as proj_$project; the project's next refresh migrates it to the package's version, which must be the dump's or newer.$kept_note"
+    exit 0
+  fi
+  # Nothing of it stays: the schema made anew goes, the one set aside comes back.
+  report_restore
+  if [[ "$there" == 1 ]]; then
+    put_aside_back 2>"$work/err" || die "The dump's schema $project could not be put back, and the project's schema as it was could not be put back in its place either: it is in the schema \"$aside_name\", and $before holds it. $(head -c 300 "$work/err" | terminal_safe)"
+  else
+    as_db -v name="$project" -c 'DROP SCHEMA IF EXISTS :"name" CASCADE' >/dev/null 2>&1 || true
+  fi
+  if [[ -s "$work/stopped" ]]; then
+    IFS='|' read -r outcome what <<<"$(stopped_why)"
+    echo "The putting back was ended: $what. Nothing was changed: the project's schema $project is as it was." >&2
+  elif grep -qE 'already exists' "$work/restore"; then
+    echo "A run of the project (its refresh or a job) made something in the schema $project while the dump was put back, so the putting back failed whole, and nothing was changed: the project's schema $project is as it was. Run this again while the tile is idle." >&2
+  else
+    echo "The schema $project of the dump could not be put back, and nothing was changed: the project's schema $project is as it was.$([[ "$failed" != "putting back" ]] && printf ' %s.' "$failed") What the database said:" >&2
+  fi
+  if [[ -s "$work/report" ]]; then terminal_safe <"$work/report" >&2; elif [[ "$failed" == "putting back" ]]; then tail -n 20 "$work/restore" | terminal_safe >&2; fi
+  exit 1
+fi
+
+# ------------------------------------------------------------------------------- the whole dump
+# The dump's table of contents: the projects' schemas (each schema of the dump under a project's name,
+# whatever owner it names), the schema public, and the large objects (which belong to no schema).
+# Everything else (the schemas themselves, the schema board and its guard, the event trigger, the
+# extensions, the rights) is left out.
 dump_projects=()
 while IFS= read -r name; do
-  if [[ -n "$name" ]]; then dump_projects+=("$name"); fi
-done < <(awk 'NF == 7 && $4 == "SCHEMA" && $5 == "-" && $7 == "board_rw" { print $6 }' "$work/all" \
-  | grep -E '^[a-z][a-z0-9_]{0,31}$' | grep -vE '^(pg_.*|public|board|information_schema)$' | sort -u || true)
-restore_schemas=(--schema=public)
-for name in ${dump_projects[@]+"${dump_projects[@]}"}; do restore_schemas+=("--schema=$name"); done
-in_container pg_restore --list "${restore_schemas[@]}" --no-owner --no-privileges <"$dump" >"$work/public" 2>"$work/err" \
-  || die "pg_restore cannot read $dump: $(head -c 300 "$work/err" | terminal_safe)"
-# The rights on the functions of those schemas come along (the entries "ACL <schema> FUNCTION" and
-# "ACL <schema> AGGREGATE"), so that what the dump opened to the tiles' queries can be opened again
-# below; nothing else of the dump's rights.
-acl_schemas="$(IFS='|'; echo "public${dump_projects[*]+|${dump_projects[*]}}")"
-awk -v acl="^[0-9]+; 0 0 ACL ($acl_schemas) (FUNCTION|AGGREGATE) " 'NR == FNR { if ($0 !~ /^;/ && $0 != "") keep[$0] = 1; next }
+  if [[ -n "$name" ]] && is_project_name "$name"; then dump_projects+=("$name"); fi
+done < <(awk '(NF == 6 || NF == 7) && $4 == "SCHEMA" && $5 == "-" { print $6 }' "$work/all" | sort -u)
+total=0
+for name in ${dump_projects[@]+"${dump_projects[@]}"}; do
+  schema_list "$name" "$work/list.$name"
+  total=$(( total + $(grep -c . "$work/list.$name" || true) ))
+done
+schema_list public "$work/list.public.own"
+# The rights on the functions of the schema public come along (the entries "ACL public FUNCTION" and
+# "ACL public AGGREGATE"), so that what the dump opened to the tiles' queries can be opened again
+# below; nothing else of the dump's rights. A project's functions get the rights of its model.
+awk 'NR == FNR { keep[$0] = 1; next }
      /^;/ || $0 == "" { next }
-     ($0 in keep) || $0 ~ acl || /^[0-9]+; [0-9]+ [0-9]+ (BLOB|BLOB METADATA|BLOBS) - / || /^[0-9]+; [0-9]+ [0-9]+ COMMENT - LARGE OBJECT [0-9]+ / { print }' \
-  "$work/public" "$work/all" >"$work/list"
-total="$(grep -c . "$work/list" || true)"
-# The workspace's functions in the dump that have no rights of their own in it: pg_dump writes none
-# for a function open to everyone (before the guard made such a grant one to board_ro), nor for one
-# from before functions were closed. Which of the two cannot be told, so they come back closed, and
-# are named. The names are the dump's: only shown, never used.
-no_rights="$(awk -v schemas="^($acl_schemas)\$" '
-  /^[0-9]+; [0-9]+ [0-9]+ (FUNCTION|AGGREGATE) / && $NF == "board_rw" && $5 ~ schemas {
+     ($0 in keep) || /^[0-9]+; 0 0 ACL public (FUNCTION|AGGREGATE) / || /^[0-9]+; [0-9]+ [0-9]+ (BLOB|BLOB METADATA|BLOBS) - / || /^[0-9]+; [0-9]+ [0-9]+ COMMENT - LARGE OBJECT [0-9]+ / { print }' \
+  "$work/list.public.own" "$work/all" >"$work/list.public"
+total=$(( total + $(grep -c . "$work/list.public" || true) ))
+# The workspace's functions of the schema public in the dump that have no rights of their own in it:
+# pg_dump writes none for a function open to everyone (before the guard made such a grant one to
+# board_ro), nor for one from before functions were closed. Which of the two cannot be told, so they
+# come back closed, and are named. The names are the dump's: only shown, never used.
+no_rights="$(awk '
+  /^[0-9]+; [0-9]+ [0-9]+ (FUNCTION|AGGREGATE) public / && $NF == "board_rw" {
     k = $0; sub(/^[0-9]+; [0-9]+ [0-9]+ [A-Z]+ [^ ]+ /, "", k); sub(/ [^ ]+$/, "", k); made[$4 " " $5 " " k] = $5 "." k; next }
   /^[0-9]+; 0 0 ACL [^ ]+ (FUNCTION|AGGREGATE) / {
     k = $0; sub(/^[0-9]+; 0 0 ACL [^ ]+ [A-Z]+ /, "", k); sub(/ [^ ]+$/, "", k); righted[$6 " " $5 " " k] = 1 }
@@ -185,36 +574,16 @@ while IFS= read -r name; do
 done < <(printf '%s\n' ${now_projects[@]+"${now_projects[@]}"} ${dump_projects[@]+"${dump_projects[@]}"} | sort -u)
 
 # What it puts back, and what it removes.
-kind() { grep -cE "^[0-9]+; [0-9]+ [0-9]+ $1 $2 " "$work/list" || true; }
-dump_counts() {
-  echo "$(kind TABLE "$1") tables, $(($(kind VIEW "$1") + $(kind 'MATERIALIZED VIEW' "$1"))) views, $(kind SEQUENCE "$1") sequences, $(($(kind FUNCTION "$1") + $(kind PROCEDURE "$1") + $(kind AGGREGATE "$1"))) functions, $(($(kind TYPE "$1") + $(kind DOMAIN "$1"))) types"
-}
-lobs="$(grep -cE '^[0-9]+; [0-9]+ [0-9]+ (BLOB|BLOB METADATA) - ' "$work/list" || true)"
-created="$(sed -n 's/^; Archive created at //p' "$work/all" | head -n 1)"
-from_dump="public: $(dump_counts public)"
-for name in ${dump_projects[@]+"${dump_projects[@]}"}; do from_dump="$from_dump; project $name: $(dump_counts "$name")"; done
+lobs="$(grep -cE '^[0-9]+; [0-9]+ [0-9]+ (BLOB|BLOB METADATA) - ' "$work/list.public" || true)"
+from_dump="public: $(list_counts "$work/list.public" public)"
+for name in ${dump_projects[@]+"${dump_projects[@]}"}; do from_dump="$from_dump; project $name: $(list_counts "$work/list.$name" "$name")"; done
 if [[ "$lobs" -gt 0 ]]; then from_dump="$from_dump; and large objects"; fi
-now="$(as_backup -v schemas="$(IFS=,; echo "public${now_projects[*]+,${now_projects[*]}}")" <<'SQL' 2>&1
-SELECT string_agg(
-    CASE WHEN n.nspname = 'public' THEN 'public' ELSE 'project ' || n.nspname END || ': '
-    || (SELECT count(*) FROM pg_class c WHERE c.relnamespace = n.oid AND c.relowner = r.oid AND c.relkind IN ('r', 'p', 'f')) || ' tables, '
-    || (SELECT count(*) FROM pg_class c WHERE c.relnamespace = n.oid AND c.relowner = r.oid AND c.relkind IN ('v', 'm')) || ' views, '
-    || (SELECT count(*) FROM pg_class c WHERE c.relnamespace = n.oid AND c.relowner = r.oid AND c.relkind = 'S') || ' sequences, '
-    || (SELECT count(*) FROM pg_proc p WHERE p.pronamespace = n.oid AND p.proowner = r.oid) || ' functions, '
-    || (SELECT count(*) FROM pg_type t WHERE t.typnamespace = n.oid AND t.typowner = r.oid AND t.typtype IN ('c', 'd', 'e', 'r')
-          AND (t.typrelid = 0 OR (SELECT c.relkind FROM pg_class c WHERE c.oid = t.typrelid) = 'c')) || ' types',
-    '; ' ORDER BY n.nspname <> 'public', n.nspname)
-  || '; ' || (SELECT count(*) FROM pg_largeobject_metadata l WHERE l.lomowner = (SELECT r2.oid FROM pg_roles r2 WHERE r2.rolname = 'board_rw')) || ' large objects; '
-  || pg_size_pretty(pg_database_size('board')) || ' in all'
-FROM pg_roles r, pg_namespace n
-WHERE r.rolname = 'board_rw' AND n.nspname = ANY (string_to_array(:'schemas', ','));
-SQL
-)" || die "the database of $handle could not be read: $(printf '%s' "$now" | head -c 300 | terminal_safe)"
-others="$(as_backup -c "select count(*) || coalesce(' (' || string_agg(distinct usename, ', ') || ')', '') from pg_stat_activity where datname = 'board' and backend_type = 'client backend' and pid <> pg_backend_pid()" 2>&1)" || others="?"
+now="$(counts_now "public${now_projects[*]+,$(IFS=,; echo "${now_projects[*]}")}" 2>&1)" \
+  && now="$now; $(as_backup -c "select (select count(*) from pg_largeobject_metadata l where l.lomowner = (select r.oid from pg_roles r where r.rolname = 'board_rw')) || ' large objects; ' || pg_size_pretty(pg_database_size('board')) || ' in all'" 2>&1)" \
+  || die "the database of $handle could not be read: $(printf '%s' "$now" | head -c 300 | terminal_safe)"
 
 # Where the database as it is goes before anything is removed (named here, so that the listing can say it).
-removed_dir="${BOARD_REMOVED_DIR:-$HOME/board-removed}"
-before="$removed_dir/$DB_VOLUME-$(date -u +%Y-%m-%dT%H%M%SZ)-before-restore.dump"
+before="$removed_dir/$DB_VOLUME-$stamp-before-restore.dump"
 # A project that has tables now and of which the dump holds nothing (a dump taken before backups
 # held the projects' schemas, or before the project was added): said plainly, project by project.
 lacking=()
@@ -241,8 +610,11 @@ echo "  kept:     the roles and their rights, the extensions, the schema board a
 if [[ ${#made_projects[@]} -gt 0 ]]; then
   echo "  made again by the set-up, with its owner and rights: the schema of each project ($(IFS=,; echo "${made_projects[*]}" | sed 's/,/, /g'))"
 fi
+if [[ ${#dump_projects[@]} -gt 0 ]]; then
+  echo "  each project's schema is put back as the role restore acting as the project's owner role (proj_<name>), with the project's rights and nothing else; the schema public and the large objects as backup acting as board_rw"
+fi
 echo "  not in a dump: a project's environment (its runner builds it again) and its sign-in"
-echo "  functions: those the dump opens to the tiles' queries are opened to them again, nothing else of the dump's rights"
+echo "  functions: those of the schema public the dump opens to the tiles' queries are opened to them again, nothing else of the dump's rights; a project's are open to the workspace's readers"
 if [[ -n "$no_rights" ]]; then
   echo "  $(grep -c . <<<"$no_rights") function(s) of the dump have no rights in it (open to everyone when it was taken, or from before functions were closed), so they come back closed to the tiles' queries; the builder opens one a tile needs with GRANT EXECUTE ON FUNCTION <name> TO board_ro: $(head -n 10 <<<"$no_rights" | awk 'NR > 1 { printf ", " } { printf "%s", $0 }' | terminal_safe)$([[ "$(grep -c . <<<"$no_rights")" -gt 10 ]] && echo ", ...")"
 fi
@@ -252,15 +624,10 @@ while read -r name tables; do
   fi
 done <<<"$lost"
 echo "  open sessions in the database besides this one: $others; they are not ended, and the removal waits up to 30 s for what they hold"
-if [[ "$yes" != 1 ]]; then
-  [[ -t 0 ]] || die "this asks for confirmation; without a terminal, add --yes"
-  read -r -p "Type the handle to confirm: " answer
-  [[ "$answer" == "$handle" ]] || die "not confirmed; nothing was replaced"
-fi
+confirm
 
 # The database as it is, before anything is removed.
-mkdir -p -m 700 "$removed_dir"
-chmod 700 "$removed_dir" || die "cannot make $removed_dir readable only by you"
+keep_dir
 if ! dump_database >"$before" 2>"$work/err"; then
   rm -f "$before"
   die "the database as it is could not be dumped, so nothing was replaced: $(head -c 300 "$work/err" | terminal_safe)"
@@ -268,11 +635,12 @@ fi
 chmod 600 "$before"
 echo "Dumped the database as it was to $before"
 
-# Everything of the workspace's: each project's schema with all that is in it (board_rw's own, so
-# backup may drop it; the set-up makes it again below), everything in the schema public and its
-# large objects: removed in one transaction, so that either all of it goes or, when something
-# cannot, nothing. What belongs to an extension is left to the extension.
-if ! as_backup --single-transaction --file=- -v schemas="$(IFS=,; echo "${now_projects[*]+${now_projects[*]}}")" >"$work/out" 2>"$work/err" <<'SQL'; then
+# Everything of the workspace's: each project's schema with all that is in it (its owner role's; the
+# set-up makes it again below), everything of board_rw's in the schema public and its large objects:
+# removed in one transaction, as db, so that either all of it goes or, when something cannot,
+# nothing. A removal runs nothing of the workspace's (the guard leaves db alone, and dropping runs no
+# function). What belongs to an extension is left to the extension.
+if ! as_db --single-transaction --file=- -v schemas="$(IFS=,; echo "${now_projects[*]+${now_projects[*]}}")" >"$work/out" 2>"$work/err" <<'SQL'; then
 SET search_path = pg_catalog, pg_temp;
 SET lock_timeout = '30s';
 SELECT set_config('board_restore.schemas', :'schemas', true);
@@ -356,13 +724,13 @@ SQL
 fi
 echo "Removed what was in the database"
 
-# Each project's schema, made by the set-up as for a new project, as db: owned by board_rw, read by
-# board_ro, also what is put back into it. Called again after the dump is put back, it puts the
-# rights right whatever the dump did.
+# Each project's schema, made by the set-up as for a new project, as db: owned by its owner role,
+# read by the workspace, the slot that holds it bound again. Called again after the dump is put back,
+# it puts owners and rights right whatever the dump did.
 project_schemas() {
   local name failed=()
   for name in ${made_projects[@]+"${made_projects[@]}"}; do
-    in_container /usr/bin/python3 -I /opt/board/runner/exec/board-db schema "$name" </dev/null >/dev/null 2>"$work/err" \
+    board_db schema "$name" >/dev/null 2>"$work/err" \
       || failed+=("$name: $(head -c 200 "$work/err" | terminal_safe)")
   done
   if [[ ${#failed[@]} -gt 0 ]]; then printf '  %s\n' "${failed[@]}"; return 1; fi
@@ -374,136 +742,50 @@ $failed"
   echo "Made the projects' schemas: $(IFS=,; echo "${made_projects[*]}" | sed 's/,/, /g')"
 fi
 
-# The bound of --max-bytes, made hard where PostgreSQL can bound it itself: the temporary files of every
-# session of backup in this database are limited to what --max-bytes leaves beside the database as
-# it is now, less a sixteenth for the rows the dump writes before its temporary files, so that the
-# watch does not end at the same moment what PostgreSQL refuses by itself (temp_file_limit, for the
-# role backup in the database board, at most the server's own).
-# temp_file_limit is a superuser's setting: the dump, which runs as backup acting as board_rw, can
-# neither raise nor reset it in its session (SET and RESET are refused), nor change the role. A sort,
-# a hash or a temporary table of the dump's that goes beyond it fails with PostgreSQL's own error, as
-# that entry; the watch below stays for what has no such limit (tables, a materialized view's data).
-# The setting is taken back when the restore ends, however it ends; one a killed run left behind only
-# limits backup's temporary files to that bound, and the next restore sets its own.
-as_db_now() {
-  docker exec -i --user db -e PGOPTIONS='-c search_path=pg_catalog,pg_temp' "$CONTAINER" \
-    psql -X -At -q -v ON_ERROR_STOP=1 --username=db --dbname=board "$@"
-}
-unlimit_temp() { as_db_now -c "ALTER ROLE backup IN DATABASE board RESET temp_file_limit"; }
-limits="$(as_db_now -c "select pg_database_size('board') || ' ' || setting from pg_settings where name = 'temp_file_limit'" 2>&1)" \
-  || die "the database's size could not be read, so the restore was not begun; the database is now empty, and $before holds what was in it: $(printf '%s' "$limits" | head -c 300 | terminal_safe)"
-read -r size_now server_temp_kb <<<"$limits"
-[[ "$size_now" =~ ^[0-9]+$ && "$server_temp_kb" =~ ^-?[0-9]+$ ]] || die "the database's size could not be read ($(printf '%s' "$limits" | head -c 100 | terminal_safe)); the database is now empty, and $before holds what was in it"
-temp_kb=$(( (max_bytes - size_now) / 16 * 15 / 1024 ))
-(( temp_kb > 0 )) || temp_kb=0
-if (( server_temp_kb >= 0 && server_temp_kb < temp_kb )); then temp_kb=$server_temp_kb; fi
-temp_limited=1
-as_db_now -c "ALTER ROLE backup IN DATABASE board SET temp_file_limit = '${temp_kb}kB'" >/dev/null 2>"$work/err" \
-  || die "the temporary files of the restore could not be limited, so it was not begun; the database is now empty, and $before holds what was in it: $(head -c 300 "$work/err" | terminal_safe)"
-echo "Temporary files of the restore are limited to $temp_kb kB (temp_file_limit of the role backup: what the bound of $max_bytes bytes leaves beside the database's $size_now, less a sixteenth; the dump cannot change it)"
+limit_note="$(limit_temp)" \
+  || die "the temporary files of the restore could not be limited, so it was not begun; the database is now empty, and $before holds what was in it: $(printf '%s' "$limit_note" | terminal_safe)"
+echo "$limit_note"
 
-# The dump, as backup, without owners and rights. Without --exit-on-error: every entry is tried, and
-# each one that fails is said below with the database's message.
-list_in="$(in_container sh -c 'umask 077 && f="$(mktemp)" && cat >"$f" && printf "%s\n" "$f"' <"$work/list")" \
-  || die "could not hand the list of what to put back to $CONTAINER; the database is now empty, and $before holds what was in it"
-# What the dump makes run, under limits:
-# one program inside the container, as db, looks ten times a second (BOARD_RESTORE_WATCH_SECONDS, 0.1)
-# at the sessions of backup (the only role that puts the dump back; no function of the dump can change
-# the role its session logged in as), at the database's size with its temporary files, and at the
-# time; each look is a psql of its own on the server's socket, not a docker exec. When one is beyond
-# its bound, that program ends pg_restore by its process id (written by the shell that becomes it)
-# and every session of backup in the database at once, then says which; this script then makes sure
-# that none is left. What passes the bound before it is ended is what the database writes between two
-# looks: for a table or a materialized view, which one session fills, 22 to 98 MB on the two test
-# machines. Temporary files, which a disk at memory speed wrote faster than
-# that, are bounded by temp_file_limit above, not by this watch.
-pid_in="$list_in.pid"
-watch_every="${BOARD_RESTORE_WATCH_SECONDS:-0.1}"
-[[ "$watch_every" =~ ^([0-9]+)?(\.[0-9]+)?$ && "$watch_every" != "" && "$watch_every" != "." ]] || die "BOARD_RESTORE_WATCH_SECONDS is a number of seconds, such as 0.1"
-as_db() {
-  docker exec -i --user db -e PGOPTIONS='-c search_path=pg_catalog,pg_temp' "$CONTAINER" \
-    psql -X -At -q -v ON_ERROR_STOP=1 --username=db --dbname=board "$@"
-}
-backup_sessions="from pg_stat_activity where datname = 'board' and usename = 'backup'"
-look_sql="select pg_database_size('board') + coalesce((select sum(size) from pg_ls_tmpdir()), 0) || ' ' || coalesce(max(extract(epoch from now() - query_start))::bigint, 0) $backup_sessions and state = 'active'"
-end_sql="select count(pg_terminate_backend(pid)) $backup_sessions"
-end_restore() {
-  in_container sh -c 'p="$(cat "$1" 2>/dev/null)"; case "$p" in ""|*[!0-9]*) ;; *) kill -KILL "$p" 2>/dev/null ;; esac; true' sh "$pid_in" >/dev/null 2>&1 || true
-  as_db -c "$end_sql" >/dev/null 2>&1 || true
-  local left="" _
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
-    left="$(as_db -c "select count(*) $backup_sessions" 2>/dev/null || echo '?')"
-    [[ "$left" == 0 ]] && return 0
-    sleep 1
-  done
-  return 1
-}
-# The watcher inside the container. It ends by itself once pg_restore is gone (its process, or the
-# mark this script leaves when pg_restore has returned), so that nothing of it outlives the restore.
-watch_restore() {
-  docker exec -i --user db -e PGOPTIONS='-c search_path=pg_catalog,pg_temp' "$CONTAINER" sh -c '
-max=$1 stmt=$2 total=$3 every=$4 pidfile=$5 look=$6 stop=$7
-start=$(date +%s) seen=""
-while :; do
-  [ -e "$pidfile.end" ] && exit 0
-  p=$(cat "$pidfile" 2>/dev/null)
-  if [ -n "$p" ]; then seen=1; kill -0 "$p" 2>/dev/null || exit 0; elif [ -n "$seen" ]; then exit 0; fi
-  now=$(date +%s)
-  why=""
-  set -- $(psql -X -At -q --username=db --dbname=board -c "$look" 2>/dev/null)
-  case "${1:-}" in ""|*[!0-9]*) ;; *) [ "$1" -gt "$max" ] && why="size $1" ;; esac
-  if [ -z "$why" ]; then case "${2:-}" in ""|*[!0-9]*) ;; *) [ "$2" -gt "$stmt" ] && why=statement ;; esac; fi
-  if [ -z "$why" ] && [ $((now - start)) -gt "$total" ]; then why=time; fi
-  if [ -n "$why" ]; then
-    case "$p" in ""|*[!0-9]*) ;; *) kill -KILL "$p" 2>/dev/null ;; esac
-    psql -X -At -q --username=db --dbname=board -c "$stop" >/dev/null 2>&1
-    echo "$why"
-    exit 0
+# Each project's schema first, by a pg_restore of its own as restore with the project's owner role
+# lent, then the schema public and the large objects as backup. Without --exit-on-error: every entry
+# is tried, and each one that fails is said below with the database's message.
+status=0
+for name in ${dump_projects[@]+"${dump_projects[@]}"}; do
+  [[ -s "$work/list.$name" ]] || continue
+  if ! lend "$name" 2>"$work/err"; then
+    echo "pg_restore: error: the owner role of $name could not be lent to restore: $(head -c 200 "$work/err")" >>"$work/restore"
+    status=1
+    continue
   fi
-  sleep "$every"
-done' sh "$max_bytes" "$statement_seconds" "$max_seconds" "$watch_every" "$pid_in" "$look_sql" "$end_sql"
-}
-watch_restore </dev/null >"$work/why" 2>/dev/null &
-watcher=$!
-set +e
-docker exec -i --user db -e PGAPPNAME=board-restore "$CONTAINER" \
-  sh -c 'echo $$ >"$2" && exec pg_restore --username=backup --dbname=board --no-owner --verbose --use-list="$1"' sh "$list_in" "$pid_in" \
-  <"$dump" >"$work/out" 2>"$work/restore"
-status=$?
-if unlimit_temp >/dev/null 2>&1; then temp_limited=0; fi
-# pg_restore has returned: the watcher ends at its next look, having said whether it ended it.
-in_container sh -c ': >"$1"' sh "$pid_in.end" >/dev/null 2>&1
-for _ in $(seq 1 100); do
-  kill -0 "$watcher" 2>/dev/null || break
-  sleep 0.1
+  put_back restore "$work/list.$name" --role="proj_$name" --no-owner --no-privileges || status=1
+  lend null
+  [[ ! -s "$work/stopped" ]] || break
 done
-kill "$watcher" 2>/dev/null
-wait "$watcher" 2>/dev/null
-if [[ -s "$work/why" ]]; then
-  if end_restore; then echo "ended $(head -n 1 "$work/why")" >"$work/stopped"; else echo "not-ended $(head -n 1 "$work/why")" >"$work/stopped"; fi
+if [[ ! -s "$work/stopped" ]]; then
+  put_back backup "$work/list.public" --no-owner || status=1
 fi
-set -e
+if unlimit_temp >/dev/null 2>&1; then temp_limited=0; fi
 rights=ok
-# The functions of the workspace in the schemas put back: what the dump opened to board_ro (or to
+# The functions of the workspace in the schema public: what the dump opened to board_ro (or to
 # everyone) is open to board_ro, and nothing else is open to anyone, in one transaction, as backup
 # acting as board_rw, their owner, so that the guard checks it as a builder's grant. Each function
-# is named by the database itself (its oid as regprocedure), never by a name from the dump.
-opened="$(as_backup --single-transaction --file=- -v schemas="$(IFS=,; echo "public${made_projects[*]+,${made_projects[*]}}")" <<'SQL' 2>"$work/err"
+# is named by the database itself (its oid as regprocedure), never by a name from the dump. A
+# project's functions are open to the workspace's readers by its model (board.project_hold).
+opened="$(as_backup --single-transaction --file=- <<'SQL' 2>"$work/err"
 SET search_path = pg_catalog, pg_temp;
 SET lock_timeout = '30s';
-SELECT set_config('board_restore.schemas', :'schemas', true) IS NULL;
 CREATE TEMPORARY TABLE board_restore_functions ON COMMIT DROP AS
   SELECT p.oid, has_function_privilege('board_ro', p.oid, 'EXECUTE') AS open
   FROM pg_proc p
   WHERE p.proowner = (SELECT r.oid FROM pg_roles r WHERE r.rolname = 'board_rw')
-    AND p.pronamespace IN (SELECT n.oid FROM pg_namespace n WHERE n.nspname = ANY (string_to_array(current_setting('board_restore.schemas'), ',')))
+    AND p.pronamespace = 'public'::regnamespace
     AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e');
 DO $$
 DECLARE
   f record;
 BEGIN
   FOR f IN SELECT t.oid::regprocedure AS sig, t.open FROM board_restore_functions t ORDER BY t.oid LOOP
-    EXECUTE format('REVOKE ALL ON ROUTINE %s FROM PUBLIC, board_ro, board_assistant, work, script, job, quiet, runner, backup, project1, project2, project3, project4, projcmd1, projcmd2, projcmd3, projcmd4', f.sig);
+    EXECUTE format('REVOKE ALL ON ROUTINE %s FROM PUBLIC, board_ro, board_assistant, work, script, job, quiet, runner, backup, restore, project1, project2, project3, project4, projcmd1, projcmd2, projcmd3, projcmd4', f.sig);
     IF f.open THEN
       EXECUTE format('GRANT EXECUTE ON ROUTINE %s TO board_ro', f.sig);
     END IF;
@@ -520,20 +802,15 @@ SQL
 opened="$(printf '%s\n' "$opened" | sed -n 's/^opened \([0-9][0-9]*\) of [0-9][0-9]*$/\1/p' | tail -n 1)"
 if [[ -n "$opened" ]]; then echo "Opened again to the tiles' queries, as the dump had them: ${opened} function(s)"; fi
 # The projects' schemas put right again, however the putting back ended: owner and rights as the
-# set-up gives them, whatever the dump did meanwhile, and each project's command user bound again to
-# the schema of the project its slot holds now (the dump's rights for them are none of it).
+# set-up gives them, whatever the dump did meanwhile, and each project's slot bound again to the
+# schema of the project it holds now (the dump's rights for them are none of it).
 if [[ ${#made_projects[@]} -gt 0 ]] && ! failed="$(project_schemas)"; then
   rights=failed
   echo "The rights of the projects' schemas could not be put right (runner/exec/board-db schema <name>, as db in $CONTAINER, puts them right):" >&2
   printf '%s\n' "$failed" >&2
 fi
 if [[ -s "$work/stopped" ]]; then
-  read -r outcome kind bytes <"$work/stopped"
-  case "$kind" in
-    size) what="the database and its temporary files grew to $bytes bytes, beyond the $max_bytes it may take (the dump makes the database build that much while it is put back, a materialized view or a function in it)" ;;
-    statement) what="one of its statements ran longer than $statement_seconds seconds (BOARD_RESTORE_STATEMENT_SECONDS)" ;;
-    *) what="it took longer than $max_seconds seconds" ;;
-  esac
+  IFS='|' read -r outcome what <<<"$(stopped_why)"
   if [[ "$outcome" == ended && "$status" != 0 ]]; then
     echo "The putting back was ended: $what. What was in the database before is in $before." >&2
   elif [[ "$outcome" == ended ]]; then
@@ -544,25 +821,7 @@ if [[ -s "$work/stopped" ]]; then
   exit 1
 fi
 
-# pg_restore says "from TOC entry <id>; <oid> <oid> <kind> <schema> <name> <owner>" for the entry it
-# was at, then the error with the database's own message, its detail and context, and the statement
-# it ran (left out here). Its warnings (but the count of errors) are passed on as they are.
-awk -v notes="$work/notes" '
-  /^pg_restore: from TOC entry / { entry = $0; sub(/^pg_restore: from TOC entry [0-9]+; [0-9]+ [0-9]+ /, "", entry); next }
-  /^pg_restore: error: / {
-    line = $0; sub(/^pg_restore: error: /, "", line)
-    if (entry != "") printf "  did not come back: %s\n    %s\n", entry, line
-    else printf "  %s\n", line
-    entry = ""; more = 1; next
-  }
-  /^pg_restore: warning: / && !/^pg_restore: warning: errors ignored on restore/ { print > notes; more = 0; next }
-  /^pg_restore: / || /^Command was:/ { more = 0; next }
-  more && /^(ERROR|DETAIL|HINT|CONTEXT): / { printf "    %s\n", $0 }
-' "$work/restore" >"$work/report"
-# What the database says names what the dump holds, which may come from anyone (an archive): it is
-# shown without what a terminal would act on.
-if [[ -s "$work/notes" ]]; then terminal_safe <"$work/notes"; fi
-
+report_restore
 if [[ "$status" != 0 || -s "$work/report" ]]; then
   echo "Put back the dump, but not all of it. What did not come back, with the database's messages:" >&2
   if [[ -s "$work/report" ]]; then terminal_safe <"$work/report" >&2; else tail -n 20 "$work/restore" | terminal_safe >&2; fi
@@ -570,4 +829,4 @@ if [[ "$status" != 0 || -s "$work/report" ]]; then
   exit 1
 fi
 [[ "$rights" == ok ]] || die "Put back all $total entries of the dump, but the rights of the projects' schemas or of the functions are not as they should be (said above). What was in the database before is in $before."
-echo "Put back all $total entries of the dump, as backup acting as board_rw. What was in the database before is in $before."
+echo "Put back all $total entries of the dump: each project's schema as restore acting as its owner role, the schema public and the large objects as backup acting as board_rw. What was in the database before is in $before."

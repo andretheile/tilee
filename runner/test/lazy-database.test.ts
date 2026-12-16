@@ -881,7 +881,7 @@ describe('lazy PostgreSQL database in runner', () => {
     await until(() => ensured.length > 0, 10_000, 'the taken tile to make the database');
   });
 
-  it('the projects\' schemas: board-db names those of board_rw under a project\'s name, dumps them with public, and makes one with its owner and rights put right', () => {
+  it('the projects\' schemas: board-db names every schema under a project\'s name whoever owns it, dumps them with public, makes one and puts it right by its owner role, binds the slot that holds it again, and logs what the put-right said', () => {
     const PROJECTS = `
 import importlib.machinery, importlib.util, io, json, sys, types
 loader = importlib.machinery.SourceFileLoader("boarddb", sys.argv[1])
@@ -889,31 +889,41 @@ spec = importlib.util.spec_from_loader("boarddb", loader)
 m = importlib.util.module_from_spec(spec)
 loader.exec_module(m)
 asked = []
-owner = {"coach": "board_rw", "tides": "db"}
 class FakePg:
-    def __init__(self, *a, **k): pass
+    def __init__(self, *a, **k): self.notices = []
     def __enter__(self): return self
     def __exit__(self, *a): asked.append("(closed)")
     def query(self, sql):
         asked.append(sql)
-        if "nspowner = (select" in sql:
-            return [["Odd"], ["coach"], ["pg_x"], ["public"], ["sleep_log"]]
-        if "pg_get_userbyid(nspowner)" in sql:
-            return [[owner[sql.split("'")[-2]]]]
+        if sql.startswith("select n.nspname from pg_catalog.pg_namespace"):
+            return [["Odd"], ["board"], ["coach"], ["information_schema"], ["pg_x"], ["public"], ["sleep_log"]]
+        if "board.project_put_right('tides'" in sql:
+            raise m.PgError("P0001", "the extension pg_trgm has objects in the schema tides, and an extension's objects are never a project's")
+        if "board.project_put_right('coach'" in sql:
+            self.notices.append("board-project-owner coach|12 objects given to proj_coach; 3 functions made to run with the project's rights and to find names in its schema")
+            return [[""]]
+        if sql.startswith("select slot from board.slots"):
+            return [["2"]] if "'coach'" in sql else []
         if "pg_database_size" in sql:
             return [["4096"]]
         return []
 m.Pg = FakePg
+log = io.StringIO()
+sys.stderr = log
 out = {}
 out["names"] = m.project_schema_names(FakePg())
 del asked[:]
 out["made"] = m.project_schema("coach")
 out["madeAsked"] = list(asked)
+out["madeLog"] = log.getvalue()
 del asked[:]
-out["notOurs"] = m.project_schema("tides")
-out["notOursAsked"] = list(asked)
+out["unbound"] = m.project_schema("sleep_log")
+out["unboundAsked"] = list(asked)
 del asked[:]
-out["notAProject"] = [m.project_schema(n) for n in ("Odd", "board", "public", "pg_x")]
+out["notRight"] = m.project_schema("tides")
+out["notRightAsked"] = list(asked)
+del asked[:]
+out["notAProject"] = [m.project_schema(n) for n in ("Odd", "board", "public", "pg_x", "information_schema")]
 out["notAProjectAsked"] = list(asked)
 ran = []
 m.cluster_state = lambda: {"state": "cluster"}
@@ -939,27 +949,44 @@ print(json.dumps(out))
     const r = spawnSync(python, ['-I', '-B', '-c', PROJECTS, BOARD_DB], { encoding: 'utf8' });
     expect(r.status, r.stderr).toBe(0);
     const out = JSON.parse(r.stdout) as Record<string, any>;
-    // Owned by board_rw is what the database says; a name that is no project's is never taken.
+    // By the name rule alone (the owner is not asked): board, public, information_schema, pg_* and a
+    // name that is no project's are never taken.
     expect(out.names).toEqual(['coach', 'sleep_log']);
     expect(out.made).toEqual({ schema: 'coach' });
     expect(out.madeAsked).toEqual([
       'set search_path = pg_catalog, pg_temp',
       'begin',
-      'create schema if not exists "coach" authorization board_rw',
-      "select pg_catalog.pg_get_userbyid(nspowner) from pg_catalog.pg_namespace where nspname = 'coach'",
-      'revoke all on schema "coach" from public, board_ro, board_assistant, work, script, job, quiet, runner, backup, project1, project2, project3, project4',
-      'grant usage on schema "coach" to board_ro',
-      'alter default privileges for role board_rw in schema "coach" grant select on tables to board_ro',
-      'alter default privileges for role board_rw in schema "coach" grant select on sequences to board_ro',
-      'grant select on all tables in schema "coach" to board_ro',
-      'grant select on all sequences in schema "coach" to board_ro',
+      'create schema if not exists "coach"',
+      "select board.project_put_right('coach'::pg_catalog.regnamespace)",
+      "select slot from board.slots where schema = 'coach'",
+      "select board.bind_slot(2, 'coach')",
       'commit',
       '(closed)',
     ]);
-    // A schema of that name that is not board_rw's gets no grant, and nothing of it stays.
-    expect(out.notOurs).toEqual({ error: "the schema tides is not the workspace's" });
-    expect(out.notOursAsked.slice(-2)).toEqual(["select pg_catalog.pg_get_userbyid(nspowner) from pg_catalog.pg_namespace where nspname = 'tides'", '(closed)']);
-    expect(out.notAProject).toEqual(Array(4).fill({ error: "not a project's name" }));
+    // What the put-right did goes into the workspace's log.
+    expect(out.madeLog).toMatch(/db\.project-owner schema=coach did="12 objects given to proj_coach; 3 functions made to run with the project's rights and to find names in its schema"/);
+    expect(out.madeLog).toMatch(/db\.schema name=coach/);
+    // A schema no slot holds is made and put right, and no slot is bound.
+    expect(out.unbound).toEqual({ schema: 'sleep_log' });
+    expect(out.unboundAsked).toEqual([
+      'set search_path = pg_catalog, pg_temp',
+      'begin',
+      'create schema if not exists "sleep_log"',
+      "select board.project_put_right('sleep_log'::pg_catalog.regnamespace)",
+      "select slot from board.slots where schema = 'sleep_log'",
+      'commit',
+      '(closed)',
+    ]);
+    // A schema that cannot be put right is an error, never committed and never bound.
+    expect(out.notRight).toEqual({ error: "the extension pg_trgm has objects in the schema tides, and an extension's objects are never a project's" });
+    expect(out.notRightAsked).toEqual([
+      'set search_path = pg_catalog, pg_temp',
+      'begin',
+      'create schema if not exists "tides"',
+      "select board.project_put_right('tides'::pg_catalog.regnamespace)",
+      '(closed)',
+    ]);
+    expect(out.notAProject).toEqual(Array(5).fill({ error: "not a project's name" }));
     expect(out.notAProjectAsked).toEqual([]);
     expect(out.dumped).toBe(0);
     expect(out.dump).toEqual(['--username=backup', '--dbname=board', '--schema=public', '--schema=coach', '--schema=sleep_log', '--large-objects', '--format=custom', '--compress=6']);
