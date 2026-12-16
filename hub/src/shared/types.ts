@@ -1279,6 +1279,24 @@ export interface PlaybookInfo {
   offSince: string | null;
   /** Switched off, and the builder wrote them again since: they stay off, this is the new text. */
   rewritten: boolean;
+  /** They came with the tile, taken or updated from an idea of the product's gallery; null for the builder's own. */
+  taken: TakenPlaybook | null;
+}
+
+/** Where a tile's instructions for the assistant came from, and the person's word on them (PlaybookInfo). */
+export interface TakenPlaybook {
+  /** The idea's id, `gi_product_<name>`. */
+  entry: string;
+  /** The idea's version they came with. */
+  version: number;
+  /** When the person said yes to them; null while they said no and have not switched them on since. */
+  agreedAt: string | null;
+  /** The text is no longer the one the person agreed to: the builder changed it, and it is the person's own now. */
+  edited: boolean;
+  /** The hub switched them off by itself: the gallery no longer lists the idea, or an administrator hid it. */
+  stopped: 'dropped' | 'hidden' | null;
+  /** An administrator hides the idea, its project or its gallery now: they cannot be switched on. */
+  hidden: boolean;
 }
 
 /** `GET /api/playbooks`: every playbook of the owner's tiles, by the tiles' names. */
@@ -3879,6 +3897,8 @@ export type NoticeFacts =
   /** A send of the person's proposal failed: the gallery has version `has` of the idea already. `tile` is the entry's tile on the board, null when it is not there. */
   | { kind: 'proposal-failed'; proposal: string; title: string; has: number; tile: NoticeTile | null }
   | { kind: 'update'; tile: NoticeTile; to: number | null }
+  /** The hub switched off the instructions for the assistant that came with a taken tile: the gallery no longer lists its idea, or an administrator hid it. */
+  | { kind: 'playbook-stopped'; tile: NoticeTile; why: 'dropped' | 'hidden' }
   // The builder prepared a copy of the person's tile for others, which is not offered yet.
   | { kind: 'copy-ready'; tile: NoticeTile }
   | { kind: 'routine-told'; routine: RoutineRef; run: string; excerpt: string | null }
@@ -4277,6 +4297,12 @@ export interface LibraryEntryFull extends LibraryEntry {
   files: LibraryFile[];
   /** The example data the preview shows: a starter's with today's dates in the asker's time zone. */
   example: unknown;
+  /**
+   * An idea of the product's gallery that brings instructions for the assistant (`playbook`): their
+   * text exactly as the assistant would read it, and its SHA-256, which a take into a workspace names
+   * for the person's yes (TakeRequest `playbook`). Only in an answer to the page's session.
+   */
+  instructions?: { text: string; sha256: string };
 }
 
 /** `GET /api/library`: every entry; with `q`, the matching ones, best first, at most 24, and how they were found. */
@@ -4428,6 +4454,13 @@ export interface TakeRequest {
    * `digest` as the page showed it (EntryProjectView). Another one is 409 `changed`.
    */
   project?: string;
+  /**
+   * Required for an idea of the product's gallery with instructions for the assistant, taken into a
+   * workspace (LibraryEntryFull `instructions`): the SHA-256 of the text the page showed, the person's
+   * yes, or `no`; without it 409 `playbook_not_seen`, another SHA-256 409 `changed`. With `no` the tile
+   * is taken and its instructions are kept switched off. Every other source delivers none.
+   */
+  playbook?: string;
 }
 
 /**
@@ -4495,6 +4528,31 @@ export interface TileUpdate {
   /** What the yes names: the files of the version shown, and the tile's files as they were shown. */
   hash: string;
   base: string;
+  /**
+   * The instructions for the assistant of an idea of the product's gallery, when the update changes
+   * them or asks again; null otherwise (and for every other source, which delivers none).
+   */
+  playbook: TileUpdatePlaybook | null;
+}
+
+/** What an update does to the tile's instructions for the assistant (TileUpdate). */
+export interface TileUpdatePlaybook {
+  /** They come, change or go with this version; null when the text stays and only the project changes (`reask`). */
+  change: 'added' | 'changed' | 'removed' | null;
+  /** The text in force, or the one kept while they are off; null for none. */
+  before: string | null;
+  /** The new version's text; null when it has none. */
+  after: string | null;
+  /** The text in force (or kept) is not the one the person agreed to: the builder changed it, or wrote it. */
+  editedByBuilder: boolean;
+  /** The project's lock or hosts change while the text does not: they are asked about again. */
+  reask: boolean;
+  /** Whether the person's yes or no is asked: for `added`, `changed` and `reask` (TileUpdateRequest `playbook`). */
+  asked: boolean;
+  /** The SHA-256 of `after`, which the yes names; null when it has none. */
+  sha: string | null;
+  /** The SHA-256 of the file in force as shown, null for none: the update writes only while it is still that (TileUpdateRequest `playbookBase`). */
+  base: string | null;
 }
 
 /**
@@ -4507,6 +4565,10 @@ export interface TileUpdateRequest {
   base: string;
   script?: 'seen';
   project?: string;
+  /** When TileUpdatePlaybook `asked`: the SHA-256 of the text shown, the person's yes, or `no`, which takes the update and keeps them off. Else 409 `playbook_not_seen`. */
+  playbook?: string;
+  /** Whenever TileUpdate `playbook` is shown: its `base`. */
+  playbookBase?: string | null;
 }
 
 /**

@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { takenHash, tileFacts } from '@tilee/rules/taken';
+import { playbookSha } from '@tilee/rules/playbook';
 import { Git } from '../src/git.ts';
 import { HubClient } from '../src/hub.ts';
 import { createLauncher } from '../src/process.ts';
@@ -121,6 +122,47 @@ describe('the update', () => {
     expect(git(dir, env, 'show', `HEAD~1:widgets/tally/index.html`)).toBe('<p>changed by hand</p>');
     expect(await updateEntry(g, request({ entry: 'le_bbbbbbbbbbbb', base: takenHash(version(2, { 'job.mjs': '#!/usr/bin/env node\n' })) }))).toMatchObject({ ok: false, messageSaid: { code: 'update.no_source' } });
     expect(await updateEntry(g, request({ widget: 'nothing' }))).toMatchObject({ ok: false, messageSaid: { code: 'update.no_tile' } });
+  });
+});
+
+describe('an update with the tile\'s instructions for the assistant', () => {
+  const OLD = '# Tally\n\nThe tile counts taps. Say the count.\n';
+  const NEW = '# Tally\n\nThe tile counts taps per day. Say today\'s count first.\n';
+
+  it('writes the new text in the update\'s commit while the file is still the one shown, takes it out with null, and leaves it alone without either', async () => {
+    const { dir, env, g } = setup();
+    write(dir, 'playbooks/tally.md', OLD);
+    commitAll(dir, env, 'Its playbook');
+    // The file is not the one the dialog showed: nothing is updated.
+    expect(await updateEntry(g, request({ playbook: { text: NEW, sha256: playbookSha(NEW) }, playbookBase: null }))).toMatchObject({ ok: false, messageSaid: { code: 'update.playbook_changed' } });
+    expect(await updateEntry(g, request({ playbook: { text: NEW, sha256: playbookSha(NEW) }, playbookBase: playbookSha('# Other\n') }))).toMatchObject({ ok: false, messageSaid: { code: 'update.playbook_changed' } });
+    expect(read(dir, 'playbooks/tally.md')).toBe(OLD);
+    expect(await updateEntry(g, request({ playbook: { text: NEW, sha256: playbookSha(NEW) }, playbookBase: playbookSha(OLD) }))).toMatchObject({ ok: true });
+    expect(read(dir, 'playbooks/tally.md')).toBe(NEW);
+    expect(git(dir, env, 'show', '--name-only', '--format=', 'HEAD').split('\n')).toContain('playbooks/tally.md');
+    expect(git(dir, env, 'status', '--porcelain').trim()).toBe('');
+  });
+
+  it('a no takes the file out with the update; without the field, a playbook stays as it is', async () => {
+    const { dir, env, g } = setup();
+    write(dir, 'playbooks/tally.md', OLD);
+    commitAll(dir, env, 'Its playbook');
+    expect(await updateEntry(g, request())).toMatchObject({ ok: true });
+    expect(read(dir, 'playbooks/tally.md')).toBe(OLD);
+    const base = (await checkTile(g, { widget: 'tally', entry: ENTRY })).tile!.hash;
+    expect(await updateEntry(g, request({ version: 3, base, playbook: null, playbookBase: playbookSha(OLD) }))).toMatchObject({ ok: true });
+    expect(fs.existsSync(path.join(dir, 'playbooks/tally.md'))).toBe(false);
+    expect(git(dir, env, 'show', '--name-status', '--format=', 'HEAD').split('\n')).toContain('D\tplaybooks/tally.md');
+  });
+
+  it('reads the trigger\'s playbook whole: its form, its SHA-256 and a base', () => {
+    const good = { widget: 'tally', entry: ENTRY, version: 2, base: 'a'.repeat(64), files: version(2) };
+    expect(parseUpdate({ ...good, playbook: { text: NEW, sha256: playbookSha(NEW) }, playbookBase: null })).toMatchObject({ playbook: { text: NEW }, playbookBase: null });
+    expect(parseUpdate({ ...good, playbook: null, playbookBase: playbookSha(OLD) })).toMatchObject({ playbook: null });
+    expect(parseUpdate({ ...good, playbook: { text: NEW, sha256: playbookSha(NEW) } })).toHaveProperty('error');
+    expect(parseUpdate({ ...good, playbook: { text: NEW, sha256: playbookSha(OLD) }, playbookBase: null })).toHaveProperty('error');
+    expect(parseUpdate({ ...good, playbook: { text: '<b>x</b>\n', sha256: playbookSha('<b>x</b>\n') }, playbookBase: null })).toHaveProperty('error');
+    expect(parseUpdate(good)).not.toHaveProperty('playbook');
   });
 });
 

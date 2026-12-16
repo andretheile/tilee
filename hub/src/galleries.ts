@@ -563,6 +563,22 @@ export class GalleryStore {
     return this.visible(true, { gallery: match[1]!, name: match[2]! })[0] ?? null;
   }
 
+  /**
+   * Where an idea stands for whoever took it: listed now; hidden by an administrator (the idea, the
+   * project it names, or its gallery); or gone otherwise (the gallery no longer lists it, it failed its
+   * check, its gallery is followed no more).
+   */
+  standing(id: string): 'listed' | 'hidden' | 'gone' {
+    const match = GALLERY_IDEA_ID_PATTERN.exec(id);
+    if (!match) return 'gone';
+    const [, gallery = '', name = ''] = match;
+    const hidden = this.#hidden();
+    if (hidden.galleries.has(gallery) || hidden.ideas.has(`${gallery}/${name}`)) return 'hidden';
+    const projects = this.#db.prepare('SELECT DISTINCT project FROM gallery_ideas WHERE gallery = ? AND name = ? AND project IS NOT NULL').all(gallery, name) as { project: string }[];
+    if (projects.some((p) => this.projectHidden(gallery, p.project))) return 'hidden';
+    return this.visible(false, { gallery, name }).length > 0 ? 'listed' : 'gone';
+  }
+
   /** The keys of what the index embeds: each visible idea in each language its card has. */
   slots(): { id: string; lang: string; key: string }[] {
     const out: { id: string; lang: string; key: string }[] = [];
