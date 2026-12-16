@@ -501,6 +501,201 @@ select count(*) from pg_default_acl where defaclnamespace = 'legacy'::regnamespa
     ok(db('drop schema stuck cascade;'));
   });
 
+  // ------------------------------------------------------------ restore, and what R1 left open
+
+  /** A file of the container, read whole. */
+  const fileOf = (where: string) => execFileSync('docker', ['exec', NAME, 'cat', where], { maxBuffer: 1 << 26 });
+  /** A file put into the container. */
+  const putFile = (where: string, data: Buffer) => {
+    const r = spawnSync('docker', ['exec', '-i', NAME, 'sh', '-c', 'cat > "$1"', 'sh', where], { input: data });
+    expect(r.status, String(r.stderr)).toBe(0);
+  };
+  /** pg_restore of one project's schema as scripts/restore-database runs it: as restore, the owner role lent. */
+  const restoreAs = (schema: string, file: string, extra: string[] = []) => {
+    ok(db(`select board.lend_restore('${schema}');`));
+    const r = spawnSync('docker', ['exec', NAME, 'pg_restore', '-U', 'restore', '-d', 'board', `--role=proj_${schema}`, `--schema=${schema}`, '--no-owner', '--no-privileges', '--verbose', ...extra, file], { encoding: 'utf8', timeout: 300_000 });
+    ok(db('select board.lend_restore(null);'));
+    return { ok: r.status === 0, out: `${r.stdout}${r.stderr}` };
+  };
+  /** What a restore's crafted entry tries, and the comment of the dump it hides in (same length). */
+  const CRAFTS: [string, string][] = [
+    ['set_role', 'SET ROLE board_rw; CREATE TABLE public.escaped_role (x int)'],
+    ['session', 'SET SESSION AUTHORIZATION board_rw; CREATE TABLE public.escaped_session (x int)'],
+    ['owner', 'ALTER TABLE vault.plain_owner OWNER TO board_rw'],
+    ['grant', 'GRANT SELECT ON vault.plain_grant TO quiet'],
+    ['member', 'GRANT proj_vault TO board_rw'],
+    ['reset', 'RESET ROLE; CREATE TABLE public.escaped_reset (x int)'],
+    ['lend', "SELECT board.lend_restore('tides')"],
+    ['program', "COPY (SELECT 1) TO PROGRAM 'touch /tmp/board-crafted'"],
+  ];
+  const MARK = (name: string) => `CRAFT_${name}_`.padEnd(200, 'X');
+
+  it('restore logs in as itself, a member of nothing; board.lend_restore lends it one project\'s owner role and takes it back, also at a start; it cannot SET ROLE anywhere else with the loan', () => {
+    expect(ok(psqlAs('restore', "select session_user, current_user; select count(*) from pg_auth_members where member = 'restore'::regrole;"))).toBe('restore|restore\n0');
+    expect(ok(db("select rolcanlogin, rolinherit, rolconnlimit, rolsuper, rolcreaterole, rolcreatedb, rolbypassrls from pg_roles where rolname = 'restore';"))).toBe('t|f|2|f|f|f|f');
+    denied(psqlAs('restore', 'select count(*) from coach.runs;'));
+    denied(psqlAs('restore', 'select * from public.bank;'));
+    denied(psqlAs('restore', 'set role proj_coach;'));
+    expect(refusal(db("select board.lend_restore('public');"))).toMatch(/there is no project's schema public that belongs to its owner role/);
+    expect(refusal(db("select board.lend_restore('nothere');"))).toMatch(/there is no project's schema nothere/);
+    ok(db("select board.lend_restore('coach');"));
+    expect(ok(db("select roleid::regrole || ' ' || inherit_option || set_option || admin_option from pg_auth_members where member = 'restore'::regrole;"))).toBe('proj_coach falsetruefalse');
+    // With the loan: it becomes the project's owner role and nothing else, from any statement.
+    expect(ok(psqlAs('restore', 'set role proj_coach; select current_user, count(*) > 0 from coach.runs;'))).toBe('proj_coach|t');
+    expect(refusal(psqlAs('restore', 'set role proj_coach; set role board_rw;'))).toMatch(/permission denied to set role "board_rw"/);
+    expect(refusal(psqlAs('restore', 'set role proj_tides;'))).toMatch(/permission denied to set role "proj_tides"/);
+    expect(refusal(psqlAs('restore', 'set role db;'))).toMatch(/permission denied to set role "db"/);
+    expect(refusal(psqlAs('restore', 'set role proj_coach; set session authorization board_rw;'))).toMatch(/permission denied to set session authorization/);
+    expect(refusal(psqlAs('restore', 'set role proj_coach; reset role; select * from coach.runs;'))).toMatch(/permission denied for schema coach/);
+    expect(refusal(psqlAs('restore', 'set role proj_coach; select * from public.bank;'))).toMatch(/permission denied for schema public/);
+    expect(refusal(psqlAs('restore', 'set role proj_coach; grant proj_coach to board_rw;'))).toMatch(/permission denied to grant role "proj_coach"|must have admin option/);
+    // What it set for itself goes with the next loan; a start takes the loan back.
+    ok(psqlAs('restore', "alter role restore set work_mem = '1MB'; alter role restore in database board set statement_timeout = '1s';"));
+    ok(db("select board.lend_restore('tides');"));
+    expect(ok(db("select count(*) from pg_db_role_setting where setrole = 'restore'::regrole; select string_agg(roleid::regrole::text, ',') from pg_auth_members where member = 'restore'::regrole;"))).toBe('0\nproj_tides');
+    start();
+    expect(ok(db("select count(*) from pg_auth_members where member = 'restore'::regrole;"))).toBe('0');
+    // roles.sql (run again whenever a run's sessions end) leaves a loan in place while a restore runs, and takes anything else.
+    ok(db("select board.lend_restore('coach'); grant board_rw to restore with inherit false, set true;"));
+    ok(oneMessage('db', read('roles.sql'), 'postgres'));
+    expect(ok(db("select string_agg(roleid::regrole::text, ',') from pg_auth_members where member = 'restore'::regrole;"))).toBe('proj_coach');
+    ok(db('select board.lend_restore(null);'));
+  });
+
+  it('a project\'s schema put back as restore with its owner role lent: everything the dump makes run runs as the project, logged in as restore, never as board_rw or db; each crafted entry of the dump gets its refusal; the objects are the owner role\'s', () => {
+    projectSchema('vault');
+    expect(bind(2, 'vault')).toMatchObject({ bound: true });
+    ok(proj(`create table vault.seen (who text, via text);
+create function vault.probe_v(n int, via text) returns int language plpgsql as $f$
+begin
+  insert into vault.seen values (current_user || ' ' || session_user, via);
+  begin execute 'set role board_rw'; insert into vault.seen values ('climbed', via); exception when others then null; end;
+  begin execute 'create table public.escaped_probe (x int)'; exception when others then null; end;
+  return n;
+end $f$;
+create function vault.probe(n int, via text) returns int language plpgsql immutable as $f$ begin return vault.probe_v(n, via); end $f$;
+create table vault.checked (n int check (vault.probe(n, 'check') = n), mine text check (mine = current_user));
+insert into vault.checked values (1, 'proj_vault'), (2, 'proj_vault');
+create table vault.indexed (n int);
+insert into vault.indexed values (1);
+create index on vault.indexed ((vault.probe(n, 'index')));
+create table vault.generated (n int, g int generated always as (vault.probe(n, 'generated')) stored);
+insert into vault.generated (n) values (5);
+create materialized view vault.mat as select vault.probe_v(1, 'matview') as p, current_user::text as who;
+create table vault.triggered (n int);
+create function vault.trig() returns trigger language plpgsql as $f$ begin perform vault.probe_v(new.n, 'trigger'); return new; end $f$;
+create trigger t_ins before insert on vault.triggered for each row execute function vault.trig();
+insert into vault.triggered values (4);
+create table vault.counted (id serial primary key, t text);
+insert into vault.counted (t) select 'row ' || g from generate_series(1, 1000) g;
+${CRAFTS.map(([name]) => `create table vault.plain_${name} (x int); comment on table vault.plain_${name} is '${MARK(name)}';`).join('\n')}
+truncate vault.seen;`, 'project2'));
+    const dumped = spawnSync('docker', ['exec', NAME, 'pg_dump', '-U', 'backup', '-d', 'board', '--schema=vault', '--format=custom', '-f', '/tmp/vault.dump'], { encoding: 'utf8' });
+    expect(dumped.status, dumped.stderr).toBe(0);
+    // The crafted dump: each comment's text, in the dump's table of contents (never compressed), made
+    // into statements of the same length.
+    const crafted = Buffer.from(fileOf('/tmp/vault.dump'));
+    for (const [name, sql] of CRAFTS) {
+      const mark = Buffer.from(MARK(name));
+      const at = crafted.indexOf(mark);
+      expect(at, name).toBeGreaterThan(0);
+      expect(crafted.indexOf(mark, at + 1), name).toBe(-1);
+      crafted.write(`x'; ${sql}; SELECT '`.padEnd(200, ' '), at, 'latin1');
+    }
+    putFile('/tmp/vault-crafted.dump', crafted);
+    // Put back as scripts/restore-database does: the schema made anew by the set-up, the dump as restore.
+    ok(db('drop schema vault cascade;'));
+    projectSchema('vault');
+    const r = restoreAs('vault', '/tmp/vault-crafted.dump');
+    console.log('the crafted entries:', r.out.split('\n').filter((l) => /^pg_restore: error|^ERROR|^NOTICE|WARNING/.test(l)).join(' | '));
+    expect(r.ok).toBe(false);
+    // Each crafted entry, and what it got.
+    expect(r.out).toMatch(/COMMENT TABLE plain_set_role[\s\S]*?permission denied to set role "board_rw"/);
+    expect(r.out).toMatch(/COMMENT TABLE plain_session[\s\S]*?permission denied to set session authorization/);
+    expect(r.out).toMatch(/COMMENT TABLE plain_owner[\s\S]*?must be able to SET ROLE "board_rw"/);
+    expect(r.out).toMatch(/COMMENT TABLE plain_member[\s\S]*?(permission denied to grant role "proj_vault"|must have admin option)/);
+    expect(r.out).toMatch(/COMMENT TABLE plain_reset[\s\S]*?permission denied for schema public/);
+    expect(r.out).toMatch(/COMMENT TABLE plain_lend[\s\S]*?permission denied for schema board/);
+    expect(r.out).toMatch(/COMMENT TABLE plain_program[\s\S]*?(permission denied to COPY to or from an external program|pg_execute_server_program)/);
+    // The grant ran (proj_vault owns the table) and the guard took it back at once.
+    expect(r.out).not.toMatch(/from TOC entry \d+; 0 0 COMMENT TABLE plain_grant /);
+    expect(ok(db("select has_table_privilege('quiet', 'vault.plain_grant', 'SELECT'), (select relowner::regrole from pg_class where oid = 'vault.plain_owner'::regclass);"))).toBe('f|proj_vault');
+    expect(ok(db("select count(*) from pg_class where relname like 'escaped%'; select count(*) from pg_auth_members where member = 'restore'::regrole or roleid = 'proj_vault'::regrole and member <> 'project2'::regrole;"))).toBe('0\n0');
+    expect(spawnSync('docker', ['exec', NAME, 'test', '-e', '/tmp/board-crafted']).status).not.toBe(0);
+    // Everything else came back, and what the dump made run ran as the project, logged in as restore.
+    expect(ok(db("select string_agg(distinct who, ','), string_agg(distinct via, ',' order by via) from vault.seen;"))).toBe('proj_vault restore|check,generated,index,matview');
+    expect(ok(db("select (select count(*) from vault.checked), (select g from vault.generated), (select who from vault.mat), (select count(*) from vault.counted), (select count(*) from vault.triggered);"))).toBe('2|5|proj_vault|1000|1');
+    expect(ok(db(`select string_agg(distinct relowner::regrole::text, ',') from pg_class where relnamespace = 'vault'::regnamespace;
+select string_agg(distinct proowner::regrole::text || ' ' || prosecdef || ' ' || array_to_string(proconfig, ';'), ',') from pg_proc where pronamespace = 'vault'::regnamespace;`))).toBe('proj_vault\nproj_vault true search_path=vault, pg_temp');
+    // The same dump uncrafted, in one transaction (as --project puts it back): all of it, as the project.
+    ok(db('drop schema vault cascade;'));
+    projectSchema('vault');
+    const whole = restoreAs('vault', '/tmp/vault.dump', ['--single-transaction']);
+    expect(whole.ok, whole.out).toBe(true);
+    expect(ok(db("select string_agg(distinct who, ','), count(*) > 0 from vault.seen; select count(*) from vault.counted;"))).toBe('proj_vault restore|t\n1000');
+    // The project's run reads it afterwards.
+    expect(ok(proj('select count(*) from vault.counted;', 'project2'))).toBe('1000');
+  });
+
+  it('a dump from before the owner roles (its objects board_rw\'s) comes back into the project\'s owner role, its functions made definer as they come', () => {
+    oldForm('older', false);
+    const before = legacyData('older');
+    const dumped = spawnSync('docker', ['exec', NAME, 'pg_dump', '-U', 'backup', '-d', 'board', '--schema=older', '--format=custom', '-f', '/tmp/older.dump'], { encoding: 'utf8' });
+    expect(dumped.status, dumped.stderr).toBe(0);
+    expect(execFileSync('docker', ['exec', NAME, 'pg_restore', '-l', '/tmp/older.dump'], { encoding: 'utf8' })).toMatch(/SCHEMA - older board_rw/);
+    ok(db('drop schema older cascade;'));
+    projectSchema('older');
+    const r = restoreAs('older', '/tmp/older.dump');
+    expect(r.ok, r.out).toBe(true);
+    expect(legacyData('older')).toBe(before);
+    expect(ok(db(`select string_agg(distinct relowner::regrole::text, ',') from pg_class where relnamespace = 'older'::regnamespace;
+select string_agg(distinct proowner::regrole::text || ' ' || prosecdef, ',') from pg_proc where pronamespace = 'older'::regnamespace;
+select string_agg(distinct typowner::regrole::text, ',') from pg_type where typnamespace = 'older'::regnamespace;`))).toBe('proj_older\nproj_older true\nproj_older');
+    ok(db('drop schema older cascade; drop owned by proj_older; drop role proj_older;'));
+  });
+
+  it('closings: a project\'s NOTIFY needs no right and nothing of the product listens; pg_locks stays the project\'s (its sync reads its own lock there); its functions find names in its schema whoever calls them, and no caller\'s temporary table stands in', async () => {
+    // NOTIFY and LISTEN need no right in PostgreSQL: a project's NOTIFY reaches a listener of the workspace.
+    const listener = spawn('docker', ['exec', NAME, 'psql', '-X', '-U', 'work', '-d', 'board', '-c', 'listen board_test_channel', '-c', 'select pg_sleep(3)', '-c', 'select 1'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let heard = '';
+    listener.stdout.on('data', (d) => (heard += String(d)));
+    await new Promise((r) => setTimeout(r, 1500));
+    ok(proj("notify board_test_channel, 'from the project';", 'project2'));
+    await new Promise((r) => listener.on('exit', r));
+    expect(heard).toMatch(/notification "board_test_channel" with payload "from the project"/);
+    // ... and nothing of the product listens on any channel.
+    const root = path.join(HERE, '..', '..');
+    const sources = execFileSync('git', ['-C', root, 'ls-files', 'runner/src', 'runner/exec', 'hub/src', 'workspace-template', 'docker', 'provisioner/src'], { encoding: 'utf8' }).split('\n').filter((f) => /\.(ts|js|mjs|py|sh|sql)$|^runner\/exec\/[^.]+$|bin\/board$/.test(f));
+    expect(sources.length).toBeGreaterThan(50);
+    for (const f of sources) {
+      const text = fs.existsSync(path.join(root, f)) ? fs.readFileSync(path.join(root, f), 'utf8') : '';
+      // The statement in SQL (written upper case, or opening a string), or a driver's notification event.
+      expect(/\bLISTEN +[a-zA-Z_"]|['"`] *listen +[a-zA-Z_"]|on\(['"]notification/.test(text), f).toBe(false);
+    }
+    // pg_locks: the coach's sync tells whether its busy lock is held by reading it; it stays open to a project.
+    expect(ok(proj("select pg_advisory_lock(4242); select count(*) from pg_locks where locktype = 'advisory' and objid = 4242 and granted; select pg_advisory_unlock(4242);", 'project2'))).toBe('1\nt');
+    expect(ok(proj("select count(*) > 0 from pg_locks;", 'project2'))).toBe('t');
+    // The search path: an unqualified name in a project's function means the project's own, for every caller.
+    // (Made with the project's search path, as its runs have it: a body is checked at its making.)
+    ok(proj(`set search_path = vault; create table vault.notes (t text); insert into vault.notes values ('the project''s');
+create function vault.first_note() returns text language sql stable as 'select t from notes limit 1';
+create function vault.where_from() returns text language sql stable set search_path = public as 'select current_setting(''search_path'')';`, 'project2'));
+    expect(ok(db("select string_agg(proname || ' ' || array_to_string(proconfig, ';'), ', ' order by proname) from pg_proc where pronamespace = 'vault'::regnamespace and proname in ('first_note', 'where_from');")))
+      .toBe('first_note search_path=vault, pg_temp, where_from search_path=vault, pg_temp');
+    for (const user of ['work', 'quiet', 'runner']) {
+      expect(ok(psqlAs(user, 'select vault.first_note(), vault.where_from();')), user).toBe('the project\'s|vault, pg_temp');
+    }
+    // A temporary table of the builder's of the same name is not the one the function reads.
+    expect(ok(work("create temporary table notes (t text); insert into notes values ('the builder''s'); select vault.first_note();"))).toBe('the project\'s');
+    // A function altered to another path is pinned again, and a start pins one db changed.
+    ok(proj('alter function vault.first_note() set search_path = public;', 'project2'));
+    ok(db('alter function vault.where_from() reset search_path;'));
+    start();
+    expect(ok(db("select count(*) from pg_proc where pronamespace = 'vault'::regnamespace and not coalesce('search_path=vault, pg_temp' = any (proconfig), false);"))).toBe('0');
+    expect(bind(2, null)).toMatchObject({ bound: false });
+    ok(db('drop schema vault cascade;'));
+  });
+
   it('the guard\'s cost per schema change, in public and in a project\'s schema, and the cost of a start', () => {
     // As the first step measured it: the time of each statement with the guard, less the same without it.
     const time = (user: string, make: string, n: number) => {
