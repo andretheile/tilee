@@ -203,7 +203,7 @@ export function prepareRequest(name: string): string {
 
 /** And to change a copy that cannot be offered as it is. */
 export function fixRequest(name: string): string {
-  return t('Change the gallery copy offers/{name}/ so that it can be offered: the tile’s Share dialog lists what is wrong with it.', { name });
+  return t('Change the gallery copy offers/{name}/ so that it can be offered: its check lists what is wrong with it.', { name });
 }
 
 /** "Start from this" in the gallery, into the builder's input: the copy by its name. */

@@ -991,6 +991,13 @@ export const de = {
   'Your tile changed since you offered version {version}.': 'Deine Kachel hat sich geändert, seit du Version {version} angeboten hast.',
   'Your tile changed since this copy was made.': 'Deine Kachel hat sich geändert, seit diese Kopie gemacht wurde.',
   'Make a new copy': 'Eine neue Kopie machen',
+  // The same path under a builder's answer in the chat (ChatCopies).
+  'The builder is making the copy.': 'Der Builder macht die Kopie.',
+  'The copy as others get it: {title}': 'Die Kopie, wie andere sie bekommen: {title}',
+  'Copy of “{title}” for others': 'Kopie von „{title}“ für andere',
+  'A later answer has the newer copy of “{title}”.': 'Eine spätere Antwort hat die neuere Kopie von „{title}“.',
+  '“{title}” is in the gallery as version {version} and has changed since.': '„{title}“ ist als Version {version} in der Galerie und hat sich seitdem geändert.',
+  'Next steps': 'Nächste Schritte',
   'A new copy, version {version}': 'Eine neue Kopie, Version {version}',
   'What changed since version {version}:': 'Was sich seit Version {version} geändert hat:',
   'Its title or description changes.': 'Ihr Titel oder ihre Beschreibung ändert sich.',
@@ -1020,8 +1027,8 @@ export const de = {
   'What the project {name} is for, in German (optional)': 'Wofür das Projekt {name} ist, auf Deutsch (freiwillig)',
   'Consent text, version {version}. It is kept with the proposal.': 'Text des Einverständnisses, Version {version}. Er wird mit dem Vorschlag gespeichert.',
   'Propose it for everyone': 'Für alle vorschlagen',
-  'Change the gallery copy offers/{name}/ so that it can be offered: the tile’s Share dialog lists what is wrong with it.':
-    'Ändere die Galerie-Kopie offers/{name}/ so, dass sie angeboten werden kann: Der Teilen-Dialog der Kachel zeigt, was daran nicht stimmt.',
+  'Change the gallery copy offers/{name}/ so that it can be offered: its check lists what is wrong with it.':
+    'Ändere die Galerie-Kopie offers/{name}/ so, dass sie angeboten werden kann: Ihre Prüfung zeigt, was daran nicht stimmt.',
   // A copy for others is ready (NoticesPanel).
   'Your copy of “{title}” is ready': 'Deine Kopie von „{title}“ ist fertig',
   'With made-up data in place of yours. Look at it, then say who may take it.': 'Mit ausgedachten Daten statt deiner. Sieh sie dir an und sag dann, wer sie nehmen darf.',
@@ -2789,6 +2796,7 @@ export const de = {
   // --- What the hub says: the chat (i18n/said.ts) --------------------
   'I have a suggestion for the builder.': 'Ich habe einen Vorschlag für den Builder.',
   'I found something in the gallery that may fit.': 'Ich habe in der Galerie etwas gefunden, das passen könnte.',
+  'The copy for others is ready.': 'Die Kopie für andere ist fertig.',
   'Signed in to {agent} again. Send your message again to go on.': 'Wieder bei {agent} angemeldet. Schick deine Nachricht noch einmal, um weiterzumachen.',
   '{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.':
     '{agent} antwortet jetzt im Chat, weil {from} abgemeldet wurde. Routinen laufen erst mit {agent}, wenn du ihn auswählst.',

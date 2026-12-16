@@ -2709,10 +2709,10 @@ async function libraryPrepare(rest) {
     '     and never a top-level key "setup" (it would show the set-up steps as done for whoever takes it).\n' +
     '  2. Take out what is personal: names, places, addresses, account and device ids, the user\'s own settings in the page and the\n' +
     '     scripts. Put in neutral values, or settings that whoever takes it fills in. Never a person\'s data, an address or a secret.\n' +
-    `  3. Run bin/board library prepare ${name} --check and fix every fault it names, in the copy.\n` +
-    '  4. Commit, and list in your answer what you changed in the copy.\n' +
-    '  5. Tell the user that the copy is ready: they offer it themselves in the tile\'s Share dialog on the board page, under\n' +
-    '     "Copies for others", where they see every file first; their notices tell them too. You never offer it.');
+    `  3. Run bin/board library prepare ${name} --check and fix every fault it names, in the copy, until it passes.\n` +
+    '  4. Commit, and end with a short answer: what the copy holds, what you replaced by made-up data, and for a widget\n' +
+    '     offered before what changed since that version. The copy, its consent and the button that offers it stand under\n' +
+    '     your answer by themselves: do not send the user to the Share dialog. You never offer it.');
   return 0;
 }
 
@@ -2744,9 +2744,18 @@ async function prepareCheck(name) {
     console.log('Worth changing, though it stops nothing (manual/cover.md):');
     for (const w of warnings) console.log(`  warning: offers/${name}/${w.file}${Number.isInteger(w.line) ? `:${w.line}` : ''}: ${w.message || w.reason}`);
   }
+  // The version in this server's gallery, and what this copy changes against it.
+  const offered = isObj(res) && isObj(res.offered) && Number.isInteger(res.offered.version) ? res.offered : null;
+  if (offered) {
+    const lines = offered.changes && isObj(offered.changes) ? copyChangeLines(offered.changes) : [];
+    console.log(lines.length > 0
+      ? `Version ${offered.version} of it is in this server's gallery. This copy changes against it:\n${lines.map((l) => `  - ${l}`).join('\n')}`
+      : `Version ${offered.version} of it is in this server's gallery, and this copy is the same.`);
+  }
   if (problems.length === 0) {
-    console.log(`offers/${name}/ can be offered: nothing in it is refused. Commit it, list in your answer what you changed in the copy,\n` +
-      'and tell the user that they offer it themselves in the tile\'s Share dialog on the board page, under "Copies for others". You never offer it.');
+    console.log(`offers/${name}/ can be offered: nothing in it is refused. Commit it and end with a short answer: what the copy holds,\n` +
+      'what you replaced by made-up data' + (offered ? ', and what changed since the version in the gallery' : '') + '. The next step stands under your\n' +
+      'answer by itself (the copy, the consent and the button that offers it): do not send the user to the Share dialog. You never offer it.');
     return 0;
   }
   console.log(`offers/${name}/ cannot be offered yet. Change the copy (never widgets/${name}/) and check again:`);
@@ -2755,6 +2764,22 @@ async function prepareCheck(name) {
     console.log(`  ${where}: ${p.message || p.reason}`);
   }
   return 1;
+}
+
+/** What a copy changes against the version in the gallery (the hub's CopyChanges), in lines. */
+function copyChangeLines(c) {
+  const names = (list) => (Array.isArray(list) ? list.filter((x) => typeof x === 'string') : []);
+  const lines = [];
+  if (c.page) lines.push('its page');
+  if (c.card) lines.push('its title or description');
+  if (c.example) lines.push('its example data');
+  for (const s of Array.isArray(c.scripts) ? c.scripts.filter(isObj) : []) lines.push(`${String(s.path)} (${String(s.change)})`);
+  if (names(c.secretsAdded).length) lines.push(`it newly asks for ${names(c.secretsAdded).join(', ')}`);
+  if (names(c.secretsRemoved).length) lines.push(`it no longer asks for ${names(c.secretsRemoved).join(', ')}`);
+  if (names(c.hostsAdded).length) lines.push(`its scripts newly contact ${names(c.hostsAdded).join(', ')}`);
+  if (isObj(c.dataVersion)) lines.push(`its data shape, from dataVersion ${c.dataVersion.from} to ${c.dataVersion.to}`);
+  if (lines.length === 0) lines.push('only its settings');
+  return lines;
 }
 
 /** `offer --entry <id> --say "<sentence>"` up to three times: the cards under the builder's answer. */

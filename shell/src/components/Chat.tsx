@@ -50,6 +50,7 @@ import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
 import { RoutineProposal } from './Routines.tsx';
 import { JobRequestCard } from './Jobs.tsx';
 import { OfferCards } from './OfferCards.tsx';
+import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
 import {
   AgentIcon,
   AlertIcon,
@@ -996,6 +997,15 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   const requestOf = new Map<string, string>();
   for (const message of chat?.messages ?? []) if (message.run && message.role === 'user' && !requestOf.has(message.run)) requestOf.set(message.run, message.text);
   const lastOffers = chat?.messages.filter((m) => m.offers && m.offers.length > 0).at(-1)?.id ?? null;
+  // A tile's copy for others: the latest answer that made one has its path, and the latest that
+  // changed a tile in the gallery has the hint.
+  const lastCopy = new Map<string, string>();
+  const lastChange = new Map<string, string>();
+  for (const message of chat?.messages ?? []) {
+    if (message.role !== 'agent') continue;
+    for (const name of message.prepared ?? []) lastCopy.set(name, message.id);
+    for (const name of message.changedOffered ?? []) lastChange.set(name, message.id);
+  }
   const titleOf = (name: string) => board.widgets[name]?.manifest.title ?? name;
 
   return (
@@ -1153,6 +1163,18 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     live={message.id === lastOffers}
                     libraryStamp={state.libraryStamp}
                   />
+                )}
+                {message.role === 'agent' && !state.noBuilder && (message.prepared ?? []).map((name) => (
+                  <ChatCopy key={name} name={name} title={titleOf(name)} client={client} state={state} tokens={tokens} latest={lastCopy.get(name) === message.id} />
+                ))}
+                {message.role === 'agent' && !state.noBuilder && (message.changedOffered ?? []).some((name) => lastChange.get(name) === message.id) && (
+                  <div className="chat-next" role="group" aria-label={t('Next steps')} data-run={message.run}>
+                    {(message.changedOffered ?? [])
+                      .filter((name) => lastChange.get(name) === message.id)
+                      .map((name) => (
+                        <ChangedHint key={name} name={name} title={titleOf(name)} at={message.at} client={client} state={state} />
+                      ))}
+                  </div>
                 )}
               </Fragment>
             );

@@ -59,7 +59,7 @@ Nothing else. Never edit widget code (`index.html`, `widget.json`, refresh scrip
 
 ## When something needs building
 
-A new widget, a change to how a widget looks or works, moving or resizing tiles, the theme, a refresh script: that is the builder's work. Do not try it. Run
+A new widget, a change to how a widget looks or works, moving or resizing tiles, the theme, a refresh script, a copy of a widget for the gallery or a new version of one: that is the builder's work. Do not try it. Run
 
     bin/board suggest-build "Add a widget that shows the next three trains from the main station"
 

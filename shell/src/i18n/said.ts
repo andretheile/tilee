@@ -78,6 +78,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'chat.new_conversation': () => t('New conversation'),
   'chat.suggestion_only': () => t('I have a suggestion for the builder.'),
   'chat.offers_only': () => t('I found something in the gallery that may fit.'),
+  'chat.copy_only': () => t('The copy for others is ready.'),
   'chat.signed_in': (v) => t('Signed in to {agent} again. Send your message again to go on.', v),
   'chat.took_over': (v) => t('{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.', v),
   'chat.agent_gone': (v) => t('{next} takes the place of {agent} here: sign in to it in Settings, Agent sign-in, to choose it.', v),
