@@ -320,13 +320,15 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     // Only a tile whose refresh turns into a problem, or out of one, changes the notices; not every run.
     if (refreshProblemsChanged(before, changed)) noticesChanged(bus, user);
     // The account's time zone, in which the refresh windows are: a change reaches the runner here.
-    return c.json({ ok: true, timezone: server.routines.timezone(user) });
+    return c.json({ ok: true, timezone: server.routines.timezone(user), language: server.accounts.language(user) ?? 'en' });
   });
 
   // What the hub kept of the runner's last report, for a runner that starts
   // again (it may have slept): a script runs at its start only when its time has passed. With the
   // account's time zone, in which the refresh windows are.
-  app.get('/api/workspace/refresh-status', (c) => c.json({ widgets: server.records.refreshStatus(c.get('user')), timezone: server.routines.timezone(c.get('user')) }));
+  // The account's language beside it, which scripts and jobs get as BOARD_LANGUAGE (English for an
+  // account that never chose one).
+  app.get('/api/workspace/refresh-status', (c) => c.json({ widgets: server.records.refreshStatus(c.get('user')), timezone: server.routines.timezone(c.get('user')), language: server.accounts.language(c.get('user')) ?? 'en' }));
 
   // The page, the workspace token, and a builder run's token (`bin/board refresh`).
   // With `?wait=1` the answer comes once the script has finished, with its result, so
@@ -379,6 +381,8 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
         server.provisioning?.runnerConnected(user);
         // The person's tables for the assistant, at every connection, the empty list too.
         server.tablesAndKept.connected(user);
+        // The values of the projects' settings, at every connection.
+        server.projectSettings.connected(user);
         // The admin CLI revokes or replaces tokens from another process; the stream ends once the
         // token it was opened with is no longer the user's. It also marks a
         // workspace as running with separate users, or takes the mark away:

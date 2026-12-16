@@ -99,6 +99,7 @@ import { SourceStore } from './sources.ts';
 import { PublishHub } from './publish.ts';
 import { PUBLISH_SITE_BODY_MAX_BYTES } from './publish-api.ts';
 import { ProjectHub } from './projects.ts';
+import { ProjectSettingsStore } from './project-settings.ts';
 import { adminNoticesChanged, noticesChanged } from './notice-events.ts';
 import { NoticeStore } from './notices.ts';
 import { sharedWidget } from './shares.ts';
@@ -514,6 +515,14 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       adminNoticesChanged(adminBus);
     },
   });
+  // The values of the projects' settings; a `time_zone` and a `language` setting are the account's
+  // (an account that never chose a language gets English, as its mails do).
+  const projectSettings = new ProjectSettingsStore({
+    db,
+    triggers,
+    account: (user) => ({ timeZone: parts.routines.timezone(user), language: accounts.language(user) ?? 'en' }),
+    now: options.now,
+  });
   const parts: ServerParts = {
     db,
     accounts,
@@ -846,8 +855,10 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         bus.publish(user, { event: 'projects', data: {} });
         noticesChanged(bus, user);
       },
+      settings: projectSettings,
       now: options.now,
     }),
+    projectSettings,
     // Set in createHub, once the context it works on exists.
     deletions: null as unknown as AccountDeletions,
     notices: new NoticeStore(db, { tileRuns: tileRunInfos, sharedTile: sharedWidget, hubNative: isHubNativeBoard }, options.now),

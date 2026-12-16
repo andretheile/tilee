@@ -345,12 +345,15 @@ fi
 kept_given="$(json_value "$stage/target.json" kept.givenFiles)"
 kept_people="$(json_value "$stage/target.json" kept.tilePeople)"
 kept_projects="$(json_value "$stage/target.json" kept.projects)"
+kept_settings="$(json_value "$stage/target.json" kept.projectSettings)"
 if [[ "${kept_given:-0}" != 0 || "${kept_people:-0}" != 0 || "${kept_projects:-0}" != 0 ]]; then
   kept_what=""
   if [[ "${kept_given:-0}" != 0 ]]; then kept_what="$kept_given file(s) and picture(s) its workspace gave"; fi
   if [[ "${kept_people:-0}" != 0 ]]; then kept_what="${kept_what:+$kept_what and }the people of $kept_people tile(s)"; fi
   # The person's yes to each project (a restore fetches each again at its commit).
   if [[ "${kept_projects:-0}" != 0 ]]; then kept_what="${kept_what:+$kept_what and }$kept_projects project(s) it runs"; fi
+  # The values the person set for those projects' settings go and stay with them.
+  if [[ "${kept_settings:-0}" != 0 ]]; then kept_what="${kept_what:+$kept_what and }$kept_settings value(s) of their settings"; fi
   if [[ "$restore" == true ]]; then echo "Kept as they are, with the account (no archive holds them): $kept_what."
   else echo "Removed with what the import replaces, since they belong to the workspace it replaces: $kept_what of \"$target\"."; fi
 fi

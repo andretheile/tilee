@@ -4,6 +4,8 @@
 //   POST   /api/projects/requests/:id/approve         session: the person's yes
 //   POST   /api/projects/requests/:id/decline         session: the person's no
 //   DELETE /api/projects/:name                        session: the person removes a project
+//   GET    /api/projects/:name/settings               session: its settings, with each value and where it comes from
+//   PUT    /api/projects/:name/settings               session: { values }: the person's values, all or none
 //   GET    /api/workspace/projects                    runner: the record it follows
 //   POST   /api/workspace/projects/requests           runner: a request, with what it fetched and checked
 //   POST   /api/workspace/projects/requests/:id/done  runner: how an apply ended
@@ -22,6 +24,7 @@ import { PROJECT_REQUEST_MAX_BYTES, hiddenCharacterIn, projectRequestProblem, ty
 import { COMMANDS_OFFERED_MAX_BYTES } from '@tilee/rules/project-commands';
 import { SETTINGS_DECLARED_MAX_BYTES } from '@tilee/rules/project-settings';
 import { PROJECT_COMMIT_PATTERN, PROJECT_SLOTS, projectNameProblem, type ProjectsResponse } from './shared/types.ts';
+import { SETTINGS_MAX } from '@tilee/rules/project-settings';
 
 const REQUEST_ID = /^[0-9a-f-]{36}$/;
 const STATE_MAX_BYTES = PROJECT_SLOTS * (SETTINGS_DECLARED_MAX_BYTES + COMMANDS_OFFERED_MAX_BYTES + 4 * 1024) + 16 * 1024;
@@ -29,6 +32,18 @@ const STATE_MAX_BYTES = PROJECT_SLOTS * (SETTINGS_DECLARED_MAX_BYTES + COMMANDS_
 const name = z.string().refine((v) => projectNameProblem(v) === null, { error: 'not a project name' });
 const commit = z.string().regex(PROJECT_COMMIT_PATTERN);
 const text = (max: number) => z.string().max(max).refine((v) => !hiddenCharacterIn(v, true), { error: 'control characters' });
+
+// The person's values by name: a text (a number, a switch's true or false, a choices' list joined by
+// commas), a number, true or false, a list of a choices' values, or null for the default. Each is
+// checked against its setting by the shared rules (project-settings.ts).
+const settingsBody = z.strictObject(
+  {
+    values: z
+      .record(z.string().max(64), z.union([z.string().max(4096), z.number(), z.boolean(), z.array(z.string().max(64)).max(64), z.null()]))
+      .refine((v) => Object.keys(v).length <= SETTINGS_MAX, { error: `at most ${SETTINGS_MAX} values` }),
+  },
+  { error: 'expected { "values": { "<NAME>": <value or null>, ... } }' },
+);
 
 const doneSchema = z.strictObject({
   ok: z.boolean(),
@@ -116,6 +131,34 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (projectNameProblem(project) !== null || !server.projects.remove(c.get('user'), project)) return apiError(c, 404, 'not_found', 'There is no such project.');
     return c.json({ ok: true });
   });
+
+  // A project's settings: the person's alone, on the page. A run's token, the runner's and a
+  // connector's are refused (as the playbook switch refuses them): no value changes without a click.
+  app.get('/api/projects/:name/settings', (c) => {
+    const refused = sessionOnly(c);
+    if (refused) return refused;
+    const project = c.req.param('name') ?? '';
+    const view = projectNameProblem(project) === null ? server.projectSettings.view(c.get('user'), project) : null;
+    if (!view) return apiError(c, 404, 'not_found', 'There is no such project.');
+    return c.json(view);
+  });
+
+  app.put(
+    '/api/projects/:name/settings',
+    bodyLimit({ maxSize: 32 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'The values of a project are at most 32 KB.') }),
+    async (c) => {
+      const refused = sessionOnly(c);
+      if (refused) return refused;
+      const project = c.req.param('name') ?? '';
+      if (projectNameProblem(project) !== null) return apiError(c, 404, 'not_found', 'There is no such project.');
+      const body = await readBody(c, settingsBody);
+      if (body instanceof Response) return body;
+      const result = server.projectSettings.save(c.get('user'), project, body.values);
+      if (!result.ok) return c.json({ error: { code: result.code, message: result.message, ...(result.fields ? { fields: result.fields } : {}) } }, result.status);
+      server.projects.changed(c.get('user'));
+      return c.json(result.view);
+    },
+  );
 
   app.get('/api/workspace/projects', (c) => {
     const refused = runnerOnly(c);

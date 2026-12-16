@@ -66,6 +66,7 @@ import type { PairingNotices } from './pairing.ts';
 import type { RunnerUploads } from './runner-uploads.ts';
 import type { TileExports } from './export.ts';
 import type { ProjectHub } from './projects.ts';
+import type { ProjectSettingsStore } from './project-settings.ts';
 import type { NoticeStore } from './notices.ts';
 import type { TileLibraries } from './tile-libraries.ts';
 
@@ -219,6 +220,8 @@ export interface ServerParts {
   tileExports: TileExports;
   /** External repository projects and owner-approved update proposals. */
   projects: ProjectHub;
+  /** The values of the projects' settings, the person's (project-settings.ts). */
+  projectSettings: ProjectSettingsStore;
   /** Accounts being deleted, from their mark on. Set once the hub's context exists. */
   deletions: AccountDeletions;
   /** What each account saw and dismissed of its notices, and their list (notices.ts). */
