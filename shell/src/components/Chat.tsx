@@ -1,8 +1,9 @@
 // Server mode: the chat with the user's agent. Two tabs: the assistant (the default) talks about the
 // user's data and never changes widgets; the builder changes the board. Under the assistant's tab, a
-// row of chips: the board's own assistant chat and the chats of tiles, each with its own history and
-// agent session (one queue for all of them); a tile chat is opened from a list of the board's tiles
-// and removed after one question. A drawer beside the board on wide screens, a sheet from the bottom
+// row of chips: the board's own assistant chat, the routines' conversation once a routine without a
+// tile reported, and the chats of tiles, each with its own history and agent session (one queue for
+// all of them); a tile chat is opened from a list of the board's tiles, or by its tile's routine, and
+// removed after one question, as the routines' conversation is. A drawer beside the board on wide screens, a sheet from the bottom
 // on phones. Each conversation has its own running state and input, and a dot when something
 // happened in it while another one was shown. An assistant's answer can carry a
 // suggestion for the builder, with a button that passes it on. The panel shows the answer as it is
@@ -24,6 +25,7 @@ import {
   hasPinnedWidget,
   isFolder,
   parseWidgetRef,
+  ROUTINES_CONVERSATION,
   runAgentLabel,
   TILE_CHATS_MAX,
   type AgentName,
@@ -104,6 +106,13 @@ const TABS: Record<ChatMode, { readonly label: string; icon: (p: { size?: number
 const TILE_TAB = {
   get fresh() {
     return t('New conversation in this tile chat: it starts fresh; earlier messages stay here');
+  },
+};
+
+/** The words of the routines' conversation, where they differ from the assistant's. */
+const ROUTINES_TAB = {
+  get fresh() {
+    return t('New conversation about the routines’ reports: it starts fresh; earlier messages stay here');
   },
 };
 
@@ -466,13 +475,15 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
 
   const choose = (next: ChatMode, focus = false) => {
     const remembered = lastAssistant.current;
-    client.setChatTab(next === 'assistant' && tileChats.some((c) => c.conversation === remembered) ? remembered : next);
+    const kept = tileChats.some((c) => c.conversation === remembered) || (remembered === ROUTINES_CONVERSATION && state.routinesChat);
+    client.setChatTab(next === 'assistant' && kept ? remembered : next);
     if (focus) tabRefs.current[next]?.focus();
   };
   // Without the builder (an administrator switched it off) the assistant's tab is the only one.
   const conversations: readonly ChatMode[] = state.noBuilder ? CONVERSATIONS.filter((c) => c !== 'builder') : CONVERSATIONS;
   // A tab's marks stand for all of its conversations.
-  const ofMode = (m: ChatMode): Conversation[] => (m === 'assistant' ? ['assistant', ...tileChats.map((c) => c.conversation)] : ['builder']);
+  const ofMode = (m: ChatMode): Conversation[] =>
+    m === 'assistant' ? ['assistant', ...(state.routinesChat ? [ROUTINES_CONVERSATION as Conversation] : []), ...tileChats.map((c) => c.conversation)] : ['builder'];
 
   return (
     <aside id="chat-panel" className="chat-panel" aria-label={t('Chat')} data-conversation={tab} data-still={stands ? '' : undefined}>
@@ -494,7 +505,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
             type="button"
             className="icon-button"
             aria-label={t('New conversation')}
-            title={tileChat ? TILE_TAB.fresh : TABS[mode].fresh}
+            title={tileChat ? TILE_TAB.fresh : tab === ROUTINES_CONVERSATION ? ROUTINES_TAB.fresh : TABS[mode].fresh}
             disabled={!chat}
             onClick={() => void client.newConversation(tab).catch(() => {})}
           >
@@ -590,9 +601,10 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
 }
 
 /**
- * The chips under the assistant's tab: the board's chat and each tile chat, with a mark while one
- * works and a dot when something happened in it; a list to open the chat of one more tile; and, for
- * the tile chat shown, its Telegram topic and its removal, which asks first.
+ * The chips under the assistant's tab: the board's chat, the routines' conversation while it is
+ * there, and each tile chat, with a mark while one works and a dot when something happened in it; a
+ * list to open the chat of one more tile; and, for the tile chat shown, its Telegram topic and its
+ * removal, which asks first, as the routines' conversation's does.
  */
 function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResponse; state: ClientState; client: BoardClient; tab: Conversation; tileChat: TileChat | null }) {
   const tileChats = state.tileChats ?? [];
@@ -602,6 +614,7 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
   // The question belongs to the tile chat it was asked for.
   useEffect(() => setAsking(false), [tab]);
   const open = new Set(tileChats.map((c) => c.widget));
+  const routines = tab === ROUTINES_CONVERSATION && state.routinesChat;
   const titleOf = (widget: string) => board.widgets[widget]?.manifest.title || widget;
   // The board's own tiles and its folders in their order, a folder by its name: a tile in a folder
   // talks in the folder's chat, and a tile of someone else is not one.
@@ -659,6 +672,7 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
       <div className="chat-tiles-row">
       <div className="chat-tile-chips" role="group" aria-label={t('Assistant chats')}>
         {chip('assistant', t('Board'))}
+        {state.routinesChat && chip(ROUTINES_CONVERSATION, t('Routines'))}
         {tileChats.map((c) => chip(c.conversation, c.title, !hasPinnedWidget(board.board.pinned, c.widget) && !folderByKey(board.board.pinned, c.widget)))}
         {addable.length > 0 && tileChats.length < TILE_CHATS_MAX && (
           <select
@@ -696,7 +710,29 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
           />
         </div>
       )}
+      {routines && (
+        <div ref={menu}>
+          <MoreMenu
+            label={t('More for the routines’ conversation')}
+            className="chat-tile-more"
+            buttonClassName="icon-button chat-tile-more-button"
+            iconSize={15}
+            entries={[{ key: 'remove', label: t('Remove the routines’ conversation'), icon: <TrashIcon size={13} />, disabled: busy, onSelect: () => setAsking(true) }]}
+          />
+        </div>
+      )}
       </div>
+      {routines && asking && (
+        <div className="secret-confirm chat-tile-confirm" role="group" aria-label={t('Remove the routines’ conversation?')}>
+          <p>{t('Remove the routines’ conversation? Its messages and its agent session end; your routines go on, and the next report brings it back.')}</p>
+          <button type="button" className="button button-danger" disabled={busy} onClick={() => act(() => client.removeRoutinesChat())}>
+            {t('Remove')}
+          </button>
+          <button ref={keep} type="button" className="button" disabled={busy} onClick={keepIt}>
+            {t('Keep')}
+          </button>
+        </div>
+      )}
       {tileChat && asking && (
         <div className="secret-confirm chat-tile-confirm" role="group" aria-label={t('Remove this tile chat?')}>
           <p>
@@ -1060,9 +1096,11 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
         aria-label={
           tileTitle !== null
             ? t('Chat of the tile {title}', { title: tileTitle })
-            : mode === 'assistant'
-              ? t('Conversation with the assistant')
-              : t('Conversation with the builder')
+            : conversation === ROUTINES_CONVERSATION
+              ? t('Reports of your routines')
+              : mode === 'assistant'
+                ? t('Conversation with the assistant')
+                : t('Conversation with the builder')
         }
         onScroll={(event) => {
           const el = event.currentTarget;
@@ -1079,6 +1117,14 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
               </span>
               <p className="chat-empty-title">{t('Ask about {title}', { title: tileTitle })}</p>
               <p>{t('This chat has its own history and keeps to this tile; the tile’s routines answer here. Like the assistant, it can update your data but never changes your tiles.')}</p>
+            </div>
+          ) : conversation === ROUTINES_CONVERSATION ? (
+            <div className="chat-empty">
+              <span className="chat-empty-icon" aria-hidden="true">
+                <ClockIcon size={18} />
+              </span>
+              <p className="chat-empty-title">{t('Reports of your routines')}</p>
+              <p>{t('Routines without a tile report here; a tile’s routines report in its chat. Answer a report here to ask about it.')}</p>
             </div>
           ) : mode === 'assistant' ? (
             <div className="chat-empty">
@@ -1420,7 +1466,13 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
             ref={inputRef}
             className="chat-input"
             aria-label={
-              tileTitle !== null ? t('Message in the chat of {title}', { title: tileTitle }) : mode === 'assistant' ? t('Message to the assistant') : t('Message to the builder')
+              tileTitle !== null
+                ? t('Message in the chat of {title}', { title: tileTitle })
+                : conversation === ROUTINES_CONVERSATION
+                  ? t('Message about the routines’ reports')
+                  : mode === 'assistant'
+                    ? t('Message to the assistant')
+                    : t('Message to the builder')
             }
             placeholder={
               status === 'getting-ready' && fresh
@@ -1433,6 +1485,8 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     : t('Connect an agent')
                   : tileTitle !== null
                     ? t('Ask about {title}', { title: tileTitle })
+                    : conversation === ROUTINES_CONVERSATION
+                    ? t('Answer a report')
                     : mode === 'assistant'
                     ? t('Ask the assistant')
                     : t('Ask the builder to change the board')

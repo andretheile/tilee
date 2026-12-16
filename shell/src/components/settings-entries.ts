@@ -76,7 +76,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     icon: ClockIcon,
     // The time zone the routines' times are in, once the routines are known.
     lead: (state) => {
-      const lead = t('Prompts your assistant runs by itself on a schedule. Their answers appear in the assistant’s conversation.');
+      const lead = t('Prompts your assistant runs by itself on a schedule. A tile’s routine reports in its tile’s chat, the others in “Routines”.');
       const zone = state.routines?.timezone;
       return zone ? `${lead} ${t('Times are in {zone}.', { zone: zone.replace(/_/g, ' ') })}` : lead;
     },

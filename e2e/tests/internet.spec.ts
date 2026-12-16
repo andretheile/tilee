@@ -213,6 +213,8 @@ test('a routine\'s run given more internet than chosen is stopped at once: the c
   await page.emulateMedia({ colorScheme: 'light' });
   await dialog.getByRole('button', { name: 'Done' }).click();
   const panel = await openChat(page);
+  // In "Routines", where a routine without a tile reports.
+  await panel.locator('.chat-tile-chip[data-conversation="routines"]').click();
   const warning = panel.locator('.chat-notice[data-notice="internet"]');
   await expect(warning).toHaveCount(1);
   await expect(warning).toHaveAttribute('data-tone', 'warning');

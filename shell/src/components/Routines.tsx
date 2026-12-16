@@ -1,5 +1,6 @@
 // Server mode: the routines panel. A routine is a prompt that the
-// assistant runs by itself on a schedule; its answers appear in the assistant's conversation. The
+// assistant runs by itself on a schedule; a tile's routine reports in that tile's chat, every other
+// one in the chat's conversation "Routines", which the panel opens once it is there. The
 // panel lists the routines with their next run and last result, adds and edits them (title,
 // schedule, prompt, quiet), switches them on and off, runs one now, deletes one, and shows today's
 // runs against the daily limit.
@@ -28,6 +29,7 @@ import {
   ROUTINE_WAIT_MINUTES,
   internetFit,
   parseWidgetRef,
+  ROUTINES_CONVERSATION,
   type ChannelName,
   type ChannelsResponse,
   type InternetFit,
@@ -460,6 +462,8 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
     void client.loadModels();
     // Where a routine's result can be told besides the board.
     if (state.board?.mode === 'server') void client.loadChannels();
+    // Whether the conversation "Routines" is there, for the way to it.
+    if (state.board?.mode === 'server') void client.loadTileChats();
   }, [client]);
 
   const act = async (key: string, id: string, action: () => Promise<unknown>) => {
@@ -522,6 +526,16 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                 </div>
                 {limited && <p className="routine-usage-note">{t('The daily limit is reached: routines wait for tomorrow.')}</p>}
               </div>
+            )}
+            {data && data.routines.length > 0 && (
+              <p className="share-hint routines-where" data-testid="routines-where">
+                {t('A tile’s routine reports in that tile’s chat, which it opens if needed; every other routine reports in the chat’s conversation “Routines”, never in the board’s chat.')}{' '}
+                {state.routinesChat && (
+                  <button type="button" className="link-button" onClick={() => client.showChatAt(ROUTINES_CONVERSATION)}>
+                    {t('Open “Routines”')}
+                  </button>
+                )}
+              </p>
             )}
             {data && !online && (
               <p className="dialog-notice" role="status">
