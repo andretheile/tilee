@@ -348,7 +348,24 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
     body: {
       projects: [
         { name: 'quentin_coach', state: 'ready', commit: '1'.repeat(40), env: 'python', message: 'quentin\'s checkout' },
-        { name: 'quentin_tally', state: 'ready', commit: null, lock: lock1Sha, env: 'python', message: 'quentin\'s environment' },
+        {
+          name: 'quentin_tally',
+          state: 'ready',
+          commit: null,
+          lock: lock1Sha,
+          env: 'python',
+          message: 'quentin\'s environment',
+          // What the package's contract declares, as the runner read it: kept with his project, so it goes with it.
+          contract: {
+            lock: lock1Sha,
+            found: true,
+            problem: null,
+            settings: { no_dotenv_env: 'TALLY_NO_DOTENV', optional: [{ env: 'TALLY_KINDS', type: 'choices', default: 'a', label: 'quentin\'s kinds', choices: [{ value: 'a' }, { value: 'b' }] }] },
+            settingsProblem: null,
+            commands: { scripts: ['quentin-tally'], commands: [{ name: 'tally-show', argv: ['quentin-tally', 'show'], summary: 'Shows quentin\'s tally', writes: false, tables: [], timeout_s: 30 }], exit_codes: { ok: 0 } },
+            commandsProblem: null,
+          },
+        },
         { name: 'tapcount', state: 'ready', commit: null, lock: createHash('sha256').update(tapLock, 'utf8').digest('hex'), env: 'python', message: null },
       ],
     },

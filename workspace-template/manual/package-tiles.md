@@ -40,9 +40,8 @@ outputs = [                                          # what the sign-in writes, 
 no_dotenv_env = "EXAMPLE_NO_DOTENV"      # its switch that stops it reading a .env file; never a setting
 optional = [                             # variables it reads besides; one without a default is required
   { env = "EXAMPLE_TZ", default = "UTC", type = "iana_timezone", description = "the person's time zone" },
-  { env = "EXAMPLE_KINDS", type = "choices", default = "a", label = { en = "Kinds", de = "Arten" },
-    help = { en = "What it collects.", de = "Was es sammelt." }, choices = [ { value = "a" }, { value = "b" } ] },
-]
+  { env = "EXAMPLE_KINDS", type = "choices", default = "a", label = { en = "Kinds", de = "Arten" }, help = { en = "What it collects.", de = "Was es sammelt." }, choices = [ { value = "a" }, { value = "b" } ] },
+]                                        # an entry is one line (TOML's rule for { }); or write each as a [[settings.optional]] table
 
 [[assistant.commands]]                   # what it offers the person's assistant: one table per command
 name = "item-show"                       # a-z, 0-9 and -, at most 32

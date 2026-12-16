@@ -363,7 +363,7 @@ print(json.dumps([
     r.JOBS['import'] == c['commands']['backfill'],
     limit == f"{c['commands']['backfill_timeout_s'] // 3600}h",
     [r.OK, r.CODE_NEEDED, r.NOT_FINISHED, r.SIGNIN_NEEDED, r.BUSY, r.RATE_LIMITED] == [codes['ok'], codes['mfa_required'], codes['mfa_required'], codes['auth_required'], codes['busy'], codes['rate_limited']],
-    set(r.EXTRA_ENV) <= {o['env'] for o in c['settings']['optional']},
+    set(r.EXTRA_ENV) <= {o['env'] for o in c['settings']['optional']} | {c['settings']['no_dotenv_env']},
     [r.TIME_ZONE_ENV] == [o['env'] for o in c['settings']['optional'] if o['type'] == 'iana_timezone'] and r.TIME_ZONE_ENV not in r.EXTRA_ENV,
     all(v in shown for v in c['database']['views']),
     'note' in c['database']['view_columns']['daily'] and 'note' not in shown and '*' not in shown,
