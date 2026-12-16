@@ -105,7 +105,9 @@ function files() {
 }
 
 async function ready(world: World, server: ServerHub, prefix: string) {
-  const user = await world.user(prefix, { name: 'Ada Example', files: () => files() });
+  // The browser's own zone is the account's first one (the page sends it while the account has none):
+  // named here, so that the machine's zone does not decide what the card shows.
+  const user = await world.user(prefix, { name: 'Ada Example', files: () => files(), timezoneId: 'Europe/Berlin' });
   await user.runner.connect();
   await user.runner.reportSecrets(true);
   await user.page.goto('/');
