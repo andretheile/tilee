@@ -1006,6 +1006,19 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
     for (const name of message.prepared ?? []) lastCopy.set(name, message.id);
     for (const name of message.changedOffered ?? []) lastChange.set(name, message.id);
   }
+  // The agent's next steps stand under the newest answer only, while nothing newer was said there
+  // (a notice is not said) and no message is on its way or running.
+  const newest = chat?.messages.filter((m) => m.role !== 'notice').at(-1);
+  const nextUnder = newest?.role === 'agent' && newest.next && newest.next.length > 0 && !run && !state.outbox[conversation] ? newest.id : null;
+  const sendNext = async (text: string) => {
+    setError(null);
+    try {
+      await client.sendMessage(text, conversation);
+      atBottom.current = true;
+    } catch (failure) {
+      if (!(failure instanceof UnreachableError)) setError(sendErrorText(failure, named));
+    }
+  };
   const titleOf = (name: string) => board.widgets[name]?.manifest.title ?? name;
 
   return (
@@ -1167,12 +1180,19 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                 {message.role === 'agent' && !state.noBuilder && (message.prepared ?? []).map((name) => (
                   <ChatCopy key={name} name={name} title={titleOf(name)} client={client} state={state} tokens={tokens} latest={lastCopy.get(name) === message.id} />
                 ))}
-                {message.role === 'agent' && !state.noBuilder && (message.changedOffered ?? []).some((name) => lastChange.get(name) === message.id) && (
+                {message.role === 'agent' && ((!state.noBuilder && (message.changedOffered ?? []).some((name) => lastChange.get(name) === message.id)) || message.id === nextUnder) && (
+                  // The next steps: the page's own first, then the agent's suggestions, one look.
                   <div className="chat-next" role="group" aria-label={t('Next steps')} data-run={message.run}>
-                    {(message.changedOffered ?? [])
-                      .filter((name) => lastChange.get(name) === message.id)
-                      .map((name) => (
-                        <ChangedHint key={name} name={name} title={titleOf(name)} at={message.at} client={client} state={state} />
+                    {!state.noBuilder &&
+                      (message.changedOffered ?? [])
+                        .filter((name) => lastChange.get(name) === message.id)
+                        .map((name) => <ChangedHint key={name} name={name} title={titleOf(name)} at={message.at} client={client} state={state} />)}
+                    {message.id === nextUnder &&
+                      message.next?.map((text) => (
+                        // Exactly this text goes as the person's message: shown as text, never as markup.
+                        <button key={text} type="button" className="chat-suggest" data-testid="next-step" disabled={blocked} onClick={() => void sendNext(text)}>
+                          {text}
+                        </button>
                       ))}
                   </div>
                 )}

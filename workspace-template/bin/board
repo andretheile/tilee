@@ -80,6 +80,9 @@ const USAGE = `Usage: bin/board <command>
                                now. Exit 0 started or already done (the key), 4 not now (busy or a
                                limit; nothing queued), 1 refused, 3 not reachable
   suggest-build "<request>"    In an assistant run: propose a change for the builder
+  suggest "<text>" ["<text>" ...]
+                               In a chat run: up to three next steps the user would likely say,
+                               shown as buttons under your answer; a press sends that text
   tell [--file <path> ...] "<text>"
                                In an assistant run: send the user a short message (and up to 4 files)
                                where they chose to be told (Telegram, mail), besides your answer
@@ -2262,6 +2265,39 @@ async function suggestBuild(args) {
   return 0;
 }
 
+// ---------------------------------------------------------------- next steps under the answer
+
+const MAX_NEXT_STEPS = 3;
+const MAX_NEXT_STEP = 80;
+/** What a next step may not hold: a line break or another control character, or one that turns text around (as HIDDEN_RE). */
+const NEXT_NOT_TEXT = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+
+async function suggestNext(args) {
+  const texts = args.map((a) => a.trim());
+  if (texts.length === 0 || texts.some((t) => t === '')) throw usageError('suggest needs one to three texts, each in quotes: suggest "<text>" ["<text>" ...].');
+  if (texts.length > MAX_NEXT_STEPS) throw new CliError(`At most ${MAX_NEXT_STEPS} suggestions; keep the likeliest.`, 2);
+  for (const t of texts) {
+    if (NEXT_NOT_TEXT.test(t)) throw new CliError(`"${visible(t)}" holds a line break, a control character or one that changes the direction of text. Each suggestion is one line of plain text.`, 2);
+    if ([...t].length > MAX_NEXT_STEP) throw new CliError(`"${t}" has ${[...t].length} characters; at most ${MAX_NEXT_STEP}. Say it shorter.`, 2);
+  }
+  if (new Set(texts).size !== texts.length) throw new CliError('Each suggestion once.', 2);
+  const run = process.env.BOARD_RUN;
+  if (!run || !/^[A-Za-z0-9_.:-]{1,128}$/.test(run)) {
+    throw new CliError('suggest works only in a run started by the board\'s chat (BOARD_RUN is not set). Say the next steps in your answer instead.');
+  }
+  const res = await hostedApi('POST', `/api/workspace/runs/${encodeURIComponent(run)}/next`, JSON.stringify({ texts }));
+  if (!res) { console.log('This board is local: it has no chat to show buttons in. Say the next steps in your answer instead.'); return 0; }
+  if (res.shown === false) {
+    console.log(res.reason === 'routine'
+      ? 'Not shown: nobody can press a button under a routine\'s answer. Let your answer stand without them.'
+      : 'Not shown: this answer goes to the user by their channel (Telegram or mail), where there are no buttons. Let your answer stand without them.');
+    return 0;
+  }
+  console.log(`Shown under your answer as ${texts.length === 1 ? 'a button' : `${texts.length} buttons`}; a press sends that text as the user's message.\n` +
+    'Do not repeat them in your answer. A second suggest in this run replaces these.');
+  return 0;
+}
+
 // ---------------------------------------------------------------- giving files
 
 const GIVEN_FILE_MAX_BYTES = 20 * 1024 * 1024;
@@ -4095,6 +4131,7 @@ async function main(argv) {
     case 'now': return now(rest);
     case 'routine': case 'routines': return routine(rest);
     case 'suggest-build': return suggestBuild(rest);
+    case 'suggest': return suggestNext(rest);
     case 'tell': return tellUser(rest);
     case 'library': return library(rest);
     case 'offer': return offerCards(rest);
