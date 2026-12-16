@@ -1802,7 +1802,7 @@ export class Runner {
     const shown = /^\/runner\/projects\/([a-z][a-z0-9_]{0,31})\/(settings|commands)$/.exec(pathname);
     if (method === 'GET' && shown) {
       const result = shown[2] === 'settings' ? await this.projects.settingsShown(shown[1]!) : await this.projects.commandsShown(shown[1]!);
-      return result.ok ? json(200, { text: result.text }) : refused(result.error);
+      return result.ok ? json(200, { text: result.text, ...('names' in result ? { names: result.names } : {}) }) : refused(result.error);
     }
     const obj = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     if (method === 'POST' && pathname === '/runner/projects/add') {
