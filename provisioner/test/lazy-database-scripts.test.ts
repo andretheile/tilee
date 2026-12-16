@@ -239,17 +239,21 @@ describe('scripts/restore-database and the projects\' schemas', () => {
   ];
   // What is no project's: the schema board (db's), a schema of board_rw's under no project's name.
   const OTHERS = ['7; 2615 16390 SCHEMA - board db', '218; 1259 16403 TABLE board settled db', '8; 2615 16391 SCHEMA - Odd board_rw', '219; 1259 16404 TABLE Odd x board_rw', '3504; 0 0 ACL board FUNCTION guard() db'];
-  const server = (toc: string[], now: string[], fails = false, tablesNow = '') => {
+  type Options = { fails?: boolean; tablesNow?: string; project?: string; slot?: string; dependents?: string; restoreFails?: boolean };
+  const server = (toc: string[], now: string[], o: Options = {}) => {
     const state = tmp('restore-state-');
     const bin = tmp('restore-bin-');
     for (const name of ['docker', 'psql', 'pg_restore', 'pg_dump']) fs.symlinkSync(STAND_IN, path.join(bin, name));
     fs.writeFileSync(path.join(state, 'toc'), [...TOC_HEAD, ...toc].join('\n') + '\n');
     fs.writeFileSync(path.join(state, 'schemas-now'), now.map((n) => `${n}\n`).join(''));
-    if (fails) fs.writeFileSync(path.join(state, 'schema-fails'), '');
-    fs.writeFileSync(path.join(state, 'tables-now'), tablesNow);
+    if (o.fails) fs.writeFileSync(path.join(state, 'schema-fails'), '');
+    if (o.restoreFails) fs.writeFileSync(path.join(state, 'restore-fails'), '');
+    fs.writeFileSync(path.join(state, 'tables-now'), o.tablesNow ?? '');
+    fs.writeFileSync(path.join(state, 'slot'), o.slot ?? '');
+    fs.writeFileSync(path.join(state, 'dependents'), o.dependents ?? '');
     const dump = path.join(state, 'given.dump');
     fs.writeFileSync(dump, 'PGDMP a dump');
-    const r = spawnSync('/bin/bash', [path.join(PR, 'restore-database'), 'ann', dump, '--yes'], {
+    const r = spawnSync('/bin/bash', [path.join(PR, 'restore-database'), 'ann', dump, '--yes', ...(o.project ? ['--project', o.project] : [])], {
       encoding: 'utf8',
       env: { PATH: `${bin}:/usr/bin:/bin`, HOME: tmp('restore-home-'), LANG: 'C', FAKE_STATE: state, BOARD_REMOVED_DIR: tmp('restore-removed-'), BOARD_RESTORE_WATCH_SECONDS: '0.05' },
       timeout: 60_000,
@@ -257,36 +261,49 @@ describe('scripts/restore-database and the projects\' schemas', () => {
     const read = (f: string) => (fs.existsSync(path.join(state, f)) ? fs.readFileSync(path.join(state, f), 'utf8') : '');
     return { code: r.status, out: r.stdout + r.stderr, log: read('log').trim().split('\n'), restored: read('restored-list').trim().split('\n') };
   };
+  const RESTORED_AS = (who: string, lines: string[]) => lines.map((l) => `${who}: ${l}`);
 
-  it('removes every project\'s schema there now, makes each again with the set-up before and after, and puts back the dump\'s', () => {
+  it('removes every project\'s schema there now as db, makes each again with the set-up before and after, and puts back each project\'s schema as restore with its owner role lent, then public as backup', () => {
     const r = server([...PUBLIC, ...COACH, ...OTHERS], ['coach', 'tides']);
     expect(r.code, r.out).toBe(0);
-    expect(r.out).toContain('removed:  counts of public,coach,tides');
-    expect(r.out).toContain('put back: public: 1 tables, 0 views, 0 sequences, 0 functions, 0 types; project coach: 1 tables, 0 views, 1 sequences, 0 functions, 0 types; 7 entries of the dump in all');
-    expect(r.out).toContain("functions: those the dump opens to the tiles' queries are opened to them again, nothing else of the dump's rights");
+    expect(r.out).toContain('removed:  counts of public,coach,tides; 0 large objects; 8 kB in all');
+    expect(r.out).toContain('put back: public: 1 tables, 0 views, 0 sequences, 0 functions, 0 types; project coach: 1 tables, 0 views, 1 sequences, 0 functions, 0 types; 6 entries of the dump in all');
+    expect(r.out).toContain("functions: those of the schema public the dump opens to the tiles' queries are opened to them again, nothing else of the dump's rights; a project's are open to the workspace's readers");
+    expect(r.out).toContain('each project\'s schema is put back as the role restore acting as the project\'s owner role (proj_<name>)');
     expect(r.out).toContain("Opened again to the tiles' queries, as the dump had them: 2 function(s)");
     expect(r.out).toContain('the schema of each project (coach, tides)');
     expect(r.out).toContain("not in a dump: a project's environment (its runner builds it again) and its sign-in");
-    // The dump of the database as it was holds the projects' schemas too.
-    expect(r.log[1]).toBe('pg_dump --username=backup --dbname=board --schema=public --schema=coach --schema=tides --large-objects --format=custom --compress=6');
-    // tides, which the dump lacks, is looked at; it has no table now, so no line names it.
-    expect(r.log[0]).toBe('tables of tides');
+    // A loan a run cut off left is taken back first; tides, which the dump lacks, is looked at; it
+    // has no table now, so no line names it; the dump of the database as it was holds the projects' schemas too.
+    expect(r.log.slice(0, 3)).toEqual(['lend back', 'tables of tides', 'pg_dump --username=backup --dbname=board --schema=public --schema=coach --schema=tides --large-objects --format=custom --compress=6']);
     expect(r.out).not.toMatch(/nothing of project/);
-    expect(r.log.slice(2)).toEqual([
+    expect(r.log.slice(3)).toEqual([
       'remove schemas=coach,tides',
       'board-db schema coach',
       'board-db schema tides',
-      'pg_restore --username=backup --dbname=board --no-owner --verbose',
-      'functions schemas=public,coach,tides',
+      'lend coach',
+      'pg_restore --dbname=board --verbose --username=restore --role=proj_coach --no-owner --no-privileges',
+      'lend back',
+      'pg_restore --dbname=board --verbose --username=backup --no-owner',
+      'functions of public',
       'board-db schema coach',
       'board-db schema tides',
     ]);
-    // The schemas' own entries and what is no project's stay out; of the rights only the functions' come.
-    expect(r.restored).toEqual([...PUBLIC, COACH[1], COACH[2], COACH[3], COACH[5]]);
+    // The schemas' own entries and what is no project's stay out; of the rights only public's functions' come.
+    expect(r.restored).toEqual([...RESTORED_AS('role=proj_coach', [COACH[1]!, COACH[2]!, COACH[3]!]), ...RESTORED_AS('username=backup', PUBLIC)]);
+  });
+
+  it('a dump from before the projects had owner roles names board_rw as a schema\'s owner, and one made since its owner role: both are a project\'s by name', () => {
+    const owned = COACH.map((l) => l.replace(/ board_rw$/, ' proj_coach'));
+    const r = server([...PUBLIC, ...owned, '9; 2615 16392 SCHEMA - tides'], []);
+    expect(r.code, r.out).toBe(0);
+    expect(r.log).toContain('board-db schema tides');
+    expect(r.log).toContain('pg_restore --dbname=board --verbose --username=restore --role=proj_coach --no-owner --no-privileges');
+    expect(r.restored.filter((l) => l.startsWith('role=proj_coach'))).toHaveLength(3);
   });
 
   it('a dump without a project\'s schema (taken before backups held them) puts back the schema public; the projects\' schemas are made again, empty, and each one that has tables now is named before the confirmation', () => {
-    const r = server(PUBLIC, ['coach', 'tides'], false, 'coach 3\ntides 0\n');
+    const r = server(PUBLIC, ['coach', 'tides'], { tablesNow: 'coach 3\ntides 0\n' });
     expect(r.code, r.out).toBe(0);
     expect(r.out).toContain('put back: public: 1 tables, 0 views, 0 sequences, 0 functions, 0 types; 3 entries of the dump in all');
     expect(r.out).toMatch(/\nThe dump holds nothing of project coach: its 3 tables are removed and not put back; the dump taken before the restore, \S+\/board-ws-ann-db-\S+-before-restore\.dump, holds them\.\n/);
@@ -295,37 +312,97 @@ describe('scripts/restore-database and the projects\' schemas', () => {
     expect(r.out.indexOf('nothing of project coach')).toBeLessThan(r.out.indexOf('Dumped the database as it was to'));
     const named = /the dump taken before the restore, (\S+), holds them/.exec(r.out)![1];
     expect(r.out).toContain(`Dumped the database as it was to ${named}`);
-    expect(r.log[0]).toBe('tables of coach,tides');
-    expect(r.log.slice(2)).toEqual(['remove schemas=coach,tides', 'board-db schema coach', 'board-db schema tides', 'pg_restore --username=backup --dbname=board --no-owner --verbose', 'functions schemas=public,coach,tides', 'board-db schema coach', 'board-db schema tides']);
-    expect(r.restored).toEqual(PUBLIC);
+    expect(r.log[1]).toBe('tables of coach,tides');
+    expect(r.log.slice(3)).toEqual(['remove schemas=coach,tides', 'board-db schema coach', 'board-db schema tides', 'pg_restore --dbname=board --verbose --username=backup --no-owner', 'functions of public', 'board-db schema coach', 'board-db schema tides']);
+    expect(r.restored).toEqual(RESTORED_AS('username=backup', PUBLIC));
   });
 
-  it('names the dump\'s functions that have no rights in it, which come back closed; one with rights in the dump is not named', () => {
+  it('names the dump\'s functions of the schema public that have no rights in it, which come back closed; one with rights in the dump, and a project\'s, are not named', () => {
     const fns = [
       '230; 1255 16500 FUNCTION public km(numeric) board_rw',
       '231; 1255 16501 FUNCTION public open_to_all(text, integer) board_rw',
       '232; 1255 16502 FUNCTION coach doubled(numeric) board_rw',
       '233; 1255 16503 AGGREGATE coach total(numeric) board_rw',
+      '235; 1255 16505 AGGREGATE public total(numeric) board_rw',
       '234; 1255 16504 FUNCTION board guard() db',
     ];
     const r = server([...PUBLIC, ...COACH, ...fns], []);
     expect(r.code, r.out).toBe(0);
-    expect(r.out).toContain("  2 function(s) of the dump have no rights in it (open to everyone when it was taken, or from before functions were closed), so they come back closed to the tiles' queries; the builder opens one a tile needs with GRANT EXECUTE ON FUNCTION <name> TO board_ro: coach.total(numeric), public.open_to_all(text, integer)\n");
+    expect(r.out).toContain("  2 function(s) of the dump have no rights in it (open to everyone when it was taken, or from before functions were closed), so they come back closed to the tiles' queries; the builder opens one a tile needs with GRANT EXECUTE ON FUNCTION <name> TO board_ro: public.open_to_all(text, integer), public.total(numeric)\n");
     expect(server([...PUBLIC, ...COACH], []).out).not.toMatch(/have no rights in it/);
   });
 
   it('a workspace without a project puts back the dump\'s projects\' schemas, made first by the set-up', () => {
     const r = server([...PUBLIC, ...COACH], []);
     expect(r.code, r.out).toBe(0);
-    expect(r.log.slice(1)).toEqual(['remove schemas=', 'board-db schema coach', 'pg_restore --username=backup --dbname=board --no-owner --verbose', 'functions schemas=public,coach', 'board-db schema coach']);
+    expect(r.log.slice(2)).toEqual(['remove schemas=', 'board-db schema coach', 'lend coach', 'pg_restore --dbname=board --verbose --username=restore --role=proj_coach --no-owner --no-privileges', 'lend back', 'pg_restore --dbname=board --verbose --username=backup --no-owner', 'functions of public', 'board-db schema coach']);
     expect(r.out).not.toMatch(/The dump holds nothing of project/);
   });
 
   it('when the set-up cannot make a project\'s schema, nothing is put back, and it says where the database as it was is', () => {
-    const r = server([...PUBLIC, ...COACH], ['coach'], true);
+    const r = server([...PUBLIC, ...COACH], ['coach'], { fails: true });
     expect(r.code).not.toBe(0);
     expect(r.out).toMatch(/the projects' schemas could not be made, so the dump was not put back; the database is now empty, and \S+before-restore\.dump holds what was in it:\n {2}coach: board-db: the schema could not be made/);
     expect(r.log.some((l) => l.startsWith('pg_restore'))).toBe(false);
+  });
+
+  describe('--project <name>: one project\'s schema of a dump, in place of that project\'s schema', () => {
+    const THRESY = [
+      '5; 2615 16388 SCHEMA - thresy andi',
+      '216; 1259 16401 TABLE thresy activities andi',
+      '217; 1259 16402 VIEW thresy weekly andi',
+      '3401; 0 16401 TABLE DATA thresy activities andi',
+      '3502; 0 0 ACL thresy TABLE activities andi',
+    ];
+    it('takes only that schema: sets the schema there now aside as db (its slot\'s sessions ended), makes it anew, puts the dump\'s back in one transaction as restore with the owner role lent, and drops what was set aside', () => {
+      const r = server([...THRESY, ...PUBLIC, ...COACH], ['coach', 'thresy'], { project: 'thresy', slot: '2', dependents: 'view public.over_runs' });
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).toContain('This puts the schema thresy of');
+      expect(r.out).toContain('replaced: counts of thresy');
+      expect(r.out).toContain('put back: 1 tables, 1 views, 0 sequences, 0 functions, 0 types; 3 entries of the dump in all, in one transaction, as the role restore acting as the project\'s owner role proj_thresy');
+      expect(r.out).toContain('removed with the project\'s schema as it is, since they depend on it (the builder makes them again): view public.over_runs');
+      expect(r.out).toContain('the sessions of the project\'s runs (project2, projcmd2) are ended');
+      expect(r.out).toMatch(/Dumped the project's schema thresy as it was to \S+\/board-ws-ann-db-\S+-thresy-before-restore\.dump/);
+      expect(r.out).toMatch(/Put back all 3 entries of the schema thresy, as restore acting as proj_thresy; the project's next refresh migrates it to the package's version, which must be the dump's or newer\. What was there before is in /);
+      expect(r.log).toEqual([
+        'lend back',
+        'pg_dump --username=backup --dbname=board --schema=thresy --format=custom --compress=6',
+        'set aside thresy slot=2',
+        'board-db schema thresy',
+        'lend thresy',
+        'pg_restore --dbname=board --verbose --username=restore --role=proj_thresy --no-owner --no-privileges --single-transaction',
+        'lend back',
+        'drop aside thresy-before-restore',
+        'board-db schema thresy',
+      ]);
+      expect(r.restored).toEqual(RESTORED_AS('role=proj_thresy', [THRESY[1]!, THRESY[2]!, THRESY[3]!]));
+    });
+
+    it('a project that has no schema yet gets one; nothing is set aside or dumped', () => {
+      const r = server(THRESY, [], { project: 'thresy' });
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).toContain('replaced: nothing (there is no schema thresy yet; the set-up makes it)');
+      expect(r.log).toEqual(['lend back', 'board-db schema thresy', 'lend thresy', 'pg_restore --dbname=board --verbose --username=restore --role=proj_thresy --no-owner --no-privileges --single-transaction', 'lend back', 'board-db schema thresy']);
+    });
+
+    it('when the putting back fails (a run made a table meanwhile), the new schema goes and the one set aside comes back: nothing was changed, and it says so', () => {
+      const r = server(THRESY, ['thresy'], { project: 'thresy', slot: '1', restoreFails: true });
+      expect(r.code).toBe(1);
+      expect(r.out).toContain('A run of the project (its refresh or a job) made something in the schema thresy while the dump was put back, so the putting back failed whole, and nothing was changed: the project\'s schema thresy is as it was. Run this again while the tile is idle.');
+      expect(r.log.slice(-4)).toEqual(['pg_restore --dbname=board --verbose --username=restore --role=proj_thresy --no-owner --no-privileges --single-transaction', 'lend back', 'put aside back thresy-before-restore', 'board-db schema thresy']);
+    });
+
+    it('refuses a dump without that schema, a name that is no project\'s, and changes nothing', () => {
+      const none = server([...PUBLIC, ...COACH], ['coach'], { project: 'thresy' });
+      expect(none.code).toBe(1);
+      expect(none.out).toContain('holds no schema thresy, so nothing was replaced (a database of your own: rename the schema that holds its tables to thresy and dump only it with pg_dump -Fc -n thresy --no-owner --no-privileges; docs/operator-guide.md)');
+      expect(none.log).toEqual(['lend back']);
+      for (const name of ['public', 'Thresy', 'pg_x', 'board']) {
+        const bad = server(THRESY, [], { project: name });
+        expect(bad.code).toBe(1);
+        expect(bad.out).toContain(`"${name}" is not a project's name`);
+      }
+    });
   });
 });
 

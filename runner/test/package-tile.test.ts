@@ -381,7 +381,7 @@ describe.skipIf(!python)('the scaffold\'s scripts, against stand-ins', () => {
     // The database's address, the fixed settings, the user's time zone from the workspace, and the
     // tile's folder of the file space for the refresh and the job, not the sign-in.
     const files = path.join(ws.dir, 'files', 'example-sync');
-    expect(ws.log().find((l) => l.args[1] === 'once')).toMatchObject({ db: 'postgresql:///board?host=%2Frun%2Fboard%2Fdb&options=-csearch_path%3Dexample_sync%2Cpublic', dir: files, extra: '1', zone: 'Europe/Berlin' });
+    expect(ws.log().find((l) => l.args[1] === 'once')).toMatchObject({ db: 'postgresql:///board?host=%2Frun%2Fboard%2Fdb&options=-csearch_path%3Dexample_sync', dir: files, extra: '1', zone: 'Europe/Berlin' });
     expect(ws.log().filter((l) => l.args[0] !== 'sql').map((l) => [l.args[0], l.dir, l.extra, l.zone])).toEqual([
       ['db', null, '1', 'Europe/Berlin'], ['login', null, '1', 'Europe/Berlin'], ['login', null, '1', 'Europe/Berlin'], ['login', null, '1', 'Europe/Berlin'],
       ['db', files, '1', 'Europe/Berlin'], ['sync', files, '1', 'Europe/Berlin'], ['db', files, '1', 'Europe/Berlin'], ['sync', files, '1', 'Europe/Berlin'],

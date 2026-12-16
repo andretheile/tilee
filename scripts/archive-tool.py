@@ -31,7 +31,7 @@ container with a memory and a time limit (the scripts start it so), never on the
   measure-dump --dump FILE --max N
       Whether this image's pg_restore reads the dump, how large it unpacks (its SQL, counted as
       it streams, stopped beyond N), and which projects' schemas it holds (as scripts/restore-database
-      takes them: a schema of the dump that belongs to board_rw, under a project's name).
+      takes them: a schema of the dump under a project's name, whatever owner the dump names).
 
 Formats: a part is a POSIX tar (pax), gzip-compressed, of the volume's
 entries below its root, in name order (by bytes, segment by segment), without the root itself. In
@@ -1222,8 +1222,10 @@ def cmd_extract(args):
 
 # --------------------------------------------------------------------------- the database's dump
 
-# A project's schema in pg_restore's list of a dump: its own entry, owned by board_rw.
-DUMP_PROJECT_SCHEMA = re.compile(r'^[0-9]+; [0-9]+ [0-9]+ SCHEMA - ([a-z][a-z0-9_]{0,31}) board_rw$')
+# A project's schema in pg_restore's list of a dump: its own entry, under a project's name, whatever
+# its owner (proj_<name> since the projects have owner roles, board_rw in a dump from before; the
+# restore gives it to the owner role either way).
+DUMP_PROJECT_SCHEMA = re.compile(r'^[0-9]+; [0-9]+ [0-9]+ SCHEMA - ([a-z][a-z0-9_]{0,31})(?: \S+)?$')
 
 
 def cmd_measure_dump(args):

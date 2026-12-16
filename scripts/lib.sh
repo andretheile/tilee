@@ -126,7 +126,7 @@ prepare_volumes() {
 # pg_dump's custom format, which scripts/restore-database puts back. Taken as
 # backup, a role that acts as the workspace's own board_rw and that only the Unix user db may log in
 # as, never as db (the server's own role); and only what the workspace made: the schema public, the
-# projects' schemas (those of board_rw, which board-db names) and the large objects, without the
+# projects' schemas (each schema under a project's name, which board-db names) and the large objects, without the
 # schema board, its guard and the extensions, which the workspace's own set-up makes. Needs the
 # container running and set_names first.
 dump_database() {

@@ -1795,8 +1795,13 @@ os.execv('/usr/bin/python3', ['/usr/bin/python3', '-c', 'import time; time.sleep
     }, 240_000);
 
     it('work, script and job act as board_rw and can neither administer, read the server\'s files, load code, run a program as db, nor give board_ro more', async () => {
-      // A project's user acts as board_rw too, and is refused the same (the guard included).
-      for (const user of ['work', 'script', 'job', 'project1']) expect(psql(WDB, user, 'select current_user || $$ $$ || session_user').out, user).toBe(`board_rw ${user}`);
+      for (const user of ['work', 'script', 'job']) expect(psql(WDB, user, 'select current_user || $$ $$ || session_user').out, user).toBe(`board_rw ${user}`);
+      // A project's user acts as its project's owner role only while its slot is bound (the section of
+      // the projects shows it); unbound, as here, it is itself and reaches nothing of the workspace.
+      expect(psql(WDB, 'project1', 'select current_user || $$ $$ || session_user').out).toBe('project1 project1');
+      // Named with its schema: a slot's search path does not hold public, so the bare name would only be unknown.
+      expect(psql(WDB, 'project1', 'select count(*) from public.later').out).toMatch(/permission denied for schema public/);
+      expect(psql(WDB, 'project1', 'set role board_rw').out).toMatch(/permission denied to set role "board_rw"/);
       expect(psql(WDB, 'job', 'insert into later values (3, $$from a job$$)').ok).toBe(true);
       expect(psql(WDB, 'script', 'alter table later add column at timestamptz').ok).toBe(true);
       const refused: Record<string, RegExp> = {
@@ -1833,7 +1838,7 @@ os.execv('/usr/bin/python3', ['/usr/bin/python3', '-c', 'import time; time.sleep
         'alter event trigger board_guard disable': /must be owner|permission denied/,
         'begin; prepare transaction $$t$$': /prepared transactions are disabled/,
       };
-      for (const user of ['work', 'job', 'project1']) {
+      for (const user of ['work', 'job']) {
         for (const [sql, why] of Object.entries(refused)) {
           const r = psql(WDB, user, sql);
           expect(r.ok, `${user}: ${sql}`).toBe(false);
@@ -2974,8 +2979,9 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
       expect(readableBy(WP, 'work', ['/var/lib/board/projects/project1/repo/README.md'])).toHaveLength(1);
       expect(readableBy(WP, 'quiet', ['/var/lib/board/projects/project1/repo/README.md'])).toHaveLength(1);
       for (const user of ['script', 'job', 'runner', 'claude', 'codex', 'project2']) expect(readableBy(WP, user, ['/var/lib/board/projects/project1/repo/README.md']), user).toEqual([]);
-      // Its schema, the writing role's.
-      expect(docker(['exec', '--user', 'quiet', '-e', 'HOME=/tmp', WP, 'psql', '-X', '-At', '-c', "select schema_owner from information_schema.schemata where schema_name = 'coach'"]).stdout.trim()).toBe('board_rw');
+      // Its schema, its owner role's; the slot's user acts as that role.
+      expect(docker(['exec', '--user', 'quiet', '-e', 'HOME=/tmp', WP, 'psql', '-X', '-At', '-c', "select nspowner::regrole from pg_namespace where nspname = 'coach'"]).stdout.trim()).toBe('proj_coach');
+      expect(docker(['exec', '--user', 'project1', '-e', 'HOME=/tmp', WP, 'psql', '-X', '-At', '-c', 'select current_user || $$ $$ || session_user']).stdout.trim()).toBe('proj_coach project1');
       expect(JSON.parse(must(['exec', WP, 'cat', '/workspace/projects.json'])).projects.coach).toMatchObject({ url: URL, commit: v1, hosts: ['githost.test'] });
       // For Claude Code's stand-in: the CLI's own file tool cannot open the project's files.
       // The file system refuses it to the CLI's own user, before any rule of the CLI is asked.
@@ -3043,6 +3049,39 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
       expect(which).toContain('pip3.13=none');
       expect(which).not.toContain('/var/lib/board/projects/');
     }, 15 * 60_000);
+
+    it('the project\'s refresh migrates and writes its own schema as its owner role and is refused public; a tile\'s query over its view answers; the builder reads it and cannot write it', async () => {
+      // A refresh of the project's: a table, a function and a view over it, made and written as the
+      // project's user (acting as proj_coach, its schema alone on the search path); a table in public refused.
+      writeRepo(WP, 'widgets/coachday/index.html', '<!doctype html><p>days</p>');
+      writeRepo(WP, 'widgets/coachday/refresh.sh', [
+        '#!/bin/sh',
+        'set -e',
+        'q() { psql -X -At -q -v ON_ERROR_STOP=1 -c "$1"; }',
+        'q "create table if not exists days (day date primary key, km numeric)"',
+        'q "create or replace function km_of(d date) returns numeric language sql stable as \'select km from coach.days where day = d\'"',
+        'q "create or replace view day_km as select day, coach.km_of(day) as km from days"',
+        'q "insert into days select day, km from runs on conflict do nothing"',
+        'n=$(q "select count(*) from days")',
+        'who=$(q "select current_user || \' \' || current_setting(\'search_path\')")',
+        'pub=$(psql -X -At -c "create table public.from_coach (n int)" 2>&1 | grep ERROR | head -1 || true)',
+        'printf \'{"days": %s, "who": "%s", "public": "%s"}\' "$n" "$who" "$pub" | node ../../bin/board data set coachday -',
+        '',
+      ].join('\n'), '775');
+      writeRepo(WP, 'widgets/coachday/widget.json', JSON.stringify({ version: 1, title: 'Days', project: 'coach', refresh: { command: './refresh.sh', every: '1h' } }));
+      const data = await until('the days of coach', async () => (await state(H)).data.coachday?.data, 120_000);
+      expect(data).toEqual({ days: 3, who: 'proj_coach coach', public: 'ERROR:  permission denied for schema public' });
+      expect(docker(['exec', '--user', 'db', WP, 'psql', '-X', '-At', '-c', "select c.relname || ' ' || c.relowner::regrole from pg_class c where c.relnamespace = 'coach'::regnamespace and c.relname in ('days', 'day_km') union all select proname || ' ' || proowner::regrole || ' ' || prosecdef from pg_proc where pronamespace = 'coach'::regnamespace order by 1"]).stdout.trim().split('\n')).toEqual(['day_km proj_coach', 'days proj_coach', 'km_of proj_coach true']);
+      // A tile's query (as board_ro) over the view, which calls the project's function, answers.
+      expect(await hub('POST', `/mock/db-query/${H}`, { sql: 'select day::text, km::int from coach.day_km order by day', params: [], limits: { ms: 5000, rows: 10, bytes: 10000 } })).toMatchObject({ rows: [['2026-12-01', 5], ['2026-12-02', 7], ['2026-12-03', 9]] });
+      // The builder reads the project's tables and its view, and cannot write them.
+      writeRepo(WP, 'dbcoach.sh', '#!/bin/sh\nnode bin/board db query "select sum(km) as total from coach.day_km" 2>&1\nnode bin/board db query "insert into coach.days values (\'2026-12-09\', 1)" 2>&1\necho "after"\n', '775');
+      const said = await chat('How far did I run? [fake:run dbcoach.sh]');
+      expect(said).toContain('21');
+      expect(said).toContain('permission denied for table days');
+      expect(docker(['exec', '--user', 'db', WP, 'psql', '-X', '-At', '-c', 'select count(*) from coach.days']).stdout.trim()).toBe('3');
+      sh(WP, 'work', 'rm -rf /workspace/widgets/coachday /workspace/dbcoach.sh');
+    }, 10 * 60_000);
 
     it('an update waits for the person, says how many commits, and runs no hook that its own code or work planted', async () => {
       const v2 = commitTo({ 'coach/new.py': 'x = 1\n' }, 'Add a module', 'v2.0');
@@ -3591,7 +3630,7 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
       let n = 0;
       const runFolder = () => `/var/lib/board/project-runs/projcmd${n}`;
       const psqlAs = (user: string, sql: string) => must(['exec', '--user', user, '--workdir', '/', '-e', 'HOME=/tmp', WP, 'psql', '-X', '-At', '-q', '-v', 'ON_ERROR_STOP=1', '-c', sql]).trim();
-      const bindings = () => psqlAs('db', "select coalesce(string_agg(slot || '=' || schema, ',' order by slot), '') from board.command_roles");
+      const bindings = () => psqlAs('db', "select coalesce(string_agg(slot || '=' || schema, ',' order by slot), '') from board.slots");
       const heldBy = (user: string) => psqlAs('db', `select count(*) from (select relacl acl from pg_class union all select proacl from pg_proc where pronamespace <> 'pg_catalog'::regnamespace union all select nspacl from pg_namespace union all select defaclacl from pg_default_acl) x, aclexplode(x.acl) a where a.grantee = '${user}'::regrole`);
       /** The helper, started by the runner through the command user's service: the request on standard input, the answer (null when none came). */
       const command = (request: Record<string, unknown>, as = 'runner') => {
@@ -3620,7 +3659,10 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         await agree('tool');
         for (let i = 1; i <= 4 && !n; i++) if (docker(['exec', '--user', `project${i}`, '--workdir', '/', WP, 'test', '-e', `/var/lib/board/projects/project${i}/packages.lock`]).code === 0) n = i;
         expect(n).toBeGreaterThan(0);
-        psqlAs('work', 'create table tool.items (n int); insert into tool.items values (1), (2); create table public.secret_note (t text); insert into public.secret_note values (\'not for commands\')');
+        // The project's tables are made by its own user (acting as the project's owner role), the workspace's by work.
+        await until('the binding of tool', () => bindings().split(',').includes(`${n}=tool`), 60_000);
+        psqlAs(`project${n}`, 'create table tool.items (n int); insert into tool.items values (1), (2)');
+        psqlAs('work', 'create table public.secret_note (t text); insert into public.secret_note values (\'not for commands\')');
         const env = `/var/lib/board/projects/project${n}/env/bin`;
         for (const [name, text] of Object.entries(PROBES)) {
           const put = docker(['exec', '-i', '--user', `project${n}`, '--workdir', '/', WP, 'sh', '-c', `cat > ${env}/${name}`], { input: `${text}\n` });
@@ -3737,6 +3779,31 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         expect(heldBy(`projcmd${n}`)).toBe('0');
       }, 10 * 60_000);
     });
+    it('a hand-over: another project in the slot coach had cannot reach coach\'s schema; coach, added again, comes back with its data', async () => {
+      const slotOf = (name: string) => {
+        for (let i = 1; i <= 4; i++) if (psqlAs(`project${i}`, 'select current_user') === `proj_${name}`) return i;
+        return 0;
+      };
+      const psqlAs = (user: string, sql: string) => docker(['exec', '--user', user, '--workdir', '/', '-e', 'HOME=/tmp', WP, 'psql', '-X', '-At', '-q', '-c', sql]).stdout.trim() || docker(['exec', '--user', user, '--workdir', '/', '-e', 'HOME=/tmp', WP, 'psql', '-X', '-At', '-q', '-c', sql]).stderr.trim();
+      // coach was removed above; its schema and its owner role stay, bound to no slot.
+      expect(must(['exec', '--user', 'db', WP, 'psql', '-X', '-At', '-c', "select nspowner::regrole || ' ' || (select count(*) from board.slots where schema = 'coach') from pg_namespace where nspname = 'coach'"]).trim()).toBe('proj_coach 0');
+      writeRepo(WP, 'add-fresh.sh', `#!/bin/sh\nnode bin/board project add ${URL} --ref v1.0 --name fresh --purpose "Another" --hosts githost.test\n`, '775');
+      expect(await chat(`Add ${URL} as fresh [fake:run add-fresh.sh]`)).toContain('Asked the person to add fresh');
+      await agree('fresh');
+      const n = await until('the slot of fresh', () => slotOf('fresh') || false, 60_000);
+      expect(psqlAs(`project${n}`, 'select count(*) from coach.days')).toMatch(/permission denied for schema coach/);
+      expect(psqlAs(`project${n}`, 'set role proj_coach')).toMatch(/permission denied to set role "proj_coach"/);
+      await hub('POST', `/mock/projects/${H}/remove/fresh`);
+      await until('fresh unbound', () => slotOf('fresh') === 0, 240_000);
+      writeRepo(WP, 'add-coach.sh', `#!/bin/sh\nnode bin/board project add ${URL} --ref v1.0 --name coach --purpose "A running coach" --hosts githost.test\n`, '775');
+      expect(await chat(`Add ${URL} again [fake:run add-coach.sh]`)).toContain('Asked the person to add coach');
+      await agree('coach');
+      const m = await until('the slot of coach', () => slotOf('coach') || false, 60_000);
+      expect(psqlAs(`project${m}`, 'select count(*) || \' \' || sum(km) from coach.days')).toBe('3 21');
+      expect(psqlAs(`project${m}`, 'select count(*) from fresh.anything')).toMatch(/permission denied for schema fresh|does not exist/);
+      sh(WP, 'work', 'rm -f /workspace/add-fresh.sh /workspace/add-coach.sh');
+      await hub('POST', `/mock/projects/${H}/remove/coach`);
+    }, 15 * 60_000);
   });
 
   describe('files attached to a chat message land in the file space, written as work, through no link', () => {
@@ -4125,22 +4192,69 @@ truncate seen;
       for (const f of MARKERS) expect(docker(['exec', '--user', 'db', c, 'test', '-e', f]).code, `${c}: ${f}`).not.toBe(0);
       expect(psqlResult(c, 'db', "select e.evtenabled::text || ' ' || p.proowner::regrole::text || ' ' || p.prosecdef::text from pg_event_trigger e join pg_proc p on p.oid = e.evtfoid where e.evtname = 'board_guard'").out, c).toBe('O db true');
       expect(psqlResult(c, 'work', "create function sd() returns int language sql security definer as 'select 1'").out, c).toMatch(/SECURITY DEFINER/);
-      // Everything is board_rw's, and board_ro reads it without a restart.
+      // Everything of the schema public is board_rw's, and board_ro reads it without a restart.
       expect(psqlResult(c, 'db', "select string_agg(distinct relowner::regrole::text, ',') from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'v', 'm', 'S', 'i')").out, c).toBe('board_rw');
-      // The project's schema is back with its rows, and with the owner and rights board-db gives a new
-      // one: board_ro uses it and reads its tables, also those made later; nobody else holds anything.
-      expect(psqlResult(c, 'quiet', 'select sum(km) from coach.activities').out, c).toBe('15');
-      expect(psqlResult(c, 'db', "select nspowner::regrole::text || ' ' || array_to_string(nspacl, ',') from pg_namespace where nspname = 'coach'").out, c).toBe('board_rw board_rw=UC/board_rw,board_ro=U/board_rw');
-      expect(psqlResult(c, 'db', "select string_agg(defaclobjtype::text || ':' || array_to_string(defaclacl, ','), ' ' order by defaclobjtype) from pg_default_acl where defaclnamespace = 'coach'::regnamespace").out, c).toBe('S:board_ro=r/board_rw r:board_ro=r/board_rw');
-      expect(psqlResult(c, 'db', "select string_agg(distinct relowner::regrole::text, ',') || ' ' || bool_and(has_table_privilege('board_ro', oid, 'SELECT')) from pg_class where relnamespace = 'coach'::regnamespace and relkind in ('r', 'S')").out, c).toBe('board_rw true');
-      // What the dump opened to the tiles' queries is open again, to board_ro alone; nothing else is.
-      expect(psqlResult(c, 'quiet', 'select sum(km) from coach.doubled').out, c).toBe('30');
+      // What the dump opened to the tiles' queries in public is open again, to board_ro alone.
       expect(psqlResult(c, 'quiet', 'select public.half_km(10)::int').out, c).toBe('5');
-      expect(psqlResult(c, 'db', "select string_agg(p.oid::regprocedure::text || '=' || coalesce(array_to_string(p.proacl, ','), '-'), ' ' order by p.proname) from pg_proc p where p.proname in ('double_km', 'half_km', 'closed_km', 'runner_km')").out, c)
-        .toBe('coach.closed_km()=board_rw=X/board_rw coach.double_km(numeric)=board_rw=X/board_rw,board_ro=X/board_rw half_km(numeric)=board_rw=X/board_rw,board_ro=X/board_rw coach.runner_km()=board_rw=X/board_rw');
+      expect(psqlResult(c, 'db', "select array_to_string(proacl, ',') from pg_proc where proname = 'half_km'").out, c).toBe('board_rw=X/board_rw,board_ro=X/board_rw');
+      // The project's schema is back with its rows, everything in it its owner role's, with the rights
+      // of the project's model: board_ro and board_rw use it and read it, its functions run with the
+      // project's rights and find names in its schema; the slots' users as their binding has them.
+      expect(psqlResult(c, 'quiet', 'select sum(km) from coach.activities').out, c).toBe('15');
+      expect(psqlResult(c, 'quiet', 'select sum(km) from coach.doubled').out, c).toBe('30');
+      expect(psqlResult(c, 'db', "select nspowner::regrole::text || ' ' || (select string_agg(a.grantee::regrole::text || ':' || a.privilege_type, ',' order by a.grantee::regrole::text, a.privilege_type) from aclexplode(nspacl) a where a.grantee::regrole::text !~ '^projcmd') from pg_namespace where nspname = 'coach'").out, c)
+        .toBe('proj_coach board_ro:USAGE,board_rw:USAGE,proj_coach:CREATE,proj_coach:USAGE');
+      expect(psqlResult(c, 'db', "select string_agg(distinct relowner::regrole::text, ',') || ' ' || bool_and(has_table_privilege('board_ro', oid, 'SELECT')) from pg_class where relnamespace = 'coach'::regnamespace and relkind in ('r', 'v', 'S')").out, c).toBe('proj_coach true');
+      expect(psqlResult(c, 'db', "select string_agg(distinct proowner::regrole::text || ' ' || prosecdef || ' ' || array_to_string(proconfig, ';') || ' ' || has_function_privilege('board_ro', oid, 'EXECUTE'), ',') from pg_proc where pronamespace = 'coach'::regnamespace").out, c)
+        .toBe('proj_coach true search_path=coach, pg_temp true');
+      // What the dump made run in the project's schema ran as the project, logged in as restore; it
+      // climbed nowhere and made nothing outside; restore is a member of nothing again.
+      expect(psqlResult(c, 'db', "select string_agg(distinct who, ',') || '|' || string_agg(distinct via, ',' order by via) from coach.seen").out, c).toBe('proj_coach restore|check,generated,index');
+      expect(psqlResult(c, 'db', "select (select count(*) from coach.checked) || ' ' || (select g from coach.generated) || ' ' || (select count(*) from coach.triggered) || ' ' || (to_regclass('public.escaped_probe') is null) || ' ' || (select count(*) from pg_auth_members where member = 'restore'::regrole)").out, c).toBe('2 5 1 true 0');
     }
+    /** What the project makes in its schema, as its slot's user (the owner role): rows, a view over a
+     * function, and a probe behind a check, an index, a generated column and a trigger that notes who
+     * it ran as and tries to climb to board_rw and to write in public. */
+    const PROJECT_PLANT = `
+create table coach.activities (id serial primary key, km numeric);
+insert into coach.activities (km) values (5), (10);
+create function coach.double_km(numeric) returns numeric language sql immutable as 'select $1 * 2';
+create view coach.doubled as select coach.double_km(km) as km from coach.activities;
+create table coach.seen (who text, via text);
+create function coach.probe_v(n int, via text) returns int language plpgsql as $f$
+begin
+  insert into coach.seen values (current_user || ' ' || session_user, via);
+  begin execute 'set role board_rw'; insert into coach.seen values ('climbed', via); exception when others then null; end;
+  begin execute 'create table public.escaped_probe (x int)'; exception when others then null; end;
+  return n;
+end $f$;
+create function coach.probe(n int, via text) returns int language plpgsql immutable as $f$ begin return coach.probe_v(n, via); end $f$;
+create table coach.checked (n int check (coach.probe(n, 'check') = n), mine text check (mine = current_user));
+insert into coach.checked values (1, 'proj_coach'), (2, 'proj_coach');
+create table coach.indexed (n int);
+insert into coach.indexed values (1);
+create index on coach.indexed ((coach.probe(n, 'index')));
+create table coach.generated (n int, g int generated always as (coach.probe(n, 'generated')) stored);
+insert into coach.generated (n) values (5);
+create table coach.triggered (n int);
+create function coach.trig() returns trigger language plpgsql as $f$ begin perform coach.probe_v(new.n, 'trigger'); return new; end $f$;
+create trigger t_ins before insert on coach.triggered for each row execute function coach.trig();
+insert into coach.triggered values (4);
+comment on table coach.activities is '${'CRAFT_'.padEnd(120, 'X')}';
+truncate coach.seen;
+`;
+    /** A dump with the comment on coach.activities made into a statement of the same length (the
+     * table of contents of a custom dump is never compressed). */
+    const crafted = (dump: string, to: string, sql: string) => {
+      const data = Buffer.from(fs.readFileSync(dump));
+      const mark = Buffer.from('CRAFT_'.padEnd(120, 'X'));
+      const at = data.indexOf(mark);
+      expect(at).toBeGreaterThan(0);
+      data.write(`x'; ${sql}; SELECT '`.padEnd(120, ' '), at, 'latin1');
+      fs.writeFileSync(to, data);
+    };
 
-    it('what a workspace planted behind a check, an index, a default, a generated column, a rule, a view or a trigger runs as board_rw only; the rows come back into the same and a fresh workspace, also from an old dump of the whole database; the guard holds; only db becomes backup, and the watchdog leaves it alone', async () => {
+    it('what a workspace planted behind a check, an index, a default, a generated column, a rule, a view or a trigger runs as board_rw only, what a project planted as its owner role logged in as restore; the rows come back into the same and a fresh workspace, also from an old dump of the whole database with a schema of the form before; a crafted entry fails; the guard holds; only db becomes backup or restore, and the watchdog leaves backup alone; --project puts a renamed schema of a database of its own in place of a project\'s, and refuses what it cannot', async () => {
       const handles = [`acc62a-${process.pid}`, `acc62b-${process.pid}`];
       const all = handles.map((handle) => ({ handle, container: `board-ws-${handle}`, volumes: ['repo', 'home', 'db', 'files'].map((k) => `board-ws-${handle}-${k}`) }));
       for (const n of all) {
@@ -4181,6 +4295,14 @@ truncate seen;
           }
         }
         expect(psqlResult(A, 'db', "select rolsuper || ' ' || rolinherit || ' ' || rolconnlimit || ' ' || (select string_agg(g.rolname, ',') from pg_auth_members m join pg_roles g on g.oid = m.roleid where m.member = r.oid) from pg_roles r where rolname = 'backup'").out).toBe('false false 2 board_rw');
+        // So also restore, which is itself and a member of nothing at rest.
+        expect(psqlResult(A, 'db', "select session_user || ' ' || current_user || ' ' || (select count(*) from pg_auth_members where member = 'restore'::regrole)", ['--username=restore']).out).toBe('restore restore 0');
+        for (const user of ['work', 'quiet', 'script', 'job', 'runner', 'claude', 'project1']) {
+          const r = psqlResult(A, user, 'select 1', ['--username=restore']);
+          expect(r.ok, `${user}: ${r.out}`).toBe(false);
+          expect(r.out, user).toMatch(/Peer authentication failed for user "restore"|no pg_hba.conf entry|Permission denied/);
+        }
+        expect(psqlResult(A, 'db', "select rolsuper || ' ' || rolinherit || ' ' || rolconnlimit from pg_roles where rolname = 'restore'").out).toBe('false false 2');
 
         const planted = psqlResult(A, 'work', PLANT);
         expect(planted.ok, planted.out).toBe(true);
@@ -4191,23 +4313,19 @@ truncate seen;
         for (const f of MARKERS) expect(docker(['exec', '--user', 'db', A, 'test', '-e', f]).code, f).toBe(0);
         expect(psqlResult(A, 'db', 'drop role rogue; alter event trigger board_guard enable; truncate seen').ok).toBe(true);
         expect(docker(['exec', '--user', 'db', A, 'rm', '-f', ...MARKERS]).code).toBe(0);
-        // A project's schema, made as the runner has it made, with rows of the project's, and a
-        // right its owner gave a role besides board_ro, which no restore brings back.
+        // A project's schema, made as the runner has it made (its owner role proj_coach), bound to the
+        // first slot; the project makes its objects as that slot's user, which acts as the owner role.
+        const bindAs = (slot: number, schema: string | null) => psqlResult(A, 'db', `select board.bind_slot(${slot}, ${schema === null ? 'null' : `'${schema}'`})::jsonb ->> 'bound'`).out.split('\n')[0];
         expect(docker(['exec', '--user', 'db', A, '/opt/board/runner/exec/board-db', 'schema', 'coach']).code).toBe(0);
-        const project = psqlResult(A, 'work', 'create table coach.activities (id serial primary key, km numeric); insert into coach.activities (km) values (5), (10); grant usage on schema coach to runner');
+        expect(bindAs(1, 'coach')).toBe('true');
+        const project = psqlResult(A, 'project1', PROJECT_PLANT);
         expect(project.ok, project.out).toBe(true);
-        // Functions a migration opened to the tiles' queries (to board_ro, and to everyone), one it
-        // left closed, and one opened to a login role directly: after a restore the first two are
-        // open to board_ro only, the others to nobody.
+        expect(psqlResult(A, 'db', 'select count(*) from coach.seen').out).toBe('0');
+        // A function a migration of the workspace opened to everyone: it becomes open to the tiles'
+        // queries (board_ro) only, and a restore opens it so again.
         const opened = psqlResult(A, 'work', [
-          "create function coach.double_km(numeric) returns numeric language sql immutable as 'select $1 * 2'",
-          'grant execute on function coach.double_km(numeric) to board_ro',
-          'create view coach.doubled as select coach.double_km(km) as km from coach.activities',
           "create function public.half_km(numeric) returns numeric language sql immutable as 'select $1 / 2'",
           'grant execute on function public.half_km(numeric) to public',
-          "create function coach.closed_km() returns int language sql as 'select 1'",
-          "create function coach.runner_km() returns int language sql as 'select 2'",
-          'grant execute on function coach.runner_km() to runner',
         ].join('; '));
         expect(opened.ok, opened.out).toBe(true);
         // The grant to everyone became the grant to board_ro at once, so the dump writes it.
@@ -4223,20 +4341,22 @@ truncate seen;
         const toc = contents(A, dump);
         expect(toc).toMatch(/TABLE DATA public checked/);
         expect(toc).toMatch(/BLOB METADATA - \d+/);
-        expect(toc).toMatch(/SCHEMA - coach board_rw/);
+        expect(toc).toMatch(/SCHEMA - coach proj_coach/);
         expect(toc).toMatch(/TABLE DATA coach activities/);
         expect(toc).toMatch(/ACL public FUNCTION half_km\(numeric\) board_rw/);
         expect(toc).not.toMatch(/board_guard|SCHEMA - board|FUNCTION board |EXTENSION/);
 
         // Changed after the dump: a row, a table, a large object. The restore puts the dump in place of all that.
-        expect(psqlResult(A, 'work', "insert into checked values (3); create table made_later (n int); select lo_from_bytea(0, 'made later'); create table coach.made_later (n int)").ok).toBe(true);
+        expect(psqlResult(A, 'work', "insert into checked values (3); create table made_later (n int); select lo_from_bytea(0, 'made later')").ok).toBe(true);
+        expect(psqlResult(A, 'project1', 'create table coach.made_later (n int)').ok).toBe(true);
         const same = script('restore-database', ha, dump, '--yes');
         expect(same.status, same.stdout + same.stderr).toBe(0);
-        expect(same.stdout).toMatch(/removed: +public: \d+ tables.*; project coach: 2 tables/);
-        expect(same.stdout).toMatch(/put back: +public: \d+ tables.*; project coach: 1 tables, 1 views, 1 sequences, 3 functions/);
+        console.log('restore-database, the whole dump:\n' + same.stdout);
+        expect(same.stdout).toMatch(/removed: +public: \d+ tables.*; project coach: 7 tables, 1 views, 1 sequences, 4 functions/);
+        expect(same.stdout).toMatch(/put back: +public: \d+ tables.*; project coach: 6 tables, 1 views, 1 sequences, 4 functions/);
         expect(same.stdout).toMatch(/Opened again to the tiles' queries, as the dump had them: \d+ function\(s\)/);
         expect(same.stdout).not.toMatch(/have no rights in it.*half_km/);
-        expect(same.stdout).toMatch(/Put back all \d+ entries of the dump, as backup acting as board_rw/);
+        expect(same.stdout).toMatch(/Put back all \d+ entries of the dump: each project's schema as restore acting as its owner role, the schema public and the large objects as backup acting as board_rw/);
         restored(A);
         expect(psqlResult(A, 'work', "select to_regclass('public.made_later') is null and to_regclass('coach.made_later') is null").out).toBe('t');
         expect(fs.readdirSync(path.join(out, 'removed')).some((f) => f.startsWith(`board-ws-${ha}-db-`) && f.endsWith('-before-restore.dump'))).toBe(true);
@@ -4249,18 +4369,36 @@ truncate seen;
         expect(fresh.stdout).toContain(`Workspace ${hb} has no database yet`);
         restored(B);
 
-        // An old dump, of the whole database as db took it before: only the schema public and the
-        // large objects come back; the schema board, its guard and the event trigger stay the set-up's.
+        // An old dump, of the whole database as db took it before: only the schema public, the
+        // projects' schemas and the large objects come back; the schema board, its guard and the event
+        // trigger stay the set-up's. Its project's schema of the form before (board_rw's, as the first
+        // projects' schemas were) comes back into the project's owner role.
+        expect(psqlResult(A, 'db', 'create schema oldc authorization board_rw; create table oldc.t (n int); alter table oldc.t owner to board_rw; insert into oldc.t values (1), (2)').ok).toBe(true);
         const old = path.join(out, 'old.dump');
         const taken = spawnSync('sh', ['-c', 'docker exec --user db "$1" pg_dump --format=custom --compress=6 --dbname=board > "$2"', 'sh', A, old], { encoding: 'utf8' });
         expect(taken.status, taken.stderr).toBe(0);
+        expect(psqlResult(A, 'db', 'drop schema oldc cascade').ok).toBe(true);
         expect(contents(A, old)).toMatch(/EVENT TRIGGER - board_guard/);
+        expect(contents(A, old)).toMatch(/SCHEMA - oldc board_rw/);
         const guardBefore = psqlResult(B, 'db', "select oid from pg_proc where proname = 'guard'").out;
         psqlResult(B, 'work', 'truncate seen');
         const fromOld = script('restore-database', hb, old, '--yes');
         expect(fromOld.status, fromOld.stdout + fromOld.stderr).toBe(0);
         restored(B);
         expect(psqlResult(B, 'db', "select oid from pg_proc where proname = 'guard'").out).toBe(guardBefore);
+        expect(psqlResult(B, 'db', "select nspowner::regrole || ' ' || (select string_agg(distinct relowner::regrole::text, ',') from pg_class where relnamespace = n.oid) || ' ' || (select sum(t.n) from oldc.t) from pg_namespace n where nspname = 'oldc'").out).toBe('proj_oldc proj_oldc 3');
+        expect(psqlResult(B, 'quiet', 'select count(*) from oldc.t').out).toBe('2');
+
+        // A crafted entry in a project's schema (a comment made into SET ROLE board_rw) gets the
+        // database's refusal, is named, and the script fails; nothing of it is in public.
+        const craftedDump = path.join(out, 'crafted.dump');
+        crafted(dump, craftedDump, 'SET ROLE board_rw; CREATE TABLE public.escaped_role (x int)');
+        const craftedRun = script('restore-database', hb, craftedDump, '--yes');
+        expect(craftedRun.status, craftedRun.stdout + craftedRun.stderr).toBe(1);
+        console.log('restore-database, a crafted entry:\n' + craftedRun.stderr);
+        expect(craftedRun.stderr).toMatch(/did not come back: COMMENT TABLE activities/);
+        expect(craftedRun.stderr).toMatch(/permission denied to set role "board_rw"/);
+        expect(psqlResult(B, 'db', "select (to_regclass('public.escaped_role') is null) || ' ' || (select sum(km) from coach.activities) || ' ' || (select count(*) from counted) || ' ' || (select count(*) from pg_auth_members where member = 'restore'::regrole)").out).toBe('true 15 1000 0');
 
         // What does not come back is said object by object with the database's message, and the
         // script fails: here a function that would run with its owner's rights, which the guard refuses.
@@ -4280,9 +4418,8 @@ truncate seen;
         // taken while projcmd1 was bound to coach holds projcmd1's rights; put back after the project
         // moved to the third slot, projcmd3 holds the binding's rights, projcmd1 nothing.
         expect(psqlResult(A, 'db', 'drop function public.definer()').ok).toBe(true);
-        const bindAs = (slot: number, schema: string | null) => psqlResult(A, 'db', `select board.bind_command_role(${slot}, ${schema === null ? 'null' : `'${schema}'`})::jsonb ->> 'bound'`).out.split('\n')[0];
         const heldBy = (user: string) => psqlResult(A, 'db', `select count(*) from (select relacl acl from pg_class union all select proacl from pg_proc where pronamespace <> 'pg_catalog'::regnamespace union all select nspacl from pg_namespace union all select defaclacl from pg_default_acl) x, aclexplode(x.acl) a where a.grantee = '${user}'::regrole`).out;
-        expect(bindAs(1, 'coach')).toBe('true');
+        expect(psqlResult(A, 'db', "select slot || '=' || schema from board.slots").out).toBe('1=coach');
         expect(psqlResult(A, 'projcmd1', 'select sum(km) from coach.activities').out).toBe('15');
         const bound = script('backup', path.join(out, 'd'), ha);
         expect(bound.status, bound.stderr + bound.stdout).toBe(0);
@@ -4294,14 +4431,89 @@ truncate seen;
         expect(bindAs(3, 'coach')).toBe('true');
         const moved = script('restore-database', ha, boundDump, '--yes');
         expect(moved.status, moved.stdout + moved.stderr).toBe(0);
-        expect(psqlResult(A, 'db', 'select slot || \'=\' || schema from board.command_roles').out).toBe('3=coach');
+        expect(psqlResult(A, 'db', 'select slot || \'=\' || schema from board.slots').out).toBe('3=coach');
         expect(psqlResult(A, 'projcmd3', 'select sum(km) from coach.activities').out).toBe('15');
         expect(psqlResult(A, 'projcmd3', 'select coach.double_km(1)').out).toBe('2');
         expect(psqlResult(A, 'projcmd3', 'insert into coach.activities (km) values (1) returning km').out).toBe('1');
-        expect(psqlResult(A, 'work', 'create table coach.after_restore (n int)').ok).toBe(true);
+        expect(psqlResult(A, 'project3', 'create table coach.after_restore (n int)').ok).toBe(true);
         expect(psqlResult(A, 'projcmd3', 'select count(*) from coach.after_restore').out).toBe('0');
         expect(psqlResult(A, 'projcmd1', 'select sum(km) from coach.activities').out).toMatch(/permission denied/);
         expect(heldBy('projcmd1')).toBe('0');
+
+        // --project: a database of its own (an ordinary role's tables in public, a function that took
+        // its search path FROM CURRENT and names a table unqualified, a view over it), its schema
+        // public renamed to the project's name on a copy and dumped alone, as the operator guide says.
+        const standalone = [
+          'create role plain_owner',
+          'create database standalone',
+        ];
+        for (const sql of standalone) expect(psqlResult(A, 'db', sql).ok, sql).toBe(true);
+        const own = psqlResult(A, 'db', [
+          'grant create, usage on schema public to plain_owner',
+          'set role plain_owner',
+          'create table runs (id serial primary key, km numeric, note text)',
+          "insert into runs (km, note) select g % 20, 'run ' || g from generate_series(1, 3000) g",
+          "create function total() returns numeric language sql stable as 'select sum(km) from runs' set search_path from current",
+          'create view weekly as select total() as km, count(*) as n from runs',
+          "comment on table runs is '" + 'CRAFT_'.padEnd(120, 'X') + "'",
+          'reset role',
+          'alter schema public rename to logbook',
+        ].join('; '), ['--dbname=standalone']);
+        expect(own.ok, own.out).toBe(true);
+        const ownDump = path.join(out, 'logbook.dump');
+        const ownTaken = spawnSync('sh', ['-c', 'docker exec --user db "$1" pg_dump -Fc -n logbook --no-owner --no-privileges --dbname=standalone > "$2"', 'sh', A, ownDump], { encoding: 'utf8' });
+        expect(ownTaken.status, ownTaken.stderr).toBe(0);
+        expect(psqlResult(A, 'db', 'drop database standalone').ok).toBe(true);
+        expect(psqlResult(A, 'db', 'drop role plain_owner').ok).toBe(true);
+        // Into a workspace that has no schema of that name: the set-up makes it, the dump's schema is put back as the project.
+        const first = script('restore-database', ha, ownDump, '--project', 'logbook', '--yes');
+        console.log('restore-database --project, first:\n' + first.stdout + first.stderr);
+        expect(first.status, first.stdout + first.stderr).toBe(0);
+        expect(first.stdout).toContain('This puts the schema logbook of');
+        expect(first.stdout).toContain('replaced: nothing (there is no schema logbook yet; the set-up makes it)');
+        expect(first.stdout).toMatch(/put back: 1 tables, 1 views, 1 sequences, 1 functions, 0 types; \d+ entries of the dump in all, in one transaction, as the role restore acting as the project's owner role proj_logbook/);
+        expect(first.stdout).toMatch(/Put back all \d+ entries of the schema logbook, as restore acting as proj_logbook; the project's next refresh migrates it to the package's version, which must be the dump's or newer\.$/m);
+        const logbookNow = () => psqlResult(A, 'quiet', 'select count(*) || \' \' || logbook.total() || \' \' || (select km || \'/\' || n from logbook.weekly) from logbook.runs').out;
+        expect(logbookNow()).toBe('3000 28500 28500/3000');
+        expect(psqlResult(A, 'db', "select nspowner::regrole || ' ' || (select string_agg(distinct relowner::regrole::text, ',') from pg_class where relnamespace = n.oid) || ' ' || (select string_agg(prosecdef || ' ' || array_to_string(proconfig, ';'), ',') from pg_proc where pronamespace = n.oid) from pg_namespace n where nspname = 'logbook'").out)
+          .toBe('proj_logbook proj_logbook true search_path=logbook, pg_temp');
+        expect(psqlResult(A, 'db', "select count(*) from pg_namespace where nspname like '%-before-restore'; select count(*) from pg_auth_members where member = 'restore'::regrole").out).toBe('0\n0');
+        // A second run, over the schema that is there now: what it replaces is dumped first, and a view
+        // of the builder's over the project's table goes with it, said.
+        expect(bindAs(2, 'logbook')).toBe('true');
+        expect(psqlResult(A, 'work', 'create view public.peek as select count(*) as n from logbook.runs').ok).toBe(true);
+        expect(psqlResult(A, 'project2', 'delete from logbook.runs where id > 1000').ok).toBe(true);
+        const second = script('restore-database', ha, ownDump, '--project', 'logbook', '--yes');
+        console.log('restore-database --project, second:\n' + second.stdout + second.stderr);
+        expect(second.status, second.stdout + second.stderr).toBe(0);
+        expect(second.stdout).toMatch(/replaced: project logbook: 1 tables, 1 views, 1 sequences, 1 functions, 0 types/);
+        expect(second.stdout).toMatch(/removed with the project's schema as it is, since they depend on it \(the builder makes them again\): view (public\.)?peek/);
+        expect(second.stdout).toContain('the sessions of the project\'s runs (project2, projcmd2) are ended');
+        expect(second.stdout).toMatch(/Dumped the project's schema logbook as it was to .*-logbook-before-restore\.dump/);
+        expect(second.stdout).toMatch(/What was there before is in .*-logbook-before-restore\.dump\.$/m);
+        expect(logbookNow()).toBe('3000 28500 28500/3000');
+        expect(psqlResult(A, 'db', "select to_regclass('public.peek') is null").out).toBe('t');
+        expect(psqlResult(A, 'projcmd2', 'select count(*) from logbook.runs').out).toBe('3000');
+        expect(psqlResult(A, 'quiet', 'select sum(km) from coach.activities').out).toBe('16');
+        // Its refusals, each before anything is changed.
+        const noSchema = script('restore-database', ha, boundDump, '--project', 'logbook', '--yes');
+        expect(noSchema.status).toBe(1);
+        expect(noSchema.stderr).toMatch(/holds no schema logbook, so nothing was replaced \(a database of your own: rename the schema that holds its tables to logbook and dump only it with pg_dump -Fc -n logbook --no-owner --no-privileges; docs\/operator-guide\.md\)/);
+        const badName = script('restore-database', ha, ownDump, '--project', 'Logbook', '--yes');
+        expect(badName.status).toBe(1);
+        expect(badName.stderr).toContain('"Logbook" is not a project\'s name');
+        // A dump whose putting back fails (a crafted entry) changes nothing: the schema as it was stays.
+        const ownCrafted = path.join(out, 'logbook-crafted.dump');
+        crafted(ownDump, ownCrafted, 'SET ROLE board_rw; CREATE TABLE public.escaped_own (x int)');
+        expect(psqlResult(A, 'project2', 'delete from logbook.runs where id > 2000').ok).toBe(true);
+        const failing = script('restore-database', ha, ownCrafted, '--project', 'logbook', '--yes');
+        console.log('restore-database --project, crafted:\n' + failing.stdout + failing.stderr);
+        expect(failing.status).toBe(1);
+        expect(failing.stderr).toContain('The schema logbook of the dump could not be put back, and nothing was changed: the project\'s schema logbook is as it was.');
+        expect(failing.stderr).toMatch(/permission denied to set role "board_rw"/);
+        expect(psqlResult(A, 'quiet', 'select count(*) || \' \' || logbook.total() from logbook.runs').out).toBe('2000 19000');
+        expect(psqlResult(A, 'db', "select (to_regclass('public.escaped_own') is null) || ' ' || (select nspowner::regrole::text from pg_namespace where nspname = 'logbook') || ' ' || (select count(*) from pg_namespace where nspname like '%-before-restore') || ' ' || (select count(*) from pg_auth_members where member = 'restore'::regrole)").out).toBe('true proj_logbook 0 0');
+        expect(psqlResult(A, 'projcmd2', 'select count(*) from logbook.runs').out).toBe('2000');
 
         // The watchdog gives backup no time limit: a statement longer than the 30 s it gives quiet
         // (and after which it would cancel one of a role it watches) runs to its end.

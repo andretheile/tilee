@@ -9,6 +9,9 @@
 #   toc           what `pg_restore --list` says of the dump
 #   schema-fails  board-db schema fails for every name
 #   tables-now    "<project> <tables>" lines: the tables each project has now
+#   slot          the slot that holds the project (--project)
+#   dependents    what depends on the project's schema (--project)
+#   restore-fails pg_restore fails, as when a run made a table meanwhile
 #   log           one line per thing asked
 import os
 import re
@@ -93,33 +96,66 @@ if me == 'pg_restore':
                 print(line)
         sys.exit(0)
     used = [a[len('--use-list='):] for a in args if a.startswith('--use-list=')]
-    with open(os.path.join(S, 'restored-list'), 'w') as f:
-        f.write(open(used[0]).read())
+    who = next((a for a in args if a.startswith('--role=')), '--username=backup')
+    with open(os.path.join(S, 'restored-list'), 'a') as f:
+        f.write(''.join(f'{who[2:]}: {line}\n' for line in open(used[0]).read().splitlines()))
     sys.stdin.buffer.read()
     log('pg_restore ' + ' '.join(a for a in args if not a.startswith('--use-list=')))
+    if os.path.exists(os.path.join(S, 'restore-fails')):
+        print('pg_restore: error: could not execute query: ERROR:  relation "runs" already exists', file=sys.stderr)
+        sys.exit(1)
     sys.exit(0)
 
 if me == 'psql':
-    who = 'backup' if '--username=backup' in args else 'db'
-    query = args[args.index('-c') + 1] if '-c' in args else sys.stdin.read()
+    who = next((a[len('--username='):] for a in args if a.startswith('--username=')), 'db')
+    commands = [args[i + 1] for i, a in enumerate(args) if a == '-c']
+    query = '\n'.join(commands) if commands else sys.stdin.read()
+    # As the real psql: a -c is sent as it is, without its variables put in.
+    if any(re.search(r":'[a-z_]+'|:\"[a-z_]+\"", c) for c in commands):
+        print('ERROR:  syntax error at or near ":"', file=sys.stderr)
+        sys.exit(3)
+    if who == 'restore':
+        if 'session_user' in query:
+            print('restore restore 0')
+        sys.exit(0)
     if who == 'backup':
         if 'session_user' in query:
             print('backup board_rw')
         elif 'pg_stat_activity' in query:
             print('0')
-        elif 'DROP SCHEMA' in query:
-            log('remove schemas=' + (option('schemas') or ''))
         elif 'string_agg' in query:
             print('counts of ' + (option('schemas') or ''))
+        elif 'large objects' in query:
+            print('0 large objects; 8 kB in all')
         elif 'The tables of each project' in query:
             log('tables of ' + (option('schemas') or ''))
             sys.stdout.write(read('tables-now'))
         elif 'board_restore_functions' in query:
-            log('functions schemas=' + (option('schemas') or ''))
+            log('functions of public')
             print('f')
             print('opened 2 of 3')
         sys.exit(0)
-    if 'pg_ls_tmpdir' in query:
+    if 'lend_restore(:' in query:
+        log('lend ' + (option('name') or ''))
+    elif 'lend_restore(null)' in query:
+        log('lend back')
+    elif 'DROP SCHEMA %I' in query:
+        log('remove schemas=' + (option('schemas') or ''))
+    elif 'RENAME TO :"aside"' in query:
+        log('set aside ' + (option('name') or '') + ' slot=' + (option('slot') or ''))
+    elif 'RENAME TO :"name"' in query:
+        log('put aside back ' + (option('aside') or ''))
+    elif 'DROP SCHEMA :"aside"' in query:
+        log('drop aside ' + (option('aside') or ''))
+    elif 'DROP SCHEMA IF EXISTS :"name"' in query:
+        log('drop ' + (option('name') or ''))
+    elif 'board.slots' in query:
+        sys.stdout.write(read('slot'))
+    elif '-before-restore' in query:
+        pass
+    elif 'pg_pend' in query or 'pg_depend' in query:
+        sys.stdout.write(read('dependents'))
+    elif 'pg_ls_tmpdir' in query:
         print('1000 0')
     elif 'pg_database_size' in query:
         print('1000 -1')

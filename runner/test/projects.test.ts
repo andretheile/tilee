@@ -429,7 +429,7 @@ describe('its environment', () => {
         PROJECT_ENV: path.join(slot, 'env'),
         PROJECT_DIR: path.join(slot, 'repo'),
         PYTHONPATH: path.join(slot, 'repo'),
-        PGOPTIONS: '-c statement_timeout=5s -c search_path=coach,public',
+        PGOPTIONS: '-c statement_timeout=5s -c search_path=coach',
         TMPDIR: w.commandsTmp,
         HOME: '/home/quiet',
         BOARD_TIME_ZONE: 'Europe/Berlin',
@@ -439,9 +439,9 @@ describe('its environment', () => {
     });
     // Without options for the database of the run's: the project's alone.
     const bare = spawnSync(path.join(w.commands, 'project1', 'coach-stats'), ['x'], { env: { PATH: '/usr/bin:/bin' }, encoding: 'utf8' });
-    expect(JSON.parse(bare.stdout).env).toMatchObject({ PGOPTIONS: '-c search_path=coach,public', BOARD_TIME_ZONE: null });
+    expect(JSON.parse(bare.stdout).env).toMatchObject({ PGOPTIONS: '-c search_path=coach', BOARD_TIME_ZONE: null });
     expect(fs.existsSync(path.join(w.slots, 'project1', 'env', 'bin', 'python'))).toBe(true);
-    expect(env).toMatchObject({ PROJECT_NAME: 'coach', PROJECT_SCHEMA: 'coach', PGOPTIONS: '-c search_path=coach,public', HTTPS_PROXY: w.manager.proxy.url(1) });
+    expect(env).toMatchObject({ PROJECT_NAME: 'coach', PROJECT_SCHEMA: 'coach', PGOPTIONS: '-c search_path=coach', HTTPS_PROXY: w.manager.proxy.url(1) });
   }, 180_000);
 
   it.skipIf(!VENV)('refuses loose versions, saying which line, and a lock file that names nothing for a project that needs packages', async () => {
@@ -1103,12 +1103,12 @@ describe('a project of packages from PyPI named by a lock', () => {
     // The assistant's run of it: the environment and the schema, no checkout, no home, no proxy.
     const script = fs.readFileSync(path.join(w.commands, 'project1', 'coach-stats'), 'utf8');
     expect(script).toContain(`export PROJECT_ENV='${path.join(slot, 'env')}'`);
-    expect(script).toContain("-c search_path=coach_tool,public'");
+    expect(script).toContain("-c search_path=coach_tool'");
     expect(script).not.toMatch(/PROJECT_DIR|PYTHONPATH|HOME|PROXY/);
     const env = w.manager.envFor('coach_tool', { PATH: process.env.PATH, PYTHONPATH: '/elsewhere' });
     expect(env).not.toHaveProperty('PROJECT_DIR');
     expect(env).not.toHaveProperty('PYTHONPATH');
-    expect(env).toMatchObject({ PROJECT_NAME: 'coach_tool', PROJECT_ENV: path.join(slot, 'env'), PROJECT_SCHEMA: 'coach_tool', PGOPTIONS: '-c search_path=coach_tool,public' });
+    expect(env).toMatchObject({ PROJECT_NAME: 'coach_tool', PROJECT_ENV: path.join(slot, 'env'), PROJECT_SCHEMA: 'coach_tool', PGOPTIONS: '-c search_path=coach_tool' });
     expect(env.PATH!.split(path.delimiter)[0]).toBe(path.join(slot, 'env', 'bin'));
     expect(execFileSync(path.join(w.commands, 'project1', 'coach-stats'), [], { env: { PATH: env.PATH }, encoding: 'utf8' }).trim()).toBe('coach 42');
     // Nothing of the image's packages: the environment's python finds exactly what the lock named, and pip.
