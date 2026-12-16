@@ -85,6 +85,8 @@
     .tiny .chip { margin-left: 0; padding: 0 6px; }
   }
   @media (max-width: 260px) { .shop { display: none; } }
+  /* A finger (manual/phone.md): what it presses is at least 44 px high. */
+  @media (pointer: coarse) { button.row, .fold { min-height: 44px; align-content: center; } }
 </style>
 </head>
 <body>

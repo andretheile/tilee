@@ -80,6 +80,14 @@
     .count { font-size: 24px; }
     .unit { font-size: var(--t-m); }
   }
+  /* A finger (manual/phone.md): a row is at least 44 px high, its text a button of that height, and
+     the tick takes 44 px around it, clear of the text. */
+  @media (pointer: coarse) {
+    li { min-height: 44px; padding-top: 0; padding-bottom: 0; gap: 14px; }
+    .text { align-self: stretch; }
+    .check { position: relative; }
+    .check::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
+  }
 </style>
 </head>
 <body>

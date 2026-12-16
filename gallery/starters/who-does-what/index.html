@@ -57,6 +57,14 @@
     body:not(.is-empty) .tiny { display: block; }
   }
   @media (max-width: 260px) { select { display: none; } }
+  /* A finger (manual/phone.md): a row is at least 44 px high, the tick and the delete button each
+     take 44 px around them, and "Clear done" is 44 px high. */
+  @media (pointer: coarse) {
+    li { min-height: 44px; padding-top: 0; padding-bottom: 0; align-items: center; }
+    .check, .delete { position: relative; }
+    .check::after, .delete::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
+    .link { min-height: 44px; }
+  }
 </style>
 </head>
 <body>

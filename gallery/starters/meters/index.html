@@ -85,6 +85,12 @@
   @media (max-width: 300px) { .label { display: none; } }
   @media (max-width: 340px) { .last { visibility: hidden; } }
   @media (max-width: 320px) { .icon { display: none; } }
+  /* A finger (manual/phone.md): the tabs and the two buttons are at least 44 px. */
+  @media (pointer: coarse) {
+    .tab, .icon { min-height: 44px; }
+    .icon { min-width: 44px; }
+    .icon svg { margin: 0 auto; }
+  }
 </style>
 </head>
 <body>

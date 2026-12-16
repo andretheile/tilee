@@ -80,6 +80,8 @@
     .of { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   }
   @media (max-width: 260px) { .link { display: none; } }
+  /* A finger (manual/phone.md): a row to press is at least 44 px high. */
+  @media (pointer: coarse) { button.row { min-height: 44px; align-content: center; } }
 </style>
 </head>
 <body>

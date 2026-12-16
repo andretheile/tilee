@@ -67,6 +67,14 @@
     .list, .first, .count, .add { display: none; }
     body:not(.is-empty) .tiny { display: block; }
   }
+  /* A finger (manual/phone.md): every row, the delete button, "Clear" and each chip are at least
+     44 px, and the chips stand 8 px apart. */
+  @media (pointer: coarse) {
+    .item { min-height: 44px; padding-top: 0; padding-bottom: 0; }
+    .del { min-width: 44px; min-height: 44px; }
+    .link, .chip { min-height: 44px; }
+    .again { gap: 8px; }
+  }
 </style>
 </head>
 <body>

@@ -84,6 +84,8 @@
     .top, .agenda, .empty, .first { display: none; }
     .tiny { display: block; }
   }
+  /* A finger (manual/phone.md): the small round button keeps its look and takes 44 px around it. */
+  @media (pointer: coarse) { .manage { position: relative; } .manage::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; } }
 </style>
 </head>
 <body>
