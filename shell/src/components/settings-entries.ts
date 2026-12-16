@@ -25,6 +25,7 @@ import {
   PushIcon,
   SendIcon,
   SparkIcon,
+  TermsIcon,
   UserIcon,
   UsersIcon,
 } from './icons.tsx';
@@ -87,6 +88,13 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     icon: SendIcon,
     lead: () => t('Where your assistant can reach you besides the board, and what it may send there.'),
     words: () => t('Telegram mail notifications#search'),
+  },
+  // The tiles' instructions for the assistant (playbooks), each followed or switched off.
+  playbooks: {
+    heading: 'agent',
+    icon: TermsIcon,
+    lead: () => t('Tiles can carry instructions that your assistant follows when it works with them. Here are all of them; each one can be switched off.'),
+    words: () => t('playbook instructions follow switch off#search'),
   },
   secrets: {
     heading: 'data',
@@ -229,6 +237,7 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'agent',
   'routines',
   'channels',
+  'playbooks',
   'secrets',
   'mailbox',
   'database',
@@ -277,6 +286,8 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     agent: true,
     routines: true,
     channels: true,
+    // A board on the hub has no assistant, and so no instructions for one.
+    playbooks: server,
     secrets: true,
     // Where the server offers it, for an account whose workspace is a container; the person's own, not
     // while acting for a page account, whose workspace every manager's assistant reads.

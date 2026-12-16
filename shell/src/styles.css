@@ -12204,6 +12204,21 @@ summary.code-file-name {
   tab-size: 2;
 }
 
+/* A tile's instructions for the assistant, exactly as written: long lines wrap, nothing is drawn. */
+.playbook-body {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.playbook-text {
+  max-height: min(55vh, 480px);
+  border: 1px solid var(--board-border);
+  border-radius: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .code-lines {
   counter-reset: line;
   padding-left: 0;

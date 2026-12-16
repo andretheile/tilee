@@ -51,6 +51,7 @@ import { RoutineProposal } from './Routines.tsx';
 import { JobRequestCard } from './Jobs.tsx';
 import { OfferCards } from './OfferCards.tsx';
 import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
+import { PlaybooksChanged } from './Playbooks.tsx';
 import {
   AgentIcon,
   AlertIcon,
@@ -1177,6 +1178,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     libraryStamp={state.libraryStamp}
                   />
                 )}
+                {message.role === 'agent' && message.playbooks && message.playbooks.length > 0 && <PlaybooksChanged names={message.playbooks} titleOf={titleOf} client={client} />}
                 {message.role === 'agent' && !state.noBuilder && (message.prepared ?? []).map((name) => (
                   <ChatCopy key={name} name={name} title={titleOf(name)} client={client} state={state} tokens={tokens} latest={lastCopy.get(name) === message.id} />
                 ))}

@@ -11,6 +11,7 @@ export type SettingsEntry =
   | 'agent'
   | 'routines'
   | 'channels'
+  | 'playbooks'
   | 'secrets'
   | 'mailbox'
   | 'database'
@@ -57,6 +58,7 @@ const NAMES: Record<SettingsEntry, (state: NameState | null) => string> = {
   agent: () => t('Models and internet'),
   routines: () => t('Routines'),
   channels: () => t('Messages outside the board'),
+  playbooks: () => t('Instructions for the assistant'),
   secrets: () => t('Secrets'),
   mailbox: () => t('Mailbox'),
   database: () => t('Database'),
@@ -86,6 +88,7 @@ const SLUGS: Record<ShownEntry, string> = {
   agent: 'models-and-internet',
   routines: 'routines',
   channels: 'messages',
+  playbooks: 'instructions-for-the-assistant',
   secrets: 'secrets',
   mailbox: 'mailbox',
   database: 'database',

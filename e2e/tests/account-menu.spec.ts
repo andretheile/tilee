@@ -72,7 +72,7 @@ async function ownHub(browser: Browser, env: Record<string, string>, handle: str
 
 const PERSON = {
   Board: ['Look'],
-  Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board'],
+  Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board', 'Instructions for the assistant'],
   Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Connectors'],
   Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
   Account: ['Time zone', 'Download and delete'],
@@ -297,7 +297,7 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
     await page.getByRole('button', { name: 'Account: Chief Admin' }).waitFor();
     expect(await structure(page)).toEqual({
       Board: ['Look'],
-      Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board'],
+      Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board', 'Instructions for the assistant'],
       Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Workspace', 'Connectors'],
       Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
       Account: ['Time zone', 'Passkeys', 'Download and delete'],

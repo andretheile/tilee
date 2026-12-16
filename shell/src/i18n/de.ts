@@ -184,6 +184,7 @@ export const de = {
   'Agent sign-in': 'Anmeldung der Agenten',
   'Models and internet': 'Modelle und Internet',
   'Messages outside the board': 'Nachrichten außerhalb des Boards',
+  'Instructions for the assistant': 'Anweisungen für den Assistenten',
   'Download and delete': 'Herunterladen und löschen',
   'The time zone your routines run in': 'Die Zeitzone, in der deine Routinen laufen',
   'Time zone': 'Zeitzone',
@@ -1344,6 +1345,7 @@ export const de = {
   'model thinking level effort web sites#search': 'Modell Denken Denkstufe Web Websites',
   'schedule daily automatic prompt#search': 'Zeitplan täglich automatisch Auftrag',
   'Telegram mail notifications#search': 'Telegram E-Mail Benachrichtigungen',
+  'playbook instructions follow switch off#search': 'Playbook Anweisungen befolgen ausschalten abschalten',
   'token key API#search': 'Token Schlüssel API',
   'tables SQL storage queries#search': 'Tabellen SQL Speicher Abfragen',
   'repository packages PyPI Python#search': 'Repository Pakete PyPI Python',
@@ -1617,6 +1619,37 @@ export const de = {
   Value: 'Wert',
   'A tile’s script gets a secret only when its widget.json names it. Ask your agent to name it there.':
     'Das Skript einer Kachel bekommt ein Secret nur, wenn ihre widget.json es nennt. Bitte deinen Agenten, es dort einzutragen.',
+
+  // --- The tiles' instructions for the assistant (Playbooks) --------------------------
+  'Tiles can carry instructions that your assistant follows when it works with them. Here are all of them; each one can be switched off.':
+    'Kacheln können Anweisungen mitbringen, die dein Assistent befolgt, wenn er mit ihnen arbeitet. Hier stehen alle; jede lässt sich ausschalten.',
+  Followed: 'Befolgt',
+  Off: 'Aus',
+  'Switching on…': 'Wird eingeschaltet …',
+  'Your workspace is switching them on.': 'Dein Arbeitsbereich schaltet sie ein.',
+  'Your assistant follows these instructions when it works with this tile.': 'Dein Assistent befolgt diese Anweisungen, wenn er mit dieser Kachel arbeitet.',
+  'Off. Your workspace is putting them aside; your assistant waits for that before it starts.': 'Aus. Dein Arbeitsbereich legt sie gerade beiseite; dein Assistent wartet darauf, bevor er anfängt.',
+  'Off. Your workspace puts them aside as soon as it is online; your assistant waits for that before it starts.':
+    'Aus. Dein Arbeitsbereich legt sie beiseite, sobald er online ist; dein Assistent wartet darauf, bevor er anfängt.',
+  'Off since {time}. Your assistant does not read them; the text stays here, so you can switch them on again.':
+    'Aus seit {time}. Dein Assistent liest sie nicht; der Text bleibt hier, damit du sie wieder einschalten kannst.',
+  'These instructions do not have the form instructions for the assistant must have, so they cannot be switched on. Ask your builder to write them again.':
+    'Diese Anweisungen haben nicht die Form, die Anweisungen für den Assistenten haben müssen, deshalb lassen sie sich nicht einschalten. Bitte deinen Builder, sie neu zu schreiben.',
+  'Your workspace is offline. Start it to switch them on again.': 'Dein Arbeitsbereich ist offline. Starte ihn, um sie wieder einzuschalten.',
+  'The assistant follows the instructions for “{title}”': 'Der Assistent befolgt die Anweisungen für „{title}“',
+  'Your builder wrote these instructions again while they were off. They stay off; this is the new text.':
+    'Dein Builder hat diese Anweisungen neu geschrieben, während sie aus waren. Sie bleiben aus; das ist der neue Text.',
+  'The instructions for “{title}”': 'Die Anweisungen für „{title}“',
+  'What your assistant follows when it works with “{title}”. Your builder writes them with the tile.': 'Was dein Assistent befolgt, wenn er mit „{title}“ arbeitet. Dein Builder schreibt sie mit der Kachel.',
+  'This tile has no instructions for the assistant.': 'Diese Kachel hat keine Anweisungen für den Assistenten.',
+  'None of your tiles has instructions for the assistant yet. Your builder writes them when a tile needs them.':
+    'Noch keine deiner Kacheln hat Anweisungen für den Assistenten. Dein Builder schreibt sie, wenn eine Kachel welche braucht.',
+  'written again': 'neu geschrieben',
+  'Read the instructions for “{title}”': 'Die Anweisungen für „{title}“ lesen',
+  Read: 'Lesen',
+  'Changed the assistant’s instructions for “{title}”.': 'Die Anweisungen des Assistenten für „{title}“ geändert.',
+  'Read them': 'Lesen',
+  'A switch of these instructions is on its way to your workspace. Wait for it.': 'Ein Umschalten dieser Anweisungen ist auf dem Weg zu deinem Arbeitsbereich. Warte darauf.',
 
   // --- Settings: Messages outside the board (Channels) --------------------------
   'Where your assistant can reach you besides the board, and what it may send there.': 'Wo dein Assistent dich außer auf dem Board erreichen kann, und was er dorthin schicken darf.',
@@ -2800,6 +2833,7 @@ export const de = {
   'I have a suggestion for the builder.': 'Ich habe einen Vorschlag für den Builder.',
   'I found something in the gallery that may fit.': 'Ich habe in der Galerie etwas gefunden, das passen könnte.',
   'The copy for others is ready.': 'Die Kopie für andere ist fertig.',
+  'I changed the instructions for the assistant.': 'Ich habe die Anweisungen für den Assistenten geändert.',
   'Signed in to {agent} again. Send your message again to go on.': 'Wieder bei {agent} angemeldet. Schick deine Nachricht noch einmal, um weiterzumachen.',
   '{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.':
     '{agent} antwortet jetzt im Chat, weil {from} abgemeldet wurde. Routinen laufen erst mit {agent}, wenn du ihn auswählst.',
@@ -4520,6 +4554,11 @@ export const de = {
   'widgets/{name}/ has no record of being taken from this source now, so nothing was updated.': 'widgets/{name}/ weiß jetzt nicht mehr, dass sie aus dieser Quelle übernommen wurde, deshalb wurde nichts aktualisiert.',
   'widgets/{name}/ changed since the update was shown, so nothing was updated. Look at the update again.': 'widgets/{name}/ hat sich geändert, seit die Aktualisierung gezeigt wurde, deshalb wurde nichts aktualisiert. Sieh dir die Aktualisierung noch einmal an.',
   'The tile could not be updated: {error}': 'Die Kachel ließ sich nicht aktualisieren: {error}',
+  'There is no tile widgets/{name}/ in the workspace now, so its instructions for the assistant were not switched on.':
+    'Im Arbeitsbereich gibt es jetzt keine Kachel widgets/{name}/, darum wurden ihre Anweisungen für den Assistenten nicht eingeschaltet.',
+  'The instructions for the assistant of widgets/{name}/ changed in the workspace meanwhile, so nothing was switched on. Look at them again.':
+    'Die Anweisungen für den Assistenten von widgets/{name}/ haben sich im Arbeitsbereich inzwischen geändert, darum wurde nichts eingeschaltet. Sieh sie dir noch einmal an.',
+  'The instructions for the assistant could not be switched: {error}': 'Die Anweisungen für den Assistenten ließen sich nicht umschalten: {error}',
   'The packages of the project {name} could not be installed, so the tile was not updated: {why}': 'Die Pakete des Projekts {name} ließen sich nicht installieren, deshalb wurde die Kachel nicht aktualisiert: {why}',
   'The packages of the project {name} were not installed within {n} minute, so the tile was not updated.|The packages of the project {name} were not installed within {n} minutes, so the tile was not updated.': 'Die Pakete des Projekts {name} wurden nicht innerhalb von {n} Minute installiert, deshalb wurde die Kachel nicht aktualisiert.|Die Pakete des Projekts {name} wurden nicht innerhalb von {n} Minuten installiert, deshalb wurde die Kachel nicht aktualisiert.',
   'Your workspace went offline once the packages of the project {name} were installed, so the tile was not updated.': 'Dein Arbeitsbereich ging offline, nachdem die Pakete des Projekts {name} installiert waren, deshalb wurde die Kachel nicht aktualisiert.',

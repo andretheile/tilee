@@ -43,6 +43,7 @@ import { PushAddressDialog, TileMenu, type TileMenuEntry, type TilePhone } from 
 import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
+import { PlaybookDialog } from './Playbooks.tsx';
 import { waitingWord } from './Waking.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
 import { PeopleStep } from './People.tsx';
@@ -220,6 +221,8 @@ function OwnTile({
   const [historyOpen, setHistoryOpen] = useState(false);
   // Updating it to the newest version of what it was taken from, from the tile's menu.
   const [updateOpen, setUpdateOpen] = useState(false);
+  // Its instructions for the assistant, from the tile's menu.
+  const [playbookOpen, setPlaybookOpen] = useState(false);
   const [fault, setFault] = useState<{ revision: string; message: string } | null>(null);
   const [runtimeError, setRuntimeError] = useState<{ revision: string; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -391,6 +394,8 @@ function OwnTile({
               onHome={runsAt?.connectorId && !acting && runsAt.state !== 'refused' && runsAt.state !== 'no_files' ? () => setHomeOpen(true) : undefined}
               // Only when what it was taken from has a newer version.
               onUpdate={info.update ? { to: info.update.to, open: () => setUpdateOpen(true) } : undefined}
+              // Only on the owner's draft board, where the tile has instructions or had them switched off.
+              onPlaybook={info.playbook ? () => setPlaybookOpen(true) : undefined}
               onHistory={() => setHistoryOpen(true)}
               places={places}
             />
@@ -489,6 +494,7 @@ function OwnTile({
         <WidgetHistoryDialog name={name} title={title} client={client} online={reachable} onClose={() => setHistoryOpen(false)} onPush={embed || site ? undefined : () => setPushOpen(true)} />
       )}
       {jobsFrom && <JobsWindow anchor={jobsFrom} widget={name} title={title} client={client} online={reachable} onClose={() => setJobsFrom(null)} />}
+      {playbookOpen && <PlaybookDialog widget={name} title={title} client={client} onClose={() => setPlaybookOpen(false)} />}
       {updateOpen && <TileUpdateDialog client={client} widget={name} title={title} onClose={() => setUpdateOpen(false)} />}
     </article>
   );

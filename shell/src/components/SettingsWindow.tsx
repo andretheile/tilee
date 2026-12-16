@@ -21,6 +21,7 @@ import { NewAccountsSettings } from './NewAccounts.tsx';
 import { AddressPanel } from './Mail.tsx';
 import { PageAccountsPanel } from './PageAccounts.tsx';
 import { PasskeysSettings } from './Passkeys.tsx';
+import { PlaybooksSettings } from './Playbooks.tsx';
 import { SignInsSettings } from './SignIns.tsx';
 import { PeopleSettings } from './People.tsx';
 import { ProjectsSettings } from './Projects.tsx';
@@ -380,6 +381,8 @@ function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onT
       return <RoutinesPanel state={state} client={client} onTitle={onTitle} />;
     case 'channels':
       return <ChannelsSettings state={state} client={client} />;
+    case 'playbooks':
+      return <PlaybooksSettings state={state} client={client} />;
     case 'secrets':
       return <SecretsSettings state={state} client={client} />;
     case 'mailbox':
