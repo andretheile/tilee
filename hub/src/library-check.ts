@@ -39,6 +39,7 @@
 import { createHash, randomBytes, randomFillSync } from 'node:crypto';
 import { say, type Sentence } from './said.ts';
 import { contactsOf } from '@tilee/rules/taken';
+import { emailOffsets, isTokenRun, KEY_SHAPES, LONG_RUN } from '@tilee/rules/private-text';
 import type { ProjectStanding } from './projects.ts';
 import {
   ENTRY_FILE_PATTERN,
@@ -347,7 +348,7 @@ export function scanCopy(files: readonly LibraryFile[], ownerData: unknown, maxB
   });
   for (const t of texts) {
     const path = files[t.file]!.path;
-    for (const at of emailOffsets(t.text)) problems.push(problem(path, t.lineOf(at), 'email', say('library.problem.email')));
+    for (const at of emailOffsets(t.text, PROBLEMS_KEPT)) problems.push(problem(path, t.lineOf(at), 'email', say('library.problem.email')));
     for (const line of keyLines(t.text, path === 'index.html', t.lineOf)) problems.push(problem(path, line, 'looks_like_key', say('library.problem.looks_like_key')));
   }
   const found = searchOwnerData(texts.map((t) => t.lower), dataStrings(ownerData));
@@ -642,54 +643,8 @@ function entitiesAgain(text: string, units: Uint16Array, origin: Int32Array, len
 /** A data string as the text is compared: lower-cased code unit by code unit, the full-width @ as @. */
 const normalize = lowered;
 
-// --- an email address --------------------------------------------------------------------------
+// --- an email address, a key or a token: rules/private-text.ts ------------------------------------
 
-const LOCAL_CHAR = /[A-Za-z0-9._%+-]/;
-const DOMAIN_CHAR = /[A-Za-z0-9.-]/;
-/** A domain with a top level of letters; a package's version on a CDN (`chart.js@4.4.1`) has none. */
-const DOMAIN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}$/;
-
-/**
- * Where an email address starts in a (decoded) text: a local part, `@`, a domain with a top level of
- * letters, not followed by a `/` (`npm/x@1.2.3-beta.ab/dist`). Found from each `@` outwards, at most
- * 64 characters to the left and 253 to the right, so that a long run of letters cannot make it slow.
- */
-function emailOffsets(text: string): number[] {
-  const found: number[] = [];
-  for (let at = text.indexOf('@'); at !== -1 && found.length < PROBLEMS_KEPT; at = text.indexOf('@', at + 1)) {
-    let start = at;
-    while (start > 0 && at - start < 64 && LOCAL_CHAR.test(text[start - 1]!)) start--;
-    if (start === at) continue;
-    let end = at + 1;
-    while (end < text.length && end - at <= 253 && DOMAIN_CHAR.test(text[end]!)) end++;
-    let domain = text.slice(at + 1, end);
-    // A full stop at the end is the sentence's, not the domain's.
-    while (domain.endsWith('.') || domain.endsWith('-')) domain = domain.slice(0, -1);
-    const after = text[at + 1 + domain.length] ?? '';
-    if (!DOMAIN.test(domain) || after === '/') continue;
-    found.push(start);
-  }
-  return found;
-}
-
-// --- a key or a token --------------------------------------------------------------------------
-
-/** Shapes of keys and tokens that are not ordinary code. */
-const KEY_SHAPES: readonly RegExp[] = [
-  // The hub's own (rules/model-names.ts, looksPrivate): a typical key prefix.
-  /\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}/,
-  /\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}/,
-  /\bgh[pousr]_[A-Za-z0-9]{30,}/,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}/,
-  /\bxox[abposr]-[A-Za-z0-9-]{10,}/,
-  /\bAKIA[0-9A-Z]{16}\b/,
-  /\bAIza[0-9A-Za-z_-]{35}/,
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
-  /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}/,
-  /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/,
-];
-/** The hub's own (looksPrivate): a long run of letters and digits with both in it, such as a token. */
-const LONG_RUN = /[A-Za-z0-9_\-+=]{32,}/;
 /** A picture or a font as a `data:` address in base64 (a widget's page may hold them): no key, though it looks like a long run. */
 const DATA_PICTURE = /data:(?:image|font)\/[a-z0-9.+-]+(?:;[a-z0-9=.+-]+)*;base64,[A-Za-z0-9+/=]*/gi;
 /**
@@ -707,7 +662,7 @@ function keyLines(text: string, isPage: boolean, lineOf: (index: number) => numb
   if (isPage) masked = masked.replace(SCRIPT_TAG, (tag) => tag.replace(INTEGRITY, blank));
   const lines = new Set<number>();
   for (const shape of KEY_SHAPES) for (const line of linesWith(masked, shape, undefined, lineOf)) lines.add(line);
-  for (const line of linesWith(masked, LONG_RUN, (match) => /\d/.test(match[0]) && /[a-z]/i.test(match[0]), lineOf)) lines.add(line);
+  for (const line of linesWith(masked, LONG_RUN, (match) => isTokenRun(match[0]), lineOf)) lines.add(line);
   return [...lines].sort((a, b) => a - b);
 }
 
