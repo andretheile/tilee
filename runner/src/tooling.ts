@@ -45,6 +45,8 @@ export const TOOLING_FILES = [
   'manual/look.md',
   // A tile at rest and opened: its cover, its detail, its sizes and its line.
   'manual/cover.md',
+  // A tile on a phone: its frames there, charts drawn for their box, a finger, fields at 16 px.
+  'manual/phone.md',
   // Projects that exist as repositories (its pointer is in bin/board's `project`).
   'manual/projects.md',
   // A tile around a project's package from PyPI: its manual and its scaffold.
