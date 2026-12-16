@@ -274,6 +274,9 @@ async function ask(page: Page, conversation: 'assistant' | 'builder', text: stri
   const panel = await openChat(page);
   const tab = panel.getByRole('tab', { name: conversation === 'builder' ? 'Builder' : 'Assistant' });
   if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+  // The board's own chat: "Routines", where a step before may have left the panel, takes no message.
+  const board = panel.locator('.chat-tile-chip[data-conversation="assistant"]');
+  if (conversation === 'assistant' && (await board.count()) > 0 && (await board.getAttribute('aria-pressed')) !== 'true') await board.click();
   const before = await panel.locator('.chat-msg[data-role="agent"]').count();
   const input = page.getByLabel(`Message to the ${conversation}`);
   await input.fill(text);
