@@ -2,8 +2,9 @@
 // pinned grid by hand, with the pointer or the keyboard. A layer over each tile takes the pointer, so
 // a widget's frame never sees it; moves and sizes snap to the grid; a tile placed onto others pushes
 // them down; tiles are at least 2 by 1. Each finished change is sent as the whole pinned list, a
-// moment after the last one, and shows at once (client.saveLayout). Wide screens only: on a narrow
-// one the button is not offered, and tiles stay stacked in y, then x order.
+// moment after the last one, and shows at once (client.saveLayout). On a narrow screen the tiles stand
+// in one column, in the phone's own order (phoneOrder): there arranging moves them up and down in it,
+// takes them off and puts them back (Board.tsx, PhoneMoves), and the grid's places stay as they are.
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { closeGaps, GRID_COLUMNS, GRID_ROW_HEIGHT, hasPinnedWidget, isFolder, parseWidgetRef, type BoardResponse, type PinnedEntry, type SharedWidget } from '@tilee/hub/shared';
@@ -25,7 +26,7 @@ function subscribeNarrow(callback: () => void): () => void {
   return () => media.removeEventListener('change', callback);
 }
 
-/** Whether the screen is too narrow to arrange: the grid stacks there. */
+/** Whether the screen is narrow: the grid stands in one column there, in the phone's order. */
 export function useNarrow(): boolean {
   return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW).matches);
 }
@@ -95,10 +96,12 @@ interface ArrangeBarProps {
   onRemove?: (name: string) => Promise<void>;
   /** Takes the layout being arranged with its gaps closed, as every other change of it. */
   onCloseGaps: (layout: PinnedEntry[], said: string) => void;
+  /** A narrow screen: the column's order is arranged, and nothing of the grid (no gaps to close). */
+  narrow?: boolean;
 }
 
 /** What arrange mode is, the tray of widgets that are not on the board (or the page), and Done. */
-export function ArrangeBar({ board, layout, allPinned, folderName = null, online, waiting = false, announcement, onAdd, onDone, target, onTarget, pageWidgets = [], onFollowBoard, shared = null, onRemove, onCloseGaps }: ArrangeBarProps) {
+export function ArrangeBar({ board, layout, allPinned, folderName = null, online, waiting = false, announcement, onAdd, onDone, target, onTarget, pageWidgets = [], onFollowBoard, shared = null, onRemove, onCloseGaps, narrow = false }: ArrangeBarProps) {
   /** Another account's widget whose step is open, and the button that opened it. */
   const [asking, setAsking] = useState<{ widget: SharedWidget; owner: string } | null>(null);
   /** The widget whose removal is being asked about, and what went wrong with one. */
@@ -139,6 +142,11 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
               <strong>{t('Arranging your page.')}</strong>{' '}
               {t("Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.")}
             </>
+          ) : narrow ? (
+            <>
+              <strong>{folderName ? t('Arranging the folder “{folder}”.', { folder: folderName }) : t('Arranging.')}</strong>{' '}
+              {t('The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is. The minus takes a tile off the board.')}
+            </>
           ) : folderName ? (
             <>
               <strong>{t('Arranging the folder “{folder}”.', { folder: folderName })}</strong>{' '}
@@ -160,15 +168,17 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
             {t("Use the board's order")}
           </button>
         )}
-        <button
-          type="button"
-          className="button arrange-close-gaps"
-          disabled={moving === 0}
-          title={moving === 0 ? t('There is no gap to close') : t('Moves every tile up as far as it goes; columns and sizes stay as they are')}
-          onClick={() => onCloseGaps(closed, t('{n} tile moved up.|{n} tiles moved up.', { n: moving }))}
-        >
-          {t('Close gaps')}
-        </button>
+        {!narrow && (
+          <button
+            type="button"
+            className="button arrange-close-gaps"
+            disabled={moving === 0}
+            title={moving === 0 ? t('There is no gap to close') : t('Moves every tile up as far as it goes; columns and sizes stay as they are')}
+            onClick={() => onCloseGaps(closed, t('{n} tile moved up.|{n} tiles moved up.', { n: moving }))}
+          >
+            {t('Close gaps')}
+          </button>
+        )}
         <button type="button" className="button button-primary" onClick={onDone}>
           <CheckIcon size={13} />
           {t('Done')}

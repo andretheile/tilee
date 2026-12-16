@@ -2,7 +2,9 @@
 // into a folder or taken out of one, a folder made from a tile, named, given a cover tile or
 // dissolved, and a tile taken off the board, on its own or out of its folder. A folder left without a
 // tile goes; a cover tile that leaves takes the folder's `cover` with it (normalizePinnedEntry), and
-// a folder that would be left without a name keeps the one it had (withNames).
+// a folder that would be left without a name keeps the one it had (withNames). An entry's place on a
+// phone (`phone`) belongs to its column: a tile that goes into a folder or out of one leaves it behind
+// and comes at the end of its new column; a folder made from a tile takes the tile's.
 
 import { folderByKey, folderName, folderTiles, GROUP_TITLE_MAX, isFolder, normalizePinnedEntry, WIDGET_NAME_PATTERN, type PinnedEntry, type PinnedFolder, type PinnedTile } from '@tilee/hub/shared';
 import { firstFree, place } from './layout.ts';
@@ -12,7 +14,7 @@ export const NEW_FOLDER_SIZE = { w: 3, h: 3 };
 
 /** The board with folder `key`'s tiles replaced by `tiles` (its own grid); without a tile it goes. */
 export function withFolderTiles(layout: readonly PinnedEntry[], key: string, tiles: readonly PinnedEntry[]): PinnedEntry[] {
-  const subTiles: PinnedTile[] = tiles.filter((t): t is PinnedTile => !isFolder(t)).map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h }));
+  const subTiles: PinnedTile[] = tiles.filter((t): t is PinnedTile => !isFolder(t));
   return layout.flatMap((entry) => {
     if (!isFolder(entry) || entry.folder !== key) return [entry];
     return subTiles.length > 0 ? [normalizePinnedEntry({ ...entry, subTiles })] : [];
@@ -112,7 +114,15 @@ export function newFolderWith(layout: readonly PinnedEntry[], widget: string, ke
   const index = layout.findIndex((entry) => !isFolder(entry) && entry.widget === widget);
   const tile = layout[index];
   if (!tile || isFolder(tile)) return null;
-  const folder: PinnedFolder = { folder: key, groupTitle: name, x: tile.x, y: tile.y, ...NEW_FOLDER_SIZE, subTiles: [{ widget, x: 0, y: 0, w: tile.w, h: tile.h }] };
+  const folder: PinnedFolder = {
+    folder: key,
+    groupTitle: name,
+    x: tile.x,
+    y: tile.y,
+    ...NEW_FOLDER_SIZE,
+    ...(tile.phone !== undefined ? { phone: tile.phone } : {}),
+    subTiles: [{ widget, x: 0, y: 0, w: tile.w, h: tile.h }],
+  };
   const next = [...layout];
   next[index] = folder;
   return place(next, index, { x: tile.x, y: tile.y, ...NEW_FOLDER_SIZE });

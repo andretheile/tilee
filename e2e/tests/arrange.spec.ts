@@ -127,15 +127,11 @@ test('an edit the workspace does not make goes back, and the board says so', asy
   expect(pinnedOf(runner).find((e) => e.widget === 'echo')).toEqual({ widget: 'echo', x: 0, y: 0, w: 4, h: 2 });
 });
 
-test('arranging needs the workspace and a wide screen', async ({ world }) => {
+test('arranging needs the workspace, on a phone too (phone-arrange.spec.ts arranges there)', async ({ world }) => {
   const { page, runner } = await world.user('nar', { viewport: { width: 390, height: 844 } });
   await runner.connect();
   await page.goto('/');
   await expect(page.locator('.tile[data-widget="echo"]')).toBeVisible();
-  await expect(await menuEntry(page, 'Arrange')).toHaveCount(0);
-  await page.keyboard.press('Escape');
-
-  await page.setViewportSize({ width: 1280, height: 900 });
   const entry = await menuEntry(page, 'Arrange');
   await expect(entry).toBeEnabled();
   await runner.disconnect();

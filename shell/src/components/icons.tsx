@@ -304,6 +304,20 @@ export const ResizeIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** An arrow up: a tile one place up in the column on a phone. */
+export const MoveUpIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8 13V3.5M3.75 7.75 8 3.5l4.25 4.25" />
+  </Svg>
+);
+
+/** An arrow down: a tile one place down in the column on a phone. */
+export const MoveDownIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8 3v9.5M3.75 8.25 8 12.5l4.25-4.25" />
+  </Svg>
+);
+
 /** A minus in a circle: taking a tile off the board. */
 export const RemoveIcon = (p: IconProps) => (
   <Svg {...p}>

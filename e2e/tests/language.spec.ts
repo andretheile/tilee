@@ -433,7 +433,7 @@ for (const width of WIDTHS) {
       const publicLink = (await api(page, 'GET', '/api/shares')).body;
       await page.keyboard.press('Escape');
 
-      // Arranging, at desktop width only (a phone has no arranging).
+      // Arranging, at desktop width only (phone-arrange.spec.ts arranges on a phone).
       if (width.name === 'desktop') {
         await chooseInMenu(page, G('Arrange'));
         await expect(page.locator('main[data-arranging]')).toBeVisible();

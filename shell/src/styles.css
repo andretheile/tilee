@@ -7422,6 +7422,52 @@ a.menu-item {
   touch-action: none;
 }
 
+/*
+ * Arranging on a narrow screen (Board.tsx, PhoneMoves): over each entry of the column, its buttons
+ * in a row at its top end, 44 px each. The layer lets a swipe scroll the board.
+ */
+.arrange-phone {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--board-radius);
+  background: color-mix(in srgb, var(--board-accent) 4%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--board-accent) 45%, transparent);
+}
+
+.arrange-phone-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--board-surface);
+  box-shadow: 0 0 0 1px var(--board-border);
+  color: var(--board-fg);
+  cursor: pointer;
+}
+
+.arrange-phone-button:focus-visible {
+  outline: 3px solid var(--board-accent);
+  outline-offset: 2px;
+}
+
+.arrange-phone-off {
+  color: var(--board-danger);
+}
+
+/* No room below the column to drop a tile into: nothing is dragged there. */
+.grid[data-arranging][data-narrow] {
+  padding-bottom: 0;
+}
+
 /* How to arrange with a finger, shown on touch screens only (below). */
 .arrange-hint-touch {
   display: none;

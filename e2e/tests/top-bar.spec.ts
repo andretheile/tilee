@@ -128,7 +128,7 @@ test('on a phone the bar is one row of buttons as high as a finger, the account 
     await expect(bar.locator('.conn')).toBeHidden();
     await page.locator('.account-button').click();
     const menu = page.getByRole('menu', { name: 'Account' });
-    await expect(menu.getByRole('menuitem')).toHaveText(['View published', 'Gallery', 'Shared with me', 'Help', 'First steps', 'Settings', 'Sign out']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Arrange', 'View published', 'Gallery', 'Shared with me', 'Help', 'First steps', 'Settings', 'Sign out']);
     await expect(menu.getByRole('separator')).toHaveCount(2);
     const m = await box(menu);
     expect(m.x).toBeGreaterThanOrEqual(0);
@@ -289,7 +289,7 @@ test('in German the bar stays one line at a wide screen and on a phone, also wit
     await oneRow(page, `German at ${size.width}`);
   }
   await page.locator('.account-button').click();
-  await expect(page.getByRole('menu', { name: G('Account') }).getByRole('menuitem')).toHaveText([G('View published'), G('Gallery'), G('Shared with me'), G('Help'), G('First steps'), G('Settings'), G('Sign out')]);
+  await expect(page.getByRole('menu', { name: G('Account') }).getByRole('menuitem')).toHaveText([G('Arrange'), G('View published'), G('Gallery'), G('Shared with me'), G('Help'), G('First steps'), G('Settings'), G('Sign out')]);
 });
 
 test('"Live" shows only while the page is not live, and what it says then stays in the bar', async ({ world }) => {
@@ -585,8 +585,8 @@ test('on a phone a tile\'s bar holds its title, which opens it, and its menu, wh
   await tile.getByRole('button', { name: 'More for Weather' }).tap();
   const menu = page.getByRole('menu', { name: 'More for Weather' });
   await expect(menu.getByTestId('tile-note')).toHaveText(['Updated 5 minutes ago']);
-  // No Arrange on a phone, where nothing is dragged.
-  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Share', 'History', 'Put into folder…']);
+  // Arrange on a phone too, where it orders the column (phone-arrange.spec.ts).
+  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Share', 'History', 'Put into folder…', 'Arrange']);
   await menu.getByRole('menuitem', { name: 'Run the refresh script now' }).tap();
   await runner.waitForTrigger('refresh');
   await tile.getByRole('button', { name: 'More for Weather' }).tap();
