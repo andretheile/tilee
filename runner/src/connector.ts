@@ -41,7 +41,7 @@ import {
   type HomeUserName,
 } from './connector-tiles.ts';
 import type { Exec, ExecUser } from './exec.ts';
-import { HubError, TriggerStream, answerTrigger, takeTrigger, timeZoneOf, type HubClient, type RefreshState, type Trigger, type TriggerResult } from './hub.ts';
+import { HubError, TriggerStream, answerTrigger, languageOf, takeTrigger, timeZoneOf, type HubClient, type RefreshState, type Trigger, type TriggerResult } from './hub.ts';
 import { errorText, type Logger } from './log.ts';
 import { isProblem, readManifest, resolveRefresh, type RefreshEntry } from './manifest.ts';
 import { createLauncher, type Launch } from './process.ts';
@@ -157,7 +157,9 @@ export class Connector {
     this.statusUpload = new Coalescer(async () => {
       if (!this.stream.connected) return;
       try {
-        this.scheduler.setTimeZone(timeZoneOf(await this.opts.hub.request('PUT', '/api/connector/refresh-status', { widgets: this.scheduler.status() })));
+        const answered = await this.opts.hub.request('PUT', '/api/connector/refresh-status', { widgets: this.scheduler.status() });
+        this.scheduler.setTimeZone(timeZoneOf(answered));
+        this.scheduler.setLanguage(languageOf(answered));
       } catch (error) {
         this.log.warn('upload.status-failed', { error: errorText(error) });
       }
@@ -288,6 +290,7 @@ export class Connector {
       const body = (await this.opts.hub.request('GET', '/api/connector/refresh-status')) as { widgets?: unknown } | null;
       const widgets = body?.widgets;
       this.scheduler.setTimeZone(timeZoneOf(body));
+      this.scheduler.setLanguage(languageOf(body));
       this.scheduler.seed(widgets && typeof widgets === 'object' && !Array.isArray(widgets) ? (widgets as Record<string, RefreshState>) : {});
       this.seeded = true;
     } catch (error) {

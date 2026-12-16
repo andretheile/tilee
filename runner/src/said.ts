@@ -242,6 +242,10 @@ export const RUNNER_SAID = {
   'refresh.missing_one': 'It ran without {names}, which is not set.',
   'refresh.missing_many': 'It ran without {names}, which are not set.',
 
+  // --- A project's settings ---------------------------------------------------------------------------
+  'project.setting_missing_one': "the project {project}'s setting {names} is not set (Settings, Projects)",
+  'project.setting_missing_many': "the project {project}'s settings {names} are not set (Settings, Projects)",
+
   // --- Changes from the page: layout, theme, the page ------------------------------------------------
   'edit.kept': 'Kept {widgets}, which the builder pinned a moment ago.',
   'edit.left_out': 'Left out {widgets}: no longer in the workspace.',

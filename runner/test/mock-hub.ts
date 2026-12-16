@@ -730,6 +730,8 @@ export interface UserState {
   /** Routine runs started per day in the user's time zone. */
   routineDay: { date: string; count: number };
   timezone: string | null;
+  /** The account's language as the hub sends it beside the time zone (BOARD_LANGUAGE); null: not sent. */
+  language?: string | null;
   /** Open `GET /api/events` streams of the user's sessions. */
   sessionStreams: Set<http.ServerResponse>;
   /** The history, also each widget's own, and the widgets a commit removed. */
@@ -1662,7 +1664,7 @@ export class MockHub {
 
     // ---- refresh status, refresh on request
     // What the hub kept of the last report, for a runner that starts again.
-    if (path === '/api/workspace/refresh-status' && method === 'GET') return this.json(res, 200, { widgets: user.refresh ?? {}, ...(user.timezone ? { timezone: user.timezone } : {}) });
+    if (path === '/api/workspace/refresh-status' && method === 'GET') return this.json(res, 200, { widgets: user.refresh ?? {}, ...(user.timezone ? { timezone: user.timezone } : {}), ...(user.language ? { language: user.language } : {}) });
     if (path === '/api/workspace/refresh-status' && method === 'PUT') {
       const body = (await this.body(req)) as { widgets?: unknown };
       const widgets = body?.widgets;
@@ -1677,7 +1679,7 @@ export class MockHub {
       }
       user.refresh = { ...user.refresh, ...(widgets as Record<string, RefreshState>) }; // merged widget by widget
       user.uploads.push('status');
-      return this.json(res, 200, { ok: true, ...(user.timezone ? { timezone: user.timezone } : {}) });
+      return this.json(res, 200, { ok: true, ...(user.timezone ? { timezone: user.timezone } : {}), ...(user.language ? { language: user.language } : {}) });
     }
     if ((m = /^\/api\/workspace\/refresh\/([^/]+)$/.exec(path)) && method === 'POST') {
       const widget = m[1] ?? '';

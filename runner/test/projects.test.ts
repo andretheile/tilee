@@ -143,6 +143,7 @@ async function world(opts: { secrets?: Record<string, string>; declared?: string
     writeRecordFile: async (text) => void (recordText = text),
     recordFileExists: async () => recordText !== null,
     overAllowance: () => null,
+    account: () => ({ timeZone: 'Europe/Berlin', language: 'de' }),
     ports: [0, 0, 0, 0],
     testHosts: new Map([['githost.test', { address: '127.0.0.1', port: host!.port }]]),
     ca: host!.ca,
@@ -1313,5 +1314,51 @@ describe('a project of packages from PyPI named by a lock', () => {
     ]);
     expect(await w.manager.settingsShown('coach_tool')).toMatchObject({ ok: true, text: expect.stringContaining('is not read: coach_tool_data/contract.toml is not TOML') });
     expect(w.manager.scriptPlace('coach_tool')).toEqual({ user: null, slot: 1 });
+  }, 300_000);
+
+  it.skipIf(!VENV)('its settings\' values: the layer its scripts get from the hub\'s list and the contract, the required ones missing until set, the copy kept while the hub is away and gone with the project', async () => {
+    const dir = tmpDir('wheels-');
+    const contract = [
+      'schema_version = 1',
+      '[package]',
+      'name = "coach-tool"',
+      '[secrets]',
+      'env = ["COACH_PASSWORD"]',
+      '[settings]',
+      'no_dotenv_env = "COACH_NO_DOTENV"',
+      'optional = [',
+      '  { env = "COACH_TZ", default = "UTC", type = "iana_timezone" },',
+      '  { env = "COACH_LANGUAGE", default = "en", type = "language" },',
+      '  { env = "COACH_NAME", default = "Thresy", type = "text", max_length = 20 },',
+      '  { env = "COACH_HOME", type = "text", label = "Where you train" },',
+      '  { env = "COACH_TOKEN_HINT", default = "x", type = "text" },',
+      ']',
+      '',
+    ].join('\n');
+    const main = makeWheel(dir, 'coach-tool', '1.0.0', 'coach_tool', 'def main():\n    return 0\n', { 'coach-stats': 'coach_tool:main' }, [], { 'coach_tool_data/contract.toml': contract });
+    const sha = (file: string) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+    host = await standInHost({ root: tmpDir('repos-'), wheels: dir });
+    const w = await world();
+    const lock = lockOf(['coach-tool', '1.0.0', sha(main)]);
+    expect(await w.manager.requestAdd(NAMED, { packages: lock, package: 'coach-tool', purpose: 'Coaching' })).toMatchObject({ ok: true });
+    expect(await agree(w, 0)).toEqual({ ok: true, message: '' });
+    // Nothing set yet: the defaults, the account's zone and language, the .env switch; the home is missing.
+    expect(w.manager.settingsEnv('coach_tool')).toEqual({ COACH_TZ: 'Europe/Berlin', COACH_LANGUAGE: 'de', COACH_NAME: 'Thresy', COACH_TOKEN_HINT: 'x', COACH_NO_DOTENV: '1' });
+    expect(w.manager.settingsMissing('coach_tool').map((s) => s.env)).toEqual(['COACH_HOME']);
+    // The hub's list: the person's values; a name the script declares as a secret is left out.
+    expect(w.manager.setValues({ version: 1, projects: [{ name: 'coach_tool', values: { COACH_NAME: 'Kai', COACH_HOME: 'Lisbon-0815' } }, { name: 'other', values: { X_A: 'b' } }] })).toEqual({ ok: true, message: '' });
+    expect(w.manager.settingsEnv('coach_tool', ['COACH_TOKEN_HINT'])).toEqual({ COACH_TZ: 'Europe/Berlin', COACH_LANGUAGE: 'de', COACH_NAME: 'Kai', COACH_HOME: 'Lisbon-0815', COACH_NO_DOTENV: '1' });
+    expect(w.manager.settingsMissing('coach_tool')).toEqual([]);
+    const shown = await w.manager.settingsShown('coach_tool');
+    expect((shown as { text: string }).text.split('\n')).toEqual(expect.arrayContaining(['  its value: set by the person', '| value: Lisbon-0815', "  its value: the account's", '| value: Europe/Berlin']));
+    // The copy the runner keeps while the hub is away.
+    const kept = (w.manager as unknown as { values: { projects: Record<string, unknown> } }).values;
+    expect(kept.projects.coach_tool).toEqual({ COACH_NAME: 'Kai', COACH_HOME: 'Lisbon-0815' });
+    // At the next follow of the record, a project that is not in it leaves the copy; removed, its own goes.
+    await w.manager.sync();
+    expect(Object.keys((w.manager as unknown as { values: { projects: Record<string, unknown> } }).values.projects)).toEqual(['coach_tool']);
+    expect(await w.manager.remove('coach_tool')).toEqual({ ok: true, message: '' });
+    expect((w.manager as unknown as { values: { projects: Record<string, unknown> } }).values.projects).toEqual({});
+    expect(w.log.lines.join('\n')).not.toContain('Lisbon-0815');
   }, 300_000);
 });

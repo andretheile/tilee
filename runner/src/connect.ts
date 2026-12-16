@@ -67,8 +67,10 @@ function textField(value: unknown, max: number, redact: (t: string) => string): 
 interface ConnectSessionOptions {
   id: string;
   spec: ConnectSpec;
-  /** The environment of refresh scripts, without secrets and without any token. */
+  /** The environment of refresh scripts, without secrets and without any token (a project's settings first in it). */
   env: NodeJS.ProcessEnv;
+  /** A project's place, over the secrets: the platform's values win (project-values.ts, layered). */
+  place?: Record<string, string>;
   /** The script runs as `script`. */
   spawn?: Spawner;
   /** The script's own process id, which leads its session, once it runs. */
@@ -167,7 +169,7 @@ export class ConnectSession {
       await this.release();
       return;
     }
-    const env = withoutTokens({ ...this.opts.env, ...(this.run?.env ?? {}) });
+    const env = withoutTokens({ ...this.opts.env, ...(this.run?.env ?? {}), ...(this.opts.place ?? {}) });
     const child = (this.opts.spawn ?? plainSpawn)(spec.script, spec.args, { cwd: spec.cwd, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] });
     this.child = child;
     void child.started.then((pid) => {

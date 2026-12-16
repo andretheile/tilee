@@ -39,6 +39,7 @@ import { askDays, askDigestPart, ASK_TODAY_SLACK_DAYS, checkAnswer, utcDay, type
 import type { JobSpec } from './manifest.ts';
 import { Outbox } from './outbox.ts';
 import { withoutTokens } from './process.ts';
+import { layered } from './project-values.ts';
 import type { ScriptSecrets } from './scheduler.ts';
 import type { SecretRun } from './secrets.ts';
 
@@ -118,7 +119,10 @@ const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
  */
 export interface ProjectPlace {
   spawn: Spawner;
+  /** The project's place, the last layer of the environment: the platform's values win over all. */
   env: Record<string, string>;
+  /** The project's settings, the first layer (project-values.ts): under the platform's and the secrets. */
+  settings?: Record<string, string>;
   secretsOutDir?: string | null;
   release: () => Promise<void>;
 }
@@ -144,7 +148,7 @@ interface JobsOptions {
    * with the project's environment, in the project's turn (null: not a project's job; `refused`: the
    * project is not there or busy). `release` gives the turn back, ending every process of that user.
    */
-  project?: (spec: JobSpec) => null | { refused: string } | ProjectPlace;
+  project?: (spec: JobSpec) => null | { refused: string | Sentence } | ProjectPlace;
   /** The job's own process id, which leads its session, once it runs, and when it has ended. */
   onStarted?: (pid: number, widget: string) => void;
   onEnded?: (pid: number | null, widget: string) => void;
@@ -406,7 +410,8 @@ export class Jobs {
   private launch(r: Running): Promise<{ code: number | null; signal: NodeJS.Signals | null; error?: string }> {
     const spec = r.spec;
     return new Promise((resolve) => {
-      const env = withoutTokens({ ...this.opts.env(spec), ...(r.project?.env ?? {}), ...(r.secrets?.env ?? {}), BOARD_JOB: r.id });
+      // In three layers: the project's settings, then the platform's and the secrets, then the project's place.
+      const env = withoutTokens(layered(r.project?.settings ?? {}, { ...this.opts.env(spec), ...(r.secrets?.env ?? {}), BOARD_JOB: r.id }, r.project?.env ?? {}));
       // The person's answer, only for a job that asks; never through a shell or a command line.
       delete env.BOARD_JOB_INPUT;
       if (r.input !== null) env.BOARD_JOB_INPUT = r.input;

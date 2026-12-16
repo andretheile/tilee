@@ -10,7 +10,9 @@
 // A script with a refresh window (rules/refresh-window.ts) runs at the window's interval during its
 // hours in the account's time zone, which the hub tells, until the script ends the window for the
 // day (endWindow, `bin/board window end`); when it ended is reported with its status and seeded back.
-// Each script gets that zone as BOARD_TIME_ZONE.
+// Each script gets that zone as BOARD_TIME_ZONE, and the account's language as BOARD_LANGUAGE.
+// A script of a widget whose project lacks a required setting is not started either (the refusal
+// says so, `waits`): that is no failure of the script, and its status keeps no outcome of a run.
 
 import { plain, say, type Said, type Sentence } from './said.ts';
 import type { Logger } from './log.ts';
@@ -45,7 +47,8 @@ interface Record_ {
   command: string | null;
   lastRun: number | null;
   lastSuccess: number | null;
-  ok: boolean;
+  /** Null: it was not started because it waits for the person (a required setting of its project). */
+  ok: boolean | null;
   message: string;
   messageSaid: Said | null;
   /** Declared secrets that were not set for that run. */
@@ -74,10 +77,19 @@ interface SchedulerOptions {
    * widget that names a project: its user's folder); undefined for the store's own.
    */
   secretsOutDir?: (spec: RefreshSpec) => string | null | undefined;
-  /** Why this script is not started now, or null. */
-  refusal?: (spec: RefreshSpec) => string | Sentence | null;
+  /**
+   * Why this script is not started now, or null. `waits`: it waits for the person (a required setting
+   * of its project), which is no failure; `why` is the log's word for it, never a value.
+   */
+  refusal?: (spec: RefreshSpec) => string | Sentence | Waiting | null;
   /** Ensures the workspace's database exists before a script declaring `database: true` starts. */
   ensureDatabase?: () => Promise<{ ok: boolean; error?: string }>;
+}
+
+/** A script that is not started because it waits for the person: no failure of it. */
+export interface Waiting {
+  waits: Sentence;
+  why: string;
 }
 
 const MESSAGE_LIMIT = 500;
@@ -103,6 +115,8 @@ export class RefreshScheduler {
   private paused = false;
   /** The account's time zone, in which the windows are (the hub's word; UTC until it has said). */
   private zone = 'UTC';
+  /** The account's language (the hub's word; English until it has said, as for an account that never chose one). */
+  private words = 'en';
   /** When each script last ended its window, kept when a widget disappears for a moment, as its record. */
   private readonly ended = new Map<string, number>();
 
@@ -199,6 +213,16 @@ export class RefreshScheduler {
     }
     this.zone = timeZone;
     this.reschedule();
+  }
+
+  /** The account's language, which every script of a widget gets as BOARD_LANGUAGE (`en`, `de`). */
+  get language(): string {
+    return this.words;
+  }
+
+  /** The account's language, as the hub says it. */
+  setLanguage(language: string | null): void {
+    if (language) this.words = language;
   }
 
   /**
@@ -406,10 +430,11 @@ export class RefreshScheduler {
     log.info('refresh.start', { widget: name, command: spec.command, secrets: spec.secrets.length || undefined });
 
     // The script's secrets first, then the script.
-    const started = (async (): Promise<{ exit: ScriptExit; secrets: SecretRun | null; refused?: Sentence }> => {
+    const started = (async (): Promise<{ exit: ScriptExit; secrets: SecretRun | null; refused?: Sentence; waiting?: Waiting }> => {
       const said = this.opts.refusal?.(spec);
-      const refused = typeof said === 'string' ? plain(said) : said;
-      if (refused) return { exit: { code: null, signal: null, stderr: '', error: refused.text }, secrets: null, refused };
+      const waiting = said && typeof said === 'object' && 'waits' in said ? said : undefined;
+      const refused: Sentence | null | undefined = waiting ? waiting.waits : typeof said === 'string' ? plain(said) : (said as Sentence | null | undefined);
+      if (refused) return { exit: { code: null, signal: null, stderr: '', error: refused.text }, secrets: null, refused, ...(waiting ? { waiting } : {}) };
       let secrets: SecretRun | null = null;
       if (spec.secrets.length && store) {
         try {
@@ -429,7 +454,7 @@ export class RefreshScheduler {
         await secrets?.finish(false);
         return { exit: { code: null, signal: 'SIGTERM', stderr: '' }, secrets: null };
       }
-      child = this.opts.launch(spec, { ...secrets?.env, BOARD_TIME_ZONE: this.zone });
+      child = this.opts.launch(spec, { ...secrets?.env, BOARD_TIME_ZONE: this.zone, BOARD_LANGUAGE: this.words });
       return { exit: await child.done, secrets };
     })();
     const limit = setTimeout(() => {
@@ -437,7 +462,7 @@ export class RefreshScheduler {
       handle.kill();
     }, timeLimitMs);
 
-    const settled = started.then(async ({ exit, secrets, refused }) => {
+    const settled = started.then(async ({ exit, secrets, refused, waiting }) => {
       clearTimeout(limit);
       const finishedAt = Date.now();
       const ok = !timedOut && !exit.error && exit.code === 0;
@@ -454,7 +479,8 @@ export class RefreshScheduler {
         const said = say('refresh.not_started', { reason: refused });
         message = tail(said.text);
         messageSaid = message === said.text ? said.said : null;
-        log.warn('refresh.not-started', { widget: name, reason: 'over the allowance' });
+        if (waiting) log.info('refresh.not-started', { widget: name, reason: waiting.why });
+        else log.warn('refresh.not-started', { widget: name, reason: 'over the allowance' });
       } else if (!ok) {
         const reason =
           timedOut ? say('refresh.time_limit', { n: Math.round(timeLimitMs / 1000) })
@@ -471,7 +497,8 @@ export class RefreshScheduler {
         command: spec.command,
         lastRun: startedAt,
         lastSuccess: ok ? startedAt : previous && (previous.command === spec.command || previous.command === null) ? previous.lastSuccess : null,
-        ok,
+        // A script that waits for the person did not run: no outcome, so no failure of it.
+        ok: waiting ? null : ok,
         message,
         messageSaid,
         missing,
@@ -488,7 +515,7 @@ export class RefreshScheduler {
       }
       const fields = { widget: name, ok, ms: finishedAt - startedAt, nextRun: iso(entry.nextRun) ?? undefined, missingSecrets: missing.join(',') || undefined };
       if (ok) log.info('refresh.done', fields);
-      else log.warn('refresh.failed', { ...fields, reason: message.split('\n').pop()?.slice(0, 200) });
+      else if (!waiting) log.warn('refresh.failed', { ...fields, reason: message.split('\n').pop()?.slice(0, 200) });
       if (updated.length) log.info('refresh.secrets-updated', { widget: name, names: updated.join(',') });
       const answer: RunResult = ok && missing.length
         ? fromSentence(ok, say(missing.length === 1 ? 'refresh.missing_one' : 'refresh.missing_many', { names: missing.join(', ') }))

@@ -58,7 +58,8 @@ import { parsePlaybookSet, setPlaybook } from './playbooks.ts';
 import { parsePublishedSite, parsePublishedWidget, parsePublishTrigger, PUBLISH_SITE_MAX_BYTES, PUBLISH_WIDGET_MAX_BYTES, publishedBy, publishWidget, type PublishResult } from './publish.ts';
 import { publishSite } from './site-publish.ts';
 import { PROJECT_SLOTS, PROJECTS_ROOT, ProjectManager, type ApplyTrigger, type ProjectRecord } from './projects.ts';
-import { RefreshScheduler } from './scheduler.ts';
+import { RefreshScheduler, type Waiting } from './scheduler.ts';
+import { layered, missingSentence } from './project-values.ts';
 import { SecretStore, type SecretRun } from './secrets.ts';
 import { Mail, type MailOptions } from './mail.ts';
 import { buildDraft, buildPublished, MAX_PROBLEMS, problemsFor, snapshotHash, type BuiltSnapshot, type Problem, type Skipped, type Snapshot } from './snapshot.ts';
@@ -244,14 +245,14 @@ export interface RunnerOptions {
 
 const NO_AGENTS: TriggerResult = { ok: false, message: 'agents are not set up in this runner' };
 /** Triggers answered on paths of their own, never with POST /api/workspace/triggers/:id/result. */
-const OWN_ANSWER: ReadonlySet<string> = new Set(['db-query', 'db-info', 'job-start', 'job-stop', 'publish', 'project-apply', 'project-remove', 'export', ...TablesAndKept.OWN_ANSWER]);
+const OWN_ANSWER: ReadonlySet<string> = new Set(['db-query', 'db-info', 'job-start', 'job-stop', 'publish', 'project-apply', 'project-remove', 'project-settings', 'export', ...TablesAndKept.OWN_ANSWER]);
 /**
  * What only reads or sets something for later (a widget's query, the
  * database's view, the agents' access, a pause). The hub sends these to a connected runner whatever
  * its state, without waking it, so after a yes to `sleep` they neither end its readiness nor start
  * its schedules; everything else reaches it only once the hub has kept it awake, and is work.
  */
-const QUIET: ReadonlySet<string> = new Set(['db-query', 'db-info', 'access-set', 'pause', 'resume', 'export', ...TablesAndKept.QUIET]);
+const QUIET: ReadonlySet<string> = new Set(['db-query', 'db-info', 'access-set', 'pause', 'resume', 'export', 'project-settings', ...TablesAndKept.QUIET]);
 /** A query, whoever asks it, is no reason to say no to `sleep`; nor is reading the board's files for a download. */
 const QUERIES: ReadonlySet<string> = new Set(['db-query', 'db-info', 'export', ...TablesAndKept.QUERIES]);
 const NO_SECRETS: TriggerResult = { ok: false, message: 'secrets are not set up in this runner' };
@@ -456,6 +457,8 @@ export class Runner {
       baseEnv: this.scriptEnv,
       commandsTmp: this.exec.tmp('assistant'),
       stateFile: projectsOpts.stateFile ?? path.join(stateDir, 'projects-slots.json'),
+      // A `time_zone` and a `language` setting are the account's, as the hub last said them.
+      account: () => ({ timeZone: this.scheduler.timeZone, language: this.scheduler.language }),
       hub: {
         record: async () => {
           const got = await this.hub.getProjects();
@@ -603,14 +606,20 @@ export class Runner {
       onStatus: () => this.mark('status'),
       secrets: scriptSecrets ?? undefined,
       secretsOutDir: (spec) => (spec.project ? this.projectSecretsOutDir(spec.project) : undefined),
-      refusal: (spec) => (spec.files ? this.allowance?.refusalSentence() ?? null : null),
+      // Over the allowance; or a required setting of the widget's project has no value, which waits
+      // for the person and is no failure of the script.
+      refusal: (spec) => {
+        const over = spec.files ? this.allowance?.refusalSentence() : null;
+        if (over) return over;
+        return spec.project ? this.settingsWait(spec.project) : null;
+      },
       ensureDatabase: () => this.ensureDatabase(),
     });
     const allowance = this.allowance;
     this.jobs = new Jobs({
       read: (widget, job) => readJob(this.dir, widget, job, this.git.files),
       spawn: this.exec.spawner('job'),
-      env: () => ({ ...this.scriptEnv, ...allowance?.env(), BOARD_SOCKET: this.socket.path, BOARD_TIME_ZONE: this.scheduler.timeZone }),
+      env: () => ({ ...this.scriptEnv, ...allowance?.env(), BOARD_SOCKET: this.socket.path, BOARD_TIME_ZONE: this.scheduler.timeZone, BOARD_LANGUAGE: this.scheduler.language }),
       secrets: scriptSecrets,
       project: (spec) => this.projectJob(spec),
       secretsOutDir: opts.jobsOutDir,
@@ -833,6 +842,7 @@ export class Runner {
       const seed = await this.hub.getRefreshStatus();
       this.seeded = true;
       this.scheduler.setTimeZone(seed.timeZone);
+      this.scheduler.setLanguage(seed.language);
       this.scheduler.seed(seed.widgets);
     } catch (error) {
       if (error instanceof HubError && !error.retryable) {
@@ -1171,7 +1181,9 @@ export class Runner {
       }
       case 'status': {
         const widgets = this.scheduler.status();
-        this.scheduler.setTimeZone(await this.hub.putRefreshStatus(widgets));
+        const account = await this.hub.putRefreshStatus(widgets);
+        this.scheduler.setTimeZone(account.timeZone);
+        this.scheduler.setLanguage(account.language);
         return;
       }
       case 'projects': {
@@ -1649,6 +1661,9 @@ export class Runner {
         case 'project-remove':
           result = await this.projects.remove(typeof trigger.name === 'string' ? trigger.name : '');
           break;
+        case 'project-settings':
+          result = this.projectsRefused ? { ok: true, message: '' } : this.projects.setValues(trigger);
+          break;
         case 'export':
           result = await this.exportFiles(trigger.id);
           break;
@@ -1683,13 +1698,33 @@ export class Runner {
    * user, with its environment, in its turn (taken here; `release` gives it back and ends every
    * process of that user). A sentence when it cannot run now.
    */
-  private projectPlace(project: string, kind: 'script' | 'job'): { refused: string } | (ProjectPlace & { user: ExecUser | null; secretsOutDir: string | null }) {
+  private projectPlace(project: string, kind: 'script' | 'job', secrets: readonly string[]): { refused: string } | (ProjectPlace & { user: ExecUser | null; secretsOutDir: string | null; settings: Record<string, string> }) {
     if (this.projectsRefused) return { refused: this.projectsRefused };
     const place = this.projects.scriptPlace(project);
     if ('refused' in place) return place;
     const release = this.projects.takeTurn(project, kind);
     if (!release) return { refused: `the project ${project} is busy (its job runs, or the runner fetches or builds it); it runs again at its next turn` };
-    return { spawn: place.user ? this.exec.spawner(place.user) : plainSpawn, env: this.projects.envFor(project, this.scriptEnv), user: place.user, secretsOutDir: this.projectOutDir(place.slot), release };
+    return {
+      spawn: place.user ? this.exec.spawner(place.user) : plainSpawn,
+      env: this.projects.envFor(project, this.scriptEnv),
+      // Its settings, never under a name the script declares as a secret.
+      settings: this.projects.settingsEnv(project, secrets),
+      user: place.user,
+      secretsOutDir: this.projectOutDir(place.slot),
+      release,
+    };
+  }
+
+  /**
+   * Why a program of a widget that names `project` waits for the person: a required setting of the
+   * project has no value (the log names the settings, never a value); null when none is missing.
+   */
+  private settingsWait(project: string): Waiting | null {
+    if (this.projectsRefused) return null;
+    const missing = this.projects.settingsMissing(project);
+    if (missing.length === 0) return null;
+    this.log.info('projects.settings-missing', { project, settings: missing.map((s) => s.env).join(',') });
+    return { waits: missingSentence(project, missing), why: 'a required setting of its project is not set' };
   }
 
   /**
@@ -1705,7 +1740,7 @@ export class Runner {
 
   /** A project's refresh script, which waits in the turn of scripts like every other. */
   private projectLaunch(spec: ScriptSpec, env: Record<string, string>, launch: Launch): ScriptHandle {
-    const place = this.projectPlace(spec.project!, 'script');
+    const place = this.projectPlace(spec.project!, 'script', spec.secrets);
     const refused = (error: string): ScriptHandle => ({ done: Promise.resolve({ code: null, signal: null, stderr: '', error }), started: Promise.resolve(null), kill: () => {} });
     if ('refused' in place) return refused(place.refused);
     // Its BOARD_SECRETS_OUT was made before it took the turn: in the folder of the slot the project
@@ -1717,7 +1752,8 @@ export class Runner {
     }
     let inner: ScriptHandle;
     try {
-      inner = launch({ ...spec, ...(place.user ? { user: place.user } : {}) }, { ...env, ...place.env });
+      // In three layers: its settings, then the secrets and the platform's own, then the project's place.
+      inner = launch({ ...spec, ...(place.user ? { user: place.user } : {}) }, layered(place.settings, env, place.env) as Record<string, string>);
     } catch (error) {
       void place.release();
       throw error;
@@ -1728,9 +1764,12 @@ export class Runner {
     return { done: inner.done, started: inner.started, kill: () => inner.kill() };
   }
 
-  private projectJob(spec: JobSpec): null | { refused: string } | ProjectPlace {
+  private projectJob(spec: JobSpec): null | { refused: string | Sentence } | ProjectPlace {
     if (!spec.project) return null;
-    return this.projectPlace(spec.project, 'job');
+    // A required setting without a value: not started, as a refresh script is not.
+    const waiting = this.settingsWait(spec.project);
+    if (waiting) return { refused: say('refresh.not_started', { reason: waiting.waits }) };
+    return this.projectPlace(spec.project, 'job', spec.secrets);
   }
 
   /** The secrets any widget declares (its refresh, connect and jobs), read as work. */
@@ -1932,16 +1971,21 @@ export class Runner {
     }
     if (this.connect?.active) return refuse(say('connect.busy'), 'busy');
     // A project's connect script runs as the project's user, in its turn.
-    let project: ProjectPlace | null = null;
+    let project: (ProjectPlace & { settings: Record<string, string> }) | null = null;
     if (spec.project) {
-      const place = this.projectPlace(spec.project, 'script');
+      // A required setting of the project without a value: not started, as its refresh script is not.
+      const waiting = this.settingsWait(spec.project);
+      if (waiting) return refuse(say('refresh.not_started', { reason: waiting.waits }), 'project-settings');
+      const place = this.projectPlace(spec.project, 'script', spec.secrets);
       if ('refused' in place) return refuse(plain(place.refused), 'project');
       project = place;
     }
     const session = new ConnectSession({
       id: connect,
       spec,
-      env: { ...this.scriptEnv, ...(project?.env ?? {}), BOARD_SOCKET: this.socket.path, BOARD_TIME_ZONE: this.scheduler.timeZone },
+      // In three layers: the project's settings, then the platform's own and the secrets, then its place.
+      env: { ...(project?.settings ?? {}), ...this.scriptEnv, BOARD_SOCKET: this.socket.path, BOARD_TIME_ZONE: this.scheduler.timeZone, BOARD_LANGUAGE: this.scheduler.language },
+      place: project?.env ?? {},
       spawn: project?.spawn ?? this.exec.spawner('script'),
       onStarted: (pid) => {
         this.scripts.set(pid, { widget: spec.widget, kind: 'connect' });
