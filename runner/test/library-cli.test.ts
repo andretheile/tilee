@@ -201,6 +201,39 @@ describe('bin/board and the library in a builder run', () => {
     expect(text).toContain('offers/coach/ can be offered: nothing in it is refused');
   }, 90_000);
 
+  it('takes the tile\'s playbook into its copy, keeps it in line with the tile, and says it reaches others only through the product\'s gallery', async () => {
+    const s = await setup();
+    write(s.ws.dir, 'playbooks/clock.md', '# Clock\n\nThe tile shows the time. Answer with the hour and the minute.\n');
+    commitAll(s.ws.dir, s.ws.env, 'Add the clock\'s playbook');
+    s.hub.library = [...s.hub.library, { ...ENTRY, id: 'le_playbookplay', title: 'Coach', playbook: true }];
+    const steps = script(s, 'playbook.sh', [
+      board('library prepare clock'),
+      `printf '%s\\n' '{"time": "12:00"}' > offers/clock/example.json`,
+      board('library prepare clock --check'),
+      'rm playbooks/clock.md',
+      board('library prepare clock'),
+      'ls offers/clock',
+      board('library prepare clock'),
+      board('library show le_playbookplay'),
+    ]);
+    const run = await send(s, `Prepare the clock [fake:run ${steps}]`, 'builder');
+    await ended(s, run);
+    const text = answer(s, run);
+    const reach = 'offers/clock/playbook.md is the tile\'s playbook (playbooks/clock.md). It reaches others only through the product\'s gallery: a take from this server\'s gallery leaves it out.';
+    expect(text).toContain(`Made offers/clock/ with index.html, refresh.mjs, widget.json, playbook.md (left out: notes.txt;`);
+    expect(text.split(reach)).toHaveLength(3);
+    // --check sent it with the rest, and the hub judged it.
+    expect(s.user.offerChecks[0]!.files.map((f) => f.path)).toEqual(['example.json', 'index.html', 'playbook.md', 'refresh.mjs', 'widget.json']);
+    expect(s.user.offerChecks[0]!.files.find((f) => f.path === 'playbook.md')?.content).toBe('# Clock\n\nThe tile shows the time. Answer with the hour and the minute.\n');
+    // The tile has none any more: prepared again, the copy's goes; prepared once more, nothing is left to bring in line.
+    expect(text).toContain('offers/clock/ exists already; removed offers/clock/playbook.md: the tile has no playbook any more (playbooks/clock.md).');
+    expect(text).not.toMatch(/^playbook\.md$/m);
+    expect(fs.readdirSync(path.join(s.ws.dir, 'offers/clock')).sort()).toEqual(['example.json', 'index.html', 'refresh.mjs', 'widget.json']);
+    expect(text).toContain('offers/clock/ exists already. Edit what is there');
+    // show names it, and that a take leaves it out.
+    expect(text).toContain("It holds a playbook.md, instructions for the assistant: the tile comes without them, since they come only through the product's gallery.");
+  }, 90_000);
+
   it('a job script beside a tile without a project is left out, and its jobs are named as what an offer may not have', async () => {
     const s = await setup();
     write(s.ws.dir, 'widgets/tasks/widget.json', JSON.stringify({ version: 1, title: 'Tasks', jobs: { sync: { command: './job.py' } } }));
