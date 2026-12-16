@@ -34,6 +34,7 @@ import {
   type ChatMode,
   type Conversation,
   type JobRequest,
+  type ProjectSettingProposal,
   type Routine,
   type ThemeTokens,
   type TileChat,
@@ -51,6 +52,7 @@ import { settingsOfPath } from '../settings-place.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
 import { RoutineProposal } from './Routines.tsx';
 import { JobRequestCard } from './Jobs.tsx';
+import { SettingProposalCard } from './ProjectSettings.tsx';
 import { OfferCards } from './OfferCards.tsx';
 import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
 import { PlaybooksChanged } from './Playbooks.tsx';
@@ -798,6 +800,11 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   const failedFiles = files.some((f) => f.state === 'failed');
   const readyFiles = files.filter((f) => f.state === 'ready' && f.id);
   const atBottom = useRef(true);
+  // What a run proposes for a project's setting stands under its answer: the list of projects carries it.
+  const projectsLoaded = state.projects !== null;
+  useEffect(() => {
+    if (board.mode === 'server' && !projectsLoaded) void client.loadProjects();
+  }, [board.mode, projectsLoaded, client]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // A message that waits for the server, or for the workspace after a restart (reach.ts).
@@ -1024,6 +1031,11 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
         { label: t('Another agent…'), run: onAgents },
       ]
     : null;
+  // What a run proposes for a project's setting, under the answer of the run that proposed it.
+  const settingProposals = new Map<string, ProjectSettingProposal[]>();
+  for (const project of state.projects?.projects ?? []) {
+    for (const p of project.settings.proposals) if (p.run) settingProposals.set(p.run, [...(settingProposals.get(p.run) ?? []), p]);
+  }
   // A builder's requests to start a job, under the answer of the run that asked.
   const requests = new Map<string, JobRequest[]>();
   for (const request of state.jobs?.requests ?? []) requests.set(request.run, [...(requests.get(request.run) ?? []), request]);
@@ -1182,6 +1194,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
             const last = message.run !== null && lastOfRun.get(message.run) === message.id;
             const proposed = last && message.run ? proposals.get(message.run) : undefined;
             const asked = last && message.run ? requests.get(message.run) : undefined;
+            const suggested = last && message.run ? settingProposals.get(message.run) : undefined;
             return (
               <Fragment key={message.id}>
                 <Message
@@ -1210,6 +1223,13 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                   <div className="chat-proposals" data-run={message.run}>
                     {asked.map((request) => (
                       <JobRequestCard key={request.id} request={request} client={client} widgetTitle={titleOf(request.widget)} />
+                    ))}
+                  </div>
+                )}
+                {suggested && (
+                  <div className="chat-proposals" data-run={message.run}>
+                    {suggested.map((proposal) => (
+                      <SettingProposalCard key={proposal.id} proposal={proposal} client={client} place="chat" />
                     ))}
                   </div>
                 )}

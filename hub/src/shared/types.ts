@@ -4,7 +4,7 @@ import type { ThemeTokens } from './theme.ts';
 import type { WidgetSetupStep } from './setup.ts';
 import type { JobAsk } from '@tilee/rules/job-ask';
 import type { RefreshWindow } from '@tilee/rules/refresh-window';
-import type { DeclaredSetting } from '@tilee/rules/project-settings';
+import type { DeclaredSetting, SettingWords } from '@tilee/rules/project-settings';
 
 export type { RefreshWindow } from '@tilee/rules/refresh-window';
 
@@ -744,6 +744,27 @@ export interface ProjectSettingsSummary {
   count: number;
   missing: string[];
   savedAt: string | null;
+  /** What a builder's or an assistant's run proposes and waits for the person's press. */
+  proposals: ProjectSettingProposal[];
+}
+
+/**
+ * A value a builder's or an assistant's run proposed for one setting, waiting for the person: [Set]
+ * or [Not now]. `value` and `current` are as the environment has them (`""`: not set); `value` is an
+ * agent's text, possibly from a page it read, and is shown as text only.
+ */
+export interface ProjectSettingProposal {
+  id: string;
+  project: string;
+  /** The setting's entry as the package declares it now. */
+  setting: DeclaredSetting;
+  value: string;
+  /** What the project's programs get for it now. */
+  current: string;
+  by: 'builder' | 'assistant';
+  /** The run that proposed it, under whose answer the card stands. */
+  run: string | null;
+  at: string;
 }
 
 /** A project as the page shows it. */
@@ -880,6 +901,8 @@ export interface ProjectSettingsResponse {
   settings: ProjectSettingView[];
   /** The required settings that have no value: the project's programs do not start. */
   missing: string[];
+  /** The proposals that wait, in the order of the settings. */
+  proposals: ProjectSettingProposal[];
   /** When the person first saved the settings; null while never. */
   savedAt: string | null;
   /** The account's time zone and language, which a `time_zone` and a `language` setting always get. */
@@ -3945,6 +3968,8 @@ export type NoticeFacts =
   | { kind: 'routine-wants'; routine: RoutineRef; tile: NoticeTile | null; writes: string[]; onEvent: boolean; tell: ChannelName[] }
   | { kind: 'job-request'; request: string; tile: NoticeTile; job: string }
   | { kind: 'project-request'; request: string; name: string; change: 'add' | 'update' }
+  /** A run proposes a value for a project's setting: `setting` is its name, `label` the package's words for it. */
+  | { kind: 'setting-proposal'; proposal: string; project: string; setting: string; label: SettingWords | null; by: 'builder' | 'assistant' }
   | { kind: 'table-grant'; table: string }
   | { kind: 'tile-run'; tile: NoticeTile; connector: string; state: 'waits' | 'changed' }
   | { kind: 'signin'; agent: AgentName; expiresAt: string; ended: boolean }

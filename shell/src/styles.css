@@ -12983,6 +12983,23 @@ summary.code-file-name {
   outline-offset: 2px;
   border-radius: 4px;
 }
+/* What a run proposes for a setting: first on the card, and under its answer in the chat. */
+.project-proposals {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 12px;
+}
+.project-proposals .routine-proposal {
+  margin-top: 0;
+}
+.setting-proposal {
+  min-width: 0;
+}
+.setting-proposal .routine-proposal-head > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .project-settings-form,
 .project-settings-rows {
   display: grid;

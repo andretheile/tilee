@@ -7,6 +7,16 @@
 // same rules, all of them together against the bounds of a project, and either all are kept or none.
 // A `time_zone` and a `language` setting are never set: they are always the account's.
 //
+// A builder's or an assistant's run in a chat may propose a value (`bin/board project settings
+// <project> --propose NAME=value`, with its run token): never a routine's run, a check's, a script or
+// a job; never a consent switch, a time zone or a language; only a declared setting, with a value its
+// entry takes and that is not the one in force. At most one proposal waits per setting (a new one
+// replaces it), at most PROPOSALS_PER_HOUR are made an hour per workspace (kept in memory: a restart
+// of the hub forgets the count). The person sets it with one press (setProposal, a session's), checked
+// again with the rules at that moment, as their own act (`how` = `proposal:<who>`); "Not now" removes
+// it. A proposal goes by itself when the person saves that setting, when an update takes the setting
+// away or makes the value not fit any more (follow), and with its project.
+//
 // The values go to the runner as a list with a version that goes up with every change, the whole list
 // each time (the trigger `project-settings`): at every connection and after every change. The runner
 // keeps it in its state folder, so that a script starts with the person's values while the hub is away,
@@ -29,9 +39,10 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { transaction } from './accounts.ts';
+import { RateLimiter } from './limiter.ts';
 import { checkValue, readSettings, settingRequired, valuesSizeProblem, type DeclaredSetting, type DeclaredSettings } from '@tilee/rules/project-settings';
 import { packageKey, packageLock } from '@tilee/rules/project-request';
-import type { Language, ProjectSettingHow, ProjectSettingView, ProjectSettingsResponse } from './shared/types.ts';
+import type { Language, ProjectSettingHow, ProjectSettingProposal, ProjectSettingView, ProjectSettingsResponse } from './shared/types.ts';
 import type { DirectTrigger, TriggerHub } from './triggers.ts';
 
 /** What the runner is sent of one project: the values the person set, by name. */
@@ -58,7 +69,19 @@ interface ProjectRow {
   settings_saved_at: string | null;
 }
 
-type Refused = { ok: false; status: 400 | 404 | 409; code: string; message: string; fields?: Record<string, string> };
+/** Proposals a workspace's runs may make in an hour, all projects together. */
+export const PROPOSALS_PER_HOUR = 20;
+
+interface ProposalRow {
+  id: string;
+  name: string;
+  value: string;
+  by_whom: 'builder' | 'assistant';
+  run: string | null;
+  proposed_at: string;
+}
+
+type Refused = { ok: false; status: 400 | 403 | 404 | 409 | 429; code: string; message: string; fields?: Record<string, string> };
 
 const isAccountType = (s: DeclaredSetting) => s.type === 'time_zone' || s.type === 'language';
 
@@ -108,12 +131,15 @@ export class ProjectSettingsStore {
   readonly #triggers: TriggerHub;
   readonly #account: (user: string) => { timeZone: string; language: Language };
   readonly #now: () => number;
+  /** The proposals made in the last hour, per workspace. */
+  readonly #proposed: RateLimiter;
 
   constructor(options: { db: DatabaseSync; triggers: TriggerHub; account: (user: string) => { timeZone: string; language: Language }; now?: () => number }) {
     this.#db = options.db;
     this.#triggers = options.triggers;
     this.#account = options.account;
     this.#now = options.now ?? Date.now;
+    this.#proposed = new RateLimiter(PROPOSALS_PER_HOUR, 60 * 60_000, () => this.#now(), 10_000, 'forget');
   }
 
   #iso(): string {
@@ -136,7 +162,7 @@ export class ProjectSettingsStore {
     const p = this.#project(user, name);
     if (!p) return null;
     const account = this.#account(user);
-    const base = { project: name, package: p.source === 'packages' ? packageWords(p.package, p.lock) : null, settings: [], missing: [], savedAt: p.settings_saved_at, account };
+    const base = { project: name, package: p.source === 'packages' ? packageWords(p.package, p.lock) : null, settings: [], missing: [], proposals: [], savedAt: p.settings_saved_at, account };
     if (p.source !== 'packages') return { ...base, state: 'repository', problem: null };
     if (!p.contract_json) return { ...base, state: 'not_read', problem: null };
     const contract = JSON.parse(p.contract_json) as { found?: boolean; problem?: string | null; settingsProblem?: string | null };
@@ -146,7 +172,127 @@ export class ProjectSettingsStore {
     if (!declared) return { ...base, state: 'none', problem: null };
     const rows = this.#rows(user, name);
     const settings = declared.optional.map((entry) => settingView(entry, rows.get(entry.env), account));
-    return { ...base, state: 'declared', problem: null, settings, missing: settings.filter((s) => s.from === null).map((s) => s.env) };
+    // The waiting proposals, in the order the package lists the settings.
+    const proposals: ProjectSettingProposal[] = [];
+    const waiting = this.#proposalRows(user, name);
+    declared.optional.forEach((entry, i) => {
+      const row = waiting.find((r) => r.name === entry.env);
+      if (row) proposals.push({ id: row.id, project: name, setting: entry, value: row.value, current: settings[i]!.value, by: row.by_whom, run: row.run, at: row.proposed_at });
+    });
+    return { ...base, state: 'declared', problem: null, settings, missing: settings.filter((s) => s.from === null).map((s) => s.env), proposals };
+  }
+
+  #proposalRows(user: string, project: string): ProposalRow[] {
+    return this.#db.prepare('SELECT id, name, value, by_whom, run, proposed_at FROM project_setting_proposals WHERE user_id = ? AND project = ?').all(user, project) as unknown as ProposalRow[];
+  }
+
+  /** The declared list of a project of packages whose contract was read, or why there is none to set. */
+  #declaredFor(user: string, name: string): { p: ProjectRow; declared: DeclaredSettings } | Refused {
+    const p = this.#project(user, name);
+    if (!p) return { ok: false, status: 404, code: 'not_found', message: 'There is no such project.' };
+    if (p.source !== 'packages') return { ok: false, status: 409, code: 'no_settings', message: 'A repository has no settings here: only a project of packages has its contract read.' };
+    if (!p.contract_json) return { ok: false, status: 409, code: 'not_read', message: "The workspace reads this project's settings after it is installed; try again in a moment." };
+    const declared = declaredOf(p.settings_json);
+    if (!declared) return { ok: false, status: 409, code: 'no_settings', message: 'This project has no settings.' };
+    return { p, declared };
+  }
+
+  /** What the programs get for each setting not of the account, with `override` in place: the person's value, else the default. */
+  #effective(declared: DeclaredSettings, rows: Map<string, ValueRow>, override: ReadonlyMap<string, string> = new Map()): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const entry of declared.optional) {
+      if (isAccountType(entry)) continue;
+      const value = override.has(entry.env) ? override.get(entry.env)! : (rows.get(entry.env)?.value ?? entry.default ?? '');
+      if (value) out[entry.env] = value;
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- proposals
+
+  /**
+   * A run proposes a value for one setting (the caller has made sure it is a builder's or an
+   * assistant's run in a chat). Each refusal is a sentence the agent can act on.
+   */
+  propose(user: string, project: string, name: string, raw: string, by: 'builder' | 'assistant', run: string): { ok: true; id: string; replaced: boolean; value: string; label: string } | Refused {
+    const found = this.#declaredFor(user, project);
+    if ('ok' in found) {
+      if (found.code === 'not_found') return { ...found, message: `There is no project ${project}: bin/board project list names them.` };
+      return found.code === 'not_read'
+        ? { ...found, message: `The workspace has not read the contract of ${project} yet: propose again once bin/board project settings ${project} lists its settings.` }
+        : { ...found, message: `${project} has no settings to propose a value for (bin/board project settings ${project} says why).` };
+    }
+    const { declared } = found;
+    const entry = declared.optional.find((s) => s.env === name);
+    if (!entry) return { ok: false, status: 404, code: 'unknown_setting', message: `${project} declares no setting ${name}: bin/board project settings ${project} lists them.` };
+    if (entry.consent === 'health') {
+      return { ok: false, status: 403, code: 'consent_setting', message: `${name} lets ${project} fetch and keep health data: only the person turns it on, themselves, in Settings, Projects. Never propose it; if they ask, tell them where it is.` };
+    }
+    if (isAccountType(entry)) {
+      const what = entry.type === 'time_zone' ? ['time zone', 'Settings, Time zone'] : ['language', 'Settings, Look'];
+      return { ok: false, status: 409, code: 'account_setting', message: `${name} is always the account's ${what[0]}, never set for the project: the person changes it in ${what[1]}, for everything at once. Tell them so.` };
+    }
+    const checked = checkValue(entry, raw);
+    if ('problem' in checked) return { ok: false, status: 400, code: 'invalid_value', message: `${name}: ${sentence(checked.problem)} Nothing was proposed.` };
+    const rows = this.#rows(user, project);
+    const now = rows.get(name)?.value ?? entry.default ?? '';
+    if (checked.value === now) return { ok: false, status: 409, code: 'same_value', message: `${name} is ${now === '' ? 'not set' : `"${now}"`} already: nothing to propose.` };
+    const size = valuesSizeProblem(this.#effective(declared, rows, new Map([[name, checked.value]])));
+    if (size) return { ok: false, status: 400, code: 'invalid_value', message: `Nothing was proposed: ${size}.` };
+    if (!this.#proposed.take(user)) {
+      return { ok: false, status: 429, code: 'too_many_proposals', message: `This workspace proposed ${PROPOSALS_PER_HOUR} values in the last hour, the most it may; nothing was proposed. Tell the person what to set in Settings, Projects instead.` };
+    }
+    const id = randomUUID();
+    let replaced = false;
+    transaction(this.#db, () => {
+      const gone = this.#db.prepare('DELETE FROM project_setting_proposals WHERE user_id = ? AND project = ? AND name = ?').run(user, project, name);
+      replaced = Number(gone.changes) > 0;
+      this.#db
+        .prepare('INSERT INTO project_setting_proposals (id, user_id, project, name, value, by_whom, run, proposed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(id, user, project, name, checked.value, by, run, this.#iso());
+    });
+    return { ok: true, id, replaced, value: checked.value, label: entry.label?.en ?? name };
+  }
+
+  /**
+   * The person sets what a proposal says, with one press: checked again against the entry of now and
+   * the bounds of the project, kept as their own act with who suggested it. Does not count as saving
+   * the form (settings_saved_at): the person saw one value, not the others.
+   */
+  setProposal(user: string, project: string, id: string): { ok: true; view: ProjectSettingsResponse } | Refused {
+    const row = this.#proposalRows(user, project).find((r) => r.id === id);
+    if (!row) return { ok: false, status: 404, code: 'proposal_gone', message: 'This suggestion waits no longer: it was set, put away or replaced.' };
+    const drop = () => this.#db.prepare('DELETE FROM project_setting_proposals WHERE id = ?').run(id);
+    const found = this.#declaredFor(user, project);
+    if ('ok' in found) return found;
+    const entry = found.declared.optional.find((s) => s.env === row.name);
+    const checked = entry && !isAccountType(entry) && entry.consent !== 'health' ? checkValue(entry, row.value) : null;
+    if (!entry || !checked || 'problem' in checked) {
+      drop();
+      return { ok: false, status: 409, code: 'proposal_unfit', message: 'This suggestion no longer fits the setting, as the package declares it now: nothing was set.' };
+    }
+    const rows = this.#rows(user, project);
+    const size = valuesSizeProblem(this.#effective(found.declared, rows, new Map([[row.name, checked.value]])));
+    if (size) return { ok: false, status: 400, code: 'invalid_settings', message: `Nothing was set: ${size}.` };
+    const before = rows.get(row.name)?.value ?? null;
+    const how: ProjectSettingHow = row.by_whom === 'builder' ? 'proposal:builder' : 'proposal:assistant';
+    transaction(this.#db, () => {
+      this.#db
+        .prepare(
+          `INSERT INTO project_settings (user_id, project, name, value, declared, how, set_at, reset_for) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
+           ON CONFLICT (user_id, project, name) DO UPDATE SET value = excluded.value, declared = excluded.declared, how = excluded.how, set_at = excluded.set_at, reset_for = NULL`,
+        )
+        .run(user, project, row.name, checked.value, JSON.stringify(entry), how, this.#iso());
+      drop();
+      if (before !== checked.value) this.#bump(user);
+    });
+    if (before !== checked.value) this.sendList(user);
+    return { ok: true, view: this.view(user, project)! };
+  }
+
+  /** "Not now": the proposal goes; false when there is none such. */
+  dropProposal(user: string, project: string, id: string): boolean {
+    return Number(this.#db.prepare('DELETE FROM project_setting_proposals WHERE user_id = ? AND project = ? AND id = ?').run(user, project, id).changes) > 0;
   }
 
   /**

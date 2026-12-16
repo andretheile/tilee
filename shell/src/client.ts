@@ -4035,6 +4035,25 @@ export class BoardClient implements DataSource {
     return this.#call<ProjectSettingsResponse>('PUT', `/api/projects/${encodeURIComponent(name)}/settings`, { values } satisfies ProjectSettingsBody);
   }
 
+  /** The person sets what a run proposed for a project's setting (checked again by the hub); the list follows. */
+  async setSettingProposal(project: string, id: string): Promise<void> {
+    try {
+      await this.#call('POST', `/api/projects/${encodeURIComponent(project)}/settings/proposals/${encodeURIComponent(id)}/set`);
+    } finally {
+      // Set, or refused and gone: the list says which proposals still wait.
+      await this.loadProjects();
+    }
+  }
+
+  /** "Not now": the proposal goes. */
+  async dropSettingProposal(project: string, id: string): Promise<void> {
+    try {
+      await this.#call('DELETE', `/api/projects/${encodeURIComponent(project)}/settings/proposals/${encodeURIComponent(id)}`);
+    } finally {
+      await this.loadProjects();
+    }
+  }
+
   /** Makes a source; resolves with its token, which the hub shows this once and the page keeps nowhere. */
   async makeSource(source: { name: string; widgets: string[]; sites: string[]; place: boolean; ends: string | null }): Promise<MadeSourceResponse> {
     const made = await this.#call<MadeSourceResponse>('POST', '/api/sources', source);

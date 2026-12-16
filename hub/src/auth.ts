@@ -269,6 +269,8 @@ export function sourceTokenGuard(refuse: (c: Context, message: string) => Respon
  *   GET, HEAD, POST /api/routines               what a token creates is a proposal
  *   PATCH, DELETE   /api/routines/:id
  *   POST            /api/workspace/runs/:run/next   its own run's next steps (chat-api.ts)
+ *   POST            /api/workspace/projects/:name/settings/proposals   a value it proposes for a project's
+ *                                               setting (projects-api.ts refuses a routine's and a check's)
  * An assistant or routine run only:
  *   PUT, DELETE     /api/now-note                         the assistant's note at the top of Today
  *   POST            /api/workspace/runs/:run/suggestion   its own run (chat-api.ts)
@@ -305,6 +307,8 @@ export function runTokenMay(kind: RunKind, method: string, pathname: string): bo
   if (/^\/api\/workspace\/runs\/[^/]+\/suggestion$/.test(pathname)) return mode === 'assistant' && method === 'POST';
   // What any run suggests the person would say next (a routine's is answered with why nobody can press it).
   if (/^\/api\/workspace\/runs\/[^/]+\/next$/.test(pathname)) return method === 'POST';
+  // A value proposed for a project's setting; the route says why a routine's run may not.
+  if (/^\/api\/workspace\/projects\/[^/]+\/settings\/proposals$/.test(pathname)) return method === 'POST';
   // What an assistant's run sends to the person's channels on purpose.
   if (/^\/api\/workspace\/runs\/[^/]+\/tell$/.test(pathname)) return mode === 'assistant' && method === 'POST';
   // What was given to the person, listed and removed by a run (`bin/board file list` and `remove`);
@@ -378,11 +382,11 @@ export function runTokenMayWriteShared(run: RunInfo, routine: { approved: boolea
 /** What the 403 for a request outside runTokenMay says, for the kind of run. */
 const RUN_TOKEN_SCOPE: Record<RunKind, string> = {
   assistant:
-    "an assistant's run token in a chat may read what the workspace may read, write the data of the user's own widgets, shared ones included, read and write the data of a widget another user shares with the user (writing only when it is shared to edit), read and write the Now zone and routines, send its run's build suggestion, tell the person something through the channels they chose, and list and remove the files given to the person; nothing else",
+    "an assistant's run token in a chat may read what the workspace may read, write the data of the user's own widgets, shared ones included, read and write the data of a widget another user shares with the user (writing only when it is shared to edit), read and write the Now zone and routines, send its run's build suggestion, tell the person something through the channels they chose, propose a value for a project's setting, and list and remove the files given to the person; nothing else",
   routine:
     "a routine's run token may do what an assistant's may in a chat, except that it writes the user's shared widgets only where the user let the routine write them, and never reads or writes a widget another user shares (/api/shared is not for it); nothing else",
   builder:
-    "a builder's run token may read what the workspace may read, write the data of the user's own widgets, shared ones included, read and write the Now zone and routines, list and remove the files given to the person, ask for a refresh, read the names of secrets, search the user's own widgets and the library, read the library, check a prepared copy and offer entries under its answer; it never offers, takes or withdraws, and never reads or writes a widget another user shares; the runner's own paths and a session's are not for it",
+    "a builder's run token may read what the workspace may read, write the data of the user's own widgets, shared ones included, read and write the Now zone and routines, list and remove the files given to the person, propose a value for a project's setting, ask for a refresh, read the names of secrets, search the user's own widgets and the library, read the library, check a prepared copy and offer entries under its answer; it never offers, takes or withdraws, and never reads or writes a widget another user shares; the runner's own paths and a session's are not for it",
 };
 
 const STATE_CHANGING = (method: string) => !['GET', 'HEAD', 'OPTIONS'].includes(method);

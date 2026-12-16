@@ -375,6 +375,10 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   const saved = await w.api('PUT', '/api/projects/quentin_tally/settings', { ...as('quentin'), body: { values: { TALLY_KINDS: ['b'] } } });
   expect(saved.status, saved.text).toBe(200);
   expect(db.prepare("SELECT COUNT(*) AS n FROM project_settings WHERE user_id = 'quentin'").get()).toEqual({ n: 1 });
+  // A value his assistant proposed for it waits, every column filled: it goes with the project.
+  db.prepare(
+    "INSERT INTO project_setting_proposals (id, user_id, project, name, value, by_whom, run, proposed_at) VALUES ('pq1', 'quentin', 'quentin_tally', 'TALLY_KINDS', 'a', 'assistant', 'run_quentinsrun1', '2026-12-16T10:00:00.000Z')",
+  ).run();
   await project({ ...repository, kind: 'update', commit: '2'.repeat(40), fromCommit: '1'.repeat(40) }, false);
   await project({ ...packages, kind: 'update', lock: lock2, fromLock: lock1Sha }, false);
   // A project a take makes names who offered the tile; quentin's names rosa, as one of hers would.
