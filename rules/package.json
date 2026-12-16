@@ -3,14 +3,16 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "description": "The rules the hub and the runner apply alike: a board's files, a taken tile, a job's question, model names, a project's request, the wall clock in a time zone, a tile's refresh window, a playbook's form and what a text others read may not hold. TypeScript that Node runs as it is, with nothing to build and no dependency",
+  "description": "The rules the hub and the runner apply alike: a board's files, a taken tile, a job's question, model names, a project's request, a project's settings and the commands it offers, the wall clock in a time zone, a tile's refresh window, a playbook's form and what a text others read may not hold. TypeScript that Node runs as it is, with nothing to build and no dependency",
   "exports": {
     "./board-rules": "./board-rules.ts",
     "./job-ask": "./job-ask.ts",
     "./model-names": "./model-names.ts",
     "./playbook": "./playbook.ts",
     "./private-text": "./private-text.ts",
+    "./project-commands": "./project-commands.ts",
     "./project-request": "./project-request.ts",
+    "./project-settings": "./project-settings.ts",
     "./taken": "./taken.ts",
     "./refresh-window": "./refresh-window.ts",
     "./wall-clock": "./wall-clock.ts"
