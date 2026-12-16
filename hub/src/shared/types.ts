@@ -3244,6 +3244,18 @@ export interface ChatMessage {
    */
   offers?: OfferCard[];
   /**
+   * On a builder's answer: the tiles whose copy for others (`offers/<widget>/`) the run made or
+   * changed, at most three. The page shows under the answer the next step of each copy as it is now
+   * (GET /api/library/prepared/:widget), as the tile's Share dialog does.
+   */
+  prepared?: string[];
+  /**
+   * On a builder's answer: the tiles the run changed that were in this server's gallery then, at most
+   * three, but not those of `prepared`. The page asks GET /api/library/standing/:widget and, while the
+   * tile's copy is older than this answer, says that it changed since and offers to make a new copy.
+   */
+  changedOffered?: string[];
+  /**
    * Files and pictures the assistant or builder gave to the person (`file:<id>`
    * references resolved by GET /api/chat into viewer-sealed widget-origin addresses).
    */
@@ -4313,6 +4325,15 @@ export interface OwnEntryState {
   offeredAt: string;
   same: boolean;
   removed: boolean;
+}
+
+/**
+ * `GET /api/library/standing/:widget`: where the owner's tile stands in this server's gallery, cheaply
+ * (its copy is not judged): its entry, and when its copy was last uploaded (null: none prepared).
+ */
+export interface CopyStanding {
+  entry: OwnEntryState | null;
+  preparedAt: string | null;
 }
 
 /** `POST /api/library/:id/take`. 202 `{ "trigger" }`. */

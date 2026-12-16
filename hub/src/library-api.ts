@@ -89,6 +89,7 @@ import {
   type ContributionResponse,
   type ContributionStanding,
   type CopyChanges,
+  type CopyStanding,
   type EntryProjectPart,
   type LibraryEntry,
   type LibraryEntryFull,
@@ -731,6 +732,16 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json(await preparedView(c, widget, copy, found.commit, found.at));
   });
 
+  // Where a tile stands in this server's gallery, for the hint under a builder's answer: cheap, nothing judged.
+  app.get('/api/library/standing/:widget', (c) => {
+    if (c.get('auth') !== 'session') return tokenNotAllowed(c, "where a tile stands in the gallery is its owner's, on the page");
+    const widget = c.req.param('widget');
+    if (!WIDGET_NAME_PATTERN.test(widget)) return invalidName(c);
+    const user = c.get('user');
+    const found = readPrepared(user, widget);
+    return c.json({ entry: ownEntry(user, widget, found?.read.shown ?? null), preparedAt: found?.at ?? null } satisfies CopyStanding);
+  });
+
   app.get('/api/library/:id', async (c) => {
     const id = c.req.param('id');
     const entry = isLibraryId(id) ? full(c, id) : null;
@@ -748,8 +759,11 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (body instanceof Response) return body;
     const copy = await judged(c.get('user'), body.widget, readCopy(body.files, runnerProblemsOf(body.problems ?? []), body.widget, projectsOf(c.get('user'))));
     if (!copy) return tooManyJudgments(c);
-    // What goes with it, from the record now: what the builder tells the person.
-    return c.json({ problems: copy.problems, warnings: warningsOf(copy), project: copy.project ? entryProjectView(copy.project) : null });
+    // What goes with it, from the record now, and what it changes against the version in this
+    // server's gallery: what the builder tells the person.
+    const entry = library.entryOf(c.get('user'), body.widget);
+    const offered = entry && entry.removedAt === null ? { version: entry.version, changes: copyChanges(entry, copy) } : null;
+    return c.json({ problems: copy.problems, warnings: warningsOf(copy), project: copy.project ? entryProjectView(copy.project) : null, offered });
   });
 
   // --- offering and withdrawing --------------------------------------------------

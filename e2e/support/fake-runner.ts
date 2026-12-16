@@ -213,6 +213,9 @@ type RunEvent =
       error: { kind: string; message: string; messageSaid?: Said } | null;
       commit: string | null;
       reverted?: string[];
+      /** A builder run: the widgets and the prepared copies whose folders its commits changed. */
+      widgets?: string[];
+      offers?: string[];
       /** The model that answered, and a thinking level the CLI refused. */
       model?: string;
       effortIgnored?: true;

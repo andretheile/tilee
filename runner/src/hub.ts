@@ -110,6 +110,12 @@ export type RunEvent =
       text: string;
       error: { kind: ErrorKind; message: string; messageSaid?: Said } | null;
       commit: string | null;
+      /**
+       * Builder runs only: the widgets whose folder (`widgets/<name>/`) and the prepared copies whose
+       * folder (`offers/<name>/`) the run's commits changed and left in place; left out when none.
+       */
+      widgets?: string[];
+      offers?: string[];
       /** Assistant runs only: the files the runner put back after the run; left out when none. */
       reverted?: string[];
       /** The folder the run's new files were moved to (`.board/stray-<run>[-n]`); left out when none was. */

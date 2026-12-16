@@ -414,6 +414,15 @@ export class Git {
     return commits;
   }
 
+  /**
+   * The paths that `from..to` changed and that are still there at `to` (added, changed or renamed
+   * to; not deleted), relative to the repository.
+   */
+  async changedPaths(from: string, to: string): Promise<string[]> {
+    const out = await this.text(['diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', from, to, '--']);
+    return out.split('\0').filter(Boolean);
+  }
+
   /** `-c` arguments that supply an identity for a commit when git has none configured. */
   async identityArgs(): Promise<string[]> {
     const args: string[] = [];

@@ -509,7 +509,7 @@ export type RunEvent =
   | { type: 'activity'; label: string }
   | {
       type: 'end'; ok: boolean; text: string; error: { kind: ErrorKind; message: string } | null; commit: string | null; reverted?: string[]; stray?: string; moved?: string[];
-      model?: string; effortIgnored?: true; modelAs?: string;
+      model?: string; effortIgnored?: true; modelAs?: string; widgets?: string[]; offers?: string[];
     };
 
 export type RunKind = 'builder' | 'assistant' | 'routine';

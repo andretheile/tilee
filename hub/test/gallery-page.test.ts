@@ -200,7 +200,7 @@ describe('what the page writes for a builder', () => {
     setLanguage('en');
     expect(changeRequest('weather-2')).toBe('Change weather-2: ');
     expect(prepareRequest('echo')).toBe('Prepare my tile widgets/echo/ for the gallery.');
-    expect(fixRequest('echo')).toBe('Change the gallery copy offers/echo/ so that it can be offered: the tile’s Share dialog lists what is wrong with it.');
+    expect(fixRequest('echo')).toBe('Change the gallery copy offers/echo/ so that it can be offered: its check lists what is wrong with it.');
     expect(libraryStartFromLine('tally')).toContain('widgets/tally/');
     setLanguage('de');
     expect(changeRequest('weather-2')).toBe('Ändere weather-2: ');

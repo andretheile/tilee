@@ -32,7 +32,7 @@ import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { transaction } from './accounts.ts';
-import { ANSWER_MAX, attachmentsOf, MESSAGES_KEPT, offersOf, saidsOf, suggestionOf, suggestionsOf } from './chat.ts';
+import { ANSWER_MAX, answerPartsJson, answerPartsOf, attachmentsOf, MESSAGES_KEPT, saidsOf, suggestionOf, suggestionsOf } from './chat.ts';
 import { cleanTileChatTitle, removedTopicName } from './tile-chats.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import { ModelSettings } from './models.ts';
@@ -960,13 +960,13 @@ function storedChat(m: HubAccountArchive['chat']['messages'][number]) {
       return preview !== undefined && validPreview(preview) && a.type.startsWith('image/') ? { ...rest, preview } : rest;
     });
   const said = saidsOf(m.said);
-  const offers = m.role === 'agent' ? offersOf(m.offers) : undefined;
+  const parts = m.role === 'agent' ? answerPartsOf(m.offers) : {};
   const suggestions = m.role === 'notice' ? suggestionsOf(m.suggestions) : undefined;
   const suggestion = suggestionOf(m.suggestion);
   return {
     attachments: attachments && attachments.length > 0 ? JSON.stringify(attachments) : null,
     said: said.text || said.suggestions ? JSON.stringify(said) : null,
-    offers: offers ? JSON.stringify(offers) : null,
+    offers: answerPartsJson(parts),
     suggestions: suggestions ? JSON.stringify(suggestions) : null,
     suggestion: suggestion ? JSON.stringify(suggestion) : null,
   };

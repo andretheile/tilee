@@ -395,6 +395,11 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       parts.channels.runEnded(user, run);
     },
     proposals: (user, run) => parts.routines.proposedBy(user, run).length,
+    // A builder's answer says when it changed a tile that is in this server's gallery.
+    offered: (user, widget) => {
+      const entry = parts.library.entryOf(user, widget);
+      return entry !== null && entry.removedAt === null;
+    },
     // A run its widget asked for also only while that is still allowed.
     routineAllowed: (user, routine, run) => parts.routines.mayStart(user, routine, run),
     // A routine runs only once allowed, so its level is what the user allowed.

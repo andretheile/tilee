@@ -8,6 +8,7 @@ import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { listStarters } from '../../gallery/render.mjs';
 import { runAdmin } from '../src/admin-commands.ts';
+import { answerPartsJson, answerPartsOf } from '../src/chat.ts';
 import { isReservedHandle, LIBRARY_CONSENT_VERSION, RESERVED_HANDLES, type LibraryEntry, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
 import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -91,6 +92,7 @@ const PATHS: [string, string, unknown?][] = [
   ['GET', '/api/library?q=weather'],
   ['GET', '/api/library/st_todo'],
   ['GET', '/api/library/prepared/tally'],
+  ['GET', '/api/library/standing/tally'],
   ['POST', '/api/library', { widget: 'tally', consent: LIBRARY_CONSENT_VERSION, shown: HASH }],
   ['DELETE', '/api/library/le_aaaaaaaaaaaa'],
   ['POST', '/api/library/st_todo/take', { as: null, version: 1 }],
@@ -157,7 +159,7 @@ describe('who may do what', () => {
     // A run gets no preview address: that is for a signed-in viewer.
     expect(entry.body.preview).toBeUndefined();
     expect(entry.body.files.map((f) => f.path)).toEqual(['index.html', 'widget.json', 'refresh.mjs']);
-    expect((await world.api('POST', '/api/library/check', { ...as, body: { widget: 'tally', files: files() } })).body).toEqual({ problems: [], warnings: [], project: null });
+    expect((await world.api('POST', '/api/library/check', { ...as, body: { widget: 'tally', files: files() } })).body).toEqual({ problems: [], warnings: [], project: null, offered: null });
     // A field on the cover and a large default size: warnings, and no fault.
     const loud = files({ 'index.html': PAGE.replace('<p id="v">', '<form><input aria-label="Count"></form><p id="v">') }, { ...MANIFEST, size: { w: 6, h: 5 } });
     const checked = await world.api('POST', '/api/library/check', { ...as, body: { widget: 'tally', files: loud } });
@@ -170,7 +172,7 @@ describe('who may do what', () => {
     expect(checked.body.warnings[1]).toMatchObject({ message: expect.stringContaining('<input type="text"> is outside t-detail'), messageSaid: { code: 'library.warning.cover_field', values: { element: '<input type="text">' } } });
     expect(checked.body.warnings[2].message).toBe('The default size 6x5 is larger than 4x4. At rest a tile shows only what matters most: 3x2 for a figure, 3x3 for a short list, a chart at most 6x4.');
     expect((await world.api('POST', `/api/workspace/runs/${run}/offers`, { ...as, body: { offers: [{ entry: 'st_weather', sentence: 'It shows the weather.' }] } })).status).toBe(200);
-    for (const [method, p, body] of PATHS.filter(([m, p]) => ['/api/library/prepared/tally', '/api/library/le_aaaaaaaaaaaa', '/api/library/st_todo/take', '/api/gallery/ideas', '/api/workspace/offers', '/api/workspace/offers/tally'].includes(p) || (m === 'POST' && p === '/api/library'))) {
+    for (const [method, p, body] of PATHS.filter(([m, p]) => ['/api/library/prepared/tally', '/api/library/standing/tally', '/api/library/le_aaaaaaaaaaaa', '/api/library/st_todo/take', '/api/gallery/ideas', '/api/workspace/offers', '/api/workspace/offers/tally'].includes(p) || (m === 'POST' && p === '/api/library'))) {
       const res = await world.api(method, p, { ...as, body });
       expect(res.status, `${method} ${p}`).toBe(403);
       expect(res.body.error.code, `${method} ${p}`).toBe('token_not_allowed');
@@ -566,5 +568,63 @@ describe('the offer cards', () => {
     expect(chat.body.messages.at(-1).offers).toHaveLength(2);
     // Over: no more cards.
     expect((await world.api('POST', p, as({ offers: [{ entry: 'st_todo', sentence: 'x' }] }))).status).toBe(401);
+  });
+});
+
+describe('a copy for others from the builder\'s chat', () => {
+  it('a builder\'s answer names the copies its run made and the tiles in the gallery it changed; the page asks where a tile stands', async () => {
+    await setUp();
+    const made = await offer('alice', 'tally');
+    const runs = await runTokens();
+    const end = async (run: string, event: Record<string, unknown>) =>
+      expect((await world.api('POST', `/api/workspace/runs/${run}/events`, { token: 'alice', body: { events: [{ type: 'end', ok: true, text: 'Done.', ...event }] } })).status).toBe(200);
+    const lastAnswer = async (conversation = 'builder') => (await world.api('GET', `/api/chat?conversation=${conversation}`, { as: 'alice' })).body.messages.filter((m: { role: string }) => m.role === 'agent').at(-1);
+
+    // A run that changed the tile in the gallery and one that is not: the hint for the one in the gallery only.
+    let { token, run } = await runs.token('builder');
+    await end(run, { widgets: ['clock', 'tally'] });
+    let answer = await lastAnswer();
+    expect(answer.changedOffered).toEqual(['tally']);
+    expect(answer.prepared).toBeUndefined();
+    const standing = await world.api('GET', '/api/library/standing/tally', { as: 'alice' });
+    expect(standing.body).toEqual({ entry: { id: made.id, version: 1, offeredAt: made.offeredAt, same: true, removed: false }, preparedAt: expect.any(String) });
+    expect((await world.api('GET', '/api/library/standing/clock', { as: 'alice' })).body).toEqual({ entry: null, preparedAt: null });
+    expect((await world.api('GET', '/api/library/standing/Not_A_Name', { as: 'alice' })).status).toBe(400);
+
+    // The check tells the builder which version is in the gallery, and what the copy changes against it.
+    ({ token, run } = await runs.token('builder'));
+    const checked = await world.api('POST', '/api/library/check', { headers: { authorization: `Bearer ${token}` }, body: { widget: 'tally', files: files({ 'example.json': '{ "count": 9 }\n' }) } });
+    expect(checked.body.offered).toMatchObject({ version: 1, changes: { since: 1, page: false, example: true, card: false } });
+    // A run that made the copy: its next step under the answer, and no hint for that tile; without words, the hub's sentence.
+    expect((await world.api('POST', `/api/workspace/runs/${run}/events`, { token: 'alice', body: { events: [{ type: 'end', ok: true, text: '', widgets: ['tally'], offers: ['tally'] }] } })).status).toBe(200);
+    answer = await lastAnswer();
+    expect(answer).toMatchObject({ text: 'The copy for others is ready.', textSaid: { code: 'chat.copy_only' }, prepared: ['tally'] });
+    expect(answer.changedOffered).toBeUndefined();
+
+    // A failed run and a run of the assistant name nothing; a name that is not a widget's is refused.
+    ({ run } = await runs.token('builder'));
+    expect((await world.api('POST', `/api/workspace/runs/${run}/events`, { token: 'alice', body: { events: [{ type: 'end', ok: true, text: '', offers: ['../x'] }] } })).status).toBe(400);
+    expect((await world.api('POST', `/api/workspace/runs/${run}/events`, { token: 'alice', body: { events: [{ type: 'end', ok: false, text: 'Stopped.', error: { kind: 'crash', message: 'x' }, widgets: ['tally'], offers: ['tally'] }] } })).status).toBe(200);
+    answer = await lastAnswer();
+    expect(answer.text).toBe('Stopped.');
+    expect(answer.prepared).toBeUndefined();
+    expect(answer.changedOffered).toBeUndefined();
+    ({ run } = await runs.token('assistant'));
+    await end(run, { widgets: ['tally'], offers: ['tally'] });
+    answer = await lastAnswer('assistant');
+    expect(answer.prepared).toBeUndefined();
+    expect(answer.changedOffered).toBeUndefined();
+
+  });
+
+  it('an answer keeps its parts in the column of its offer cards: a list of cards as before, an object with the tiles', () => {
+    const cards = [{ entry: 'st_todo', sentence: 'A list.' }];
+    expect(answerPartsJson({ offers: cards })).toBe(JSON.stringify(cards));
+    expect(answerPartsJson({})).toBeNull();
+    expect(answerPartsOf(JSON.stringify(cards))).toEqual({ offers: cards });
+    const both = answerPartsJson({ offers: cards, prepared: ['tally', 'b', 'c', 'd'], changedOffered: ['clock'] });
+    expect(answerPartsOf(both)).toEqual({ offers: cards, prepared: ['tally', 'b', 'c'], changedOffered: ['clock'] });
+    expect(answerPartsOf(JSON.stringify({ prepared: ['../x', 'ok'], changedOffered: 'clock' }))).toEqual({ prepared: ['ok'] });
+    expect(answerPartsOf('not json')).toEqual({});
   });
 });
