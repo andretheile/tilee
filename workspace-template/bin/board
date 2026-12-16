@@ -666,7 +666,7 @@ const SETUP_STEPS_MAX = 6;
 const SETUP_ID_RE = /^[a-z][a-z0-9-]{0,23}$/;
 const SETUP_TITLE_MAX = 80;
 // What does not show as itself: the hub's list (rules/project-request.ts, HIDDEN_RANGES).
-const SETUP_HIDDEN_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u0890\u0891\u08e2\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\u{110bd}\u{110cd}\u{13430}-\u{1343f}\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e007f}]/u;
+const INVISIBLE_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u0890\u0891\u08e2\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\u{110bd}\u{110cd}\u{13430}-\u{1343f}\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e007f}]/u;
 const SETUP_EXAMPLE = '[{ "id": "signin", "title": "Sign in to Example", "does": "connect" }, { "id": "import", "title": "Import your history", "does": "job:import" }]';
 
 /** Why a widget.json's "setup" is not a list of steps the page can show, or null. */
@@ -685,7 +685,7 @@ function setupProblem(m) {
     if (ids.has(step.id)) return `${where}.id" "${step.id}" is named twice`;
     ids.add(step.id);
     const title = typeof step.title === 'string' ? step.title.trim() : '';
-    if (!title || [...title].length > SETUP_TITLE_MAX || SETUP_HIDDEN_RE.test(title)) return `${where}.title" must be plain text of 1 to ${SETUP_TITLE_MAX} characters, without hidden characters`;
+    if (!title || [...title].length > SETUP_TITLE_MAX || INVISIBLE_RE.test(title)) return `${where}.title" must be plain text of 1 to ${SETUP_TITLE_MAX} characters, without hidden characters`;
     const does = typeof step.does === 'string' ? step.does : '';
     if (does === 'connect') {
       if (!isObj(m.connect)) return `${where}.does" is "connect", but widget.json declares no connect script`;
@@ -696,6 +696,173 @@ function setupProblem(m) {
     } else return `${where}.does" must be "connect", "job:<name>" or "secret:<NAME>"`;
   }
   return null;
+}
+
+// ---------------------------------------------------------------- playbooks
+// A playbook is playbooks/<widget>.md: how the assistant works with that tile. Its form is the hub's
+// (rules/playbook.ts, playbookProblems), repeated here; runner/test/board-playbooks.test.ts holds the two equal.
+
+const PLAYBOOK_LIMITS = { bytes: 12000, lines: 300, lineChars: 400 };
+const PLAYBOOK_PROBLEMS_MAX = 100;
+const hexOf = (cp) => `U+${cp.toString(16).toUpperCase().padStart(4, '0')}`;
+const inRanges = (cp, ranges) => ranges.some(([a, b]) => a <= cp && cp <= b);
+const PLAYBOOK_FILLERS = [[0x034f, 0x034f], [0x115f, 0x1160], [0x3164, 0x3164], [0xffa0, 0xffa0]];
+const PLAYBOOK_SPACES = [[0x00a0, 0x00a0], [0x1680, 0x1680], [0x2000, 0x200a], [0x202f, 0x202f], [0x205f, 0x205f], [0x3000, 0x3000]];
+const PLAYBOOK_VARIATION_SELECTORS = [[0x180b, 0x180d], [0x180f, 0x180f], [0xfe00, 0xfe0f], [0xe0100, 0xe01ef]];
+const PLAYBOOK_NO_CHARACTER = [[0xd800, 0xdfff], [0xe000, 0xf8ff], [0xfdd0, 0xfdef], [0xf0000, 0xffffd], [0x100000, 0x10fffd]];
+
+function playbookCharacterProblem(cp) {
+  if (cp === 0x09) return { rule: 'tab', message: 'a tab: indent with spaces' };
+  if (cp === 0x0a || cp === 0x0d) return null;
+  if (INVISIBLE_RE.test(String.fromCodePoint(cp)) || inRanges(cp, PLAYBOOK_FILLERS)) return { rule: 'hidden', message: `a character that does not show as itself (${hexOf(cp)}: a control, an invisible character or one that changes the direction of text): delete it` };
+  if (inRanges(cp, PLAYBOOK_SPACES)) return { rule: 'space', message: `a space other than the ordinary one (${hexOf(cp)}): write an ordinary space` };
+  if (inRanges(cp, PLAYBOOK_VARIATION_SELECTORS)) return { rule: 'variation_selector', message: `a variation selector (${hexOf(cp)}): delete it and keep the character before it` };
+  if (inRanges(cp, PLAYBOOK_NO_CHARACTER) || (cp & 0xfffe) === 0xfffe) return { rule: 'no_character', message: `a code point that is no printable character (${hexOf(cp)}): delete it` };
+  return null;
+}
+
+const PLAYBOOK_OUTSIDE_CODE = [
+  [/<[A-Za-z/!?]/, 'html', 'HTML or a comment ("<" before a letter, "/", "!" or "?"): write plain text; for "less than" write the words'],
+  [/&(?:[A-Za-z][A-Za-z0-9]*;|#[0-9]+;?|#[xX][0-9A-Fa-f]+;?)/, 'entity', 'an HTML entity such as &amp;: write the character itself'],
+  [/!\[/, 'image', 'an image ("!["): a playbook is text only'],
+  [/\]\(/, 'link', 'a link ("[text](...)"): write the text alone'],
+];
+const PLAYBOOK_REFERENCE = /^\s*\[[^\]]+\]:/;
+const PLAYBOOK_ADDRESS = /[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\bmailto:|\bjavascript:|\bdata:\S|\bfile:\S/i;
+const PLAYBOOK_FENCE_OPEN = /^ {0,3}(`{3,})/;
+const PLAYBOOK_TILDE_FENCE = /^ {0,3}~{3,}/;
+const NOT_ASCII = /[^\x00-\x7f]/;
+const CODE_NOT_ASCII = 'a character that is not ASCII inside backticks: write commands and names in ASCII only, so that none can be a look-alike';
+// The hub's scan for keys and mail addresses (rules/private-text.ts).
+const KEY_SHAPES = [
+  /\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}/,
+  /\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}/,
+  /\bgh[pousr]_[A-Za-z0-9]{30,}/,
+  /\bgithub_pat_[A-Za-z0-9_]{20,}/,
+  /\bxox[abposr]-[A-Za-z0-9-]{10,}/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\bAIza[0-9A-Za-z_-]{35}/,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}/,
+  /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/,
+];
+const LONG_RUN = /[A-Za-z0-9_\-+=]{32,}/;
+const isTokenRun = (run) => /\d/.test(run) && /[a-z]/i.test(run);
+const EMAIL_LOCAL_CHAR = /[A-Za-z0-9._%+-]/;
+const EMAIL_DOMAIN_CHAR = /[A-Za-z0-9.-]/;
+const EMAIL_DOMAIN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}$/;
+
+function hasEmail(text) {
+  for (let at = text.indexOf('@'); at !== -1; at = text.indexOf('@', at + 1)) {
+    let start = at;
+    while (start > 0 && at - start < 64 && EMAIL_LOCAL_CHAR.test(text[start - 1])) start--;
+    if (start === at) continue;
+    let end = at + 1;
+    while (end < text.length && end - at <= 253 && EMAIL_DOMAIN_CHAR.test(text[end])) end++;
+    let domain = text.slice(at + 1, end);
+    while (domain.endsWith('.') || domain.endsWith('-')) domain = domain.slice(0, -1);
+    const after = text[at + 1 + domain.length] ?? '';
+    if (EMAIL_DOMAIN.test(domain) && after !== '/') return true;
+  }
+  return false;
+}
+
+function findBacktickRun(line, from, width) {
+  for (let at = line.indexOf('`', from); at !== -1; at = line.indexOf('`', at)) {
+    let end = at;
+    while (line[end] === '`') end++;
+    if (end - at === width) return at;
+    at = end;
+  }
+  return -1;
+}
+
+/** Everything wrong with a playbook's text: { line, rule, message }, line null for the whole file. */
+function playbookProblems(text) {
+  const bytes = Buffer.byteLength(text, 'utf8');
+  if (bytes === 0) return [{ line: null, rule: 'empty', message: 'the playbook is empty: write how the assistant works with the tile, or delete the file' }];
+  if (bytes > PLAYBOOK_LIMITS.bytes) return [{ line: null, rule: 'too_large', message: `the playbook has ${bytes} bytes, at most ${PLAYBOOK_LIMITS.bytes}: shorten it to your own summary of how to work with the tile` }];
+  const problems = [];
+  const seen = new Set();
+  const add = (line, rule, message) => {
+    const key = `${line}:${rule}`;
+    if (seen.has(key) || problems.length >= PLAYBOOK_PROBLEMS_MAX) return;
+    seen.add(key);
+    problems.push({ line, rule, message });
+  };
+  const lines = text.split('\n');
+  if (lines[lines.length - 1] === '') lines.pop();
+  else add(null, 'no_final_newline', 'the playbook does not end with a line feed: end its last line with one');
+  if (lines.length > PLAYBOOK_LIMITS.lines) add(null, 'too_many_lines', `the playbook has ${lines.length} lines, at most ${PLAYBOOK_LIMITS.lines}: shorten it`);
+  let fence = null;
+  lines.forEach((line, i) => {
+    const n = i + 1;
+    if (line.endsWith('\r')) add(n, 'carriage_return', 'the line ends with a carriage return (CR): save the file with line feeds (LF) only');
+    const chars = [...line];
+    if (chars.length > PLAYBOOK_LIMITS.lineChars) add(n, 'line_too_long', `the line has ${chars.length} characters, at most ${PLAYBOOK_LIMITS.lineChars}: break it into shorter lines`);
+    if (line.normalize('NFC') !== line) add(n, 'not_nfc', 'the line is not in composed form (NFC): write each accented letter as one character');
+    for (const c of chars) {
+      const p = playbookCharacterProblem(c.codePointAt(0));
+      if (p) add(n, p.rule, p.message);
+    }
+    if (PLAYBOOK_ADDRESS.test(line)) add(n, 'address', 'an address (such as https://, www., mailto: or data:): a playbook names no address; say what the tile or its project does instead');
+    if (hasEmail(line)) add(n, 'email', 'an email address: leave it out');
+    if (KEY_SHAPES.some((shape) => shape.test(line)) || (line.match(new RegExp(LONG_RUN.source, 'g')) || []).some(isTokenRun)) {
+      add(n, 'key', 'something shaped like a key or a token (or a run of 32 letters and digits): leave it out; a secret is entered on the board page');
+    }
+    if (fence) {
+      const close = /^ {0,3}(`{3,})\s*$/.exec(line);
+      if (close && close[1].length >= fence.width) fence = null;
+      else if (NOT_ASCII.test(line)) add(n, 'code_not_ascii', CODE_NOT_ASCII);
+      return;
+    }
+    const open = PLAYBOOK_FENCE_OPEN.exec(line);
+    if (open) {
+      fence = { width: open[1].length, line: n };
+      if (NOT_ASCII.test(line)) add(n, 'code_not_ascii', CODE_NOT_ASCII);
+      return;
+    }
+    if (PLAYBOOK_TILDE_FENCE.test(line)) add(n, 'fence_tilde', 'a block fenced with ~~~: fence it with ``` instead');
+    if (PLAYBOOK_REFERENCE.test(line)) add(n, 'reference', 'a link reference ("[name]: ..."): write the text alone');
+    let outside = '';
+    for (let at = 0; at < line.length;) {
+      const tick = line.indexOf('`', at);
+      if (tick === -1) { outside += line.slice(at); break; }
+      outside += `${line.slice(at, tick)} `;
+      let width = 1;
+      while (line[tick + width] === '`') width++;
+      const close = findBacktickRun(line, tick + width, width);
+      if (close === -1) { add(n, 'code_open', 'a code span that does not close on its line: close it with as many backticks as opened it'); break; }
+      if (NOT_ASCII.test(line.slice(tick + width, close))) add(n, 'code_not_ascii', CODE_NOT_ASCII);
+      at = close + width;
+    }
+    for (const [pattern, rule, message] of PLAYBOOK_OUTSIDE_CODE) if (pattern.test(outside)) add(n, rule, message);
+  });
+  if (fence) add(fence.line, 'code_open', 'a fenced block that is never closed: end it with a line of ```');
+  return problems.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
+}
+
+/** check's errors about playbooks/: each is one tile's <widget>.md, in the form above. */
+function checkPlaybooks() {
+  const dir = path.join(ROOT, 'playbooks');
+  const out = [];
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    const rel = `playbooks/${entry.name}`;
+    const widget = entry.name.endsWith('.md') ? entry.name.slice(0, -3) : null;
+    if (!entry.isFile() || widget === null) {
+      out.push({ level: 'error', file: rel, message: 'playbooks/ holds only files named <widget>.md, one for a tile: move or delete this' });
+      continue;
+    }
+    if (!NAME_RE.test(widget) || !fs.existsSync(path.join(ROOT, 'widgets', widget))) {
+      out.push({ level: 'error', file: rel, message: `no tile of that name; a playbook belongs to a tile: move it to playbooks/<widget>.md, named after the tile it is about (bin/board widgets), or delete it when no tile is (read manual/playbooks.md)` });
+      continue;
+    }
+    for (const p of playbookProblems(fs.readFileSync(path.join(dir, entry.name), 'utf8'))) {
+      out.push({ level: 'error', file: p.line === null ? rel : `${rel}:${p.line}`, message: p.message });
+    }
+  }
+  return out;
 }
 
 /** A refresh or connect script: inside the widget's folder, present, executable. */
@@ -1237,6 +1404,7 @@ async function check(extra) {
     ? (Array.isArray(report.problems) ? report.problems : []).filter((p) => !(isObj(p) && typeof p.file === 'string' && (p.file === 'sites' || p.file.startsWith('sites/'))))
     : [...local.problems];
   problems.push(...local.lint);
+  problems.push(...checkPlaybooks());
   problems.push(...notShown(local, report ? await nowNames() : null));
   if (hubWidgets) {
     for (const name of local.widgets) {

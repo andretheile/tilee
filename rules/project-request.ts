@@ -19,9 +19,10 @@ const SECRET = /^[A-Z][A-Z0-9_]{1,63}$/;
  * control characters (Cc, the C1 controls among them), its format characters (Cf: those that change
  * the direction of text, U+061C included, the invisible ones, the whole block of tag characters), and
  * the line and paragraph separators. The same list, range for range, is HIDDEN in
- * runner/exec/board-project; runner/test/projects-hub.test.ts holds the two equal.
+ * runner/exec/board-project; runner/test/projects-hub.test.ts holds the two equal. A playbook
+ * (playbook.ts) holds none of them either.
  */
-const HIDDEN_RANGES: ReadonlyArray<readonly [number, number]> = [
+export const HIDDEN_RANGES: ReadonlyArray<readonly [number, number]> = [
   [0x0000, 0x001f], [0x007f, 0x009f], [0x00ad, 0x00ad], [0x0600, 0x0605], [0x061c, 0x061c], [0x06dd, 0x06dd],
   [0x070f, 0x070f], [0x0890, 0x0891], [0x08e2, 0x08e2], [0x180e, 0x180e], [0x200b, 0x200f], [0x2028, 0x202e],
   [0x2060, 0x2064], [0x2066, 0x206f], [0xfeff, 0xfeff], [0xfff9, 0xfffb], [0x110bd, 0x110bd], [0x110cd, 0x110cd],
