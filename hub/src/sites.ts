@@ -23,16 +23,8 @@ import { USER_ID_PATTERN } from './config.ts';
 import { isNotFound } from './files.ts';
 import { randomSecret } from './secrets.ts';
 import { BOARD_VIEWS, type BoardView } from './shared/types.ts';
-import {
-  checkSiteFiles,
-  SITE_MANIFEST_MAX_BYTES,
-  SITE_MAX_FILES,
-  SITE_NAME_PATTERN,
-  SITES_MAX,
-  siteFileType,
-  sitePathProblem,
-  type SiteManifest,
-} from './site-rules.ts';
+import { SITE_MANIFEST_MAX_BYTES, SITE_MAX_FILES, SITE_NAME_PATTERN, SITES_MAX, siteFileType, sitePathProblem } from '@tilee/rules/sites';
+import { checkSiteFiles, type SiteManifest } from './site-rules.ts';
 
 /** The header line of an upload is at most this long. */
 export const SITE_HEADER_MAX_BYTES = 256 * 1024;

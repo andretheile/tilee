@@ -15,7 +15,8 @@ import fs from 'node:fs';
 import { CONTROL_OR_BIDI, lineAt, scanCopy } from './library-check.ts';
 import { MAX_DATA_BYTES } from './http.ts';
 import { PUBLISH_VERSION_PATTERN, type LibraryFile, type Problem, type WidgetManifest } from './shared/types.ts';
-import { checkSiteFiles, SITE_MANIFEST_MAX_BYTES, SITE_MAX_FILES } from './site-rules.ts';
+import { SITE_MANIFEST_MAX_BYTES, SITE_MAX_FILES } from '@tilee/rules/sites';
+import { checkSiteFiles } from './site-rules.ts';
 import { isPlainObject, validateManifest } from './validate.ts';
 
 /** A file of a widget is at most 1 MB (1,048,576 bytes of UTF-8). */

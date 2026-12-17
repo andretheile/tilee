@@ -14,6 +14,7 @@
     "./project-commands": "./project-commands.ts",
     "./project-request": "./project-request.ts",
     "./project-settings": "./project-settings.ts",
+    "./sites": "./sites.ts",
     "./taken": "./taken.ts",
     "./tile-runs": "./tile-runs.ts",
     "./refresh-window": "./refresh-window.ts",

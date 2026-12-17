@@ -6,10 +6,9 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { siteCsp, SITE_FRAME_SANDBOX, SITE_PAGE_SANDBOX } from '../src/site-server.ts';
-import { SITE_TYPES, sitePathProblem as hubPathProblem, SITE_FILE_MAX_BYTES, SITE_MAX_BYTES, SITE_MAX_FILES, SITES_MAX } from '../src/site-rules.ts';
+import { SITE_TYPES, sitePathProblem, SITE_FILE_MAX_BYTES, SITE_MAX_FILES, SITES_MAX } from '@tilee/rules/sites';
 import { siteUploadBody } from '../src/sites.ts';
 import { widgetErrorLog } from '../src/widget-server.ts';
-import * as runnerSites from '../../runner/src/sites.ts';
 import { boardFiles, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
@@ -506,15 +505,17 @@ describe('a refusal names nothing of the request', () => {
   });
 });
 
-describe("the rules of the hub, the runner's and their limits are one", () => {
-  it('agrees on every kind and on paths that are and are not a site file', () => {
-    expect([...runnerSites.SITE_KINDS].sort()).toEqual(Object.keys(SITE_TYPES).sort());
-    expect([runnerSites.SITE_FILE_MAX_BYTES, runnerSites.SITE_MAX_BYTES, runnerSites.SITE_MAX_FILES, runnerSites.SITES_MAX]).toEqual([SITE_FILE_MAX_BYTES, SITE_MAX_BYTES, SITE_MAX_FILES, SITES_MAX]);
-    const paths = [
-      'index.html', 'a/b/c.js', 'assets/x-Y1__BW9A.js', 'font.WOFF2', 'robots.txt', 'm.webmanifest', 'site.json', 'data/site.json', '.env', 'a/.git/x.js',
-      '../x.js', 'a//b.js', '/a.js', 'a b.js', 'a%20b.js', 'x.exe', 'x', 'x.', 'x.wasm', 'ü.js', `${'a/'.repeat(11)}x.js`, `${'a/'.repeat(10)}x.js`, `${'a'.repeat(101)}.js`, 'a\\b.js', 'x.tar.gz',
-    ];
-    for (const p of paths) expect(runnerSites.sitePathProblem(p), p).toBe(hubPathProblem(p));
+describe('the paths of a site (rules/sites.ts, which the runner applies too)', () => {
+  it('are files of a kind a site may have, in plain folders, never a dot, the manifest or a climb', () => {
+    const expected: Record<string, 'path' | 'dot' | 'kind' | null> = {
+      'index.html': null, 'a/b/c.js': null, 'assets/x-Y1__BW9A.js': null, 'font.WOFF2': null, 'robots.txt': null, 'm.webmanifest': null, 'data/site.json': null,
+      [`${'a/'.repeat(10)}x.js`]: null,
+      'site.json': 'path', 'a//b.js': 'path', '/a.js': 'path', 'a b.js': 'path', 'a%20b.js': 'path', 'ü.js': 'path', [`${'a/'.repeat(11)}x.js`]: 'path',
+      [`${'a'.repeat(101)}.js`]: 'path', 'a\\b.js': 'path',
+      '.env': 'dot', 'a/.git/x.js': 'dot', '../x.js': 'dot',
+      'x.exe': 'kind', x: 'kind', 'x.': 'kind', 'x.wasm': 'kind', 'x.tar.gz': 'kind',
+    };
+    for (const [p, problem] of Object.entries(expected)) expect(sitePathProblem(p), p).toBe(problem);
   });
 });
 

@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { USER_ID_PATTERN } from './config.ts';
 import { EMBED_HOST_PATTERN } from './shared/types.ts';
-import { SITE_NAME_PATTERN } from './site-rules.ts';
+import { SITE_NAME_PATTERN } from '@tilee/rules/sites';
 
 const SITE_HOSTS_FILE = 'site-hosts.json';
 /** More would be a hub of sites, which this is not. */

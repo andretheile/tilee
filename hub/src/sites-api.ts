@@ -19,7 +19,7 @@ import { apiError } from './http.ts';
 import { pageChanged } from './shares.ts';
 import { BOARD_VIEWS, type BoardView } from './shared/types.ts';
 import { SITE_UPLOADS_PER_HOUR } from './site-server.ts';
-import { SITE_MAX_BYTES, SITE_NAME_PATTERN, SITES_MAX } from './site-rules.ts';
+import { SITE_MAX_BYTES, SITE_NAME_PATTERN, SITES_MAX } from '@tilee/rules/sites';
 import { parseSiteUpload, SITE_HEADER_MAX_BYTES } from './sites.ts';
 import { RUNNER_ARRIVING_RETRY_MS } from './runner-uploads.ts';
 

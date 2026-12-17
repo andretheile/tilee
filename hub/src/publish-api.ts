@@ -50,7 +50,7 @@ import {
   type MadeSourceResponse,
   type SourcesResponse,
 } from './shared/types.ts';
-import { SITE_MAX_BYTES, SITES_MAX } from './site-rules.ts';
+import { SITE_MAX_BYTES, SITES_MAX } from '@tilee/rules/sites';
 import { SITE_HEADER_MAX_BYTES } from './sites.ts';
 import type { CountedKind, SourceRecord } from './sources.ts';
 import { CONTROL_OR_BIDI } from './library-check.ts';
