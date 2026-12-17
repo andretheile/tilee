@@ -1,8 +1,95 @@
+import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { sdkScriptTag, sdkSource } from '../src/sdk.ts';
+import { createScanner, LanguageVariant, SyntaxKind } from 'typescript/unstable/ast';
+import { sdkScriptTag, sdkSource, withoutCommentLines } from '../src/sdk.ts';
 import { themeBase, themeTokenSet, DEFAULT_THEME } from '../src/shared/theme.ts';
 
+/**
+ * The tokens of `text` that are not comments, as TypeScript's scanner reads them: kind and text. A
+ * `/` after something that ends a value is a division, anywhere else it starts a regular expression;
+ * a `}` that closes a template's `${` goes on with the template. The comments go to `comments`.
+ */
+function tokens(text: string, comments: Array<[number, number]> = []): string[] {
+  const scanner = createScanner(false, LanguageVariant.Standard, text);
+  const out: string[] = [];
+  const templates: number[] = [];
+  let braces = 0;
+  let previous: SyntaxKind | undefined;
+  const endsValue = new Set([
+    SyntaxKind.Identifier, SyntaxKind.NumericLiteral, SyntaxKind.StringLiteral, SyntaxKind.CloseParenToken,
+    SyntaxKind.CloseBracketToken, SyntaxKind.RegularExpressionLiteral, SyntaxKind.NoSubstitutionTemplateLiteral,
+    SyntaxKind.TemplateTail, SyntaxKind.ThisKeyword, SyntaxKind.NullKeyword, SyntaxKind.TrueKeyword, SyntaxKind.FalseKeyword,
+  ]);
+  for (;;) {
+    let kind = scanner.scan();
+    if (kind === SyntaxKind.EndOfFile) break;
+    if (kind === SyntaxKind.WhitespaceTrivia || kind === SyntaxKind.NewLineTrivia) continue;
+    if (kind === SyntaxKind.SingleLineCommentTrivia || kind === SyntaxKind.MultiLineCommentTrivia) {
+      comments.push([scanner.getTokenStart(), scanner.getTokenEnd()]);
+      continue;
+    }
+    if ((kind === SyntaxKind.SlashToken || kind === SyntaxKind.SlashEqualsToken) && (previous === undefined || !endsValue.has(previous))) {
+      kind = scanner.reScanSlashToken();
+    } else if (kind === SyntaxKind.CloseBraceToken && templates.length > 0 && templates.at(-1) === braces) {
+      kind = scanner.reScanTemplateToken(false);
+      if (kind === SyntaxKind.TemplateTail) templates.pop();
+    } else if (kind === SyntaxKind.OpenBraceToken) braces++;
+    else if (kind === SyntaxKind.CloseBraceToken) braces--;
+    if (kind === SyntaxKind.TemplateHead) templates.push(braces);
+    if (kind === SyntaxKind.Unknown || scanner.isUnterminated()) throw new Error(`cannot read ${scanner.getTokenText()} at ${scanner.getTokenStart()}`);
+    out.push(`${kind} ${scanner.getTokenText()}`);
+    previous = kind;
+  }
+  return out;
+}
+
+/** The bound on the inlined SDK's size: a little over what it is (see the test below). */
+const SDK_MAX_BYTES = 41_000;
+
 describe('widget SDK source', () => {
+  it('is inlined without its comment lines, and every other token is as in the file', () => {
+    const file = fs.readFileSync(new URL('../src/sdk/widget-sdk.js', import.meta.url), 'utf8');
+    const inlined = sdkSource();
+    expect(inlined.length).toBeLessThan(file.length);
+    expect(tokens(inlined)).toEqual(tokens(file));
+    expect(tokens(inlined).some((t) => t.startsWith(`${SyntaxKind.RegularExpressionLiteral} `))).toBe(true);
+    // No comment of what is inlined stands alone on its lines (a few follow code), but the lines of
+    // BASE_CSS (a template, whose lines read like comments) all came through.
+    const comments: Array<[number, number]> = [];
+    tokens(inlined, comments);
+    for (const [start, end] of comments) {
+      const before = inlined.slice(inlined.lastIndexOf('\n', start - 1) + 1, start);
+      const after = inlined.slice(end, (inlined.indexOf('\n', end) + 1 || inlined.length + 1) - 1);
+      expect(`${before.trim()}|${after.trim()}`, inlined.slice(start, end)).not.toBe('|');
+    }
+    const css = (text: string) => text.slice(text.indexOf('var BASE_CSS = `'), text.indexOf('}`;'));
+    expect(css(inlined)).toBe(css(file));
+    expect(css(inlined)).toContain('/* A list that scrolls fades out');
+  });
+
+  it('keeps what only looks like a comment inside strings, templates and regular expressions', () => {
+    const text = [
+      '// gone',
+      'var a = "x // kept";',
+      '  /* gone,',
+      '     too */',
+      'var b = `line',
+      '// kept in the template ${ {c: 1}.c /* stays: after code */ }',
+      '/* kept */`;',
+      'var r = /\\/\\/ [/*]/g; // stays: after code',
+      'var d = 4 / 2; /** a block after code */',
+      '',
+    ].join('\n');
+    const out = withoutCommentLines(text);
+    expect(out).toBe(text.split('\n').filter((l) => !/^\s*(\/\/ gone|\/\* gone|too \*\/)/.test(l)).join('\n'));
+    expect(tokens(out)).toEqual(tokens(text));
+  });
+
+  it(`is ${SDK_MAX_BYTES} bytes at most inlined: growing past that is a decision`, () => {
+    const bytes = Buffer.byteLength(sdkSource());
+    expect(bytes).toBeLessThanOrEqual(SDK_MAX_BYTES);
+  });
+
   it('contains its placeholder exactly once and nothing that ends an inline script', () => {
     const source = sdkSource();
     expect(source.split('__BOARD_SDK_CONFIG__')).toHaveLength(2);
