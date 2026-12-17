@@ -43,7 +43,7 @@ type TakeState =
   | { phase: 'failed'; action: TakeAction; error: string };
 
 /** Why a take did not start or did not happen, in the page's words. */
-function takeErrorText(error: unknown): string {
+export function takeErrorText(error: unknown): string {
   if (notWoken(error)) return errorSentence(error);
   if (error instanceof HubError) {
     if (error.status === 429) return t('You took many tiles in the last hour, the most there may be. Try again later.');
@@ -70,7 +70,7 @@ function takeErrorText(error: unknown): string {
 }
 
 /** How a take ended, when it did not: the runner's sentence, or the page's. */
-function outcomeText(outcome: TriggerOutcome): string {
+export function outcomeText(outcome: TriggerOutcome): string {
   return outcome.message ? saidText(outcome.message, outcome.messageSaid) : t('The workspace did not answer. Try again in a moment.');
 }
 

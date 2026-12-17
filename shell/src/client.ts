@@ -273,8 +273,8 @@ export interface ChatView {
   stopping: string | null;
 }
 
-/** Where the First steps card is shown from: its heading, or the workspace's step. */
-export type FirstStepsPart = 'card' | 'workspace';
+/** Where the First steps card is shown from: its heading, the first step (the tiles, also once done), or the workspace's step. */
+export type FirstStepsPart = 'card' | 'tiles' | 'workspace';
 
 /** What went wrong in a tile's frame: it stopped (its document failed), or its script threw. */
 export interface TileTrouble {

@@ -23,6 +23,20 @@ pnpm gallery:test                       # the starters in a browser
 
 **A tile's cover.** At rest the board shows a tile as its cover; its title opens it as a sheet over the board, in a larger frame. Both are the same page: the tile base sets `data-view="cover"` or `"open"` on `<html>` (from `#view=` in the frame's address) and hides what is marked for the other view: `t-cover` shows only at rest, `t-detail` only opened, and a page without `data-view` (a preview) shows both. The cover is one lead figure or line, at most three items and at most one kind of action (ticking an item off); add fields, forms (the starters' `.sheet` too), full lists, legends and explanations are `t-detail`, and a cut list has a `t-cover` line "+ n more". A tile whose point is a picture (Weather's curve) keeps it on the cover. Default sizes in `starter.json`: 3x2 for a figure, 3x3 for a short list, a chart what it needs and at most 6x4. Every starter has a form for a frame at most 100 px high: one line, ending in an ellipsis, with nothing to press. The tests in `test/` look at each starter as its cover (at its size, the smallest tile, a phone), as one line (100 and 36 px) and opened (a laptop, a phone). `pnpm gallery:check` notes, for a starter and for an idea alike, a field, a select, a text area or a form outside `t-detail` and a default size over 4x4 that is not a chart's 6x4; a note stops nothing, and the starters have none. The builder's version of these rules is `workspace-template/manual/cover.md`.
 
+**Tags that arriving reads.** Step 1 of the board's First steps asks two questions and suggests tiles whose `tags` (in `starter.json`, or an idea's own) hold these words (`shell/src/arriving.ts`, the table `ANSWERS`). Each chosen topic whose words a tile's tags meet counts two, the word of who uses the board one more (no topic chosen counts as all four); a tile that meets no chosen topic is not suggested. A starter or an idea that should be found this way carries at least one topic word.
+
+| Answer | Tag words |
+|---|---|
+| Just me | (adds none; a tile tagged `flatshare` or `people` is not suggested) |
+| Me and my family | `family` |
+| A flatshare | `flatshare` |
+| Everyday and shopping | `tasks`, `shopping`, `groceries`, `household`, `chores`, `weather` |
+| Money | `money`, `budget`, `expenses`, `energy` |
+| Dates and deadlines | `deadlines`, `birthdays`, `countdown`, `calendar`, `dates`, `trip` |
+| Habits and learning | `habits`, `learning`, `language`, `routine`, `reading` |
+
+Only a tile pressed alone is suggested: a starter or an idea of a followed gallery, without a project, instructions for the assistant or a secret, and with a script only when the board has a workspace; never a tile from people here.
+
 **Renewing the copy before a release.** Clone the gallery's repository, check out the commit to ship, and run `pnpm gallery:pull <that checkout>` here. It refuses a checkout with any file that is not its commit, checks every idea and project (and fails, changing nothing, when one fails), then replaces `shared/tiles/` and `shared/projects/` and writes `shared/index.json` and `shared/source.json` (the repository's address, kept from the current copy or given with `--repository <address>`, and the commit). Commit the result. The gallery's repository is https://github.com/andretheile/tilee-gallery (`GALLERY_REPOSITORY_URL` in `hub/src/shared/types.ts`, and `repository` in `shared/source.json`); it names its commits by SHA-256, so a commit is 64 hexadecimal digits (40 are taken too).
 
 **What a hub does with it**: it judges every idea of the copy at its start and lists those that pass beside the starters; with `PRODUCT_GALLERY_URL` set it also fetches the published gallery for newer versions, and `GALLERIES` adds other galleries ([`docker/README.md`, "Galleries of tile ideas"](../docker/README.md#galleries-of-tile-ideas)).

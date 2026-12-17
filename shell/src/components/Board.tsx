@@ -613,8 +613,10 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 }}
               />
             )}
-            {/* On an empty board the First steps card stands in place of the text. */}
-            {empty && !arranging && !firstSteps.shown && <EmptyBoard server={server} noWorkspace={noWorkspace} noBuilder={state.noBuilder} onFirstSteps={showFirstSteps} />}
+            {/* On an empty board the First steps card stands in place of the text; once its first step was skipped, the text stays below it, for the way back to that step. */}
+            {empty && !arranging && (!firstSteps.shown || (firstSteps.skipped && firstSteps.focus?.part !== 'tiles')) && (
+              <EmptyBoard server={server} noWorkspace={noWorkspace} noBuilder={state.noBuilder} withCard={firstSteps.shown} onFirstSteps={showFirstSteps} onSuggest={state.actor === null && !published ? () => client.showFirstSteps('tiles') : undefined} />
+            )}
           </>
         )}
       </main>
@@ -1220,54 +1222,47 @@ function WorkspaceWait({ message }: { message: { text: string; said?: Said | nul
   );
 }
 
-function EmptyBoard({ server, noWorkspace, noBuilder, onFirstSteps }: { server: boolean; noWorkspace: boolean; noBuilder: boolean; onFirstSteps: () => void }) {
-  // An empty board points to the builder and to the gallery; without a workspace there is no
-  // builder yet, and the First steps card shows the way to one. Without the builder (switched off
-  // by an administrator): the one sentence that says so.
-  if (server && noBuilder) {
-    return (
-      <div className="empty">
-        <p className="empty-title">{t('Nothing here yet.')}</p>
-        <p className="empty-text" data-testid="no-builder">
-          {noBuilderSentence()}
-        </p>
-      </div>
-    );
-  }
-  if (server && noWorkspace) {
-    return (
-      <div className="empty">
-        <p className="empty-title">{t('Nothing here yet.')}</p>
-        <p className="empty-text">
-          {tx('Take a ready-made tile from {gallery}. For tiles of your own you need a workspace: {steps} shows how to get one.', {
-            gallery: (
-              <a href="/gallery" onClick={linkTo('/gallery')}>
-                {t('the gallery')}
-              </a>
-            ),
-            steps: (
-              <button type="button" className="link-button" onClick={onFirstSteps}>
-                {t('First steps')}
-              </button>
-            ),
-          })}
-        </p>
-      </div>
-    );
-  }
+function EmptyBoard({ server, noWorkspace, noBuilder, withCard, onFirstSteps, onSuggest }: { server: boolean; noWorkspace: boolean; noBuilder: boolean; withCard: boolean; onFirstSteps: () => void; onSuggest: (() => void) | undefined }) {
+  // An empty board of a person's own suggests tiles (the First steps card's first step, again) and
+  // points to the gallery; then, without a workspace, to the way to one (there is no builder yet); with
+  // the builder, to it; without the builder (switched off by an administrator), the one sentence that
+  // says so. Where the person cannot be asked (another view of it), only the sentence. Below the First
+  // steps card, which shows the next step itself, only the way back to its first.
   if (server) {
+    const gallery = (
+      <a href="/gallery" onClick={linkTo('/gallery')}>
+        {t('the gallery')}
+      </a>
+    );
+    const then = withCard ? null : noBuilder ? (
+      <p className="empty-text" data-testid="no-builder">
+        {noBuilderSentence()}
+      </p>
+    ) : noWorkspace ? (
+      <p className="empty-text">
+        {tx('For tiles of your own you need a workspace: {steps} shows how to get one.', {
+          steps: (
+            <button type="button" className="link-button" onClick={onFirstSteps}>
+              {t('First steps')}
+            </button>
+          ),
+        })}
+      </p>
+    ) : (
+      <p className="empty-text">{t('Or tell the builder what you’d like to see.')}</p>
+    );
     return (
       <div className="empty">
         <p className="empty-title">{t('Nothing here yet.')}</p>
-        <p className="empty-text">
-          {tx('Tell the builder what you’d like to see, or {gallery} for ideas.', {
-            gallery: (
-              <a href="/gallery" onClick={linkTo('/gallery')}>
-                {t('look at the gallery')}
-              </a>
-            ),
-          })}
-        </p>
+        {onSuggest && (
+          <p className="empty-suggest">
+            <button type="button" className="button button-primary" onClick={onSuggest}>
+              {t('Suggest tiles')}
+            </button>
+          </p>
+        )}
+        <p className="empty-text">{onSuggest ? tx('or take one from {gallery}.', { gallery }) : tx('Take one from {gallery}.', { gallery })}</p>
+        {then}
       </div>
     );
   }

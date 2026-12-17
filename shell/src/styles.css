@@ -11045,6 +11045,99 @@ pre.routine-change-before {
   text-decoration: none;
 }
 
+/*
+ * Step 1's two questions (SuggestTiles.tsx): who, as the page's segmented choice, and what for, as
+ * pills that stay pressed. Then the suggestions, one ticked row each, its description in two lines.
+ */
+.arrive-question {
+  display: grid;
+  gap: 6px;
+}
+
+.first-step-main p.arrive-ask {
+  color: var(--board-fg);
+  font-weight: var(--fw-strong);
+}
+
+.arrive-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.arrive-topic {
+  min-height: 30px;
+  padding: 5px 11px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-pill);
+  background: var(--board-surface);
+  color: var(--board-muted);
+  font: inherit;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background-color 0.15s;
+}
+
+.arrive-topic:hover {
+  color: var(--board-fg);
+}
+
+.arrive-topic[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--board-accent) 55%, var(--board-border));
+  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
+  color: var(--board-fg);
+}
+
+.arrive-topic:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 1px;
+}
+
+.arrive-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arrive-list li + li {
+  border-top: 1px solid var(--board-border);
+}
+
+.arrive-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.arrive-row input {
+  margin: 2px 0 0;
+  accent-color: var(--board-accent);
+}
+
+.arrive-row-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.arrive-title {
+  font-weight: var(--fw-strong);
+}
+
+.arrive-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .first-step-examples {
   display: flex;
   flex-wrap: wrap;
@@ -11209,6 +11302,11 @@ pre.routine-change-before {
 .tile-run-binary {
   margin: 0;
   padding: 8px 12px;
+}
+
+/* The empty board's one main button: step 1 of the First steps card, its two questions. */
+.empty-suggest {
+  margin: 4px 0;
 }
 
 /* The empty board's way to the First steps card reads as its link to the gallery does. */

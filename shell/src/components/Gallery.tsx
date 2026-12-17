@@ -162,6 +162,21 @@ export function GalleryView({ board, tokens, state, client }: Props) {
               ? t('What a board can hold: tiles people here offered, starters to take as they are, and tiles people gave to everyone. Each tile shows made-up data, never anybody’s own.')
               : t('What a board can hold: tiles people here offered, starters to take as they are, tiles people gave to everyone, and ideas to ask the builder for. Each tile shows made-up data, never anybody’s own.')}
           </p>
+          {state.actor === null && (
+            // The first step of First steps, on the board: two questions and tiles suggested from them. The gallery stays the full list.
+            <p className="sub-lead">
+              <button
+                type="button"
+                className="link-button gallery-arrive"
+                onClick={() => {
+                  client.showFirstSteps('tiles');
+                  navigate('/');
+                }}
+              >
+                {t('Not sure where to start? Answer two questions')}
+              </button>
+            </p>
+          )}
         </div>
         <div className="gallery-tools">
           <GalleryFilters filter={filter} ideas={!noBuilder} onFilter={setFilter} />

@@ -908,11 +908,15 @@ export const de = {
   'Need ideas?': 'Brauchst du Ideen?',
   'Open the gallery': 'Galerie öffnen',
   'Nothing here yet.': 'Hier ist noch nichts.',
-  'Tell the builder what you’d like to see, or {gallery} for ideas.': 'Sag dem Builder, was du sehen möchtest, oder {gallery}, um Ideen zu finden.',
-  'look at the gallery': 'sieh dir die Galerie an',
+  'Suggest tiles': 'Kacheln vorschlagen',
+  'or take one from {gallery}.': 'oder nimm eine aus {gallery}.',
+  'Take one from {gallery}.': 'Nimm eine aus {gallery}.',
+  'Or tell the builder what you’d like to see.': 'Oder sag dem Builder, was du sehen möchtest.',
   // A board on the hub, without a workspace, while the First steps card is hidden.
-  'Take a ready-made tile from {gallery}. For tiles of your own you need a workspace: {steps} shows how to get one.':
-    'Nimm eine fertige Kachel aus {gallery}. Für eigene Kacheln brauchst du einen Arbeitsbereich: {steps} zeigt, wie du einen bekommst.',
+  'For tiles of your own you need a workspace: {steps} shows how to get one.':
+    'Für eigene Kacheln brauchst du einen Arbeitsbereich: {steps} zeigt, wie du einen bekommst.',
+  // The gallery's lead, for the person on their own board.
+  'Not sure where to start? Answer two questions': 'Nicht sicher, womit du anfangen sollst? Zwei Fragen beantworten',
   'the gallery': 'der Galerie',
   'Preview of {title}': 'Vorschau von {title}',
   // Trying a preview, and a frame that took the keyboard (Preview, WidgetFrame).
@@ -2540,9 +2544,29 @@ export const de = {
   'To do': 'Offen',
   'In progress': 'Läuft',
   'Not possible yet': 'Noch nicht möglich',
-  'Put a ready-made tile on your board': 'Leg eine fertige Kachel auf dein Board',
-  'The gallery holds tiles that are ready to use and work without any AI. Choose one and add it to your board.':
-    'Die Galerie hat Kacheln, die fertig sind und ganz ohne KI funktionieren. Such dir eine aus und füg sie deinem Board hinzu.',
+  // Step 1: two questions, and tiles suggested from them (SuggestTiles.tsx).
+  'Choose your first tiles': 'Such dir deine ersten Kacheln aus',
+  'Answer two questions and {app} suggests a few ready-made tiles. They work without any AI.':
+    'Beantworte zwei Fragen, und {app} schlägt dir ein paar fertige Kacheln vor. Sie funktionieren ganz ohne KI.',
+  'Who uses your board?': 'Wer nutzt dein Board?',
+  'Just me': 'Nur ich',
+  'Me and my family': 'Ich und meine Familie',
+  'A flatshare': 'Eine WG',
+  'What should it help with? Choose any.': 'Wobei soll es helfen? Wähl beliebig viele.',
+  'Everyday and shopping': 'Alltag und Einkauf',
+  Money: 'Geld',
+  'Dates and deadlines': 'Termine und Fristen',
+  'Habits and learning': 'Gewohnheiten und Lernen',
+  'Show suggestions': 'Vorschläge zeigen',
+  Skip: 'Überspringen',
+  'Suggested for you': 'Vorschläge für dich',
+  'Each starts empty, ready for your own entries.': 'Jede startet leer, bereit für deine eigenen Einträge.',
+  'Add 1 tile to my board|Add {n} tiles to my board': '1 Kachel zu meinem Board hinzufügen|{n} Kacheln zu meinem Board hinzufügen',
+  'Change answers': 'Antworten ändern',
+  'More in the gallery': 'Mehr in der Galerie',
+  'Adding “{title}”… ({i} of {n})': '„{title}“ wird hinzugefügt … ({i} von {n})',
+  'Nothing in this gallery fits these answers yet.': 'In dieser Galerie passt noch nichts zu diesen Antworten.',
+  'Added: {titles}. Press a tile to make your first entry.': 'Hinzugefügt: {titles}. Drück auf eine Kachel, um deinen ersten Eintrag zu machen.',
   'Get your workspace': 'Hol dir deinen Arbeitsbereich',
   'Your workspace is a private place where your AI builds your tiles and where their small scripts run.':
     'Dein Arbeitsbereich ist ein privater Ort, an dem deine KI deine Kacheln baut und ihre kleinen Skripte laufen.',

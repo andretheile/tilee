@@ -1,5 +1,6 @@
 // What this browser keeps of the First steps card (components/FirstSteps.tsx), per account: that the
-// person hid it, or that the account was past the first steps once ('done'). Kept in the browser only,
+// person hid it, or that the account was past the first steps once ('done'); and, under a key of its
+// own, that the person skipped the first step, the tiles. Kept in the browser only,
 // never sent to the hub. The key holds a hash of the handle (marks.ts), so that the storage names nobody.
 
 import { accountMark } from './marks.ts';
@@ -29,5 +30,28 @@ export function keepFirstStepsMark(handle: string, mark: FirstStepsMark | null):
     else window.localStorage.setItem(firstStepsKey(handle), mark);
   } catch {
     // No storage: the mark holds for this page only.
+  }
+}
+
+/** The key of an account's skip of the first step, the tiles (components/SuggestTiles.tsx). */
+export function firstTilesKey(handle: string): string {
+  return `tilee.first-tiles:${accountMark(handle)}`;
+}
+
+/** Whether the person skipped the first step in this browser. */
+export function firstTilesSkipped(handle: string): boolean {
+  try {
+    return window.localStorage.getItem(firstTilesKey(handle)) === 'skipped';
+  } catch {
+    return false;
+  }
+}
+
+/** Keeps the skip of the first step in this browser. */
+export function keepFirstTilesSkipped(handle: string): void {
+  try {
+    window.localStorage.setItem(firstTilesKey(handle), 'skipped');
+  } catch {
+    // No storage: the skip holds for this page only.
   }
 }
