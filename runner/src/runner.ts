@@ -138,8 +138,8 @@ const DEFAULT_TIMINGS: RunnerTimings = {
 export interface AgentsSetup {
   adapters: Readonly<Record<AgentName, Adapter>>;
   /**
-   * Environment of agent runs: with BOARD_HUB_URL and BOARD_TOKEN, which bin/board needs. Builder
-   * runs get it as it is; assistant runs get their run token in place of the workspace token.
+   * Environment of agent runs. A run gets it without any token and without the hub's address
+   * (chat.ts): its bin/board reaches the hub through the runner's socket, which knows the run.
    */
   runEnv: NodeJS.ProcessEnv;
   /** Environment of version and status checks, sign-ins and sign-outs: without the workspace token. */
@@ -169,8 +169,9 @@ export interface RunnerOptions {
    */
   secretsFile?: string;
   /**
-   * The environment of refresh scripts, which connect scripts get too: BOARD_HUB_URL
-   * and BOARD_TOKEN. Without it a connect script gets the runner's own environment.
+   * The environment of refresh scripts, which connect scripts and jobs start from too; their
+   * bin/board reaches the hub through the runner's socket (BOARD_SOCKET), not with a token. Without
+   * it, the runner's own environment.
    */
   scriptEnv?: NodeJS.ProcessEnv;
   /** The clock the time limits are kept on. Tests move it by hand. */
