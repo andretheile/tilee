@@ -98,10 +98,12 @@ interface ArrangeBarProps {
   onCloseGaps: (layout: PinnedEntry[], said: string) => void;
   /** A narrow screen: the column's order is arranged, and nothing of the grid (no gaps to close). */
   narrow?: boolean;
+  /** On a narrow screen, the board stood in today's order when arranging began: the note says that today's order ends. */
+  dayOrderEnds?: boolean;
 }
 
 /** What arrange mode is, the tray of widgets that are not on the board (or the page), and Done. */
-export function ArrangeBar({ board, layout, allPinned, folderName = null, online, waiting = false, announcement, onAdd, onDone, target, onTarget, pageWidgets = [], onFollowBoard, shared = null, onRemove, onCloseGaps, narrow = false }: ArrangeBarProps) {
+export function ArrangeBar({ board, layout, allPinned, folderName = null, online, waiting = false, announcement, onAdd, onDone, target, onTarget, pageWidgets = [], onFollowBoard, shared = null, onRemove, onCloseGaps, narrow = false, dayOrderEnds = false }: ArrangeBarProps) {
   /** Another account's widget whose step is open, and the button that opened it. */
   const [asking, setAsking] = useState<{ widget: SharedWidget; owner: string } | null>(null);
   /** The widget whose removal is being asked about, and what went wrong with one. */
@@ -159,6 +161,7 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
             <>
               <strong>{folderName ? t('Arranging the folder “{folder}”.', { folder: folderName }) : t('Arranging.')}</strong>{' '}
               {t('The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is. The minus takes a tile off the board.')}
+              {dayOrderEnds && <> {t('You are changing your own order; today’s order ends.')}</>}
             </>
           ) : folderName ? (
             <>

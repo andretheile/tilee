@@ -228,9 +228,13 @@ test('on a phone: Arrange shows the person’s own order; finishing without a ch
   await arrow.click();
   await expect.poll(collapsed).toBe(before);
 
-  // Arrange: the person's own order, and no line; Done without a change leaves today's.
+  // Arrange: the person's own order, and no line, with a word in its note that today's order ends;
+  // Done without a change leaves today's.
   await chooseInMenu(page, 'Arrange');
   await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
+  await expect(page.locator('.arrange-lead')).toHaveText(
+    'Arranging. The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is. The minus takes a tile off the board. You are changing your own order; today’s order ends.',
+  );
   await expect.poll(() => column(page)).toEqual(['echo', 'version', 'weather', 'linker']);
   await expect(line).toHaveCount(0);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
@@ -339,6 +343,10 @@ test('in German: the entry, the dialog, the routine Morgenroutine with its promp
   await expect.poll(() => column(page)).toEqual(['weather', 'echo', 'version', 'linker']);
   const line: Locator = page.getByTestId('arranged-line');
   await expect(line).toHaveText('Für heute angeordnet von Morgenroutine·Meine Anordnung nehmen');
+  // Arranging on the phone says that today's order ends.
+  await chooseInMenu(page, 'Anordnen');
+  await expect(page.getByRole('region', { name: 'Board anordnen' })).toContainText('Du änderst deine eigene Anordnung; die Anordnung von heute endet.');
+  await page.getByRole('button', { name: 'Fertig', exact: true }).click();
   await line.getByRole('button', { name: 'Meine Anordnung nehmen' }).click();
   await expect(line).toHaveCount(0);
   await expect.poll(() => column(page)).toEqual(['echo', 'version', 'weather', 'linker']);
@@ -489,8 +497,10 @@ test('on a wide screen: the grid is laid out anew in the day’s order, each ent
   expect(await framesKept(page)).not.toContain(false);
 
   // Arrange: the person's own places at once, and no line; Done without a change leaves the day's order.
+  // The wide note is as it was.
   await chooseInMenu(page, 'Arrange');
   await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
+  await expect(page.locator('.arrange-lead')).not.toContainText('today’s order');
   await expect.poll(() => places(page)).toEqual(ownPlaces);
   await expect(line).toHaveCount(0);
   expect(await framesKept(page)).not.toContain(false);

@@ -3,7 +3,10 @@
 // board; "Tiles not on the board" puts one back at the end of the column. The order is the phone's own,
 // kept as `phone` on each entry of board.json: it survives a reload, and the wide board's places stay
 // as they were. A folder's tiles have a column of their own. Nothing scrolls sideways, in German too.
+// While arranging every entry is its bar (its title and the buttons, nothing peeks out between them), so
+// fourteen entries fit on about two screens; no frame loads again, and after Done every tile is as it was.
 
+import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { FakeRunner, PinnedEntry } from '../support/fake-runner.ts';
 import { boardFiles, expect, test, type World } from '../support/server.ts';
@@ -11,6 +14,7 @@ import { chooseInMenu, tileMenuEntry } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
 const PHONE = { width: 390, height: 844 };
+const SHOTS = process.env.SHOTS_DIR;
 
 /** The column as it stands on the screen, from the top: each entry's widget, or `folder:<key>`. */
 async function column(page: Page): Promise<string[]> {
@@ -60,6 +64,8 @@ test('on a phone: Arrange moves tiles up and down in the column, takes one off a
   await chooseInMenu(page, 'Arrange');
   const bar = page.getByRole('region', { name: 'Arranging the board' });
   await expect(bar).toContainText('The arrows move a tile up or down.');
+  // No day's order stood: nothing about it.
+  await expect(bar).not.toContainText('today’s order');
   // Nothing of the wide grid: no gaps to close, no layer to drag, no corner to resize.
   await expect(bar.getByRole('button', { name: 'Close gaps' })).toHaveCount(0);
   await expect(page.locator('.arrange-layer, .arrange-resize')).toHaveCount(0);
@@ -212,4 +218,98 @@ test('on a phone in German: the words of arranging, and nothing scrolls sideways
   expect(await sideways(page)).toBeLessThanOrEqual(0);
   await expect.poll(() => pinnedOf(runner).find((e) => e.widget === 'echo')?.phone).toBe(1);
   await button(page, 'Fertig').click();
+});
+
+const STYLE = '<style>html,body{margin:0}body{padding:10px 14px;font:14px/1.4 var(--board-font);color:var(--board-fg)}</style>';
+const TEXT_HTML = (text: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body><p>${text}</p></body></html>`;
+const EMPTY_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body><p>Nothing yet</p><script>board.onData(function () { document.body.classList.add('is-empty'); });</script></body></html>`;
+const NAMES = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel', 'india', 'juliet', 'kilo', 'lima'];
+const title = (name: string) => name[0]!.toUpperCase() + name.slice(1);
+
+/** Thirteen entries: twelve tiles of two and three rows (Delta collapsed by the person, Golf empty) and the folder Home of two more. */
+function longFiles(): Record<string, string> {
+  const pinned: PinnedEntry[] = NAMES.map((widget, i) => ({ widget, x: (i % 3) * 4, y: Math.floor(i / 3) * 3, w: 4, h: i % 2 ? 2 : 3, ...(widget === 'delta' ? { collapsed: true } : {}) }));
+  pinned.push({ folder: 'home', groupTitle: 'Home', x: 0, y: 12, w: 4, h: 3, subTiles: [{ widget: 'mike', x: 0, y: 0, w: 4, h: 2 }, { widget: 'november', x: 4, y: 0, w: 4, h: 2 }] });
+  const files: Record<string, string> = { 'board.json': JSON.stringify({ version: 1, title: 'Long', pinned }), 'theme.json': JSON.stringify({ version: 1, mode: 'light' }) };
+  for (const name of [...NAMES, 'mike', 'november']) {
+    files[`widgets/${name}/index.html`] = name === 'golf' ? EMPTY_HTML : TEXT_HTML(`${title(name)} says something.`);
+    files[`widgets/${name}/widget.json`] = JSON.stringify({ version: 1, title: title(name), size: { w: 4, h: 2 } });
+  }
+  return files;
+}
+
+test('on a phone: while arranging every entry is its bar with only its title, the column of thirteen fits on two screens, the moved one stays in view, no frame loads again; after Done every tile is as it was', async ({ world }) => {
+  const user = await world.user('phbars', { viewport: PHONE, touch: true, files: longFiles });
+  await user.runner.connect();
+  const { page } = user;
+  await page.goto('/');
+  await expect(page.locator('.tile[data-widget="alpha"]')).toBeVisible();
+  await expect(page.locator('.tile[data-widget="golf"]')).toHaveAttribute('data-collapsed', '');
+  await expect(page.locator('.tile[data-widget="delta"]')).toHaveAttribute('data-collapsed', '');
+  const cells = page.locator('.zone-pinned .grid > .cell');
+  await expect(cells).toHaveCount(13);
+  const heights = () => cells.evaluateAll((all) => all.map((cell) => Math.round(cell.getBoundingClientRect().height)));
+  const before = await heights();
+  // A mark in every frame and on every cell, which a frame that loads again, or a cell made anew, loses.
+  const frames = await page.locator('.zone-pinned iframe').elementHandles();
+  expect(frames.length).toBeGreaterThanOrEqual(12);
+  for (const frame of frames) await (await frame.contentFrame())!.evaluate(() => ((window as unknown as { kept: boolean }).kept = true));
+  await cells.evaluateAll((all) => all.forEach((cell) => ((cell as HTMLElement).dataset.kept = '')));
+  const kept = async () => [
+    ...(await Promise.all(frames.map(async (frame) => (await frame.contentFrame())!.evaluate(() => (window as unknown as { kept?: boolean }).kept === true)))),
+    ...(await cells.evaluateAll((all) => all.map((cell) => (cell as HTMLElement).dataset.kept !== undefined))),
+  ];
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'arrange-bars-before-390.png'), fullPage: true, animations: 'disabled' });
+
+  await chooseInMenu(page, 'Arrange');
+  const bar = page.getByRole('region', { name: 'Arranging the board' });
+  await expect(bar).toBeVisible();
+  // Every entry is its bar, as high as its buttons; nothing of a page, a cover's lines, a mark or an arrow shows.
+  await expect.poll(async () => Math.max(...(await heights()))).toBeLessThanOrEqual(56);
+  for (const hidden of await page.locator('.zone-pinned :is(.tile-body, .folder-lines, .tile-collapse, .tile-actions)').all()) await expect(hidden).toBeHidden();
+  await expect(page.locator('.cell[data-folder="home"] .tile-title')).toBeVisible();
+  // The title ends before the buttons: none lies under them.
+  for (const name of ['Alpha', 'Lima']) {
+    const group = page.getByRole('group', { name, exact: true });
+    const buttons = (await group.getByRole('button').first().boundingBox())!;
+    const words = (await page.locator(`.tile[data-widget="${name.toLowerCase()}"] .tile-title`).boundingBox())!;
+    expect(words.x + words.width).toBeLessThanOrEqual(buttons.x);
+  }
+  // Thirteen entries, a bar and a gap each, end within two screens of the page's top, the arrange bar above them included.
+  const grid = (await page.locator('.zone-pinned .grid').boundingBox())!;
+  expect(grid.height).toBeLessThan(13 * 72);
+  expect(grid.y + grid.height + (await page.evaluate(() => window.scrollY))).toBeLessThan(2 * PHONE.height);
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'arrange-bars-after-390.png'), fullPage: true, animations: 'disabled' });
+
+  // The last moved up twice: it stays in view, with the focus on its button.
+  await button(page, 'Move Home up').click();
+  await button(page, 'Move Home up').click();
+  expect(await column(page)).toEqual([...NAMES.slice(0, 10), 'folder:home', 'kilo', 'lima']);
+  await expect(button(page, 'Move Home up')).toBeFocused();
+  await expect(button(page, 'Move Home up')).toBeInViewport();
+
+  // Done: every tile as it was, Delta and Golf still collapsed, the others open at their heights; no
+  // frame loaded again, no cell was made anew.
+  await button(page, 'Done').click();
+  await expect(bar).toHaveCount(0);
+  await expect(page.locator('.tile[data-widget="golf"]')).toHaveAttribute('data-collapsed', '');
+  await expect(page.locator('.tile[data-widget="delta"]')).toHaveAttribute('data-collapsed', '');
+  await expect(page.locator('.tile[data-widget="alpha"] .tile-body')).toBeVisible();
+  await expect(page.locator('.cell[data-folder="home"] .folder-lines')).toBeVisible();
+  const height = (name: string) => page.locator(`.cell:has(> article[data-widget="${name}"])`).evaluate((cell) => Math.round(cell.getBoundingClientRect().height));
+  expect(await height('alpha')).toBe(before[0]);
+  expect(await height('delta')).toBe(before[3]);
+  expect(await kept()).not.toContain(false);
+
+  // The tray works as before, the entries still bars.
+  await chooseInMenu(page, 'Arrange');
+  await button(page, 'Take Bravo off the board').click();
+  const tray = page.getByLabel('Tiles not on the board');
+  await tray.scrollIntoViewIfNeeded();
+  await tray.getByRole('button', { name: 'Put Bravo on the board' }).click();
+  await expect.poll(() => column(page).then((c) => c.at(-1))).toBe('bravo');
+  await expect.poll(async () => Math.max(...(await heights()))).toBeLessThanOrEqual(56);
+  await button(page, 'Done').click();
+  await expect(page.locator('.tile[data-widget="bravo"] .tile-body')).toBeVisible();
 });

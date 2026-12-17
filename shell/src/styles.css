@@ -7665,6 +7665,30 @@ a.menu-item {
   padding-bottom: 0;
 }
 
+/*
+ * And every entry is its bar there, a tile or a folder, as high as its buttons: the whole order fits on
+ * a screen or two. Only the title shows, ending before the buttons; the bar's marks, what is under the
+ * bar and a cover's lines are hidden, not taken away (the frames keep running, as for a collapsed tile).
+ */
+.grid[data-arranging][data-narrow] > .cell {
+  height: auto;
+}
+
+.grid[data-arranging][data-narrow] > .cell > .tile {
+  height: auto;
+}
+
+.grid[data-arranging][data-narrow] > .cell > .tile > :not(.tile-bar),
+.grid[data-arranging][data-narrow] > .cell > .tile > .tile-bar > :not(.tile-title) {
+  display: none;
+}
+
+.grid[data-arranging][data-narrow] > .cell > .tile > .tile-bar {
+  /* The buttons' row: 44 pixels and 4 above and below; at its end room for three of them. */
+  height: 52px;
+  padding-right: calc(3 * 44px + 2 * 6px + 4px + 8px);
+}
+
 /* How to arrange with a finger, shown on touch screens only (below). */
 .arrange-hint-touch {
   display: none;

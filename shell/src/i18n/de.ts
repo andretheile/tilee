@@ -635,6 +635,7 @@ export const de = {
   'Move tiles up and down, take them off and put them back': 'Kacheln nach oben und unten verschieben, wegnehmen und zurücklegen',
   'The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is. The minus takes a tile off the board.':
     'Die Pfeile schieben eine Kachel nach oben oder unten. Diese Reihenfolge gilt für schmale Bildschirme wie ein Handy; das Board auf einem breiten Bildschirm bleibt, wie es ist. Das Minus nimmt eine Kachel vom Board.',
+  'You are changing your own order; today’s order ends.': 'Du änderst deine eigene Anordnung; die Anordnung von heute endet.',
   'Folder {title}': 'Ordner {title}',
   'Move {title} up': '{title} nach oben schieben',
   'Move {title} down': '{title} nach unten schieben',

@@ -531,6 +531,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
           target={target}
           onTarget={pagesOn && !narrow ? switchTarget : undefined}
           narrow={narrow}
+          // The column stood in today's order: arranging shows the person's own, and a change ends today's.
+          dayOrderEnds={narrow && !openedFolder && !arrangingPage && server && !published && board.arranged !== undefined}
           pageWidgets={Object.keys(board.widgets).filter((name) => !parseWidgetRef(name) && reachesPage(state.shares, name))}
           onFollowBoard={
             board.board.page
@@ -973,7 +975,8 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
   // On narrow screens the entries stand in one column, in the phone's order, or today's while there is one.
   const column = dayKeys && !arranging ? dayOrder(shown, dayKeys) : phoneOrder(shown);
   // A tile collapsed to its bar: the person's choice, else while its page says it is empty; never while
-  // arranging, where every tile shows its full size, and never a folder on the board (its cover is one).
+  // arranging, where every tile shows its full size on the wide grid and every entry is its bar in the
+  // phone's column (styles.css), and never a folder on the board (its cover is one).
   const quiet = useQuiet();
   const collapsing = collapse !== null && !arranging;
   const isCollapsed = (entry: PinnedEntry) => collapsing && !isFolder(entry) && (entry.collapsed ?? quiet(entry.widget));
