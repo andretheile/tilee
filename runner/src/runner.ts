@@ -921,6 +921,24 @@ export class Runner {
   }
 
   /**
+   * A write of a take, an update, a tile's instructions or a publish: under the git lock, as the
+   * repository's writer, so that an assistant run's check does not take its commit for its own.
+   */
+  private asLibraryWriter<T>(run: () => Promise<T>): Promise<T> {
+    return this.withGitLock(() => (this.chat ? this.chat.asRepoWriter(run) : run()));
+  }
+
+  /**
+   * After a library write's commit, in this order: the new HEAD is looked at, the manifests are read
+   * again (the schedules), and the draft goes up, waited for at most TAKE_UPLOAD_WAIT_MS.
+   */
+  private async afterLibraryWrite(o: { headCheck: boolean; schedules: boolean }): Promise<void> {
+    if (o.headCheck) await this.headCheck.request();
+    if (o.schedules) await this.syncSchedules();
+    await Promise.race([this.uploads.uploadDraftNow().catch(() => {}), sleep(TAKE_UPLOAD_WAIT_MS)]);
+  }
+
+  /**
    * `library-take`. Checked whole first; then the files go into a free
    * widgets/<name>/ in one commit, under the git lock, as a writer of the repository that an
    * assistant run's check does not take for its own; then the new HEAD and the draft go up.
@@ -930,12 +948,10 @@ export class Runner {
     if ('error' in take) return { ok: false, message: take.error };
     await this.editor.flush();
     const run = () => takeEntry(this.git, take);
-    const result = await this.withGitLock(() => (this.chat ? this.chat.asRepoWriter(run) : run()));
+    const result = await this.asLibraryWriter(run);
     if (result.ok) {
       this.log.info('take.done', { entry: take.entry, widget: result.widget, commit: result.commit?.slice(0, 7) });
-      await this.headCheck.request();
-      await this.syncSchedules();
-      await Promise.race([this.uploads.uploadDraftNow().catch(() => {}), sleep(TAKE_UPLOAD_WAIT_MS)]);
+      await this.afterLibraryWrite({ headCheck: true, schedules: true });
     }
     return { ok: result.ok, message: result.message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}), ...(result.widget ? { widget: result.widget } : {}) };
   }
@@ -959,12 +975,10 @@ export class Runner {
     if ('error' in update) return { ok: false, message: update.error };
     await this.editor.flush();
     const run = () => updateEntry(this.git, update);
-    const result = await this.withGitLock(() => (this.chat ? this.chat.asRepoWriter(run) : run()));
+    const result = await this.asLibraryWriter(run);
     if (result.ok) {
       this.log.info('update.done', { entry: update.entry, widget: update.widget, commit: result.commit?.slice(0, 7) });
-      await this.headCheck.request();
-      await this.syncSchedules();
-      await Promise.race([this.uploads.uploadDraftNow().catch(() => {}), sleep(TAKE_UPLOAD_WAIT_MS)]);
+      await this.afterLibraryWrite({ headCheck: true, schedules: true });
     }
     return { ok: result.ok, message: result.message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}), ...(result.widget ? { widget: result.widget } : {}) };
   }
@@ -979,11 +993,10 @@ export class Runner {
     if ('error' in set) return { ok: false, message: set.error };
     await this.editor.flush();
     const run = () => setPlaybook(this.git, set);
-    const result = await this.withGitLock(() => (this.chat ? this.chat.asRepoWriter(run) : run()));
+    const result = await this.asLibraryWriter(run);
     if (result.ok) {
       this.log.info('playbook.set', { widget: set.widget, on: set.on, commit: result.commit?.slice(0, 7) });
-      if (result.commit) await this.headCheck.request();
-      await Promise.race([this.uploads.uploadDraftNow().catch(() => {}), sleep(TAKE_UPLOAD_WAIT_MS)]);
+      await this.afterLibraryWrite({ headCheck: !!result.commit, schedules: false });
     }
     return { ok: result.ok, message: result.message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}) };
   }
@@ -1006,7 +1019,7 @@ export class Runner {
         if ('error' in widget) result = { ok: false, code: 'invalid', message: widget.error };
         else {
           const run = () => publishWidget(this.git, publish, widget, () => this.hub.publishTake(publish.id));
-          result = await this.withGitLock(() => (this.chat ? this.chat.asRepoWriter(run) : run()));
+          result = await this.asLibraryWriter(run);
         }
       } else {
         const site = parsePublishedSite(body, publish);
@@ -1023,7 +1036,7 @@ export class Runner {
               tile: publish.place ? { title: site.title } : null,
               beforeCommit: () => this.hub.publishTake(publish.id),
             });
-          const taken = await this.withGitLock(() => (this.chat ? this.chat.asRepoWriter(run) : run()));
+          const taken = await this.asLibraryWriter(run);
           if (taken.ok) result = { ok: true, commit: taken.commit };
           else if (taken.code === 'not_yours' || taken.code === 'too_many_sites' || taken.code === 'workspace_changes' || taken.code === 'ended') result = { ok: false, code: taken.code, message: taken.message };
           else if (taken.code === 'invalid_site') result = { ok: false, code: 'invalid', message: taken.message };
@@ -1036,9 +1049,7 @@ export class Runner {
     }
     if (result.ok) {
       this.log.info('publish.done', { kind: publish.kind, name: publish.name, source: publish.source, commit: result.commit.slice(0, 7) });
-      await this.headCheck.request();
-      await this.syncSchedules();
-      await Promise.race([this.uploads.uploadDraftNow().catch(() => {}), sleep(TAKE_UPLOAD_WAIT_MS)]);
+      await this.afterLibraryWrite({ headCheck: true, schedules: true });
     } else this.log.warn('publish.refused', { kind: publish.kind, name: publish.name, source: publish.source, code: result.code });
     // A publish the hub ended before the commit is gone there; nothing is told.
     if (!result.ok && result.code === 'ended') return { ok: false, message: result.message };
