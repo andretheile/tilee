@@ -177,14 +177,14 @@
   // person looking (board.me) is told "Your turn: Bathroom" for a turn of their name, nothing for a
   // turn of a name tied to someone else, and the line above for a turn of an untied name. Where the
   // tile does not know its people, or the person looking is unnamed, every turn says the line above.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const KEEP_DONE = 24;
   const $ = (id) => document.getElementById(id);
   const FIRST = 3;   // chores the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
-    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+    return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n });
   };
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -320,7 +320,7 @@
   }
 
   // ------------------------------------------------------------ showing it
-  const shortDate = (s) => new Intl.DateTimeFormat(T.locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
+  const shortDate = (s) => new Intl.DateTimeFormat(board.locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
   const UNIT_WORDS = { days: T.everyDay, weeks: T.everyWeek, months: T.everyMonth };   // "every day|every {n} days"
   const el = (tag, className, text) => {
     const node = document.createElement(tag);

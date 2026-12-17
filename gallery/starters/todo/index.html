@@ -79,7 +79,7 @@
 <script>
   // Data (dataVersion 1): { "items": [ { "id": string, "text": string, "done": boolean } ] }
   // The agent may write this too, for example: bin/board data set todo items.json
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const $ = (id) => document.getElementById(id);
   const FIRST = 3;   // open tasks the cover shows; the opened tile shows them all

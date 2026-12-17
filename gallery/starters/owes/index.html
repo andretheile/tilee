@@ -165,13 +165,13 @@
   // paid gets the rest back from the others. A settlement is money from `from` to `to`. Settling
   // up takes the person who owes most and the person who gets most, has the one pay the other as
   // much as fits, and repeats: never more payments than people minus one.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const $ = (id) => document.getElementById(id);
   const FIRST = 3;   // payments the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
-    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+    return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n });
   };
   const today = () => new Date().toLocaleDateString('en-CA');   // the viewer's local date
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -260,8 +260,8 @@
   const removeFrom = (key, id) => (p) => ({ ...p, [key]: p[key].filter((x) => x.id !== id) });
 
   // ------------------------------------------------------------ showing it
-  const money = (c, sign) => new Intl.NumberFormat(T.locale, { style: 'currency', currency: 'EUR', signDisplay: sign ? 'exceptZero' : 'auto' }).format(c / 100);
-  const shortDate = (s) => new Intl.DateTimeFormat(T.locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
+  const money = (c, sign) => new Intl.NumberFormat(board.locale, { style: 'currency', currency: 'EUR', signDisplay: sign ? 'exceptZero' : 'auto' }).format(c / 100);
+  const shortDate = (s) => new Intl.DateTimeFormat(board.locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;

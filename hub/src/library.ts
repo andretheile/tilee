@@ -23,9 +23,8 @@ import {
   listStarters,
   loadIdeas,
   loadStarter,
-  renderStarter,
+  renderTolerant,
   starterExample,
-  starterWidgetJson,
   takeStarter,
   IDEAS_FILE,
   STARTERS_DIR,
@@ -63,7 +62,10 @@ function newEntryId(): string {
 
 // --- the starters --------------------------------------------------------------------------------
 
-/** A starter as the hub keeps it: rendered for both languages. */
+/**
+ * A starter as the hub keeps it: what a take writes, the same for every taker (its page holds both
+ * languages, which the hub fills in the viewer's when it serves it), and its words in each language.
+ */
 export interface LoadedStarter {
   name: string;
   id: string;
@@ -71,7 +73,10 @@ export interface LoadedStarter {
   tags: string[];
   hasScript: boolean;
   contacts: string[];
-  text: Record<Language, { title: string; description: string; html: string; widgetJson: string; size: number }>;
+  /** The files a take writes: the page with its strings block, widget.json with en/de, the scripts. */
+  files: LibraryFile[];
+  /** Its words in a language, and its size with that language's example. */
+  text: Record<Language, { title: string; description: string; size: number }>;
   starter: Starter;
 }
 
@@ -95,17 +100,14 @@ export class Gallery {
     for (const name of listStarters({ dir })) {
       try {
         const starter = loadStarter(name, { dir });
+        const files = takeStarter(name, { starter, appName: this.appName }).files.map((f) => ({ path: f.path, content: f.content }));
+        const taken = files.reduce((n, f) => n + bytes(f.content), 0);
         const text = {} as LoadedStarter['text'];
         for (const lang of LANGS) {
-          const html = renderStarter(name, lang, { starter });
-          const widgetJson = `${JSON.stringify(starterWidgetJson(name, lang, { starter, appName: this.appName }), null, 2)}\n`;
-          const example = JSON.stringify(starter.examples[lang]);
           text[lang] = {
             title: starter.manifest[lang].title,
             description: starter.manifest[lang].description,
-            html,
-            widgetJson,
-            size: bytes(html) + bytes(widgetJson) + bytes(example) + starter.scripts.reduce((n, script) => n + bytes(script.text), 0),
+            size: taken + bytes(JSON.stringify(starter.examples[lang])),
           };
         }
         this.#starters.set(name, {
@@ -115,6 +117,7 @@ export class Gallery {
           tags: [...starter.manifest.tags],
           hasScript: starter.scripts.length > 0,
           contacts: contactsOf(starter.scripts.map((script) => script.text)),
+          files,
           text,
           starter,
         });
@@ -150,11 +153,15 @@ export class Gallery {
     return starterExample(starter.name, lang, { starter: starter.starter, ...(timeZone ? { timeZone } : {}) });
   }
 
-  /** What a take writes, in one language: its files, never data (a taken tile starts empty). */
-  take(starter: LoadedStarter, lang: Language): { files: LibraryFile[] } {
-    const taken = takeStarter(starter.name, lang, { starter: starter.starter, appName: this.appName });
-    return { files: taken.files.map((f) => ({ path: f.path, content: f.content })) };
+  /** What a take writes, the same for every taker: its files, never data (a taken tile starts empty). */
+  take(starter: LoadedStarter): { files: LibraryFile[] } {
+    return { files: starter.files.map((f) => ({ ...f })) };
   }
+}
+
+/** A starter's page in a language, as the hub serves the page a take writes (its strings block filled). */
+export function starterPageIn(starter: LoadedStarter, lang: Language): string {
+  return renderTolerant(starter.files.find((f) => f.path === 'index.html')?.content ?? '', lang).html;
 }
 
 /** Today's dates need a real zone: an unknown one is UTC. */
@@ -735,6 +742,34 @@ export function ideaPlaybook(idea: IdeaRecord | null): { text: string; sha256: s
 }
 
 /**
+ * An idea's files as a take or an update writes them: its widget.json with the words of its card
+ * (idea.json's `en` and `de`, the languages it has) as `en` and `de`, beside what the idea's own
+ * widget.json says there, so that its title follows the page's language as a starter's does.
+ */
+export function ideaFiles(idea: IdeaRecord): LibraryFile[] {
+  const card = idea.card;
+  return idea.files.map((file) => {
+    if (file.path !== 'widget.json' || !card) return file;
+    let raw: unknown;
+    try {
+      raw = JSON.parse(file.content);
+    } catch {
+      return file;
+    }
+    if (!isObject(raw)) return file;
+    const out: Record<string, unknown> = { ...raw };
+    for (const [lang, text] of [['en', card.en], ['de', card.de]] as const) {
+      if (!text) continue;
+      const own = isObject(raw[lang]) ? raw[lang] : {};
+      out[lang] = { ...own, title: text.title, ...(text.description.trim() ? { description: text.description } : {}) };
+    }
+    return { path: file.path, content: `${JSON.stringify(out, null, 2)}\n` };
+  });
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
  * The files of an entry that a take writes into the tile's folder: all but the example, which is for
  * the gallery's preview only, and the instructions for the assistant, which never go there (ideaPlaybook).
  */
@@ -756,13 +791,12 @@ export function parsedExample(text: string): unknown {
   }
 }
 
-/** Where a copy comes from, as `from` of its widget.json says it: the entry, its version, who offered it, and for a starter its language. */
+/** Where a copy comes from, as `from` of its widget.json says it: the entry, its version, who offered it. */
 export interface CopyFrom {
   entry: string;
   version: number;
   by: string;
   project?: number;
-  lang?: Language;
 }
 
 /**
@@ -787,7 +821,6 @@ export function widgetJsonWithFrom(text: string, from: CopyFrom & { hash?: strin
     version: from.version,
     by: from.by.slice(0, 120),
     ...(from.project !== undefined ? { project: from.project } : {}),
-    ...(from.lang !== undefined ? { lang: from.lang } : {}),
     ...(from.hash !== undefined ? { hash: from.hash } : {}),
   };
   return `${JSON.stringify(out, null, 2)}\n`;

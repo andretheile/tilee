@@ -1063,7 +1063,7 @@ export interface WidgetFrom {
   by: string;
   /** An idea of a gallery taken with the gallery's project of packages: that project's version. */
   project?: number;
-  /** A starter: the language it was rendered in. */
+  /** A starter taken while starters were taken in one language: that language. No take writes it now, and nothing reads it; it is accepted because people's files hold it. */
   lang?: Language;
   /** The hash of the files as they were taken (rules/taken.ts, takenHash). */
   hash?: string;
@@ -4613,7 +4613,7 @@ export interface LibraryFile {
 
 /** `GET /api/library/:id`: the entry with its files and its example, for reading before taking it. */
 export interface LibraryEntryFull extends LibraryEntry {
-  /** index.html, widget.json and the scripts, as a take writes them (a starter's in the asker's language). */
+  /** index.html, widget.json and the scripts, as a take writes them (a starter's the same for every taker, in both languages). */
   files: LibraryFile[];
   /** The example data the preview shows: a starter's with today's dates in the asker's time zone. */
   example: unknown;

@@ -12,7 +12,7 @@ import { answerHub, tooManyHubEdits } from './edit-api.ts';
 import { apiError, readBody, workspaceOffline } from './http.ts';
 import { isHubNativeBoard, takeIntoHubBoard } from './hub-board.ts';
 import { langOf, tokenNotAllowed, tooManyJudgments, unknownEntry } from './library-api.ts';
-import { galleryName, galleryProjectOf, ideaBy, ideaPlaybook, takenFiles, withRecord, type CopyFrom, type EntryRecord, type LoadedStarter } from './library.ts';
+import { galleryName, galleryProjectOf, ideaBy, ideaFiles, ideaPlaybook, takenFiles, withRecord, type CopyFrom, type EntryRecord, type LoadedStarter } from './library.ts';
 import { cardTextIn, type IdeaRecord, type ProjectRecord } from './galleries.ts';
 import type { PlaybookDelivery } from './playbooks.ts';
 import { projectYes } from './projects.ts';
@@ -215,7 +215,7 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
     }
     if (playbook) delivery = { kind: 'shown', entry: idea.id, version: idea.version, text: playbook.text, sha256: playbook.sha256, yes: body.playbook !== 'no' };
     // Its check again comes last, right before the take is written or sent (checkIdea, below).
-    const recorded = withRecord(idea.files, ideaFrom(parts, idea, galleryProject));
+    const recorded = withRecord(ideaFiles(idea), ideaFrom(parts, idea, galleryProject));
     if (!recorded || !idea.card) return unknownEntry(c);
     files = recorded;
     title = cardTextIn(idea.card, lang).title;
@@ -224,8 +224,8 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
     hasScript = idea.hasScript;
   } else {
     const starter = found.starter;
-    const taken = library.gallery.take(starter, lang);
-    const recorded = withRecord(taken.files, { entry: starter.id, version: starter.version, by: ctx.config.appName, lang });
+    const taken = library.gallery.take(starter);
+    const recorded = withRecord(taken.files, { entry: starter.id, version: starter.version, by: ctx.config.appName });
     if (!recorded) return unknownEntry(c);
     files = recorded;
     title = starter.text[lang].title;

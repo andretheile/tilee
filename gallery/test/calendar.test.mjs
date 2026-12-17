@@ -18,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { renderScript, renderStarter, starterExample } from '../render.mjs';
+import { renderStarter, starterExample } from '../render.mjs';
 import {
   addressesOf,
   calendarsOf,
@@ -311,13 +311,13 @@ describe('the data a refresh stores', () => {
 
 // ---------------------------------------------------------------- the script on the command line
 
-/** A workspace in a temporary folder: the script as a taker gets it, and a stand-in bin/board that keeps data and the secret in files. */
+/** A workspace in a temporary folder: the scripts as a taker gets them, the account's language (BOARD_LANGUAGE, as the runner gives it), and a stand-in bin/board that keeps data and the secret in files. */
 function workspace(lang, data) {
   const dir = tempDir('calendar-workspace-');
   fs.mkdirSync(path.join(dir, 'bin'));
   fs.mkdirSync(path.join(dir, 'widgets', 'calendar'), { recursive: true });
   for (const file of ['refresh.mjs', 'connect.mjs']) {
-    fs.writeFileSync(path.join(dir, 'widgets', 'calendar', file), renderScript(fs.readFileSync(path.join(STARTER, file), 'utf8'), lang), { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, 'widgets', 'calendar', file), fs.readFileSync(path.join(STARTER, file), 'utf8'), { mode: 0o755 });
   }
   fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify(data));
   fs.writeFileSync(
@@ -335,6 +335,7 @@ else { process.exit(2); }
   fs.writeFileSync(path.join(dir, 'bin', 'package.json'), '{"type":"commonjs"}');
   return {
     dir,
+    lang,
     data: () => JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8')),
     calls: () => (fs.existsSync(path.join(dir, 'calls.txt')) ? fs.readFileSync(path.join(dir, 'calls.txt'), 'utf8').trim().split('\n') : []),
     secret: () => (fs.existsSync(path.join(dir, 'secret.txt')) ? fs.readFileSync(path.join(dir, 'secret.txt'), 'utf8') : null),
@@ -344,7 +345,7 @@ else { process.exit(2); }
 /** Runs the refresh or the connect script ("add"); `lines` answer its need-code steps, one by one. */
 function run(ws, command, { env = {}, lines = [] } = {}) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(ws.dir, 'widgets', 'calendar', command === 'add' ? 'connect.mjs' : 'refresh.mjs')], { env: { PATH: process.env.PATH, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [path.join(ws.dir, 'widgets', 'calendar', command === 'add' ? 'connect.mjs' : 'refresh.mjs')], { env: { PATH: process.env.PATH, BOARD_LANGUAGE: ws.lang, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '';
     let err = '';
     const steps = [];

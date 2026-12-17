@@ -104,8 +104,8 @@
   //   "hourly": [ { "time": ISO time, "temperature", "precipitationProbability", "code" } ],  // next 48 h
   //   "daily":  [ { "date": "YYYY-MM-DD", "code", "max", "min", "precipitationProbability", "precipitation" } ] }
   // "code" is a WMO weather code as returned by Open-Meteo.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
-  const LOCALE = T.locale;   // dates and times in the page's language
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
+  const LOCALE = board.locale;   // dates and times in the page's locale
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const MIN_RANGE = 8;       // degrees: keeps small changes from looking dramatic
   const $ = (id) => document.getElementById(id);

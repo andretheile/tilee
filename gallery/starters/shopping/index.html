@@ -103,7 +103,7 @@
   // to the earlier aisle, nothing found is "other". It is stored with the item, so that everyone
   // sees the same aisles; an item without one (an agent may leave it out) is sorted the same way.
   // "2 Hafermilch", "500 g Mehl", "1 Kasten Wasser": a number and a unit at the front become "qty".
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const AISLES = ['produce', 'bakery', 'dairy', 'meat', 'frozen', 'pantry', 'sweets', 'drinks', 'household', 'other'];
   const RECENT_MAX = 20;
   const AGAIN_SHOWN = 8;
@@ -112,20 +112,20 @@
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
-    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+    return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n });
   };
   const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const same = (a, b) => a.toLocaleLowerCase(T.locale) === b.toLocaleLowerCase(T.locale);
+  const same = (a, b) => a.toLocaleLowerCase(board.locale) === b.toLocaleLowerCase(board.locale);
 
   // ------------------------------------------------------------ aisles and quantities
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
-  const KEYWORDS = AISLES.filter((a) => a !== 'other').map((aisle) => [aisle, T[`words${cap(aisle)}`].split(',').map((w) => w.trim().toLocaleLowerCase(T.locale)).filter(Boolean)]);
-  const UNITS = new Set(['g', 'kg', 'ml', 'l', 'x', '×', ...T.unitWords.split(',').map((w) => w.trim().toLocaleLowerCase(T.locale))]);
+  const KEYWORDS = AISLES.filter((a) => a !== 'other').map((aisle) => [aisle, T[`words${cap(aisle)}`].split(',').map((w) => w.trim().toLocaleLowerCase(board.locale)).filter(Boolean)]);
+  const UNITS = new Set(['g', 'kg', 'ml', 'l', 'x', '×', ...T.unitWords.split(',').map((w) => w.trim().toLocaleLowerCase(board.locale))]);
 
   /** The aisle of an item's text: the longest keyword it contains, the earlier aisle on a tie. */
   function aisleOf(text) {
-    const lower = text.toLocaleLowerCase(T.locale);
+    const lower = text.toLocaleLowerCase(board.locale);
     let best = 'other';
     let length = 0;
     for (const [aisle, words] of KEYWORDS) {
@@ -139,7 +139,7 @@
     const words = input.trim().split(/\s+/).filter(Boolean);
     if (words.length < 2 || !/^\d+(?:[.,]\d+)?(?:x|×|g|kg|ml|l)?$/i.test(words[0])) return { text: words.join(' ') };
     let n = 1;
-    if (words.length > 2 && UNITS.has(words[1].replace(/\.$/, '').toLocaleLowerCase(T.locale))) n = 2;
+    if (words.length > 2 && UNITS.has(words[1].replace(/\.$/, '').toLocaleLowerCase(board.locale))) n = 2;
     return { qty: words.slice(0, n).join(' '), text: words.slice(n).join(' ') };
   }
 

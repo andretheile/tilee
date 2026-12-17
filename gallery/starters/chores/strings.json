@@ -1,6 +1,5 @@
 {
   "en": {
-    "locale": "en-GB",
     "chores": "Chores",
     "emptyTitle": "No chores yet",
     "emptyText": "Add one and who takes turns; the rota moves on by itself.",
@@ -55,7 +54,6 @@
     "nowYours": "Your turn: {chore}"
   },
   "de": {
-    "locale": "de-DE",
     "chores": "Aufgaben",
     "emptyTitle": "Noch keine Aufgaben",
     "emptyText": "Trag eine ein und wer sich abwechselt; der Plan dreht sich von selbst weiter.",

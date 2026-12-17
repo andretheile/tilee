@@ -56,7 +56,7 @@ export function boardOf(index, tiles, { query = false } = {}) {
   // Four tiles of 3 columns to a row of the board's 12.
   const place = (widget, h) => pinned.push({ widget, x: (pinned.length % 4) * 3, y: Math.floor(pinned.length / 4) * 4, w: 3, h });
   for (const name of unique) {
-    const take = takeStarter(name, 'en');
+    const take = takeStarter(name);
     for (const file of take.files) if (file.path === 'index.html' || file.path === 'widget.json') files[`widgets/${name}/${file.path}`] = file.content;
     data[name] = starterExample(name, 'en', { today: '2026-12-14' });
     place(name, 4);

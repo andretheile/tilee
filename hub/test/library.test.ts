@@ -6,7 +6,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { listStarters } from '../../gallery/render.mjs';
+import { listStarters, renderTolerant } from '../../gallery/render.mjs';
 import { runAdmin } from '../src/admin-commands.ts';
 import { answerPartsJson, answerPartsOf } from '../src/chat.ts';
 import { isReservedHandle, LIBRARY_CONSENT_VERSION, RESERVED_HANDLES, type LibraryEntry, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
@@ -219,7 +219,8 @@ describe('the starters and the ideas', () => {
     const full = await world.api<LibraryEntryFull>('GET', '/api/library/st_todo', { as: 'bob' });
     expect(full.body.files.find((f) => f.path === 'widget.json')?.content).toContain('"from"');
     expect(JSON.parse(full.body.files.find((f) => f.path === 'widget.json')!.content)).toMatchObject({ from: { entry: 'st_todo', version: 1, by: world.hub.config.appName } });
-    expect(full.body.files.find((f) => f.path === 'index.html')?.content).not.toContain('{{t.');
+    // The files a take writes: the page holds both languages, in its strings block.
+    expect(full.body.files.find((f) => f.path === 'index.html')?.content).toContain('<script type="application/json" data-board-strings>');
     expect(full.body.example).not.toBeNull();
   });
 
@@ -548,7 +549,7 @@ describe('taking', () => {
     expect((await prepared('alice', 'tally')).body.changes).toMatchObject({ page: false, example: false, card: false, playbook: true });
   });
 
-  it('a starter is taken in the taker\'s language, rendered; the refusals of a take', async () => {
+  it('a starter is taken in both languages, the same for every taker; the refusals of a take', async () => {
     await setUp();
     const runner = await world.runner('bob');
     expect((await world.api('PUT', '/api/me', { as: 'bob', body: { language: 'de' } })).status).toBe(200);
@@ -556,8 +557,12 @@ describe('taking', () => {
     expect(taken.status).toBe(202);
     const trigger = await waitFor(() => runner.events.map((e) => e.data as Record<string, any>).find((t) => t?.type === 'library-take'));
     expect(trigger).toMatchObject({ entry: 'st_shopping', name: 'groceries', place: false, avoid: [] });
-    expect(JSON.parse(trigger.files.find((f: { path: string }) => f.path === 'widget.json').content)).toMatchObject({ title: 'Einkaufsliste', from: { entry: 'st_shopping', version: 1 } });
-    expect(trigger.files.find((f: { path: string }) => f.path === 'index.html').content).not.toMatch(/\{\{t\.|\/\*STRINGS\*\//);
+    expect(JSON.parse(trigger.files.find((f: { path: string }) => f.path === 'widget.json').content)).toMatchObject({ title: 'Shopping list', en: { title: 'Shopping list' }, de: { title: 'Einkaufsliste' }, from: { entry: 'st_shopping', version: 1 } });
+    expect(JSON.parse(trigger.files.find((f: { path: string }) => f.path === 'widget.json').content).from.lang).toBeUndefined();
+    const page = trigger.files.find((f: { path: string }) => f.path === 'index.html').content;
+    expect(page).toContain('{{t.');
+    expect(renderTolerant(page, 'de')).toMatchObject({ problems: [] });
+    expect(renderTolerant(page, 'de').html).toContain('Einkaufsliste');
     expect((await world.api('POST', '/api/library/st_countdown/take', { as: 'bob', body: { as: 'Not A Name', version: 1 } })).status).toBe(400);
     expect((await world.api('POST', '/api/library/st_nothing/take', { as: 'bob', body: { version: 1 } })).status).toBe(404);
     expect((await world.api('POST', '/api/library/le_xxxxxxxxxxxx/take', { as: 'bob', body: { version: 1 } })).status).toBe(404);

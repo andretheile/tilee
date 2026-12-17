@@ -47,10 +47,12 @@ import { RateLimiter } from './limiter.ts';
 import {
   entryFull,
   entryView,
+  ideaFiles,
   ideaPlaybook,
   ideaView,
   noteTaken,
   parsedExample,
+  starterPageIn,
   starterView,
   takenFiles,
   zoneOrNull,
@@ -424,7 +426,7 @@ export function librarySource(server: () => ServerParts | null): LibrarySource {
         const starter = parts.library.visibleStarter(id);
         if (!starter || (lang !== 'en' && lang !== 'de')) return null;
         const text = starter.text[lang];
-        return { title: text.title, description: text.description, html: text.html };
+        return { title: text.title, description: text.description, html: starterPageIn(starter, lang) };
       }
       const entry = parts.library.visibleEntry(id);
       if (!entry) return null;
@@ -555,7 +557,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       const idea = found.idea;
       let view = ideaView(idea, lang, galleries.store.taken(idea.gallery, idea.name), galleries.store.setting(idea.gallery), idea.project ? galleries.store.project(idea.gallery, idea.project) : null);
       if (session) view = { ...view, preview: previewUrl(server, ctx.config.widgetOrigin, user, session, 'g', idea.id, String(idea.version), lang) };
-      const entry = entryFull(view, takenFiles(idea.files), parsedExample(idea.files.find((f) => f.path === 'example.json')?.content ?? 'null'));
+      const entry = entryFull(view, takenFiles(ideaFiles(idea)), parsedExample(idea.files.find((f) => f.path === 'example.json')?.content ?? 'null'));
       // The instructions a take delivers with the person's yes, for the page to show; never to a run,
       // and not to a board on the hub, whose take delivers none.
       const playbook = session && !isHubNativeBoard(server, user) ? ideaPlaybook(idea) : null;
@@ -564,7 +566,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     const starter = found.starter;
     let view = starterView(starter, lang, library.starterTaken(starter.name), ctx.config.appName);
     if (session) view = { ...view, preview: previewUrl(server, ctx.config.widgetOrigin, user, session, 's', starter.name, String(starter.version), lang) };
-    return entryFull(view, library.gallery.take(starter, lang).files, library.gallery.example(starter, lang, zoneOrNull(server.accounts.timezone(user))));
+    return entryFull(view, library.gallery.take(starter).files, library.gallery.example(starter, lang, zoneOrNull(server.accounts.timezone(user))));
   };
 
   /** The owner's prepared copy, read without looking into its text (cheap); null when nothing is prepared. */

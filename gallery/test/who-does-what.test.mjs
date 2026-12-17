@@ -28,9 +28,9 @@ const marks = (board) => board.shell(() => window.fakeShell.marks('starter'));
 
 describe('the "Shared to-dos" starter', () => {
   it('says in its widget.json that it is made to know its people, and only that', () => {
-    const manifest = starterWidgetJson('who-does-what', 'en');
+    const manifest = starterWidgetJson('who-does-what');
     assert.equal(manifest.people, true);
-    assert.deepEqual(Object.keys(manifest).sort(), ['dataVersion', 'description', 'from', 'people', 'size', 'title', 'version']);
+    assert.deepEqual(Object.keys(manifest).sort(), ['dataVersion', 'de', 'description', 'en', 'from', 'people', 'size', 'title', 'version']);
   });
 
   it('with its people: each ticks their own with the text they saw, the others see whose it is, an unnamed person cannot tick', async (t) => {

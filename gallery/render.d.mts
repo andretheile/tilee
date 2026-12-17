@@ -64,9 +64,9 @@ export interface DayOption {
 
 export declare function listStarters(options?: DirOption): string[];
 export declare function loadStarter(name: string, options?: DirOption): Starter;
+export declare function starterPage(name: string, options?: StarterOption): string;
 export declare function renderStarter(name: string, lang: Language, options?: StarterOption): string;
-export declare function starterWidgetJson(name: string, lang: Language, options?: StarterOption & { appName?: string }): Record<string, unknown>;
-export declare function renderScript(text: string, lang: Language): string;
+export declare function starterWidgetJson(name: string, options?: StarterOption & { appName?: string }): Record<string, unknown>;
 /** One place of a page that holds both languages that could not be filled, as the hub tells it. */
 export interface PageProblem {
   code: string;
@@ -75,11 +75,7 @@ export interface PageProblem {
 }
 export declare function renderTolerant(html: string, lang: Language): { html: string; problems: PageProblem[] };
 export declare function starterExample(name: string, lang: Language, options?: StarterOption & DayOption): unknown;
-export declare function takeStarter(
-  name: string,
-  lang: Language,
-  options?: StarterOption & { appName?: string },
-): { files: { path: string; content: string; executable: boolean }[] };
+export declare function takeStarter(name: string, options?: StarterOption & { appName?: string }): { files: { path: string; content: string; executable: boolean }[] };
 export declare function loadIdeas(options?: { file?: string }): { id: string; en: IdeaText; de: IdeaText }[];
 export declare function loadIdeas(options: { file?: string; lang: Language }): ({ id: string } & IdeaText)[];
 export declare function checkAll(options?: { dir?: string; ideasFile?: string }): { starters: string[]; faults: string[] };

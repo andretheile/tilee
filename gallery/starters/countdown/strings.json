@@ -1,6 +1,5 @@
 {
   "en": {
-    "locale": "en-GB",
     "progress": "Time gone since you started counting",
     "milestones": "Milestones",
     "untitled": "Countdown",
@@ -44,7 +43,6 @@
     "nowOverdue": "Overdue: {text}"
   },
   "de": {
-    "locale": "de-DE",
     "progress": "Wie viel Zeit seit dem Start vergangen ist",
     "milestones": "Meilensteine",
     "untitled": "Countdown",

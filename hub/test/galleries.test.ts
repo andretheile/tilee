@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { takenHash } from '../../rules/taken.ts';
 import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig } from '../src/config.ts';
 import { indexEntryOf, indexText, type IdeaFile, type IndexIdea } from '../src/gallery-idea.ts';
@@ -280,6 +281,13 @@ describe('a gallery served by a stand-in', () => {
     expect(trigger).toMatchObject({ entry: plant, version: 1, name: 'plant-round', title: 'Plant round' });
     expect(trigger.files.map((f: { path: string }) => f.path)).toEqual(['index.html', 'widget.json']);
     expect(JSON.parse(trigger.files[1].content).from).toEqual({ entry: plant, version: 1, by: 'Ann Gardner', hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    // The words of its card (idea.json's en and de) go into widget.json, so that its title follows the page's language; the hash is of the files written.
+    expect(JSON.parse(trigger.files[1].content)).toMatchObject({
+      title: 'Plant round',
+      en: { title: 'Plant round', description: 'Each plant with how often it needs water, and today’s round at the top.' },
+      de: { title: 'Gießrunde', description: 'Jede Pflanze mit ihrem Rhythmus, und die Runde von heute oben.' },
+    });
+    expect(JSON.parse(trigger.files[1].content).from.hash).toBe(takenHash(trigger.files));
     expect((await s.world.api('POST', `/api/workspace/triggers/${trigger.id}/result`, { token: 'bob', body: { ok: true, message: '', widget: 'plant-round' } })).status).toBe(200);
     await waitFor(async () => ((await listed(s.world)).find((e) => e.id === plant)!.taken === 1 ? true : undefined));
     // Its example is the gallery's preview only: the copy starts without data.

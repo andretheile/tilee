@@ -148,13 +148,13 @@
   // done is the next, and one not done whose date has passed is overdue.
   // Now, above the board, says "Due today: Travel insurance" on a milestone's day and "Overdue: …"
   // from the day after, until it is ticked (board.setNow), for the first three not done.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const $ = (id) => document.getElementById(id);
   const FIRST = 3;   // open milestones the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
-    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+    return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n });
   };
   const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -247,8 +247,8 @@
 
   // ------------------------------------------------------------ showing it
   const at = (s) => new Date(`${s}T00:00:00Z`);
-  const longDate = (s) => new Intl.DateTimeFormat(T.locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(at(s));
-  const shortDate = (s) => new Intl.DateTimeFormat(T.locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(at(s));
+  const longDate = (s) => new Intl.DateTimeFormat(board.locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(at(s));
+  const shortDate = (s) => new Intl.DateTimeFormat(board.locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(at(s));
 
   /** One milestone; its text opens it in the form, but on the cover (`cover`) it is only to read. */
   function rowFor(m, day, next, cover = false) {
@@ -304,7 +304,7 @@
     $('event').textContent = s.title || T.untitled;
     $('unit').replaceChildren();
     if (left > 0) {
-      $('count').textContent = new Intl.NumberFormat(T.locale).format(left);
+      $('count').textContent = new Intl.NumberFormat(board.locale).format(left);
       const weeks = document.createElement('span');
       weeks.className = 'weeks';
       const w = Math.floor(left / 7);
@@ -315,7 +315,7 @@
       $('count').textContent = T.todayBig;
       $('unit').append(s.time ? fill(T.atTime, { time: s.time }) : '');
     } else {
-      $('count').textContent = new Intl.NumberFormat(T.locale).format(-left);
+      $('count').textContent = new Intl.NumberFormat(board.locale).format(-left);
       $('unit').append(plural(T.daysAgo, -left));
     }
     const date = s.time ? fill(T.dateAndTime, { date: longDate(s.date), time: s.time }) : longDate(s.date);

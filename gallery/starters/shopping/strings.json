@@ -1,6 +1,5 @@
 {
   "en": {
-    "locale": "en-GB",
     "placeholder": "Add an item, e.g. 2 oat milk",
     "newItem": "New item",
     "listLabel": "Shopping list",
@@ -41,7 +40,6 @@
     "wordsHousehold": "toilet roll, toilet paper, loo roll, kitchen roll, tissues, washing-up, washing up, dishwasher, washing powder, laundry, detergent, fabric softener, bin bags, sponge, toothpaste, toothbrush, shampoo, conditioner, shower gel, soap, deodorant, razor, nappies, batteries, light bulb, foil, cling film, baking paper, bleach, cleaner, plasters"
   },
   "de": {
-    "locale": "de-DE",
     "placeholder": "Was fehlt? z. B. 2 Hafermilch",
     "newItem": "Neuer Eintrag",
     "listLabel": "Einkaufsliste",

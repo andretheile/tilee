@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// The gallery's one renderer: it makes a starter's page for a
-// language, its example for the gallery's preview, and the widget.json of a copy. Node, no
-// dependencies. The hub and the runner import it; it also runs from the command line:
+// The gallery's one renderer: it makes what a take of a starter writes (its page, which holds both
+// languages, its widget.json and its scripts), the page as the hub serves it in a language, and the
+// starter's example for the gallery's preview. Node, no dependencies. The hub and the runner import
+// it; it also runs from the command line:
 //
-//   node gallery/render.mjs <name> <en|de>                  the page
-//   node gallery/render.mjs <name> <en|de> --widget-json    the widget.json a taker gets
+//   node gallery/render.mjs <name> <en|de>                  the page as it is served in that language
+//   node gallery/render.mjs <name> --page                   the page a taker gets, with its strings block
+//   node gallery/render.mjs <name> --widget-json            the widget.json a taker gets
 //   node gallery/render.mjs <name> <en|de> --example [--today YYYY-MM-DD]
 //                                                           the example, its dates made real
 //   node gallery/render.mjs --list                          the starters, one per line
@@ -13,10 +15,13 @@
 // How a starter is kept: starter.json, index.html written once for both languages,
 // strings.json, example.en.json, example.de.json and maybe a refresh script (refresh.<ext>) and a
 // connect script (connect.<ext>), the names a shared tile's scripts have. In index.html, {{t.<key>}} stands for that key's string, escaped for HTML,
-// and /*STRINGS*/{} (once, in a script) for all strings of the language as an object. In the
-// scripts, /*LANGUAGE*/'en' (at most once in each) stands for the taker's language, so that what it says
-// to the person is in the tile's language. Rendering replaces those and nothing else; everything
-// that could leave a place unreplaced is an error that names the place.
+// and /*STRINGS*/{} (once, in a script) for all strings of the language as an object. A take
+// writes index.html with strings.json as its strings block (`<script type="application/json"
+// data-board-strings>`), and the hub fills the places in the viewer's language each time it serves
+// the page (renderTolerant); numbers and dates follow `board.locale`. The scripts are taken as they
+// are and say their words in BOARD_LANGUAGE, the account's language, which the runner gives them.
+// Rendering replaces the places and nothing else; everything that could leave a place unreplaced is
+// an error that names the place.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,7 +46,6 @@ const SECRET_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
 const STEP_ID = /^[a-z][a-z0-9-]{0,23}$/;
 const MAX_STEPS = 6;
 const MAX_STEP_TITLE = 80;
-const LANGUAGE_MARK = "/*LANGUAGE*/'en'";
 // Limits of the hub's manifest check (hub/src/validate.ts) and of the gallery.
 const MAX_TITLE = 80;
 const MAX_DESCRIPTION = 500;
@@ -396,47 +400,78 @@ export function loadStarter(name, { dir = STARTERS_DIR } = {}) {
     } catch {
       fail('missing_file', `${rel('starter.json')} names ${manifest[kind].command}, which is missing`, rel(file));
     }
-    const marks = text.split(LANGUAGE_MARK).length - 1;
-    if (marks > 1) fail('invalid_script', `${rel(file)}: ${LANGUAGE_MARK} may stand once; it is there ${marks} times`, rel(file));
     scripts.push({ file, text });
   }
   return { name, dir: folder, manifest, strings, html, examples, scripts };
 }
 
-/** A starter's page for one language. */
-export function renderStarter(name, lang, options = {}) {
-  checkLanguage(lang);
+/**
+ * The page a take writes: the starter's index.html with its strings as the page's strings block,
+ * before `</body>`, so that the page holds both languages and the hub fills it in the viewer's.
+ */
+export function starterPage(name, options = {}) {
   const starter = options.starter ?? loadStarter(name, options);
-  return renderPage(starter.html, starter.strings, lang, { file: `${starter.name}/index.html`, stringsFile: `${starter.name}/strings.json` });
+  const block = `<script type="application/json" data-board-strings>\n${blockJson(starter.strings)}\n</script>\n`;
+  const html = starter.html;
+  const at = html.lastIndexOf('</body>');
+  return at === -1 ? `${html}${html.endsWith('\n') ? '' : '\n'}${block}` : html.slice(0, at) + block + html.slice(at);
+}
+
+/** Strings as a strings block holds them: one key a line, safe inside a script element (as scriptJson). */
+function blockJson(strings) {
+  return JSON.stringify(strings, null, 2)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }
 
 /**
- * The widget.json of a taker's copy: the manifest's fields with the language's title
- * and description, and where it came from. `version` is 1, as in every widget.json; the starter's
- * own version goes into `from`.
+ * A starter's page in one language, as the hub serves the page a take wrote (renderTolerant of
+ * starterPage); a place it could not fill is an error that names it.
  */
-export function starterWidgetJson(name, lang, { appName = DEFAULT_APP_NAME, ...options } = {}) {
+export function renderStarter(name, lang, options = {}) {
   checkLanguage(lang);
+  const starter = options.starter ?? loadStarter(name, options);
+  const { html, problems } = renderTolerant(starterPage(name, { ...options, starter }), lang);
+  if (problems.length) fail(problems[0].code, `${starter.name}/index.html: ${problems.map((p) => p.message).join('; ')}`, `${starter.name}/index.html`);
+  return html;
+}
+
+/**
+ * The widget.json of a taker's copy, the same for every taker: the manifest's fields with the
+ * words of both languages in `en` and `de` (title, description, and the connect button's and the
+ * set-up steps' titles where the starter has them), and the English ones where a widget.json has
+ * them on their own (`title`, `description`, the connect's and each step's `title`), which are read
+ * where no language is at hand. `version` is 1, as in every widget.json; the starter's own version
+ * goes into `from`.
+ */
+export function starterWidgetJson(name, { appName = DEFAULT_APP_NAME, ...options } = {}) {
   const { manifest } = options.starter ?? loadStarter(name, options);
+  const [first] = LANGUAGES;
   const out = {
     version: 1,
-    title: manifest[lang].title,
-    description: manifest[lang].description,
+    title: manifest[first].title,
+    description: manifest[first].description,
     size: { ...manifest.size },
     dataVersion: manifest.dataVersion,
   };
   if (manifest.refresh) out.refresh = { ...manifest.refresh, ...(manifest.refresh.secrets ? { secrets: [...manifest.refresh.secrets] } : {}) };
-  if (manifest.connect) out.connect = { command: manifest.connect.command, title: manifest[lang].connect, ...(manifest.connect.secrets ? { secrets: [...manifest.connect.secrets] } : {}) };
-  if (manifest.setup) out.setup = manifest.setup.map((step) => ({ id: step.id, title: manifest[lang].steps[step.id], does: step.does }));
+  if (manifest.connect) out.connect = { command: manifest.connect.command, title: manifest[first].connect, ...(manifest.connect.secrets ? { secrets: [...manifest.connect.secrets] } : {}) };
+  if (manifest.setup) out.setup = manifest.setup.map((step) => ({ id: step.id, title: manifest[first].steps[step.id], does: step.does }));
   if (manifest.people === true) out.people = true;
+  for (const lang of LANGUAGES) {
+    const text = manifest[lang];
+    out[lang] = {
+      title: text.title,
+      description: text.description,
+      ...(manifest.connect ? { connect: text.connect } : {}),
+      ...(manifest.setup ? { steps: Object.fromEntries(manifest.setup.map((step) => [step.id, text.steps[step.id]])) } : {}),
+    };
+  }
   out.from = { entry: `st_${name}`, version: manifest.version, by: appName };
   return out;
-}
-
-/** A starter's script for a language: its /*LANGUAGE*\/'en', if it has one, says the language. */
-export function renderScript(text, lang) {
-  checkLanguage(lang);
-  return text.replace(LANGUAGE_MARK, `/*LANGUAGE*/'${lang}'`);
 }
 
 /** The example of a language, for the gallery's preview, its date tokens made real for `today`. */
@@ -447,18 +482,18 @@ export function starterExample(name, lang, options = {}) {
 }
 
 /**
- * Everything a take writes: the files of the widget's folder, never data (its example is for the
- * gallery's preview only). `files` are `{ path, content, executable }`; the runner writes them as they are.
+ * Everything a take writes, the same for every taker: the page with both languages, widget.json
+ * and the scripts as they are; never data (its example is for the gallery's preview only). `files`
+ * are `{ path, content, executable }`; the runner writes them as they are.
  */
-export function takeStarter(name, lang, options = {}) {
-  checkLanguage(lang);
+export function takeStarter(name, options = {}) {
   const starter = options.starter ?? loadStarter(name, options);
   const opts = { ...options, starter };
   const files = [
-    { path: 'index.html', content: renderStarter(name, lang, opts), executable: false },
-    { path: 'widget.json', content: `${JSON.stringify(starterWidgetJson(name, lang, opts), null, 2)}\n`, executable: false },
+    { path: 'index.html', content: starterPage(name, opts), executable: false },
+    { path: 'widget.json', content: `${JSON.stringify(starterWidgetJson(name, opts), null, 2)}\n`, executable: false },
   ];
-  for (const script of starter.scripts) files.push({ path: script.file, content: renderScript(script.text, lang), executable: true });
+  for (const script of starter.scripts) files.push({ path: script.file, content: script.text, executable: true });
   return { files };
 }
 
@@ -596,9 +631,9 @@ export function checkAll({ dir = STARTERS_DIR, ideasFile = IDEAS_FILE } = {}) {
       const starter = loadStarter(name, { dir });
       for (const lang of LANGUAGES) {
         renderStarter(name, lang, { starter });
-        starterWidgetJson(name, lang, { starter });
         starterExample(name, lang, { starter });
       }
+      starterWidgetJson(name, { starter });
     } catch (error) {
       faults.push(`${name}: ${error.message}`);
     }
@@ -618,7 +653,7 @@ function main(argv) {
     process.stdout.write(text.endsWith('\n') ? text : `${text}\n`);
     return 0;
   };
-  const usage = 'usage: node gallery/render.mjs <name> <en|de> [--widget-json [--app-name <name>] | --example [--today YYYY-MM-DD]] | --list | --check';
+  const usage = 'usage: node gallery/render.mjs <name> <en|de> [--example [--today YYYY-MM-DD]] | <name> --page | <name> --widget-json [--app-name <name>] | --list | --check';
   if (argv.includes('--list')) return out(listStarters().join('\n'));
   if (argv.includes('--check')) {
     const { starters, faults } = checkAll();
@@ -635,13 +670,14 @@ function main(argv) {
     else if (!argv[i].startsWith('--')) positional.push(argv[i]);
   }
   const [name, lang] = positional;
+  const today = values['--today'];
+  const appName = values['--app-name'] ?? DEFAULT_APP_NAME;
+  if (name && positional.length === 1 && argv.includes('--widget-json')) return out(JSON.stringify(starterWidgetJson(name, { appName }), null, 2));
+  if (name && positional.length === 1 && argv.includes('--page')) return out(starterPage(name));
   if (!name || !lang || positional.length > 2) {
     process.stderr.write(`${usage}\n`);
     return 2;
   }
-  const today = values['--today'];
-  const appName = values['--app-name'] ?? DEFAULT_APP_NAME;
-  if (argv.includes('--widget-json')) return out(JSON.stringify(starterWidgetJson(name, lang, { appName }), null, 2));
   if (argv.includes('--example')) return out(JSON.stringify(starterExample(name, lang, { today }), null, 2));
   return out(renderStarter(name, lang));
 }

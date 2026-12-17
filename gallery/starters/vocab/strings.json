@@ -1,6 +1,5 @@
 {
   "en": {
-    "locale": "en-GB",
     "dueToday": "due today",
     "deck": "{from} → {to}",
     "cardsInAll": "{n} card|{n} cards",
@@ -36,7 +35,6 @@
     "nowDue": "1 card due today|{n} cards due today"
   },
   "de": {
-    "locale": "de-DE",
     "dueToday": "heute fällig",
     "deck": "{from} → {to}",
     "cardsInAll": "{n} Karte|{n} Karten",

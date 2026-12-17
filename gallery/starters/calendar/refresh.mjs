@@ -26,8 +26,8 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-// The language of what the script says to the person; the gallery sets it when the tile is taken.
-const LANGUAGE = /*LANGUAGE*/'en';
+// The language of what the script says to the person, the account's (the runner gives every script BOARD_LANGUAGE).
+const LANGUAGE = process.env.BOARD_LANGUAGE === 'de' ? 'de' : 'en';
 
 export const SECRET = 'CALENDAR_ADDRESSES';
 export const LIMITS = Object.freeze({

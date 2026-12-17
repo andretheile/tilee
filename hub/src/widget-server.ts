@@ -596,9 +596,10 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
         name = entry.widget;
       }
     } else if (kind === 's') {
+      // The page a take writes, which holds both languages: serve() fills it in the frame's.
       const starter = library.visibleStarter(id);
       if (starter && String(starter.version) === version) {
-        html = starter.text[lang].html;
+        html = starter.files.find((f) => f.path === 'index.html')?.content ?? null;
         name = starter.name;
       }
     } else if (kind === 'g') {

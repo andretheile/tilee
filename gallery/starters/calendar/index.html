@@ -152,7 +152,7 @@
   // days shows on each of them.
   // Now, above the board, says "Team stand-up at 10:00" from two hours before an event begins until
   // it begins (board.setNow), for the next three that begin at a time; not for the gallery's example.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const MAX_CALENDARS = 5;
   // Why a calendar could not be read, by the script's code.
   const WHY = {
@@ -205,8 +205,8 @@
   const dayStart = (day) => new Date(`${day}T00:00:00`).getTime();   // local midnight
 
   // ------------------------------------------------------------ showing it
-  const timeFmt = () => new Intl.DateTimeFormat(T.locale, { hour: '2-digit', minute: '2-digit' });
-  const dayFmt = (options) => new Intl.DateTimeFormat(T.locale, { ...options, timeZone: 'UTC' });
+  const timeFmt = () => new Intl.DateTimeFormat(board.locale, { hour: '2-digit', minute: '2-digit' });
+  const dayFmt = (options) => new Intl.DateTimeFormat(board.locale, { ...options, timeZone: 'UTC' });
   const asUtcDate = (day) => new Date(`${day}T12:00:00Z`);
 
   function dayTitle(day, today) {

@@ -139,7 +139,7 @@
   // a row it was done, back from today; today not done yet does not break it (it counts back from
   // yesterday). A habit of n times a week counts the weeks in a row, Monday to Sunday, with at
   // least n days done; the running week adds one once it has n and never breaks the streak.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const DAYS_SHOWN = 7;      // tappable days in a row, ending today
   const HEAT_WEEKS = 12;     // weeks in the heat map of wide tiles, at the least; wider ones show more
   const HEAT_MAX = 52;       // a year
@@ -150,7 +150,7 @@
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
-    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+    return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n });
   };
   const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 1.5 1 2 2 2 3 1-2 1-5 1-7z"/></svg>';
@@ -255,7 +255,7 @@
   }
 
   // ------------------------------------------------------------ showing it
-  const fmt = (options) => new Intl.DateTimeFormat(T.locale, { ...options, timeZone: 'UTC' });
+  const fmt = (options) => new Intl.DateTimeFormat(board.locale, { ...options, timeZone: 'UTC' });
   const at = (s) => new Date(`${s}T00:00:00Z`);
   const weekday = (s) => fmt({ weekday: 'short' }).format(at(s)).replace('.', '');
 

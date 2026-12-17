@@ -97,7 +97,7 @@
   // for an earlier wording, not for this one. Where the tile does not know its people (a page, a
   // preview, before its owner switched it on), "done" in the data stands in, as in the plain to-do
   // list, and says nobody's name.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const $ = (id) => document.getElementById(id);
   const FIRST = 3;   // open to-dos the cover shows; the opened tile shows them all

@@ -1036,8 +1036,8 @@ function jobsOf(raw: unknown, file: string, problems: Problem[]): Record<string,
  * says why, and the widget can still be shown.
  */
 /**
- * `from`: `{ "entry", "version", "by" }`, with `"project"`, `"lang"` and `"hash"` as a take writes
- * them; or, for a widget a source
+ * `from`: `{ "entry", "version", "by" }`, with `"project"` and `"hash"` as a take writes them, and
+ * `"lang"`, which takes of a starter wrote before a starter held both languages; or, for a widget a source
  * published, `{ "source", "version" }`; anything else is ignored with a warning.
  */
 function fromOf(raw: unknown, file: string, problems: Problem[]): WidgetFrom | PublishedFrom | null {

@@ -1,6 +1,6 @@
 // gallery/render.mjs: what rendering replaces and what it refuses,
-// the dates of an example, the widget.json and the files of a take, the command line, and every
-// real starter rendered in both languages.
+// the dates of an example, the widget.json and the files of a take (the same for every taker, its
+// page holding both languages), the command line, and every real starter rendered in both languages.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { manifestConnect, manifestStep, manifestTitle } from '../../hub/src/shared/types.ts';
 import { validateManifest } from '../../hub/src/validate.ts';
 import {
   checkStarterJson,
@@ -17,7 +18,6 @@ import {
   listStarters,
   loadStarter,
   renderPage,
-  renderScript,
   renderTolerant,
   renderStarter,
   resolveDates,
@@ -197,18 +197,20 @@ function writeStarter(dir, name, { manifest = MANIFEST, html = '<p>{{t.a}}</p><s
 }
 
 describe('a starter\'s files', () => {
-  it('makes the widget.json a taker gets, which the hub reads without a problem ("from" is a known field)', () => {
+  it('makes the widget.json a taker gets, with the words of both languages, which the hub reads without a problem ("from" is a known field)', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gallery-'));
     try {
       writeStarter(dir, 'budget', { manifest: { ...MANIFEST, refresh: { command: './refresh.mjs', every: '1h' } }, script: '#!/usr/bin/env node\n' });
-      const json = starterWidgetJson('budget', 'de', { dir, appName: 'Example' });
+      const json = starterWidgetJson('budget', { dir, appName: 'Example' });
       assert.deepEqual(json, {
         version: 1,
         title: 'Budget',
-        description: 'Was diesen Monat übrig ist',
+        description: 'Money left this month',
         size: { w: 4, h: 3 },
         dataVersion: 2,
         refresh: { command: './refresh.mjs', every: '1h' },
+        en: { title: 'Budget', description: 'Money left this month' },
+        de: { title: 'Budget', description: 'Was diesen Monat übrig ist' },
         from: { entry: 'st_budget', version: 3, by: 'Example' },
       });
       const problems = [];
@@ -216,18 +218,28 @@ describe('a starter\'s files', () => {
       assert.ok(read);
       assert.deepEqual(problems.map((p) => `${p.level}: ${p.message}`), []);
       assert.deepEqual(read.from, { entry: 'st_budget', version: 3, by: 'Example' });
+      assert.deepEqual(read.de, { title: 'Budget', description: 'Was diesen Monat übrig ist' });
 
-      const take = takeStarter('budget', 'en', { dir });
+      const take = takeStarter('budget', { dir });
       assert.deepEqual(take.files.map((f) => [f.path, f.executable]), [['index.html', false], ['widget.json', false], ['refresh.mjs', true]]);
-      assert.equal(take.files[0].content, '<p>A</p><script>const T = {"a":"A"};</script>');
-      assert.equal(JSON.parse(take.files[1].content).title, 'Budget');
+      // The page holds both languages in its strings block; served, it is filled in the viewer's.
+      const page = take.files[0].content;
+      assert.equal(page, '<p>{{t.a}}</p><script>const T = /*STRINGS*/{};</script>\n<script type="application/json" data-board-strings>\n{\n  "en": {\n    "a": "A"\n  },\n  "de": {\n    "a": "Ä"\n  }\n}\n</script>\n');
+      assert.deepEqual(renderTolerant(page, 'de'), { html: '<p>Ä</p><script>const T = {"a":"Ä"};</script>\n\n', problems: [] });
+      assert.equal(renderStarter('budget', 'en', { dir }), '<p>A</p><script>const T = {"a":"A"};</script>\n\n');
+      assert.equal(take.files[1].content, `${JSON.stringify(json, null, 2).replace('"Example"', '"Tilee"')}\n`);
       assert.deepEqual(Object.keys(take), ['files'], 'a take writes no data: the example is for the preview only');
+      // Before </body> where the page has one; a "<" in a string cannot end the block.
+      writeStarter(dir, 'body', { html: '<body><p>{{t.a}}</p></body>', str: strings({ a: '</script>' }, { a: 'B' }) });
+      const withBody = takeStarter('body', { dir }).files[0].content;
+      assert.match(withBody, /^<body><p>\{\{t\.a\}\}<\/p><script type="application\/json" data-board-strings>\n[^<]*\n<\/script>\n<\/body>$/);
+      assert.equal(renderTolerant(withBody, 'en').html, '<body><p>&lt;/script&gt;</p>\n</body>');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  it('carries a script\'s secrets, its connect command and set-up steps into the widget.json, and the taker\'s language into the script', () => {
+  it('carries a script\'s secrets, its connect command and set-up steps into the widget.json, in both languages, and the scripts as they are', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gallery-'));
     try {
       const manifest = {
@@ -238,22 +250,24 @@ describe('a starter\'s files', () => {
         en: { ...MANIFEST.en, connect: 'Add a feed', steps: { add: 'Add your feed' } },
         de: { ...MANIFEST.de, connect: 'Feed hinzufügen', steps: { add: 'Deinen Feed hinzufügen' } },
       };
-      writeStarter(dir, 'budget', { manifest, script: "#!/usr/bin/env node\nconst LANG = /*LANGUAGE*/'en';\n", connect: "#!/usr/bin/env node\nimport './refresh.mjs';\n" });
-      const json = starterWidgetJson('budget', 'de', { dir, appName: 'Example' });
+      const script = "#!/usr/bin/env node\nconst LANG = process.env.BOARD_LANGUAGE === 'de' ? 'de' : 'en';\n";
+      writeStarter(dir, 'budget', { manifest, script, connect: "#!/usr/bin/env node\nimport './refresh.mjs';\n" });
+      const json = starterWidgetJson('budget', { dir, appName: 'Example' });
       assert.deepEqual(json.refresh, { command: './refresh.mjs', every: '30m', secrets: ['FEED_ADDRESS'] });
-      assert.deepEqual(json.connect, { command: './connect.mjs', title: 'Feed hinzufügen' });
-      assert.deepEqual(json.setup, [{ id: 'add', title: 'Deinen Feed hinzufügen', does: 'connect' }]);
+      assert.deepEqual(json.connect, { command: './connect.mjs', title: 'Add a feed' });
+      assert.deepEqual(json.setup, [{ id: 'add', title: 'Add your feed', does: 'connect' }]);
+      assert.deepEqual(json.en, { ...MANIFEST.en, connect: 'Add a feed', steps: { add: 'Add your feed' } });
+      assert.deepEqual(json.de, { ...MANIFEST.de, connect: 'Feed hinzufügen', steps: { add: 'Deinen Feed hinzufügen' } });
       const problems = [];
-      assert.ok(validateManifest(json, 'widgets/budget/widget.json', problems));
+      const read = validateManifest(json, 'widgets/budget/widget.json', problems);
+      assert.ok(read);
       assert.deepEqual(problems.map((p) => `${p.level}: ${p.message}`), []);
+      assert.equal(manifestConnect(read, 'de'), 'Feed hinzufügen');
+      assert.equal(manifestStep(read, read.setup[0], 'de'), 'Deinen Feed hinzufügen');
 
-      const take = takeStarter('budget', 'de', { dir });
+      const take = takeStarter('budget', { dir });
       assert.deepEqual(take.files.map((f) => [f.path, f.executable]), [['index.html', false], ['widget.json', false], ['refresh.mjs', true], ['connect.mjs', true]]);
-      assert.equal(take.files[2].content, "#!/usr/bin/env node\nconst LANG = /*LANGUAGE*/'de';\n");
-      assert.equal(renderScript("x = /*LANGUAGE*/'en'", 'en'), "x = /*LANGUAGE*/'en'");
-
-      writeStarter(dir, 'twice', { manifest, script: '#!/usr/bin/env node\n', connect: "/*LANGUAGE*/'en'; /*LANGUAGE*/'en';\n" });
-      assert.throws(() => loadStarter('twice', { dir }), fault('invalid_script', /once/));
+      assert.equal(take.files[2].content, script);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -299,8 +313,12 @@ describe('the command line', () => {
     const page = execFileSync(process.execPath, [RENDER, 'todo', 'de'], { encoding: 'utf8' });
     assert.match(page, /aria-label="Neue Aufgabe"/);
     assert.doesNotMatch(page, /\{\{t\.|\/\*STRINGS\*\//);
-    const json = JSON.parse(execFileSync(process.execPath, [RENDER, 'todo', 'en', '--widget-json', '--app-name', 'Example'], { encoding: 'utf8' }));
+    const json = JSON.parse(execFileSync(process.execPath, [RENDER, 'todo', '--widget-json', '--app-name', 'Example'], { encoding: 'utf8' }));
     assert.deepEqual(json.from, { entry: 'st_todo', version: 1, by: 'Example' });
+    assert.equal(json.de.title, 'Aufgaben');
+    const taken = execFileSync(process.execPath, [RENDER, 'todo', '--page'], { encoding: 'utf8' });
+    assert.match(taken, /\{\{t\.newTask\}\}/);
+    assert.match(taken, /<script type="application\/json" data-board-strings>/);
     const example = JSON.parse(execFileSync(process.execPath, [RENDER, 'weather', 'en', '--example', '--today', '2026-11-27'], { encoding: 'utf8' }));
     assert.equal(example.daily[1].date, '2026-11-28');
     const wrong = spawnSync(process.execPath, [RENDER, 'todo', 'fr'], { encoding: 'utf8' });
@@ -327,15 +345,21 @@ describe('the starters', () => {
       const starter = loadStarter(name);
       for (const lang of LANGUAGES) {
         const page = renderStarter(name, lang, { starter });
-        assert.doesNotMatch(page, /\{\{t\.|\/\*STRINGS\*\//);
+        assert.doesNotMatch(page, /\{\{t\.|\/\*STRINGS\*\/|data-board-strings/);
         const example = starterExample(name, lang, { starter, today: '2026-11-27' });
         assert.doesNotMatch(JSON.stringify(example), /"@(today|week|month|year|hour)/);
         assert.ok(JSON.stringify(example).length < 200_000, 'an example is small');
-        const json = starterWidgetJson(name, lang, { starter });
-        const problems = [];
-        assert.ok(validateManifest(json, `widgets/${name}/widget.json`, problems), JSON.stringify(problems));
-        assert.deepEqual(problems.filter((p) => !/^from is not a known field/.test(p.message)), []);
       }
+      const json = starterWidgetJson(name, { starter });
+      const problems = [];
+      const read = validateManifest(json, `widgets/${name}/widget.json`, problems);
+      assert.ok(read, JSON.stringify(problems));
+      assert.deepEqual(problems.filter((p) => !/^from is not a known field/.test(p.message)), []);
+      for (const lang of LANGUAGES) assert.equal(manifestTitle(read, lang), starter.manifest[lang].title);
+      // Numbers and dates follow the page's locale; the scripts say their words in the account's language.
+      assert.doesNotMatch(starter.html, /T\.locale|\/\*LANGUAGE\*\//);
+      assert.ok(!('locale' in starter.strings.en), 'strings.json has no locale');
+      for (const script of starter.scripts) assert.doesNotMatch(script.text, /\/\*LANGUAGE\*\//);
       // A string the page never uses is a sign of a word that is shown nowhere or of a typo.
       const code = starter.html;
       const dynamic = [...code.matchAll(/T\[`([a-zA-Z0-9]+)\$\{/g)].map((m) => m[1]);

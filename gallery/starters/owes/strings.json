@@ -1,6 +1,5 @@
 {
   "en": {
-    "locale": "en-GB",
     "settleUp": "Settle up",
     "balances": "Balances",
     "expenses": "Expenses",
@@ -43,7 +42,6 @@
     "more": "+ {n} more"
   },
   "de": {
-    "locale": "de-DE",
     "settleUp": "Ausgleichen",
     "balances": "Stand",
     "expenses": "Ausgaben",

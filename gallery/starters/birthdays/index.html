@@ -150,7 +150,7 @@
   // birth. A birthday within the next 7 days is "this week": time enough to send a card.
   // Now, above the board, says it too (board.setNow): "Maya turns 30 tomorrow" on the day before,
   // "Maya turns 30 today" on the day, for the next birthdays, three lines at most.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const WEEK_DAYS = 7;       // "this week": today and the six days after it
   const LEAP_DAY_IN_COMMON_YEARS = '02-28';   // a custom, not a law; some celebrate on 1 March instead
   // The cover shows the birthdays without opening a form, which is the opened tile's.
@@ -211,9 +211,9 @@
   }
 
   // ------------------------------------------------------------ showing it
-  const fmt = (options) => new Intl.DateTimeFormat(T.locale, { ...options, timeZone: 'UTC' });
+  const fmt = (options) => new Intl.DateTimeFormat(board.locale, { ...options, timeZone: 'UTC' });
   const asDate = (s) => new Date(`${s}T00:00:00Z`);
-  const relative = (days) => new Intl.RelativeTimeFormat(T.locale, { numeric: 'auto' }).format(days, 'day');
+  const relative = (days) => new Intl.RelativeTimeFormat(board.locale, { numeric: 'auto' }).format(days, 'day');
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;

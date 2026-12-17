@@ -2,12 +2,11 @@
 // widget.json, `from` with the files' hash (library.ts, withRecord); this reads that record, says
 // whether the source has a newer version for it, and what an update to it changes.
 //
-// - A tile has a known source only with a record: `from` with `hash`, and for a starter its
-//   language. A record that was removed or damaged is no known source; nothing is guessed from the
+// - A tile has a known source only with a record: `from` with `hash`. A record that was removed or damaged is no known source; nothing is guessed from the
 //   tile's name or its files.
 // - Newer: an entry of this server that is not withdrawn or removed (nor its owner suspended) at a
 //   higher version; an idea that a gallery lists at a higher version; a starter that is not hidden
-//   whose rendering in the tile's language makes other files than the hash taken. Each is a lookup of
+//   whose take (the same for every taker) makes other files than the hash taken. Each is a lookup of
 //   that one source: nothing walks the accounts or their tiles.
 // - What changes is reckoned from the facts of the tile now (the runner's answer, rules/taken.ts) and
 //   of the files the update writes: hashes, names and numbers, never what a file does.
@@ -15,7 +14,7 @@
 import { scriptKind, takenHash, type TileFacts } from '@tilee/rules/taken';
 import type { ServerParts } from './context.ts';
 import type { LoadedStarter } from './library.ts';
-import { ENTRY_ID_PATTERN, GALLERY_IDEA_ID_PATTERN, STARTER_ID_PATTERN, type Language, type TakenTile, type TileUpdate, type WidgetManifest } from './shared/types.ts';
+import { ENTRY_ID_PATTERN, GALLERY_IDEA_ID_PATTERN, STARTER_ID_PATTERN, type TakenTile, type TileUpdate, type WidgetManifest } from './shared/types.ts';
 
 /** A tile's record of its source. */
 export interface TakenRecord {
@@ -26,34 +25,27 @@ export interface TakenRecord {
   version: number;
   /** The taken files' hash. */
   hash: string;
-  /** A starter's language. */
-  lang: Language | null;
 }
 
 /** The record of a tile's manifest, or null when it has none. */
 export function recordOf(manifest: WidgetManifest): TakenRecord | null {
   const from = manifest.from;
   if (!from?.hash) return null;
-  if (STARTER_ID_PATTERN.test(from.entry)) return from.lang ? { kind: 'starter', id: from.entry, version: from.version, hash: from.hash, lang: from.lang } : null;
-  if (ENTRY_ID_PATTERN.test(from.entry)) return { kind: 'entry', id: from.entry, version: from.version, hash: from.hash, lang: null };
-  if (GALLERY_IDEA_ID_PATTERN.test(from.entry)) return { kind: 'idea', id: from.entry, version: from.version, hash: from.hash, lang: null };
+  if (STARTER_ID_PATTERN.test(from.entry)) return { kind: 'starter', id: from.entry, version: from.version, hash: from.hash };
+  if (ENTRY_ID_PATTERN.test(from.entry)) return { kind: 'entry', id: from.entry, version: from.version, hash: from.hash };
+  if (GALLERY_IDEA_ID_PATTERN.test(from.entry)) return { kind: 'idea', id: from.entry, version: from.version, hash: from.hash };
   return null;
 }
 
-/** Each starter's taken files' hash in each language, made once: a starter is read once at the hub's start. */
-const starterHashes = new WeakMap<LoadedStarter, Partial<Record<Language, string>>>();
+/** Each starter's taken files' hash, made once: a starter is read once at the hub's start. */
+const starterHashes = new WeakMap<LoadedStarter, string>();
 
-/** The hash of the files a take of `starter` in `lang` writes now. */
-export function starterHash(server: Pick<ServerParts, 'library'>, starter: LoadedStarter, lang: Language): string {
-  let known = starterHashes.get(starter);
-  if (!known) {
-    known = {};
-    starterHashes.set(starter, known);
-  }
-  const kept = known[lang];
+/** The hash of the files a take of `starter` writes now, the same for every taker. */
+export function starterHash(server: Pick<ServerParts, 'library'>, starter: LoadedStarter): string {
+  const kept = starterHashes.get(starter);
   if (kept) return kept;
-  const hash = takenHash(server.library.gallery.take(starter, lang).files);
-  known[lang] = hash;
+  const hash = takenHash(server.library.gallery.take(starter).files);
+  starterHashes.set(starter, hash);
   return hash;
 }
 
@@ -72,7 +64,7 @@ function sourcesNow(server: Pick<ServerParts, 'library' | 'galleries'>, records:
     newer(record) {
       if (record.kind === 'starter') {
         const starter = server.library.visibleStarter(record.id);
-        return starter && record.lang && starterHash(server, starter, record.lang) !== record.hash ? { to: null } : null;
+        return starter && starterHash(server, starter) !== record.hash ? { to: null } : null;
       }
       const now = (record.kind === 'entry' ? entries : ideas).get(record.id);
       return now !== undefined && now > record.version ? { to: now } : null;

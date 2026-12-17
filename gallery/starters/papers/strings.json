@@ -1,6 +1,5 @@
 {
   "en": {
-    "locale": "en-GB",
     "papers": "Papers",
     "add": "Add a paper",
     "emptyTitle": "No papers yet",
@@ -52,7 +51,6 @@
     "nowRenew": "{name}: start renewing now"
   },
   "de": {
-    "locale": "de-DE",
     "papers": "Papiere",
     "add": "Dokument eintragen",
     "emptyTitle": "Noch keine Papiere",

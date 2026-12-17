@@ -151,14 +151,14 @@
   // - Now, above the board, says "Groceries ahead of pace: 80% spent on day 12" for a category that
   //   has spent at least 20 points more of its limit than of the month, "… over budget" past its
   //   limit, for the day it was worked out (board.setNow): one line, the category furthest ahead.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const RECENT = 8;          // expenses listed under the categories
   const $ = (id) => document.getElementById(id);
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   // "one|other" strings: the form for n, by the language's plural rules, with n and other values put in.
   const plural = (text, n, values = {}) => {
     const [one, other = one] = text.split('|');
-    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n, ...values });
+    return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n, ...values });
   };
 
   // ------------------------------------------------------------ the calculation
@@ -214,10 +214,10 @@
 
   // ------------------------------------------------------------ showing it
   // Whole euros where it is a sum to steer by: what is left rounded down, an overspend rounded up.
-  const euros = (c, round = Math.round) => new Intl.NumberFormat(T.locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(round(c / 100));
-  const exact = (c) => new Intl.NumberFormat(T.locale, { style: 'currency', currency: 'EUR' }).format(c / 100);
-  const number = (c) => new Intl.NumberFormat(T.locale, { maximumFractionDigits: 0 }).format(Math.round(c / 100));
-  const shortDate = (s) => new Intl.DateTimeFormat(T.locale, { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
+  const euros = (c, round = Math.round) => new Intl.NumberFormat(board.locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(round(c / 100));
+  const exact = (c) => new Intl.NumberFormat(board.locale, { style: 'currency', currency: 'EUR' }).format(c / 100);
+  const number = (c) => new Intl.NumberFormat(board.locale, { maximumFractionDigits: 0 }).format(Math.round(c / 100));
+  const shortDate = (s) => new Intl.DateTimeFormat(board.locale, { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
 
   /** A list row; a button that opens its form, or plain for a viewer and where there is nothing to open. */
   function row(onOpen) {
@@ -309,7 +309,7 @@
 
   function sayNow(s, day) {
     const gone = Number(day.slice(8, 10)) / daysInMonth(day);
-    const percent = (n) => new Intl.NumberFormat(T.locale, { style: 'percent', maximumFractionDigits: 0 }).format(n);
+    const percent = (n) => new Intl.NumberFormat(board.locale, { style: 'percent', maximumFractionDigits: 0 }).format(n);
     const lines = s.categories
       .filter((c) => c.limit > 0 && c.spent / c.limit >= gone + AHEAD_POINTS)
       .sort((a, b) => b.spent / b.limit - a.spent / a.limit)

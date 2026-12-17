@@ -12,7 +12,7 @@ import { apiError, readBody, workspaceOffline } from './http.ts';
 import { isHubNativeBoard } from './hub-board.ts';
 import { invalidName, langOf, tokenNotAllowed } from './library-api.ts';
 import { failTake, HOUR_MS, ideaFrom, judgeIdea, PROJECT_TAKE_WAIT_MS, type PlaybookSend, type ProjectTake, type TakeParts } from './library-take.ts';
-import { entryView, galleryName, galleryProjectOf, ideaPlaybook, ideaView, starterView, takenFiles, withRecord } from './library.ts';
+import { entryView, galleryName, galleryProjectOf, ideaFiles, ideaPlaybook, ideaView, starterView, takenFiles, withRecord } from './library.ts';
 import { cardTextIn, type IdeaRecord, type ProjectRecord } from './galleries.ts';
 import type { PlaybookDelivery } from './playbooks.ts';
 import { entryProjectView } from './projects.ts';
@@ -103,18 +103,16 @@ function targetOf(parts: TakeParts, c: Context<Env>, user: string, record: Taken
     if (idea.version <= record.version) return 'none';
     const galleryProject = idea.project ? galleries.store.project(idea.gallery, idea.project) : null;
     if (idea.project && !galleryProject) return 'gone';
-    const files = withRecord(idea.files, ideaFrom(parts, idea, galleryProject));
+    const files = withRecord(ideaFiles(idea), ideaFrom(parts, idea, galleryProject));
     if (!files || !idea.card) return 'gone';
     const view = ideaView(idea, lang, galleries.store.taken(idea.gallery, idea.name), galleries.store.setting(idea.gallery), galleryProject);
     return { files, facts: tileFacts(files), to: idea.version, view, strangers: true, project: galleryProject ? galleryProjectOf(galleryProject, lang) : null, idea, galleryProject, title: cardTextIn(idea.card, lang).title };
   }
   const starter = found.starter;
-  const tongue = record.lang ?? lang;
-  if (starterHash(server, starter, tongue) === record.hash) return 'none';
-  const taken = library.gallery.take(starter, tongue);
-  const files = withRecord(taken.files, { entry: starter.id, version: starter.version, by: ctx.config.appName, lang: tongue });
+  if (starterHash(server, starter) === record.hash) return 'none';
+  const files = withRecord(library.gallery.take(starter).files, { entry: starter.id, version: starter.version, by: ctx.config.appName });
   if (!files) return 'gone';
-  return { files, facts: tileFacts(files), to: null, view: starterView(starter, lang, library.starterTaken(starter.name), ctx.config.appName), strangers: false, project: null, idea: null, galleryProject: null, title: starter.text[tongue].title };
+  return { files, facts: tileFacts(files), to: null, view: starterView(starter, lang, library.starterTaken(starter.name), ctx.config.appName), strangers: false, project: null, idea: null, galleryProject: null, title: starter.text[lang].title };
 }
 
 /** The tile, its record and the newest version of its source; or the answer that refuses the update. */

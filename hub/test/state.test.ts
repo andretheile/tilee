@@ -34,7 +34,7 @@ const ALLOWED: Record<string, Record<string, string>> = {
   },
   'hub/src/tile-updates.ts': {
     starterHashes:
-      "a WeakMap from a starter the hub's library loaded to the hash of the files a take of it writes in each language: follows from the starter alone, which is read once at the hub's start, and goes with it",
+      "a WeakMap from a starter the hub's library loaded to the hash of the files a take of it writes (the same for every taker): follows from the starter alone, which is read once at the hub's start, and goes with it",
   },
 };
 

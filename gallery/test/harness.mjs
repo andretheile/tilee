@@ -247,9 +247,9 @@ function shellPage(extraHead = '', body = '') {
   return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0}body{background:#7a7a7a}</style>${extraHead}</head><body>${body}<script>${FAKE_SHELL}</script></body></html>`;
 }
 
-/** The page as the hub serves it: the tiles' origin in place of a code host's, the SDK first, configured for this frame's widget. */
-export function served(html, { widget, mode = 'light', theme = {} }) {
-  const tag = sdkScriptTag({ name: widget, shellOrigin: SHELL_ORIGIN, theme: themeSet(mode, theme) });
+/** The page as the hub serves it: the tiles' origin in place of a code host's, the SDK first, configured for this frame's widget and the page's language. */
+export function served(html, { widget, mode = 'light', theme = {}, lang }) {
+  const tag = sdkScriptTag({ name: widget, shellOrigin: SHELL_ORIGIN, theme: themeSet(mode, theme), ...(lang ? { lang } : {}) });
   return injectSdk(replaceHosts(html, WIDGET_ORIGIN, 'hub'), tag);
 }
 
@@ -284,7 +284,9 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
   });
   page.on('pageerror', (error) => consoleErrors.push(error.message));
   const docs = new Map();
-  for (const [name, f] of Object.entries(frames)) docs.set(name, served(f.html, { widget: f.widget ?? 'starter', mode: f.mode ?? 'light', theme: f.theme }));
+  // The page's language and locale, as the board gives them to a frame (board.lang, board.locale): the browser's.
+  const lang = /^de\b/i.test(locale) ? 'de' : 'en';
+  for (const [name, f] of Object.entries(frames)) docs.set(name, served(f.html, { widget: f.widget ?? 'starter', mode: f.mode ?? 'light', theme: f.theme, lang }));
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === SHELL_ORIGIN && url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: shellPage(head, body) });
@@ -306,7 +308,7 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
       widget: f.widget ?? 'starter',
       // The view the board tells it (the tile base reads it from the address): the opened tile unless a
       // test asks for the cover, or for none (null).
-      url: `${WIDGET_ORIGIN}/w/${name}/${f.view === null ? '' : `#view=${f.view ?? 'open'}`}`,
+      url: `${WIDGET_ORIGIN}/w/${name}/?locale=${encodeURIComponent(locale)}${f.view === null ? '' : `#view=${f.view ?? 'open'}`}`,
       width: f.width ?? 400,
       height: f.height ?? 300,
       theme: tokens(f.mode ?? 'light', f.theme),
