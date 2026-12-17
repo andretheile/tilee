@@ -7340,6 +7340,27 @@ a.menu-item {
   box-shadow: var(--tile-shadow);
 }
 
+/*
+ * Where the board's bar stays in view (above), Arrange's bar sticks under its smaller form
+ * (--bar-pinned, Chrome.tsx), so that its explanation, Close gaps and Done stay in view while the
+ * board scrolls, also when Arrange starts lower on the board. A long tray scrolls inside it. What the
+ * keyboard's focus scrolls to stays clear of both (--arrange-bar, its height, Arrange.tsx).
+ */
+@media (min-width: 721px) and (min-height: 501px) {
+  .arrange-bar {
+    position: sticky;
+    top: calc(var(--bar-pinned, 0px) + 8px);
+    z-index: 20;
+    max-height: 50vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  :root:has(.arrange-bar) {
+    scroll-padding-top: calc(var(--bar-pinned, 56px) + var(--arrange-bar, 0px) + 24px);
+  }
+}
+
 .arrange-head {
   display: flex;
   align-items: center;

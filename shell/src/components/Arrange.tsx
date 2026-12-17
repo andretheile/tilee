@@ -108,6 +108,19 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
   const [removing, setRemoving] = useState<{ name: string; busy: boolean; error: string | null } | null>(null);
   const asker = useRef<HTMLButtonElement | null>(null);
   const onPage = target === 'page';
+  // Its height, for what the keyboard's focus scrolls to while it sticks under the board's bar (styles.css).
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = section.current;
+    const root = document.documentElement;
+    if (!el) return;
+    const observer = new ResizeObserver(() => root.style.setProperty('--arrange-bar', `${el.getBoundingClientRect().height}px`));
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--arrange-bar');
+    };
+  }, []);
   // Every tile up as far as it goes, in its columns and at its size (closeGaps, as on the page).
   const closed = closeGaps(layout);
   const moving = closed.filter((entry, index) => entry !== layout[index]).length;
@@ -124,7 +137,7 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
     else owners.push({ owner: widget.owner, widgets: [widget] });
   }
   return (
-    <section className="arrange-bar" aria-label={onPage ? t('Arranging the page') : t('Arranging the board')}>
+    <section className="arrange-bar" ref={section} aria-label={onPage ? t('Arranging the page') : t('Arranging the board')}>
       <div className="arrange-head">
         {onTarget && !folderName && (
           <div className="segmented arrange-switch" role="radiogroup" aria-label={t('What to arrange')}>
