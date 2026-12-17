@@ -479,17 +479,31 @@ test('on a wide screen: the grid is laid out anew in the day’s order, each ent
   expect(await framesKept(page)).not.toContain(false);
   await shotHere(page, 'wide-day-1280');
 
-  // Two collapsed: on the day's places, what stood under each bar follows one gap below it; the order
-  // stays (a collapse is no arranging).
+  // Two collapsed: the day's order is laid out with each of them one row high, and what stands under a
+  // bar follows one gap below it, beside it nothing is left free for its page; the order stays (a
+  // collapse is no arranging).
   await page.getByRole('button', { name: 'Collapse Calendar', exact: true }).click();
   await page.getByRole('button', { name: 'Collapse Shopping', exact: true }).click();
-  await expect.poll(() => gapBelow(page, 'calendar', 'steps')).toBe(16);
-  expect(await gapBelow(page, 'shopping', 'news')).toBe(16);
-  expect(await places(page)).toEqual(day);
+  const dayCollapsed = {
+    todo: [0, 0, 4, 2],
+    weather: [4, 0, 4, 2],
+    'folder:home': [8, 0, 4, 2],
+    calendar: [0, 2, 4, 1],
+    shopping: [4, 2, 6, 1],
+    news: [0, 3, 4, 3],
+    quote: [4, 3, 4, 1],
+    steps: [8, 3, 4, 2],
+    budget: [4, 4, 4, 2],
+  };
+  await expect.poll(() => places(page)).toEqual(dayCollapsed);
+  await expect.poll(() => gapBelow(page, 'calendar', 'news')).toBe(16);
+  expect(await gapBelow(page, 'shopping', 'quote')).toBe(16);
+  expect(await gapBelow(page, 'shopping', 'steps')).toBe(16);
+  expect(await gapBelow(page, 'quote', 'budget')).toBe(16);
   await expect(line).toBeVisible();
   expect(await arrangedOf(page, origin)).toMatchObject({ routine: 'Morning' });
   await shotHere(page, 'wide-day-collapsed-1280');
-  // Opened again: back down to the day's places, never into another column.
+  // Opened again: back to the day's places at full sizes; board.json holds the person's own places.
   await page.getByRole('button', { name: 'Expand Calendar', exact: true }).click();
   await page.getByRole('button', { name: 'Expand Shopping', exact: true }).click();
   await expect.poll(() => places(page)).toEqual(day);

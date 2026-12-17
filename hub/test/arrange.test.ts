@@ -310,7 +310,7 @@ describe('the wide grid in the day\'s order (dayPlaces)', () => {
 
   it('lays the entries out anew in the order, each at its own size in the highest place its width fits, the leftmost at a tie; a folder is one entry', () => {
     const before = structuredClone(pinned);
-    const drawn = dayPlaces(pinned, ['@bob/shop', 'folder:home', 'notes', 'todo', 'weather']);
+    const drawn = dayPlaces(pinned, ['@bob/shop', 'folder:home', 'notes', 'todo', 'weather'], () => false);
     // In the entries' own order, with the places drawn: the first of the day's order top left.
     expect(drawn.map(place)).toEqual([
       [0, 2, 4, 3], // todo: no 4 columns free in row 0, so the leftmost of row 2
@@ -327,7 +327,7 @@ describe('the wide grid in the day\'s order (dayPlaces)', () => {
   });
 
   it('puts the entries the order does not name after it, in the person\'s own order, and nothing overlaps', () => {
-    const drawn = dayPlaces(pinned, ['weather', 'gone']);
+    const drawn = dayPlaces(pinned, ['weather', 'gone'], () => false);
     // weather first, then the rest by `phone` and the grid: notes, todo, the folder, @bob/shop.
     expect(drawn.map(place)).toEqual([
       [0, 1, 4, 3], // todo: below weather, the leftmost
@@ -339,27 +339,10 @@ describe('the wide grid in the day\'s order (dayPlaces)', () => {
     expect(overlaps(drawn)).toBe(false);
   });
 
-  it('is made at full sizes, and a collapsed tile drawn afterwards frees its room: what stands below it moves up, nothing else moves, nothing overlaps', () => {
-    const order = ['notes', 'weather', 'todo', '@bob/shop'];
-    const day = dayPlaces(pinned, order);
-    const px = ({ rows, gaps, bars }: { rows: number; gaps: number; bars: number }) => rows * 88 + gaps * 16 + bars * 38;
-    const shown = stackedPlaces(day, (e) => 'widget' in e && e.widget === 'notes').map((p) => ({ top: Math.max(...p.top.map(px)), height: px(p.height) }));
-    const at = (key: string) => shown[day.findIndex((e) => ('folder' in e ? `folder:${e.folder}` : e.widget) === key)]!;
-    // notes first, top left; weather beside it, todo under weather, @bob/shop at the right; the folder,
-    // which the order does not name, under notes.
-    expect(day.map(place)).toEqual([
-      [3, 1, 4, 3],
-      [0, 0, 3, 2],
-      [0, 2, 3, 2],
-      [9, 0, 3, 2],
-      [3, 0, 6, 1],
-    ]);
-    // notes is a bar, and the folder that stood under it follows one gap below; the rest stand at their rows.
-    expect(at('notes')).toEqual({ top: 0, height: 38 });
-    expect(at('folder:home')).toEqual({ top: 38 + 16, height: 2 * 88 + 16 });
-    expect(at('weather')).toEqual({ top: 0, height: 88 });
-    expect(at('todo')).toEqual({ top: 104, height: 3 * 88 + 2 * 16 });
-    expect(at('@bob/shop')).toEqual({ top: 0, height: 2 * 88 + 16 });
+  const px = ({ rows, gaps, bars }: { rows: number; gaps: number; bars: number }) => rows * 88 + gaps * 16 + bars * 38;
+  /** Where each entry is drawn in pixels (a row 88, a gap 16, a bar 38), and that none overlaps another in its columns. */
+  const drawnAt = <T extends { x: number; y: number; w: number; h: number }>(day: readonly T[], collapsed: (e: T) => boolean, gaps: 'kept' | 'closed' = 'closed') => {
+    const shown = stackedPlaces(day, collapsed, gaps).map((p) => ({ top: Math.max(...p.top.map(px)), height: px(p.height) }));
     for (const [i, a] of shown.entries()) {
       expect(a.top).toBeLessThanOrEqual(day[i]!.y * 104);
       for (const [j, b] of shown.entries()) {
@@ -369,5 +352,66 @@ describe('the wide grid in the day\'s order (dayPlaces)', () => {
         expect(a.top + a.height <= b.top || b.top + b.height <= a.top).toBe(true);
       }
     }
+    return shown;
+  };
+
+  it('packs a collapsed tile one row high and gives it back with h 1; stackedPlaces draws it as its bar, nothing overlaps', () => {
+    const order = ['notes', 'weather', 'todo', '@bob/shop'];
+    const isNotes = (e: { widget?: string }) => 'widget' in e && e.widget === 'notes';
+    const day = dayPlaces(pinned, order, isNotes);
+    // notes first, top left, one row; weather beside it, todo under notes, @bob/shop at the right; the
+    // folder, which the order does not name, under weather.
+    expect(day.map(place)).toEqual([
+      [0, 1, 4, 3],
+      [0, 0, 3, 1],
+      [4, 1, 3, 2],
+      [9, 0, 3, 2],
+      [3, 0, 6, 1],
+    ]);
+    // Only for drawing: the entry itself keeps its height.
+    expect(pinned[1]!.h).toBe(2);
+    const shown = drawnAt(day, isNotes);
+    const at = (key: string) => shown[day.findIndex((e) => ('folder' in e ? `folder:${e.folder}` : e.widget) === key)]!;
+    expect(at('notes')).toEqual({ top: 0, height: 38 });
+    expect(at('weather')).toEqual({ top: 0, height: 88 });
+    // todo stands under notes and weather both: below the lower of the two.
+    expect(at('todo')).toEqual({ top: 104, height: 3 * 88 + 2 * 16 });
+    expect(at('folder:home')).toEqual({ top: 104, height: 2 * 88 + 16 });
+    expect(at('@bob/shop')).toEqual({ top: 0, height: 2 * 88 + 16 });
+  });
+
+  it('leaves no room of a collapsed tile\'s page: what comes after two bars stands right under them', () => {
+    const board = [
+      { widget: 'a', x: 0, y: 0, w: 4, h: 3 },
+      { widget: 'b', x: 4, y: 0, w: 4, h: 3, collapsed: true },
+      { widget: 'c', x: 8, y: 0, w: 4, h: 3, collapsed: true },
+      { widget: 'd', x: 0, y: 3, w: 4, h: 2 },
+      { widget: 'e', x: 4, y: 3, w: 8, h: 2 },
+    ];
+    const bar = (e: (typeof board)[number]) => e.collapsed === true;
+    const day = dayPlaces(board, ['a', 'b', 'c', 'd', 'e'], bar);
+    expect(day.map(place)).toEqual([
+      [0, 0, 4, 3],
+      [4, 0, 4, 1],
+      [8, 0, 4, 1],
+      [4, 1, 4, 2], // d: in the row under the bar b, not below b's three rows
+      [0, 3, 8, 2],
+    ]);
+    const shown = drawnAt(day, bar);
+    expect(shown.map((s) => s.top)).toEqual([0, 0, 0, 38 + 16, 3 * 88 + 2 * 16 + 16]);
+    // At full sizes, d would have stood below b's three rows.
+    expect(dayPlaces(board, ['a', 'b', 'c', 'd', 'e'], () => false)[3]!.y).toBe(3);
+  });
+
+  it('closes a row the packing left free beside a bar (gaps closed), which the person\'s own grid keeps (gaps kept)', () => {
+    // b is a bar in row 2 under the left half of a; row 2 under a's right half is free; c stands in row 3 under both.
+    const layout = [
+      { widget: 'a', x: 0, y: 0, w: 4, h: 2 },
+      { widget: 'b', x: 0, y: 2, w: 2, h: 1 },
+      { widget: 'c', x: 0, y: 3, w: 4, h: 2 },
+    ];
+    const bar = (e: (typeof layout)[number]) => e.widget === 'b';
+    expect(drawnAt(layout, bar, 'closed').map((s) => s.top)).toEqual([0, 2 * 88 + 2 * 16, 2 * 88 + 2 * 16 + 38 + 16]);
+    expect(drawnAt(layout, bar, 'kept').map((s) => s.top)).toEqual([0, 2 * 88 + 2 * 16, 3 * 88 + 3 * 16]);
   });
 });

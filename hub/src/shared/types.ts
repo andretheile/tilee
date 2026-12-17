@@ -328,21 +328,24 @@ export function dayOrder<T extends PinnedEntry>(entries: readonly T[], order: re
  * from the top left in that order (dayOrder), each at its own size in the highest place its width fits,
  * the leftmost at a tie (compactLayout's rule for what it puts below). Folders are one entry each. Only
  * for drawing: the result is in the entries' own order with the places drawn, the entries are not
- * changed, and an entry drawn where it is is the same object. Collapsed tiles are drawn afterwards
- * (stackedPlaces), so that the day's places are made at full sizes.
+ * changed, and an entry drawn where it is at its size is the same object. A collapsed tile (`collapsed`
+ * says which) is packed one row high and comes back with `h` 1, so that no room stays free for its
+ * page; stackedPlaces then draws it at its bar's height and pulls up what stands below it.
  */
-export function dayPlaces<T extends PinnedEntry>(entries: readonly T[], order: readonly string[]): T[] {
+export function dayPlaces<T extends PinnedEntry>(entries: readonly T[], order: readonly string[], collapsed: (entry: T) => boolean): T[] {
   const { highest, put } = stackFromTop();
-  const drawn = new Map<T, { x: number; y: number }>();
+  const drawn = new Map<T, { x: number; y: number; h: number }>();
   for (const entry of dayOrder(entries, order)) {
     const w = Math.min(Math.max(entry.w, 1), GRID_COLUMNS);
+    const h = collapsed(entry) ? 1 : Math.max(entry.h, 1);
     const at = highest(w);
-    put(at.x, w, Math.max(entry.h, 1), at.y);
-    drawn.set(entry, at);
+    put(at.x, w, h, at.y);
+    drawn.set(entry, { ...at, h });
   }
   return entries.map((entry) => {
     const at = drawn.get(entry)!;
-    return at.x === entry.x && at.y === entry.y ? entry : { ...entry, x: at.x, y: at.y };
+    if (at.x === entry.x && at.y === entry.y && at.h === Math.max(entry.h, 1)) return entry;
+    return { ...entry, x: at.x, y: at.y, ...(at.h !== Math.max(entry.h, 1) ? { h: at.h } : {}) };
   });
 }
 
@@ -384,9 +387,11 @@ export interface StackedPlace {
  * rows are. Columns and widths are the entries' own. The lowest of what the columns ask depends on
  * what a row, a gap and a bar measure, so `top` holds every length that can be the lowest (none that
  * is never larger than another in every measure); the page draws the largest. In the layout's order.
- * Only for drawing: the entries are not changed.
+ * Only for drawing: the entries are not changed. With `gaps` 'closed' (the day's order, which dayPlaces
+ * packed: no row there was left free by a person) an empty row asks for nothing, so every entry
+ * follows one gap below what ends lowest above it in its columns, or stands at the top.
  */
-export function stackedPlaces<T extends { x: number; y: number; w: number; h: number }>(layout: readonly T[], collapsed: (entry: T) => boolean): StackedPlace[] {
+export function stackedPlaces<T extends { x: number; y: number; w: number; h: number }>(layout: readonly T[], collapsed: (entry: T) => boolean, gaps: 'kept' | 'closed' = 'kept'): StackedPlace[] {
   const fromTop = layout.map((entry, index) => ({ entry, index })).sort((a, b) => a.entry.y - b.entry.y || a.entry.x - b.entry.x);
   const result = new Array<StackedPlace>(layout.length);
   /** The entries drawn so far, with where they end. */
@@ -401,10 +406,10 @@ export function stackedPlaces<T extends { x: number; y: number; w: number; h: nu
         if (!right || was.y + was.h > right.entry.y + right.entry.h) right = other;
       }
       if (!right) {
-        asked.push({ rows: entry.y, gaps: entry.y, bars: 0 });
+        asked.push(gaps === 'kept' ? { rows: entry.y, gaps: entry.y, bars: 0 } : { rows: 0, gaps: 0, bars: 0 });
         continue;
       }
-      const between = entry.y - (right.entry.y + right.entry.h);
+      const between = gaps === 'kept' ? entry.y - (right.entry.y + right.entry.h) : 0;
       for (const end of right.bottom) asked.push({ rows: end.rows + between, gaps: end.gaps + 1 + between, bars: end.bars });
     }
     const top = largest(asked.length > 0 ? asked : [{ rows: entry.y, gaps: entry.y, bars: 0 }]);

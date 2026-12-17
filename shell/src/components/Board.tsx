@@ -980,12 +980,14 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
   const quiet = useQuiet();
   const collapsing = collapse !== null && !arranging;
   const isCollapsed = (entry: PinnedEntry) => collapsing && !isFolder(entry) && (entry.collapsed ?? quiet(entry.widget));
-  // On the wide grid in today's order the entries are laid out anew in it, at their full sizes.
-  const placed = dayKeys && !arranging && !narrow ? dayPlaces(shown, dayKeys) : shown;
+  // On the wide grid in today's order the entries are laid out anew in it, a collapsed tile one row high.
+  const day = dayKeys !== null && !arranging && !narrow;
+  const placed = day ? dayPlaces(shown, dayKeys, isCollapsed) : shown;
   // While a tile is collapsed, every entry's top on the wide grid is where the entries above it end
-  // (stackedPlaces), in the grid's measures: a bar is followed one gap below by what stood under it.
-  // Only the cells' styles change, so no frame reloads. On a phone the column closes up by itself.
-  const stacked = collapsing && !narrow && placed.some(isCollapsed) ? stackedPlaces(placed, isCollapsed) : null;
+  // (stackedPlaces), in the grid's measures: a bar is followed one gap below by what stood under it; in
+  // today's order no free row is kept, as nobody left one. Only the cells' styles change, so no frame
+  // reloads. On a phone the column closes up by itself.
+  const stacked = collapsing && !narrow && placed.some(isCollapsed) ? stackedPlaces(placed, isCollapsed, day ? 'closed' : 'kept') : null;
   const zone = { board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf };
   const gridRef = arrange.gridRef;
   /** The entry that moved last on a phone and which way, so that the focus stays with it. */
