@@ -362,6 +362,29 @@ export function dayOrder<T extends PinnedEntry>(entries: readonly T[], order: re
   return [...first, ...own.filter((entry) => !first.includes(entry))];
 }
 
+/**
+ * Where the entries of a wide grid are drawn while the board stands in the day's order: laid out anew
+ * from the top left in that order (dayOrder), each at its own size in the highest place its width fits,
+ * the leftmost at a tie (compactLayout's rule for what it puts below). Folders are one entry each. Only
+ * for drawing: the result is in the entries' own order with the places drawn, the entries are not
+ * changed, and an entry drawn where it is is the same object. Collapsed tiles are drawn afterwards
+ * (collapsedPlaces), so that the day's places are made at full sizes.
+ */
+export function dayPlaces<T extends PinnedEntry>(entries: readonly T[], order: readonly string[]): T[] {
+  const { highest, put } = stackFromTop();
+  const drawn = new Map<T, { x: number; y: number }>();
+  for (const entry of dayOrder(entries, order)) {
+    const w = Math.min(Math.max(entry.w, 1), GRID_COLUMNS);
+    const at = highest(w);
+    put(at.x, w, Math.max(entry.h, 1), at.y);
+    drawn.set(entry, at);
+  }
+  return entries.map((entry) => {
+    const at = drawn.get(entry)!;
+    return at.x === entry.x && at.y === entry.y ? entry : { ...entry, x: at.x, y: at.y };
+  });
+}
+
 /** `phone` of an entry as it is written: kept when it has one. */
 function phoneOf(entry: { phone?: number }): { phone?: number } {
   return entry.phone !== undefined ? { phone: entry.phone } : {};
@@ -532,6 +555,15 @@ function stackFromTop() {
   const put = (x: number, w: number, h: number, y: number): void => {
     for (let column = x; column < x + w; column++) heights[column] = y + h;
   };
+  /** The highest place a tile `w` columns wide fits on top of what is there, the leftmost at a tie. */
+  const highest = (w: number): { x: number; y: number } => {
+    let best = { x: 0, y: Number.POSITIVE_INFINITY };
+    for (let x = 0; x + w <= GRID_COLUMNS; x++) {
+      const y = top(x, w);
+      if (y < best.y) best = { x, y };
+    }
+    return best;
+  };
   /** Where the tile goes, with its columns and height as the grid takes them, and it is put there. */
   const moveUp = (entry: { x: number; w: number; h: number }): { x: number; y: number; w: number; h: number } => {
     const x = Math.min(Math.max(entry.x, 0), GRID_COLUMNS - 1);
@@ -541,7 +573,7 @@ function stackFromTop() {
     put(x, w, h, y);
     return { x, y, w, h };
   };
-  return { top, put, moveUp };
+  return { highest, put, moveUp };
 }
 
 /**
@@ -574,7 +606,7 @@ export function compactLayout(
   extra: readonly { widget: string; w: number; h: number }[] = [],
   sorted = false,
 ): PinnedTile[] {
-  const { top, put, moveUp } = stackFromTop();
+  const { highest, put, moveUp } = stackFromTop();
   const place = (widget: string, x: number, w: number, h: number, y: number): PinnedTile => {
     put(x, w, h, y);
     return { widget, x, y, w, h };
@@ -585,17 +617,8 @@ export function compactLayout(
   for (const entry of kept) placed.push({ widget: entry.widget, ...moveUp(entry) });
   for (const item of extra) {
     const w = Math.min(Math.max(item.w, 1), GRID_COLUMNS);
-    const h = Math.max(item.h, 1);
-    let best = 0;
-    let bestY = Number.POSITIVE_INFINITY;
-    for (let x = 0; x + w <= GRID_COLUMNS; x++) {
-      const y = top(x, w);
-      if (y < bestY) {
-        bestY = y;
-        best = x;
-      }
-    }
-    placed.push(place(item.widget, best, w, h, bestY));
+    const { x, y } = highest(w);
+    placed.push(place(item.widget, x, w, Math.max(item.h, 1), y));
   }
   return placed;
 }

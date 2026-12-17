@@ -5,7 +5,7 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ARRANGE_PARAGRAPH, routinePrompt } from '../src/chat.ts';
-import { ARRANGE_WRITES_PER_DAY, dayOrder, type ArrangeResponse, type ArrangeSummary, type BoardResponse, type Routine, type RoutinesResponse } from '../src/shared/types.ts';
+import { ARRANGE_WRITES_PER_DAY, collapsedPlaces, dayOrder, dayPlaces, type ArrangeResponse, type ArrangeSummary, type BoardResponse, type Routine, type RoutinesResponse } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -293,5 +293,60 @@ describe('the column in the day\'s order (dayOrder)', () => {
     expect(keys(dayOrder(since, ['gone', 'todo', 'todo', 'notes']))).toEqual(['todo', 'notes', 'folder:home', '@bob/shop', 'clock']);
     // Nothing is changed: the same entries, as they were.
     expect(since[0]).toEqual({ widget: 'todo', x: 0, y: 0, w: 4, h: 3, phone: 1 });
+  });
+});
+
+describe('the wide grid in the day\'s order (dayPlaces)', () => {
+  const pinned = [
+    { widget: 'todo', x: 0, y: 0, w: 4, h: 3, phone: 1 },
+    { widget: 'notes', x: 4, y: 0, w: 3, h: 2, phone: 0 },
+    { folder: 'home', x: 7, y: 0, w: 3, h: 2, subTiles: [{ widget: 'lights', x: 0, y: 0, w: 3, h: 2 }, { widget: 'clock', x: 3, y: 0, w: 3, h: 2 }] },
+    { widget: '@bob/shop', x: 0, y: 3, w: 3, h: 2 },
+    { widget: 'weather', x: 4, y: 2, w: 6, h: 1, collapsed: true },
+  ];
+  const place = (e: { x: number; y: number; w: number; h: number }) => [e.x, e.y, e.w, e.h];
+  const overlaps = (layout: readonly { x: number; y: number; w: number; h: number }[]) =>
+    layout.some((a, i) => layout.some((b, j) => i < j && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
+
+  it('lays the entries out anew in the order, each at its own size in the highest place its width fits, the leftmost at a tie; a folder is one entry', () => {
+    const before = structuredClone(pinned);
+    const drawn = dayPlaces(pinned, ['@bob/shop', 'folder:home', 'notes', 'todo', 'weather']);
+    // In the entries' own order, with the places drawn: the first of the day's order top left.
+    expect(drawn.map(place)).toEqual([
+      [0, 2, 4, 3], // todo: no 4 columns free in row 0, so the leftmost of row 2
+      [6, 0, 3, 2], // notes
+      [3, 0, 3, 2], // the folder, as one entry
+      [0, 0, 3, 2], // @bob/shop, first
+      [4, 2, 6, 1], // weather: in row 2 the leftmost place 6 wide beside todo
+    ]);
+    expect(overlaps(drawn)).toBe(false);
+    // The folder's tiles are as they were; the entries themselves are unchanged, and one drawn where it is is the same object.
+    expect((drawn[2] as (typeof pinned)[2]).subTiles).toBe(pinned[2]!.subTiles);
+    expect(drawn[4]).toBe(pinned[4]);
+    expect(pinned).toEqual(before);
+  });
+
+  it('puts the entries the order does not name after it, in the person\'s own order, and nothing overlaps', () => {
+    const drawn = dayPlaces(pinned, ['weather', 'gone']);
+    // weather first, then the rest by `phone` and the grid: notes, todo, the folder, @bob/shop.
+    expect(drawn.map(place)).toEqual([
+      [0, 1, 4, 3], // todo: below weather, the leftmost
+      [6, 0, 3, 2], // notes: beside weather in row 0
+      [9, 0, 3, 2], // the folder: the last 3 columns of row 0
+      [4, 2, 3, 2], // @bob/shop
+      [0, 0, 6, 1], // weather, first
+    ]);
+    expect(overlaps(drawn)).toBe(false);
+  });
+
+  it('is made at full sizes, and a collapsed tile drawn afterwards moves only what stands below it, up', () => {
+    const order = ['notes', 'weather', 'todo', '@bob/shop'];
+    const day = dayPlaces(pinned, order);
+    const shown = collapsedPlaces(day, (e) => 'widget' in e && e.widget === 'notes');
+    for (const [i, entry] of shown.entries()) {
+      expect(entry.x).toBe(day[i]!.x);
+      expect(entry.y).toBeLessThanOrEqual(day[i]!.y);
+    }
+    expect(overlaps(shown)).toBe(false);
   });
 });
