@@ -31,8 +31,8 @@
 //     `bin/board suggest-build` needs the run id for its path.
 //   - A run token is made when the run starts (its trigger is sent) and ends with the run. The hub
 //     keeps only its hash. What a run token may do is in runTokenAllows() below. Every
-//     run gets one, builder runs too, and what it may do depends on the kind of run (the same list
-//     as runTokenMay in hub/src/auth.ts); a path outside it answers 403 token_not_allowed.
+//     run gets one, builder runs too, and what it may do depends on the kind of run (the hub's own
+//     list, runTokenMay in rules/run-paths.ts); a path outside it answers 403 token_not_allowed.
 //   - An `end` event of an assistant run may carry "reverted": at most 50 paths of at most 300
 //     characters. The hub adds a notice message that names them. Also
 //     "stray", the folder its new files went to (`.board/stray-<run id>[-n]`, anything else is
@@ -242,6 +242,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { isModelName } from '../../rules/model-names.ts';
 import { askDigestPart, readAsk } from '../../rules/job-ask.ts';
+import { runTokenMay } from '../../rules/run-paths.ts';
 import { tileRunDigest } from '../src/tile-runs.ts';
 
 export const ALLOWED_PATH = /^(board\.json|theme\.json|widgets\/[a-z0-9][a-z0-9-]{0,39}\/(index\.html|widget\.json))$/;
@@ -3087,49 +3088,14 @@ export class MockHub {
   // ------------------------------------------------------------ run tokens, Now and routines
 
   /**
-   * What a run's token may do, by the kind of run (runTokenMay in
-   * hub/src/auth.ts); everything else is 403. A builder's may do what an assistant's may except a
-   * build suggestion, and also ask for a refresh, read the names of secrets and use the library.
+   * What a run's token may do: the hub's list (runTokenMay, rules/run-paths.ts), and, standing in for
+   * the hub's routes, a run's own paths (suggestion, next, tell, arrange) only for that run.
    */
   private runTokenAllows(method: string, path: string, run: string, user: UserState): boolean {
-    const mode = user.chat.runs.get(run)?.mode === 'builder' ? 'builder' : 'assistant';
-    const read = method === 'GET' || method === 'HEAD';
-    // A widget another user shares: an assistant's run in a chat only, never a routine's.
-    if (/^\/api\/shared\/[^/]+\/[^/]+\/data$/.test(path)) return mode === 'assistant' && !this.isRoutineRun(user, run) && (read || method === 'PUT');
-    if (/^\/api\/data\/[^/]+$/.test(path)) return read || method === 'PUT'; // a shared widget: checked at the write
-    if (path === '/api/check' || path === '/api/workspace/shares' || path === '/api/workspace/shared-with-me') return read;
-    if (path === '/api/now') return read || method === 'PUT';
-    if (/^\/api\/now\/[^/]+$/.test(path)) return method === 'DELETE';
-    if (path === '/api/now-note') return mode === 'assistant' && (method === 'PUT' || method === 'DELETE');
-    if (path === '/api/routines') return read || method === 'POST';
-    if (/^\/api\/routines\/[^/]+$/.test(path)) return method === 'PATCH' || method === 'DELETE';
-    const m = /^\/api\/workspace\/runs\/([^/]+)\/suggestion$/.exec(path);
-    if (m) return mode === 'assistant' && method === 'POST' && decodeURIComponent(m[1] ?? '') === run;
-    // bin/board suggest, any run for its own run.
-    const next = /^\/api\/workspace\/runs\/([^/]+)\/next$/.exec(path);
-    if (next) return method === 'POST' && decodeURIComponent(next[1] ?? '') === run;
-    // bin/board project settings --propose, any run (the hub refuses a routine's in the route).
-    if (/^\/api\/workspace\/projects\/[^/]+\/settings\/proposals$/.test(path)) return method === 'POST';
-    // bin/board tell, an assistant's run for its own run.
-    const told = /^\/api\/workspace\/runs\/([^/]+)\/tell$/.exec(path);
-    if (told) return mode === 'assistant' && method === 'POST' && decodeURIComponent(told[1] ?? '') === run;
-    // bin/board arrange, and arrange --order for its own run.
-    if (path === '/api/workspace/arrange') return mode === 'assistant' && read;
-    const arrange = /^\/api\/workspace\/runs\/([^/]+)\/arrange$/.exec(path);
-    if (arrange) return mode === 'assistant' && method === 'PUT' && decodeURIComponent(arrange[1] ?? '') === run;
-    // A builder asks the user to start a job; it starts nothing (the path refuses others).
-    if (path === '/api/workspace/jobs/requests') return method === 'POST';
-    // bin/board file list and remove.
-    if (path === '/api/workspace/files') return read;
-    if (/^\/api\/workspace\/files\/[^/]+$/.test(path)) return method === 'DELETE';
-    if (mode !== 'builder') return false;
-    if (/^\/api\/workspace\/refresh\/[^/]+$/.test(path)) return method === 'POST';
-    if (path === '/api/workspace/secrets') return read;
-    if (path === '/api/library/check') return method === 'POST';
-    if (path === '/api/library' || /^\/api\/library\/[^/]+$/.test(path)) return read;
-    if (/^\/api\/workspace\/runs\/[^/]+\/offers$/.test(path)) return method === 'POST';
-    if (path === '/api/widgets/search') return method === 'POST';
-    return false;
+    const kind = this.isRoutineRun(user, run) ? 'routine' : user.chat.runs.get(run)?.mode === 'builder' ? 'builder' : 'assistant';
+    if (!runTokenMay(kind, method, path)) return false;
+    const own = /^\/api\/workspace\/runs\/([^/]+)\/(?:suggestion|next|tell|arrange)$/.exec(path);
+    return !own || decodeURIComponent(own[1] ?? '') === run;
   }
 
   private hasAudience(user: UserState, widget: string): boolean {

@@ -29,7 +29,7 @@ import {
 } from '../src/export.ts';
 import { createHub } from '../src/hub.ts';
 import { uploadTimeout } from '../src/http.ts';
-import { runTokenMay } from '../src/auth.ts';
+import { runTokenMay } from '@tilee/rules/run-paths';
 import { boardCameToHub } from '../src/hub-board.ts';
 import { readZip } from '../src/zip.ts';
 import { freePort, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';

@@ -6,7 +6,7 @@
 //   - a process that descends from the CLI process of a run that is going (a CLI's own user, as long
 //     as its commands run as that user), and `work` (the builder run) or `quiet` (the assistant or
 //     routine run) once they run an agent's commands: that run's token, for the paths its kind of
-//     run may use (run-paths.ts) and nothing else;
+//     run may use (rules/run-paths.ts, the hub's own list) and nothing else;
 //   - a process in the session that the script service started for a script, or the job service for
 //     a job: the workspace token, for that widget's own data and its lines in Today, nothing else;
 //   - anything else is refused.
@@ -44,7 +44,7 @@ import { HubUnreachable, type HubClient } from './hub.ts';
 import type { InternetLevel } from './internet.ts';
 import { WIDGET_NAME } from './limits.ts';
 import { PACKAGE_LOCK_MAX_BYTES } from '@tilee/rules/project-request';
-import { runMayAsk } from './run-paths.ts';
+import { runTokenMay } from '@tilee/rules/run-paths';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 
@@ -679,7 +679,7 @@ export class BoardSocket {
     } else {
       // Only the paths its kind of run may use; everything else, a path that
       // needs no sign-in above all, is answered here and never reaches the hub with its token.
-      if (!runMayAsk(placement.run.mode, method, url.pathname)) {
+      if (!runTokenMay(placement.run.mode, method, url.pathname)) {
         this.opts.log.warn('socket.refused', { uid: peer.uid, pid: peer.pid, method, path: url.pathname.slice(0, 120), reason: `not for a ${placement.run.mode === 'builder' ? 'builder' : 'assistant or routine'} run`, run: placement.run.run });
         return reply(403, 'token_not_allowed', `A ${placement.run.mode === 'builder' ? "builder's" : "assistant's or routine's"} run may not ${method} ${url.pathname.slice(0, 120)} through the runner.`);
       }

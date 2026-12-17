@@ -15,6 +15,7 @@
     "./project-settings": "./project-settings.ts",
     "./taken": "./taken.ts",
     "./refresh-window": "./refresh-window.ts",
+    "./run-paths": "./run-paths.ts",
     "./wall-clock": "./wall-clock.ts"
   }
 }
