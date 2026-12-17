@@ -71,17 +71,17 @@
   .error { color: var(--board-danger); font-size: var(--t-s); }
 
   body.read-only .add { display: none; }
-  body.is-empty .top, body.is-empty .hint { display: none; }
+  body.blank .top, body.blank .hint { display: none; }
 
   @media (max-height: 260px) { .hint { display: none; } }
   @media (max-height: 170px) {
-    .lists, #first, .more, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
+    .lists, #first, .more, .empty span, .empty svg, body:not(.blank) .foot { display: none; }
     .sub { white-space: normal; }
   }
   @media (max-height: 100px) {
     body { justify-content: center; padding-left: 12px; padding-right: 12px; }
     .top, .foot { display: none; }
-    body:not(.is-empty) .tiny { display: flex; gap: 6px; }
+    body:not(.blank) .tiny { display: flex; gap: 6px; }
     .tiny .chip { margin-left: 0; padding: 0 6px; }
   }
   @media (max-width: 260px) { .shop { display: none; } }
@@ -290,7 +290,9 @@
     const warranties = rows.filter((r) => r.s.state === 'warranty').sort(by('until'));
     const expired = rows.filter((r) => r.s.state === 'expired' || r.s.state === 'nodate').sort(by('until')).reverse();
     const empty = loaded && rows.length === 0;
-    document.body.classList.toggle('is-empty', empty);
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
 
     $('headline').textContent = returns.length ? plural(T.returnsOpen, returns.length) : warranties.length ? plural(T.underWarranty, warranties.length) : rows.length ? T.nothingOpen : '';
     $('sub').replaceChildren();

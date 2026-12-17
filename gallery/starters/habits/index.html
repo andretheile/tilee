@@ -76,7 +76,7 @@
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
   body.read-only .foot { display: none; }
-  body.is-empty .top, body.is-empty .head { display: none; }
+  body.blank .top, body.blank .head { display: none; }
 
   @media (min-width: 540px) {
     .grid { grid-template-columns: minmax(0, 1fr) auto auto; }
@@ -87,8 +87,8 @@
   @media (max-width: 420px) { #list .days > :nth-child(-n + 2), .head .days > :nth-child(-n + 2) { display: none; } }
   @media (max-width: 300px) { #list .days > :nth-child(-n + 4), .head .days > :nth-child(-n + 4) { display: none; } }
   @media (max-height: 170px) {
-    ul, .more, .head, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
-    body:not(.is-empty) .open { display: block; }
+    ul, .more, .head, .empty span, .empty svg, body:not(.blank) .foot { display: none; }
+    body:not(.blank) .open { display: block; }
   }
   @media (max-height: 100px) { body { justify-content: center; gap: 2px; } .open, .foot { display: none !important; } }
   /* A finger (manual/phone.md): each day takes 44 px around it, so the days stand 18 px apart (the
@@ -333,7 +333,9 @@
     const list = habits();
     document.body.classList.toggle('read-only', board.readOnly === true);
     const empty = loaded && list.length === 0;
-    document.body.classList.toggle('is-empty', empty);
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
     const days = Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(day, i - DAYS_SHOWN + 1));
     const doneToday = list.filter((h) => h.done.includes(day));
     $('score').textContent = loaded && list.length ? `${doneToday.length}/${list.length}` : '';

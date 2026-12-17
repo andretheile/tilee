@@ -228,3 +228,40 @@ describe('the shopping starter on a board', () => {
     }
   });
 });
+
+describe('the shopping starter fresh and emptied', () => {
+  it('fresh it invites on its cover and stays open; used and emptied it says "The list is empty" and is empty (both languages)', async (t) => {
+    for (const [lang, locale, words] of [
+      ['en', 'en-GB', { cover: 'Nothing on the list yet Open it and type what you need; it sorts itself by aisle.', opened: 'Nothing on the list yet Type what you need; it sorts itself by aisle.', emptied: 'The list is empty Type what you need; it sorts itself by aisle.', add: 'New item', del: 'Delete Milk' }],
+      ['de', 'de-DE', { cover: 'Noch nichts auf der Liste Öffne sie und schreib auf, was fehlt; sie sortiert sich nach Regalen.', opened: 'Noch nichts auf der Liste Schreib auf, was fehlt; sie sortiert sich nach Regalen.', emptied: 'Die Liste ist leer Schreib auf, was fehlt; sie sortiert sich nach Regalen.', add: 'Neuer Eintrag', del: 'Milk löschen' }],
+    ]) {
+      const html = renderStarter('shopping', lang);
+      const board = await openBoard({
+        fresh: { html, widget: 'fresh', view: 'cover', width: 300, height: 300 },
+        opened: { html, widget: 'fresh', width: 400, height: 400 },
+        emptied: { html, widget: 'emptied', data: { items: [], recent: ['Milk'] }, view: 'cover', width: 300, height: 300 },
+      }, { locale });
+      if (!board) return t.skip('no Chromium');
+      try {
+        const shown = (name) => board.frame(name).evaluate(() => document.getElementById('empty').innerText.replace(/\s+/g, ' ').trim());
+        const empty = async (name) => (await board.log()).empty.filter((e) => e.frame === name).at(-1)?.empty;
+        await until(async () => (await empty('emptied')) === true, { message: 'the emptied tile says it is empty' });
+        assert.equal(await empty('fresh'), false, 'a fresh tile is not empty: it invites');
+        assert.equal(await shown('fresh'), words.cover);
+        assert.equal(await shown('opened'), words.opened);
+        assert.equal(await shown('emptied'), words.emptied);
+        // Used and emptied: the person adds one and takes it out again.
+        const input = board.locator('opened').getByRole('textbox', { name: words.add });
+        await input.fill('Milk');
+        await input.press('Enter');
+        await until(async () => ((await board.stored('fresh'))?.items ?? []).length === 1, { message: 'stored' });
+        await board.locator('opened').getByRole('button', { name: words.del }).click();
+        await until(async () => (await empty('fresh')) === true && (await empty('opened')) === true, { message: 'emptied, it says so' });
+        assert.equal(await shown('fresh'), words.emptied);
+        assert.deepEqual(await board.problems(), []);
+      } finally {
+        await board.close();
+      }
+    }
+  });
+});

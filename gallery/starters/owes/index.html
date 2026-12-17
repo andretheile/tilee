@@ -81,17 +81,17 @@
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
   body.read-only .add, body.read-only .settle { display: none; }
-  body.is-empty .head, body.is-empty .sub, body.is-empty .scroll { display: none; }
-  body.is-empty .add.quiet { font-weight: 600; color: var(--board-fg); }   /* the first step when nobody is there */
+  body.blank .head, body.blank .sub, body.blank .scroll { display: none; }
+  body.blank .add.quiet { font-weight: 600; color: var(--board-fg); }   /* the first step when nobody is there */
 
   /* Smaller tiles: first the expenses, then the balances, then everything but the next payment. */
-  @media (max-height: 300px) { #expenses-part, body:not(.is-empty) .add.quiet { display: none; } }
+  @media (max-height: 300px) { #expenses-part, body:not(.blank) .add.quiet { display: none; } }
   @media (max-height: 200px) { #balances-part, .sub, .by { display: none; } }
-  @media (max-height: 170px) { body:not(.is-empty) .foot, .empty span, .empty svg, h3 { display: none; } }
+  @media (max-height: 170px) { body:not(.blank) .foot, .empty span, .empty svg, h3 { display: none; } }
   @media (max-height: 100px) {
     body { justify-content: center; gap: 2px; }
-    body:not(.is-empty) .head, .scroll, .foot { display: none; }
-    body:not(.is-empty) .tiny { display: block; }
+    body:not(.blank) .head, .scroll, .foot { display: none; }
+    body:not(.blank) .tiny { display: block; }
   }
   @media (max-width: 260px) { .settle, .bar { display: none; } .bal { grid-template-columns: minmax(0, 1fr) auto; } }
   /* A finger (manual/phone.md): a row is at least 44 px high, and "Settled" takes 44 px around it. */
@@ -325,7 +325,9 @@
     const balance = balances(state);
     const transfers = settleUp(balance);
     const empty = loaded && people.length === 0;
-    document.body.classList.toggle('is-empty', empty);
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
     $('empty').hidden = !empty;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
 

@@ -2,6 +2,8 @@
   "en": {
     "tasks": "To-dos",
     "nothingToDo": "Nothing to do",
+    "noTodos": "No to-dos yet",
+    "openToAdd": "Open it to add the first one, for someone or for anyone.",
     "addBelow": "Add a to-do below.",
     "addTask": "Add a to-do",
     "newTask": "New to-do",
@@ -30,6 +32,8 @@
   "de": {
     "tasks": "Aufgaben",
     "nothingToDo": "Nichts zu tun",
+    "noTodos": "Noch keine Aufgaben",
+    "openToAdd": "Öffne sie, um die erste einzutragen, für jemanden oder für alle.",
     "addBelow": "Trag unten eine Aufgabe ein.",
     "addTask": "Aufgabe eintragen",
     "newTask": "Neue Aufgabe",

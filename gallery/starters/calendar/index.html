@@ -299,7 +299,8 @@
     const days = agenda(state.events, names, now, today);
     const none = loaded && state.calendars.length === 0;
     $('empty').hidden = !none;
-    document.body.classList.toggle('is-empty', none);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', none && board.data !== null);
     $('agenda').hidden = none;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
 

@@ -65,13 +65,13 @@
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
   body.read-only .foot { display: none; }
-  body.is-empty .main, body.is-empty ul { display: none; }
-  body:not(.is-empty) .empty { display: none; }
+  body.blank .main, body.blank ul { display: none; }
+  body:not(.blank) .empty { display: none; }
 
   @media (min-width: 460px) { .weeks { display: inline; } }
   @media (max-height: 260px) { .bar { display: none; } }
   @media (max-height: 170px) {
-    ul, .more, .when, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
+    ul, .more, .when, .empty span, .empty svg, body:not(.blank) .foot { display: none; }
     .count { font-size: clamp(26px, 24vmin, 44px); }
   }
   @media (max-height: 100px) {
@@ -285,7 +285,9 @@
     const s = current();
     document.body.classList.toggle('read-only', board.readOnly === true);
     const empty = loaded && !s.date;
-    document.body.classList.toggle('is-empty', empty);
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
     $('edit').textContent = s.date && daysLeft(s.date, day) >= 0 ? T.change : T.setDate;
     $('add').hidden = !s.date;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;

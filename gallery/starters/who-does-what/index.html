@@ -12,7 +12,7 @@
      opened, every to-do with its delete button, the field to add one and "Clear done". */
   :root[data-view='cover'] .count { font-size: var(--t-l); font-weight: 650; color: var(--board-fg); }
   #first { flex: none; overflow: visible; }
-  /* "Add one below" is for the opened tile, where the field is. */
+  /* "Add one below" is for the opened tile, where the field is; the cover of a fresh list says to open it. */
   :root[data-view='cover'] #empty-hint { display: none; }
   .more { flex: none; margin: 0; font-size: var(--t-s); }
   /* The one line of a frame at most 100 px high: how many are open, then what. */
@@ -50,11 +50,11 @@
   .error { font-size: var(--t-s); color: var(--board-danger); }
   body.read-only .add, body.read-only .delete { display: none; }
   @media (max-height: 170px) { .bar, .hint, .meta, .more { display: none; } li { padding: 4px 0; } }
-  @media (max-height: 120px) { .add, #empty-hint { display: none; } }
+  @media (max-height: 120px) { .add, #empty-hint, #empty-invite { display: none; } }
   @media (max-height: 100px) {
     body { justify-content: center; }
     ul { display: none; }
-    body:not(.is-empty) .tiny { display: block; }
+    body:not(.blank) .tiny { display: block; }
   }
   @media (max-width: 260px) { select { display: none; } }
   /* A finger (manual/phone.md): a row is at least 44 px high, the tick and the delete button each
@@ -77,7 +77,7 @@
 <ul class="t-cover" id="first" aria-label="{{t.tasks}}"></ul>
 <p class="more t-cover t-muted" id="more" hidden></p>
 <ul class="t-fade t-detail" id="list" aria-label="{{t.tasks}}"></ul>
-<div class="empty t-empty" id="empty" hidden><strong>{{t.nothingToDo}}</strong><span id="empty-hint">{{t.addBelow}}</span></div>
+<div class="empty t-empty" id="empty" hidden><strong id="empty-title">{{t.nothingToDo}}</strong><span class="t-cover" id="empty-invite" hidden>{{t.openToAdd}}</span><span id="empty-hint">{{t.addBelow}}</span></div>
 <div class="error" id="error" role="status" hidden></div>
 <form class="add t-detail" id="add" autocomplete="off">
   <input class="t-field" id="input" maxlength="200" placeholder="{{t.addTask}}" aria-label="{{t.newTask}}">
@@ -232,7 +232,10 @@
     $('more').hidden = todo.length <= FIRST;
     $('more').textContent = fill(T.more, { n: todo.length - FIRST });
     if (focused && focusedIn) [...$(focusedIn).querySelectorAll('.check')].find((b) => b.getAttribute('aria-label') === focused)?.focus();
-    document.body.classList.toggle('is-empty', loaded && items.length === 0);
+    // Nothing ever stored: the list is fresh, stays open and invites; used and emptied, the board shows its bar.
+    const fresh = board.data === null;
+    document.body.classList.toggle('blank', loaded && items.length === 0);
+    document.body.classList.toggle('is-empty', loaded && items.length === 0 && !fresh);
     $('tiny').replaceChildren();
     if (todo.length) {
       const b = document.createElement('b');
@@ -249,6 +252,8 @@
     $('clear').textContent = done > 0 ? fill(T.clearDone, { n: done }) : T.tidy;
     $('list').hidden = items.length === 0;
     $('empty').hidden = !loaded || items.length > 0;
+    $('empty-title').textContent = fresh ? T.noTodos : T.nothingToDo;
+    $('empty-invite').hidden = !fresh || board.readOnly === true;
     $('empty-hint').textContent = board.readOnly ? T.listEmpty : T.addBelow;
     $('hint').hidden = !(knows() && !me());
     $('hint').textContent = T.unnamed;

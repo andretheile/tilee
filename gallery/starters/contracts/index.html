@@ -72,14 +72,14 @@
   .error { color: var(--board-danger); font-size: var(--t-s); }
 
   body.read-only .add { display: none; }
-  body.is-empty .top, body.is-empty .hint { display: none; }
+  body.blank .top, body.blank .hint { display: none; }
 
   /* Smaller tiles drop the secondary parts first. */
   @media (max-height: 260px) { .hint { display: none; } }
   @media (max-height: 200px) { .summary { display: none; } }
   @media (max-height: 170px) {
-    ul, .more, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
-    body:not(.is-empty) .next { display: flex; }
+    ul, .more, .empty span, .empty svg, body:not(.blank) .foot { display: none; }
+    body:not(.blank) .next { display: flex; }
   }
   @media (max-height: 100px) {
     body { justify-content: center; gap: 2px; }
@@ -339,7 +339,9 @@
     const yearly = running.reduce((sum, r) => sum + yearlyCents(priceOf(r.c), r.c.per), 0);
     const soon = rows.filter((r) => r.s.state === 'deadline' && toDays(r.s.cancelBy) - toDays(day) <= SOON_DAYS);
     const empty = loaded && rows.length === 0;
-    document.body.classList.toggle('is-empty', empty);
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
     $('total').textContent = loaded ? money(monthly) : '–';
     $('summary').replaceChildren();
     if (rows.length) {

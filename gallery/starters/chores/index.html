@@ -75,16 +75,16 @@
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
   body.read-only .add { display: none; }
-  body.is-empty .top { display: none; }
-  body.is-empty .add.quiet { font-weight: 600; color: var(--board-fg); }
+  body.blank .top { display: none; }
+  body.blank .add.quiet { font-weight: 600; color: var(--board-fg); }
 
-  @media (max-height: 300px) { .last, body:not(.is-empty) .add.quiet { display: none; } }
+  @media (max-height: 300px) { .last, body:not(.blank) .add.quiet { display: none; } }
   @media (max-height: 200px) { .sub, .by { display: none; } .avatar { display: none; } .chore { grid-template-columns: minmax(0, 1fr) auto; } }
-  @media (max-height: 170px) { body:not(.is-empty) .foot, .empty span, .empty svg, .more { display: none; } }
+  @media (max-height: 170px) { body:not(.blank) .foot, .empty span, .empty svg, .more { display: none; } }
   @media (max-height: 100px) {
     body { justify-content: center; }
     .top, ul, .foot, .more { display: none; }
-    body:not(.is-empty) .tiny { display: block; }
+    body:not(.blank) .tiny { display: block; }
   }
   /* Narrow tiles: no avatar, and the done button shows its tick alone (its name stays for screen readers). */
   @media (max-width: 260px) {
@@ -377,7 +377,9 @@
     const rows = chores.map((c) => ({ c, s: standing(c, people, day) }));
     const open = rows.filter((r) => r.s.started && !r.s.done);
     const empty = loaded && chores.length === 0;
-    document.body.classList.toggle('is-empty', empty);
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
     $('empty').hidden = !empty;
     $('empty-title').textContent = people.length ? T.emptyTitle : T.emptyNobody;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : people.length ? T.emptyText : T.emptyNobodyText;

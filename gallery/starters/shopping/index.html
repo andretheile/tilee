@@ -61,11 +61,11 @@
   body.read-only .item { cursor: default; }
 
   @media (max-height: 260px) { .again, .by { display: none; } }
-  @media (max-height: 170px) { body:not(.is-empty) .add, .empty span, .empty svg, .more { display: none; } }
+  @media (max-height: 170px) { body:not(.blank) .add, .empty span, .empty svg, .more { display: none; } }
   @media (max-height: 100px) {
     body { justify-content: center; }
     .list, .first, .count, .add { display: none; }
-    body:not(.is-empty) .tiny { display: block; }
+    body:not(.blank) .tiny { display: block; }
   }
   /* A finger (manual/phone.md): every row, the delete button, "Clear" and each chip are at least
      44 px, and the chips stand 8 px apart. */
@@ -86,7 +86,8 @@
 <div class="list t-fade t-detail" id="list" aria-label="{{t.listLabel}}"></div>
 <div class="empty t-empty" id="empty" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11h10.2L20 7H6.3"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg>
-  <strong>{{t.emptyTitle}}</strong>
+  <strong id="empty-title">{{t.emptyTitle}}</strong>
+  <span class="t-cover" id="empty-invite" hidden>{{t.freshText}}</span>
   <span id="empty-text">{{t.emptyText}}</span>
 </div>
 <div class="again t-detail" id="again" hidden></div>
@@ -272,8 +273,15 @@
     const open = view.items.filter((i) => !i.done);
     const basket = view.items.filter((i) => i.done);
     const empty = loaded && view.items.length === 0;
-    document.body.classList.toggle('is-empty', empty);
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
     $('empty').hidden = !empty;
+    // A fresh list has no field on its cover: the cover says to open it; opened, the field is there.
+    const invite = board.data === null && board.readOnly !== true;
+    $('empty-title').textContent = board.data === null ? T.freshTitle : T.emptyTitle;
+    $('empty-invite').hidden = !invite;
+    $('empty-text').classList.toggle('t-detail', invite);
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
     $('count').textContent = view.items.length ? (open.length ? plural(T.toGet, open.length) : T.allInBasket) : '';
     $('tiny').replaceChildren();

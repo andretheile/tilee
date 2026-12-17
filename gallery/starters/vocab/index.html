@@ -59,7 +59,7 @@
   @media (max-height: 260px) { .boxes { display: none; } }
   @media (max-height: 120px) { .rest .line { display: none; } }
   @media (max-height: 170px) {
-    body:not(.is-empty) .foot, .empty span, .empty svg, .top .link { display: none; }
+    body:not(.blank) .foot, .empty span, .empty svg, .top .link { display: none; }
     .rest { gap: 8px; }
     .card { padding: 4px; }
   }
@@ -283,7 +283,9 @@
     const list = cards();
     document.body.classList.toggle('read-only', board.readOnly === true);
     const empty = loaded && list.length === 0;
-    document.body.classList.toggle('is-empty', empty);
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
     $('empty').hidden = !empty;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
     const current = session && !session.finished ? list.find((c) => c.id === session.current) : null;

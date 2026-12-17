@@ -366,7 +366,8 @@
     $('new-meter').hidden = meters.length === 0;
     for (const id of ['view', 'chart', 'legend', 'foot']) $(id).hidden = empty || !loaded;
     $('empty').hidden = !empty;
-    document.body.classList.toggle('is-empty', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
     if (empty) {
       $('empty-title').textContent = meter ? T.noReadings : T.noMeters;
       $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : meter ? T.noReadingsText : T.noMetersText;
