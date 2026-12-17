@@ -123,6 +123,13 @@ describe('the wide grid while tiles are collapsed', () => {
     expect(drawnAt(layout, ['a', 'b'])).toEqual({ a: [0, 1], b: [0, 1], wide: [1, 2] });
   });
 
+  it('a collapsed tile below another frees its rows too: what stands below it goes up through the stack, not held by a tile higher up', () => {
+    const layout = [tile('top', 0, 0, 4, 2), tile('mid', 0, 2, 4, 3), tile('low', 0, 5, 4, 2), tile('side', 4, 0, 4, 2), tile('span', 4, 2, 6, 2), tile('under', 4, 4, 4, 3)];
+    expect(drawnAt(layout, ['mid'])).toEqual({ top: [0, 2], mid: [2, 1], low: [3, 2], side: [0, 2], span: [2, 2], under: [4, 3] });
+    expect(drawnAt(layout, ['span'])).toEqual({ top: [0, 2], mid: [2, 3], low: [5, 2], side: [0, 2], span: [2, 1], under: [3, 3] });
+    expect(drawnAt(layout, ['top', 'mid'])).toEqual({ top: [0, 1], mid: [1, 1], low: [2, 2], side: [0, 2], span: [2, 2], under: [4, 3] });
+  });
+
   it('a gap a person left stays: above the first tile, and between a tile and the one below it', () => {
     const layout = [tile('a', 0, 2, 4, 3), tile('below', 0, 7, 4, 2), tile('side', 4, 0, 4, 2)];
     expect(drawnAt(layout, ['a'])).toEqual({ a: [2, 1], below: [5, 2], side: [0, 2] });

@@ -398,28 +398,33 @@ export function collapsedOf(tile: { collapsed?: boolean }): { collapsed?: boolea
 /**
  * Where the entries of a wide grid are drawn while some tiles are collapsed (`collapsed` says which):
  * a collapsed tile one row high, and what stands below it in its columns as far up as that freed, and
- * no further. Each entry keeps the rows it had between it and the entries above it in its columns
- * (a gap a person left stays), so it moves up exactly as far as the lowest of those moved up or
- * shrank; one with nothing above it stays. Columns, widths and the other heights stay; nothing
- * overlaps, and nothing goes lower than it was, so the grid never grows. Only for drawing: the
- * entries' own places are not changed, and an entry that is drawn where it is is the same object.
+ * no further. Each entry keeps the rows it had between it and the entry right above it in each of its
+ * columns (a gap a person left stays), so it moves up as far as the least of what those freed below
+ * them (by moving up or shrinking); one with nothing above it stays. Columns, widths and the other
+ * heights stay; nothing overlaps, and nothing goes lower than it was, so the grid never grows. Only
+ * for drawing: the entries' own places are not changed, and an entry that is drawn where it is is the
+ * same object.
  */
 export function collapsedPlaces<T extends { x: number; y: number; w: number; h: number }>(layout: readonly T[], collapsed: (entry: T) => boolean): T[] {
   const fromTop = layout.map((entry, index) => ({ entry, index })).sort((a, b) => a.entry.y - b.entry.y || a.entry.x - b.entry.x);
-  const drawn = new Map<number, { y: number; h: number }>();
+  /** The rows each entry drawn so far freed below it: how far it moved up, and how much it shrank. */
+  const freed = new Map<number, number>();
   const result = [...layout];
   for (const { entry, index } of fromTop) {
-    let y = entry.y;
-    let above = false;
-    for (const [other, at] of drawn) {
-      const was = layout[other]!;
-      if (was.x >= entry.x + entry.w || entry.x >= was.x + was.w || was.y >= entry.y) continue;
-      const lowest = at.y + at.h + (entry.y - was.y - was.h);
-      y = above ? Math.max(y, lowest) : lowest;
-      above = true;
+    let up: number | null = null;
+    for (let column = entry.x; column < entry.x + entry.w; column++) {
+      // The entry right above it in this column: the lowest of those above that cover it.
+      let right: { bottom: number; freed: number } | null = null;
+      for (const [other, by] of freed) {
+        const was = layout[other]!;
+        if (column < was.x || column >= was.x + was.w || was.y >= entry.y) continue;
+        if (!right || was.y + was.h > right.bottom) right = { bottom: was.y + was.h, freed: by };
+      }
+      if (right) up = Math.min(up ?? right.freed, right.freed);
     }
     const h = collapsed(entry) ? 1 : entry.h;
-    drawn.set(index, { y, h });
+    const y = entry.y - (up ?? 0);
+    freed.set(index, entry.y - y + entry.h - h);
     if (y !== entry.y || h !== entry.h) result[index] = { ...entry, y, h };
   }
   return result;
