@@ -194,8 +194,9 @@ test('off Apple systems the chat has no shortcut: Ctrl+K and Cmd+K belong to the
 
 // --- the dock -----------------------------------------------------------------------------------
 
+// It fills its tile (t-fill), on a phone too, so that the dock lies over it where the tests say.
 const NOTE =
-  '<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:8px;height:100vh"><input id="f" aria-label="Note"><p id="v">none</p><script>' +
+  '<!doctype html><html><head><meta charset="utf-8"></head><body class="t-fill" style="margin:0;padding:8px;height:100vh"><input id="f" aria-label="Note"><p id="v">none</p><script>' +
   'var f = document.getElementById("f"); f.addEventListener("input", function () { document.getElementById("v").textContent = "typed:" + f.value; });' +
   '</script></body></html>\n';
 

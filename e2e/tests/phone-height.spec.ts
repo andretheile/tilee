@@ -53,6 +53,7 @@ const PINNED: PinnedEntry[] = [
   { folder: 'lines', groupTitle: 'Lines', x: 0, y: 9, w: 4, h: 3, subTiles: [{ widget: 'one', x: 0, y: 0, w: 4, h: 3 }, { widget: 'two', x: 4, y: 0, w: 4, h: 3 }] } as PinnedEntry,
   { folder: 'covered', groupTitle: 'Covered', cover: 'three', x: 4, y: 9, w: 4, h: 3, subTiles: [{ widget: 'three', x: 0, y: 0, w: 4, h: 3 }, { widget: 'four', x: 4, y: 0, w: 4, h: 3 }] } as PinnedEntry,
   { widget: 'liar', x: 8, y: 9, w: 4, h: 3 },
+  { widget: 'setup', x: 0, y: 12, w: 4, h: 3 },
 ];
 
 function files(): Record<string, string> {
@@ -89,6 +90,9 @@ function files(): Record<string, string> {
     'widgets/four/widget.json': manifest('Four', 3),
     'widgets/liar/index.html': LIAR,
     'widgets/liar/widget.json': manifest('Liar', 3),
+    'widgets/setup/index.html': page('<p style="margin:0">Set up</p>'),
+    'widgets/setup/widget.json': manifest('Setup', 3, { refresh: { command: './r.mjs', every: '1h', secrets: ['KEY'] }, setup: [{ id: 'key', title: 'Enter the key', does: 'secret:KEY' }] }),
+    'widgets/setup/r.mjs': 'console.log(1)\n',
   };
 }
 
@@ -187,6 +191,14 @@ test('on a phone a strip adds to its tile, a card is as high as it is, a folder 
   expect(broken).toBeGreaterThanOrEqual(40);
   expect(broken).toBeLessThanOrEqual(FULL_3);
   await expect(bodyOf(p, 'broken').locator('.tile-error')).toBeVisible();
+  // The set-up card: its whole list, not its one line, and the body as high as the card.
+  const setup = bodyOf(p, 'setup').getByTestId('tile-setup');
+  await setup.scrollIntoViewIfNeeded();
+  await expect(setup).toBeVisible();
+  await expect(setup).not.toHaveClass(/tile-setup-compact/);
+  const card = await heightOf(setup);
+  expect(card).toBeGreaterThan(80);
+  expect(Math.abs((await heightOf(bodyOf(p, 'setup'))) - Math.min(card, FULL_3))).toBeLessThanOrEqual(1);
 
   // A folder of two lines: as long as two lines, not its three rows.
   const lines = p.locator('.cell[data-folder="lines"]');

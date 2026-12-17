@@ -1182,7 +1182,10 @@ button.tile-collapse:disabled {
     max-height: var(--frame-h);
   }
 
+  /* A card that lies over the whole body elsewhere (the set-up) stands in it here, and gives it its height. */
   .grid[data-narrow]:not([data-arranging]) .tile-body[data-fit='card'] > * {
+    position: relative;
+    inset: auto;
     flex: 0 1 auto;
     height: auto;
     min-height: 0;
