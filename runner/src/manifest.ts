@@ -4,7 +4,8 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { MAX_FILE_BYTES, WIDGET_NAME } from './limits.ts';
+import { WIDGET_NAME } from './limits.ts';
+import { SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';
 import type { RepoFiles } from './repo-files.ts';
 import { MAX_SECRETS, secretNameProblem } from './secrets.ts';
 import { projectNameProblem } from './projects.ts';
@@ -255,7 +256,7 @@ export async function readConnect(dir: string, widget: string, files?: RepoFiles
 export async function readManifest(file: string, files?: RepoFiles): Promise<Record<string, unknown> | 'missing' | 'unreadable'> {
   if (files) {
     // Read as work, through no link.
-    const found = await files.read(file, MAX_FILE_BYTES).catch((error: unknown) => ((error as { code?: string }).code === 'EFBIG' ? ('unreadable' as const) : ('missing' as const)));
+    const found = await files.read(file, SNAPSHOT_MAX_FILE_BYTES).catch((error: unknown) => ((error as { code?: string }).code === 'EFBIG' ? ('unreadable' as const) : ('missing' as const)));
     if (found === 'unreadable' || found === 'missing') return found;
     if (found.type !== 'file') return found.type === 'missing' || found.type === 'link' ? 'missing' : 'unreadable';
     try {
@@ -268,7 +269,7 @@ export async function readManifest(file: string, files?: RepoFiles): Promise<Rec
   try {
     const stat = await fs.lstat(file);
     if (!stat.isFile()) return 'missing';
-    if (stat.size > MAX_FILE_BYTES) return 'unreadable';
+    if (stat.size > SNAPSHOT_MAX_FILE_BYTES) return 'unreadable';
     const manifest: unknown = JSON.parse(await fs.readFile(file, 'utf8'));
     if (manifest === null || typeof manifest !== 'object' || Array.isArray(manifest)) return 'unreadable';
     return manifest as Record<string, unknown>;

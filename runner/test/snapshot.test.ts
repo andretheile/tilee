@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Git } from '../src/git.ts';
-import { MAX_FILE_BYTES, isAllowedPath } from '../src/limits.ts';
+import { isSnapshotPath, SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';
 import { MAX_PROBLEMS, buildDraft, buildPublished, problemsFor, selectFiles, type Candidate } from '../src/snapshot.ts';
 import { cleanupTmp, commitAll, gitEnv, initRepo, tmpDir, write, writeWorkspace } from './helpers.ts';
 
@@ -10,12 +10,12 @@ afterEach(cleanupTmp);
 
 describe('allowed paths', () => {
   it('accepts exactly board.json, theme.json and the two files of a validly named widget', () => {
-    for (const p of ['board.json', 'theme.json', 'widgets/todo/index.html', 'widgets/a-1/widget.json']) expect(isAllowedPath(p)).toBe(true);
+    for (const p of ['board.json', 'theme.json', 'widgets/todo/index.html', 'widgets/a-1/widget.json']) expect(isSnapshotPath(p)).toBe(true);
     for (const p of [
       'AGENTS.md', 'widgets/todo/refresh.mjs', 'widgets/todo/sub/index.html', 'widgets/Todo/index.html',
       'widgets/-x/index.html', `widgets/${'a'.repeat(41)}/index.html`, '.board/config.json', 'node_modules/x/index.html',
       'widgets/todo/../board.json', '/board.json', 'widgets//index.html', 'manual/storage.md', 'examples/connect/widget.json',
-    ]) expect(isAllowedPath(p)).toBe(false);
+    ]) expect(isSnapshotPath(p)).toBe(false);
   });
 });
 
@@ -102,14 +102,14 @@ describe('draft snapshot', () => {
     const dir = tmpDir();
     writeWorkspace(dir);
     write(dir, 'widgets/big/widget.json', '{"title":"Big"}');
-    write(dir, 'widgets/big/index.html', 'x'.repeat(MAX_FILE_BYTES + 1));
+    write(dir, 'widgets/big/index.html', 'x'.repeat(SNAPSHOT_MAX_FILE_BYTES + 1));
     write(dir, 'widgets/edge/widget.json', '{"title":"Edge"}');
-    write(dir, 'widgets/edge/index.html', 'y'.repeat(MAX_FILE_BYTES));
+    write(dir, 'widgets/edge/index.html', 'y'.repeat(SNAPSHOT_MAX_FILE_BYTES));
 
     const built = await buildDraft(dir, null);
     expect(built.snapshot.files['widgets/big/index.html']).toBeUndefined();
     expect(built.snapshot.files['widgets/big/widget.json']).toBe('{"title":"Big"}');
-    expect(built.snapshot.files['widgets/edge/index.html']).toHaveLength(MAX_FILE_BYTES);
+    expect(built.snapshot.files['widgets/edge/index.html']).toHaveLength(SNAPSHOT_MAX_FILE_BYTES);
     expect(built.skipped).toEqual([{ path: 'widgets/big/index.html', reason: expect.stringContaining('larger than 1 MB') }]);
   });
 

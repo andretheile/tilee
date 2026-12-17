@@ -244,10 +244,8 @@ import { isModelName } from '../../rules/model-names.ts';
 import { askDigestPart, readAsk } from '../../rules/job-ask.ts';
 import { runTokenMay } from '../../rules/run-paths.ts';
 import { tileRunDigest } from '../../rules/tile-runs.ts';
+import { isSnapshotPath, playbookOf, SNAPSHOT_MAX_BYTES, SNAPSHOT_MAX_FILE_BYTES } from '../../rules/snapshot.ts';
 
-export const ALLOWED_PATH = /^(board\.json|theme\.json|widgets\/[a-z0-9][a-z0-9-]{0,39}\/(index\.html|widget\.json))$/;
-/** A tile's playbook, which only a draft may carry, as the hub takes it. */
-const PLAYBOOK_PATH = /^playbooks\/[a-z0-9][a-z0-9-]{0,39}\.md$/;
 const WIDGET_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const TOKEN_FORMAT = /^bw_[A-Za-z0-9_-]{43}$/;
 const MB = 1024 * 1024;
@@ -1619,15 +1617,15 @@ export class MockHub {
       const widgets = new Set<string>();
       let total = 0;
       for (const [p, text] of Object.entries(files)) {
-        if (!ALLOWED_PATH.test(p) && !(kind === 'draft' && PLAYBOOK_PATH.test(p))) throw new ApiError(400, 'invalid_path', `Path not allowed: ${p}`);
+        if (!isSnapshotPath(p) && !(kind === 'draft' && playbookOf(p) !== null)) throw new ApiError(400, 'invalid_path', `Path not allowed: ${p}`);
         if (typeof text !== 'string') throw new ApiError(400, 'invalid_body', `File ${p} must be a string`);
         const size = Buffer.byteLength(text);
-        if (size > MB) throw new ApiError(413, 'too_large', `${p} is larger than 1 MB`);
+        if (size > SNAPSHOT_MAX_FILE_BYTES) throw new ApiError(413, 'too_large', `${p} is larger than 1 MB`);
         total += size;
         if (p.startsWith('widgets/')) widgets.add(p.split('/')[1] ?? '');
       }
       if (widgets.size > 200) throw new ApiError(413, 'too_large', 'More than 200 widgets');
-      if (total > 8 * MB) throw new ApiError(413, 'too_large', 'Snapshot is larger than 8 MB');
+      if (total > SNAPSHOT_MAX_BYTES) throw new ApiError(413, 'too_large', 'Snapshot is larger than 8 MB');
       const previous = user.snapshots[kind];
       const next: Snapshot = { commit: body.commit, files: files as Record<string, string>, at: new Date().toISOString() };
       user.snapshots[kind] = next;

@@ -13,7 +13,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { CompressedBodies, LOOP_COMPRESS_MAX_BYTES, SUPPORTED_ENCODINGS, type ContentEncoding } from '../src/compress.ts';
 import { createHub, type Hub } from '../src/hub.ts';
 import type { BoardResponse } from '../src/shared/types.ts';
-import { SNAPSHOT_MAX_FILE_BYTES } from '../src/snapshots.ts';
+import { SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';
 import { DOCUMENT_REQUESTS_PER_MINUTE, type WidgetApp } from '../src/widget-server.ts';
 import { boardFiles, cookiesFrom, freePort, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
 

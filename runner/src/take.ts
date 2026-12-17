@@ -26,7 +26,8 @@
 
 import { playbookProblems, playbookSha } from '@tilee/rules/playbook';
 import type { Git } from './git.ts';
-import { MAX_FILE_BYTES, WIDGET_NAME } from './limits.ts';
+import { WIDGET_NAME } from './limits.ts';
+import { SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';
 import { takenHash, tileFacts, type TakenFile, type TileFacts } from '@tilee/rules/taken';
 import { candidate, entryShapeProblem, manifestSize, TAKE_FILE, TAKE_FILE_MAX_BYTES, TAKE_MAX_FILES, TAKE_MAX_TRIES, TAKE_TOTAL_MAX_BYTES, withTile } from '@tilee/rules/board-rules';
 import { say, type Said, type Sentence } from './said.ts';
@@ -370,7 +371,7 @@ export async function checkTile(git: Git, check: { widget: string; entry: string
   const files: TakenFile[] = [];
   for (const entry of entries) {
     if (entry.type !== 'file' || !TAKE_FILE.test(entry.name)) continue;
-    const data = await git.files.readFile(`${folder}/${entry.name}`, MAX_FILE_BYTES);
+    const data = await git.files.readFile(`${folder}/${entry.name}`, SNAPSHOT_MAX_FILE_BYTES);
     if (data) files.push({ path: entry.name, content: data.toString('utf8') });
   }
   const record = recordIn(files.find((f) => f.path === 'widget.json')?.content);

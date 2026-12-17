@@ -18,16 +18,14 @@ import path from 'node:path';
 import { PLAYBOOK_LIMITS } from '@tilee/rules/playbook';
 import type { Git } from './git.ts';
 import {
-  MAX_FILE_BYTES,
-  MAX_SNAPSHOT_BYTES,
-  MAX_WIDGETS,
-  TOP_FILES,
-  WIDGET_FILES,
-  WIDGET_NAME,
-  isAllowedPath,
+  isSnapshotPath,
   playbookOf,
-  widgetOf,
-} from './limits.ts';
+  SNAPSHOT_MAX_BYTES,
+  SNAPSHOT_MAX_FILE_BYTES,
+  SNAPSHOT_TOP_FILES,
+  SNAPSHOT_WIDGET_FILES,
+} from '@tilee/rules/snapshot';
+import { MAX_WIDGETS, WIDGET_NAME, widgetOf } from './limits.ts';
 
 /** A problem the hub adds to the view's problems. */
 export interface Problem {
@@ -117,10 +115,10 @@ const MB = 1024 * 1024;
 
 function order(a: string, b: string): number {
   const rank = (p: string) => {
-    const top = (TOP_FILES as readonly string[]).indexOf(p);
+    const top = (SNAPSHOT_TOP_FILES as readonly string[]).indexOf(p);
     if (top >= 0) return [top, '', 0] as const;
     const widget = widgetOf(p) ?? '';
-    return [TOP_FILES.length, widget, (WIDGET_FILES as readonly string[]).indexOf(path.posix.basename(p))] as const;
+    return [SNAPSHOT_TOP_FILES.length, widget, (SNAPSHOT_WIDGET_FILES as readonly string[]).indexOf(path.posix.basename(p))] as const;
   };
   const [ra, wa, fa] = rank(a);
   const [rb, wb, fb] = rank(b);
@@ -130,10 +128,10 @@ function order(a: string, b: string): number {
 }
 
 /** The paths a draft may carry: a published snapshot's and the tiles' playbooks. */
-const isDraftPath = (p: string): boolean => isAllowedPath(p) || playbookOf(p) !== null;
+const isDraftPath = (p: string): boolean => isSnapshotPath(p) || playbookOf(p) !== null;
 
 /** The most a file of this path may have: a playbook's limit, or 1 MB. */
-const limitOf = (p: string): number => (playbookOf(p) === null ? MAX_FILE_BYTES : PLAYBOOK_LIMITS.bytes);
+const limitOf = (p: string): number => (playbookOf(p) === null ? SNAPSHOT_MAX_FILE_BYTES : PLAYBOOK_LIMITS.bytes);
 
 function tooLarge(p: string, size: number): string {
   return playbookOf(p) === null ? `larger than 1 MB (${(size / MB).toFixed(2)} MB)` : `larger than a playbook may be (${size} bytes, at most ${PLAYBOOK_LIMITS.bytes})`;
@@ -145,7 +143,7 @@ function tooLarge(p: string, size: number): string {
  * PLAYBOOK_LIMITS.bytes) and 8 MB in all. A widget that would push the snapshot over 8 MB is left out
  * as a whole, with its playbook, so the hub never sees half a widget because of the total.
  */
-export async function selectFiles(candidates: readonly Candidate[], read: ReadFiles, guard?: SecretGuard, allow: (p: string) => boolean = isAllowedPath): Promise<{ files: Record<string, string>; bytes: number; skipped: Skipped[] }> {
+export async function selectFiles(candidates: readonly Candidate[], read: ReadFiles, guard?: SecretGuard, allow: (p: string) => boolean = isSnapshotPath): Promise<{ files: Record<string, string>; bytes: number; skipped: Skipped[] }> {
   const skipped: Skipped[] = [];
   const allowed = candidates.filter((c) => allow(c.path)).sort((a, b) => order(a.path, b.path));
 
@@ -203,7 +201,7 @@ export async function selectFiles(candidates: readonly Candidate[], read: ReadFi
   }
   for (const [widget, group] of groups) {
     const groupBytes = group.reduce((sum, f) => sum + f.size, 0);
-    if (bytes + groupBytes > MAX_SNAPSHOT_BYTES) {
+    if (bytes + groupBytes > SNAPSHOT_MAX_BYTES) {
       for (const f of group) skipped.push({ path: f.path, reason: `the snapshot would exceed 8 MB${widget ? ` with widget "${widget}"` : ''}` });
       continue;
     }
@@ -235,7 +233,7 @@ async function lstatOrNull(file: string) {
 /** Allowed files in the working folder, each tile's playbook too. Directories and files that are symbolic links are skipped. */
 async function draftCandidates(dir: string): Promise<Candidate[]> {
   const candidates: Candidate[] = [];
-  for (const name of TOP_FILES) {
+  for (const name of SNAPSHOT_TOP_FILES) {
     const stat = await lstatOrNull(path.join(dir, name));
     if (stat?.isFile()) candidates.push({ path: name, size: stat.size });
   }
@@ -252,7 +250,7 @@ async function draftCandidates(dir: string): Promise<Candidate[]> {
   const playbooks = (await lstatOrNull(path.join(dir, 'playbooks')))?.isDirectory() === true;
   for (const entry of entries) {
     if (!entry.isDirectory() || !WIDGET_NAME.test(entry.name)) continue; // a symlink is not a directory here
-    for (const file of WIDGET_FILES) {
+    for (const file of SNAPSHOT_WIDGET_FILES) {
       const stat = await lstatOrNull(path.join(widgetsDir, entry.name, file));
       if (stat?.isFile()) candidates.push({ path: `widgets/${entry.name}/${file}`, size: stat.size });
     }
@@ -272,7 +270,7 @@ function readFromFolder(dir: string): ReadFiles {
       try {
         handle = await fs.open(path.join(dir, f.path), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
         const stat = await handle.stat();
-        if (!stat.isFile() || stat.size > MAX_FILE_BYTES) continue; // replaced since it was listed
+        if (!stat.isFile() || stat.size > SNAPSHOT_MAX_FILE_BYTES) continue; // replaced since it was listed
         out.set(f.path, await handle.readFile());
       } catch {
         // Gone, unreadable or a symbolic link now: leave it out.
@@ -293,7 +291,7 @@ export async function buildDraft(dir: string, head: string | null, guard?: Secre
 /** Regular files of a commit; symbolic links (mode 120000) and submodules are never uploaded. */
 export async function buildPublished(git: Git, commit: string, guard?: SecretGuard): Promise<BuiltSnapshot> {
   const entries = (await git.lsTree(commit)).filter(
-    (e) => e.type === 'blob' && (e.mode === '100644' || e.mode === '100755') && isAllowedPath(e.path),
+    (e) => e.type === 'blob' && (e.mode === '100644' || e.mode === '100755') && isSnapshotPath(e.path),
   );
   const oidByPath = new Map(entries.map((e) => [e.path, e.oid]));
   const read: ReadFiles = async (files) => {

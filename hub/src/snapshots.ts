@@ -43,14 +43,13 @@ import { USER_ID_PATTERN } from './config.ts';
 import { isInside, isNotFound, readInside, realRoot } from './files.ts';
 import { problemOf, say } from './said.ts';
 import { randomSecret } from './secrets.ts';
-import { BOARD_MAX_WIDGETS, BOARD_VIEWS, WIDGET_NAME_PATTERN, type BoardView, type Problem } from './shared/types.ts';
+import { BOARD_MAX_WIDGETS, BOARD_VIEWS, type BoardView, type Problem } from './shared/types.ts';
 import { isPlainObject } from './validate.ts';
 import { PLAYBOOK_LIMITS } from '@tilee/rules/playbook';
+import { isSnapshotPath, playbookOf, SNAPSHOT_MAX_BYTES, SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';
 import { emptySnapshot, loadWorkspaceFrom, memoryReader, type WorkspaceReader, type WorkspaceSnapshot } from './workspace.ts';
 
 const SNAPSHOT_MAX_WIDGETS = BOARD_MAX_WIDGETS;
-export const SNAPSHOT_MAX_FILE_BYTES = 1024 * 1024;
-export const SNAPSHOT_MAX_BYTES = 8 * 1024 * 1024;
 /** SNAPSHOT_CACHE_MB's default: what the loaded snapshots may hold in memory. */
 const DEFAULT_SNAPSHOT_CACHE_BYTES = 128 * 1024 * 1024;
 /** The collector runs this long after the hub started, and then every hour. */
@@ -69,6 +68,7 @@ const HEX_PREFIX_PATTERN = /^[0-9a-f]{2}$/;
 export const SNAPSHOT_RECORD = '.snapshot.json';
 /** In a view whose upload wrote files the account did not have: the collector shares them. */
 const UNSHARED_FILE = '.unshared';
+/** A widget's files in the order #load gives them back. */
 const WIDGET_FILES = ['index.html', 'widget.json'] as const;
 /** What a cache entry costs besides what its snapshot holds; a file's recorded hash and size besides. */
 const ENTRY_BYTES = 1024;
@@ -118,26 +118,15 @@ function sha256Of(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-/** A tile's playbook, `playbooks/<name>.md`: its tile's name, or null for any other path. */
-function playbookPathWidget(rel: string): string | null {
-  const match = /^playbooks\/([^/]+)\.md$/.exec(rel);
-  return match && WIDGET_NAME_PATTERN.test(match[1]!) ? match[1]! : null;
-}
-
 /**
- * Classifies an upload path. Allowed are exactly `board.json`, `theme.json`,
- * `widgets/<name>/index.html` and `widgets/<name>/widget.json`, with the widget name pattern
- * (WIDGET_NAME_PATTERN), and in a draft the tiles' playbooks, `playbooks/<name>.md`. Returns the widget
- * name, '' for the two board files, or null for anything else.
+ * Classifies an upload path: one of a snapshot's files (isSnapshotPath), and in a draft the tiles'
+ * playbooks, `playbooks/<name>.md`. Returns the widget name, '' for the two board files, or null for
+ * anything else.
  */
 function snapshotPathWidget(rel: string, view: BoardView): string | null {
   if (rel === 'board.json' || rel === 'theme.json') return '';
-  if (view === 'draft' && playbookPathWidget(rel) !== null) return playbookPathWidget(rel);
-  const parts = rel.split('/');
-  if (parts.length !== 3 || parts[0] !== 'widgets') return null;
-  const [, name = '', file = ''] = parts;
-  if (!WIDGET_NAME_PATTERN.test(name)) return null;
-  return (WIDGET_FILES as readonly string[]).includes(file) ? name : null;
+  if (view === 'draft' && playbookOf(rel) !== null) return playbookOf(rel);
+  return isSnapshotPath(rel) ? rel.split('/')[1]! : null;
 }
 
 type FilesCheck = { ok: true } | { ok: false; status: 400 | 413; code: string; message: string };
@@ -164,7 +153,7 @@ export function checkSnapshotFiles(files: Readonly<Record<string, string>>, view
     if (bytes > SNAPSHOT_MAX_FILE_BYTES) {
       return { ok: false, status: 413, code: 'file_too_large', message: `${rel} is ${bytes} bytes; a file may have at most 1 MB` };
     }
-    if (playbookPathWidget(rel) !== null && bytes > PLAYBOOK_LIMITS.bytes) {
+    if (playbookOf(rel) !== null && bytes > PLAYBOOK_LIMITS.bytes) {
       return { ok: false, status: 413, code: 'file_too_large', message: `${rel} is ${bytes} bytes; a playbook may have at most ${PLAYBOOK_LIMITS.bytes}` };
     }
     total += bytes;
@@ -185,7 +174,7 @@ export function checkSnapshotFiles(files: Readonly<Record<string, string>>, view
 function snapshotDigest(files: Readonly<Record<string, string>>): string {
   const hash = createHash('sha256');
   for (const rel of Object.keys(files).sort()) {
-    if (playbookPathWidget(rel) !== null) continue;
+    if (playbookOf(rel) !== null) continue;
     hash.update(`${rel}\u0000${Buffer.byteLength(files[rel] ?? '', 'utf8')}\u0000`);
     hash.update(files[rel] ?? '', 'utf8');
   }

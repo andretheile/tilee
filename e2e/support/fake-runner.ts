@@ -32,6 +32,7 @@ import { createHash, createPublicKey, generateKeyPairSync, type KeyObject } from
 import { openSealed, readTriggers } from './triggers.ts';
 import { takenHash, tileFacts, type TileFacts } from '../../rules/taken.ts';
 import { TAKE_FILE, WIDGET_NAME_PATTERN, type PinnedTile } from '../../rules/board-rules.ts';
+import { isSnapshotPath, playbookOf } from '../../rules/snapshot.ts';
 
 export type Files = Record<string, string>;
 
@@ -342,10 +343,6 @@ export interface FakeRunnerOptions {
    */
   refuseSleep?: string;
 }
-
-/** What a snapshot may hold; a tile's instructions for the assistant only the draft. */
-const SNAPSHOT_PATH = /^(?:board\.json|theme\.json|widgets\/[a-z0-9][a-z0-9-]{0,39}\/(?:index\.html|widget\.json))$/;
-const PLAYBOOK_PATH = /^playbooks\/([a-z0-9][a-z0-9-]{0,39})\.md$/;
 
 let counter = 0;
 
@@ -821,7 +818,7 @@ export class FakeRunner {
   async uploadSnapshot(kind: 'draft' | 'published', files: Files, commit = this.head?.sha ?? null): Promise<void> {
     // As the real runner: only the paths of a snapshot, never a script of a widget.
     const uploaded = Object.fromEntries(
-      Object.entries(files).filter(([p]) => SNAPSHOT_PATH.test(p) || (kind === 'draft' && files[`widgets/${PLAYBOOK_PATH.exec(p)?.[1]}/widget.json`] !== undefined)),
+      Object.entries(files).filter(([p]) => isSnapshotPath(p) || (kind === 'draft' && playbookOf(p) !== null && files[`widgets/${playbookOf(p)}/widget.json`] !== undefined)),
     );
     await this.#call('PUT', `/api/workspace/snapshot/${kind}`, { commit, files: uploaded });
   }

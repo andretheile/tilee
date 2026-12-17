@@ -14,7 +14,8 @@ import { apiError, readBody } from './http.ts';
 import { forgetLinesOfFailedRefreshes } from './now-api.ts';
 import { RateLimiter } from './limiter.ts';
 import { RUNNER_ARRIVING_RETRY_MS } from './runner-uploads.ts';
-import { SNAPSHOT_MAX_BYTES, type UploadCheck } from './snapshots.ts';
+import { SNAPSHOT_MAX_BYTES } from '@tilee/rules/snapshot';
+import type { UploadCheck } from './snapshots.ts';
 import { connectionOf, sseHead, sseResponse } from './sse.ts';
 import {
   BOARD_VIEWS,

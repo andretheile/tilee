@@ -15,6 +15,7 @@
     "./project-request": "./project-request.ts",
     "./project-settings": "./project-settings.ts",
     "./sites": "./sites.ts",
+    "./snapshot": "./snapshot.ts",
     "./taken": "./taken.ts",
     "./tile-runs": "./tile-runs.ts",
     "./refresh-window": "./refresh-window.ts",
