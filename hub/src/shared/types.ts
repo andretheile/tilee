@@ -765,6 +765,16 @@ export function manifestTitle(manifest: Pick<WidgetManifest, 'title' | 'en' | 'd
   return manifest[lang]?.title ?? manifest.title;
 }
 
+/** The connect button's title for a person who reads `lang`, as manifestTitle: from `en`/`de` where given, else `connect.title`. */
+export function manifestConnect(manifest: Pick<WidgetManifest, 'connect' | 'en' | 'de'>, lang: Language): string | undefined {
+  return manifest.connect && (manifest[lang]?.connect ?? manifest.connect.title);
+}
+
+/** A set-up step's title for a person who reads `lang`, as manifestTitle: from `en`/`de`'s `steps` where given, else the step's own. */
+export function manifestStep(manifest: Pick<WidgetManifest, 'en' | 'de'>, step: { id: string; title: string }, lang: Language): string {
+  return manifest[lang]?.steps?.[step.id] ?? step.title;
+}
+
 /** A place in the home network a tile at a connector wants to reach; the person gives its address. */
 export interface WidgetReach {
   /** `^[a-z][a-z0-9_]{0,23}$`; the script reads the address from BOARD_REACH_<NAME>. */
@@ -1674,18 +1684,12 @@ export function isLanguage(value: unknown): value is Language {
 export const FRAME_LOCALE_PATTERN = /^(en|de)(-[A-Za-z0-9]{1,8}){0,3}$/;
 
 /**
- * The language and locale a tile is served for, from its frame's `locale=`: the page's language and
- * its locale for Intl; English for anything that is not one. The locale is in its canonical form.
+ * The language a tile is served in, from its frame's `locale=`: the page's language; English for
+ * anything that is not one. Only the language: what the hub renders, versions and keeps compressed
+ * is one of two per document, whatever region the address names (the SDK reads the locale itself).
  */
-export function frameLocale(raw: string): { lang: Language; locale: string } {
-  if (!FRAME_LOCALE_PATTERN.test(raw)) return { lang: 'en', locale: 'en' };
-  const lang = raw.slice(0, 2) as Language;
-  try {
-    return { lang, locale: Intl.getCanonicalLocales(raw)[0] ?? lang };
-  } catch {
-    // A tag of the right shape that is no locale (such as `en-a`).
-    return { lang, locale: lang };
-  }
+export function frameLanguage(raw: string): Language {
+  return FRAME_LOCALE_PATTERN.test(raw) ? (raw.slice(0, 2) as Language) : 'en';
 }
 
 /** `GET /api/me`, and the answer to signing in, accepting an invite or setting a new password. */

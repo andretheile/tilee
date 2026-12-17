@@ -170,7 +170,7 @@ import { accountMark } from './marks.ts';
 import { readReports, reportsKey, writeReports, type KeptReports } from './chat-reports.ts';
 import { heardPageBuild } from './page-build.ts';
 import { hubFetch, hubGet, UnreachableError, whenBack } from './reach.ts';
-import { shownTitle } from './tile-names.ts';
+import { shownConnect, shownTitle } from './tile-names.ts';
 
 export { UnreachableError };
 
@@ -3879,7 +3879,7 @@ export class BoardClient implements DataSource {
     const manifest = this.#state.board?.widgets[widget]?.manifest;
     return {
       widget,
-      title: manifest?.connect?.title ?? t('Connect {widget}', { widget: shownTitle(manifest) ?? widget }),
+      title: shownConnect(manifest) ?? t('Connect {widget}', { widget: shownTitle(manifest) ?? widget }),
       widgetTitle: shownTitle(manifest) ?? widget,
       url: null,
       note: null,

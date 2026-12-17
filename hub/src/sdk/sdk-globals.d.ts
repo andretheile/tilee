@@ -7,9 +7,8 @@ interface BoardSdkConfig {
   shellOrigin: string;
   theme: import('../shared/theme.ts').ThemeTokenSet;
   pictures?: Record<string, string>;
-  /** The page's language and its locale, from the frame's address; absent where the address names none. */
+  /** The page's language, from the frame's address; absent where the address names none. */
   lang?: 'en' | 'de';
-  locale?: string;
 }
 
 /** Who changed the data last. */

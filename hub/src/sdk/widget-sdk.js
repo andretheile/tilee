@@ -141,18 +141,28 @@
   var root = document.documentElement;
 
   /**
-   * The language of the page the tile is on (`en` or `de`) and its locale for Intl, as the hub got
-   * them from the frame's address; fixed for the frame's life (the board loads its frames again when
-   * the person switches). A document opened without them follows the browser: German if its
-   * language is, else English.
+   * The language of the page the tile is on (`en` or `de`), as the hub got it from the frame's
+   * address, and the page's locale for Intl, read here from that address (`locale=`, the pattern of
+   * shared/types.ts FRAME_LOCALE_PATTERN, in its canonical form; else the language). Fixed for the
+   * frame's life (the board loads its frames again when the person switches). A document opened
+   * without a language follows the browser: German if its language is, else English.
    */
   /** @type {{ lang: 'en' | 'de', locale: string }} */
   var LANG = (function () {
-    if (config.lang === 'en' || config.lang === 'de') return { lang: config.lang, locale: config.locale || config.lang };
-    var own = String((typeof navigator !== 'undefined' && navigator.language) || '');
     /** @type {'en' | 'de'} */
-    var lang = /^de\b/i.test(own) ? 'de' : 'en';
-    return { lang: lang, locale: lang };
+    var lang;
+    if (config.lang === 'en' || config.lang === 'de') lang = config.lang;
+    else lang = /^de\b/i.test(String((typeof navigator !== 'undefined' && navigator.language) || '')) ? 'de' : 'en';
+    /** @type {string} */
+    var locale = lang;
+    try {
+      var given = /[?&]locale=([^&#]*)/.exec(String(window.location.search || ''));
+      var tag = given ? decodeURIComponent(given[1] || '') : '';
+      if (/^(en|de)(-[A-Za-z0-9]{1,8}){0,3}$/.test(tag) && tag.slice(0, 2) === lang) locale = Intl.getCanonicalLocales(tag)[0] || lang;
+    } catch {
+      // A tag of the right shape that is no locale (such as `en-a`): the language alone.
+    }
+    return { lang: lang, locale: locale };
   })();
   // The page's language, unless the page says its own.
   if (!root.getAttribute('lang')) root.setAttribute('lang', LANG.lang);

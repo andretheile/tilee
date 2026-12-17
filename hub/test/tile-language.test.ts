@@ -1,4 +1,4 @@
-// A tile in the page's language: the language and locale a frame's address names (frameLocale), a
+// A tile in the page's language: the language a frame's address names (frameLanguage), a
 // widget.json's `en`/`de` (validateManifest, a viewer's manifest, manifestTitle), and what of a
 // page's strings block the hub could not fill, among the board's problems (loadWorkspace).
 
@@ -6,21 +6,18 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { viewerManifest } from '../src/shares.ts';
-import { frameLocale, manifestTitle, type Problem } from '../src/shared/types.ts';
+import { frameLanguage, manifestConnect, manifestStep, manifestTitle, type Problem } from '../src/shared/types.ts';
 import { validateManifest } from '../src/validate.ts';
 import { loadWorkspace } from '../src/workspace.ts';
 import { copyFixture, removeTempDirs } from './helpers.ts';
 
 afterAll(removeTempDirs);
 
-describe("a frame's locale", () => {
-  it('is a language of the page with perhaps its region, canonical; anything else is English', () => {
-    expect(frameLocale('de-AT')).toEqual({ lang: 'de', locale: 'de-AT' });
-    expect(frameLocale('en-gb')).toEqual({ lang: 'en', locale: 'en-GB' });
-    expect(frameLocale('de')).toEqual({ lang: 'de', locale: 'de' });
-    // The right shape, but no locale for Intl: the language alone.
-    expect(frameLocale('en-a')).toEqual({ lang: 'en', locale: 'en' });
-    for (const odd of ['', 'fr', 'EN', 'de_DE', 'de-', 'de-AT-1-2-3', 'de-toolongtag', '"><b>']) expect(frameLocale(odd), odd).toEqual({ lang: 'en', locale: 'en' });
+describe("a frame's language", () => {
+  it('is the language of a locale of the page, whatever its region; anything else is English', () => {
+    for (const de of ['de', 'de-AT', 'de-CH', 'de-de']) expect(frameLanguage(de), de).toBe('de');
+    for (const en of ['en', 'en-gb', 'en-a']) expect(frameLanguage(en), en).toBe('en');
+    for (const odd of ['', 'fr', 'DE', 'de_DE', 'de-', 'de-AT-1-2-3', 'de-toolongtag', '"><b>']) expect(frameLanguage(odd), odd).toBe('en');
   });
 });
 
@@ -39,6 +36,22 @@ describe('en and de in widget.json', () => {
     expect(manifest).toMatchObject({ title: 'Shopping', en, de });
     expect(manifestTitle(manifest!, 'de')).toBe('Einkaufen');
     expect(manifestTitle(manifest!, 'en')).toBe('Shopping');
+  });
+
+  it("give the connect button's and the set-up steps' titles in each language, else the tile's own", () => {
+    const raw = {
+      connect: { command: './connect.mjs', title: 'Connect the shop' },
+      setup: [{ id: 'shop', title: 'Sign in to the shop', does: 'connect' }, { id: 'list', title: 'Choose a list', does: 'connect' }],
+      de: { connect: 'Laden verbinden', steps: { shop: 'Beim Laden anmelden' } },
+    };
+    const { manifest, messages } = read(raw);
+    expect(messages).toEqual([]);
+    expect(manifestConnect(manifest!, 'de')).toBe('Laden verbinden');
+    expect(manifestConnect(manifest!, 'en')).toBe('Connect the shop');
+    expect(manifest!.setup!.map((step) => manifestStep(manifest!, step, 'de'))).toEqual(['Beim Laden anmelden', 'Choose a list']);
+    expect(manifest!.setup!.map((step) => manifestStep(manifest!, step, 'en'))).toEqual(['Sign in to the shop', 'Choose a list']);
+    // Without a connect script there is no button, whatever `de` says.
+    expect(manifestConnect(read({ de: { connect: 'Verbinden' } }).manifest!, 'de')).toBeUndefined();
   });
 
   it('name the tile by its title where a language gives none; title stays required', () => {

@@ -98,13 +98,15 @@ describe("the page's language", () => {
   const STRINGS = '<script type="application/json" data-board-strings>{"en":{"hello":"Hello","n":"one & two"},"de":{"hello":"Hallo","n":"eins & zwei"}}</script>';
   const BILINGUAL = `<!doctype html><html><head></head><body><h1 title="{{t.n}}">{{t.hello}}</h1><p>{{t.missing}}</p><script>const T = /*STRINGS*/{};</script>${STRINGS}</body></html>`;
 
-  it('tells the SDK the language and locale of the frame\'s address, English for anything else, and nothing without one', async () => {
-    expect(configOf(await (await get('/w/local/todo/?locale=de-AT')).text())).toMatchObject({ lang: 'de', locale: 'de-AT' });
-    expect(configOf(await (await get('/w/local/todo/?locale=en-gb')).text())).toMatchObject({ lang: 'en', locale: 'en-GB' });
-    for (const odd of ['fr', 'de_DE', 'de-', 'x', '<b>', 'de-AT-1-2-3-4']) expect(configOf(await (await get(`/w/local/todo/?locale=${encodeURIComponent(odd)}`)).text()), odd).toMatchObject({ lang: 'en', locale: 'en' });
-    const none = configOf(await (await get('/w/local/todo/')).text());
-    expect(none).not.toHaveProperty('lang');
-    expect(none).not.toHaveProperty('locale');
+  it("tells the SDK the language of the frame's address and nothing of its region, English for anything else, and nothing without one", async () => {
+    const at = await (await get('/w/local/todo/?locale=de-AT')).text();
+    expect(configOf(at)).toMatchObject({ lang: 'de' });
+    expect(configOf(at)).not.toHaveProperty('locale');
+    // A region changes nothing of the document.
+    expect(await (await get('/w/local/todo/?locale=de-CH')).text()).toBe(at);
+    expect(configOf(await (await get('/w/local/todo/?locale=en-gb')).text())).toMatchObject({ lang: 'en' });
+    for (const odd of ['fr', 'de_DE', 'de-', 'x', '<b>', 'de-AT-1-2-3-4']) expect(configOf(await (await get(`/w/local/todo/?locale=${encodeURIComponent(odd)}`)).text()), odd).toMatchObject({ lang: 'en' });
+    expect(configOf(await (await get('/w/local/todo/')).text())).not.toHaveProperty('lang');
   });
 
   it("fills a page's strings in the viewer's language and takes its block out; an unknown key stays", async () => {

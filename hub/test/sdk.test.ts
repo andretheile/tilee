@@ -43,7 +43,7 @@ function tokens(text: string, comments: Array<[number, number]> = []): string[] 
   return out;
 }
 
-/** The bound on the inlined SDK's size: a little over its 40,552 bytes of 2026-12-17 (see the test below). */
+/** The bound on the inlined SDK's size: a little over its 40,840 bytes of 2026-12-17 (see the test below). */
 const SDK_MAX_BYTES = 41_000;
 
 describe('widget SDK source', () => {
@@ -181,8 +181,11 @@ describe('widget SDK source', () => {
 });
 
 describe('board.lang and board.locale', () => {
-  /** Runs the SDK with `config` in a page whose root has the attributes `attributes`; its board and the root's attributes after. */
-  function run(extra: Record<string, unknown>, attributes: Record<string, string> = {}, browser = 'en-US') {
+  /**
+   * Runs the SDK with `extra` in its config, at an address whose query is `search`, in a page whose
+   * root has the attributes `attributes`; its board and the root's language after.
+   */
+  function run(extra: Record<string, unknown>, search = '', attributes: Record<string, string> = {}, browser = 'en-US') {
     const attrs = new Map(Object.entries(attributes));
     const doc = {
       readyState: 'complete',
@@ -195,26 +198,30 @@ describe('board.lang and board.locale', () => {
       createElement: () => ({ setAttribute: () => {}, textContent: '' }),
       head: { firstChild: null, insertBefore: () => {} },
     };
-    const win: Record<string, unknown> = { parent: { postMessage: () => {} }, location: { hash: '' }, matchMedia: () => ({ matches: false }), addEventListener: () => {}, setTimeout: () => 0, clearTimeout: () => {} };
+    const win: Record<string, unknown> = { parent: { postMessage: () => {} }, location: { hash: '', search }, matchMedia: () => ({ matches: false }), addEventListener: () => {}, setTimeout: () => 0, clearTimeout: () => {} };
     const tag = sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet(DEFAULT_THEME), ...extra });
     const code = tag.replace(/^<script data-board-sdk>/, '').replace(/<\/script>$/, '');
     new Function('window', 'document', 'setTimeout', 'TextEncoder', 'navigator', code)(win, doc, () => 0, TextEncoder, { language: browser });
     return { board: win.board as { lang: string; locale: string }, lang: attrs.get('lang') };
   }
 
-  it("are the page's language and locale from the config, and the page's root says the language unless it says its own", () => {
-    expect(run({ lang: 'de', locale: 'de-AT' })).toEqual({ board: expect.objectContaining({ lang: 'de', locale: 'de-AT' }), lang: 'de' });
-    expect(run({ lang: 'de', locale: 'de-AT' }, { lang: 'en' }).lang).toBe('en');
-    const { board } = run({ lang: 'en', locale: 'en-GB' });
+  it("are the page's language from the config and its locale from the frame's address, and the page's root says the language unless it says its own", () => {
+    expect(run({ lang: 'de' }, '?v=draft&t=1.x&locale=de-AT')).toEqual({ board: expect.objectContaining({ lang: 'de', locale: 'de-AT' }), lang: 'de' });
+    expect(run({ lang: 'de' }, '?locale=de-AT', { lang: 'en' }).lang).toBe('en');
+    const { board } = run({ lang: 'en' }, '?locale=en-gb');
     expect([board.lang, board.locale]).toEqual(['en', 'en-GB']);
+    // A locale that is not the pattern's, not of the language, or no locale for Intl: the language alone.
+    for (const search of ['', '?locale=fr-FR', '?locale=de-AT', '?locale=en-a', '?locale=%E0', '?locale=en-GB-1-2-3']) {
+      expect(run({ lang: 'en' }, search).board.locale, search).toBe('en');
+    }
     // Fixed: they are getters of a frozen board.
     expect(() => Object.assign(board, { lang: 'de' })).toThrow();
   });
 
   it("follow the browser where the address named none: German for a German browser, else English", () => {
-    expect(run({}, {}, 'de-CH').board).toMatchObject({ lang: 'de', locale: 'de' });
-    expect(run({}, {}, 'fr-FR').board).toMatchObject({ lang: 'en', locale: 'en' });
-    expect(run({}, {}, 'en-US').lang).toBe('en');
+    expect(run({}, '', {}, 'de-CH').board).toMatchObject({ lang: 'de', locale: 'de' });
+    expect(run({}, '', {}, 'fr-FR').board).toMatchObject({ lang: 'en', locale: 'en' });
+    expect(run({}, '', {}, 'en-US').lang).toBe('en');
   });
 });
 

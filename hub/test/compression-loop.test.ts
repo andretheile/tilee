@@ -198,6 +198,13 @@ describe('what is kept', () => {
     expect((await ask('de-DE', de.headers.get('etag')!)).status).toBe(304);
     expect((await ask('en-GB', de.headers.get('etag')!)).status).toBe(200);
     expect(bodies.stats()).toMatchObject({ entries: 2, addresses: 2 });
+    // A region is no version of its own: another German locale is the same document, its ETag
+    // answered 304, and nothing more is kept, however many regions are asked for.
+    const ch = await ask('de-CH');
+    expect(ch.headers.get('etag')).toBe(de.headers.get('etag'));
+    expect((await ask('de-LI', de.headers.get('etag')!)).status).toBe(304);
+    for (const region of ['AA', 'BB', 'CC', 'DD']) expect((await ask(`de-${region}`)).status).toBe(200);
+    expect(bodies.stats()).toMatchObject({ entries: 2, addresses: 2, onLoop: 2 });
   });
 
   it('is bounded in bytes and in addresses; a version shared by two addresses stays while one serves it', () => {

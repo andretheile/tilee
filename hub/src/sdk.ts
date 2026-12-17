@@ -12,9 +12,8 @@ interface SdkConfig {
   theme: ThemeTokenSet;
   /** viewer-sealed picture addresses for `board.picture(key)`. */
   pictures?: Record<string, string>;
-  /** The page's language and locale (`board.lang`, `board.locale`); left out where the frame's address names none. */
+  /** The page's language (`board.lang`); left out where the frame's address names none. The SDK reads the locale from its address. */
   lang?: Language;
-  locale?: string;
 }
 
 /** Words after which a `/` starts a regular expression and not a division. */

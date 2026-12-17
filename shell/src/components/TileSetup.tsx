@@ -33,7 +33,7 @@ import { connectorSecretsNotice, secretsNotice, ValueForm, valueNote } from './S
 import { Step, type StepState } from './Steps.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 import { bodyRoom } from '../fit.ts';
-import { shownTitle } from '../tile-names.ts';
+import { shownStep, shownTitle } from '../tile-names.ts';
 
 /** Below this width or height of the tile's body, the card is one line and its steps open in a dialog. */
 const COMPACT_WIDTH = 260;
@@ -305,7 +305,7 @@ function SetupBody({ setup, name, manifest, client, online, level, onProjects, o
             state={states[i]!}
             next={i === next}
             level={(level + 1) as 4 | 5}
-            title={bounded(step.title)}
+            title={bounded(shownStep(manifest, step))}
             reason={states[i] === 'blocked' ? (i === first ? t('Possible once the program for this tile is ready.') : t('Possible once the step before is done.')) : null}
           >
             {i === next && <StepAction step={step} name={name} manifest={manifest} client={client} online={online} onConnect={onConnect} runsAt={runsAt} handle={setup.handle} />}

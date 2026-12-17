@@ -58,7 +58,7 @@ import { settingsPlace } from '../settings-place.ts';
 import { openTile } from '../sheet.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
 import { useFit } from '../fit.ts';
-import { shownTitle } from '../tile-names.ts';
+import { shownConnect, shownTitle } from '../tile-names.ts';
 
 /**
  * Where a tile is shown: on the board or in a folder (`pinned`), on Shared with me (`shared`), each as
@@ -561,7 +561,7 @@ function OwnTile({
               onShare={onShare ? () => onShare(name) : undefined}
               phone={phoneSwitch(board, name, client, embed !== undefined || site !== undefined)}
               onJobs={jobs && hasJobs ? setJobsFrom : undefined}
-              connect={connect ? { label: connect.title, disabled: !reachable, title: reachable ? undefined : t('Your workspace is offline'), run: () => void client.startConnect(name) } : undefined}
+              connect={connect ? { label: shownConnect(info.manifest) ?? connect.title, disabled: !reachable, title: reachable ? undefined : t('Your workspace is offline'), run: () => void client.startConnect(name) } : undefined}
               // While a step is open, the set-up card can be brought back.
               onSetup={setup?.open ? setup.showCard : undefined}
               // Its project's settings, where the package declares some: their card under Settings, Projects.
