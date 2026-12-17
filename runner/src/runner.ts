@@ -25,7 +25,7 @@ import { DEFAULT_RUN_TIMINGS } from './agent-run.ts';
 import { AgentMonitor } from './agents-report.ts';
 import { BoardEditor, DEFAULT_EDIT_TIMINGS, NO_RUNS, type EditTimings } from './board-edit.ts';
 import { commandRunner, type CommandPlace } from './agents/common.ts';
-import { BoardSocket, place, type RunPlace, type ScriptPlace, type SocketAnswer } from './board-socket.ts';
+import { BoardSocket, place, type ScriptPlace } from './board-socket.ts';
 import { AGENT_USER, BINARY_USER, IMAGE_GIT, plainExec, plainSpawn, type Exec, type ExecUser } from './exec.ts';
 import type { Adapter, AgentName, RunCommand } from './agents/types.ts';
 import { isAgentName } from './agents/types.ts';
@@ -44,11 +44,11 @@ import type { HandoverTaken } from './init.ts';
 import { DEFAULT_LOGIN_TIMINGS, LoginSession, type LoginTimings } from './login.ts';
 import { Outbox } from './outbox.ts';
 import { SessionStore } from './sessions.ts';
-import { WIDGET_NAME } from './limits.ts';
+import { HUB_ID, WIDGET_NAME } from './limits.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
-import { readConnect, readJob, readRefreshEntries, type JobSpec, type ScriptSpec } from './manifest.ts';
-import { withoutRunnerKeys, type Launch, type ScriptHandle, type ScriptSlot } from './process.ts';
+import { readConnect, readJob, readRefreshEntries } from './manifest.ts';
+import { withoutRunnerKeys, type Launch, type ScriptSlot } from './process.ts';
 import { offerInFolder, prepareCopy } from './offers.ts';
 import { restore, restoreWidget } from './restore.ts';
 import { foldersInBoard } from './folders.ts';
@@ -56,11 +56,10 @@ import { checkTile, parseTake, parseUpdate, parseUpdateCheck, takeEntry, updateE
 import { parsePlaybookSet, setPlaybook } from './playbooks.ts';
 import { parsePublishedSite, parsePublishedWidget, parsePublishTrigger, PUBLISH_SITE_MAX_BYTES, PUBLISH_WIDGET_MAX_BYTES, publishedBy, publishWidget, type PublishResult } from './publish.ts';
 import { publishSite } from './site-publish.ts';
-import { PROJECT_SLOTS, PROJECTS_ROOT, ProjectManager, type ApplyTrigger, type ProjectRecord } from './projects.ts';
-import { RefreshScheduler, type Waiting } from './scheduler.ts';
+import { declaredSecrets, PROJECT_SLOTS, PROJECTS_ROOT, ProjectManager, RunnerProjects, type ProjectRecord } from './projects.ts';
+import { RefreshScheduler, type ScriptSecrets } from './scheduler.ts';
 import { RunnerUploads } from './runner-uploads.ts';
-import { layered, missingSentence } from './project-values.ts';
-import { SecretStore, type SecretRun } from './secrets.ts';
+import { SecretStore } from './secrets.ts';
 import { Mail, type MailOptions } from './mail.ts';
 import type { SseEvent } from './sse.ts';
 import { Coalescer, Debouncer, sleep } from './timing.ts';
@@ -79,7 +78,6 @@ const SCHEDULER_GRACE_MS = 10_000;
 const SLEEP_READY_MS = 2 * 60_000;
 /** How long a take waits for the draft upload before it answers (as an edit from the page does). */
 const TAKE_UPLOAD_WAIT_MS = 10_000;
-const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 
 export interface RunnerTimings {
   /** Quiet time after the last change before the draft is uploaded. */
@@ -315,8 +313,10 @@ export class Runner {
   private readonly projects: ProjectManager;
   /** Why this runner keeps no projects (it runs without the projects' users), or null. */
   private readonly projectsRefused: string | null;
-  /** The folder of a slot's BOARD_SECRETS_OUT files, or null (a private folder per run). */
-  private readonly projectOutDir: (slot: number) => string | null;
+  /** Where a widget's program that names a project runs, `bin/board project` and `project-apply`. */
+  private readonly projectRuns: RunnerProjects;
+  /** The secrets store for scripts, jobs and connect scripts: never a secret that reads a repository. */
+  private readonly scriptSecrets: ScriptSecrets | null;
   /**
    * The files a message carries go to the file space through the image's writer,
    * started by the work service as work (like the repo's helper, under the same lock as git).
@@ -407,7 +407,6 @@ export class Runner {
     const stateDir = opts.agents?.stateDir ?? path.join(this.dir, '.board');
     const slotRoot = withUsers ? PROJECTS_ROOT : (projectsOpts.root ?? path.join(stateDir, 'projects'));
     const outRoot = withUsers ? projectsOpts.secretsOutRoot ?? null : null;
-    this.projectOutDir = (slot) => (outRoot ? path.join(outRoot, `project${slot}`) : null);
     this.projects = new ProjectManager({
       log: this.log,
       slotDir: (slot) => path.join(slotRoot, `project${slot}`),
@@ -431,7 +430,7 @@ export class Runner {
       },
       getSecret: (name) => store?.values().find((v) => v.name === name)?.value ?? null,
       hasSecret: (name) => store?.values().some((v) => v.name === name) ?? false,
-      declaredSecrets: () => this.declaredSecrets(),
+      declaredSecrets: () => declaredSecrets(this.git.files),
       createSchema: (name) => this.database.createSchema?.(name) ?? Promise.resolve(),
       bindSlot: (slot, schema) => (withUsers ? this.database.bindSlot?.(slot, schema) ?? Promise.resolve() : Promise.resolve()),
       writeRecordFile: (text) => this.editor.record('projects', text),
@@ -451,11 +450,20 @@ export class Runner {
     this.database.watch((event) => {
       if (event.kind === 'ready') void this.projects.bindAllSlots();
     });
+    this.projectRuns = new RunnerProjects({
+      projects: this.projects,
+      refused: this.projectsRefused,
+      outDir: (slot) => (outRoot ? path.join(outRoot, `project${slot}`) : null),
+      spawner: (user) => this.exec.spawner(user),
+      scriptEnv: this.scriptEnv,
+      log: this.log,
+      builderPrompt: (run) => this.chat?.activeBuilderPrompt(run) ?? '',
+    });
     // A secret that reads a repository is never given to a script, a job or a connect script.
-    const scriptSecrets = store
+    this.scriptSecrets = store
       ? {
-          beginRun: (declared: readonly string[], what: Record<string, string>, outDir?: string) => store.beginRun(declared.filter((n) => !this.projects.fetchSecretNames().has(n)), what, outDir),
-          redact: (text: string) => store.redact(text),
+          beginRun: (declared, what, outDir) => store.beginRun(declared.filter((n) => !this.projects.fetchSecretNames().has(n)), what, outDir),
+          redact: (text) => store.redact(text),
         }
       : null;
     this.cli = this.agents ? commandRunner(withoutRunnerKeys(this.agents.cliEnv, opts.hub.token), this.agents.home, this.commandPlace()) : null;
@@ -554,7 +562,7 @@ export class Runner {
     const launch: Launch = (spec, extraEnv) => {
       this.allowance?.touch();
       const env = { ...this.allowance?.env(), ...extraEnv, BOARD_SOCKET: this.socket.path };
-      const handle = spec.project ? this.projectLaunch(spec, env, opts.launch) : opts.launch(spec, env);
+      const handle = spec.project ? this.projectRuns.launch(spec, env, opts.launch) : opts.launch(spec, env);
       void handle.started?.then((pid) => {
         if (pid === null) return;
         this.scripts.set(pid, { widget: spec.widget, kind: 'refresh' });
@@ -567,14 +575,14 @@ export class Runner {
       log: this.log,
       timeLimitMs: this.timings.refreshTimeLimitMs,
       onStatus: () => this.uploads.mark('status'),
-      secrets: scriptSecrets ?? undefined,
-      secretsOutDir: (spec) => (spec.project ? this.projectSecretsOutDir(spec.project) : undefined),
+      secrets: this.scriptSecrets ?? undefined,
+      secretsOutDir: (spec) => (spec.project ? this.projectRuns.secretsOutDir(spec.project) : undefined),
       // Over the allowance; or a required setting of the widget's project has no value, which waits
       // for the person and is no failure of the script.
       refusal: (spec) => {
         const over = spec.files ? this.allowance?.refusalSentence() : null;
         if (over) return over;
-        return spec.project ? this.settingsWait(spec.project) : null;
+        return spec.project ? this.projectRuns.settingsWait(spec.project) : null;
       },
       ensureDatabase: () => this.ensureDatabase(),
     });
@@ -583,8 +591,8 @@ export class Runner {
       read: (widget, job) => readJob(this.dir, widget, job, this.git.files),
       spawn: this.exec.spawner('job'),
       env: () => ({ ...this.scriptEnv, ...allowance?.env(), BOARD_SOCKET: this.socket.path, BOARD_TIME_ZONE: this.scheduler.timeZone, BOARD_LANGUAGE: this.scheduler.language }),
-      secrets: scriptSecrets,
-      project: (spec) => this.projectJob(spec),
+      secrets: this.scriptSecrets,
+      project: (spec) => this.projectRuns.job(spec),
       secretsOutDir: opts.jobsOutDir,
       refusal: () => allowance?.refusalSentence() ?? null,
       ensureDatabase: () => this.ensureDatabase(),
@@ -659,7 +667,7 @@ export class Runner {
       workspaceToken: this.hub.token,
       usage: () => this.usageView(),
       offerCheck: (run, widget) => this.checkOffer(run.token, widget),
-      projectAction: (run, method, pathname, body) => this.handleProjectAction(run, method, pathname, body),
+      projectAction: (run, method, pathname, body) => this.projectRuns.action(run, method, pathname, body),
       ...this.tablesAndKept.socket(),
       ensureDatabase: () => this.ensureDatabase(),
       endWindow: (widget) => this.scheduler.endWindow(widget),
@@ -1142,7 +1150,7 @@ export class Runner {
 
   private async carryOut(trigger: Trigger, started: number): Promise<TriggerResult> {
     // Ids and names only: a login-code trigger carries the encrypted code, a run its prompt.
-    const field = (key: string) => (typeof trigger[key] === 'string' && ID.test(trigger[key] as string) ? (trigger[key] as string) : undefined);
+    const field = (key: string) => (typeof trigger[key] === 'string' && HUB_ID.test(trigger[key] as string) ? (trigger[key] as string) : undefined);
     const edit = trigger.type === 'board-edit' ? (['layout', 'page', 'theme'].filter((k) => trigger[k] !== undefined).join(',') || '?') : undefined;
     this.log.info('trigger.received', {
       id: trigger.id, type: trigger.type, sha: field('sha'), widget: field('widget'), run: field('run'), login: field('login'), connect: field('connect'), agent: field('agent'), check: field('check'),
@@ -1255,7 +1263,7 @@ export class Runner {
           result = await this.publish(trigger);
           break;
         case 'project-apply':
-          result = await this.applyProject(trigger);
+          result = await this.projectRuns.apply(trigger);
           break;
         case 'project-remove':
           result = await this.projects.remove(typeof trigger.name === 'string' ? trigger.name : '');
@@ -1280,182 +1288,9 @@ export class Runner {
     return result;
   }
 
-  // ------------------------------------------------------------ projects
-
-  /** The secrets store for scripts, jobs and connect scripts: never a secret that reads a repository. */
-  private projectsSecrets(): { beginRun(declared: readonly string[], what: Record<string, string>, outDir?: string): Promise<SecretRun>; redact(text: string): string } | null {
-    const store = this.store;
-    if (!store) return null;
-    return {
-      beginRun: (declared, what, outDir) => store.beginRun(declared.filter((n) => !this.projects.fetchSecretNames().has(n)), what, outDir),
-      redact: (text) => store.redact(text),
-    };
-  }
-
-  /**
-   * Where a script or job of a widget that names `project` runs: as the project's
-   * user, with its environment, in its turn (taken here; `release` gives it back and ends every
-   * process of that user). A sentence when it cannot run now.
-   */
-  private projectPlace(project: string, kind: 'script' | 'job', secrets: readonly string[]): { refused: string } | (ProjectPlace & { user: ExecUser | null; secretsOutDir: string | null; settings: Record<string, string> }) {
-    if (this.projectsRefused) return { refused: this.projectsRefused };
-    const place = this.projects.scriptPlace(project);
-    if ('refused' in place) return place;
-    const release = this.projects.takeTurn(project, kind);
-    if (!release) return { refused: `the project ${project} is busy (its job runs, or the runner fetches or builds it); it runs again at its next turn` };
-    return {
-      spawn: place.user ? this.exec.spawner(place.user) : plainSpawn,
-      env: this.projects.envFor(project, this.scriptEnv),
-      // Its settings, never under a name the script declares as a secret.
-      settings: this.projects.settingsEnv(project, secrets),
-      user: place.user,
-      secretsOutDir: this.projectOutDir(place.slot),
-      release,
-    };
-  }
-
-  /**
-   * Why a program of a widget that names `project` waits for the person: a required setting of the
-   * project has no value (the log names the settings, never a value); null when none is missing.
-   */
-  private settingsWait(project: string): Waiting | null {
-    if (this.projectsRefused) return null;
-    const missing = this.projects.settingsMissing(project);
-    if (missing.length === 0) return null;
-    this.log.info('projects.settings-missing', { project, settings: missing.map((s) => s.env).join(',') });
-    return { waits: missingSentence(project, missing), why: 'a required setting of its project is not set' };
-  }
-
-  /**
-   * The folder of the BOARD_SECRETS_OUT of a refresh script of a widget that names `project`,
-   * made before the script takes the project's turn (projectLaunch checks that it is still the
-   * project's); null for a private folder of the runner's.
-   */
-  private projectSecretsOutDir(project: string): string | null {
-    if (this.projectsRefused) return null;
-    const place = this.projects.scriptPlace(project);
-    return 'refused' in place ? null : this.projectOutDir(place.slot);
-  }
-
-  /** A project's refresh script, which waits in the turn of scripts like every other. */
-  private projectLaunch(spec: ScriptSpec, env: Record<string, string>, launch: Launch): ScriptHandle {
-    const place = this.projectPlace(spec.project!, 'script', spec.secrets);
-    const refused = (error: string): ScriptHandle => ({ done: Promise.resolve({ code: null, signal: null, stderr: '', error }), started: Promise.resolve(null), kill: () => {} });
-    if ('refused' in place) return refused(place.refused);
-    // Its BOARD_SECRETS_OUT was made before it took the turn: in the folder of the slot the project
-    // had then. Only a file in its user's own folder is one the script can write and no other user can.
-    const out = env.BOARD_SECRETS_OUT;
-    if (out && place.secretsOutDir && path.dirname(out) !== place.secretsOutDir) {
-      void place.release();
-      return refused(`the project ${spec.project} changed its place while its script was prepared; it runs again at its next turn`);
-    }
-    let inner: ScriptHandle;
-    try {
-      // In three layers: its settings, then the secrets and the platform's own, then the project's place.
-      inner = launch({ ...spec, ...(place.user ? { user: place.user } : {}) }, layered(place.settings, env, place.env) as Record<string, string>);
-    } catch (error) {
-      void place.release();
-      throw error;
-    }
-    // The script's end is its program's. The end of every process of the
-    // project's user follows it and holds the project's turn, never the scheduler's slot.
-    void inner.done.then(() => place.release(), () => place.release());
-    return { done: inner.done, started: inner.started, kill: () => inner.kill() };
-  }
-
-  private projectJob(spec: JobSpec): null | { refused: string | Sentence } | ProjectPlace {
-    if (!spec.project) return null;
-    // A required setting without a value: not started, as a refresh script is not.
-    const waiting = this.settingsWait(spec.project);
-    if (waiting) return { refused: say('refresh.not_started', { reason: waiting.waits }) };
-    return this.projectPlace(spec.project, 'job', spec.secrets);
-  }
-
-  /** The secrets any widget declares (its refresh, connect and jobs), read as work. */
-  private async declaredSecrets(): Promise<Set<string>> {
-    const out = new Set<string>();
-    const widgets = await this.git.files.list('widgets').catch(() => []);
-    const names = widgets.filter((w) => w.type === 'dir' && WIDGET_NAME.test(w.name)).map((w) => w.name);
-    const read = await this.git.files.batch(names.map((n) => ({ op: 'read', path: `widgets/${n}/widget.json` })));
-    for (const r of read) {
-      if (!r?.ok || r.type !== 'file') continue;
-      try {
-        const m = JSON.parse(Buffer.from(String(r.data), 'base64').toString('utf8')) as Record<string, any>;
-        const lists = [m?.refresh?.secrets, m?.connect?.secrets, ...Object.values(m?.jobs && typeof m.jobs === 'object' ? m.jobs : {}).map((j: any) => j?.secrets)];
-        for (const list of lists) if (Array.isArray(list)) for (const n of list) if (typeof n === 'string') out.add(n);
-      } catch {
-        // not JSON: declares nothing
-      }
-    }
-    return out;
-  }
-
-  private async handleProjectAction(run: RunPlace, method: string, pathname: string, body: unknown): Promise<SocketAnswer> {
-    const json = (status: number, data: unknown): SocketAnswer => ({ status, contentType: 'application/json', body: Buffer.from(JSON.stringify(data)) });
-    const refused = (message: string) => json(400, { error: { code: 'project_refused', message } });
-    if (method === 'GET' && pathname === '/runner/projects') {
-      return json(200, { projects: this.projects.list(), slots: PROJECT_SLOTS, ...(this.projectsRefused ? { refused: this.projectsRefused } : {}) });
-    }
-    if (this.projectsRefused) return refused(this.projectsRefused);
-    // What a package's contract declares and offers: any run may read it, as it may list.
-    const shown = /^\/runner\/projects\/([a-z][a-z0-9_]{0,31})\/(settings|commands)$/.exec(pathname);
-    if (method === 'GET' && shown) {
-      const result = shown[2] === 'settings' ? await this.projects.settingsShown(shown[1]!) : await this.projects.commandsShown(shown[1]!);
-      return result.ok ? json(200, { text: result.text, ...('names' in result ? { names: result.names } : {}) }) : refused(result.error);
-    }
-    const obj = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
-    if (method === 'POST' && pathname === '/runner/projects/add') {
-      // The person's own message of this builder run, never a suggestion passed on.
-      const result = await this.projects.requestAdd(this.chat?.activeBuilderPrompt(run.run) ?? '', obj);
-      return result.ok ? json(202, { text: result.text }) : refused(result.error);
-    }
-    const match = /^\/runner\/projects\/([a-z][a-z0-9_]{0,31})\/(env|update|diff)$/.exec(pathname);
-    if (method === 'POST' && match) {
-      const result = match[2] === 'env' ? await this.projects.buildEnv(match[1]!) : match[2] === 'diff' ? await this.projects.diff(match[1]!, obj) : await this.projects.requestUpdate(match[1]!, obj);
-      return result.ok ? json(match[2] === 'update' ? 202 : 200, { text: result.text }) : refused(result.error);
-    }
-    return json(404, { error: { code: 'not_found', message: `no such project path: ${method} ${pathname.slice(0, 80)}` } });
-  }
-
   /** A project's service went; that project fails for now. */
   projectServiceGone(user: string): void {
-    const slot = Number(/^project(\d+)$/.exec(user)?.[1]);
-    if (Number.isInteger(slot)) this.projects.serviceGone(slot);
-  }
-
-  /** The trigger `project-apply`: the person said yes to a request; its answer goes on its own path. */
-  private async applyProject(trigger: Trigger): Promise<TriggerResult> {
-    if (!ID.test(trigger.id)) return { ok: false, message: 'a trigger needs a valid "id"' };
-    const t = trigger as unknown as Record<string, unknown>;
-    const common = {
-      id: trigger.id,
-      kind: t.kind === 'update' ? ('update' as const) : ('add' as const),
-      name: String(t.name ?? ''),
-      hosts: Array.isArray(t.hosts) ? (t.hosts as string[]) : [],
-      purpose: typeof t.purpose === 'string' ? t.purpose : '',
-    };
-    const secret = t.fetchSecret && typeof t.fetchSecret === 'object' ? (t.fetchSecret as Record<string, unknown>) : null;
-    // The hub's row says which kind it is; a row of neither is not carried out.
-    const apply: ApplyTrigger | null =
-      t.source === 'packages'
-        ? { ...common, source: 'packages', package: String(t.package ?? ''), lock: String(t.lock ?? ''), lockSha256: String(t.lockSha256 ?? ''), fromLockSha256: typeof t.fromLockSha256 === 'string' ? t.fromLockSha256 : null }
-        : t.source === 'repository'
-          ? {
-              ...common,
-              source: 'repository',
-              url: String(t.url ?? ''),
-              commit: String(t.commit ?? ''),
-              fromCommit: typeof t.fromCommit === 'string' ? t.fromCommit : null,
-              fetchSecret: secret ? { name: String(secret.name), host: String(secret.host) } : null,
-            }
-          : null;
-    const result = this.projectsRefused
-      ? { ok: false, message: this.projectsRefused }
-      : apply
-        ? await this.projects.apply(apply)
-        : { ok: false, message: 'the request is not one this runner can carry out' };
-    await this.projects.answer(trigger.id, result);
-    return { ok: result.ok, message: result.message.slice(0, 300) };
+    this.projectRuns.serviceGone(user);
   }
 
   // ------------------------------------------------------------ the database
@@ -1465,7 +1300,7 @@ export class Runner {
    * POST /api/workspace/db-answers/:id. The runner runs nothing else for the hub.
    */
   private async answerDatabase(trigger: Trigger): Promise<TriggerResult> {
-    if (!ID.test(trigger.id)) return { ok: false, message: 'a trigger needs a valid "id"' };
+    if (!HUB_ID.test(trigger.id)) return { ok: false, message: 'a trigger needs a valid "id"' };
     const answer = trigger.type === 'db-query' ? await this.database.query(trigger.sql, trigger.params, trigger.limits) : await this.database.info();
     const failed = 'error' in answer ? answer.error.code : undefined;
     // Twice at most, half a second apart.
@@ -1478,7 +1313,7 @@ export class Runner {
   /** `login-start`: the sign-in reports through its steps; the trigger only says it was taken on. */
   private startLogin(login: unknown, agent: unknown): TriggerResult {
     if (!this.agents || !this.cli) return NO_AGENTS;
-    if (typeof login !== 'string' || !ID.test(login)) return { ok: false, message: 'login-start needs a valid "login"' };
+    if (typeof login !== 'string' || !HUB_ID.test(login)) return { ok: false, message: 'login-start needs a valid "login"' };
     const outbox = this.stepOutbox<LoginStep>('logins', login, this.timings.login.limitMs);
     if (!isAgentName(agent)) {
       outbox.push({ step: 'done', ...answer(false, say('login.no_such_agent', { agent: String(agent).slice(0, 40) })) });
@@ -1539,7 +1374,7 @@ export class Runner {
 
   /** `connect-start`: like `login-start`, the connection reports through its steps. */
   private async startConnect(connect: unknown, widget: unknown): Promise<TriggerResult> {
-    if (typeof connect !== 'string' || !ID.test(connect)) return { ok: false, message: 'connect-start needs a valid "connect"' };
+    if (typeof connect !== 'string' || !HUB_ID.test(connect)) return { ok: false, message: 'connect-start needs a valid "connect"' };
     const outbox = this.stepOutbox<ConnectStep>('connects', connect, this.timings.connect.limitMs);
     const refuse = (message: Sentence, reason: string) => {
       outbox.push({ step: 'done', ...answer(false, message) });
@@ -1562,9 +1397,9 @@ export class Runner {
     let project: (ProjectPlace & { settings: Record<string, string> }) | null = null;
     if (spec.project) {
       // A required setting of the project without a value: not started, as its refresh script is not.
-      const waiting = this.settingsWait(spec.project);
+      const waiting = this.projectRuns.settingsWait(spec.project);
       if (waiting) return refuse(say('refresh.not_started', { reason: waiting.waits }), 'project-settings');
-      const place = this.projectPlace(spec.project, 'script', spec.secrets);
+      const place = this.projectRuns.place(spec.project, 'script', spec.secrets);
       if ('refused' in place) return refuse(plain(place.refused), 'project');
       project = place;
     }
@@ -1579,7 +1414,7 @@ export class Runner {
         this.scripts.set(pid, { widget: spec.widget, kind: 'connect' });
         void session.ended.then(() => this.scripts.delete(pid));
       },
-      secrets: this.projectsSecrets(),
+      secrets: this.scriptSecrets,
       // A project's connect script writes its BOARD_SECRETS_OUT in the folder of the project's user.
       ...(project ? { secretsOutDir: project.secretsOutDir ?? null } : {}),
       turn: this.scriptSlot ? () => this.scriptSlot!.acquire(true) : undefined,

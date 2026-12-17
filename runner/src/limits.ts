@@ -8,6 +8,9 @@ export { MAX_WIDGETS, WIDGET_NAME };
 
 export const MAX_HISTORY = 200;
 
+/** An id the hub gives: a trigger's, a run's, a conversation's, a job's, an upload's. */
+export const HUB_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
+
 /** The widget a path belongs to (its playbook's too), or null for board.json and theme.json. */
 export function widgetOf(path: string): string | null {
   const parts = path.split('/');

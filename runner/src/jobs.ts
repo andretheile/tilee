@@ -39,6 +39,7 @@ import { askDays, askDigestPart, ASK_TODAY_SLACK_DAYS, checkAnswer, utcDay, type
 import type { JobSpec } from './manifest.ts';
 import { Outbox } from './outbox.ts';
 import { withoutTokens } from './process.ts';
+import { HUB_ID } from './limits.ts';
 import { layered } from './project-values.ts';
 import type { ScriptSecrets } from './scheduler.ts';
 import type { SecretRun } from './secrets.ts';
@@ -110,7 +111,6 @@ const LINE_MAX = 16 * 1024;
 const NOTE_MAX = 200;
 const MESSAGE_MAX = 500;
 const STDERR_KEEP = 4096;
-const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 
 /**
  * Where a job of a widget that names a project runs: as the project's user, with its environment,
@@ -260,7 +260,7 @@ export class Jobs {
       box.push({ done: true, ...said, ...(code ? { code } : {}) });
       return said;
     };
-    if (!ID.test(id)) return { ok: false, message: 'job-start needs a valid "id"' };
+    if (!HUB_ID.test(id)) return { ok: false, message: 'job-start needs a valid "id"' };
     if (typeof trigger.digest !== 'string') return { ok: false, message: 'job-start needs the "digest" of what the page showed' };
     if (this.stopped) return refuse(say('job.restarting'), 'stopping');
     if (this.current) return refuse(say('job.running_other', { widget: this.current.spec.widget, title: this.current.spec.title }), 'job_running');
@@ -373,7 +373,7 @@ export class Jobs {
     if (!this.opts.stateFile) return [];
     try {
       const parsed = JSON.parse(fs.readFileSync(this.opts.stateFile, 'utf8')) as { started?: unknown };
-      return Array.isArray(parsed.started) ? parsed.started.filter((j): j is { id: string; at: string } => !!j && typeof j.id === 'string' && ID.test(j.id)).slice(0, 50) : [];
+      return Array.isArray(parsed.started) ? parsed.started.filter((j): j is { id: string; at: string } => !!j && typeof j.id === 'string' && HUB_ID.test(j.id)).slice(0, 50) : [];
     } catch {
       return [];
     }

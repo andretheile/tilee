@@ -37,7 +37,7 @@ import type { HubClient, RunEvent, TriggerResult } from './hub.ts';
 import type { Logger } from './log.ts';
 import { modelNameProblem, modelNameText } from '@tilee/rules/model-names';
 import { errorText } from './log.ts';
-import { WIDGET_NAME } from './limits.ts';
+import { HUB_ID, WIDGET_NAME } from './limits.ts';
 import { playbookOf } from '@tilee/rules/snapshot';
 import { Outbox } from './outbox.ts';
 import { failure, redactSaid, say, type Said, type Sentence } from './said.ts';
@@ -90,7 +90,6 @@ export const PROTECTED_PATHS = ['widgets/', 'offers/', 'playbooks/', 'projects.j
 const COMMIT_SUBJECT_MAX = 72;
 /** The most of AGENTS.md that goes to a CLI with `passesManual`. */
 const MANUAL_MAX = 128 * 1024;
-const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 const RUN_TOKEN = /^br_[A-Za-z0-9_-]{43}$/;
 const PROMPT_MAX = 32_000;
 // A model name, by the rule the hub keeps it by (rules/model-names.ts, the hub's too).
@@ -471,12 +470,12 @@ export class Chat {
     const { run, agent, prompt, conversation, newConversation } = trigger;
     const mode = trigger.mode;
     const origin = trigger.origin ?? 'chat';
-    if (typeof run !== 'string' || !ID.test(run)) return { ok: false, message: 'agent-run needs a valid "run"' };
+    if (typeof run !== 'string' || !HUB_ID.test(run)) return { ok: false, message: 'agent-run needs a valid "run"' };
     if (!isAgentName(agent)) return { ok: false, message: `unknown agent "${String(agent)}"` };
     // A message may carry files and no text; then the files are the message.
     const withFiles = Array.isArray(trigger.attachments) && trigger.attachments.length > 0;
     if (typeof prompt !== 'string' || (!prompt.trim() && !withFiles) || prompt.length > PROMPT_MAX) return { ok: false, message: 'agent-run needs a "prompt"' };
-    if (typeof conversation !== 'string' || !ID.test(conversation)) return { ok: false, message: 'agent-run needs a valid "conversation"' };
+    if (typeof conversation !== 'string' || !HUB_ID.test(conversation)) return { ok: false, message: 'agent-run needs a valid "conversation"' };
     if (mode !== 'assistant' && mode !== 'builder') return { ok: false, message: mode === undefined ? 'agent-run needs a "mode"' : `unknown mode "${String(mode).slice(0, 40)}"` };
     if (origin !== 'chat' && origin !== 'routine') return { ok: false, message: `unknown origin "${String(origin).slice(0, 40)}"` };
     if (origin === 'routine' && mode !== 'assistant') return { ok: false, message: 'a routine runs as the assistant' };
@@ -495,7 +494,7 @@ export class Chat {
     // A routine's prompt always starts with the hub's own line, never with a command.
     const raw = trigger.raw === true && origin === 'chat';
     const r = origin === 'routine' && trigger.routine && typeof trigger.routine === 'object' ? (trigger.routine as Record<string, unknown>).id : null;
-    const routine = typeof r === 'string' && ID.test(r) ? r : null;
+    const routine = typeof r === 'string' && HUB_ID.test(r) ? r : null;
     const attachments = attachmentsOf(trigger);
     if ('error' in attachments) return { ok: false, message: `agent-run: ${attachments.error}` };
     const current: Current = {
@@ -569,7 +568,7 @@ export class Chat {
    */
   refuse(trigger: AgentRunTrigger, error: RunError): TriggerResult {
     const { run, agent } = trigger;
-    if (typeof run !== 'string' || !ID.test(run)) return { ok: false, message: 'agent-run needs a valid "run"' };
+    if (typeof run !== 'string' || !HUB_ID.test(run)) return { ok: false, message: 'agent-run needs a valid "run"' };
     if (this.recent.includes(run)) return { ok: false, message: 'this run was already carried out' };
     this.remember(run);
     this.opts.log.info('run.refused', { run, agent: isAgentName(agent) ? agent : undefined, reason: error.kind });
