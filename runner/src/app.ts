@@ -132,11 +132,11 @@ export async function runApp(opts: AppOptions = {}): Promise<number> {
 
   const hub = new HubClient(config.hubUrl, config.token);
   const git = new Git(config.workspaceDir, env, exec.ids ? exec.spawner('work') : undefined, exec.git);
-  // The start waits for the hub's answer about the board it held; a stop ends the waiting.
+  // The start prepares the workspace (runner.prepare) once the agents' time limits are in force: it
+  // waits for the hub's answer about the board it held, and a stop ends the waiting.
   const stopping = new AbortController();
   void stop.then(() => stopping.abort());
-  let handover: HandoverTaken | null = null;
-  try {
+  const prepare = async (): Promise<HandoverTaken | null> => {
     const prepared = await prepareWorkspace({
       dir: config.workspaceDir,
       templateDir: config.templateDir,
@@ -148,12 +148,8 @@ export async function runApp(opts: AppOptions = {}): Promise<number> {
       signal: stopping.signal,
     });
     hub.handover = prepared.handover;
-    handover = prepared.taken;
-  } catch (error) {
-    if (error instanceof HandoverStopped) return 0;
-    log.error('workspace.prepare-failed', { dir: config.workspaceDir, error: errorText(error) });
-    return 1;
-  }
+    return prepared.taken;
+  };
 
   // No process the runner starts gets a token. bin/board reaches the hub through the
   // runner's socket (BOARD_SOCKET), which knows a run or a script by its processes. Secrets are
@@ -189,7 +185,7 @@ export async function runApp(opts: AppOptions = {}): Promise<number> {
     jobsOutDir: execDir ? path.join(execDir, 'job-out') : undefined,
     database,
     allowance: execDir ? { limit, filesDir: filesState === 'ready' ? filesDir : null, filesState } : undefined,
-    handover,
+    prepare,
     projects: { stateFile: path.join(config.stateDir, 'projects-slots.json'), ...(execDir ? { secretsOutRoot: path.join(execDir, 'project-out') } : {}), ...projectTestSettings(env, log) },
     mail: { file: path.join(config.homeDir, '.board', 'mail.json'), ...mailTestSettings(env, log) },
   });
@@ -197,6 +193,11 @@ export async function runApp(opts: AppOptions = {}): Promise<number> {
   try {
     await runner.start();
   } catch (error) {
+    // Stopped while it waited for the hub: a sign-out that is going finishes, nothing else started.
+    if (error instanceof HandoverStopped) {
+      await runner.stop();
+      return 0;
+    }
     log.error('runner.start-failed', { error: errorText(error) });
     await runner.stop().catch(() => {});
     return 1;

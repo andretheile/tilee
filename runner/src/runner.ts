@@ -208,10 +208,12 @@ export interface RunnerOptions {
    */
   allowance?: { limit: number; filesDir: string | null; filesState: string; walk?: (dir: string) => Promise<FilesMeasure> };
   /**
-   * The hand-over the start took (prepareWorkspace), with the commit that holds
-   * it; its published view is uploaded until the hub ends the mark.
+   * Prepares the workspace at the start (prepareWorkspace) and gives the hand-over it took, with
+   * the commit that holds it (its published view is uploaded until the hub ends the mark). It waits
+   * for the hub's answer as long as that takes, so the start calls it only once the agents' time
+   * limits are in force; nothing else of the runner starts before it ends.
    */
-  handover?: HandoverTaken | null;
+  prepare?: () => Promise<HandoverTaken | null>;
   /**
    * Projects. Without separate users they are refused, unless `withoutUsers` (tests on
    * one machine, where everything runs as the developer). `testHosts`, `ca` and
@@ -266,6 +268,9 @@ export class Runner {
   /** The hub's copy of the board and of everything else the runner reports. */
   private readonly uploads: RunnerUploads;
   private stopped = false;
+  private readonly prepare: (() => Promise<HandoverTaken | null>) | null;
+  /** The start waits for `prepare`: only the agents' time limits are in force. */
+  private preparing = false;
   private schedulerStarted = false;
   /** The last runs were asked of the hub (or it has no such path): asked once per start. */
   private seeded = false;
@@ -338,6 +343,7 @@ export class Runner {
 
   constructor(opts: RunnerOptions) {
     this.dir = opts.dir;
+    this.prepare = opts.prepare ?? null;
     this.git = opts.git;
     this.hub = opts.hub;
     this.log = opts.log;
@@ -521,7 +527,8 @@ export class Runner {
             stopRuns: (agent, error, dropSession) => chat.stopAgent(agent, error, dropSession),
             forgetSessions: (agent) => void sessions.forgetAgent(agent),
             report: (reason) => this.refreshAgents(reason),
-            markReport: () => this.uploads.mark('agents'),
+            // While the workspace is prepared nothing goes to the hub: the report waits for the first round.
+            markReport: () => (this.preparing ? this.uploads.add('agents') : this.uploads.mark('agents')),
           })
         : null;
     const monitor = this.monitor;
@@ -635,7 +642,6 @@ export class Runner {
       log: this.log,
       retryMinMs: this.timings.retryMinMs,
       retryMaxMs: this.timings.retryMaxMs,
-      handover: opts.handover ?? null,
       guard: this.guard,
       stopped: () => this.stopped,
       beforeRound: () => this.seedSchedules(),
@@ -721,6 +727,18 @@ export class Runner {
   }
 
   async start(): Promise<void> {
+    // An end that passed while the workspace was off is acted on first, before the hub is asked
+    // and without it: preparing the workspace waits for the hub's hand-over, however long that takes.
+    this.access?.load();
+    this.access?.start();
+    if (this.prepare) {
+      this.preparing = true;
+      try {
+        this.uploads.handedOver(await this.prepare());
+      } finally {
+        this.preparing = false;
+      }
+    }
     await this.socket.start();
     this.allowance?.start();
     this.tablesAndKept.start();
@@ -731,10 +749,6 @@ export class Runner {
     // Once at the start, what a CLI's file tools wrote in a run whose end the runner did
     // not see (it was stopped with the container) is made writable for the group too.
     void this.shareAtStart();
-    // An end that passed while the workspace was off is acted on now, before the hub
-    // is asked, and without it.
-    this.access?.load();
-    this.access?.start();
     await this.editor.start();
     await this.syncSchedules();
     // The proxy of the projects' users, only where projects can be kept.
@@ -1110,7 +1124,8 @@ export class Runner {
 
   /** Checks the agent CLIs again and sends the report when it changed. */
   private refreshAgents(reason: string): void {
-    if (!this.monitor || this.stopped) return;
+    // While the workspace is prepared, none: the start checks the CLIs once it is ready.
+    if (!this.monitor || this.stopped || this.preparing) return;
     this.log.info('agents.refresh', { reason });
     const asked = this.clock.monotonic();
     void this.monitor.check().then(

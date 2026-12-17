@@ -38,8 +38,6 @@ export interface RunnerUploadsOptions {
   log: Logger;
   retryMinMs: number;
   retryMaxMs: number;
-  /** The hand-over the start took, with the commit that holds it. */
-  handover: HandoverTaken | null;
   /** Why a widget file is left out of the snapshots (it holds a secret's value), or null. */
   guard: (text: string) => string | null;
   stopped: () => boolean;
@@ -82,7 +80,7 @@ export class RunnerUploads {
    * hub takes a published view of that commit and so ends the mark. Commits made meanwhile are
    * uploaded after that.
    */
-  private taking: HandoverTaken | null;
+  private taking: HandoverTaken | null = null;
   /**
    * The prepared offers the hub has, by widget, with the hash of each upload; null until
    * it was asked after a connect.
@@ -100,7 +98,6 @@ export class RunnerUploads {
 
   constructor(o: RunnerUploadsOptions) {
     this.o = o;
-    this.taking = o.handover;
     this.rounds = new Coalescer(async () => {
       // The last runs the hub kept, before the first status goes up and the scripts start.
       await o.beforeRound();
@@ -121,6 +118,11 @@ export class RunnerUploads {
         this.sitesRetry.unref?.();
       },
     });
+  }
+
+  /** The hand-over the start took (preparing the workspace), with the commit that holds it, or null. */
+  handedOver(taken: HandoverTaken | null): void {
+    this.taking = taken;
   }
 
   /** A round of uploads (one that is going takes what was marked meanwhile). */
