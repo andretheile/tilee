@@ -167,6 +167,7 @@ import { firstFree } from './layout.ts';
 import { saidText, toldText, type Told } from './i18n/said.ts';
 import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
 import { accountMark } from './marks.ts';
+import { readReports, reportsKey, writeReports, type KeptReports } from './chat-reports.ts';
 import { heardPageBuild } from './page-build.ts';
 import { hubFetch, hubGet, UnreachableError, whenBack } from './reach.ts';
 
@@ -321,6 +322,13 @@ export interface ClientState {
   chatTab: Conversation;
   /** Something happened in a conversation while another one was shown. */
   chatUnseen: PerConversation<boolean>;
+  /**
+   * The conversations holding a routine's report that this browser has not shown yet, with the
+   * report's time: the Chat button's dot (chat-reports.ts).
+   */
+  chatReports: Readonly<Partial<Record<Conversation, string>>>;
+  /** Why the chat of a tile or a folder asked for from its menu (chatAbout) could not be opened. */
+  chatAboutError: string | null;
   /** Server mode: the chats of tiles, loaded with the chat, then kept current. */
   tileChats: TileChat[] | null;
   /** The tiles' instructions for the assistant, once asked for (loadPlaybooks): read again whenever they or the board change. */
@@ -459,6 +467,8 @@ export interface ClientState {
    * opens the chat on the builder with it there, and nothing is sent.
    */
   chatDraft: { text: string; n: number } | null;
+  /** Counts the asks of a tile's or a folder's menu to show the chat (chatAbout). */
+  chatAsked: number;
   /**
    * The First steps card was asked for (the account menu, a sentence for an account without a
    * workspace): the board shows it, at its top or at the workspace's step, with the focus there.
@@ -1095,6 +1105,8 @@ function firstState(): ClientState {
     chatError: null,
     chatTab: DEFAULT_CONVERSATION,
     chatUnseen: NOTHING_UNSEEN,
+    chatReports: {},
+    chatAboutError: null,
     tileChats: null,
     playbooks: null,
     chatQueued: { assistant: 0, builder: 0 },
@@ -1147,6 +1159,7 @@ function firstState(): ClientState {
     shareAsked: null,
     tablesAndKeptStamp: 0,
     chatDraft: null,
+    chatAsked: 0,
     firstStepsAsked: null,
     taking: null,
     notices: null,
@@ -1163,6 +1176,11 @@ export class BoardClient implements DataSource {
   #welcomeDecided = false;
   /** This load has opened the chat by itself once, for the first visit. */
   #firstChatTaken = false;
+  /** The chat panel is open (Chat.tsx): the conversation it shows is read. */
+  #chatShown = false;
+  /** The account whose unread reports the state holds, and what this browser keeps of them. */
+  #reportsOf: string | null = null;
+  #kept: KeptReports = { reports: {}, seen: {} };
   /** What was typed into the chat and not sent, per conversation, kept while the chat is closed. */
   #keptChatText: Partial<Record<Conversation, string>> = {};
   /** Steps of a sign-in that arrived before the hub's answer to starting it. */
@@ -1239,6 +1257,7 @@ export class BoardClient implements DataSource {
     void this.refreshBoard();
     this.#noticesHourly = window.setInterval(() => void this.loadNotices(), NOTICES_EVERY_MS);
     document.addEventListener('visibilitychange', this.#onVisibility);
+    window.addEventListener('storage', this.#onStorage);
   }
 
   stop(): void {
@@ -1249,8 +1268,14 @@ export class BoardClient implements DataSource {
     this.#noticesSoon = undefined;
     window.clearInterval(this.#noticesHourly);
     document.removeEventListener('visibilitychange', this.#onVisibility);
+    window.removeEventListener('storage', this.#onStorage);
     this.#disconnect();
   }
+
+  /** Another tab of this browser showed a report, or got one: the dot follows it. */
+  readonly #onStorage = (event: StorageEvent): void => {
+    if (this.#reportsOf !== null && event.key === reportsKey(this.#reportsOf)) this.#takeReports(this.#reportsOf);
+  };
 
   /** The tab shows again: what changed while it was hidden may have changed the notices. */
   readonly #onVisibility = (): void => {
@@ -1525,6 +1550,7 @@ export class BoardClient implements DataSource {
       if (request !== this.#boardRequest) return;
       const firstLoad = this.#state.auth !== 'signed-in';
       this.#set({ board, loadError: null, auth: 'signed-in' });
+      if (board.mode === 'server' && board.user) this.#reportsOnBoard(board.user, board.arranged?.at ?? null);
       this.#reconcileEdits();
       this.#flushOutbox();
       if (firstLoad || !this.#events) this.#connect();
@@ -2905,6 +2931,7 @@ export class BoardClient implements DataSource {
       tileChats,
       chats: keep(this.#state.chats),
       chatUnseen: keep(this.#state.chatUnseen),
+      chatReports: Object.fromEntries(Object.entries(this.#state.chatReports).filter(([c]) => open.has(c as Conversation))),
       outbox: keep(this.#state.outbox),
       chatTab: open.has(this.#state.chatTab) ? this.#state.chatTab : DEFAULT_CONVERSATION,
     });
@@ -2936,7 +2963,66 @@ export class BoardClient implements DataSource {
 
   /** Shows a conversation in the panel; its dot goes. */
   setChatTab(conversation: Conversation): void {
-    this.#set({ chatTab: conversation, chatUnseen: { ...this.#state.chatUnseen, [conversation]: false } });
+    this.#set({ chatTab: conversation, chatUnseen: { ...this.#state.chatUnseen, [conversation]: false }, chatAboutError: null });
+    if (this.#chatShown) this.#readReports(conversation);
+  }
+
+  /**
+   * Opens the chat of a tile, or of a folder by its key, as the list in the chat's head does, and has
+   * the board show the chat on it (chatAsked). A chat that cannot be opened: the chat shows why.
+   */
+  async chatAbout(widget: string, title: string): Promise<void> {
+    const known = this.#state.tileChats?.find((c) => c.widget === widget);
+    try {
+      if (known) this.setChatTab(known.conversation);
+      else await this.openTileChat(widget, title);
+    } catch (error) {
+      // Said under the assistant's chats, where the list of tile chats is.
+      this.setChatTab('assistant');
+      this.#set({ chatAboutError: errorWords(error) });
+    }
+    this.#set({ chatAsked: this.#state.chatAsked + 1 });
+  }
+
+  /** The chat panel opened or closed (Chat.tsx): opened, the conversation it shows is read. */
+  noteChatShown(shown: boolean): void {
+    this.#chatShown = shown;
+    if (shown) this.#readReports(this.#state.chatTab);
+  }
+
+  /** The state holds the account's unread reports as this browser keeps them. */
+  #takeReports(handle: string): void {
+    this.#reportsOf = handle;
+    this.#kept = readReports(handle);
+    this.#set({ chatReports: this.#kept.reports });
+  }
+
+  /**
+   * The board loaded: the account's reports as this browser keeps them. A day's order the arranging
+   * routine sent after the board's conversation was last shown here came with its report there: that
+   * report is unread too, also when it came while no page was open.
+   */
+  #reportsOnBoard(handle: string, arranged: string | null): void {
+    if (this.#reportsOf !== handle) this.#takeReports(handle);
+    if (arranged && arranged > (this.#kept.seen.assistant ?? '') && arranged > (this.#kept.reports.assistant ?? '')) this.#noteReport('assistant', arranged);
+  }
+
+  /** A routine's report arrived in a conversation: unread unless the open chat shows it. */
+  #noteReport(conversation: Conversation, at: string): void {
+    if (this.#reportsOf === null) return;
+    if (this.#chatShown && this.#state.chatTab === conversation) return this.#readReports(conversation);
+    this.#kept = { ...this.#kept, reports: { ...this.#kept.reports, [conversation]: at } };
+    writeReports(this.#reportsOf, this.#kept);
+    this.#set({ chatReports: this.#kept.reports });
+  }
+
+  /** A conversation was shown: its report is read. */
+  #readReports(conversation: Conversation): void {
+    if (this.#reportsOf === null) return;
+    const { [conversation]: read, ...reports } = this.#kept.reports;
+    this.#kept = { reports, seen: { ...this.#kept.seen, [conversation]: new Date().toISOString() } };
+    writeReports(this.#reportsOf, this.#kept);
+    if (read !== undefined) this.#set({ chatReports: reports });
   }
 
   #setChat(conversation: Conversation, chat: ChatView, noteworthy: boolean): void {
@@ -2949,6 +3035,13 @@ export class BoardClient implements DataSource {
 
   #chatEvent(event: ChatEvent): void {
     const conversation = event.conversation ?? 'builder';
+    // A routine's answer is a report for the person, unless its routine keeps a tile current: that
+    // tile shows what it brought.
+    if ('message' in event && event.message.role === 'agent' && event.message.routine) {
+      const routine = event.message.routine.id;
+      const ofTile = Object.values(this.#state.board?.widgets ?? {}).some((w) => w.routine?.id === routine);
+      if (!ofTile) this.#noteReport(conversation, event.message.at);
+    }
     // A run asked for a copy for others ended: the Share dialog stops saying the builder works.
     if ('run' in event && typeof event.run === 'object' && event.run.status !== 'queued' && event.run.status !== 'running') {
       const run = event.run.id;

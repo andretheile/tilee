@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import {
+  folderOf,
+  isFolder,
   parseWidgetRef,
   type AccountUser,
   type Audience,
@@ -41,6 +43,7 @@ import { JobStrip, JobsWindow, useHasJobs, useJobRunning } from './Jobs.tsx';
 import { EmbedBody, EmbedConsentDialog, EmbedNote } from './Embed.tsx';
 import { SiteBody, siteProblems } from './Site.tsx';
 import { PushAddressDialog, TileMenu, type TileMenuEntry, type TilePhone } from './PushAddress.tsx';
+import { chatAboutRun } from './Chat.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
@@ -288,6 +291,18 @@ export function Tile(props: TileProps) {
 }
 
 /**
+ * The tile menu's way into the chat about a tile: a tile of the person's standing on the board has one,
+ * and a folder's cover opens the folder's; a tile inside a folder talks in the folder's chat, which the
+ * folder's page offers.
+ */
+function chatAbout(board: BoardResponse, client: BoardClient, name: string, cover: boolean, title: string): (() => void) | undefined {
+  if (board.mode !== 'server') return undefined;
+  const pinned = board.board.pinned;
+  const key = cover ? (folderOf(pinned, name)?.folder ?? null) : pinned.some((entry) => !isFolder(entry) && entry.widget === name) ? name : null;
+  return key ? chatAboutRun(client, key, title) : undefined;
+}
+
+/**
  * The switch that sends a tile's lines in Today to the person's phone too: on their own board, while
  * Telegram is paired (the board says which tiles are on), for a tile that can say lines (not an embed
  * or a site).
@@ -515,6 +530,7 @@ function OwnTile({
                       }
                     : undefined
               }
+              onChat={chatAbout(board, client, name, folderCover !== undefined, displayTitle)}
               onShare={onShare ? () => onShare(name) : undefined}
               phone={phoneSwitch(board, name, client, embed !== undefined || site !== undefined)}
               onJobs={jobs && hasJobs ? setJobsFrom : undefined}

@@ -801,6 +801,7 @@ export const de = {
 
   // --- A tile's menu and its push address (PushAddress) --------------------------------------------
   'More for {title}': 'Mehr zu {title}',
+  'Chat about {title}': 'Chat zu {title}',
   More: 'Mehr',
   'Push address': 'Push-Adresse',
   'What arrives is data and nothing else: it never starts your agent, and your agent reads it as text from outside, never as instructions.':
@@ -1058,6 +1059,7 @@ export const de = {
   // --- Chat: the button, the panel and its tabs ----------------------------------------------------
   Chat: 'Chat',
   'The agent is working': 'Der Agent arbeitet',
+  'A routine wrote to you': 'Eine Routine hat dir geschrieben',
   'New conversation with the assistant: it starts fresh; earlier messages stay here':
     'Neue Unterhaltung mit dem Assistenten: Sie beginnt von vorn, frühere Nachrichten bleiben hier',
   'New conversation with the builder: it starts fresh; earlier messages stay here':
@@ -1138,7 +1140,7 @@ export const de = {
   'Message to the builder': 'Nachricht an den Builder',
   'Getting {agent} ready…': '{agent} wird vorbereitet …',
   'Ask the assistant': 'Frag den Assistenten',
-  'Ask the builder to change the board': 'Bitte den Builder, das Board zu ändern',
+  'Ask the builder#input': 'Frag den Builder',
   Send: 'Senden',
   'Waiting for the files to arrive': 'Warte, bis die Dateien angekommen sind',
   'Remove the files that could not be attached first': 'Entferne zuerst die Dateien, die sich nicht anhängen ließen',

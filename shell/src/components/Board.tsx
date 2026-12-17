@@ -38,7 +38,7 @@ import { noBuilderSentence } from '../i18n/errors.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
 import { ArrangeBar, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
-import { useChatDock } from './Chat.tsx';
+import { chatAboutEntry, useChatDock } from './Chat.tsx';
 import { boardTitle, EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
@@ -478,6 +478,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 { key: 'dissolve-folder', label: t('Dissolve folder'), icon: <RemoveIcon size={14} />, onSelect: () => setFolderAsk({ kind: 'dissolve', key: openedFolder.folder }) },
               ]
             : []),
+          // The folder's chat, as the list in the chat's head opens it.
+          ...(openedFolder && server ? [chatAboutEntry(client, openedFolder.folder, openedName ?? '')].filter((entry) => entry !== null) : []),
           // Its own tiles shared with the same people in one go; the folder itself is not shared.
           ...(openedFolder && server && !published ? [{ key: 'share-folder', label: t('Share'), icon: <ShareIcon size={14} />, onSelect: () => setFolderAsk({ kind: 'share', key: openedFolder.folder }) }] : []),
           ...arrangeEntries.map(({ run, ...entry }) => ({ ...entry, onSelect: run })),

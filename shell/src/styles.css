@@ -1192,11 +1192,6 @@ button.tile-collapse:disabled {
     right: calc(max(12px, env(safe-area-inset-right)) + 420px);
     width: min(760px, calc(100vw - max(12px, env(safe-area-inset-right)) - 420px - 48px));
   }
-
-  /* The dock in the sheet stands under it, left of the chat (from 1180 pixels the board does the same). */
-  .page[data-chat-open] .tile-sheet .board-dock-wrap {
-    padding-right: 444px;
-  }
 }
 
 .tile-sheet > .tile {
@@ -4417,11 +4412,6 @@ a.menu-item {
 
 .chat-button svg {
   color: var(--board-muted);
-}
-
-.chat-button[aria-expanded='true'] {
-  border-color: color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
-  background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface));
 }
 
 .chat-button-dot {
@@ -7997,7 +7987,7 @@ pre.routine-change-before {
 
 /* With the chat open beside it, the board is 432 pixels narrower: the same, up to 1024 pixels of board. */
 @media (min-width: 1180px) and (max-width: 1456px) {
-  .page[data-chat-open] :is(.conn-label, .chat-button span:not(.chat-button-dot), .ws-offline-label) {
+  .page[data-chat-open] :is(.conn-label, .ws-offline-label) {
     display: none;
   }
 

@@ -439,3 +439,154 @@ test('at phone width the chat has both tabs, and the routines panel fits, with t
   for (const button of await foot.all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
 });
+
+// --- new things come into view, and a routine's report leaves a mark --------------------------------
+
+const SIZES = [
+  { width: 1440, height: 900, touch: false },
+  { width: 390, height: 844, touch: true },
+] as const;
+
+/** A long answer: more lines than the chat shows at once. */
+const LONG = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of a long answer.`).join('\n\n');
+
+/** The person's own routine, allowed, that answers into the board's chat; its id. */
+async function ownRoutine(page: Page, fields: Record<string, unknown> = {}): Promise<string> {
+  const made = await page.request.fetch('/api/routines', {
+    method: 'POST',
+    headers: { origin: new URL(page.url()).origin, 'content-type': 'application/json' },
+    data: JSON.stringify({ title: 'Briefing', prompt: 'Tell me about today.', schedule: { kind: 'daily', times: ['07:00'] }, quiet: false, ...fields }),
+  });
+  expect(made.status()).toBe(201);
+  return ((await made.json()) as { id: string }).id;
+}
+
+/** Runs the routine now, once a run before it has ended. */
+async function runNow(page: Page, id: string, origin = new URL(page.url()).origin) {
+  await expect.poll(async () => (await page.request.fetch(`/api/routines/${id}/run`, { method: 'POST', headers: { origin } })).status()).toBe(202);
+}
+
+for (const size of SIZES) {
+  test(`at ${size.width}: a card that arrives while the person is at the conversation's end comes whole into view with its buttons; scrolled up, nothing moves`, async ({ world }) => {
+    const { page } = await ready(
+      world,
+      `view${size.width}`,
+      async (run, r) => {
+        if (run.origin === 'routine') return end(r, run.run, `A report.\n\n${LONG}`);
+        if (/^Keep/.test(run.prompt ?? '')) {
+          const routine = { title: 'Echo keeper', prompt: 'Keep the echo current.', schedule: { kind: 'every', minutes: 60 }, widget: 'echo' };
+          expect((await r.asAgent(run, 'POST', '/api/routines', routine)).status).toBe(201);
+          return end(r, run.run, 'I proposed a routine, Echo keeper.');
+        }
+        return end(r, run.run, LONG);
+      },
+      { viewport: { width: size.width, height: size.height }, touch: size.touch },
+    );
+    const routine = await ownRoutine(page);
+    const panel = await openChat(page);
+    const log = panel.locator('.chat-log');
+    await panel.getByRole('tab', { name: 'Builder' }).click();
+    await send(page, 'builder', 'Tell me a lot');
+    await expect(panel.locator('.chat-msg[data-role="agent"]')).toHaveCount(1);
+    await send(page, 'builder', 'Keep the echo current');
+    const card = panel.getByRole('group', { name: 'Routine “Echo keeper”: waiting for you' });
+    await expect(card).toBeVisible();
+    // The whole card, Allow and Discard with it, stands in the conversation's view, above the composer.
+    const inView = async () => {
+      const l = (await log.boundingBox())!;
+      const c = (await card.boundingBox())!;
+      const buttons = [(await card.getByRole('button', { name: 'Allow' }).boundingBox())!, (await card.getByRole('button', { name: 'Discard' }).boundingBox())!];
+      return c.y >= l.y - 1 && buttons.every((b) => b.y + b.height <= l.y + l.height + 1);
+    };
+    await expect.poll(inView, 'the new card whole in view').toBe(true);
+    const composer = (await panel.locator('.chat-composer').boundingBox())!;
+    const allow = (await card.getByRole('button', { name: 'Allow' }).boundingBox())!;
+    expect(allow.y + allow.height).toBeLessThanOrEqual(composer.y);
+
+    // In the board's chat the person scrolls up; a routine's report comes, and the view stays.
+    await panel.getByRole('tab', { name: 'Assistant' }).click();
+    await send(page, 'assistant', 'Tell me a lot');
+    await expect(panel.locator('.chat-msg[data-role="agent"]')).toHaveCount(1);
+    await log.evaluate((el) => el.scrollTo(0, 0));
+    await page.waitForTimeout(200);
+    await runNow(page, routine);
+    await expect(panel.locator('.chat-msg[data-role="agent"]')).toHaveCount(2);
+    await page.waitForTimeout(300);
+    expect(await log.evaluate((el) => el.scrollTop)).toBe(0);
+  });
+
+  test(`at ${size.width}: a routine's report that arrives while the chat is closed puts the dot on Chat until its chat is opened, also after a reload, and one that arranged the board while no page was open too`, async ({ world }) => {
+    const orders = [['weather', 'echo'], ['echo', 'weather']];
+    const { page } = await ready(
+      world,
+      `dot${size.width}`,
+      async (run, r) => {
+        if (run.origin !== 'routine') return end(r, run.run, 'Hello.');
+        const order = orders.shift();
+        if (order) expect((await r.asAgent(run, 'PUT', `/api/workspace/runs/${run.run}/arrange`, { order })).status).toBe(200);
+        return end(r, run.run, 'Your day: the dentist at 10:00.');
+      },
+      { viewport: { width: size.width, height: size.height }, touch: size.touch },
+    );
+    const origin = new URL(page.url()).origin;
+    const chat = page.getByRole('navigation', { name: 'Board controls' }).getByRole('button', { name: 'Chat', exact: true });
+    const dot = chat.locator('.chat-button-dot');
+    await expect(chat).toBeVisible();
+    await expect(dot).toHaveCount(0);
+    const routine = await ownRoutine(page, { arranges: true });
+    await runNow(page, routine);
+    await expect(dot).toHaveAttribute('aria-label', 'A routine wrote to you');
+    await expect(dot).toHaveAttribute('data-report', '');
+    // It waits for the person: after a reload too.
+    await page.reload();
+    await expect(dot).toHaveAttribute('data-report', '');
+    // Opened, it shows the report in the board's chat; closed again, the dot is gone, also after a reload.
+    if (size.touch) await chat.tap();
+    else await chat.click();
+    const panel = page.getByRole('complementary', { name: 'Chat' });
+    await expect(panel.locator('.chat-msg[data-routine] .chat-bubble')).toHaveText('Your day: the dentist at 10:00.');
+    await page.getByRole('button', { name: size.touch ? 'Back to the board' : 'Close the chat' }).click();
+    await expect(dot).toHaveCount(0);
+    await page.reload();
+    await expect(chat).toBeVisible();
+    await expect(dot).toHaveCount(0);
+
+    // No page open while it runs (and arranges the board): the board that loads afterwards marks it.
+    const lastRun = async () => ((await (await page.request.get('/api/routines')).json()) as { routines: { lastRun: { at: string; ok: boolean | null } | null }[] }).routines[0]?.lastRun ?? null;
+    const before = (await lastRun())?.at;
+    await page.goto('about:blank');
+    await runNow(page, routine, origin);
+    await expect.poll(async () => ((run) => run !== null && run.at !== before && run.ok === true)(await lastRun())).toBe(true);
+    await page.goto('/');
+    await expect(dot).toHaveAttribute('data-report', '');
+    if (size.touch) await chat.tap();
+    else await chat.click();
+    await expect(panel.locator('.chat-msg[data-routine]')).toHaveCount(2);
+    await page.getByRole('button', { name: size.touch ? 'Back to the board' : 'Close the chat' }).click();
+    await expect(dot).toHaveCount(0);
+  });
+}
+
+test('the builder\'s composer hint fits on one line at 360 pixels, in English and in German', async ({ world }) => {
+  const { page } = await ready(world, 'hint', async (run, r) => end(r, run.run, 'Hello.'), { viewport: { width: 360, height: 740 }, touch: true });
+  const fits = (input: ReturnType<Page['getByRole']>) =>
+    input.evaluate((el: HTMLTextAreaElement) => {
+      const s = getComputedStyle(el);
+      const pen = document.createElement('canvas').getContext('2d')!;
+      pen.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+      return pen.measureText(el.placeholder).width <= el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+    });
+  let panel = await openChat(page);
+  await panel.getByRole('tab', { name: 'Builder' }).click();
+  const english = panel.getByRole('textbox', { name: 'Message to the builder' });
+  await expect(english).toHaveAttribute('placeholder', 'Ask the builder');
+  expect(await fits(english)).toBe(true);
+  expect((await page.request.fetch('/api/me', { method: 'PUT', headers: { origin: new URL(page.url()).origin }, data: { language: 'de' } })).status()).toBe(200);
+  await page.reload();
+  await page.getByRole('button', { name: 'Chat', exact: true }).tap();
+  panel = page.getByRole('complementary', { name: 'Chat' });
+  await panel.getByRole('tab', { name: 'Builder' }).tap();
+  const german = panel.getByRole('textbox', { name: 'Nachricht an den Builder' });
+  await expect(german).toHaveAttribute('placeholder', 'Frag den Builder');
+  expect(await fits(german)).toBe(true);
+});

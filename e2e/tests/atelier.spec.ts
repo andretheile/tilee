@@ -154,8 +154,10 @@ test('on an Apple system Cmd+K opens and closes the chat, never while typing; cl
   await expect(panel).toBeVisible();
   await panel.getByRole('tab', { name: 'Builder' }).click();
   await expect(input).toHaveValue('A long message I am still writing');
-  // So does closing it with its button.
-  await chatButton.click();
+  // So does closing it with the panel's own close (the dock's button is not there while it is open),
+  // and Cmd+K opens it while the button is not shown.
+  await expect(chatButton).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Close the chat' }).click();
   await expect(panel).toHaveCount(0);
   await chatButton.click();
   await panel.getByRole('tab', { name: 'Builder' }).click();
@@ -373,6 +375,98 @@ test('a press aimed at the dock is the dock\'s, never a tile\'s, also while the 
   // The dock gave way at some of these heights: the case the probe found.
   expect(pressed).toBeGreaterThan(0);
 });
+
+// --- the dock at rest, beside the open chat and while arranging -----------------------------------
+
+for (const size of [
+  { width: 1440, touch: false },
+  { width: 390, touch: true },
+] as const) {
+  test(`at ${size.width}: the dock is not there while the chat is open or the board is arranged, gives way to the tile the person is in, and stays over an opened tile`, async ({ world }) => {
+    const { page, runner } = await world.user(`dockrest${size.width}`, {
+      name: 'Ada Example',
+      viewport: { width: size.width, height: 900 },
+      touch: size.touch,
+      files: () => {
+        const base = boardFiles(1);
+        const board = JSON.parse(base['board.json']!) as { pinned: object[] };
+        board.pinned = [{ widget: 'note', x: 4, y: 0, w: 4, h: 3 }];
+        return { ...base, 'board.json': JSON.stringify(board), 'widgets/note/index.html': NOTE, 'widgets/note/widget.json': JSON.stringify({ version: 1, title: 'Note', description: 'Note for the test', size: { w: 4, h: 3 } }) };
+      },
+    });
+    await runner.connect();
+    await runner.reportAgents({ claude: agent });
+    await page.goto('/');
+    const tile = page.locator(pinned('note'));
+    await expect(frame(page, 'note').locator('#f')).toBeVisible();
+    const wrap = page.locator('.board-dock-wrap');
+    const dock = page.getByRole('navigation', { name: 'Board controls' });
+    const chat = dock.getByRole('button', { name: 'Chat', exact: true });
+    const press = (target: Locator) => (size.touch ? target.tap() : target.click());
+    // The screen ends so that the dock lies over the tile's lower part.
+    const box = (await tile.boundingBox())!;
+    const dockHeight = (await dock.boundingBox())!.height;
+    await page.setViewportSize({ width: size.width, height: Math.round(box.y + box.height - 40 + 16 + dockHeight) });
+    await expect(wrap).not.toHaveAttribute('data-give-way');
+
+    if (!size.touch) {
+      // The pointer in the tile, away from the dock: the dock gives way; on the dock it is there again.
+      await page.mouse.move(box.x + 20, box.y + 60, { steps: 3 });
+      await expect(wrap).toHaveAttribute('data-give-way', '');
+      await expect.poll(() => dock.evaluate((el) => getComputedStyle(el).opacity)).toBe('0');
+      const at = (await chat.boundingBox())!;
+      await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2, { steps: 3 });
+      await expect(wrap).not.toHaveAttribute('data-give-way');
+      await page.mouse.move(box.x + 20, box.y + 60, { steps: 3 });
+      await expect(wrap).toHaveAttribute('data-give-way', '');
+      await page.mouse.move(5, 5);
+      await expect(wrap).not.toHaveAttribute('data-give-way');
+    }
+    // The focus in the tile (typing into it): the dock gives way, and comes back when the focus leaves.
+    await press(frame(page, 'note').locator('#f'));
+    await page.keyboard.type('milk');
+    await expect(frame(page, 'note').locator('#v')).toHaveText('typed:milk');
+    if (!size.touch) await page.mouse.move(5, 5);
+    await expect(wrap).toHaveAttribute('data-give-way', '');
+    await page.locator('.board-title').focus();
+    await expect(wrap).not.toHaveAttribute('data-give-way');
+
+    // The chat open: no dock, on a phone nothing of it under the chat either.
+    await press(chat);
+    const panel = page.getByRole('complementary', { name: 'Chat' });
+    await expect(panel).toBeVisible();
+    await expect(page.locator('.board-dock')).toHaveCount(0);
+    await press(page.getByRole('button', { name: size.touch ? 'Back to the board' : 'Close the chat' }));
+    await expect(panel).toHaveCount(0);
+    await expect(chat).toBeVisible();
+
+    // Arranging: neither the dock nor "Back to the top".
+    await page.locator('.account > button').click();
+    await page.getByRole('menuitem', { name: 'Arrange' }).click();
+    await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
+    await expect(page.locator('.board-dock')).toBeHidden();
+    expect(await page.locator('.to-top').evaluate((el) => getComputedStyle(el).display)).toBe('none');
+    await press(page.getByRole('button', { name: 'Done' }));
+    await expect(chat).toBeVisible();
+
+    // An opened tile: the dock stays over it whatever the person does in it, and opens the chat there.
+    await page.setViewportSize({ width: size.width, height: 900 });
+    await press(tile.getByRole('button', { name: 'Open Note', exact: true }));
+    const sheet = page.getByRole('dialog');
+    const sheetDock = sheet.locator('.board-dock-wrap');
+    await expect(sheetDock).toBeVisible();
+    await press(sheet.frameLocator('iframe').locator('#f'));
+    if (!size.touch) {
+      const opened = (await sheet.locator('iframe').boundingBox())!;
+      await page.mouse.move(opened.x + opened.width / 2, opened.y + opened.height - 20, { steps: 3 });
+    }
+    await page.waitForTimeout(150);
+    await expect(sheetDock).not.toHaveAttribute('data-give-way');
+    await press(sheet.getByRole('button', { name: 'Chat', exact: true }));
+    await expect(panel).toBeVisible();
+    await expect(page.locator('.board-dock')).toHaveCount(0);
+  });
+}
 
 // --- the dock and an open folder ----------------------------------------------------
 
