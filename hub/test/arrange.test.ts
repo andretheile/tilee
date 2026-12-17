@@ -1,11 +1,11 @@
 // The board that arranges itself each morning: the routine's mark and who may set it, the summary a
 // run reads, the order's bounds, the entries that wait for the person put first, the day's limit, the
 // day that ends at midnight in the account's time zone, who gets `arranged` with the board, and what
-// drops today's order.
+// drops today's order. And the order the page shows (dayOrder).
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ARRANGE_PARAGRAPH, routinePrompt } from '../src/chat.ts';
-import { ARRANGE_WRITES_PER_DAY, type ArrangeResponse, type ArrangeSummary, type BoardResponse, type Routine, type RoutinesResponse } from '../src/shared/types.ts';
+import { ARRANGE_WRITES_PER_DAY, dayOrder, type ArrangeResponse, type ArrangeSummary, type BoardResponse, type Routine, type RoutinesResponse } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -269,5 +269,29 @@ describe('today\'s order goes', () => {
     store.importUserData('alice', exported);
     expect((await board()).arranged).toBeUndefined();
     expect(store.getArranged('alice')).toBeNull();
+  });
+});
+
+describe('the column in the day\'s order (dayOrder)', () => {
+  const pinned = [
+    { widget: 'todo', x: 0, y: 0, w: 4, h: 3, phone: 1 },
+    { widget: 'notes', x: 4, y: 0, w: 3, h: 2, phone: 0 },
+    { folder: 'home', x: 7, y: 0, w: 3, h: 2, subTiles: [{ widget: 'lights', x: 0, y: 0, w: 3, h: 2 }, { widget: 'clock', x: 3, y: 0, w: 3, h: 2 }] },
+    { widget: '@bob/shop', x: 0, y: 3, w: 3, h: 2 },
+  ];
+  const keys = (entries: readonly (typeof pinned)[number][]) => entries.map((e) => ('folder' in e ? `folder:${e.folder}` : e.widget));
+
+  it('puts the named entries first in their order, then the rest in the person\'s own order; a folder is one entry, its tiles as they were', () => {
+    const order = dayOrder(pinned, ['@bob/shop', 'folder:home']);
+    expect(keys(order)).toEqual(['@bob/shop', 'folder:home', 'notes', 'todo']);
+    expect(order[1]).toBe(pinned[2]);
+    expect(dayOrder(pinned, [])).toEqual([pinned[1], pinned[0], pinned[2], pinned[3]]);
+  });
+
+  it('passes over a key of no entry (one taken off since) and one named twice; an entry pinned since follows at the end', () => {
+    const since = [...pinned, { widget: 'clock', x: 0, y: 5, w: 3, h: 2 }];
+    expect(keys(dayOrder(since, ['gone', 'todo', 'todo', 'notes']))).toEqual(['todo', 'notes', 'folder:home', '@bob/shop', 'clock']);
+    // Nothing is changed: the same entries, as they were.
+    expect(since[0]).toEqual({ widget: 'todo', x: 0, y: 0, w: 4, h: 3, phone: 1 });
   });
 });

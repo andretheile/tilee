@@ -344,6 +344,24 @@ export function phoneOrder<T extends { x: number; y: number; phone?: number }>(e
   return [...numbered, ...entries.filter((e) => e.phone === undefined).sort(byPlace)];
 }
 
+/**
+ * The board's entries in the day's order (`BoardResponse.arranged`): those its keys name, in its
+ * order, then the entries it does not name (pinned since it was sent) in the person's own order
+ * (phoneOrder). A key of no entry is passed over. Folders are one entry each; their tiles stay as
+ * they are. Only for showing: the entries themselves are not changed.
+ */
+export function dayOrder<T extends PinnedEntry>(entries: readonly T[], order: readonly string[]): T[] {
+  const own = phoneOrder(entries);
+  const byKey = new Map<string, T>();
+  for (const entry of own) if (!byKey.has(entryKey(entry))) byKey.set(entryKey(entry), entry);
+  const first: T[] = [];
+  for (const key of order) {
+    const entry = byKey.get(key);
+    if (entry && !first.includes(entry)) first.push(entry);
+  }
+  return [...first, ...own.filter((entry) => !first.includes(entry))];
+}
+
 /** `phone` of an entry as it is written: kept when it has one. */
 function phoneOf(entry: { phone?: number }): { phone?: number } {
   return entry.phone !== undefined ? { phone: entry.phone } : {};
@@ -3933,6 +3951,8 @@ export interface RoutineInput {
   tell?: ChannelName[];
   /** From a builder: asks the user for channels. From a session: replaces the open question. */
   wantsTell?: ChannelName[];
+  /** Session only: it arranges the board each morning; true takes the mark from the user's other routines. */
+  arranges?: boolean;
 }
 
 /** On a widget in `GET /api/board`: the routine that keeps it current. */
