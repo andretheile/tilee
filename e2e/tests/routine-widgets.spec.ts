@@ -116,9 +116,8 @@ test('in a narrow tile the title keeps its room, and the refresh status shortens
   await expect(title).toHaveText('Weather');
   const truncated = () => title.evaluate((el) => el.scrollWidth > el.clientWidth);
   expect(await truncated()).toBe(false);
-  // The chat makes the board, and the tile, narrower.
-  await page.getByRole('button', { name: 'Chat' }).click();
-  await expect(page.getByRole('complementary', { name: 'Chat' })).toBeVisible();
+  // A narrower window makes the board, and the tile, narrower (the open chat lies over the board and no longer does).
+  await page.setViewportSize({ width: 880, height: 860 });
   const width = await page.locator(pinned('weather')).evaluate((el) => el.getBoundingClientRect().width);
   expect(width).toBeLessThan(300);
   expect(await truncated()).toBe(false);

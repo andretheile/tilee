@@ -329,9 +329,9 @@ test('the assistant proposes: a card under its answer and first on the project\'
   const waiting = noticeOf(await openNotices(page), 'setting-proposal');
   await expect(waiting.locator('.notice-title')).toHaveText('The assistant suggests a value for “Coach\'s name”');
   await expect(waiting.locator('.notice-sentence')).toHaveText('A setting of the project coach-tool. Nothing changes until you set it.');
+  // Escape closes the notices only: the chat beside them stays open, the card is still there.
   await page.keyboard.press('Escape');
-  // The bell's press closed the chat: open again, the card is still there.
-  await openChat(page);
+  await expect(panel).toBeVisible();
   // Nothing is set before the press.
   expect((await settingsOfFull(page)).settings.find((s) => s.env === 'COACH_NAME')).toMatchObject({ value: 'Ondrix', from: 'default' });
   await card.getByRole('button', { name: 'Set' }).click();
