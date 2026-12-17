@@ -12,7 +12,7 @@
      opened, every task with its delete button, the field to add one and "Clear done". */
   :root[data-view='cover'] .count { font-size: var(--t-l); font-weight: 650; color: var(--board-fg); }
   #first { flex: none; overflow: visible; }
-  /* "Add one below" is for the opened tile, where the field is. */
+  /* "Add one below" is for the opened tile, where the field is; the cover of a fresh list says to open it. */
   :root[data-view='cover'] #empty-hint { display: none; }
   .more { flex: none; margin: 0; font-size: var(--t-s); }
   /* The one line of a frame at most 100 px high: how many are open, then what. */
@@ -45,11 +45,11 @@
   body.read-only .add, body.read-only .delete, body.read-only .link, body.read-only .by { display: none; }
   body.read-only .check { cursor: default; }
   @media (max-height: 170px) { .bar, .by, .more { display: none; } li { padding: 4px 0; } }
-  @media (max-height: 120px) { .add, #empty-hint { display: none; } }
+  @media (max-height: 120px) { .add, #empty-hint, #empty-invite { display: none; } }
   @media (max-height: 100px) {
     body { justify-content: center; }
     ul { display: none; }
-    body:not(.is-empty) .tiny { display: block; }
+    body:not(.blank) .tiny { display: block; }
   }
   /* A finger (manual/phone.md): a row is at least 44 px high, the tick and the delete button each
      take 44 px around them, and "Clear done" is 44 px high. */
@@ -70,7 +70,7 @@
 <ul class="t-cover" id="first" aria-label="Tasks"></ul>
 <p class="more t-cover t-muted" id="more" hidden></p>
 <ul class="t-fade t-detail" id="list" aria-label="Tasks"></ul>
-<div class="empty t-empty" id="empty" hidden><strong>Nothing to do</strong><span id="empty-hint">Add a task below.</span></div>
+<div class="empty t-empty" id="empty" hidden><strong id="empty-title">Nothing to do</strong><span class="t-cover" id="empty-invite" hidden>Open it to add your first task.</span><span id="empty-hint">Add a task below.</span></div>
 <div class="by t-muted t-detail" id="by" hidden></div>
 <div class="error" id="error" role="status" hidden></div>
 <form class="add t-detail" id="add" autocomplete="off">
@@ -145,7 +145,11 @@
     $('more').hidden = todo.length <= FIRST;
     $('more').textContent = `+ ${todo.length - FIRST} more`;
     if (focused && focusedIn) [...$(focusedIn).querySelectorAll('.check')].find((b) => b.getAttribute('aria-label') === focused)?.focus();
-    document.body.classList.toggle('is-empty', loaded && items.length === 0);
+    // The person fills this list: with nothing ever stored (null) it is fresh, stays open and invites;
+    // used and emptied, it says is-empty and the board shows its bar (AGENTS.md, Design rules).
+    const fresh = board.data === null;
+    document.body.classList.toggle('blank', loaded && items.length === 0);
+    document.body.classList.toggle('is-empty', loaded && items.length === 0 && !fresh);
     $('tiny').replaceChildren();
     if (open) {
       const b = document.createElement('b');
@@ -159,6 +163,8 @@
     $('clear').textContent = `Clear ${done} done`;
     $('list').hidden = items.length === 0;
     $('empty').hidden = !loaded || items.length > 0;
+    $('empty-title').textContent = fresh ? 'No tasks yet' : 'Nothing to do';
+    $('empty-invite').hidden = !fresh || board.readOnly === true;
     $('empty-hint').textContent = board.readOnly ? 'This list is empty.' : 'Add a task below.';
     const by = board.by;   // who changed the list last
     $('by').hidden = !(by && by.name) || board.byMe;

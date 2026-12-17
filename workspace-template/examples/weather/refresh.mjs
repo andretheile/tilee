@@ -9,6 +9,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Settings: change these to show another place.
@@ -18,8 +19,8 @@ const LONGITUDE = 13.405;
 const TEMPERATURE_UNIT = 'celsius'; // or 'fahrenheit'
 const WIND_SPEED_UNIT = 'kmh';      // 'kmh', 'ms', 'mph' or 'kn'
 
-// The language of the line: 'en' or 'de'.
-const LANGUAGE = 'en';
+// The language of the line, the account's (the runner gives every script BOARD_LANGUAGE).
+const LANGUAGE = process.env.BOARD_LANGUAGE === 'de' ? 'de' : 'en';
 const TEXT = {
   en: { locale: 'en-GB', from: 'Rain from {time}', until: 'Rain until {time}', restOfDay: 'Rain for the rest of the day' },
   de: { locale: 'de-DE', from: 'Regen ab {time}', until: 'Regen bis {time}', restOfDay: 'Regen für den Rest des Tages' },
@@ -29,7 +30,8 @@ const RAIN_LIKELY = 50;
 const SNOW = new Set([71, 73, 75, 77, 85, 86]);
 const HOUR_MS = 3600_000;
 
-const WIDGET = 'weather';
+// The widget is the folder this script is in, so that a copy under another name works as it is.
+const WIDGET = path.basename(path.dirname(fileURLToPath(import.meta.url)));
 const BOARD_CLI = fileURLToPath(new URL('../../bin/board', import.meta.url));
 
 async function fetchForecast() {

@@ -16,7 +16,7 @@ import { apiCall, boardFiles, expect, pinned, test, type World } from '../suppor
 const manifest = (title: string, size = { w: 4, h: 3 }) => JSON.stringify({ version: 1, title, size });
 
 /** The template's todo widget, as every new workspace has it: it uses board.update, board.by and board.byMe. */
-const TODO_HTML = fs.readFileSync(path.join(TEMPLATE_WORKSPACE, 'widgets', 'todo', 'index.html'), 'utf8');
+const TODO_HTML = fs.readFileSync(path.join(TEMPLATE_WORKSPACE, 'examples', 'todo', 'index.html'), 'utf8');
 
 const STYLE = '<style>html,body{margin:0}body{padding:8px 12px;font:13px/1.4 var(--board-font);color:var(--board-fg)}</style>';
 

@@ -68,8 +68,8 @@ describe('Hub-native snapshot seeding on first workspace start', () => {
     expect(await fs.readFile(path.join(dir, 'theme.json'), 'utf8')).toBe(seedTheme);
     expect(await fs.readFile(path.join(dir, 'widgets/shopping/index.html'), 'utf8')).toBe(seedHtml);
     expect(await fs.readFile(path.join(dir, 'widgets/shopping/widget.json'), 'utf8')).toBe(seedManifest);
-    // Template's default welcome widget must NOT have overwritten the user's Hub board.
-    await expect(fs.access(path.join(dir, 'widgets/welcome'))).rejects.toThrow();
+    // The template adds no widget to the user's Hub board.
+    expect(await fs.readdir(path.join(dir, 'widgets'))).toEqual(['shopping']);
     // Script and traversal files must NOT exist.
     await expect(fs.access(path.join(dir, 'widgets/shopping/refresh.sh'))).rejects.toThrow();
     await expect(fs.access(path.join(dir, '..', 'outside.txt'))).rejects.toThrow();

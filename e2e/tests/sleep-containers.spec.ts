@@ -159,6 +159,7 @@ test(`a workspace with a signed-in agent, data in its database and a file sleeps
   const kept = await askBuilder(page, 'Keep a number and a file [fake:run /opt/board-e2e/keep.sh]');
   expect(kept).toContain("/opt/board-e2e/keep.sh: exit 0: The workspace's database is made and runs.");
   expect(kept).toContain('kept 42 and /files/kept.txt');
+  expect(kept).toContain('installed todo');
   expect(logged(W.container, 'db.first-setup')).toBe(1);
   const read = psql(W.container, 'quiet', 'select n from kept');
   expect(read.code, read.out).toBe(0);
@@ -201,7 +202,7 @@ test(`a workspace with a signed-in agent, data in its database and a file sleeps
     console.log(`round ${round}: from the page's opening to the runner's connection ${((Date.now() - opened) / 1000).toFixed(1)} s`);
     // The board was shown meanwhile, from what the hub holds: its tiles. (Not the chat: since the
     // builder's message above, the account's first, it no longer opens by itself.)
-    await expect(page.locator(pinned('welcome'))).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(pinned('todo'))).toBeVisible({ timeout: 30_000 });
 
     // Everything still there, and the login kept. The database is the one the builder made, started
     // with the workspace: nothing in a round needs it, and none is made anew.

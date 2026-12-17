@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { MANY_PROCESSES_MS, TEMPLATE_DIR, cleanupTmp, runBoard, tmpDir, write } from './helpers.ts';
+import { MANY_PROCESSES_MS, TEMPLATE_DIR, cleanupTmp, runBoard, templateWithTiles, tmpDir, write } from './helpers.ts';
 import { MockHub } from './mock-hub.ts';
 
 let hub: MockHub;
@@ -20,7 +20,7 @@ beforeAll(async () => {
   local = new MockHub({ mode: 'local' });
   await local.listen();
   dir = tmpDir('cli-assistant-');
-  fs.cpSync(TEMPLATE_DIR, dir, { recursive: true });
+  templateWithTiles(dir);
   const files: Record<string, string> = { 'board.json': fs.readFileSync(path.join(dir, 'board.json'), 'utf8') };
   for (const w of ['todo', 'weather', 'welcome', 'extra']) files[`widgets/${w}/widget.json`] = JSON.stringify({ title: w });
   write(dir, 'widgets/extra/widget.json', JSON.stringify({ version: 1, title: 'Extra' }));
@@ -635,7 +635,7 @@ describe('run tokens', () => {
 describe('bin/board check and the Now zone', () => {
   it('warns about "now" in board.json as about any field the hub does not know, and counts the Now zone as shown', async () => {
     const ws = tmpDir('check-now-');
-    fs.cpSync(TEMPLATE_DIR, ws, { recursive: true });
+    templateWithTiles(ws);
     const b = JSON.parse(fs.readFileSync(path.join(ws, 'board.json'), 'utf8'));
     b.now = [{ widget: 'todo', reason: 'Old', until: '2099-01-01T00:00:00Z' }];
     b.pinned = b.pinned.filter((p: { widget: string }) => p.widget !== 'todo' && p.widget !== 'welcome');

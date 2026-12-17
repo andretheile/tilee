@@ -69,12 +69,14 @@ pnpm dev:init    # makes dev-workspace/, the board's folder, from workspace-temp
 pnpm dev
 ```
 
-Open **http://localhost:4400**. The board shows the three tiles of `dev-workspace/`: a welcome, the weather and a to-do list. The weather stays empty until its script has run once.
+Open **http://localhost:4400**. The board of `dev-workspace/` starts empty.
 
-In a second terminal, change the board from its folder. The page updates without a reload:
+In a second terminal, change the board from its folder. The page updates without a reload. Here the two reference tiles that the builder copies from, in `examples/`, become tiles of the board:
 
 ```sh
 cd dev-workspace
+mkdir -p widgets && cp -R examples/todo examples/weather widgets/
+echo '{"version":1,"title":"My board","pinned":[{"widget":"todo","x":0,"y":0,"w":3,"h":3},{"widget":"weather","x":3,"y":0,"w":4,"h":3}]}' > board.json
 ./bin/board check                         # checks every tile and lists their errors
 echo '{"items":[{"id":"1","text":"Try Tilee","done":false}]}' | ./bin/board data set todo -
 ./widgets/weather/refresh.mjs             # fetches a forecast from Open-Meteo (the place is set at the top of the script)

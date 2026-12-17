@@ -27,7 +27,7 @@ function draw() {
 window.addEventListener('resize', () => requestAnimationFrame(draw));
 ```
 
-`widgets/weather` draws its curve so.
+`examples/weather` draws its curve so.
 
 ## A finger
 
@@ -45,7 +45,7 @@ Seen: in 13 of 20 starter and example tiles, ticks, delete buttons, rows and lin
 }
 ```
 
-Buttons side by side stand so far apart that their areas do not meet: two round buttons of 26 px, 18 px apart. `widgets/todo` has the row and the area around a small button.
+Buttons side by side stand so far apart that their areas do not meet: two round buttons of 26 px, 18 px apart. `examples/todo` has the row and the area around a small button.
 
 ## Fields at 16 px
 

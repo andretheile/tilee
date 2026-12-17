@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { commitMessage, parseEdit, type PinnedTile } from '../src/board-edit.ts';
 import { buildDraft } from '../src/snapshot.ts';
 import { agentWorkspace, call, startAgentRunner } from './agents-helpers.ts';
-import { TEMPLATE_DIR, cleanupTmp, commitAll, git, memoryLogger, runBoard, tmpDir, write } from './helpers.ts';
+import { cleanupTmp, commitAll, git, memoryLogger, runBoard, templateWithTiles, tmpDir, write } from './helpers.ts';
 import { MockHub } from './mock-hub.ts';
 
 const cleanups: Array<() => unknown> = [];
@@ -146,7 +146,7 @@ afterAll(async () => {
 
 function cliWorkspace() {
   const dir = tmpDir('cli-page-embeds-');
-  fs.cpSync(TEMPLATE_DIR, dir, { recursive: true });
+  templateWithTiles(dir);
   return dir;
 }
 const offline = (dir: string, args: string[]) => runBoard(dir, args, { BOARD_HUB_URL: 'http://127.0.0.1:9' });

@@ -54,7 +54,7 @@ describe('a clean copy', () => {
     expect(judgeCopy(copy({ 'example.json': '{ "value": 43 }\n' }), [], null, 'counter').shown).not.toBe(judged.shown);
   });
 
-  it('every starter of the gallery, with the example of each language, and the template\'s widgets pass', () => {
+  it('every starter of the gallery, with the example of each language, and the template\'s reference tiles pass', () => {
     for (const name of listStarters()) {
       const taken = takeStarter(name).files.map((f) => ({ path: f.path, content: f.content }));
       for (const lang of LANGUAGES) {
@@ -62,8 +62,8 @@ describe('a clean copy', () => {
         expect(faults(files), `${name} ${lang}`).toEqual([]);
       }
     }
-    const template = path.resolve(import.meta.dirname, '..', '..', 'workspace-template', 'widgets');
-    for (const name of fs.readdirSync(template)) {
+    const template = path.resolve(import.meta.dirname, '..', '..', 'workspace-template', 'examples');
+    for (const name of ['todo', 'weather']) {
       const files = fs.readdirSync(path.join(template, name)).filter((f) => /^(index\.html|widget\.json|refresh\.mjs)$/.test(f)).map((f) => ({ path: f, content: fs.readFileSync(path.join(template, name, f), 'utf8') }));
       files.push({ path: 'example.json', content: 'null' });
       expect(faults(files), name).toEqual([]);

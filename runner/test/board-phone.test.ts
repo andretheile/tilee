@@ -68,10 +68,9 @@ describe('bin/board check on a phone', () => {
     expect(lines[1]).toMatch(/^warning +widgets\/plain\/index\.html:1 +a <input> without the class t-field/);
   });
 
-  it('has nothing to say about the template\'s widgets or any starter', async () => {
+  it('has nothing to say about the template\'s examples or any starter', async () => {
     const pages: Record<string, string> = {};
-    for (const name of fs.readdirSync(path.join(TEMPLATE_DIR, 'widgets'))) pages[`template-${name}`] = fs.readFileSync(path.join(TEMPLATE_DIR, 'widgets', name, 'index.html'), 'utf8');
-    pages['example-package-tile'] = fs.readFileSync(path.join(TEMPLATE_DIR, 'examples', 'package-tile', 'index.html'), 'utf8');
+    for (const name of ['todo', 'weather', 'package-tile']) pages[`example-${name}`] = fs.readFileSync(path.join(TEMPLATE_DIR, 'examples', name, 'index.html'), 'utf8');
     for (const name of listStarters()) pages[`starter-${name}`] = renderStarter(name, 'en');
     expect(Object.keys(pages).length).toBeGreaterThan(15);
     expect(await phoneLines(pages)).toEqual([]);

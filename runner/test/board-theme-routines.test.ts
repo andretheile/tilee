@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { MANY_PROCESSES_MS, TEMPLATE_DIR, cleanupTmp, runBoard, tmpDir, write } from './helpers.ts';
+import { MANY_PROCESSES_MS, TEMPLATE_DIR, cleanupTmp, runBoard, templateWithTiles, tmpDir, write } from './helpers.ts';
 import { MockHub } from './mock-hub.ts';
 
 let hub: MockHub;
@@ -17,7 +17,7 @@ beforeAll(async () => {
   await hub.listen();
   token = hub.issueToken('ann');
   dir = tmpDir('cli-theme-routines-');
-  fs.cpSync(TEMPLATE_DIR, dir, { recursive: true });
+  templateWithTiles(dir);
   write(dir, 'widgets/agenda/widget.json', JSON.stringify({ version: 1, title: 'Agenda' }));
   write(dir, 'widgets/agenda/index.html', '<p>agenda</p>');
   const files: Record<string, string> = { 'board.json': fs.readFileSync(path.join(dir, 'board.json'), 'utf8') };

@@ -258,6 +258,15 @@ describe.skipIf(!ON)('who runs as whom, in real containers', () => {
       expect(prepared.code, prepared.stderr).toBe(0);
       startNew(W, home, repo);
       await connected(W);
+      // The template's board starts empty. The tests below read the data of a to-do list and say
+      // lines for it and for a weather tile, so a builder's commands put them in: the template's
+      // reference to-do list, and a weather tile without a script.
+      const placed = sh(W, 'work', 'mkdir -p widgets && cp -R examples/todo widgets/', { cwd: '/workspace' });
+      expect(placed.code, placed.stderr).toBe(0);
+      writeRepo(W, 'widgets/weather/widget.json', JSON.stringify({ version: 1, title: 'Weather' }));
+      writeRepo(W, 'widgets/weather/index.html', '<!doctype html><p>weather</p>');
+      const committed = sh(W, 'work', 'git add widgets && git -c user.name=Agent -c user.email=agent@example.invalid commit -qm "Add a to-do list and a weather tile" -- widgets', { cwd: '/workspace' });
+      expect(committed.code, committed.stderr).toBe(0);
       // The stand-ins are signed in, each as its own user, the way a sign-in by hand would.
       for (const cli of CLIS) putAs(W, cli.user, `/home/${cli.user}/${cli.login}`, cli.text ?? signedIn);
       // Where the real Claude Code keeps its login: what the file tool must not read.

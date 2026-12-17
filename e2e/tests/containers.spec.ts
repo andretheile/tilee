@@ -22,7 +22,7 @@
 // runs that file as a command of the agent, through the agent's shell, as the command user of that
 // kind of run. The files there: who.sh (`id -un`), assist.sh (an assistant's commands: the todo
 // widget's data and the Now zone), install.sh (a builder's commands: the test's widgets into the
-// repo, pinned), snoop.sh (tries to read the secrets store and says only whether it could),
+// repo, pinned), examples.sh (the same for the template's reference to-do list, examples/todo), snoop.sh (tries to read the secrets store and says only whether it could),
 // propose.sh (proposes a routine whose run calls who.sh), and the widgets: vault (a refresh script
 // that stores a SHA-256 fingerprint of the secret it declares, never the value), linkup (a connect
 // script with an https link that stores a token made from the pasted code, and a refresh script
@@ -435,7 +435,8 @@ test('the real hub and a real workspace container, started as on the server, dri
       await page.goto('/');
       await workspaceOffline(page, false, 60_000);
       await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
-      await expect(page.locator(pinned('welcome'))).toBeVisible({ timeout: 60_000 });
+      // The template's board starts empty: nothing pinned, and the First steps card.
+      await expect.poll(async () => (await apiJson<{ board: { pinned: unknown[] } }>(page, '/api/board')).board.pinned, { timeout: 60_000 }).toEqual([]);
       const agents = await openAgents(page);
       for (const name of ['claude', 'codex', 'grok', 'antigravity']) await expect(agents.locator(`[data-agent="${name}"]`), name).toBeVisible({ timeout: 60_000 });
       await expect(agents.locator('[data-agent="claude"]')).toContainText('Not signed in');
@@ -472,7 +473,15 @@ test('the real hub and a real workspace container, started as on the server, dri
       await claude.getByRole('radio', { name: 'Chat' }).check();
       await agents.getByRole('button', { name: 'Done' }).click();
 
-      // The user adds a task in the template's todo tile: data for the assistant to read. Its field is
+      // The builder puts the template's reference to-do list on the board, as a builder would copy it.
+      const placed = await ask(page, 'builder', 'Put a to-do list on my board [fake:run /opt/board-e2e/examples.sh]');
+      await expect(placed).toContainText('/opt/board-e2e/examples.sh: exit 0: installed todo');
+      await expect.poll(async () => (await commits(page))[0]?.message, { timeout: 60_000 }).toMatch(/^Put a to-do list on my board/);
+      await closeChat(page);
+      // Nothing was ever stored: the fresh list stays open and invites.
+      await expect(frame(page, 'todo').getByText('No tasks yet')).toBeVisible({ timeout: 60_000 });
+
+      // The user adds a task in the to-do tile: data for the assistant to read. Its field is
       // the opened tile's: its title opens it, and its close button closes it again.
       await page.locator('[data-zone="pinned"][data-widget="todo"]').getByRole('button', { name: 'Open Todo', exact: true }).click({ timeout: PRESS_MS });
       const todo = page.frameLocator('.tile-sheet [data-zone="full"][data-widget="todo"] iframe');
@@ -488,10 +497,10 @@ test('the real hub and a real workspace container, started as on the server, dri
       await expect.poll(async () => JSON.stringify((await apiJson(page, '/api/data/todo')).data)).toContain('Buy milk');
       await page.locator('dialog.tile-sheet').getByRole('button', { name: 'Close Todo' }).click();
 
-      const built = await ask(page, 'builder', 'Change the welcome text [fake:edit widgets/welcome/index.html] [fake:run /opt/board-e2e/who.sh]');
+      const built = await ask(page, 'builder', 'Change the to-do list [fake:edit widgets/todo/index.html] [fake:run /opt/board-e2e/who.sh]');
       await expect(built).toContainText('/opt/board-e2e/who.sh: exit 0: work');
-      await expect.poll(async () => (await commits(page))[0]?.message, { timeout: 60_000 }).toMatch(/^Change the welcome text/);
-      await expect(frame(page, 'welcome').locator('body')).toHaveText(/^\s*\d{4}-\d\d-\d\dT[\d:.]+Z\s*$/, { timeout: 30_000 });
+      await expect.poll(async () => (await commits(page))[0]?.message, { timeout: 60_000 }).toMatch(/^Change the to-do list/);
+      await expect(frame(page, 'todo').locator('body')).toHaveText(/^\s*\d{4}-\d\d-\d\dT[\d:.]+Z\s*$/, { timeout: 30_000 });
       expect(ranAs(W.container, await lastRun(page, 'builder'))).toBe('work');
 
       const answered = await ask(page, 'assistant', 'What is on my list? [fake:run /opt/board-e2e/assist.sh]');
@@ -504,7 +513,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await expect(now.locator('.today-line-text')).toHaveText(['Milk today']);
       await expect(now.locator('.today-line-by')).toHaveText(['by the assistant']);
       // The assistant never commits.
-      expect((await commits(page))[0]?.message).toMatch(/^Change the welcome text/);
+      expect((await commits(page))[0]?.message).toMatch(/^Change the to-do list/);
     });
 
     let carried = 0;
