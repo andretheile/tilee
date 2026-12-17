@@ -30,7 +30,7 @@ import { answer, plain, say, type Said, type Sentence } from './said.ts';
 import type { TriggerResult } from './hub.ts';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import path from 'node:path';
+import { writeFileAtomic } from './atomic.ts';
 import type { Spawner, ExecChild } from './exec.ts';
 import { plainSpawn } from './exec.ts';
 import type { Logger } from './log.ts';
@@ -385,10 +385,7 @@ export class Jobs {
     const list = this.started().filter((j) => j.id !== id);
     if (started) list.push({ id, at: new Date().toISOString() });
     try {
-      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-      const tmp = `${file}.${process.pid}.tmp`;
-      fs.writeFileSync(tmp, `${JSON.stringify({ started: list })}\n`, { mode: 0o600 });
-      fs.renameSync(tmp, file);
+      writeFileAtomic(file, `${JSON.stringify({ started: list })}\n`, { dirMode: 0o700 });
     } catch (error) {
       this.opts.log.warn('job.state-not-kept', { file, error: errorText(error) });
     }

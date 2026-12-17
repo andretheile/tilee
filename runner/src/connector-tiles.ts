@@ -16,6 +16,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { writeFileAtomic } from './atomic.ts';
 import type { Spawner } from './exec.ts';
 import { WIDGET_NAME } from './limits.ts';
 import { tileRunDigest, type TileRunFile } from '@tilee/rules/tile-runs';
@@ -133,10 +134,7 @@ export async function readRules(file: string): Promise<HomeRules> {
 
 /** Writes the rules file in one step, readable by its owner only (the start program reads it as root). */
 export async function writeRules(file: string, rules: HomeRules): Promise<void> {
-  await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, rulesText(rules), { mode: 0o600 });
-  await fs.rename(tmp, file);
+  writeFileAtomic(file, rulesText(rules), { dirMode: 0o700 });
 }
 
 /** The environment variable of a place: BOARD_REACH_<NAME>, upper case. */

@@ -27,6 +27,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeFileAtomic } from './atomic.ts';
 import type { ExecUser, Spawner } from './exec.ts';
 import { HubError } from './hub.ts';
 import type { Logger } from './log.ts';
@@ -448,11 +449,7 @@ export class ProjectManager {
   }
 
   private saveValues(): void {
-    const file = this.valuesFile;
-    const tmp = `${file}.tmp-${process.pid}`;
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(tmp, `${JSON.stringify(this.values, null, 2)}\n`, { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    writeFileAtomic(this.valuesFile, `${JSON.stringify(this.values, null, 2)}\n`);
   }
 
   /**
@@ -509,10 +506,7 @@ export class ProjectManager {
   }
 
   private saveSlots(): void {
-    const tmp = `${this.opts.stateFile}.tmp-${process.pid}`;
-    fs.mkdirSync(path.dirname(this.opts.stateFile), { recursive: true });
-    fs.writeFileSync(tmp, `${JSON.stringify({ version: 1, slots: Object.fromEntries(this.slots) }, null, 2)}\n`, { mode: 0o600 });
-    fs.renameSync(tmp, this.opts.stateFile);
+    writeFileAtomic(this.opts.stateFile, `${JSON.stringify({ version: 1, slots: Object.fromEntries(this.slots) }, null, 2)}\n`);
   }
 
   private freeSlot(): number | null {

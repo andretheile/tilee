@@ -41,7 +41,7 @@
 
 import { answer, failure, say, type Said, type Sentence } from './said.ts';
 import fs from 'node:fs';
-import path from 'node:path';
+import { moveAside, writeFileAtomic } from './atomic.ts';
 import { truncate } from './agents/common.ts';
 import type { Adapter, AgentName, AgentState, ErrorKind, LoginState, RunCommand } from './agents/types.ts';
 import { AGENT_NAMES, isAgentName } from './agents/types.ts';
@@ -299,12 +299,7 @@ export class AgentAccess {
       parsed = JSON.parse(text) as StoredFile;
       if (!parsed || typeof parsed !== 'object' || parsed.version !== 1 || !parsed.agents || typeof parsed.agents !== 'object' || Array.isArray(parsed.agents)) throw new Error('not an access record');
     } catch {
-      const aside = `${file}.unreadable-${Date.now()}`;
-      try {
-        fs.renameSync(file, aside);
-      } catch {
-        /* the next save replaces it */
-      }
+      const aside = moveAside(file);
       this.allUnknown('unreadable');
       log.error('access.unreadable', { file, movedTo: aside, reason: 'not valid JSON in the expected shape', until: 'the hub answers, or 2 minutes, then every agent is signed out' });
       return;
@@ -364,31 +359,9 @@ export class AgentAccess {
         : { unknown: s.unknownWhy };
     }
     const text = `${JSON.stringify({ version: 1, agents } satisfies StoredFile, null, 2)}\n`;
-    const dir = path.dirname(file);
-    const tmp = `${file}.${process.pid}.tmp`;
     try {
-      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-      fs.rmSync(tmp, { force: true });
-      const fd = fs.openSync(tmp, 'wx', 0o600);
-      try {
-        fs.writeSync(fd, text);
-        fs.fsyncSync(fd);
-      } finally {
-        fs.closeSync(fd);
-      }
-      fs.renameSync(tmp, file);
-      try {
-        const dirFd = fs.openSync(dir, 'r');
-        try {
-          fs.fsyncSync(dirFd);
-        } finally {
-          fs.closeSync(dirFd);
-        }
-      } catch {
-        /* not every file system syncs a folder */
-      }
+      writeFileAtomic(file, text, { dirMode: 0o700, fsync: true, fsyncDir: true });
     } catch (error) {
-      fs.rmSync(tmp, { force: true });
       log.error('access.save-failed', { file, error: (error as NodeJS.ErrnoException).code ?? errorText(error) });
     }
   }

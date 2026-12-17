@@ -32,11 +32,11 @@
 //   body, a folder's name or anything of the connection but the server's name.
 
 import { ASCII_CONTROL } from '@tilee/rules/text';
-import { randomBytes } from 'node:crypto';
 import dns from 'node:dns/promises';
 import fs from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
+import { moveAside, writeFileAtomic } from './atomic.ts';
 import { fileURLToPath } from 'node:url';
 import type { Peer, Placement, SocketAnswer } from './board-socket.ts';
 import { plainSpawn, pythonCommand, type ExecChild, type Spawner, type UserIds } from './exec.ts';
@@ -371,8 +371,7 @@ export class Mail {
       this.connection = { server: c.server, user: c.user, password: c.password, setAt: c.setAt, refusedAt: typeof c.refusedAt === 'string' ? c.refusedAt : null };
       this.opts.log.info('mail.loaded', { server: c.server });
     } catch {
-      const aside = `${this.opts.file}.unreadable-${Date.now()}`;
-      await fs.rename(this.opts.file, aside).catch(() => {});
+      const aside = moveAside(this.opts.file);
       this.opts.log.error('mail.unreadable', { movedTo: aside, reason: 'not the expected shape; the person connects the mailbox again' });
     }
   }
@@ -396,22 +395,7 @@ export class Mail {
       this.opts.onChange?.();
       return;
     }
-    const dir = path.dirname(this.opts.file);
-    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-    const tmp = path.join(dir, `.mail-${randomBytes(6).toString('hex')}.tmp`);
-    let handle: fs.FileHandle | undefined;
-    try {
-      handle = await fs.open(tmp, 'wx', 0o600);
-      await handle.writeFile(`${JSON.stringify({ version: 1, connection: next } satisfies MailFile)}\n`);
-      await handle.sync();
-      await handle.close();
-      handle = undefined;
-      await fs.rename(tmp, this.opts.file);
-    } catch (error) {
-      await handle?.close().catch(() => {});
-      await fs.rm(tmp, { force: true });
-      throw error;
-    }
+    writeFileAtomic(this.opts.file, `${JSON.stringify({ version: 1, connection: next } satisfies MailFile)}\n`, { dirMode: 0o700, fsync: true });
     this.connection = next;
     this.opts.onChange?.();
   }
