@@ -32,6 +32,7 @@ import { ProjectSettingsForm } from './ProjectSettings.tsx';
 import { connectorSecretsNotice, secretsNotice, ValueForm, valueNote } from './Secrets.tsx';
 import { Step, type StepState } from './Steps.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
+import { bodyRoom } from '../fit.ts';
 
 /** Below this width or height of the tile's body, the card is one line and its steps open in a dialog. */
 const COMPACT_WIDTH = 260;
@@ -171,7 +172,7 @@ export function TileSetupCard({ setup, name, manifest, client, online, onProject
   useLayoutEffect(() => {
     const element = ref.current?.parentElement;
     if (!element || typeof ResizeObserver === 'undefined') return;
-    const measure = () => setCompact(element.clientWidth < COMPACT_WIDTH || element.clientHeight < COMPACT_HEIGHT);
+    const measure = () => setCompact(element.clientWidth < COMPACT_WIDTH || bodyRoom(element) < COMPACT_HEIGHT);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);

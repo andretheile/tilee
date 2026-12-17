@@ -66,6 +66,18 @@ interface FrameProps {
   onOpen?: () => void;
   /** What the tile's page says of itself: whether it has nothing to show (`board:empty`), for its collapse. */
   onEmpty?: (empty: boolean) => void;
+  /**
+   * Where its cover draws something (`board:extent`), for the band a phone shows: only from a frame
+   * that was answered, in its cover view.
+   */
+  onExtent?: (extent: FrameExtent) => void;
+}
+
+/** The band of a cover in which something is drawn, in the frame's pixels, and whether more runs below it. */
+export interface FrameExtent {
+  top: number;
+  bottom: number;
+  more: boolean;
 }
 
 // What the shell tells a widget's code is for its developer, the agent, and stays English; what the
@@ -222,6 +234,7 @@ function WidgetDocument({
   people = false,
   onOpen,
   onEmpty,
+  onExtent,
   onTookKeyboard,
 }: FrameProps & { onTookKeyboard: () => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
@@ -234,7 +247,7 @@ function WidgetDocument({
   const [src] = useState(`${url}#view=${view}`);
   const [coverView] = useState(view === 'cover');
   const tokensRef = useRef(tokens);
-  const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onOpen, onEmpty, inUse: use.open });
+  const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onOpen, onEmpty, onExtent, inUse: use.open });
   // Fixed for the frame's life, like the address: a widget never becomes writable after it started.
   const [readOnly] = useState(write === null);
   const [needsGesture] = useState(writesNeedGesture);
@@ -249,7 +262,7 @@ function WidgetDocument({
   const loads = useRef(0);
 
   useEffect(() => {
-    callbacks.current = { onFault, onRuntimeError, write, viewer, onOpen, onEmpty, inUse: use.open };
+    callbacks.current = { onFault, onRuntimeError, write, viewer, onOpen, onEmpty, onExtent, inUse: use.open };
   });
 
   // The keyboard only after the person's own action in or towards this frame.
@@ -484,6 +497,10 @@ function WidgetDocument({
         case 'board:empty':
           // Only from a frame that was answered: its page drew its data.
           if (initialized.current) callbacks.current.onEmpty?.(message.empty);
+          break;
+        case 'board:extent':
+          // Only from a frame that was answered, and only of its cover: the band it drew there.
+          if (initialized.current && coverView) callbacks.current.onExtent?.({ top: message.top, bottom: message.bottom, more: message.more });
           break;
       }
     });

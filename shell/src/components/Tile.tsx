@@ -57,6 +57,7 @@ import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from './TileRun.
 import { settingsPlace } from '../settings-place.ts';
 import { openTile } from '../sheet.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
+import { useFit } from '../fit.ts';
 
 /**
  * Where a tile is shown: on the board or in a folder (`pinned`), on Shared with me (`shared`), each as
@@ -137,6 +138,27 @@ function useSelfCollapse(handle: string, widget: string, collapse: TileCollapse 
     [handle, widget],
   );
   return { quiet, onEmpty };
+}
+
+/**
+ * What a tile's body holds, for its height in the phone's column (styles.css): its page's frame, of
+ * which it shows the band its cover draws (fit.ts); a card of the page's own (a set-up, a question, an
+ * error), as high as it is; or an embed or a site, at the full height.
+ */
+type BodyFit = 'frame' | 'card' | 'full';
+
+/**
+ * At the foot of a cover in the phone's column whose drawn content runs below its frame: a fade and
+ * More, which opens the tile. Shown only there (styles.css, `data-more` from fit.ts).
+ */
+function TileMore({ title, onOpen }: { title: string; onOpen: () => void }) {
+  return (
+    <div className="tile-more">
+      <button type="button" className="tile-more-button" aria-label={t('More of {title}', { title })} onClick={onOpen}>
+        {t('More')}
+      </button>
+    </div>
+  );
 }
 
 /** An opened tile's size: as large as the window or not, and the change of it. */
@@ -390,20 +412,19 @@ function OwnTile({
   // At rest it opens as large as the window too; a folder's cover opens the folder only.
   const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
   // Its page is shown, with no card in its place that wants the person (as the body below decides).
-  const framed =
-    info !== undefined &&
-    !info.embed &&
-    info.manifest.kind !== 'site' &&
-    fault?.revision !== info.revision &&
-    !(runsAt && client.getState().actor === null && waitsForYes(runsAt) && !notNow) &&
-    (!setup || (setup.known && !setup.card)) &&
-    !(info.people && info.people.answer === null);
+  const page = info !== undefined && !info.embed && info.manifest.kind !== 'site' && fault?.revision !== info.revision && !(runsAt && client.getState().actor === null && waitsForYes(runsAt) && !notNow);
+  const framed = page && (!setup || (setup.known && !setup.card)) && !(info.people && info.people.answer === null);
   const trigger = lastRefresh(triggers, name);
   const strips = info ? tileStrips({ info, board, onHub: onHub === true, runsAt, jobRunning, routineError, trigger }) : null;
   // A tile with a strip under its bar has something to tell the person: never collapsed by itself.
   const telling = strips !== null && stripShown(strips);
   const { quiet, onEmpty } = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling);
   const collapsed = collapse?.collapsed === true;
+  // In the phone's column: the frame's drawn band, a card as high as it is, or an embed's or a site's
+  // full height. While the set-up is not known yet the frame is about to show: its band from last time.
+  const bodyFit: BodyFit =
+    !info ? 'card' : info.embed || info.manifest.kind === 'site' ? (board.mode === 'server' ? 'full' : 'card') : framed || (page && setup !== null && !setup.known) ? 'frame' : 'card';
+  const fit = useFit(board.user ?? '', name, zone === 'pinned' && bodyFit === 'frame');
 
   if (!info) {
     const problems = problemsFor(board.problems, name);
@@ -428,7 +449,7 @@ function OwnTile({
           folder={folderCover !== undefined}
           collapse={collapse}
         />
-        <div className="tile-body" inert={collapsed}>
+        <div className="tile-body" data-fit={zone === 'pinned' ? 'card' : undefined} inert={collapsed}>
             <TileError
               heading={t("This tile can't be shown")}
               icon={missing ? <SearchIcon size={15} /> : undefined}
@@ -580,7 +601,7 @@ function OwnTile({
           </button>
         </div>
       )}
-      <div className="tile-body" inert={collapsed}>
+      <div className="tile-body" ref={fit.ref} data-fit={zone === 'pinned' ? bodyFit : undefined} inert={collapsed}>
           {embed ? (
             board.mode === 'server' ? (
               <EmbedBody key={`${name}:${info.revision}`} embed={embed} title={title} owner onAllow={() => setConsent(true)} />
@@ -628,6 +649,7 @@ function OwnTile({
               writesNeedGesture={false}
               onOpen={opener}
               onEmpty={onEmpty}
+              onExtent={zone === 'pinned' ? fit.report : undefined}
               onFault={(message) => setFault({ revision: info.revision, message })}
               onRuntimeError={(message, stack) => {
                 client.reportWidgetError(name, message, stack);
@@ -635,6 +657,7 @@ function OwnTile({
               }}
             />
           )}
+          {zone === 'pinned' && bodyFit === 'frame' && opener && <TileMore title={displayTitle} onOpen={opener} />}
       </div>
       {folderCover?.foot}
       {consent && embed && <EmbedConsentDialog embed={embed} allow={(host) => client.allowEmbedHost(host)} onClose={() => setConsent(false)} />}
@@ -781,6 +804,9 @@ export function SharedTile({
   const framed = !embed && !site && currentFault === null && !(people && people.answer === null && onPeopleAnswer);
   const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed);
   const collapsed = collapse?.collapsed === true;
+  // In the phone's column (OwnTile says how).
+  const bodyFit: BodyFit = embed || site ? 'full' : framed ? 'frame' : 'card';
+  const fit = useFit(viewer ?? '', dataKey, zone === 'pinned' && bodyFit === 'frame');
 
   return (
     <article
@@ -817,7 +843,7 @@ export function SharedTile({
         {embed && <EmbedNote embed={embed} />}
         {place}
       </TileBar>
-      <div className="tile-body" inert={collapsed}>
+      <div className="tile-body" ref={fit.ref} data-fit={zone === 'pinned' ? bodyFit : undefined} inert={collapsed}>
           {embed ? (
             <EmbedBody key={`${dataKey}:${revision}`} embed={embed} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })} owner={false} />
           ) : site ? (
@@ -854,10 +880,12 @@ export function SharedTile({
               writesNeedGesture
               onOpen={onOpen}
               onEmpty={onEmpty}
+              onExtent={zone === 'pinned' ? fit.report : undefined}
               onFault={(message) => setFault({ revision, message })}
               onRuntimeError={(message) => setRuntimeError({ revision, message })}
             />
           )}
+          {zone === 'pinned' && bodyFit === 'frame' && onOpen && <TileMore title={folderCover?.name ?? title} onOpen={onOpen} />}
       </div>
       {folderCover?.foot}
     </article>
@@ -903,7 +931,7 @@ function NotSharedTile({
         collapse={collapse}
         menu={<TileMenu title={folderCover?.name ?? reference} places={places} />}
       />
-      <div className="tile-body" inert={collapsed}>
+      <div className="tile-body" data-fit={zone === 'pinned' ? 'card' : undefined} inert={collapsed}>
           <div className="tile-notice" role="status">
             <span className="tile-notice-icon">
               <LockIcon size={15} />

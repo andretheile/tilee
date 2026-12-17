@@ -1128,6 +1128,114 @@ button.tile-collapse:disabled {
   background: transparent;
 }
 
+/* More at a cover's foot: only in the phone's column, while drawn content runs below its frame (below). */
+.tile-more {
+  display: none;
+}
+
+/*
+ * The phone's column, outside arranging: a tile is as high as what its cover draws, never higher than
+ * on a wide screen (fit.ts). Its frame keeps that wide height (--frame-h: the cell's less the bar), so
+ * nothing in the tile changes size; the body is a window on the band its page draws in (--band-top,
+ * --band-h, at least 40 pixels), with the frame moved up. Strips under the bar add to the cell. A card
+ * of the page's own is as high as it is, an embed or a site keeps the full height. A tile never seen in
+ * this browser has the full height until its page says otherwise. The grid holds the eye's place
+ * itself (fit.ts), so the browser's own anchoring is off.
+ */
+@media (max-width: 720px) {
+  .grid[data-narrow]:not([data-arranging]) {
+    overflow-anchor: none;
+  }
+
+  .grid[data-narrow]:not([data-arranging]) > .cell {
+    --frame-h: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap) - var(--bar-row));
+    height: auto;
+  }
+
+  .grid[data-narrow]:not([data-arranging]) > .cell > .tile {
+    height: auto;
+  }
+
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-fit] {
+    flex: none;
+    overflow: hidden;
+  }
+
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-fit='frame'] {
+    height: clamp(40px, var(--band-h, var(--frame-h)), var(--frame-h));
+  }
+
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-fit='frame'] .widget-frame {
+    bottom: auto;
+    height: var(--frame-h);
+    transform: translateY(calc(-1 * var(--band-top, 0px)));
+  }
+
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-fit='full'] {
+    height: var(--frame-h);
+  }
+
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-fit='card'] {
+    display: flex;
+    flex-direction: column;
+    min-height: 40px;
+    max-height: var(--frame-h);
+  }
+
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-fit='card'] > * {
+    flex: 0 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+
+  /* A folder whose cover the page makes: as many lines as it has tiles (at most what its height holds), and "Also". */
+  .grid[data-narrow]:not([data-arranging]) .folder-lines {
+    flex: none;
+  }
+
+  /* Its foot fades out over 24 pixels, and More opens the tile: a tap of 44 pixels. */
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-more] > .tile-more {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 3;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    height: 44px;
+    padding: 0 10px 8px;
+    background: linear-gradient(to bottom, transparent calc(100% - 24px), var(--board-surface));
+    pointer-events: none;
+  }
+}
+
+.tile-more-button {
+  position: relative;
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-pill);
+  background: var(--board-surface);
+  box-shadow: var(--shadow);
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.tile-more-button::after {
+  content: '';
+  position: absolute;
+  inset: -8px -6px;
+}
+
+.tile-more-button:hover {
+  border-color: var(--board-accent);
+}
+
 .tile[data-state='error']:not([data-missing]) {
   border-style: dashed;
   border-color: color-mix(in srgb, var(--board-danger) 45%, var(--board-border));

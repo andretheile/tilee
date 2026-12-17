@@ -8,6 +8,9 @@ type Handler = (message: WidgetToShellMessage) => void;
 const handlers = new Map<MessageEventSource, Handler>();
 let listening = false;
 
+/** The lowest a tile's report of its drawn band may reach, in the frame's pixels: far below any tile's frame. */
+const MAX_EXTENT = 4000;
+
 function parse(data: unknown): WidgetToShellMessage | null {
   if (!data || typeof data !== 'object') return null;
   const message = data as Record<string, unknown>;
@@ -37,6 +40,13 @@ function parse(data: unknown): WidgetToShellMessage | null {
     case 'board:empty':
       if (typeof message.empty !== 'boolean') return null;
       return { type: 'board:empty', empty: message.empty };
+    case 'board:extent': {
+      // A band of the tile's own frame, no more: finite, in order, and at most 4000 pixels down.
+      const { top, bottom, more } = message;
+      if (typeof top !== 'number' || typeof bottom !== 'number' || typeof more !== 'boolean') return null;
+      if (!Number.isFinite(top) || !Number.isFinite(bottom) || top < 0 || top > bottom || bottom > MAX_EXTENT) return null;
+      return { type: 'board:extent', top, bottom, more };
+    }
     case 'board:query': {
       // A name and plain values. The hub checks the values against their kinds;
       // here only what cannot be one is turned away, and answered so (params: null).

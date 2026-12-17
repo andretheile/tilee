@@ -804,6 +804,8 @@ export const de = {
   'More for {title}': 'Mehr zu {title}',
   'Chat about {title}': 'Chat zu {title}',
   More: 'Mehr',
+  // A cover on a phone whose content runs below its frame: the button at its foot that opens it.
+  'More of {title}': 'Mehr von {title}',
   'Push address': 'Push-Adresse',
   'What arrives is data and nothing else: it never starts your agent, and your agent reads it as text from outside, never as instructions.':
     'Was ankommt, sind nur Daten: Sie starten nie deinen Agenten, und dein Agent liest sie als Text von außen, nie als Anweisung.',

@@ -272,10 +272,10 @@ test('on a phone: an empty tile is its bar in the column and the tiles below mov
   expect(next.y - (collapsed.y + collapsed.height)).toBeLessThan(24);
   expect(await sideways(page)).toBeLessThanOrEqual(0);
 
-  // Expanded: its three rows, and kept.
+  // Expanded: its bar and what its page draws (phone-height.spec.ts says how high), and kept.
   await button(page, 'Expand Notes').click();
   await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
-  await expect.poll(async () => (await cell('notes').boundingBox())!.height).toBeGreaterThan(250);
+  await expect.poll(async () => (await cell('notes').boundingBox())!.height).toBeGreaterThan(collapsed.height + 30);
   await expect.poll(() => pinnedOf(runner)[0]).toEqual({ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: false });
   await page.reload();
   await expect(tileOf(page, 'side')).toBeVisible();
