@@ -58,7 +58,7 @@ const FLOW_COOKIE = 'board_oidc';
 const SECURE_FLOW_COOKIE = '__Host-board_oidc';
 
 /** Where the callback sends a person who added a sign-in: the settings' entry of the ways into the account. */
-export const IDENTITY_ADDED_PATH = CONFIRM_RETURNS['sign-ins'];
+const IDENTITY_ADDED_PATH = CONFIRM_RETURNS['sign-ins'];
 
 const MAX_BODY_BYTES = 16 * 1024;
 /** A provider's code is short; anything longer is no code of a provider. */

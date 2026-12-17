@@ -96,7 +96,7 @@ const STOPWORDS = {
 };
 
 /** Markdown text without its code: fenced blocks (``` or ~~~, also one left open at the end) and inline code. */
-export const withoutCode = (text) =>
+const withoutCode = (text) =>
   String(text ?? '')
     .replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|(?![\s\S]))/gm, ' ')
     .replace(/(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, ' ');
@@ -118,14 +118,14 @@ const MONTH = '(?:jan|feb|mär|maerz|apr|mai|jun|jul|aug|sep|okt|nov|dez)\\p{L}*
 const SENTENCE_END = new RegExp(`(?<=[.!?;])(?<!\\d\\.)\\s+|(?<=\\d\\.)\\s+(?!${MONTH})`, 'iu');
 
 /** The sentences of a text: each line (a list line, say) cut after . ! ? or ;, not after a German date's day. */
-export const sentences = (text) =>
+const sentences = (text) =>
   String(text ?? '')
     .split(/\n+/)
     .flatMap((line) => line.split(SENTENCE_END))
     .filter((sentence) => sentence.trim() !== '');
 
 /** Whether a sentence says that what it names is outside what was asked. */
-export const saysOutside = (sentence) => normal(sentence).split(/[^\p{L}']+/u).some((word) => OUTSIDE_WORDS.has(word) || word.endsWith("n't"));
+const saysOutside = (sentence) => normal(sentence).split(/[^\p{L}']+/u).some((word) => OUTSIDE_WORDS.has(word) || word.endsWith("n't"));
 
 /**
  * The checks by name: `run(check, seen)` answers { ok, words }; `problem(check)` says what is

@@ -161,7 +161,7 @@ interface Waiter {
 }
 
 /** What the hub knows of the account's refresh scripts that may wake its workspace (hub.ts). */
-export interface RefreshWakes {
+interface RefreshWakes {
   /** The account's time zone, in which the windows are. */
   timeZone: string;
   /** Whether the draft has refresh scripts with `whileAsleep`, and the earliest next time the runner reported for one of them (ms), or null. */

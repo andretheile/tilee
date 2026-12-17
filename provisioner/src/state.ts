@@ -30,7 +30,7 @@ export interface WindowEntry {
 }
 
 /** A job that ran, by its id, kept for as long as the state lasts, so that its id can never be another job's. */
-export interface RanJob {
+interface RanJob {
   id: string;
   type: DayJobType;
   handle: string;
@@ -69,7 +69,7 @@ export interface PendingDeletion {
   job: string;
 }
 
-export interface Outcome {
+interface Outcome {
   ok: boolean;
   code: string | null;
   message: string;
@@ -99,7 +99,7 @@ export interface AcceptedJob {
   removing?: RemovalMark;
 }
 
-export interface RemovalMark {
+interface RemovalMark {
   at: number;
   container: { name: string; id: string } | null;
   network: { name: string; id: string } | null;
@@ -127,7 +127,7 @@ export interface Adoption {
 export const CONTAINER_ID_PATTERN = /^[0-9a-f]{64}$/;
 
 /** A removal or a deletion of volumes, kept in the state whatever the log keeps. */
-export interface TakenAway {
+interface TakenAway {
   at: number;
   kind: 'removal' | 'deletion';
   handle: string;
@@ -147,7 +147,7 @@ export interface TakenAway {
  * the list of creates and removes, which they would otherwise push out). And the record for
  * `status`: its last 200, whatever their age, bounded by that count.
  */
-export interface SleepRecords {
+interface SleepRecords {
   allowed: string[];
   forbidden: string[];
   stops: { handle: string; at: number }[];
@@ -167,7 +167,7 @@ interface SleepRecord {
   note: string | null;
 }
 
-export const emptySleep = (): SleepRecords => ({ allowed: [], forbidden: [], stops: [], places: [], ran: [], record: [] });
+const emptySleep = (): SleepRecords => ({ allowed: [], forbidden: [], stops: [], places: [], ran: [], record: [] });
 
 export interface State {
   version: 5;

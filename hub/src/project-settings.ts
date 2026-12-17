@@ -70,7 +70,7 @@ interface ProjectRow {
 }
 
 /** Proposals a workspace's runs may make in an hour, all projects together. */
-export const PROPOSALS_PER_HOUR = 20;
+const PROPOSALS_PER_HOUR = 20;
 
 interface ProposalRow {
   id: string;

@@ -17,7 +17,7 @@ export class HubError extends Error {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The least time between two requests that make the workspace commit (Hub.paced). */
-export const PACE_MS = 5000;
+const PACE_MS = 5000;
 
 export class Hub {
   /**

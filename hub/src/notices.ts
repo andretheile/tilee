@@ -91,7 +91,7 @@ export type DismissResult = 'ok' | 'unknown' | 'fixed';
 const PAGE_PREFIX = 'page:';
 
 /** An entry before what the account saw and dismissed is applied to it. */
-export type NoticeEntry = NoticeFacts & { key: string; group: NoticeGroup; at: string | null };
+type NoticeEntry = NoticeFacts & { key: string; group: NoticeGroup; at: string | null };
 type Entry = NoticeEntry;
 
 interface SeenRow {

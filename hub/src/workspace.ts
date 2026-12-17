@@ -40,7 +40,7 @@ export interface WorkspaceSnapshot {
 }
 
 /** A tile's playbook as the workspace has it: its text and that text's SHA-256. */
-export interface PlaybookFile {
+interface PlaybookFile {
   text: string;
   sha256: string;
 }

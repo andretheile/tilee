@@ -56,7 +56,7 @@ export interface TakeRequest {
 }
 
 /** A playbook's text and its SHA-256, both checked (playbookOf). */
-export interface PlaybookText {
+interface PlaybookText {
   text: string;
   sha256: string;
 }

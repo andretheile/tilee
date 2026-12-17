@@ -58,13 +58,13 @@ export function starterHash(server: Pick<ServerParts, 'library'>, starter: Loade
 }
 
 /** Where the sources of some records stand: what is visible now, at which version. */
-export interface SourcesNow {
+interface SourcesNow {
   /** The newer version a record's source has: its number (null for a starter), or null when there is none or the source is gone. */
   newer(record: TakenRecord): { to: number | null } | null;
 }
 
 /** Looks up the sources of `records`: one query for the entries, one for the ideas, the starters from memory. */
-export function sourcesNow(server: Pick<ServerParts, 'library' | 'galleries'>, records: readonly TakenRecord[]): SourcesNow {
+function sourcesNow(server: Pick<ServerParts, 'library' | 'galleries'>, records: readonly TakenRecord[]): SourcesNow {
   const entryIds = records.filter((r) => r.kind === 'entry').map((r) => r.id);
   const entries = entryIds.length > 0 ? server.library.visibleVersions(entryIds) : new Map<string, number>();
   const ideas = records.some((r) => r.kind === 'idea') ? new Map(server.galleries.store.visible().filter((i) => i.card).map((i) => [i.id, i.version])) : new Map<string, number>();

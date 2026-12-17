@@ -145,7 +145,7 @@ export function scriptMay(widget: string, method: string, pathname: string): boo
 /** The runner's own path for `bin/board routine run`. */
 const ROUTINE_RUN_PATH = '/runner/routine-run';
 /** The runner's own path for `bin/board window end`. */
-export const WINDOW_END_PATH = '/runner/window-end';
+const WINDOW_END_PATH = '/runner/window-end';
 /** The runner's own paths for `bin/board file keep` and `bin/board file kept`. */
 const FILE_KEEP_PATH = '/runner/files/keep';
 const FILE_KEPT_PATH = '/runner/files/kept';

@@ -640,7 +640,7 @@ export function problemLine(folder: string, p: Pick<LibraryProblem, 'file' | 'li
  * What an idea is told about its cover, from its page and its default size (widget.json's, else
  * idea.json's): warnings, which stop nothing.
  */
-export function ideaCoverWarnings(files: readonly IdeaFile[]): Pick<LibraryProblem, 'file' | 'line' | 'message'>[] {
+function ideaCoverWarnings(files: readonly IdeaFile[]): Pick<LibraryProblem, 'file' | 'line' | 'message'>[] {
   const text = (name: string) => {
     const file = files.find((f) => f.path === name);
     return file ? new TextDecoder().decode(file.bytes) : null;

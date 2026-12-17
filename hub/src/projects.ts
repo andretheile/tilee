@@ -73,7 +73,7 @@ interface KeptReading {
  * with the shared rules, which a runner of a stranger's might not have applied; what they refuse is
  * not kept, and the reading says why instead. Each offered command keeps its digest, the hub's own.
  */
-export function checkedReading(r: ContractReport): KeptReading {
+function checkedReading(r: ContractReport): KeptReading {
   let settings: string | null = null;
   let settingsProblem = r.found && !r.problem ? r.settingsProblem : null;
   if (r.found && !r.problem && r.settings !== undefined && r.settings !== null) {

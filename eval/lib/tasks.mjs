@@ -69,7 +69,7 @@ export function loadTasks(dir) {
 }
 
 /** A date "YYYY-MM-DD" in words, as a person writes it in that language. */
-export function longDate(date, lang = 'en') {
+function longDate(date, lang = 'en') {
   return new Intl.DateTimeFormat(lang === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
 }
 

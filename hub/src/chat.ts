@@ -369,7 +369,7 @@ export interface AnswerParts {
 
 /** At most this many next steps under an answer, each one line of at most NEXT_STEP_MAX characters. */
 export const NEXT_STEPS_MAX = 3;
-export const NEXT_STEP_MAX = 80;
+const NEXT_STEP_MAX = 80;
 
 /** A next step as the page shows it and sends it: one line of text, without a character that does not show or turns text around. */
 export function nextStepProblem(text: string): string | null {

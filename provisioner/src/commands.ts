@@ -10,7 +10,7 @@ import path from 'node:path';
 import { HANDLE_PATTERN, JOB_ID_PATTERN } from './checks.ts';
 
 const COMMANDS = ['status', 'adopt', 'release-ownership', 'keep', 'release', 'cancel', 'pause', 'resume', 'allow-sleep', 'forbid-sleep'] as const;
-export type CommandName = (typeof COMMANDS)[number];
+type CommandName = (typeof COMMANDS)[number];
 
 export interface CommandRequest {
   command: CommandName;

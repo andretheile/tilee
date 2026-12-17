@@ -31,7 +31,7 @@ import type { TriggerRecord } from './triggers.ts';
 /** The sealed user name and password: what the runner opens at most (runner/src/mail.ts), with the tag. */
 export const MAILBOX_CIPHERTEXT_MAX_BYTES = 4096;
 
-export const MAILBOX_LIMIT: CodeLimit = {
+const MAILBOX_LIMIT: CodeLimit = {
   maxBytes: MAILBOX_CIPHERTEXT_MAX_BYTES,
   tooLarge: 'mailbox_too_large',
   invalid: 'invalid_mailbox',
@@ -39,7 +39,7 @@ export const MAILBOX_LIMIT: CodeLimit = {
 };
 
 /** The whole request: the server's name, the sealed bytes in base64url, the page's key and the iv. */
-export const MAILBOX_BODY_MAX = 8 * 1024;
+const MAILBOX_BODY_MAX = 8 * 1024;
 
 const reportSchema = z.strictObject(
   {

@@ -38,7 +38,7 @@ const LINES_CLOCK_GRACE_MS = 24 * 3600_000;
 export const TILE_LINES_PER_MINUTE = 30;
 
 /** A tile's own lines (a script's) changed: its owner and everyone it is shared with hear `now`. */
-export function tileLinesChanged(ctx: HubContext, owner: string, widget: string): void {
+function tileLinesChanged(ctx: HubContext, owner: string, widget: string): void {
   // Who has it switched on for the phone looks at its lines again.
   ctx.server?.lineTells.tileSaid(owner, widget);
   ctx.bus.publish(owner, { event: 'now', data: {} });

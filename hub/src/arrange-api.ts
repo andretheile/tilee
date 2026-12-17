@@ -55,7 +55,7 @@ function cut(text: string, max: number): string {
  * Every top-level entry of the user's working board, in their own order, with what the hub knows of
  * it: the summary's entries. The arranging command decides from the same entries which wait.
  */
-export async function arrangeEntries(ctx: HubContext, server: ServerParts, user: string): Promise<ArrangeEntry[]> {
+async function arrangeEntries(ctx: HubContext, server: ServerParts, user: string): Promise<ArrangeEntry[]> {
   const { board, widgets } = await ctx.boards.load(user, 'draft');
   const withData = new Set(ctx.store.widgetsWithData(user));
   const statuses = server.records.refreshStatus(user);
@@ -155,7 +155,7 @@ export async function arrangeEntries(ctx: HubContext, server: ServerParts, user:
  * and of all of them those that wait for the person first, in that order among them. `moved` are the
  * waiting entries that now stand elsewhere than the run's order (sent, then left out) put them.
  */
-export function arrangedOrder(entries: readonly ArrangeEntry[], sent: readonly string[]): { order: string[]; moved: string[] } {
+function arrangedOrder(entries: readonly ArrangeEntry[], sent: readonly string[]): { order: string[]; moved: string[] } {
   const asked = [...sent, ...entries.map((e) => e.key).filter((key) => !sent.includes(key))];
   const waiting = new Set(entries.filter((e) => e.waits).map((e) => e.key));
   const order = [...asked.filter((key) => waiting.has(key)), ...asked.filter((key) => !waiting.has(key))];

@@ -27,9 +27,9 @@ export interface OidcSettings {
   providers: readonly OidcProvider[];
 }
 
-export const OIDC_PROVIDER_ID = /^[a-z0-9][a-z0-9-]{0,19}$/;
+const OIDC_PROVIDER_ID = /^[a-z0-9][a-z0-9-]{0,19}$/;
 /** At most this many providers in the file. */
-export const MAX_OIDC_PROVIDERS = 8;
+const MAX_OIDC_PROVIDERS = 8;
 /** A file larger than this is no provider list. */
 const MAX_FILE_BYTES = 64 * 1024;
 const KEYS = new Set(['id', 'name', 'issuer', 'clientId', 'clientSecret', 'mailProven']);
@@ -43,7 +43,7 @@ const SEE = '(docker/README.md, "Sign-in with an identity provider")';
  * fragment or credentials; or, for a test's stand-in on this machine, http on 127.0.0.1 or localhost
  * with an optional port (the rule TELEGRAM_API_URL has).
  */
-export function issuerFits(raw: string): boolean {
+function issuerFits(raw: string): boolean {
   if (raw.includes('?') || raw.includes('#') || CONTROL.test(raw) || /\s/.test(raw)) return false;
   let url: URL;
   try {
