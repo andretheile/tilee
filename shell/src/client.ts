@@ -1079,6 +1079,59 @@ export function subscribeSigninOptions(listener: () => void): () => void {
   return () => signinOptionsListeners.delete(listener);
 }
 
+/** When a view loads again: always, in server mode only, or only where the page holds it already. */
+type Reload = 'always' | 'server' | 'loaded';
+
+/**
+ * How a view loads: a GET of the hub's `path` whose answer is the state's value (and, with `error`,
+ * the state key that holds the words of a refusal, null after an answer); or the client's own loader.
+ * `event` is the event after which it loads again, `on` when; `resync` when a resync loads it again,
+ * after the event stream was down (none: never).
+ */
+type Load = ({ path: string; error?: 'sharedError' | 'routinesError' } | { load: 'loadTileChats' | 'loadHistory' | 'loadWidgetHistory' }) & {
+  event?: string;
+  on?: Reload;
+  resync?: Reload;
+};
+
+/** What the page loads, by its key in the state. */
+const LOADS = {
+  // The background picture, changed in this or another tab.
+  assets: { path: '/api/assets', event: 'assets', on: 'always', resync: 'server' },
+  // Sharing: the `shares` event and a resync load these three again (#reloadSharing).
+  shares: { path: '/api/shares' },
+  lists: { path: '/api/lists' },
+  shareLog: { path: '/api/shares/log' },
+  // The `shared` and `people` events load it again with more.
+  shared: { path: '/api/shared', error: 'sharedError', resync: 'loaded' },
+  // A tile chat opened or removed, here or in another tab.
+  tileChats: { load: 'loadTileChats', event: 'tile-chats', on: 'loaded', resync: 'loaded' },
+  history: { load: 'loadHistory', event: 'history', on: 'loaded', resync: 'loaded' },
+  widgetHistory: { load: 'loadWidgetHistory', event: 'history', on: 'loaded', resync: 'loaded' },
+  // The model settings, changed in the settings or with a chat command.
+  models: { path: '/api/agents/models', event: 'models', on: 'loaded' },
+  routines: { path: '/api/routines', error: 'routinesError', event: 'routines', on: 'loaded', resync: 'loaded' },
+  storage: { path: '/api/me/storage', event: 'storage', on: 'loaded', resync: 'loaded' },
+  // Jobs and the allowance.
+  jobs: { path: '/api/jobs', event: 'jobs', on: 'always', resync: 'server' },
+  // The page's settings, changed in this or another tab.
+  pageSettings: { path: '/api/me/page', event: 'page', on: 'loaded' },
+  pageAccounts: { path: '/api/page-accounts' },
+  pushAddresses: { path: '/api/push-addresses', event: 'push-addresses', on: 'loaded', resync: 'loaded' },
+  // Messages outside the board: paired, unpaired or switched, also by the bot.
+  channels: { path: '/api/channels', event: 'channels', on: 'loaded', resync: 'loaded' },
+  // Files given to the person: given, removed, or gone with their widget.
+  givenFiles: { path: '/api/files', event: 'given-files', on: 'loaded' },
+  // Publishing: a source made or ended, or one that published.
+  sources: { path: '/api/sources', event: 'sources', on: 'loaded', resync: 'loaded' },
+  // External repository projects and update proposals.
+  projects: { path: '/api/projects', event: 'projects', on: 'loaded' },
+} satisfies { [K in keyof ClientState]?: Load };
+
+type LoadKey = keyof typeof LOADS;
+const LOAD: Readonly<Record<LoadKey, Load>> = LOADS;
+const LOAD_KEYS = Object.keys(LOAD) as LoadKey[];
+
 /** The client's state before anything is known: at the page's start, and after signing out. */
 function firstState(): ClientState {
   return {
@@ -1355,11 +1408,6 @@ export class BoardClient implements DataSource {
       }
       this.#set({ board: { ...board, widgets } });
     });
-    on('history', () => {
-      if (this.#state.history) void this.loadHistory();
-      // An open widget history loads again too.
-      if (this.#state.widgetHistory) void this.loadWidgetHistory();
-    });
     on<TriggerOutcome>('trigger', (outcome) => this.#settleTrigger(outcome));
 
     // Sharing.
@@ -1398,10 +1446,6 @@ export class BoardClient implements DataSource {
     on('agents', () => void this.loadAgents());
     on<LoginEvent>('login', (event) => this.#loginEvent(event));
     on<ChatEvent>('chat', (event) => this.#chatEvent(event));
-    // A tile chat opened or removed, here or in another tab.
-    on('tile-chats', () => {
-      if (this.#state.tileChats) void this.loadTileChats();
-    });
     // The tiles' instructions for the assistant: switched, under way, written again or gone; the
     // board says which tiles have them.
     on('playbooks', () => {
@@ -1411,21 +1455,7 @@ export class BoardClient implements DataSource {
 
     // The Now zone, as data: the board carries it.
     on('now', () => void this.refreshBoard());
-    // Routines.
-    on('routines', () => {
-      if (this.#state.routines) void this.loadRoutines();
-    });
-    // The background picture, changed in this or another tab.
-    on('assets', () => void this.loadAssets());
-    // The model settings, changed in the settings or with a chat command.
-    on('models', () => {
-      if (this.#state.models) void this.loadModels();
-    });
-    // The page's settings, changed in this or another tab.
-    on('page', () => {
-      if (this.#state.pageSettings) void this.loadPageSettings();
-    });
-    // Secrets, connect scripts and push addresses.
+    // Secrets and connect scripts.
     on('secrets', () => {
       void this.loadSecrets();
       // The runner's key comes with its report of the secrets.
@@ -1440,30 +1470,6 @@ export class BoardClient implements DataSource {
       if (Object.values(this.#state.board?.widgets ?? {}).some((w) => w.runsAt)) void this.refreshBoard();
     });
     on<ConnectEvent>('connect', (event) => this.#connectEvent(event));
-    on('push-addresses', () => {
-      if (this.#state.pushAddresses) void this.loadPushAddresses();
-    });
-    // Publishing: a source made or ended, or one that published.
-    on('sources', () => {
-      if (this.#state.sources) void this.loadSources();
-    });
-    // External repository projects & update proposals.
-    on('projects', () => {
-      if (this.#state.projects) void this.loadProjects();
-    });
-    // Files given to the person: given, removed, or gone with their widget.
-    on('given-files', () => {
-      if (this.#state.givenFiles) void this.loadGivenFiles();
-    });
-    // Messages outside the board: paired, unpaired or switched, also by the bot.
-    on('channels', () => {
-      if (this.#state.channels) void this.loadChannels();
-    });
-    // Jobs and the allowance.
-    on('jobs', () => void this.loadJobs());
-    on('storage', () => {
-      if (this.#state.storage) void this.loadStorage();
-    });
     // The first visit and the workspace; for administrators, new accounts and the accounts.
     on<OnboardingResponse>('onboarding', (view) => this.#onboardingEvent(view));
     on('invitations', () => this.#reloadAdmin());
@@ -1478,29 +1484,44 @@ export class BoardClient implements DataSource {
     on('kept', () => this.#set({ tablesAndKeptStamp: this.#state.tablesAndKeptStamp + 1 }));
     // The account's notices may have changed: the page asks for them again.
     on('notices', () => this.#loadNoticesSoon());
+    // The views that an event only loads again.
+    for (const key of LOAD_KEYS) {
+      const { event, on: when } = LOAD[key];
+      if (event)
+        on(event, () => {
+          if (this.#due(key, when)) void this.#load(key);
+        });
+    }
+  }
+
+  /** Whether a view loads again now, by its word in LOADS. */
+  #due(key: LoadKey, when: Reload | undefined): boolean {
+    return when === 'always' || (when === 'server' && this.#server) || (when === 'loaded' && Boolean(this.#state[key]));
+  }
+
+  /** Loads a view of LOADS. Until a GET works the view shows "Loading…" or what it had; the next event or resync tries again. */
+  async #load(key: LoadKey): Promise<void> {
+    const load = LOAD[key];
+    if ('load' in load) return this[load.load]();
+    try {
+      const value = await this.#call<unknown>('GET', load.path);
+      this.#set({ [key]: value, ...(load.error ? { [load.error]: null } : {}) } as Partial<ClientState>);
+    } catch (failure) {
+      if (load.error) this.#set({ [load.error]: errorWords(failure) } as Partial<ClientState>);
+    }
   }
 
   #resync(): void {
     void this.refreshBoard();
     for (const key of [...this.#people.keys()]) void this.#reloadPeople(key);
     if (this.#state.peopleAnswers) void this.loadPeopleAnswers();
-    if (this.#state.history) void this.loadHistory();
-    if (this.#state.widgetHistory) void this.loadWidgetHistory();
-    if (this.#state.shared) void this.loadShared();
+    for (const key of LOAD_KEYS) if (this.#due(key, LOAD[key].resync)) void this.#load(key);
     this.#reloadSharing();
     if (this.#server) void this.loadAgents();
     for (const conversation of this.#conversations()) if (this.#state.chats[conversation]) void this.loadChat(conversation);
-    if (this.#state.tileChats) void this.loadTileChats();
     if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
-    if (this.#state.routines) void this.loadRoutines();
-    if (this.#server) void this.loadAssets();
     void this.loadSecrets();
-    if (this.#state.pushAddresses) void this.loadPushAddresses();
-    if (this.#state.sources) void this.loadSources();
-    if (this.#state.channels) void this.loadChannels();
     if (this.#server) void this.loadConnect();
-    if (this.#server) void this.loadJobs();
-    if (this.#state.storage) void this.loadStorage();
     if (this.#server) void this.loadOnboarding();
     this.#reloadAdmin();
     this.#loadNoticesSoon();
@@ -2297,12 +2318,8 @@ export class BoardClient implements DataSource {
 
   // --- the background picture ------------------------------------------------------------
 
-  async loadAssets(): Promise<void> {
-    try {
-      this.#set({ assets: await this.#call<AssetsResponse>('GET', '/api/assets') });
-    } catch {
-      // The board shows no picture until this works.
-    }
+  loadAssets(): Promise<void> {
+    return this.#load('assets');
   }
 
   /** Uploads a picture as it is; the hub decides by its bytes what it is. */
@@ -2411,36 +2428,20 @@ export class BoardClient implements DataSource {
     });
   }
 
-  async loadShares(): Promise<void> {
-    try {
-      this.#set({ shares: await this.#call<SharesResponse>('GET', '/api/shares') });
-    } catch {
-      // Badges appear once this works; the next `shares` event tries again.
-    }
+  loadShares(): Promise<void> {
+    return this.#load('shares');
   }
 
-  async loadLists(): Promise<void> {
-    try {
-      this.#set({ lists: await this.#call<ListsResponse>('GET', '/api/lists') });
-    } catch {
-      // The views show "Loading…" until this works.
-    }
+  loadLists(): Promise<void> {
+    return this.#load('lists');
   }
 
-  async loadShared(): Promise<void> {
-    try {
-      this.#set({ shared: await this.#call<SharedResponse>('GET', '/api/shared'), sharedError: null });
-    } catch (error) {
-      this.#set({ sharedError: errorWords(error) });
-    }
+  loadShared(): Promise<void> {
+    return this.#load('shared');
   }
 
-  async loadShareLog(): Promise<void> {
-    try {
-      this.#set({ shareLog: await this.#call<ShareLogEntry[]>('GET', '/api/shares/log') });
-    } catch {
-      // Shown once it loads.
-    }
+  loadShareLog(): Promise<void> {
+    return this.#load('shareLog');
   }
 
   /** Whether a widget is in the published snapshot, which is what can be shared. */
@@ -3190,12 +3191,8 @@ export class BoardClient implements DataSource {
     return this.#call<UploadsResponse>('GET', '/api/chat/uploads');
   }
 
-  async loadModels(): Promise<void> {
-    try {
-      this.#set({ models: await this.#call<ModelsResponse>('GET', '/api/agents/models') });
-    } catch {
-      // The settings show "Loading…" until this works.
-    }
+  loadModels(): Promise<void> {
+    return this.#load('models');
   }
 
   /** Sets one kind's model and thinking level for an agent; null fields are the defaults. */
@@ -3335,12 +3332,8 @@ export class BoardClient implements DataSource {
 
   // --- routines (server mode) ------------------------------------------------------------
 
-  async loadRoutines(): Promise<void> {
-    try {
-      this.#set({ routines: await this.#call<RoutinesResponse>('GET', '/api/routines'), routinesError: null });
-    } catch (error) {
-      this.#set({ routinesError: errorWords(error) });
-    }
+  loadRoutines(): Promise<void> {
+    return this.#load('routines');
   }
 
   async createRoutine(input: RoutineInput): Promise<Routine> {
@@ -3401,12 +3394,8 @@ export class BoardClient implements DataSource {
     return this.#state.storage;
   }
 
-  async loadStorage(): Promise<void> {
-    try {
-      this.#set({ storage: await this.#call<StorageResponse>('GET', '/api/me/storage') });
-    } catch {
-      // The menu shows no line until this works.
-    }
+  loadStorage(): Promise<void> {
+    return this.#load('storage');
   }
 
   // --- the database and jobs -------------------------------------------------------------
@@ -3519,12 +3508,8 @@ export class BoardClient implements DataSource {
     this.#set({ tileTrouble: next });
   }
 
-  async loadJobs(): Promise<void> {
-    try {
-      this.#set({ jobs: await this.#call<JobsResponse>('GET', '/api/jobs') });
-    } catch {
-      // Tiles show no jobs until this works.
-    }
+  loadJobs(): Promise<void> {
+    return this.#load('jobs');
   }
 
   /**
@@ -3562,12 +3547,8 @@ export class BoardClient implements DataSource {
     }
   }
 
-  async loadPageSettings(): Promise<void> {
-    try {
-      this.#set({ pageSettings: await this.#call<PageSettingsResponse>('GET', '/api/me/page') });
-    } catch {
-      // The settings show "Loading…" until this works.
-    }
+  loadPageSettings(): Promise<void> {
+    return this.#load('pageSettings');
   }
 
   async savePageSettings(patch: Partial<PageSettings>): Promise<void> {
@@ -3576,12 +3557,8 @@ export class BoardClient implements DataSource {
 
   // --- page accounts ---------------------------------------------------------------------
 
-  async loadPageAccounts(): Promise<void> {
-    try {
-      this.#set({ pageAccounts: await this.#call<PageAccountsResponse>('GET', '/api/page-accounts') });
-    } catch {
-      // Shown once it loads.
-    }
+  loadPageAccounts(): Promise<void> {
+    return this.#load('pageAccounts');
   }
 
   async createPageAccount(handle: string, name: string): Promise<PageAccount> {
@@ -3995,12 +3972,8 @@ export class BoardClient implements DataSource {
 
   // --- push addresses --------------------------------------------------------------------
 
-  async loadPushAddresses(): Promise<void> {
-    try {
-      this.#set({ pushAddresses: await this.#call<PushAddressesResponse>('GET', '/api/push-addresses') });
-    } catch {
-      // The dialog shows "Loading…" until this works.
-    }
+  loadPushAddresses(): Promise<void> {
+    return this.#load('pushAddresses');
   }
 
   /** Makes the widget's push address, replacing one it had; resolves with the address. */
@@ -4017,12 +3990,8 @@ export class BoardClient implements DataSource {
 
   // --- where I am told -------------------------------------------------------------------
 
-  async loadChannels(): Promise<void> {
-    try {
-      this.#set({ channels: await this.#call<ChannelsResponse>('GET', '/api/channels') });
-    } catch {
-      // Settings shows "Loading…" until this works.
-    }
+  loadChannels(): Promise<void> {
+    return this.#load('channels');
   }
 
   /** A pairing code for the bot: shown this once, and kept nowhere but in the part of the page that shows it. */
@@ -4042,12 +4011,8 @@ export class BoardClient implements DataSource {
 
   // --- files given to the person ---------------------------------------------------------
 
-  async loadGivenFiles(): Promise<void> {
-    try {
-      this.#set({ givenFiles: await this.#call<GivenFilesResponse>('GET', '/api/files') });
-    } catch {
-      // The list shows "Loading…" until this works.
-    }
+  loadGivenFiles(): Promise<void> {
+    return this.#load('givenFiles');
   }
 
   /** Deletes one given file: its bytes and its place in the chat or the widget. */
@@ -4058,22 +4023,14 @@ export class BoardClient implements DataSource {
 
   // --- what may publish here -------------------------------------------------------------
 
-  async loadSources(): Promise<void> {
-    try {
-      this.#set({ sources: await this.#call<SourcesResponse>('GET', '/api/sources') });
-    } catch {
-      // Settings shows "Loading…" until this works.
-    }
+  loadSources(): Promise<void> {
+    return this.#load('sources');
   }
 
   // --- external repository projects ------------------------------------------------------
 
-  async loadProjects(): Promise<void> {
-    try {
-      this.#set({ projects: await this.#call<ProjectsResponse>('GET', '/api/projects') });
-    } catch {
-      // Settings shows empty/previous state.
-    }
+  loadProjects(): Promise<void> {
+    return this.#load('projects');
   }
 
   /** The person's yes to a project's request. */
