@@ -84,7 +84,7 @@ function state(dir: string, env: NodeJS.ProcessEnv) {
 
 describe('the take trigger is checked whole, and a refused one writes nothing', () => {
   const refused: Array<[string, Record<string, unknown>]> = [
-    ['example.json, which the hub stores as data', { files: [{ path: 'index.html', content: 'x' }, { path: 'widget.json', content: '{}' }, { path: 'example.json', content: '{}' }] }],
+    ['example.json, which is the gallery\'s preview only', { files: [{ path: 'index.html', content: 'x' }, { path: 'widget.json', content: '{}' }, { path: 'example.json', content: '{}' }] }],
     ['a file other than the page, the manifest and the scripts', { files: [{ path: 'index.html', content: 'x' }, { path: 'widget.json', content: '{}' }, { path: 'notes.txt', content: 'x' }] }],
     ['a sub-path', { files: [{ path: 'index.html', content: 'x' }, { path: 'widget.json', content: '{}' }, { path: 'lib/refresh.mjs', content: 'x' }] }],
     ['a path that climbs out', { files: [{ path: 'index.html', content: 'x' }, { path: 'widget.json', content: '{}' }, { path: '../x', content: 'x' }] }],

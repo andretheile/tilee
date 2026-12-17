@@ -1581,6 +1581,7 @@ function titleFrom(name) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+// The page AGENTS.md shows, as bin/board new writes it.
 const STARTER_HTML = `<!doctype html>
 <html>
 <head>
@@ -1590,26 +1591,23 @@ const STARTER_HTML = `<!doctype html>
   body {
     box-sizing: border-box; padding: var(--board-gap, 16px); overflow: hidden;
     display: flex; flex-direction: column; justify-content: center; gap: 4px;
-    background: var(--board-surface); color: var(--board-fg); font: 14px/1.4 var(--board-font);
   }
-  .note { color: var(--board-muted); }
   .value { font-size: clamp(28px, 22vmin, 96px); font-weight: 650; line-height: 1.1; }
+  body.is-empty > :not(.t-empty), body:not(.is-empty) > .t-empty { display: none; }
   @media (max-height: 120px) { .note { display: none; } }
 </style>
 </head>
 <body>
-<div class="value" id="value">–</div>
-<div class="note" id="note"></div>
+<div class="value" id="value"></div>
+<div class="note t-muted" id="note"></div>
+<div class="t-empty"><strong>Nothing yet</strong>It appears after the first refresh.</div>
 <script>
-  // Data (dataVersion 1): { "value": string | number, "note"?: string }
+  // Data (dataVersion 1): { "value": number, "note"?: string }
   const $ = (id) => document.getElementById(id);
   board.onData((data) => {
-    if (!data) {                               // null: nothing stored yet
-      $('value').textContent = '–';
-      $('note').textContent = 'No data yet';
-      return;
-    }
-    $('value').textContent = data.value ?? '–';
+    document.body.classList.toggle('is-empty', !data); // a script fills it: null until then
+    if (!data) return;
+    $('value').textContent = new Intl.NumberFormat(board.locale).format(data.value);
     $('note').textContent = data.note ?? '';  // textContent, never innerHTML, for data
   });
 </script>
@@ -3060,7 +3058,7 @@ async function libraryShow(rest) {
     console.log(marked(String(f.content ?? '').replace(/\n$/, '')));
     console.log(`--- end of ${name} ---`);
   }
-  console.log(`\n--- example data (example.json: what a taker gets as the widget's first data), ${whose} ---`);
+  console.log(`\n--- example data (example.json: the gallery's preview only; a take starts with no data), ${whose} ---`);
   console.log(marked(JSON.stringify(e.example ?? null, null, 2)));
   console.log('--- end of the example data ---');
   if (e.hasScript) {
@@ -3154,8 +3152,8 @@ async function libraryPrepare(rest) {
       `takes it sees them and gets the project set up in their workspace. Its jobs all run the one job.* script. --check says what goes with it.`);
   }
   console.log(`Now, in offers/${name}/ only (never in widgets/${name}/, the user's working widget):\n` +
-    `  1. Write offers/${name}/example.json: made-up data in the widget's data shape that shows it working. Never the user's own data,\n` +
-    '     and never a top-level key "setup" (it would show the set-up steps as done for whoever takes it).\n' +
+    `  1. Write offers/${name}/example.json: made-up data in the widget's data shape that shows it working, for the gallery's\n` +
+    '     preview only (whoever takes it starts with no data). Never the user\'s own data.\n' +
     '  2. Take out what is personal: names, places, addresses, account and device ids, the user\'s own settings in the page, the\n' +
     '     scripts and playbook.md. Put in neutral values, or settings that whoever takes it fills in. Never a person\'s data, an address\n' +
     '     or a secret.\n' +

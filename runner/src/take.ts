@@ -1,7 +1,7 @@
 // Taking an entry of the library: the trigger `library-take`. The hub sends the entry's files; the
 // runner needs no copy of the gallery. The runner takes the trigger as it takes everything from
 // outside: it checks every part of it before anything is written, takes only the files an entry may
-// hold (but example.json, whose content the hub stores as the widget's first data itself), each
+// hold (never example.json, which is the gallery's preview only: a take writes no data), each
 // within its limit, and puts them into `widgets/<name>/` for a name that is free, never over or into
 // an existing folder.
 //

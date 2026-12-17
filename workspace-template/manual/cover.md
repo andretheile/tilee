@@ -4,7 +4,7 @@ At rest the board shows each tile as its cover. The tile's title, or a press on 
 
 - `t-cover`: shown only at rest, such as the first three items and a "+ 4 more" line.
 - `t-detail`: shown only when opened: add fields and forms, the full list, legends, settings, explanations, second-rank buttons.
-- `t-fill` on `<body>`: on a phone the board shows the whole cover, not only the band in which something is drawn; for a cover that must fill its room (a chart, a map, a board).
+- `t-fill` on `<body>`: on a phone, where a tile is as high as its content (the band in which something is drawn), the board shows the whole cover; for a cover that must fill its room (a chart, a map, a board), never for a list or a figure. A list cut on the cover keeps its "+ n more" line.
 - What has neither class shows in both. Without `data-view` (a preview, the library) both marked parts show, so the page must still make sense with both.
 - `data-view` does not change while the page runs. Style by it in CSS, e.g. `:root[data-view='cover'] .count { font-size: var(--t-l) }`; a script may read it once.
 
@@ -14,7 +14,14 @@ One lead figure or line, at most three items, at most one kind of action (tick a
 
 A press on a link, button, field or anything with a press listener of its own stays on the cover. Mark a part that handles presses some other way (a listener on the document) with `data-no-open`.
 
-A tile with nothing to show (no items, no data yet) sets the class `is-empty` on its `<body>` where it draws its empty state, and takes it away when it has something again: `document.body.classList.toggle('is-empty', items.length === 0)`. The board then shows the tile collapsed to its title until it has something, unless the user chose otherwise or the board says something under its title (a failed refresh, a missing secret, a running job). Set it for nothing else: not while it loads, not for a fault.
+A tile with nothing to show sets the class `is-empty` on its `<body>` where it draws its empty state, and takes it away when it has something again. The board then shows the tile collapsed to its title and a muted "Nothing yet", until it has something, unless the user chose otherwise or the board says something under its title (a failed refresh, a missing secret, a running job). When it says so depends on who fills the tile:
+
+- **The person fills it** (a list, a log, a set of dates): while nothing was ever stored (`data === null`) it stays open and invites with a short line, such as "No tasks yet · Open it to add your first task." Used and emptied, it says it is empty: `document.body.classList.toggle('is-empty', data !== null && items.length === 0)`. An emptied list stores `{ "items": [] }`, never `null`. `examples/todo` does it so.
+- **A script, a routine or you fill it:** it is empty while nothing has come yet, and when what came holds nothing: `document.body.classList.toggle('is-empty', !data || data.items.length === 0)`. It is a bar until the first refresh. `examples/weather` does it so.
+- Set it for nothing else: not while it loads (before the first `onData`), not for a fault (data it cannot read says so, open).
+- A "nothing now" that is worth a line is no empty tile: "All done", "Nothing in the coming 60 days", "Done for today" stay on the cover.
+
+Its empty state is an element of class `t-empty`: a `<strong>` title and a line that names the first step. Opened, the base shows it in the upper third of the sheet, so say there what to do: "Add a task below." where the add field is, or "It appears after the first refresh." for a tile a script fills. A cover's invitation needs no field: a press on the cover opens the tile.
 
 The cover does not scroll: the base keeps its page still, so a swipe on it moves the board, on a phone too. A list in a scrolling box of its own that is longer than its box on the cover would take that swipe: cut it, as above.
 
