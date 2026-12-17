@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import {
   parseWidgetRef,
   type AccountUser,
@@ -21,6 +21,7 @@ import { initials } from './people.ts';
 import {
   AlertIcon,
   BackIcon,
+  ChevronIcon,
   ClockIcon,
   CloseIcon,
   FolderIcon,
@@ -52,6 +53,7 @@ import { TileSetupCard, useProject, useTileSetup } from './TileSetup.tsx';
 import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from './TileRun.tsx';
 import { settingsPlace } from '../settings-place.ts';
 import { openTile } from '../sheet.ts';
+import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
 
 /**
  * Where a tile is shown: on the board or in a folder (`pinned`), on Shared with me (`shared`), each as
@@ -92,6 +94,43 @@ interface TileProps {
   places?: readonly TileMenuEntry[];
   /** In its sheet: its size, as large as the window or not. */
   full?: SheetFull;
+  /** On the board or a folder's page, outside arranging: whether it is collapsed to its bar, and the person's control. */
+  collapse?: TileCollapse;
+}
+
+/**
+ * A tile that can be collapsed to its bar: whether it is now (the person's choice, else what its page
+ * says), whether the control is greyed (the workspace is offline: the choice is kept with the board),
+ * and the press on it.
+ */
+export interface TileCollapse {
+  collapsed: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}
+
+/**
+ * What a tile's page says of itself, for its collapse: the last report, from this browser until the
+ * page says it anew. While the page is shown (`framed`: no card stands in its place) and says it is
+ * empty, the tile is collapsed by itself, which the grid learns (setQuiet); only where it can collapse.
+ */
+function useSelfCollapse(handle: string, widget: string, collapse: TileCollapse | undefined, framed: boolean): (empty: boolean) => void {
+  const [empty, setEmpty] = useState(() => lastEmpty(handle, widget));
+  const publishes = collapse !== undefined;
+  const quiet = framed && empty;
+  // Before the paint, so that the grid lays it out collapsed from the first frame on.
+  useLayoutEffect(() => {
+    if (!publishes) return;
+    setQuiet(widget, quiet);
+    return () => setQuiet(widget, false);
+  }, [publishes, widget, quiet]);
+  return useCallback(
+    (next: boolean) => {
+      setEmpty(next);
+      keepEmpty(handle, widget, next);
+    },
+    [handle, widget],
+  );
 }
 
 /** An opened tile's size: as large as the window or not, and the change of it. */
@@ -145,14 +184,14 @@ function problemsFor(problems: readonly Problem[], name: string): Problem[] {
  * to one that is not, or no longer, shared with the user.
  */
 export function Tile(props: TileProps) {
-  const { name, board, tokens, client, zone, onClose, titleId, folder = null, folderCover, places, full } = props;
+  const { name, board, tokens, client, zone, onClose, titleId, folder = null, folderCover, places, full, collapse } = props;
   const ref = parseWidgetRef(name);
   if (!ref) return <OwnTile {...props} />;
   const info = board.widgets[name];
   const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
   const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
   if (!info?.shared) {
-    return <NotSharedTile reference={name} onOpen={opener} onClose={onClose} titleId={titleId} folderCover={folderCover} zone={zone} places={places} />;
+    return <NotSharedTile reference={name} onOpen={opener} onClose={onClose} titleId={titleId} folderCover={folderCover} zone={zone} places={places} collapse={collapse} />;
   }
   return (
     <SharedTile
@@ -181,6 +220,7 @@ export function Tile(props: TileProps) {
       phone={phoneSwitch(board, name, client, info.embed !== undefined || info.site !== undefined)}
       onFull={fuller}
       full={full}
+      collapse={collapse}
     />
   );
 }
@@ -215,6 +255,7 @@ function OwnTile({
   onHub,
   places,
   full,
+  collapse,
 }: TileProps) {
   const info = board.widgets[name];
   const [pushOpen, setPushOpen] = useState(false);
@@ -266,13 +307,32 @@ function OwnTile({
   const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
   // At rest it opens as large as the window too; a folder's cover opens the folder only.
   const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
+  // Its page is shown, with no card in its place that wants the person (as the body below decides).
+  const framed =
+    info !== undefined &&
+    !info.embed &&
+    info.manifest.kind !== 'site' &&
+    fault?.revision !== info.revision &&
+    !(runsAt && client.getState().actor === null && waitsForYes(runsAt) && !notNow) &&
+    (!setup || (setup.known && !setup.card)) &&
+    !(info.people && info.people.answer === null);
+  const onEmpty = useSelfCollapse(board.user ?? '', name, collapse, framed);
+  const collapsed = collapse?.collapsed === true;
 
   if (!info) {
     const problems = problemsFor(board.problems, name);
     // No folder of that name and nothing broken: a quiet empty place, not an alarm.
     const missing = problems.length === 0;
     return (
-      <article className="tile" data-widget={name} data-zone={zone} data-state="error" data-missing={missing ? '' : undefined} aria-label={t('{name}: cannot be shown', { name })}>
+      <article
+        className="tile"
+        data-widget={name}
+        data-zone={zone}
+        data-state="error"
+        data-missing={missing ? '' : undefined}
+        data-collapsed={collapsed ? '' : undefined}
+        aria-label={t('{name}: cannot be shown', { name })}
+      >
         <TileBar
           title={folderCover?.name ?? name}
           mark={!missing || folderCover?.wrong === true}
@@ -280,8 +340,9 @@ function OwnTile({
           onClose={onClose}
           titleId={titleId}
           folder={folderCover !== undefined}
+          collapse={collapse}
         />
-        <div className="tile-body">
+        <div className="tile-body" inert={collapsed}>
             <TileError
               heading={t("This tile can't be shown")}
               icon={missing ? <SearchIcon size={15} /> : undefined}
@@ -351,6 +412,7 @@ function OwnTile({
       data-state={currentFault ? 'error' : 'ok'}
       data-refresh={info.refresh ? refreshState(info.refresh, refreshTrigger) : undefined}
       data-shared={shared ? '' : undefined}
+      data-collapsed={collapsed ? '' : undefined}
       aria-label={displayTitle}
     >
       <TileBar
@@ -363,6 +425,7 @@ function OwnTile({
         folder={folderCover !== undefined}
         onFull={fuller}
         full={full}
+        collapse={collapse}
         menu={
           server && (
             <TileMenu
@@ -435,7 +498,7 @@ function OwnTile({
           </button>
         </div>
       )}
-      <div className="tile-body">
+      <div className="tile-body" inert={collapsed}>
           {embed ? (
             board.mode === 'server' ? (
               <EmbedBody key={`${name}:${info.revision}`} embed={embed} title={title} owner onAllow={() => setConsent(true)} />
@@ -482,6 +545,7 @@ function OwnTile({
               // The owner's own widget: its writes need no gesture.
               writesNeedGesture={false}
               onOpen={opener}
+              onEmpty={onEmpty}
               onFault={(message) => setFault({ revision: info.revision, message })}
               onRuntimeError={(message, stack) => {
                 client.reportWidgetError(name, message, stack);
@@ -608,6 +672,8 @@ interface SharedTileProps {
   onFull?: () => void;
   /** In its sheet: its size, as large as the window or not. */
   full?: SheetFull;
+  /** On the person's board or a folder's page: its collapse to its bar. */
+  collapse?: TileCollapse;
 }
 
 /**
@@ -645,6 +711,7 @@ export function SharedTile({
   onPeopleAnswer,
   myName = null,
   peopleTitle,
+  collapse,
 }: SharedTileProps) {
   const editable = access === 'edit' && write !== undefined && !embed && !site;
   const [fault, setFault] = useState<{ revision: string; message: string } | null>(null);
@@ -652,6 +719,10 @@ export function SharedTile({
   const [attempt, setAttempt] = useState(0);
   const currentFault = fault?.revision === revision ? fault.message : null;
   const currentError = runtimeError?.revision === revision ? runtimeError.message : null;
+  // Its page is shown, with no step in its place that asks the person.
+  const framed = !embed && !site && currentFault === null && !(people && people.answer === null && onPeopleAnswer);
+  const onEmpty = useSelfCollapse(viewer ?? '', dataKey, collapse, framed);
+  const collapsed = collapse?.collapsed === true;
 
   return (
     <article
@@ -661,6 +732,7 @@ export function SharedTile({
       data-state={currentFault ? 'error' : 'ok'}
       data-owner={owner.id}
       data-access={editable ? 'edit' : 'view'}
+      data-collapsed={collapsed ? '' : undefined}
       aria-label={
         editable
           ? t('{title}, shared by {name} (@{handle}). You can edit it', { title, name: owner.name, handle: owner.id })
@@ -680,12 +752,13 @@ export function SharedTile({
         folder={folderCover !== undefined}
         onFull={onFull}
         full={full}
+        collapse={collapse}
         menu={<TileMenu title={folderCover?.name ?? title} site={site?.public ?? undefined} phone={phone} places={places} />}
       >
         {embed && <EmbedNote embed={embed} />}
         {place}
       </TileBar>
-      <div className="tile-body">
+      <div className="tile-body" inert={collapsed}>
           {embed ? (
             <EmbedBody key={`${dataKey}:${revision}`} embed={embed} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })} owner={false} />
           ) : site ? (
@@ -721,6 +794,7 @@ export function SharedTile({
               // Someone else's widget that the person may edit.
               writesNeedGesture
               onOpen={onOpen}
+              onEmpty={onEmpty}
               onFault={(message) => setFault({ revision, message })}
               onRuntimeError={(message) => setRuntimeError({ revision, message })}
             />
@@ -740,6 +814,7 @@ function NotSharedTile({
   titleId,
   folderCover,
   places = [],
+  collapse,
 }: {
   reference: string;
   zone: Zone;
@@ -748,13 +823,16 @@ function NotSharedTile({
   titleId?: string;
   folderCover?: FolderCoverOf;
   places?: readonly TileMenuEntry[];
+  collapse?: TileCollapse;
 }) {
+  const collapsed = collapse?.collapsed === true;
   return (
     <article
       className="tile tile-unshared"
       data-widget={reference}
       data-zone={zone}
       data-state="not-shared"
+      data-collapsed={collapsed ? '' : undefined}
       aria-label={t('{reference}: not shared with you', { reference })}
     >
       <TileBar
@@ -763,9 +841,10 @@ function NotSharedTile({
         onClose={onClose}
         titleId={titleId}
         folder={folderCover !== undefined}
+        collapse={collapse}
         menu={<TileMenu title={folderCover?.name ?? reference} places={places} />}
       />
-      <div className="tile-body">
+      <div className="tile-body" inert={collapsed}>
           <div className="tile-notice" role="status">
             <span className="tile-notice-icon">
               <LockIcon size={15} />
@@ -794,6 +873,7 @@ function TileBar({
   folder = false,
   onFull,
   full,
+  collapse,
   menu,
   children,
 }: {
@@ -819,6 +899,8 @@ function TileBar({
   onFull?: () => void;
   /** In the sheet: whether it is as large as the window, and the button that changes that, before the close button. */
   full?: SheetFull;
+  /** At rest on the board or a folder's page: the arrow that collapses it to this bar and opens it again, before its menu. */
+  collapse?: TileCollapse;
   /** The tile's three dots and their menu, after full screen. */
   menu?: React.ReactNode;
   /** Its marks: what it shows, who sees it, how current it is. */
@@ -860,6 +942,19 @@ function TileBar({
       {onFull && (
         <button type="button" className="tile-action tile-full-open" aria-label={t('Open {title} in full screen', { title })} title={t('Full screen')} onClick={onFull}>
           <ExpandIcon size={14} />
+        </button>
+      )}
+      {collapse && (
+        <button
+          type="button"
+          className="tile-action tile-collapse"
+          aria-label={collapse.collapsed ? t('Expand {title}', { title }) : t('Collapse {title}', { title })}
+          aria-expanded={!collapse.collapsed}
+          title={collapse.disabled ? t('Your workspace is offline, so this cannot be changed now') : collapse.collapsed ? t('Expand') : t('Collapse')}
+          disabled={collapse.disabled}
+          onClick={collapse.onToggle}
+        >
+          <ChevronIcon size={14} />
         </button>
       )}
       {menu}

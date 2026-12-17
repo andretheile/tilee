@@ -930,6 +930,53 @@ button.tile-action {
   min-height: 0;
 }
 
+/*
+ * A tile collapsed to its bar: its title, marks, refresh spinner, the arrow and "…", nothing of its page.
+ * The page and the strips under the bar stay in the document, hidden (its frame keeps running, and
+ * says when it has something to show); the bar's mark still says that something is wrong. The arrow
+ * points down while collapsed, up while open, and shows at rest on a collapsed tile.
+ */
+.tile[data-collapsed] {
+  height: auto;
+}
+
+.tile[data-collapsed] > :is(.tile-body, .tile-refresh-error, .tile-needs-workspace, .tile-job) {
+  display: none;
+}
+
+.tile-collapse svg {
+  transform: rotate(180deg);
+  transition: transform 0.15s;
+}
+
+.tile[data-collapsed] .tile-collapse svg {
+  transform: none;
+}
+
+.tile[data-collapsed] .tile-collapse {
+  opacity: 1;
+}
+
+/* Greyed while the workspace is offline: the choice is kept with the board. */
+button.tile-collapse:disabled {
+  cursor: not-allowed;
+}
+
+.tile:is([data-collapsed], :hover, :focus-within) button.tile-collapse:disabled {
+  opacity: 0.45;
+}
+
+@media (hover: none) {
+  button.tile-collapse:disabled {
+    opacity: 0.45;
+  }
+}
+
+.tile-collapse:disabled:hover {
+  background: transparent;
+  color: var(--board-muted);
+}
+
 .widget-frame {
   position: absolute;
   inset: 0;
@@ -7885,6 +7932,11 @@ pre.routine-change-before {
     grid-row: auto;
     order: var(--order);
     height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap));
+  }
+
+  /* A tile collapsed to its bar is as high as its bar, and the column closes up below it. */
+  .cell[data-collapsed] {
+    height: auto;
   }
 
   /*

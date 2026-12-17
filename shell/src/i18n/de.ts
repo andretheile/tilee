@@ -3897,6 +3897,12 @@ export const de = {
   'Full screen': 'Vollbild',
   'Leave full screen': 'Vollbild verlassen',
   'Open {title} in full screen': '{title} im Vollbild öffnen',
+  // A tile collapsed to its bar.
+  'Collapse {title}': '{title} einklappen',
+  'Expand {title}': '{title} ausklappen',
+  Collapse: 'Einklappen',
+  Expand: 'Ausklappen',
+  'Your workspace is offline, so this cannot be changed now': 'Dein Arbeitsbereich ist offline, deshalb lässt sich das jetzt nicht ändern',
   // A workspace of one's own.
   'This server makes and runs the workspaces itself: there is nothing to set up here.':
     'Dieser Server macht und betreibt die Arbeitsbereiche selbst: hier gibt es nichts einzurichten.',

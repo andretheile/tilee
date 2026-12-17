@@ -2,6 +2,7 @@ import { MarkNotice } from './People.tsx';
 import { Fragment, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import {
   boardOrderForPage,
+  collapsedPlaces,
   compactLayout,
   entryKey,
   folderByKey,
@@ -22,8 +23,9 @@ import {
   type SharesResponse,
   type ThemeTokens,
 } from '@tilee/hub/shared';
-import { addToFolder, dissolved, folderKeyFor, moveIntoFolder, newFolderWith, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../folders.ts';
+import { addToFolder, dissolved, withCollapsed, folderKeyFor, moveIntoFolder, newFolderWith, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../folders.ts';
 import { lastOnPhone, movedOnPhone } from '../layout.ts';
+import { useQuiet } from '../collapse.ts';
 import { canReach, editWaits, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
 import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
 import { boardSheetOf, closeFolder, closeSheet, folderOfPath, isFullSearch, openFolder, openOnBoard, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
@@ -347,6 +349,9 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     void client.saveLayout(withNames(layout, next, titleOf));
     setAnnouncement(said);
   };
+  // Collapsing a tile to its bar, on the board and in a folder: the person's choice, kept with the
+  // board where its arrangement can be saved; greyed while the workspace is offline, as arranging is.
+  const collapse = server && !published && !arrangingPage ? { online, onChange: (widget: string, collapsed: boolean) => void client.saveLayout(withCollapsed(layout, widget, collapsed)) } : null;
   const intoFolder = (widget: string, key: string) => {
     const target = folderByKey(layout, key);
     if (!target) return;
@@ -544,6 +549,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             folder={openedFolder.folder}
             arranging={arranging}
             narrow={narrow}
+            collapse={collapse}
             onArrange={(next, said) => arrange(withFolderTiles(layout, openedFolder.folder, next), said)}
             placesOf={menuOf}
           />
@@ -568,6 +574,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 folder={null}
                 arranging={arranging}
                 narrow={narrow}
+                collapse={collapse}
                 onArrange={arrange}
                 placesOf={menuOf}
                 onInto={(index, key) => {
@@ -924,10 +931,12 @@ interface PinnedProps extends ZoneProps<PinnedEntry> {
   placesOf: (widget: string, folder: string | null) => TileMenuEntry[];
   /** Arranging the board: the entry at `index` was let go over folder `key`'s cover. */
   onInto?: (index: number, key: string) => void;
+  /** Where tiles collapse to their bar (the person's own board, not its published view): the control greyed offline, and the person's choice. */
+  collapse: { online: boolean; onChange: (widget: string, collapsed: boolean) => void } | null;
 }
 
 /** The board's tiles and folders at their places, or a folder's tiles on its page. */
-function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf, label, folder, arranging, narrow, onArrange, placesOf, onInto }: PinnedProps) {
+function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf, label, folder, arranging, narrow, onArrange, placesOf, onInto, collapse }: PinnedProps) {
   const nameOf = (entry: PinnedEntry) => (isFolder(entry) ? folderName(entry, titleOf) : titleOf(entry.widget));
   // The same grid and cells in arrange mode, so that no widget frame reloads. On a narrow screen
   // nothing is dragged on the grid: the column is ordered with buttons (PhoneMoves).
@@ -935,6 +944,14 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
   const shown = arrange.shown;
   // On narrow screens the entries stand in one column, in the phone's order.
   const column = phoneOrder(shown);
+  // A tile collapsed to its bar: the person's choice, else while its page says it is empty; never while
+  // arranging, where every tile shows its full size, and never a folder on the board (its cover is one).
+  const quiet = useQuiet();
+  const collapsing = collapse !== null && !arranging;
+  const isCollapsed = (entry: PinnedEntry) => collapsing && !isFolder(entry) && (entry.collapsed ?? quiet(entry.widget));
+  // On the wide grid a collapsed tile is drawn one row high and what it freed below it closes up;
+  // on a phone the column closes up by itself.
+  const drawn = collapsing && !narrow ? collapsedPlaces(shown, isCollapsed) : shown;
   const zone = { board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf };
   const gridRef = arrange.gridRef;
   /** The entry that moved last on a phone and which way, so that the focus stays with it. */
@@ -965,7 +982,8 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
       <div className="grid" ref={gridRef} data-arranging={arranging ? '' : undefined} data-narrow={narrow ? '' : undefined}>
         {keyed(shown).map(({ key, entry, order }) => {
           const at = column.indexOf(entry);
-          const style = { ...arrange.cellStyle(order, entry), '--order': at } as React.CSSProperties;
+          const style = { ...arrange.cellStyle(order, drawn[order] ?? entry), '--order': at } as React.CSSProperties;
+          const collapsed = isCollapsed(entry);
           return (
             <div
               className="cell"
@@ -973,6 +991,7 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
               style={style}
               data-moving={arrange.isMoving(order) ? '' : undefined}
               data-folder={isFolder(entry) ? entry.folder : undefined}
+              data-collapsed={collapsed ? '' : undefined}
               data-drop={arrange.dropOn(order)}
             >
               {isFolder(entry) ? (
@@ -992,6 +1011,7 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
                   onProjects={onProjects}
                   onHub={onHub}
                   places={placesOf(entry.widget, folder)}
+                  collapse={collapse && !arranging ? { collapsed, disabled: !collapse.online, onToggle: () => collapse.onChange(entry.widget, !collapsed) } : undefined}
                 />
               )}
               {arrange.layer(order, entry)}

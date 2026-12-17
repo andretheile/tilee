@@ -318,6 +318,13 @@ export const MoveDownIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** A chevron down: a tile collapsed to its bar or opened again (turned by styles.css while collapsed). */
+export const ChevronIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 6.25 8 10.25l4-4" />
+  </Svg>
+);
+
 /** A minus in a circle: taking a tile off the board. */
 export const RemoveIcon = (p: IconProps) => (
   <Svg {...p}>

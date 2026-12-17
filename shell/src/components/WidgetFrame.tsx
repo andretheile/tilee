@@ -64,6 +64,8 @@ interface FrameProps {
    * in use: a tile cannot open itself.
    */
   onOpen?: () => void;
+  /** What the tile's page says of itself: whether it has nothing to show (`board:empty`), for its collapse. */
+  onEmpty?: (empty: boolean) => void;
 }
 
 // What the shell tells a widget's code is for its developer, the agent, and stays English; what the
@@ -219,6 +221,7 @@ function WidgetDocument({
   foreign = false,
   people = false,
   onOpen,
+  onEmpty,
   onTookKeyboard,
 }: FrameProps & { onTookKeyboard: () => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
@@ -231,7 +234,7 @@ function WidgetDocument({
   const [src] = useState(`${url}#view=${view}`);
   const [coverView] = useState(view === 'cover');
   const tokensRef = useRef(tokens);
-  const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onOpen, inUse: use.open });
+  const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onOpen, onEmpty, inUse: use.open });
   // Fixed for the frame's life, like the address: a widget never becomes writable after it started.
   const [readOnly] = useState(write === null);
   const [needsGesture] = useState(writesNeedGesture);
@@ -246,7 +249,7 @@ function WidgetDocument({
   const loads = useRef(0);
 
   useEffect(() => {
-    callbacks.current = { onFault, onRuntimeError, write, viewer, onOpen, inUse: use.open };
+    callbacks.current = { onFault, onRuntimeError, write, viewer, onOpen, onEmpty, inUse: use.open };
   });
 
   // The keyboard only after the person's own action in or towards this frame.
@@ -478,6 +481,10 @@ function WidgetDocument({
           if (coverView && open && frameElement && pressedOn(frameElement) && frameElement.matches(':hover') && (!isForeign || inUse)) open();
           break;
         }
+        case 'board:empty':
+          // Only from a frame that was answered: its page drew its data.
+          if (initialized.current) callbacks.current.onEmpty?.(message.empty);
+          break;
       }
     });
     const unsubscribe = source.subscribeData(dataKey, (entry) => {

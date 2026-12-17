@@ -35,8 +35,8 @@ import { takenHash, tileFacts, type TileFacts } from '../../rules/taken.ts';
 export type Files = Record<string, string>;
 
 /** An entry of board.json's `pinned`: a tile (`widget`), or a folder of tiles (`folder` and `subTiles`). */
-export type PinnedTile = { widget: string; x: number; y: number; w: number; h: number; phone?: number };
-export type PinnedEntry = { widget?: string; folder?: string; groupTitle?: string; cover?: string; x: number; y: number; w: number; h: number; phone?: number; subTiles?: PinnedTile[] };
+export type PinnedTile = { widget: string; x: number; y: number; w: number; h: number; phone?: number; collapsed?: boolean };
+export type PinnedEntry = { widget?: string; folder?: string; groupTitle?: string; cover?: string; x: number; y: number; w: number; h: number; phone?: number; collapsed?: boolean; subTiles?: PinnedTile[] };
 
 interface FakeCommit {
   sha: string;

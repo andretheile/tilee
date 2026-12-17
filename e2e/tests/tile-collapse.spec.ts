@@ -1,0 +1,209 @@
+// A tile collapsed to its bar, on a wide screen and on a phone held upright: the arrow in its bar
+// collapses and expands it, and the person's choice is kept with the board (`collapsed` on its entry of
+// board.json), so it survives a reload and shows in another browser of the same account. A tile whose
+// page says it has nothing to show (is-empty on its body) is collapsed by itself, costs no write, and
+// opens by itself when data comes; the person's "open" stays while it is empty. On the wide grid what
+// stands below a collapsed tile moves up and comes back, and the places in board.json never change;
+// while arranging every tile shows its full size. In a folder's page too; never a folder on the board.
+// In German too.
+
+import type { Page } from '@playwright/test';
+import type { FakeRunner, PinnedEntry } from '../support/fake-runner.ts';
+import { expect, test, type World } from '../support/server.ts';
+import { chooseInMenu } from '../support/menu.ts';
+import { api, sideways } from '../support/page.ts';
+
+const WIDE = { width: 1280, height: 900 };
+const PHONE = { width: 390, height: 844 };
+
+const STYLE = '<style>html,body{margin:0}body{padding:10px 14px;font:14px/1.4 var(--board-font);color:var(--board-fg)}</style>';
+/** A list that says it is empty where it draws its empty state, as the starters do. */
+const NOTES_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body><ul id="list"></ul><p id="none">Nothing yet</p>
+<script>
+  board.onData(function (data) {
+    var items = (data && data.items) || [];
+    document.getElementById('list').textContent = items.join(', ');
+    document.getElementById('none').hidden = items.length > 0;
+    document.body.classList.toggle('is-empty', items.length === 0);
+  });
+</script></body></html>`;
+const PLAIN_HTML = (text: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body><p>${text}</p></body></html>`;
+
+/** Notes (empty, 4 by 3) with Side beside it, Below under it and Corner at the right. */
+const PINNED: PinnedEntry[] = [
+  { widget: 'notes', x: 0, y: 0, w: 4, h: 3 },
+  { widget: 'side', x: 4, y: 0, w: 4, h: 2 },
+  { widget: 'below', x: 0, y: 3, w: 4, h: 2 },
+  { widget: 'corner', x: 8, y: 0, w: 4, h: 2 },
+];
+
+function files(pinned: PinnedEntry[] = PINNED): Record<string, string> {
+  const manifest = (title: string, size: object) => JSON.stringify({ version: 1, title, size });
+  return {
+    'board.json': JSON.stringify({ version: 1, title: 'Collapsing', pinned }),
+    'theme.json': JSON.stringify({ version: 1, mode: 'light' }),
+    'widgets/notes/index.html': NOTES_HTML,
+    'widgets/notes/widget.json': manifest('Notes', { w: 4, h: 3 }),
+    'widgets/side/index.html': PLAIN_HTML('Side'),
+    'widgets/side/widget.json': manifest('Side', { w: 4, h: 2 }),
+    'widgets/below/index.html': PLAIN_HTML('Below'),
+    'widgets/below/widget.json': manifest('Below', { w: 4, h: 2 }),
+    'widgets/corner/index.html': PLAIN_HTML('Corner'),
+    'widgets/corner/widget.json': manifest('Corner', { w: 4, h: 2 }),
+  };
+}
+
+function pinnedOf(runner: FakeRunner): PinnedEntry[] {
+  return (JSON.parse(runner.draft['board.json'] ?? '{}') as { pinned: PinnedEntry[] }).pinned;
+}
+
+/** Where a tile's cell is drawn on the wide grid, from its style. */
+async function drawnAt(page: Page, widget: string) {
+  return page.locator(`.cell:has(> article[data-widget="${widget}"])`).evaluate((cell) => {
+    const value = (name: string) => Number((cell as HTMLElement).style.getPropertyValue(name));
+    return { x: value('--x') - 1, y: value('--y') - 1, w: value('--w'), h: value('--h') };
+  });
+}
+
+const tileOf = (page: Page, widget: string) => page.locator(`.zone-pinned article[data-widget="${widget}"]`);
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+async function open(world: World, prefix: string, options: { viewport: { width: number; height: number }; touch?: boolean; pinned?: PinnedEntry[] }) {
+  const user = await world.user(prefix, { viewport: options.viewport, touch: options.touch, files: () => files(options.pinned) });
+  await user.runner.connect();
+  await user.page.goto('/');
+  await expect(tileOf(user.page, 'side')).toBeVisible();
+  return user;
+}
+
+test('on a wide screen: an empty tile starts collapsed and opens when data comes; the person collapses and expands it, kept with the board on every browser; what stands below moves up and back, and board.json keeps its places', async ({ world }) => {
+  const { page, runner, handle } = await open(world, 'tcwide', { viewport: WIDE });
+
+  // Empty: collapsed by itself to its bar, and Below moves up by what that freed. No write.
+  await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
+  await expect(button(page, 'Expand Notes')).toHaveAttribute('aria-expanded', 'false');
+  await expect(tileOf(page, 'notes').locator('.tile-body')).toBeHidden();
+  expect((await tileOf(page, 'notes').boundingBox())!.height).toBeLessThan(50);
+  await expect.poll(() => drawnAt(page, 'below')).toEqual({ x: 0, y: 1, w: 4, h: 2 });
+  // The tiles beside it keep their size.
+  expect(await drawnAt(page, 'side')).toEqual({ x: 4, y: 0, w: 4, h: 2 });
+  expect(await drawnAt(page, 'corner')).toEqual({ x: 8, y: 0, w: 4, h: 2 });
+  expect(pinnedOf(runner)).toEqual(PINNED);
+  expect(runner.received.filter((trigger) => trigger.type === 'board-edit')).toEqual([]);
+
+  // Data comes: it opens by itself, and Below goes back.
+  await runner.putData('notes', { items: ['milk'] });
+  await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
+  await expect(button(page, 'Collapse Notes')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.frameLocator('[data-widget="notes"] iframe').locator('#list')).toHaveText('milk');
+  await expect.poll(() => drawnAt(page, 'below')).toEqual({ x: 0, y: 3, w: 4, h: 2 });
+
+  // The person collapses it: kept with the board, also while it has something; its place stays.
+  await button(page, 'Collapse Notes').click();
+  await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
+  await expect.poll(() => drawnAt(page, 'below')).toEqual({ x: 0, y: 1, w: 4, h: 2 });
+  await expect.poll(() => pinnedOf(runner)[0]).toEqual({ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: true });
+  expect(pinnedOf(runner).slice(1)).toEqual(PINNED.slice(1));
+  await page.reload();
+  await expect(tileOf(page, 'side')).toBeVisible();
+  await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
+  await expect(button(page, 'Expand Notes')).toBeVisible();
+
+  // Another browser of the same account sees it collapsed too.
+  const other = await world.page(handle, WIDE);
+  await other.goto('/');
+  await expect(tileOf(other, 'side')).toBeVisible();
+  await expect(tileOf(other, 'notes')).toHaveAttribute('data-collapsed', '');
+  await expect.poll(() => drawnAt(other, 'below')).toEqual({ x: 0, y: 1, w: 4, h: 2 });
+
+  // Arranging shows every tile at its full size, at its place, without the arrow; Done collapses it again.
+  await chooseInMenu(page, 'Arrange');
+  await expect(page.locator('.zone-pinned [data-collapsed]')).toHaveCount(0);
+  await expect(button(page, 'Expand Notes')).toHaveCount(0);
+  expect(await drawnAt(page, 'below')).toEqual({ x: 0, y: 3, w: 4, h: 2 });
+  await button(page, 'Done').click();
+  await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
+
+  // The person opens it, and it stays open while it is empty.
+  await button(page, 'Expand Notes').click();
+  await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
+  await expect.poll(() => pinnedOf(runner)[0]).toEqual({ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: false });
+  await runner.putData('notes', { items: [] });
+  await expect(page.frameLocator('[data-widget="notes"] iframe').locator('body.is-empty')).toHaveCount(1);
+  await page.waitForTimeout(300);
+  await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
+  expect(await drawnAt(page, 'below')).toEqual({ x: 0, y: 3, w: 4, h: 2 });
+  await page.reload();
+  await expect(tileOf(page, 'side')).toBeVisible();
+  await expect(page.frameLocator('[data-widget="notes"] iframe').locator('body.is-empty')).toHaveCount(1);
+  await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
+  await expect(other.locator('.zone-pinned article[data-widget="notes"]')).not.toHaveAttribute('data-collapsed');
+  // Every place on the grid as it was.
+  expect(pinnedOf(runner).map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h }))).toEqual(PINNED);
+});
+
+test('on a phone: an empty tile is its bar in the column and the tiles below move up; the arrow takes a finger; collapse and expand survive a reload', async ({ world }) => {
+  const { page, runner } = await open(world, 'tcphone', { viewport: PHONE, touch: true });
+  const cell = (widget: string) => page.locator(`.cell:has(> article[data-widget="${widget}"])`);
+
+  await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
+  const arrow = (await button(page, 'Expand Notes').boundingBox())!;
+  expect(arrow.width).toBeGreaterThanOrEqual(44);
+  expect(arrow.height).toBeGreaterThanOrEqual(44);
+  // As high as its bar, and the next in the column right below it.
+  const collapsed = (await cell('notes').boundingBox())!;
+  expect(collapsed.height).toBeLessThan(52);
+  const next = (await cell('side').boundingBox())!;
+  expect(next.y - (collapsed.y + collapsed.height)).toBeLessThan(24);
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+
+  // Expanded: its three rows, and kept.
+  await button(page, 'Expand Notes').click();
+  await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
+  await expect.poll(async () => (await cell('notes').boundingBox())!.height).toBeGreaterThan(250);
+  await expect.poll(() => pinnedOf(runner)[0]).toEqual({ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: false });
+  await page.reload();
+  await expect(tileOf(page, 'side')).toBeVisible();
+  await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
+
+  // Collapsed by the person, with data in it: kept too.
+  await runner.putData('notes', { items: ['milk'] });
+  await button(page, 'Collapse Notes').click();
+  await expect.poll(() => pinnedOf(runner)[0]).toEqual({ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: true });
+  await page.reload();
+  await expect(tileOf(page, 'side')).toBeVisible();
+  await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
+  expect((await cell('notes').boundingBox())!.height).toBeLessThan(52);
+});
+
+test('in a folder its tiles collapse as on the board; the folder on the board has no arrow', async ({ world }) => {
+  const pinned: PinnedEntry[] = [
+    { folder: 'home', groupTitle: 'Home', x: 0, y: 0, w: 4, h: 3, subTiles: [{ widget: 'notes', x: 0, y: 0, w: 4, h: 3 }, { widget: 'below', x: 0, y: 3, w: 4, h: 2 }] },
+    { widget: 'side', x: 4, y: 0, w: 4, h: 2 },
+    { widget: 'corner', x: 8, y: 0, w: 4, h: 2 },
+  ];
+  const { page, runner } = await open(world, 'tcfold', { viewport: WIDE, pinned });
+  await expect(page.locator('.cell[data-folder="home"]')).toBeVisible();
+  await expect(page.locator('.cell[data-folder="home"]').getByRole('button', { name: /^(Collapse|Expand) / })).toHaveCount(0);
+  await page.locator('.cell[data-folder="home"]').getByRole('button', { name: 'Open Home', exact: true }).click();
+  await expect(page).toHaveURL(/\/folder\/home$/);
+  await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
+  await expect.poll(() => drawnAt(page, 'below')).toEqual({ x: 0, y: 1, w: 4, h: 2 });
+  await button(page, 'Expand Notes').click();
+  await expect.poll(() => pinnedOf(runner)[0]).toMatchObject({ folder: 'home', subTiles: [{ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: false }, { widget: 'below', x: 0, y: 3, w: 4, h: 2 }] });
+  await expect.poll(() => drawnAt(page, 'below')).toEqual({ x: 0, y: 3, w: 4, h: 2 });
+});
+
+test('in German: the arrow says einklappen and ausklappen', async ({ world }) => {
+  const { page, runner } = await open(world, 'tcde', { viewport: WIDE });
+  const origin = new URL(page.url()).origin;
+  // The first page saves the browser's language for the account; German after that.
+  await expect.poll(async () => (await api(page, origin, 'GET', '/api/me')).body.language).not.toBeNull();
+  expect((await api(page, origin, 'PUT', '/api/me', { language: 'de' })).status).toBe(200);
+  await page.goto('/');
+  await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
+  await expect(button(page, 'Notes ausklappen')).toHaveAttribute('title', 'Ausklappen');
+  await button(page, 'Notes ausklappen').click();
+  await expect(button(page, 'Notes einklappen')).toHaveAttribute('title', 'Einklappen');
+  await expect.poll(() => pinnedOf(runner)[0]?.collapsed).toBe(false);
+});
