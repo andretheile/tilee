@@ -117,7 +117,7 @@ export function ArrangeMorningEntry({ state, client, onRoutines }: EntryProps) {
           <span className="page-switch-text">
             <span className="page-switch-name">{t('Arrange each morning')}</span>
             <span className="field-hint" id={hint}>
-              {t('Each morning a routine tells you what is on today and puts your tiles in the order of what matters today, in the column on a phone.')}
+              {t('Each morning a routine tells you what is on today and puts your tiles in the order of what matters today.')}
             </span>
           </span>
         </label>

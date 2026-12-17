@@ -1096,7 +1096,7 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
         </span>
         <span className="page-switch-text">
           <span className="page-switch-name">{t('Arranges your board')}</span>
-          <span className="field-hint">{t('Its runs also put your tiles in the order of what matters today, in the column on a phone. One routine arranges your board: switched on here, it no longer does in another.')}</span>
+          <span className="field-hint">{t('Its runs also put your tiles in the order of what matters today. One routine arranges your board: switched on here, it no longer does in another.')}</span>
         </span>
       </label>
 

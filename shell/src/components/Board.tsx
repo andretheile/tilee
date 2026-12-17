@@ -5,6 +5,7 @@ import {
   collapsedPlaces,
   compactLayout,
   dayOrder,
+  dayPlaces,
   entryKey,
   folderByKey,
   folderName,
@@ -417,9 +418,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       : null;
   const arrangeEntries = arrangeEntry ? [arrangeEntry] : [];
   // Today's order of the board, sent by the routine that arranges it: on the owner's own board (the
-  // hub gives it to no other view), in the phone's column, never while arranging. The wide grid stays
-  // as the person arranged it.
-  const todayOrder = board.arranged && server && !published && !arranging && narrow ? board.arranged : null;
+  // hub gives it to no other view), in the phone's column and on the wide grid, never while arranging.
+  const todayOrder = board.arranged && server && !published && !arranging ? board.arranged : null;
   /** A tile's board commands: where it stands, then arranging its page. */
   const menuOf = (widget: string, folderKey: string | null): TileMenuEntry[] => [...placesOf(widget, folderKey), ...arrangeEntries];
 
@@ -944,7 +944,7 @@ interface PinnedProps extends ZoneProps<PinnedEntry> {
   arranging: boolean;
   /** A narrow screen: the entries stand in one column, in the phone's order, and arranging is that order's. */
   narrow: boolean;
-  /** Today's order of the board's entries (dayOrder), in the column on a narrow screen; null for the person's own. */
+  /** Today's order of the board's entries: the column's (dayOrder) and the wide grid's places (dayPlaces); null for the person's own. */
   dayKeys: readonly string[] | null;
   onArrange: (layout: PinnedEntry[], said: string) => void;
   /** A tile's commands about where it stands, by its widget and the folder whose page it is on. */
@@ -969,9 +969,11 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
   const quiet = useQuiet();
   const collapsing = collapse !== null && !arranging;
   const isCollapsed = (entry: PinnedEntry) => collapsing && !isFolder(entry) && (entry.collapsed ?? quiet(entry.widget));
-  // On the wide grid a collapsed tile is drawn one row high and what it freed below it closes up;
-  // on a phone the column closes up by itself.
-  const drawn = collapsing && !narrow ? collapsedPlaces(shown, isCollapsed) : shown;
+  // On the wide grid in today's order the entries are laid out anew in it, at their full sizes; then
+  // a collapsed tile is drawn one row high and what it freed below it closes up, so that a tile that
+  // collapses or opens moves others only up or down. On a phone the column closes up by itself.
+  const placed = dayKeys && !arranging && !narrow ? dayPlaces(shown, dayKeys) : shown;
+  const drawn = collapsing && !narrow ? collapsedPlaces(placed, isCollapsed) : placed;
   const zone = { board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf };
   const gridRef = arrange.gridRef;
   /** The entry that moved last on a phone and which way, so that the focus stays with it. */
@@ -1056,12 +1058,6 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
 }
 
 /**
- * Arranging on a phone, over one entry of the column: up and down in the column (the phone's own
- * order; the wide grid stays as it is), and a tile off the board, as the wide form's button. A folder
- * moves, and is taken apart in its own menu, not here. Things to press of 44 px; the first entry has
- * no way up and the last none down. The layer lets a swipe scroll the board.
- */
-/**
  * Above the tiles while they stand in today's order: which routine arranged them, and the way back
  * to the person's own order for the rest of the day (the hub drops today's order; the board follows
  * its `board` event).
@@ -1078,6 +1074,12 @@ function ArrangedLine({ arranged, onOwn }: { arranged: ArrangedShown; onOwn: () 
   );
 }
 
+/**
+ * Arranging on a phone, over one entry of the column: up and down in the column (the phone's own
+ * order; the wide grid stays as it is), and a tile off the board, as the wide form's button. A folder
+ * moves, and is taken apart in its own menu, not here. Things to press of 44 px; the first entry has
+ * no way up and the last none down. The layer lets a swipe scroll the board.
+ */
 function PhoneMoves({ entryKey, title, folder, first, last, onMove, onOff }: { entryKey: string; title: string; folder: boolean; first: boolean; last: boolean; onMove: (by: -1 | 1) => void; onOff: () => void }) {
   return (
     <div className="arrange-phone" role="group" aria-label={folder ? t('Folder {title}', { title }) : title} data-key={entryKey}>

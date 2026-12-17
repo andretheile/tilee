@@ -1500,8 +1500,8 @@ export const de = {
   'A routine of yours that sends you a message about the day each morning and puts your tiles in the order of what matters today.':
     'Eine Routine von dir, die dir jeden Morgen eine Nachricht zum Tag schickt und deine Kacheln danach ordnet, was heute zählt.',
   'morning order arrange routine automatic sort#search': 'Morgen Reihenfolge anordnen Routine automatisch sortieren',
-  'Each morning a routine tells you what is on today and puts your tiles in the order of what matters today, in the column on a phone.':
-    'Jeden Morgen sagt dir eine Routine, was heute ansteht, und ordnet deine Kacheln danach, was heute zählt, in der Spalte auf dem Handy.',
+  'Each morning a routine tells you what is on today and puts your tiles in the order of what matters today.':
+    'Jeden Morgen sagt dir eine Routine, was heute ansteht, und ordnet deine Kacheln danach, was heute zählt.',
   '{routine} arranges your board, {schedule}.': '{routine} ordnet dein Board an, {schedule}.',
   '{routine} arranges your board, but it is switched off and does not run.': '{routine} ordnet dein Board an, ist aber ausgeschaltet und läuft nicht.',
   'Show it in Routines': 'In Routinen zeigen',
@@ -2180,8 +2180,8 @@ export const de = {
     '{agent} ist bis {until} pausiert: Fällige Routinen werden übersprungen. Setz ihn unter {place} fort.',
   'Arranges your board': 'Ordnet dein Board an',
   'Its runs put your tiles in the order of what matters today': 'Ihre Läufe ordnen deine Kacheln danach, was heute zählt',
-  'Its runs also put your tiles in the order of what matters today, in the column on a phone. One routine arranges your board: switched on here, it no longer does in another.':
-    'Ihre Läufe ordnen deine Kacheln außerdem danach, was heute zählt, in der Spalte auf dem Handy. Eine Routine ordnet dein Board an: Schaltest du es hier ein, tut es keine andere mehr.',
+  'Its runs also put your tiles in the order of what matters today. One routine arranges your board: switched on here, it no longer does in another.':
+    'Ihre Läufe ordnen deine Kacheln außerdem danach, was heute zählt. Eine Routine ordnet dein Board an: Schaltest du es hier ein, tut es keine andere mehr.',
   'The time you chose for {agent} is up: routines that come due are skipped until you sign in again.':
     'Die Zeit, die du für {agent} gewählt hast, ist um: Fällige Routinen werden übersprungen, bis du dich wieder anmeldest.',
   'New routine': 'Neue Routine',

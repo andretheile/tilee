@@ -2,10 +2,11 @@
 // morning" makes a routine "Morning" at the chosen time, marked to arrange the board, or marks a
 // routine the person has; the routines panel shows the mark and moves it. A day's order that the
 // marked routine's run sends puts the column on a phone in that order (a tile pinned since at its
-// end), with a line above the tiles and its way back, "Use my own order"; the wide grid stays as the
-// person arranged it. Arrange shows the person's own order, and finishing it with a change ends the
-// day's order. Switching the setting off takes the mark away and leaves the routine. Without an agent
-// the entry says so and has no switch. In German too.
+// end) and lays the wide grid out anew in it, each entry at its own size from the top left, with a
+// line above the tiles and its way back, "Use my own order"; board.json never changes, collapsed tiles
+// close up under the day's places, and no tile's frame reloads. Arrange shows the person's own order
+// and places, and finishing it with a change ends the day's order. Switching the setting off takes the
+// mark away and leaves the routine. Without an agent the entry says so and has no switch. In German too.
 //
 // With SHOTS_DIR set, the tests also leave pictures there, at 1280 and at 390 pixels wide.
 
@@ -112,7 +113,7 @@ async function runAndArrange(page: Page, origin: string, arranger: Arranger, id:
 const entryOf = (page: Page) => settingsWindow(page).getByTestId('arrange-morning');
 const switchOf = (page: Page, name = 'Arrange each morning') => entryOf(page).getByRole('switch', { name });
 
-test('switched on, the setting makes the routine Morning at the chosen time, marked to arrange; its run’s order puts the phone’s column in that order with the line, the wide grid stays; a tile pinned since comes last; “Use my own order” ends it', async ({ world }) => {
+test('switched on, the setting makes the routine Morning at the chosen time, marked to arrange; its run’s order puts the wide grid and the phone’s column in that order with the line; a tile pinned since comes last; “Use my own order” ends it', async ({ world }) => {
   const { page, origin, runner, arranger } = await ready(world, 'aam');
   await page.setViewportSize(WIDE);
 
@@ -120,7 +121,7 @@ test('switched on, the setting makes the routine Morning at the chosen time, mar
   const window = settingsWindow(page);
   await expect(window.getByRole('heading', { level: 2, name: 'Arrange each morning' })).toBeVisible();
   await expect(switchOf(page)).not.toBeChecked();
-  await expect(entryOf(page)).toContainText('Each morning a routine tells you what is on today and puts your tiles in the order of what matters today, in the column on a phone.');
+  await expect(entryOf(page)).toContainText('Each morning a routine tells you what is on today and puts your tiles in the order of what matters today.');
   await shot(page, 'entry-off');
 
   await switchOf(page).click({ force: true });
@@ -164,12 +165,12 @@ test('switched on, the setting makes the routine Morning at the chosen time, mar
   await window.getByRole('button', { name: 'Done' }).click();
   await expect(window).toHaveCount(0);
 
-  // The wide grid stays as it was arranged, and has no line.
+  // The wide grid stands in the day's order too, under the line.
   await expect(page.locator('.tile[data-widget="echo"]')).toBeVisible();
   await expect.poll(() => arrangedOf(page, origin)).toMatchObject({ order: ['linker', 'weather', 'echo', 'version'], routine: 'Morning' });
-  expect(await placeOf(page, 'echo')).toEqual({ x: 0, y: 0, w: 4, h: 2 });
-  expect(await placeOf(page, 'linker')).toEqual({ x: 0, y: 2, w: 6, h: 2 });
-  await expect(page.getByTestId('arranged-line')).toHaveCount(0);
+  await expect.poll(() => placeOf(page, 'linker')).toEqual({ x: 0, y: 0, w: 6, h: 2 });
+  expect(await placeOf(page, 'echo')).toEqual({ x: 0, y: 2, w: 4, h: 2 });
+  await expect(page.getByTestId('arranged-line')).toHaveText('Arranged for today by Morning·Use my own order');
 
   // On a phone the column stands in the day's order, with the line and its way back.
   await page.setViewportSize(PHONE);
@@ -271,6 +272,7 @@ test('with routines already there the dialog marks one of them instead; the pane
   await window.getByRole('button', { name: 'Edit Evening' }).click();
   const mark = window.getByRole('switch', { name: 'Arranges your board' });
   await expect(mark).not.toBeChecked();
+  await expect(window).toContainText('Its runs also put your tiles in the order of what matters today. One routine arranges your board: switched on here, it no longer does in another.');
   await mark.click({ force: true });
   await window.getByRole('button', { name: 'Save' }).click();
   await expect(window.locator(`.routine-row[data-routine="${evening.id}"]`).getByTestId('routine-arranges')).toBeVisible();
@@ -309,6 +311,7 @@ test('in German: the entry, the dialog, the routine Morgen with its prompt, the 
   await page.goto('/');
   await openSetting(page, G('Arrange each morning'));
   await expect(settingsWindow(page).getByRole('heading', { level: 2, name: 'Jeden Morgen anordnen' })).toBeVisible();
+  await expect(entryOf(page)).toContainText('Jeden Morgen sagt dir eine Routine, was heute ansteht, und ordnet deine Kacheln danach, was heute zählt.');
   await switchOf(page, 'Jeden Morgen anordnen').click({ force: true });
   const dialog = page.getByTestId('arrange-morning-dialog');
   await expect(dialog).toContainText(G('Every day, in {zone}.', { zone: 'Europe/Berlin' }));
@@ -320,6 +323,10 @@ test('in German: the entry, the dialog, the routine Morgen with its prompt, the 
   await expect(settingsWindow(page).getByTestId('routine-arranges')).toHaveText('Ordnet dein Board an');
   await runAndArrange(page, origin, arranger, made!.id, ['weather']);
   await settingsWindow(page).getByRole('button', { name: 'Fertig' }).click();
+  // The line on a wide screen too.
+  await page.setViewportSize(WIDE);
+  await expect(page.getByTestId('arranged-line')).toHaveText('Für heute angeordnet von Morgen·Meine Anordnung');
+  await expect.poll(() => placeOf(page, 'weather')).toEqual({ x: 0, y: 0, w: 4, h: 2 });
   await page.setViewportSize(PHONE);
   await expect.poll(() => column(page)).toEqual(['weather', 'echo', 'version', 'linker']);
   const line: Locator = page.getByTestId('arranged-line');
@@ -327,4 +334,171 @@ test('in German: the entry, the dialog, the routine Morgen with its prompt, the 
   await line.getByRole('button', { name: 'Meine Anordnung' }).click();
   await expect(line).toHaveCount(0);
   await expect.poll(() => column(page)).toEqual(['echo', 'version', 'weather', 'linker']);
+});
+
+const PLAIN = (text: string) =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>html,body{margin:0}body{padding:10px 14px;font:14px/1.4 var(--board-font);color:var(--board-fg)}</style></head><body><p id="text">${text}</p></body></html>`;
+
+/** Nine entries of mixed sizes, a folder among them, as the person arranged them. */
+const OWN: PinnedEntry[] = [
+  { widget: 'calendar', x: 0, y: 0, w: 4, h: 3 },
+  { widget: 'todo', x: 4, y: 0, w: 4, h: 2 },
+  { widget: 'weather', x: 8, y: 0, w: 4, h: 2 },
+  { folder: 'home', groupTitle: 'Home', x: 4, y: 2, w: 4, h: 2, subTiles: [{ widget: 'lights', x: 0, y: 0, w: 4, h: 2 }, { widget: 'heating', x: 4, y: 0, w: 4, h: 2 }] },
+  { widget: 'news', x: 8, y: 2, w: 4, h: 3 },
+  { widget: 'steps', x: 0, y: 3, w: 4, h: 2 },
+  { widget: 'budget', x: 4, y: 4, w: 4, h: 2 },
+  { widget: 'quote', x: 8, y: 5, w: 4, h: 1 },
+  { widget: 'shopping', x: 0, y: 6, w: 6, h: 2 },
+];
+const TILES: Record<string, [string, string]> = {
+  calendar: ['Calendar', '10:00 Dentist · 14:30 Call with Ben · 18:00 Choir'],
+  todo: ['To-do', 'Pay the rent · Book the train'],
+  weather: ['Weather', '12° and rain from noon'],
+  lights: ['Lights', 'All off'],
+  heating: ['Heating', '20°'],
+  news: ['News', 'Three new stories'],
+  steps: ['Steps', '4,210 of 8,000'],
+  budget: ['Budget', '312 left this month'],
+  quote: ['Quote', 'Well begun is half done.'],
+  shopping: ['Shopping', 'Milk, bread, apples, coffee'],
+};
+
+function wideFiles(): Record<string, string> {
+  const files: Record<string, string> = {
+    'board.json': JSON.stringify({ version: 1, title: 'My day', pinned: OWN }),
+    'theme.json': JSON.stringify({ version: 1, mode: 'light' }),
+  };
+  for (const [name, [title, text]] of Object.entries(TILES)) {
+    const entry = OWN.find((e) => e.widget === name) ?? OWN.flatMap((e) => e.subTiles ?? []).find((e) => e.widget === name)!;
+    files[`widgets/${name}/index.html`] = PLAIN(text);
+    files[`widgets/${name}/widget.json`] = JSON.stringify({ version: 1, title, size: { w: entry.w, h: entry.h } });
+  }
+  return files;
+}
+
+/** Where every entry of the board is drawn on the wide grid: by its widget, or `folder:<key>`. */
+async function places(page: Page): Promise<Record<string, [number, number, number, number]>> {
+  return page.locator('.zone-pinned .grid > .cell').evaluateAll((cells) =>
+    Object.fromEntries(
+      cells.map((cell) => {
+        const el = cell as HTMLElement;
+        const name = el.dataset.folder ? `folder:${el.dataset.folder}` : (el.querySelector(':scope > article[data-widget]')?.getAttribute('data-widget') ?? '');
+        const value = (v: string) => Number(el.style.getPropertyValue(v));
+        return [name, [value('--x') - 1, value('--y') - 1, value('--w'), value('--h')]];
+      }),
+    ),
+  );
+}
+
+const ownPlaces = Object.fromEntries(OWN.map((e) => [e.folder ? `folder:${e.folder}` : e.widget!, [e.x, e.y, e.w, e.h]]));
+
+/** A mark in every tile's frame and on every cell, which a frame that loads again, or a cell made anew, loses. */
+async function markFrames(page: Page): Promise<number> {
+  const frames = await page.locator('.zone-pinned iframe').elementHandles();
+  for (const frame of frames) await (await frame.contentFrame())!.evaluate(() => ((window as unknown as { kept: boolean }).kept = true));
+  await page.locator('.zone-pinned .grid > .cell').evaluateAll((cells) => cells.forEach((cell) => ((cell as HTMLElement).dataset.kept = '')));
+  return frames.length;
+}
+
+async function framesKept(page: Page): Promise<boolean[]> {
+  const frames = await page.locator('.zone-pinned iframe').elementHandles();
+  const kept = await Promise.all(frames.map(async (frame) => (await frame.contentFrame())!.evaluate(() => (window as unknown as { kept?: boolean }).kept === true)));
+  const cells = await page.locator('.zone-pinned .grid > .cell').evaluateAll((all) => all.map((cell) => (cell as HTMLElement).dataset.kept !== undefined));
+  return [...kept, ...cells];
+}
+
+/** A picture of the page as it is, when SHOTS_DIR is set. */
+async function shotHere(page: Page, name: string): Promise<void> {
+  if (!SHOTS) return;
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished)));
+  await page.screenshot({ path: path.join(SHOTS, `${name}.png`), animations: 'disabled', fullPage: true });
+}
+
+test('on a wide screen: the grid is laid out anew in the day’s order, each entry at its size from the top left, board.json unchanged and no frame reloaded; collapsed tiles close up under it; Arrange shows the own places and a change ends it; the way back', async ({ world }) => {
+  const { page, origin, runner, arranger } = await ready(world, 'aaw', { files: wideFiles, viewport: WIDE });
+  await expect(page.frameLocator('[data-widget="shopping"] iframe').locator('#text')).toHaveText(TILES.shopping![1]);
+  for (const name of ['calendar', 'todo', 'weather', 'news', 'steps', 'budget', 'quote']) {
+    await expect(page.frameLocator(`[data-widget="${name}"] iframe`).locator('#text')).toBeVisible();
+  }
+  expect(await places(page)).toEqual(ownPlaces);
+  await shotHere(page, 'wide-own-1280');
+  const frames = await markFrames(page);
+  expect(frames).toBeGreaterThanOrEqual(8);
+  const pinnedNow = () => (JSON.parse(runner.draft['board.json'] ?? '{}') as { pinned: PinnedEntry[] }).pinned;
+
+  const made = (await api(page, origin, 'POST', '/api/routines', { title: 'Morning', prompt: 'Tell me about today.', schedule: { kind: 'daily', times: ['07:00'] }, quiet: false, arranges: true })).body;
+  await runAndArrange(page, origin, arranger, made.id, ['todo', 'weather', 'folder:home', 'calendar', 'shopping', 'news', 'quote']);
+
+  // In that order from the top left, each at its own size in the highest place its width fits, the
+  // leftmost at a tie; Steps and Budget, which the order leaves out, after it in the person's own order.
+  const day = {
+    todo: [0, 0, 4, 2],
+    weather: [4, 0, 4, 2],
+    'folder:home': [8, 0, 4, 2],
+    calendar: [0, 2, 4, 3],
+    shopping: [4, 2, 6, 2],
+    news: [4, 4, 4, 3],
+    quote: [8, 4, 4, 1],
+    steps: [0, 5, 4, 2],
+    budget: [8, 5, 4, 2],
+  };
+  await expect.poll(() => places(page)).toEqual(day);
+  const line = page.getByTestId('arranged-line');
+  await expect(line).toHaveText('Arranged for today by Morning·Use my own order');
+  const own = line.getByRole('button', { name: 'Use my own order' });
+  expect((await own.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect((await own.boundingBox())!.y).toBeLessThan((await page.locator('.zone-pinned').boundingBox())!.y);
+  // Only drawn: board.json as it was, no edit sent; every frame and cell the same.
+  expect(pinnedNow()).toEqual(OWN);
+  expect(runner.received.filter((trigger) => trigger.type === 'board-edit')).toEqual([]);
+  expect(await framesKept(page)).not.toContain(false);
+  await shotHere(page, 'wide-day-1280');
+
+  // Two collapsed: drawn one row high on the day's places, what stands below them moves up in its
+  // columns; the order stays (a collapse is no arranging).
+  await page.getByRole('button', { name: 'Collapse Calendar', exact: true }).click();
+  await page.getByRole('button', { name: 'Collapse Shopping', exact: true }).click();
+  const collapsed = { ...day, calendar: [0, 2, 4, 1], shopping: [4, 2, 6, 1], steps: [0, 3, 4, 2], news: [4, 3, 4, 3] };
+  await expect.poll(() => places(page)).toEqual(collapsed);
+  await expect(line).toBeVisible();
+  expect(await arrangedOf(page, origin)).toMatchObject({ routine: 'Morning' });
+  await shotHere(page, 'wide-day-collapsed-1280');
+  // Opened again: back down to the day's places, never into another column.
+  await page.getByRole('button', { name: 'Expand Calendar', exact: true }).click();
+  await page.getByRole('button', { name: 'Expand Shopping', exact: true }).click();
+  await expect.poll(() => places(page)).toEqual(day);
+  await expect.poll(pinnedNow).toEqual(OWN);
+  expect(await framesKept(page)).not.toContain(false);
+
+  // Arrange: the person's own places at once, and no line; Done without a change leaves the day's order.
+  await chooseInMenu(page, 'Arrange');
+  await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
+  await expect.poll(() => places(page)).toEqual(ownPlaces);
+  await expect(line).toHaveCount(0);
+  expect(await framesKept(page)).not.toContain(false);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect.poll(() => places(page)).toEqual(day);
+  await expect(line).toBeVisible();
+
+  // With a change: the day's order ends, and the grid is the person's own, changed.
+  await chooseInMenu(page, 'Arrange');
+  await page.locator('.arrange-layer[data-widget="quote"]').focus();
+  await page.keyboard.press('ArrowDown');
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect.poll(() => arrangedOf(page, origin)).toBeUndefined();
+  await expect(line).toHaveCount(0);
+  await expect.poll(() => places(page)).toEqual({ ...ownPlaces, quote: [8, 6, 4, 1] });
+  await expect.poll(() => pinnedNow().find((e) => e.widget === 'quote')).toEqual({ widget: 'quote', x: 8, y: 6, w: 4, h: 1 });
+  expect(await framesKept(page)).not.toContain(false);
+
+  // The way back: another day's order, then Use my own order; the grid is the person's own again.
+  await runAndArrange(page, origin, arranger, made.id, ['quote', 'shopping']);
+  await expect.poll(() => places(page).then((p) => p.quote)).toEqual([0, 0, 4, 1]);
+  await expect(line).toBeVisible();
+  await own.click();
+  await expect(line).toHaveCount(0);
+  await expect.poll(() => places(page)).toEqual({ ...ownPlaces, quote: [8, 6, 4, 1] });
+  await expect.poll(() => arrangedOf(page, origin)).toBeUndefined();
+  expect(await framesKept(page)).not.toContain(false);
 });
