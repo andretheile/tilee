@@ -4,13 +4,10 @@
 // with the addresses of the places the tile names; where a refresh goes; and what the board and the
 // check say meanwhile.
 
-import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { connectorMay } from '../src/auth.ts';
 import { homeAddressProblem } from '../src/connectors.ts';
 import { hashPassword } from '../src/secrets.ts';
-import { tileRunDigest } from '../src/tile-runs.ts';
 import type { ConnectorsResponse, TileRunResponse } from '../src/shared/types.ts';
 import { readEvents, type EventStream } from './helpers.ts';
 import { BASE, createWorld, type World } from './world.ts';
@@ -85,13 +82,6 @@ async function approved(handle = 'alice'): Promise<{ id: string; token: string; 
   expect(yes.status).toBe(200);
   return { id, token, digest: sent.body.digest };
 }
-
-describe('the digest', () => {
-  it('is the shared test vector\'s, as the runner computes it', () => {
-    const vector = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../docs/test-vectors/tile-run.json', import.meta.url)), 'utf8')) as { files: { path: string; exec: boolean; content: string }[]; digest: string };
-    expect(tileRunDigest(vector.files.map((f) => ({ path: f.path, exec: f.exec, bytes: Buffer.from(f.content, 'base64') })))).toBe(vector.digest);
-  });
-});
 
 describe('home addresses', () => {
   it('takes single addresses and ranges inside the home ranges only', () => {

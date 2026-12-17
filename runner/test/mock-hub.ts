@@ -243,7 +243,7 @@ import type { AddressInfo } from 'node:net';
 import { isModelName } from '../../rules/model-names.ts';
 import { askDigestPart, readAsk } from '../../rules/job-ask.ts';
 import { runTokenMay } from '../../rules/run-paths.ts';
-import { tileRunDigest } from '../src/tile-runs.ts';
+import { tileRunDigest } from '../../rules/tile-runs.ts';
 
 export const ALLOWED_PATH = /^(board\.json|theme\.json|widgets\/[a-z0-9][a-z0-9-]{0,39}\/(index\.html|widget\.json))$/;
 /** A tile's playbook, which only a draft may carry, as the hub takes it. */

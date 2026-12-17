@@ -49,7 +49,7 @@ import { RefreshScheduler } from './scheduler.ts';
 import { SecretStore } from './secrets.ts';
 import type { SseEvent } from './sse.ts';
 import { Coalescer } from './timing.ts';
-import { tileRunDigest } from './tile-runs.ts';
+import { tileRunDigest } from '@tilee/rules/tile-runs';
 
 /** The exit code that has the container start again with new rules (compose.connector.yaml). */
 export const RESTART_CODE = 75;

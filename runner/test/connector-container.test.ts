@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { tileRunDigest, type TileRunFile } from '../src/tile-runs.ts';
+import { tileRunDigest, type TileRunFile } from '@tilee/rules/tile-runs';
 import { pageEncryptSecret, type Jwk } from './agents-helpers.ts';
 import { ON, PREP_RIGHTS, RIGHTS, buildWorkspace, docker, makeMust, makeUntil, removeMade } from './container-helpers.ts';
 import { RUNNER_DIR } from './helpers.ts';

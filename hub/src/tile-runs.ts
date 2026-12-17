@@ -6,38 +6,14 @@
 // a connector, so a change to it asks nothing again. `widget.json` is one of them, so a changed
 // command, interval, secret or list of places asks again by itself.
 //
-// Their digest: SHA-256 over the files sorted by path, each as `<path> NUL <x or -> NUL <bytes> NUL`
-// and then its bytes, where the path is relative to the tile's folder and `x` marks an executable
-// file. runner/src/tile-runs.ts has the runner's copy of the rule; both are tested against
-// docs/test-vectors/tile-run.json.
+// Their digest and bounds are rules/tile-runs.ts, which the runner applies too.
 
-import { createHash } from 'node:crypto';
 import { exportPathProblem } from '@tilee/rules/export-names';
+import { TILE_RUN_MAX_BYTES, TILE_RUN_MAX_FILES, tileRunDigest, type TileRunFile } from '@tilee/rules/tile-runs';
 
-/** At most this many bytes of one tile's files. */
-const TILE_RUN_MAX_BYTES = 5 * 1024 * 1024;
-/** At most this many files in one tile's files. */
-const TILE_RUN_MAX_FILES = 500;
 /** The body of an upload: the files in base64 and the JSON around them. */
 export const TILE_RUN_BODY_MAX_BYTES = Math.ceil((TILE_RUN_MAX_BYTES * 4) / 3) + 512 * 1024;
 export const DIGEST_PATTERN = /^[0-9a-f]{64}$/;
-
-export interface TileRunFileBytes {
-  /** Relative to the tile's folder, such as `refresh.py` or `lib/plug.py`. */
-  path: string;
-  exec: boolean;
-  bytes: Buffer;
-}
-
-/** The digest of a tile's files (the rule above). */
-export function tileRunDigest(files: readonly TileRunFileBytes[]): string {
-  const hash = createHash('sha256');
-  for (const file of [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
-    hash.update(`${file.path}\u0000${file.exec ? 'x' : '-'}\u0000${file.bytes.length}\u0000`, 'utf8');
-    hash.update(file.bytes);
-  }
-  return hash.digest('hex');
-}
 
 /** Why `rel`, a path inside the tile's folder, cannot be one of its files; null when it can. */
 function tileRunPathProblem(widget: string, rel: string): string | null {
@@ -46,7 +22,7 @@ function tileRunPathProblem(widget: string, rel: string): string | null {
   return exportPathProblem(`widgets/${widget}/${rel}`);
 }
 
-export type TileRunCheck = { ok: true; commit: string | null; files: TileRunFileBytes[]; digest: string; bytes: number } | { ok: false; code: string; message: string };
+export type TileRunCheck = { ok: true; commit: string | null; files: TileRunFile[]; digest: string; bytes: number } | { ok: false; code: string; message: string };
 
 /**
  * The workspace's upload, `{ "commit", "files": [{ "path", "exec", "content" }] }` with each file's
@@ -59,7 +35,7 @@ export function checkTileRunUpload(widget: string, body: unknown): TileRunCheck 
   if (commit !== null && commit !== undefined && (typeof commit !== 'string' || !/^[0-9a-f]{4,64}$/.test(commit))) return bad('commit must be a commit sha');
   if (!Array.isArray(files)) return bad('files must be a list of { "path", "exec", "content" }');
   if (files.length > TILE_RUN_MAX_FILES) return { ok: false, code: 'too_large', message: `a tile's files for a connector are at most ${TILE_RUN_MAX_FILES}` };
-  const out: TileRunFileBytes[] = [];
+  const out: TileRunFile[] = [];
   const seen = new Set<string>();
   let total = 0;
   for (const [index, item] of files.entries()) {

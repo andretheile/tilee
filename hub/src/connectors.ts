@@ -26,7 +26,8 @@ import { notSuspended } from './accounts.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import type { PublicJwk, TileRunState, WidgetManifest } from './shared/types.ts';
-import { DIGEST_PATTERN, type TileRunFileBytes } from './tile-runs.ts';
+import { DIGEST_PATTERN } from './tile-runs.ts';
+import type { TileRunFile } from '@tilee/rules/tile-runs';
 
 export const CONNECTOR_TOKEN_PREFIX = 'bc_';
 const CONNECTOR_TOKEN_PATTERN = /^bc_[A-Za-z0-9_-]{43}$/;
@@ -266,7 +267,7 @@ export class ConnectorStore {
   }
 
   /** Keeps the tile's files under their digest. Returns whether the digest changed. */
-  setTileRun(user: string, widget: string, connector: string, files: readonly TileRunFileBytes[], digest: string, commit: string | null, bytes: number): boolean {
+  setTileRun(user: string, widget: string, connector: string, files: readonly TileRunFile[], digest: string, commit: string | null, bytes: number): boolean {
     const dir = this.#dir(user);
     if (!dir) throw new Error(`not an account: ${user}`);
     const file = path.join(dir, `${digest}.json`);
@@ -296,7 +297,7 @@ export class ConnectorStore {
   }
 
   /** The files kept under `digest`; null when there are none. */
-  readFiles(user: string, digest: string): TileRunFileBytes[] | null {
+  readFiles(user: string, digest: string): TileRunFile[] | null {
     const dir = this.#dir(user);
     if (!dir || !DIGEST_PATTERN.test(digest)) return null;
     try {

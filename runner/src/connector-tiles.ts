@@ -18,7 +18,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Spawner } from './exec.ts';
 import { WIDGET_NAME } from './limits.ts';
-import { tileRunDigest, type TileRunFile } from './tile-runs.ts';
+import { tileRunDigest, type TileRunFile } from '@tilee/rules/tile-runs';
 
 /** At most this many tiles run at one connector (the hub's MAX_CONNECTOR_TILES), one user each. */
 export const HOME_USERS = ['home1', 'home2', 'home3', 'home4'] as const;

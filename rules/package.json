@@ -15,6 +15,7 @@
     "./project-request": "./project-request.ts",
     "./project-settings": "./project-settings.ts",
     "./taken": "./taken.ts",
+    "./tile-runs": "./tile-runs.ts",
     "./refresh-window": "./refresh-window.ts",
     "./run-paths": "./run-paths.ts",
     "./said-engine": "./said-engine.ts",
