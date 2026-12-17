@@ -1076,8 +1076,9 @@ const TILE_MAX_Y = 10000;
 const TILE_MAX_H = 48;
 const GROUP_TITLE_MAX = 60;
 const TILE_FIELDS = ['widget', 'x', 'y', 'w', 'h'];
-// On the board and in a folder an entry may have its place in the column on a phone, which the user sets there.
-const BOARD_TILE_FIELDS = [...TILE_FIELDS, 'phone'];
+// On the board and in a folder an entry may have its place in the column on a phone, which the user sets there,
+// and a tile whether the user collapsed it or opened it.
+const BOARD_TILE_FIELDS = [...TILE_FIELDS, 'phone', 'collapsed'];
 const FOLDER_FIELDS = ['folder', 'groupTitle', 'cover', 'x', 'y', 'w', 'h', 'phone', 'subTiles'];
 const PHONE_MAX = BOARD_MAX_TILES;
 const FOLDER_SHAPE = '{ "folder": "<key>", "groupTitle": "<its name>", "cover": "<one of its tiles>", "x", "y", "w", "h", "subTiles": [<its tiles>] }';
@@ -1126,6 +1127,9 @@ function checkTiles(list, where, known, bad, folders = false) {
       bad(`${at}.${key} is not a field of a tile and is ignored`, 'warning');
     }
     if (fields.includes('phone')) checkPhone(p, at);
+    if (fields.includes('collapsed') && p.collapsed !== undefined && typeof p.collapsed !== 'boolean') {
+      bad(`${at}.collapsed must be true or false, whether the user collapsed the tile or opened it; it is ignored`, 'warning');
+    }
     return { widget: p.widget, ...place, at };
   };
   /**

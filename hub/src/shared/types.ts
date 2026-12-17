@@ -301,6 +301,12 @@ export interface PinnedTile {
   h: number;
   /** Its place in the column on a phone, on the board and in a folder (phoneOrder); never on the page. */
   phone?: number;
+  /**
+   * On the board and in a folder, never on the page: true, the person collapsed it to its bar, also
+   * while it has something to show; false, the person opened it, also while its page says it is empty;
+   * none, it is collapsed exactly while its page says it is empty (`body.is-empty`).
+   */
+  collapsed?: boolean;
 }
 
 /**
@@ -341,6 +347,41 @@ export function phoneOrder<T extends { x: number; y: number; phone?: number }>(e
 /** `phone` of an entry as it is written: kept when it has one. */
 function phoneOf(entry: { phone?: number }): { phone?: number } {
   return entry.phone !== undefined ? { phone: entry.phone } : {};
+}
+
+/** `collapsed` of a tile as it is written: kept when it has one. */
+export function collapsedOf(tile: { collapsed?: boolean }): { collapsed?: boolean } {
+  return tile.collapsed !== undefined ? { collapsed: tile.collapsed } : {};
+}
+
+/**
+ * Where the entries of a wide grid are drawn while some tiles are collapsed (`collapsed` says which):
+ * a collapsed tile one row high, and what stands below it in its columns as far up as that freed, and
+ * no further. Each entry keeps the rows it had between it and the entries above it in its columns
+ * (a gap a person left stays), so it moves up exactly as far as the lowest of those moved up or
+ * shrank; one with nothing above it stays. Columns, widths and the other heights stay; nothing
+ * overlaps, and nothing goes lower than it was, so the grid never grows. Only for drawing: the
+ * entries' own places are not changed, and an entry that is drawn where it is is the same object.
+ */
+export function collapsedPlaces<T extends { x: number; y: number; w: number; h: number }>(layout: readonly T[], collapsed: (entry: T) => boolean): T[] {
+  const fromTop = layout.map((entry, index) => ({ entry, index })).sort((a, b) => a.entry.y - b.entry.y || a.entry.x - b.entry.x);
+  const drawn = new Map<number, { y: number; h: number }>();
+  const result = [...layout];
+  for (const { entry, index } of fromTop) {
+    let y = entry.y;
+    let above = false;
+    for (const [other, at] of drawn) {
+      const was = layout[other]!;
+      if (was.x >= entry.x + entry.w || entry.x >= was.x + was.w || was.y >= entry.y) continue;
+      const lowest = at.y + at.h + (entry.y - was.y - was.h);
+      y = above ? Math.max(y, lowest) : lowest;
+      above = true;
+    }
+    const h = collapsed(entry) ? 1 : entry.h;
+    drawn.set(index, { y, h });
+    if (y !== entry.y || h !== entry.h) result[index] = { ...entry, y, h };
+  }
+  return result;
 }
 
 /** An entry of `pinned`: a tile or a folder. */
@@ -398,11 +439,11 @@ export function folderTiles(folder: PinnedFolder): PinnedTile[] {
   return cover ? [cover, ...sorted.filter((t) => t !== cover)] : sorted;
 }
 
-/** An entry as it is written: a tile's five fields and its `phone`; a folder's key, name, cover, place, `phone` and tiles. */
+/** An entry as it is written: a tile's five fields, its `phone` and `collapsed`; a folder's key, name, cover, place, `phone` and tiles. */
 export function normalizePinnedEntry(entry: PinnedEntry): PinnedEntry {
-  if (!isFolder(entry)) return { widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h, ...phoneOf(entry) };
+  if (!isFolder(entry)) return { widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h, ...phoneOf(entry), ...collapsedOf(entry) };
   const title = entry.groupTitle?.trim();
-  const subTiles = entry.subTiles.map((sub) => ({ widget: sub.widget, x: sub.x, y: sub.y, w: sub.w, h: sub.h, ...phoneOf(sub) }));
+  const subTiles = entry.subTiles.map((sub) => ({ widget: sub.widget, x: sub.x, y: sub.y, w: sub.w, h: sub.h, ...phoneOf(sub), ...collapsedOf(sub) }));
   const cover = entry.cover !== undefined && subTiles.some((t) => t.widget === entry.cover) ? entry.cover : undefined;
   return {
     folder: entry.folder,

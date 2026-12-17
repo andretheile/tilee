@@ -33,13 +33,15 @@ const isPrimitive = (v: unknown) => v === null || ['string', 'number', 'boolean'
 const isInt = (v: unknown): v is number => Number.isInteger(v);
 /** An entry's place in its column on a phone, as it is kept: a whole number from 0 to RULES_PHONE_MAX, or none. */
 export const phoneField = (v: unknown): { phone?: number } => (isInt(v) && v >= 0 && v <= RULES_PHONE_MAX ? { phone: v } : {});
+/** A tile's collapse, as it is kept: true (the user collapsed it) or false (the user opened it), or none (by itself). */
+export const collapsedField = (v: unknown): { collapsed?: boolean } => (typeof v === 'boolean' ? { collapsed: v } : {});
 
 /** An own property, also for a key such as "__proto__" that JSON.parse can produce. */
 function setOwn(target: Json, key: string, value: unknown): void {
   Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
 }
 
-/** A tile: five fields, on the board's grid or on a folder's own, and on the board its place on a phone. */
+/** A tile: five fields, on the board's grid or on a folder's own, and on the board its place on a phone and its collapse. */
 export interface Tile {
   widget: string;
   x: number;
@@ -47,6 +49,7 @@ export interface Tile {
   w: number;
   h: number;
   phone?: number;
+  collapsed?: boolean;
 }
 
 /**
@@ -176,7 +179,8 @@ export interface Merged {
  * passes the checks of a tile and is moved down, on its folder's own grid, below the tiles it would
  * overlap. A file over `RULES_MAX_TILES` tiles, counted first, gives nothing: such a board is not laid
  * out, so the page cannot have shown any of it. Every entry, a folder's tiles too, keeps its place on
- * a phone (`phone`) when it has a whole number there; an entry no longer pinned takes its own with it.
+ * a phone (`phone`) when it has a whole number there, and every tile its collapse (`collapsed`) when it
+ * is true or false; an entry no longer pinned takes its own with it.
  */
 export function mergePinned(fromFile: unknown, page: readonly Entry[], unseen: (widget: string) => boolean, exists: (widget: string) => boolean): Merged {
   const kept: string[] = [];
@@ -189,10 +193,10 @@ export function mergePinned(fromFile: unknown, page: readonly Entry[], unseen: (
   };
   for (const entry of page) {
     if (!isFolderEntry(entry)) {
-      if (present(entry.widget)) placed.push({ widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h, ...phoneField(entry.phone) });
+      if (present(entry.widget)) placed.push({ widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h, ...phoneField(entry.phone), ...collapsedField(entry.collapsed) });
       continue;
     }
-    const subs = entry.subTiles.filter((sub) => present(sub.widget)).map(({ widget, x, y, w, h, phone }) => ({ widget, x, y, w, h, ...phoneField(phone) }));
+    const subs = entry.subTiles.filter((sub) => present(sub.widget)).map(({ widget, x, y, w, h, phone, collapsed }) => ({ widget, x, y, w, h, ...phoneField(phone), ...collapsedField(collapsed) }));
     if (subs.length > 0) placed.push(folderOf(entry, subs));
   }
   const pinned: unknown[] = [...placed];
@@ -207,7 +211,7 @@ export function mergePinned(fromFile: unknown, page: readonly Entry[], unseen: (
       if (named.has(sub.widget) || !unseen(sub.widget)) continue;
       const { x, y, w, h } = sub;
       if (!isInt(x) || !isInt(y) || !isInt(w) || !isInt(h) || x < 0 || y < 0 || w < 1 || h < 1 || x + w > RULES_GRID_COLUMNS || y + h > RULES_MAX_ROW) continue;
-      const tile: Tile = { widget: sub.widget, x, y, w, h, ...phoneField(sub.phone) };
+      const tile: Tile = { widget: sub.widget, x, y, w, h, ...phoneField(sub.phone), ...collapsedField(sub.collapsed) };
       while (out.some((t) => overlaps(t, tile)) && tile.y < RULES_MAX_ROW) tile.y += 1;
       named.add(sub.widget);
       kept.push(sub.widget);
@@ -249,7 +253,7 @@ export function mergePinned(fromFile: unknown, page: readonly Entry[], unseen: (
       pinned.push(entry); // the builder's own entry, as it wrote it; bin/board check reports it
       continue;
     }
-    const tile: Tile = { widget: entry.widget, x: x as number, y: y as number, w: w as number, h: h as number, ...phoneField(entry.phone) };
+    const tile: Tile = { widget: entry.widget, x: x as number, y: y as number, w: w as number, h: h as number, ...phoneField(entry.phone), ...collapsedField(entry.collapsed) };
     while (placed.some((t) => overlaps(t, tile)) && tile.y < RULES_MAX_ROW) tile.y += 1;
     placed.push(tile);
     pinned.push(tile);

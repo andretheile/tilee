@@ -130,6 +130,9 @@ describe('bin/board check and the hub agree on tiles and folders', () => {
     // The phone's own order: a whole number from 0 to 200 on a tile, a folder and a tile in a folder.
     ['places on a phone on a tile, a folder and a tile in a folder', [{ ...tile('notes', 0, 0), phone: 2 }, folder('f', 4, 0, [{ ...tile('pace', 0, 0), phone: 0 }, { ...tile('fitness', 4, 0), phone: 200 }], { groupTitle: 'F', phone: 0 }), { ...tile('shoes', 8, 0), phone: 1 }], []],
     ['places on a phone that are not whole numbers from 0 to 200', [{ ...tile('notes', 0, 0), phone: 1.5 }, folder('f', 4, 0, [{ ...tile('pace', 0, 0), phone: 201 }], { groupTitle: 'F', phone: 'first' }), { ...tile('shoes', 8, 0), phone: -1 }, tile('fitness', 0, 3)], ['pinned[0].phone must be a whole number from 0 to 200', 'pinned[1].phone must', 'pinned[1].subTiles[0].phone must', 'pinned[2].phone must']],
+    // A tile's collapse: true or false on a tile and on a tile in a folder; a folder has none.
+    ['collapses on a tile and a tile in a folder', [{ ...tile('notes', 0, 0), collapsed: true }, folder('f', 4, 0, [{ ...tile('pace', 0, 0), collapsed: false }], { groupTitle: 'F' }), tile('shoes', 8, 0), tile('fitness', 0, 3)], []],
+    ['collapses that are not true or false, and one on a folder', [{ ...tile('notes', 0, 0), collapsed: 'yes' }, folder('f', 4, 0, [{ ...tile('pace', 0, 0), collapsed: 1 }], { groupTitle: 'F', collapsed: true }), tile('shoes', 8, 0), tile('fitness', 0, 3)], ['pinned[0].collapsed must be true or false', 'pinned[1].subTiles[0].collapsed must', 'pinned[1].collapsed is not']],
     ['206 tiles with the tiles of a folder', [folder('f', 0, 0, many, { groupTitle: 'F' }), tile('fitness', 4, 0, 4, 1), tile('pace', 4, 1, 4, 2), tile('shoes', 8, 0), tile('notes', 0, 3)], ['206 tiles including the tiles of folders']],
   ];
 

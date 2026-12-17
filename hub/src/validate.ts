@@ -479,7 +479,14 @@ function validateTiles(raw: unknown, key: string, presence: WidgetPresence, prob
     }
     if (isPlainObject(entry)) warnUnknownKeys(entry, known, file, where, problems);
     const tile: PinnedTile = { widget: parsed.data.widget, x: parsed.data.x, y: parsed.data.y, w: parsed.data.w, h: parsed.data.h };
-    return known.includes('phone') ? { ...tile, ...phoneOf(entry, where) } : tile;
+    return known.includes('phone') ? { ...tile, ...phoneOf(entry, where), ...collapsedOf(entry, where) } : tile;
+  };
+  /** A tile's collapse, when it has one the hub reads. */
+  const collapsedOf = (entry: unknown, where: string): { collapsed?: boolean } => {
+    if (!isPlainObject(entry) || entry.collapsed === undefined) return {};
+    if (typeof entry.collapsed === 'boolean') return { collapsed: entry.collapsed };
+    problems.push({ level: 'warning', file, message: `${where}.collapsed must be true or false, whether the user collapsed the tile or opened it; it is ignored` });
+    return {};
   };
   /** An entry's place in its column on a phone, when it has one the hub reads. */
   const phoneOf = (entry: unknown, where: string): { phone?: number } => {
@@ -593,9 +600,9 @@ function validateTiles(raw: unknown, key: string, presence: WidgetPresence, prob
   return twice ? null : out;
 }
 
-/** The fields of a tile on the page, of one on the board or in a folder (its place on a phone too), and of a folder. */
+/** The fields of a tile on the page, of one on the board or in a folder (its place on a phone and its collapse too), and of a folder. */
 const TILE_FIELDS = ['widget', 'x', 'y', 'w', 'h'] as const;
-const BOARD_TILE_FIELDS = [...TILE_FIELDS, 'phone'] as const;
+const BOARD_TILE_FIELDS = [...TILE_FIELDS, 'phone', 'collapsed'] as const;
 const FOLDER_FIELDS = ['folder', 'groupTitle', 'cover', 'x', 'y', 'w', 'h', 'phone', 'subTiles'] as const;
 
 function overlaps(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean {

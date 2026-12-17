@@ -143,6 +143,13 @@ function parseTiles(list: unknown[], what: string, allowFolders: boolean): Entry
     if (!isInt(raw.phone) || raw.phone < 0 || raw.phone > RULES_PHONE_MAX) return { error: `${at}: "phone" must be a whole number from 0 to ${RULES_PHONE_MAX}` };
     return { phone: raw.phone };
   };
+  /** A tile's collapse (the board's and a folder's tiles, never the page's), or why it is none. */
+  const collapsedOf = (raw: Json, at: string): { collapsed?: boolean } | { error: string } => {
+    if (raw.collapsed === undefined) return {};
+    if (!allowFolders) return { error: `${at}: a tile of the page has no "collapsed"` };
+    if (typeof raw.collapsed !== 'boolean') return { error: `${at}: "collapsed" must be true or false` };
+    return { collapsed: raw.collapsed };
+  };
   /** One tile, checked against the tiles of its grid. */
   const tileOf = (raw: unknown, at: string, grid: readonly { x: number; y: number; w: number; h: number; widget?: string; folder?: string }[]): Tile | { error: string } => {
     if (!isObj(raw) || typeof raw.widget !== 'string' || !(WIDGET_NAME.test(raw.widget) || REF.test(raw.widget))) return { error: `${at} needs a widget name or @owner/name` };
@@ -152,7 +159,9 @@ function parseTiles(list: unknown[], what: string, allowFolders: boolean): Entry
     if ('error' in place) return place;
     const phone = phoneOf(raw, `${at} (${widget})`);
     if ('error' in phone) return phone;
-    const tile: Tile = { widget, ...place, ...phone };
+    const collapsed = collapsedOf(raw, `${at} (${widget})`);
+    if ('error' in collapsed) return collapsed;
+    const tile: Tile = { widget, ...place, ...phone, ...collapsed };
     if (names.has(widget)) return { error: `${at}: "${widget}" is pinned twice` };
     const other = grid.find((t) => overlaps(t, tile));
     if (other) return { error: `${at}: "${widget}" overlaps "${other.widget ?? other.folder}"` };

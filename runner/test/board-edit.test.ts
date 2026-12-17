@@ -323,6 +323,14 @@ describe('parseEdit and mergePinned', () => {
     expect(parseEdit({ page: { pinned: [{ ...tile('a', 0, 0), phone: 0 }] } })).toEqual({ error: 'page.pinned[0] (a): a tile of the page has no "phone"' });
   });
 
+  it('keep a tile\'s collapse on the board and in a folder; refuse one that is not true or false, and one on the page', () => {
+    const pinned = [{ ...tile('a', 0, 0), collapsed: true }, { folder: 'f', groupTitle: 'F', x: 4, y: 0, w: 4, h: 3, subTiles: [{ ...tile('b', 0, 0), phone: 0, collapsed: false }] }];
+    expect(parseEdit({ layout: { pinned } })).toEqual({ kind: 'layout', pinned });
+    expect(parseEdit({ layout: { pinned: [{ ...tile('a', 0, 0), collapsed: 'yes' }] } })).toEqual({ error: 'pinned[0] (a): "collapsed" must be true or false' });
+    expect(parseEdit({ layout: { pinned: [{ ...pinned[1], subTiles: [{ ...tile('b', 0, 0), collapsed: 1 }] }] } })).toEqual({ error: 'pinned[0].subTiles[0] (b): "collapsed" must be true or false' });
+    expect(parseEdit({ page: { pinned: [{ ...tile('a', 0, 0), collapsed: false }] } })).toEqual({ error: 'page.pinned[0] (a): a tile of the page has no "collapsed"' });
+  });
+
   it('keep the page\'s tiles, the file\'s unseen ones moved down, and nothing the page left out', () => {
     const fromFile = [tile('a', 0, 0), tile('b', 4, 0), tile('new', 0, 3), { widget: 'odd', x: 'x' }, 'junk'];
     const unseen = (w: string) => w === 'new' || w === 'odd';
