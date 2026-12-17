@@ -193,8 +193,9 @@ test('the gallery is reached from an empty board and from the empty builder chat
     await page.goto('/');
     const empty = page.locator('.empty');
     await expect(empty.locator('.empty-title')).toHaveText(say(lang, 'Nothing here yet.'));
-    await expect(empty.locator('.empty-text')).toHaveText(say(lang, 'Tell the builder what you’d like to see, or {gallery} for ideas.', { gallery: say(lang, 'look at the gallery') }));
-    await empty.getByRole('link', { name: say(lang, 'look at the gallery') }).click();
+    await expect(empty.getByRole('button', { name: say(lang, 'Suggest tiles') })).toBeVisible();
+    await expect(empty.locator('.empty-text')).toHaveText([say(lang, 'or take one from {gallery}.', { gallery: say(lang, 'the gallery') }), say(lang, 'Or tell the builder what you’d like to see.')]);
+    await empty.getByRole('link', { name: say(lang, 'the gallery') }).click();
     await expect(page).toHaveURL(/\/gallery$/);
     await page.getByRole('link', { name: 'Empty board' }).click();
     await expect(page).toHaveURL(/\/$/);
