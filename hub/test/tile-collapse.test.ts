@@ -2,12 +2,12 @@
 // choice (true collapsed, false open, none by itself). The check of board.json and what it ignores,
 // what writes keep it (the shared merge, the page's folder commands, the page's own edit), the layout
 // through PUT /api/layout to the runner, and where the wide grid draws the tiles while some are
-// collapsed (collapsedPlaces).
+// collapsed (stackedPlaces).
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { dissolved, moveIntoFolder, newFolderWith, takeOutOfFolder, withCollapsed, withFolderTiles } from '../../shell/src/folders.ts';
 import * as rules from '@tilee/rules/board-rules';
-import { barRows, collapsedPlaces, normalizePinnedEntry, type PinnedEntry, type Problem } from '../src/shared/types.ts';
+import { normalizePinnedEntry, stackedPlaces, type GridLength, type PinnedEntry, type Problem } from '../src/shared/types.ts';
 import { validateBoard } from '../src/validate.ts';
 import { boardFiles, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
@@ -105,90 +105,85 @@ describe('the shared merge keeps it', () => {
   });
 });
 
-/** Where each entry is drawn, by its name: [y, h]. */
-const drawnAt = (layout: readonly { widget: string; x: number; y: number; w: number; h: number }[], collapsed: readonly string[]) =>
-  Object.fromEntries(collapsedPlaces(layout, (e) => collapsed.includes(e.widget)).map((e) => [e.widget, [e.y, e.h]]));
+/** The grid's measures in pixels: a row, the gap between rows, a bar (a collapsed tile with its border). */
+const ROW = 88;
+const GAP = 16;
+const BAR = 38;
+const px = ({ rows, gaps, bars }: GridLength, bar = BAR) => rows * ROW + gaps * GAP + bars * bar;
+type Box = { widget: string; x: number; y: number; w: number; h: number };
+/** Where each entry is drawn, by its name, in pixels: [top, height]; with another bar's height where it is given. */
+const drawnAt = (layout: readonly Box[], collapsed: readonly string[], bar = BAR): Record<string, [number, number]> =>
+  Object.fromEntries(
+    stackedPlaces(layout, (e) => collapsed.includes(e.widget)).map((place, i) => [layout[i]!.widget, [Math.max(...place.top.map((l) => px(l, bar))), px(place.height, bar)]]),
+  );
 const tile = (widget: string, x: number, y: number, w: number, h: number) => ({ widget, x, y, w, h });
+/** The top of row `y` and the height of `h` rows, in pixels. */
+const row = (y: number) => y * (ROW + GAP);
+const rows = (h: number) => h * ROW + (h - 1) * GAP;
 
-describe('the wide grid while tiles are collapsed', () => {
-  it('a collapsed tile is one row high and what stands below it in its columns moves up by what that freed', () => {
-    const layout = [tile('a', 0, 0, 4, 3), tile('b', 4, 0, 4, 3), tile('below', 0, 3, 4, 2), tile('under', 0, 5, 8, 2)];
-    expect(drawnAt(layout, ['a'])).toEqual({ a: [0, 1], b: [0, 3], below: [1, 2], under: [5, 2] });
-    expect(drawnAt(layout, ['a', 'b'])).toEqual({ a: [0, 1], b: [0, 1], below: [1, 2], under: [3, 2] });
+describe('the wide grid while tiles are collapsed (stackedPlaces)', () => {
+  it('a bar is followed one gap below by the tile that stood under it, also beside an open tile', () => {
+    const layout = [tile('a', 0, 0, 4, 3), tile('open', 4, 0, 4, 3), tile('below', 0, 3, 4, 2), tile('under', 4, 3, 4, 2)];
+    expect(drawnAt(layout, ['a'])).toEqual({ a: [0, BAR], open: [0, rows(3)], below: [BAR + GAP, rows(2)], under: [row(3), rows(2)] });
   });
 
-  it('a tile below two goes up only as far as the lower of them lets it: a tile beside a collapsed one keeps it down', () => {
-    const layout = [tile('a', 0, 0, 4, 3), tile('b', 4, 0, 4, 3), tile('wide', 0, 3, 8, 2)];
-    expect(drawnAt(layout, ['a'])).toEqual({ a: [0, 1], b: [0, 3], wide: [3, 2] });
-    expect(drawnAt(layout, ['a', 'b'])).toEqual({ a: [0, 1], b: [0, 1], wide: [1, 2] });
+  it('a tile under one collapsed and one open tile stays below the open one, and comes up below a shorter one', () => {
+    const layout = [tile('a', 0, 0, 4, 3), tile('b', 4, 0, 4, 2), tile('wide', 0, 3, 8, 2)];
+    // b is open and ends at row 2: wide asks for one row and a gap more below it than below a's bar.
+    expect(drawnAt(layout, ['a'])).toEqual({ a: [0, BAR], b: [0, rows(2)], wide: [rows(2) + GAP + row(1), rows(2)] });
+    expect(drawnAt(layout, ['a', 'b'])).toEqual({ a: [0, BAR], b: [0, BAR], wide: [BAR + GAP + row(1), rows(2)] });
   });
 
-  it('a collapsed tile below another frees its rows too: what stands below it goes up through the stack, not held by a tile higher up', () => {
-    const layout = [tile('top', 0, 0, 4, 2), tile('mid', 0, 2, 4, 3), tile('low', 0, 5, 4, 2), tile('side', 4, 0, 4, 2), tile('span', 4, 2, 6, 2), tile('under', 4, 4, 4, 3)];
-    expect(drawnAt(layout, ['mid'])).toEqual({ top: [0, 2], mid: [2, 1], low: [3, 2], side: [0, 2], span: [2, 2], under: [4, 3] });
-    expect(drawnAt(layout, ['span'])).toEqual({ top: [0, 2], mid: [2, 3], low: [5, 2], side: [0, 2], span: [2, 1], under: [3, 3] });
-    expect(drawnAt(layout, ['top', 'mid'])).toEqual({ top: [0, 1], mid: [1, 1], low: [2, 2], side: [0, 2], span: [2, 2], under: [4, 3] });
+  it('a chain of collapsed tiles: each bar one gap below the one above it, and what follows one gap below the last', () => {
+    const layout = [tile('top', 0, 0, 4, 2), tile('mid', 0, 2, 4, 3), tile('low', 0, 5, 4, 2), tile('side', 4, 0, 4, 6)];
+    expect(drawnAt(layout, ['top', 'mid'])).toEqual({ top: [0, BAR], mid: [BAR + GAP, BAR], low: [2 * (BAR + GAP), rows(2)], side: [0, rows(6)] });
+    expect(drawnAt(layout, ['top', 'mid', 'low'])).toEqual({ top: [0, BAR], mid: [BAR + GAP, BAR], low: [2 * (BAR + GAP), BAR], side: [0, rows(6)] });
   });
 
-  it('a gap a person left stays: above the first tile, and between a tile and the one below it', () => {
+  it('a gap a person left stays: above the first tile, and a full row for each row between a tile and the one below it', () => {
     const layout = [tile('a', 0, 2, 4, 3), tile('below', 0, 7, 4, 2), tile('side', 4, 0, 4, 2)];
-    expect(drawnAt(layout, ['a'])).toEqual({ a: [2, 1], below: [5, 2], side: [0, 2] });
-    expect(drawnAt(layout, ['side'])).toEqual({ a: [2, 3], below: [7, 2], side: [0, 1] });
+    expect(drawnAt(layout, ['a'])).toEqual({ a: [row(2), BAR], below: [row(2) + BAR + GAP + row(2), rows(2)], side: [0, rows(2)] });
+    expect(drawnAt(layout, ['side'])).toEqual({ a: [row(2), rows(3)], below: [row(7), rows(2)], side: [0, BAR] });
   });
 
-  it('nothing overlaps, nothing goes lower than it was, and with nothing collapsed every entry is the same object', () => {
+  it('which of the columns asks the lowest depends on the measures: both stay, and the page draws the larger', () => {
+    // Three bars of one row in the first column; a bar of two rows and the row the person left under it in the other.
+    const layout = [tile('a', 0, 0, 2, 1), tile('b', 0, 1, 2, 1), tile('c', 0, 2, 2, 1), tile('d', 2, 0, 2, 2), tile('below', 0, 3, 4, 1)];
+    const bars = ['a', 'b', 'c', 'd'];
+    expect(stackedPlaces(layout, (e) => bars.includes(e.widget))[4]!.top).toEqual([
+      { rows: 0, gaps: 3, bars: 3 },
+      { rows: 1, gaps: 2, bars: 1 },
+    ]);
+    // Bars of 38 pixels: the three bars end lower; bars of 32 (compact): the bar and the row left under it.
+    expect(drawnAt(layout, bars)['below']).toEqual([3 * BAR + 3 * GAP, ROW]);
+    expect(drawnAt(layout, bars, 32)['below']).toEqual([ROW + 32 + 2 * GAP, ROW]);
+  });
+
+  it('nothing overlaps, nothing is drawn lower than its rows, and with nothing collapsed every entry stands where its rows are', () => {
     const layout = [tile('a', 0, 0, 6, 4), tile('b', 6, 0, 3, 2), tile('c', 9, 0, 3, 5), tile('d', 6, 2, 3, 2), tile('e', 0, 4, 9, 2), tile('f', 3, 6, 9, 1), tile('g', 0, 7, 4, 3)];
-    const overlaps = (p: { x: number; y: number; w: number; h: number }, q: typeof p) => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
-    for (const collapsed of [['a'], ['b', 'd'], ['c', 'e'], ['a', 'b', 'c', 'd', 'e', 'f', 'g']]) {
-      const drawn = collapsedPlaces(layout, (e) => collapsed.includes(e.widget));
-      drawn.forEach((e, i) => {
-        expect(e.y).toBeLessThanOrEqual(layout[i]!.y);
-        expect([e.x, e.w]).toEqual([layout[i]!.x, layout[i]!.w]);
-        expect(e.h).toBe(collapsed.includes(e.widget) ? 1 : layout[i]!.h);
-        for (const other of drawn) if (other !== e) expect(overlaps(e, other), `${e.widget} and ${other.widget} with ${collapsed}`).toBe(false);
-      });
+    for (const bar of [32, BAR, 46]) {
+      for (const collapsed of [['a'], ['b', 'd'], ['c', 'e'], ['a', 'b', 'c', 'd', 'e', 'f', 'g']]) {
+        const drawn = drawnAt(layout, collapsed, bar);
+        for (const p of layout) {
+          const [top, height] = drawn[p.widget] as [number, number];
+          expect(top).toBeLessThanOrEqual(row(p.y));
+          expect(height).toBe(collapsed.includes(p.widget) ? bar : rows(p.h));
+          for (const q of layout) {
+            if (q === p || q.x >= p.x + p.w || p.x >= q.x + q.w || q.y < p.y) continue;
+            // q is below p in a column they share: at least a gap below p's end.
+            expect(drawn[q.widget]![0], `${q.widget} below ${p.widget} with ${collapsed}`).toBeGreaterThanOrEqual(top + height + GAP);
+          }
+        }
+      }
     }
-    const none = collapsedPlaces(layout, () => false);
-    none.forEach((e, i) => expect(e).toBe(layout[i]));
-  });
-});
-
-/** The rows drawn as high as a bar, with `collapsed` collapsed (after collapsedPlaces, as the grid draws them). */
-const barsOf = (layout: readonly { widget: string; x: number; y: number; w: number; h: number }[], collapsed: readonly string[]) => {
-  const isCollapsed = (e: { widget: string }) => collapsed.includes(e.widget);
-  return barRows(collapsedPlaces(layout, isCollapsed), isCollapsed);
-};
-
-describe("the wide grid's rows while tiles are collapsed", () => {
-  it('a row where only collapsed tiles stand is a bar high; the rows below them keep theirs', () => {
-    const layout = [tile('a', 0, 0, 4, 2), tile('b', 4, 0, 4, 3), tile('c', 8, 0, 4, 1), tile('below', 0, 3, 12, 2)];
-    expect(barsOf(layout, ['a', 'b', 'c'])).toEqual([0]);
+    expect(drawnAt(layout, [])).toEqual(Object.fromEntries(layout.map((p) => [p.widget, [row(p.y), rows(p.h)]])));
   });
 
-  it('a collapsed tile beside an open one that covers its row keeps the full row', () => {
-    const layout = [tile('a', 0, 0, 4, 2), tile('open', 4, 0, 4, 2), tile('below', 0, 2, 4, 2)];
-    expect(barsOf(layout, ['a'])).toEqual([]);
-    expect(barsOf(layout, ['a', 'open'])).toEqual([0]);
-  });
-
-  it('a gap a person left stays a full row, also beside a collapsed tile', () => {
-    // a collapsed at row 2; the rows 0 and 1 above it are empty in its columns, and only 'side' covers them.
-    const layout = [tile('side', 4, 0, 4, 2), tile('a', 0, 2, 4, 3), tile('below', 0, 7, 4, 2)];
-    expect(barsOf(layout, ['a'])).toEqual([2]);
-    // Nothing at all in row 0: it is not a bar.
-    expect(barRows([tile('a', 0, 1, 4, 1)], () => true)).toEqual([1]);
-  });
-
-  it('a tall open tile keeps every row it covers; the collapsed tiles below it make their own rows bars', () => {
-    const layout = [tile('tall', 0, 0, 4, 4), tile('a', 4, 0, 4, 2), tile('b', 4, 2, 4, 2), tile('c', 0, 4, 6, 2), tile('d', 6, 4, 6, 1)];
-    expect(barsOf(layout, ['a', 'b'])).toEqual([]);
-    expect(barsOf(layout, ['c', 'd'])).toEqual([4]);
-    expect(barsOf(layout, ['a', 'b', 'c', 'd'])).toEqual([4]);
-  });
-
-  it('with nothing collapsed no row is a bar', () => {
-    const layout = [tile('a', 0, 0, 4, 2), tile('b', 4, 0, 4, 1), tile('c', 0, 3, 12, 1)];
-    expect(barsOf(layout, [])).toEqual([]);
+  it("a folder's page: its tiles follow the same rule", () => {
+    const folder = { folder: 'home', x: 0, y: 0, w: 6, h: 3, subTiles: [tile('lights', 0, 0, 3, 2), tile('clock', 3, 0, 3, 3), tile('plan', 0, 3, 6, 2)] };
+    expect(drawnAt(folder.subTiles, ['lights'])).toEqual({ lights: [0, BAR], clock: [0, rows(3)], plan: [rows(3) + GAP, rows(2)] });
+    // The row the person left under lights stays.
+    expect(drawnAt(folder.subTiles, ['lights', 'clock'])).toEqual({ lights: [0, BAR], clock: [0, BAR], plan: [BAR + GAP + row(1), rows(2)] });
   });
 });
 

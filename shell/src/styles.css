@@ -10,7 +10,7 @@
 
   --row: 88px;
   --bar: 36px;
-  /* A tile's border; a row of the wide grid where only collapsed tiles stand is their bar and it, above and below. */
+  /* A tile's border; a collapsed tile on the wide grid is its bar and it, above and below. */
   --tile-edge: 1px;
   --bar-row: calc(var(--bar) + 2 * var(--tile-edge));
   --pad: clamp(16px, 3.2vw, 40px);
@@ -691,8 +691,6 @@ a {
 }
 
 .grid {
-  /* --rows: the rows where only collapsed tiles stand are --bar-row high (PinnedGrid); the rest --row. */
-  grid-template-rows: var(--rows, none);
   grid-auto-rows: var(--row);
 }
 
@@ -700,6 +698,24 @@ a {
   min-width: 0;
   grid-column: var(--x) / span var(--w);
   grid-row: var(--y) / span var(--h);
+}
+
+/*
+ * While a tile is collapsed on the wide grid, every cell stands in its columns in one row, as far
+ * down as --top and as high as --height (PinnedGrid, from stackedPlaces in the grid's measures); the
+ * row is as high as the lowest cell's end.
+ */
+@media (min-width: 721px) {
+  .grid[data-stacked] {
+    grid-auto-rows: auto;
+  }
+
+  .grid[data-stacked] > .cell {
+    grid-row: 1;
+    align-self: start;
+    height: var(--height);
+    margin-top: var(--top);
+  }
 }
 
 /*

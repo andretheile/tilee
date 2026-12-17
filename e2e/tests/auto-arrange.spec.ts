@@ -377,7 +377,7 @@ function wideFiles(): Record<string, string> {
   return files;
 }
 
-/** Where every entry of the board is drawn on the wide grid: by its widget, or `folder:<key>`. */
+/** The place of every entry of the board on the wide grid (its cell's, in rows and columns): by its widget, or `folder:<key>`. */
 async function places(page: Page): Promise<Record<string, [number, number, number, number]>> {
   return page.locator('.zone-pinned .grid > .cell').evaluateAll((cells) =>
     Object.fromEntries(
@@ -389,6 +389,14 @@ async function places(page: Page): Promise<Record<string, [number, number, numbe
       }),
     ),
   );
+}
+
+/** The room between the cells of two tiles, the one below the other, in pixels, rounded. */
+async function gapBelow(page: Page, upper: string, lower: string): Promise<number> {
+  const box = async (widget: string) => (await page.locator(`.cell:has(> article[data-widget="${widget}"])`).boundingBox())!;
+  const a = await box(upper);
+  const b = await box(lower);
+  return Math.round(b.y - (a.y + a.height));
 }
 
 const ownPlaces = Object.fromEntries(OWN.map((e) => [e.folder ? `folder:${e.folder}` : e.widget!, [e.x, e.y, e.w, e.h]]));
@@ -455,12 +463,13 @@ test('on a wide screen: the grid is laid out anew in the day’s order, each ent
   expect(await framesKept(page)).not.toContain(false);
   await shotHere(page, 'wide-day-1280');
 
-  // Two collapsed: drawn one row high on the day's places, what stands below them moves up in its
-  // columns; the order stays (a collapse is no arranging).
+  // Two collapsed: on the day's places, what stood under each bar follows one gap below it; the order
+  // stays (a collapse is no arranging).
   await page.getByRole('button', { name: 'Collapse Calendar', exact: true }).click();
   await page.getByRole('button', { name: 'Collapse Shopping', exact: true }).click();
-  const collapsed = { ...day, calendar: [0, 2, 4, 1], shopping: [4, 2, 6, 1], steps: [0, 3, 4, 2], news: [4, 3, 4, 3] };
-  await expect.poll(() => places(page)).toEqual(collapsed);
+  await expect.poll(() => gapBelow(page, 'calendar', 'steps')).toBe(16);
+  expect(await gapBelow(page, 'shopping', 'news')).toBe(16);
+  expect(await places(page)).toEqual(day);
   await expect(line).toBeVisible();
   expect(await arrangedOf(page, origin)).toMatchObject({ routine: 'Morning' });
   await shotHere(page, 'wide-day-collapsed-1280');

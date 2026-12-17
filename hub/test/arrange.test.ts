@@ -5,7 +5,7 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ARRANGE_PARAGRAPH, routinePrompt } from '../src/chat.ts';
-import { ARRANGE_WRITES_PER_DAY, collapsedPlaces, dayOrder, dayPlaces, type ArrangeResponse, type ArrangeSummary, type BoardResponse, type Routine, type RoutinesResponse } from '../src/shared/types.ts';
+import { ARRANGE_WRITES_PER_DAY, dayOrder, dayPlaces, stackedPlaces, type ArrangeResponse, type ArrangeSummary, type BoardResponse, type Routine, type RoutinesResponse } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -339,14 +339,35 @@ describe('the wide grid in the day\'s order (dayPlaces)', () => {
     expect(overlaps(drawn)).toBe(false);
   });
 
-  it('is made at full sizes, and a collapsed tile drawn afterwards moves only what stands below it, up', () => {
+  it('is made at full sizes, and a collapsed tile drawn afterwards frees its room: what stands below it moves up, nothing else moves, nothing overlaps', () => {
     const order = ['notes', 'weather', 'todo', '@bob/shop'];
     const day = dayPlaces(pinned, order);
-    const shown = collapsedPlaces(day, (e) => 'widget' in e && e.widget === 'notes');
-    for (const [i, entry] of shown.entries()) {
-      expect(entry.x).toBe(day[i]!.x);
-      expect(entry.y).toBeLessThanOrEqual(day[i]!.y);
+    const px = ({ rows, gaps, bars }: { rows: number; gaps: number; bars: number }) => rows * 88 + gaps * 16 + bars * 38;
+    const shown = stackedPlaces(day, (e) => 'widget' in e && e.widget === 'notes').map((p) => ({ top: Math.max(...p.top.map(px)), height: px(p.height) }));
+    const at = (key: string) => shown[day.findIndex((e) => ('folder' in e ? `folder:${e.folder}` : e.widget) === key)]!;
+    // notes first, top left; weather beside it, todo under weather, @bob/shop at the right; the folder,
+    // which the order does not name, under notes.
+    expect(day.map(place)).toEqual([
+      [3, 1, 4, 3],
+      [0, 0, 3, 2],
+      [0, 2, 3, 2],
+      [9, 0, 3, 2],
+      [3, 0, 6, 1],
+    ]);
+    // notes is a bar, and the folder that stood under it follows one gap below; the rest stand at their rows.
+    expect(at('notes')).toEqual({ top: 0, height: 38 });
+    expect(at('folder:home')).toEqual({ top: 38 + 16, height: 2 * 88 + 16 });
+    expect(at('weather')).toEqual({ top: 0, height: 88 });
+    expect(at('todo')).toEqual({ top: 104, height: 3 * 88 + 2 * 16 });
+    expect(at('@bob/shop')).toEqual({ top: 0, height: 2 * 88 + 16 });
+    for (const [i, a] of shown.entries()) {
+      expect(a.top).toBeLessThanOrEqual(day[i]!.y * 104);
+      for (const [j, b] of shown.entries()) {
+        const p = day[i]!;
+        const q = day[j]!;
+        if (i === j || p.x >= q.x + q.w || q.x >= p.x + p.w) continue;
+        expect(a.top + a.height <= b.top || b.top + b.height <= a.top).toBe(true);
+      }
     }
-    expect(overlaps(shown)).toBe(false);
   });
 });

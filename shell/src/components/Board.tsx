@@ -1,9 +1,7 @@
 import { MarkNotice } from './People.tsx';
 import { Fragment, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import {
-  barRows,
   boardOrderForPage,
-  collapsedPlaces,
   compactLayout,
   dayOrder,
   dayPlaces,
@@ -16,7 +14,9 @@ import {
   isFolder,
   parseWidgetRef,
   phoneOrder,
+  stackedPlaces,
   type BoardResponse,
+  type GridLength,
   type NowBy,
   type NowEntry,
   type PinnedEntry,
@@ -92,6 +92,11 @@ function keyed<T extends PinnedEntry>(entries: readonly T[]): { key: string; ent
     return { key: `${name}#${n}`, entry, order };
   });
   return withKeys.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+/** A length on the wide grid (stackedPlaces) in the grid's own measures, as CSS. */
+function gridLength({ rows, gaps, bars }: GridLength): string {
+  return `calc(${rows} * var(--row) + ${gaps} * var(--board-gap) + ${bars} * var(--bar-row))`;
 }
 
 /**
@@ -970,15 +975,12 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
   const quiet = useQuiet();
   const collapsing = collapse !== null && !arranging;
   const isCollapsed = (entry: PinnedEntry) => collapsing && !isFolder(entry) && (entry.collapsed ?? quiet(entry.widget));
-  // On the wide grid in today's order the entries are laid out anew in it, at their full sizes; then
-  // a collapsed tile is drawn one row high and what it freed below it closes up, so that a tile that
-  // collapses or opens moves others only up or down. On a phone the column closes up by itself.
+  // On the wide grid in today's order the entries are laid out anew in it, at their full sizes.
   const placed = dayKeys && !arranging && !narrow ? dayPlaces(shown, dayKeys) : shown;
-  const drawn = collapsing && !narrow ? collapsedPlaces(placed, isCollapsed) : placed;
-  // A row where only collapsed tiles stand is as high as their bar (--bar-row); the others keep --row.
-  // Only the rows' heights: the cells stay where they are, so no frame reloads.
-  const bars = collapsing && !narrow ? barRows(drawn, isCollapsed) : [];
-  const rows = bars.length > 0 ? Array.from({ length: bars.at(-1)! + 1 }, (_, row) => (bars.includes(row) ? 'var(--bar-row)' : 'var(--row)')).join(' ') : undefined;
+  // While a tile is collapsed, every entry's top on the wide grid is where the entries above it end
+  // (stackedPlaces), in the grid's measures: a bar is followed one gap below by what stood under it.
+  // Only the cells' styles change, so no frame reloads. On a phone the column closes up by itself.
+  const stacked = collapsing && !narrow && placed.some(isCollapsed) ? stackedPlaces(placed, isCollapsed) : null;
   const zone = { board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf };
   const gridRef = arrange.gridRef;
   /** The entry that moved last on a phone and which way, so that the focus stays with it. */
@@ -1006,10 +1008,15 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
   };
   return (
     <section className="zone zone-pinned" aria-label={label}>
-      <div className="grid" ref={gridRef} style={rows ? ({ '--rows': rows } as CSSProperties) : undefined} data-arranging={arranging ? '' : undefined} data-narrow={narrow ? '' : undefined}>
+      <div className="grid" ref={gridRef} data-stacked={stacked ? '' : undefined} data-arranging={arranging ? '' : undefined} data-narrow={narrow ? '' : undefined}>
         {keyed(shown).map(({ key, entry, order }) => {
           const at = column.indexOf(entry);
-          const style = { ...arrange.cellStyle(order, drawn[order] ?? entry), '--order': at } as React.CSSProperties;
+          const place = stacked?.[order];
+          const style = {
+            ...arrange.cellStyle(order, placed[order] ?? entry),
+            '--order': at,
+            ...(place ? { '--top': `max(${place.top.map(gridLength).join(', ')})`, '--height': gridLength(place.height) } : {}),
+          } as React.CSSProperties;
           const collapsed = isCollapsed(entry);
           return (
             <div

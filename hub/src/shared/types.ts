@@ -368,7 +368,7 @@ export function dayOrder<T extends PinnedEntry>(entries: readonly T[], order: re
  * the leftmost at a tie (compactLayout's rule for what it puts below). Folders are one entry each. Only
  * for drawing: the result is in the entries' own order with the places drawn, the entries are not
  * changed, and an entry drawn where it is is the same object. Collapsed tiles are drawn afterwards
- * (collapsedPlaces), so that the day's places are made at full sizes.
+ * (stackedPlaces), so that the day's places are made at full sizes.
  */
 export function dayPlaces<T extends PinnedEntry>(entries: readonly T[], order: readonly string[]): T[] {
   const { highest, put } = stackFromTop();
@@ -396,55 +396,75 @@ export function collapsedOf(tile: { collapsed?: boolean }): { collapsed?: boolea
 }
 
 /**
- * Where the entries of a wide grid are drawn while some tiles are collapsed (`collapsed` says which):
- * a collapsed tile one row high, and what stands below it in its columns as far up as that freed, and
- * no further. Each entry keeps the rows it had between it and the entry right above it in each of its
- * columns (a gap a person left stays), so it moves up as far as the least of what those freed below
- * them (by moving up or shrinking); one with nothing above it stays. Columns, widths and the other
- * heights stay; nothing overlaps, and nothing goes lower than it was, so the grid never grows. Only
- * for drawing: the entries' own places are not changed, and an entry that is drawn where it is is the
- * same object.
+ * A length on the wide grid in its own measures, which the page turns into pixels: so many rows
+ * (`--row`), gaps between rows (`--board-gap`) and bars (`--bar-row`, a collapsed tile's height).
  */
-export function collapsedPlaces<T extends { x: number; y: number; w: number; h: number }>(layout: readonly T[], collapsed: (entry: T) => boolean): T[] {
+export interface GridLength {
+  rows: number;
+  gaps: number;
+  bars: number;
+}
+
+/** Where an entry of the wide grid is drawn while tiles are collapsed: its top is the largest of the lengths in `top`. */
+export interface StackedPlace {
+  top: GridLength[];
+  height: GridLength;
+}
+
+/**
+ * Where the entries of a wide grid are drawn while some tiles are collapsed (`collapsed` says which):
+ * every entry's top is where the entries above it end. A collapsed tile is as high as its bar, every
+ * other entry as high as its rows. An entry with nothing above it in a column asks there for the
+ * place its own row begins; below the entry right above it in a column (the lowest of those above
+ * that cover it) it asks for that entry's end, one gap, and a full row and gap for each row the person
+ * left between the two; its top is the lowest of what its columns ask. So a bar is followed one gap
+ * below by what stood under it, also beside an open tile; nothing overlaps, nothing is drawn lower
+ * than its own row, a gap a person left stays, and with nothing collapsed every entry is where its
+ * rows are. Columns and widths are the entries' own. The lowest of what the columns ask depends on
+ * what a row, a gap and a bar measure, so `top` holds every length that can be the lowest (none that
+ * is never larger than another in every measure); the page draws the largest. In the layout's order.
+ * Only for drawing: the entries are not changed.
+ */
+export function stackedPlaces<T extends { x: number; y: number; w: number; h: number }>(layout: readonly T[], collapsed: (entry: T) => boolean): StackedPlace[] {
   const fromTop = layout.map((entry, index) => ({ entry, index })).sort((a, b) => a.entry.y - b.entry.y || a.entry.x - b.entry.x);
-  /** The rows each entry drawn so far freed below it: how far it moved up, and how much it shrank. */
-  const freed = new Map<number, number>();
-  const result = [...layout];
+  const result = new Array<StackedPlace>(layout.length);
+  /** The entries drawn so far, with where they end. */
+  const done: { entry: T; bottom: GridLength[] }[] = [];
   for (const { entry, index } of fromTop) {
-    let up: number | null = null;
+    const asked: GridLength[] = [];
     for (let column = entry.x; column < entry.x + entry.w; column++) {
-      // The entry right above it in this column: the lowest of those above that cover it.
-      let right: { bottom: number; freed: number } | null = null;
-      for (const [other, by] of freed) {
-        const was = layout[other]!;
-        if (column < was.x || column >= was.x + was.w || was.y >= entry.y) continue;
-        if (!right || was.y + was.h > right.bottom) right = { bottom: was.y + was.h, freed: by };
+      let right: (typeof done)[number] | null = null;
+      for (const other of done) {
+        const was = other.entry;
+        if (column < was.x || column >= was.x + was.w || was.y + was.h > entry.y) continue;
+        if (!right || was.y + was.h > right.entry.y + right.entry.h) right = other;
       }
-      if (right) up = Math.min(up ?? right.freed, right.freed);
+      if (!right) {
+        asked.push({ rows: entry.y, gaps: entry.y, bars: 0 });
+        continue;
+      }
+      const between = entry.y - (right.entry.y + right.entry.h);
+      for (const end of right.bottom) asked.push({ rows: end.rows + between, gaps: end.gaps + 1 + between, bars: end.bars });
     }
-    const h = collapsed(entry) ? 1 : entry.h;
-    const y = entry.y - (up ?? 0);
-    freed.set(index, entry.y - y + entry.h - h);
-    if (y !== entry.y || h !== entry.h) result[index] = { ...entry, y, h };
+    const top = largest(asked.length > 0 ? asked : [{ rows: entry.y, gaps: entry.y, bars: 0 }]);
+    const h = Math.max(entry.h, 1);
+    const height = collapsed(entry) ? { rows: 0, gaps: 0, bars: 1 } : { rows: h, gaps: h - 1, bars: 0 };
+    result[index] = { top, height };
+    done.push({ entry, bottom: top.map((at) => ({ rows: at.rows + height.rows, gaps: at.gaps + height.gaps, bars: at.bars + height.bars })) });
   }
   return result;
 }
 
-/**
- * The rows of a wide grid that are drawn as high as a tile's bar: those in which every entry that
- * covers the row is a collapsed tile (`collapsed` says which), and at least one does. `drawn` is
- * where the entries are drawn (collapsedPlaces' result). A row beside an open entry keeps its full
- * height, and so does a row nothing covers (a gap a person left). Rows counted from 0, ascending.
- * Only for drawing.
- */
-export function barRows<T extends { y: number; h: number }>(drawn: readonly T[], collapsed: (entry: T) => boolean): number[] {
-  /** Per row: true while only collapsed tiles cover it, false once an open entry does. */
-  const bar = new Map<number, boolean>();
-  for (const entry of drawn) {
-    const isBar = collapsed(entry);
-    for (let row = entry.y; row < entry.y + entry.h; row++) bar.set(row, isBar && bar.get(row) !== false);
+/** The lengths of `lengths` that can be the largest: once each, without one that another equals or exceeds in every measure. */
+function largest(lengths: readonly GridLength[]): GridLength[] {
+  const covers = (a: GridLength, b: GridLength) => a.rows >= b.rows && a.gaps >= b.gaps && a.bars >= b.bars;
+  const kept: GridLength[] = [];
+  for (const length of lengths) {
+    if (kept.some((other) => covers(other, length))) continue;
+    for (let i = kept.length - 1; i >= 0; i--) if (covers(length, kept[i]!)) kept.splice(i, 1);
+    kept.push(length);
   }
-  return [...bar].filter(([, isBar]) => isBar).map(([row]) => row).sort((a, b) => a - b);
+  return kept;
 }
 
 /** An entry of `pinned`: a tile or a folder. */

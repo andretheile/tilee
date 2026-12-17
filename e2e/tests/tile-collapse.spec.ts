@@ -2,11 +2,11 @@
 // collapses and expands it, and the person's choice is kept with the board (`collapsed` on its entry of
 // board.json), so it survives a reload and shows in another browser of the same account. A tile whose
 // page says it has nothing to show (is-empty on its body) is collapsed by itself, costs no write, and
-// opens by itself when data comes; the person's "open" stays while it is empty. On the wide grid what
-// stands below a collapsed tile moves up and comes back, and the places in board.json never change;
-// while arranging every tile shows its full size. A row where only collapsed tiles stand is as high as
-// their bar; beside an open tile the row keeps its height. In a folder's page too; never a folder on the
-// board. In German too.
+// opens by itself when data comes; the person's "open" stays while it is empty. On the wide grid every
+// entry's top is where the entries above it end: a bar is followed one gap below by what stood under
+// it, also beside an open tile, and a tile under a bar and an open tile stays below the open one; it
+// comes back on expand, and the places in board.json never change; while arranging every tile shows
+// its full size in full rows. In a folder's page too; never a folder on the board. In German too.
 
 import path from 'node:path';
 import type { Page } from '@playwright/test';
@@ -60,24 +60,29 @@ function pinnedOf(runner: FakeRunner): PinnedEntry[] {
   return (JSON.parse(runner.draft['board.json'] ?? '{}') as { pinned: PinnedEntry[] }).pinned;
 }
 
-/** Where a tile's cell is drawn on the wide grid, from its style. */
+/** Where a tile's cell is drawn on the wide grid, in pixels from the grid's top left, rounded. */
 async function drawnAt(page: Page, widget: string) {
   return page.locator(`.cell:has(> article[data-widget="${widget}"])`).evaluate((cell) => {
-    const value = (name: string) => Number((cell as HTMLElement).style.getPropertyValue(name));
-    return { x: value('--x') - 1, y: value('--y') - 1, w: value('--w'), h: value('--h') };
+    const grid = cell.parentElement!.getBoundingClientRect();
+    const box = cell.getBoundingClientRect();
+    return { left: Math.round(box.left - grid.left), top: Math.round(box.top - grid.top), width: Math.round(box.width), height: Math.round(box.height) };
   });
 }
+
+/** The height of the grid, as drawn. */
+async function gridHeight(page: Page): Promise<number> {
+  return Math.round((await page.locator('.zone-pinned .grid').boundingBox())!.height);
+}
+
+/** The top of row `y` and the height of `h` rows of the wide grid, in pixels (88 px a row, 16 between). */
+const row = (y: number) => y * 104;
+const rows = (h: number) => h * 88 + (h - 1) * 16;
 
 /** The free height between a tile and the tile below it, as drawn. */
 async function between(page: Page, upper: string, lower: string): Promise<number> {
   const a = (await tileOf(page, upper).boundingBox())!;
   const b = (await tileOf(page, lower).boundingBox())!;
   return b.y - (a.y + a.height);
-}
-
-/** The height of a tile's cell, as drawn. */
-async function cellHeight(page: Page, widget: string): Promise<number> {
-  return (await page.locator(`.cell:has(> article[data-widget="${widget}"])`).boundingBox())!.height;
 }
 
 const tileOf = (page: Page, widget: string) => page.locator(`.zone-pinned article[data-widget="${widget}"]`);
@@ -98,11 +103,15 @@ test('on a wide screen: an empty tile starts collapsed and opens when data comes
   await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
   await expect(button(page, 'Expand Notes')).toHaveAttribute('aria-expanded', 'false');
   await expect(tileOf(page, 'notes').locator('.tile-body')).toBeHidden();
-  expect((await tileOf(page, 'notes').boundingBox())!.height).toBeLessThan(50);
-  await expect.poll(() => drawnAt(page, 'below')).toEqual({ x: 0, y: 1, w: 4, h: 2 });
-  // The tiles beside it keep their size.
-  expect(await drawnAt(page, 'side')).toEqual({ x: 4, y: 0, w: 4, h: 2 });
-  expect(await drawnAt(page, 'corner')).toEqual({ x: 8, y: 0, w: 4, h: 2 });
+  const bar = Math.round((await tileOf(page, 'notes').boundingBox())!.height);
+  expect(bar).toBeLessThan(50);
+  // Below follows one gap under the bar, beside the open Side; its columns and size stay.
+  const own = await drawnAt(page, 'below');
+  await expect.poll(async () => (await drawnAt(page, 'below')).top).toBe(bar + 16);
+  expect(await drawnAt(page, 'below')).toEqual({ ...own, top: bar + 16, height: rows(2) });
+  // The tiles beside it keep their place and size.
+  expect(await drawnAt(page, 'side')).toMatchObject({ top: 0, height: rows(2) });
+  expect(await drawnAt(page, 'corner')).toMatchObject({ top: 0, height: rows(2) });
   expect(pinnedOf(runner)).toEqual(PINNED);
   expect(runner.received.filter((trigger) => trigger.type === 'board-edit')).toEqual([]);
 
@@ -111,12 +120,12 @@ test('on a wide screen: an empty tile starts collapsed and opens when data comes
   await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
   await expect(button(page, 'Collapse Notes')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.frameLocator('[data-widget="notes"] iframe').locator('#list')).toHaveText('milk');
-  await expect.poll(() => drawnAt(page, 'below')).toEqual({ x: 0, y: 3, w: 4, h: 2 });
+  await expect.poll(() => drawnAt(page, 'below')).toEqual({ ...own, top: row(3) });
 
   // The person collapses it: kept with the board, also while it has something; its place stays.
   await button(page, 'Collapse Notes').click();
   await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
-  await expect.poll(() => drawnAt(page, 'below')).toEqual({ x: 0, y: 1, w: 4, h: 2 });
+  await expect.poll(async () => (await drawnAt(page, 'below')).top).toBe(bar + 16);
   await expect.poll(() => pinnedOf(runner)[0]).toEqual({ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: true });
   expect(pinnedOf(runner).slice(1)).toEqual(PINNED.slice(1));
   await page.reload();
@@ -129,13 +138,13 @@ test('on a wide screen: an empty tile starts collapsed and opens when data comes
   await other.goto('/');
   await expect(tileOf(other, 'side')).toBeVisible();
   await expect(tileOf(other, 'notes')).toHaveAttribute('data-collapsed', '');
-  await expect.poll(() => drawnAt(other, 'below')).toEqual({ x: 0, y: 1, w: 4, h: 2 });
+  await expect.poll(async () => (await drawnAt(other, 'below')).top).toBe(bar + 16);
 
   // Arranging shows every tile at its full size, at its place, without the arrow; Done collapses it again.
   await chooseInMenu(page, 'Arrange');
   await expect(page.locator('.zone-pinned [data-collapsed]')).toHaveCount(0);
   await expect(button(page, 'Expand Notes')).toHaveCount(0);
-  expect(await drawnAt(page, 'below')).toEqual({ x: 0, y: 3, w: 4, h: 2 });
+  await expect.poll(async () => (await drawnAt(page, 'below')).top).toBe(row(3));
   await button(page, 'Done').click();
   await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
 
@@ -154,7 +163,7 @@ test('on a wide screen: an empty tile starts collapsed and opens when data comes
   await expect.poll(() => pinnedOf(runner)[0]).toEqual({ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: false });
   await page.waitForTimeout(300);
   await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
-  expect(await drawnAt(page, 'below')).toEqual({ x: 0, y: 3, w: 4, h: 2 });
+  expect(await drawnAt(page, 'below')).toEqual({ ...own, top: row(3) });
   await page.reload();
   await expect(tileOf(page, 'side')).toBeVisible();
   await expect(page.frameLocator('[data-widget="notes"] iframe').locator('body.is-empty')).toHaveCount(1);
@@ -164,8 +173,8 @@ test('on a wide screen: an empty tile starts collapsed and opens when data comes
   expect(pinnedOf(runner).map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h }))).toEqual(PINNED);
 });
 
-test('on a wide screen: a row where only collapsed tiles stand is as high as their bar, beside an open tile it keeps its height, while arranging every row is full; no frame reloads', async ({ world }) => {
-  // Notes (empty), Side and Corner on top, collapsed; Below under Notes, Under under Side and Corner.
+test('on a wide screen: a bar is followed one gap below, also beside an open tile; a tile under a bar and an open tile stays below the open one; the grid is as high as its lowest tile; while arranging every row is full; no frame reloads', async ({ world }) => {
+  // Notes (empty), Side and Corner on top, Side and Corner collapsed; Below under Notes, Under under Side and Corner.
   const pinned: PinnedEntry[] = [
     { widget: 'notes', x: 0, y: 0, w: 4, h: 3 },
     { widget: 'side', x: 4, y: 0, w: 4, h: 2, collapsed: true },
@@ -193,44 +202,51 @@ test('on a wide screen: a row where only collapsed tiles stand is as high as the
   for (const frame of frames) await (await frame.contentFrame())!.evaluate(() => ((window as unknown as { kept: boolean }).kept = true));
   const kept = async () => Promise.all(frames.map(async (frame) => (await frame.contentFrame())!.evaluate(() => (window as unknown as { kept?: boolean }).kept === true)));
 
-  // The top row holds only collapsed tiles: as high as a bar, and the tiles below stand one gap under them.
-  await expect.poll(() => drawnAt(page, 'below')).toEqual({ x: 0, y: 1, w: 4, h: 2 });
-  expect(await drawnAt(page, 'under')).toEqual({ x: 4, y: 1, w: 8, h: 2 });
-  const bar = (await tileOf(page, 'notes').boundingBox())!.height;
+  // Three bars on top: what stood under each follows one gap below it.
+  const bar = Math.round((await tileOf(page, 'notes').boundingBox())!.height);
   expect(bar).toBeLessThan(50);
   for (const [upper, lower] of [['notes', 'below'], ['side', 'under'], ['corner', 'under']]) await expect.poll(() => between(page, upper!, lower!)).toBeCloseTo(16, 0);
-  expect(await cellHeight(page, 'notes')).toBeCloseTo(bar, 0);
-  // An open tile keeps its rows' height.
-  expect(await cellHeight(page, 'below')).toBeCloseTo(2 * 88 + 16, 0);
-  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'rows-1-collapsed-row-1280.png'), animations: 'disabled' });
+  expect((await drawnAt(page, 'notes')).height).toBe(bar);
+  expect(await drawnAt(page, 'below')).toMatchObject({ top: bar + 16, height: rows(2) });
+  expect(await drawnAt(page, 'under')).toMatchObject({ top: bar + 16, height: rows(2) });
+  expect(await gridHeight(page)).toBe(bar + 16 + rows(2));
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'stack-1-bars-1280.png'), animations: 'disabled' });
 
-  // Corner opens: it covers the top row, so that row keeps its full height beside it, and the row below too.
+  // Corner opens: Under stands under the bar of Side and the open Corner, so it stays below Corner; Below
+  // stays one gap under the bar of Notes beside the open Corner; the grid ends with Under.
   await button(page, 'Expand Corner').click();
   await expect(tileOf(page, 'corner')).not.toHaveAttribute('data-collapsed');
-  await expect.poll(() => cellHeight(page, 'notes')).toBeCloseTo(88, 0);
-  expect(await drawnAt(page, 'below')).toEqual({ x: 0, y: 1, w: 4, h: 2 });
-  expect(await drawnAt(page, 'under')).toEqual({ x: 4, y: 2, w: 8, h: 2 });
-  expect(await between(page, 'notes', 'below')).toBeCloseTo(88 - bar + 16, 0);
+  await expect.poll(async () => (await drawnAt(page, 'under')).top).toBe(rows(2) + 16);
   expect(await between(page, 'corner', 'under')).toBeCloseTo(16, 0);
-  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'rows-2-beside-open-1280.png'), animations: 'disabled' });
+  expect(await between(page, 'side', 'under')).toBeCloseTo(rows(2) - bar + 16, 0);
+  expect(await between(page, 'notes', 'below')).toBeCloseTo(16, 0);
+  expect(await drawnAt(page, 'corner')).toMatchObject({ top: 0, height: rows(2) });
+  expect(await gridHeight(page)).toBe(rows(2) + 16 + rows(2));
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'stack-2-beside-open-1280.png'), animations: 'disabled' });
 
-  // Collapsed again: the bar's row again.
+  // Notes opens too: Below goes back to its row; the bar of Side still lets nothing up past Corner.
+  await button(page, 'Expand Notes').click();
+  await expect.poll(async () => (await drawnAt(page, 'below')).top).toBe(row(3));
+  expect((await drawnAt(page, 'under')).top).toBe(row(2));
+  // Collapsed again: the bars again.
   await button(page, 'Collapse Corner').click();
+  await button(page, 'Collapse Notes').click();
   await expect.poll(() => between(page, 'notes', 'below')).toBeCloseTo(16, 0);
+  await expect.poll(() => between(page, 'corner', 'under')).toBeCloseTo(16, 0);
 
-  // Arranging: every tile at its full size, every row full.
+  // Arranging: every tile at its full size, in full rows.
   await chooseInMenu(page, 'Arrange');
   await expect(page.locator('.zone-pinned [data-collapsed]')).toHaveCount(0);
-  await expect.poll(() => cellHeight(page, 'notes')).toBeCloseTo(3 * 88 + 2 * 16, 0);
-  expect(await cellHeight(page, 'side')).toBeCloseTo(2 * 88 + 16, 0);
-  expect(await between(page, 'notes', 'below')).toBeCloseTo(16, 0);
-  expect(await between(page, 'side', 'under')).toBeCloseTo(16, 0);
+  await expect.poll(async () => (await drawnAt(page, 'notes')).height).toBe(rows(3));
+  expect(await drawnAt(page, 'side')).toMatchObject({ top: 0, height: rows(2) });
+  expect(await drawnAt(page, 'below')).toMatchObject({ top: row(3), height: rows(2) });
+  expect(await drawnAt(page, 'under')).toMatchObject({ top: row(2), height: rows(2) });
   await button(page, 'Done').click();
   await expect.poll(() => between(page, 'notes', 'below')).toBeCloseTo(16, 0);
 
-  // Every frame is the one it was, and board.json keeps its places.
+  // Every frame is the one it was, and board.json keeps its places (Notes and Corner as the person left them).
   expect(await kept()).toEqual([true, true, true, true, true]);
-  expect(pinnedOf(runner)).toEqual(pinned);
+  expect(pinnedOf(runner).map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h }))).toEqual(pinned.map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h })));
 });
 
 test('on a phone: an empty tile is its bar in the column and the tiles below move up; the arrow takes a finger; collapse and expand survive a reload', async ({ world }) => {
@@ -287,7 +303,7 @@ test('an empty tile whose refresh failed is not collapsed by itself and shows wh
   await expect(page.frameLocator('[data-widget="notes"] iframe').locator('body.is-empty')).toHaveCount(1);
   await page.waitForTimeout(300);
   await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
-  expect(await drawnAt(page, 'below')).toEqual({ x: 0, y: 3, w: 4, h: 2 });
+  expect((await drawnAt(page, 'below')).top).toBe(row(3));
   // Collapsed by the person: the strip goes with the page, the mark stays; the choice is written.
   await button(page, 'Collapse Notes').click();
   await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
@@ -308,12 +324,11 @@ test('in a folder its tiles collapse as on the board; the folder on the board ha
   await page.locator('.cell[data-folder="home"]').getByRole('button', { name: 'Open Home', exact: true }).click();
   await expect(page).toHaveURL(/\/folder\/home$/);
   await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
-  await expect.poll(() => drawnAt(page, 'below')).toEqual({ x: 0, y: 1, w: 4, h: 2 });
-  // Alone in its row, Notes' row is as high as its bar.
+  // Below follows one gap under the bar.
   await expect.poll(() => between(page, 'notes', 'below')).toBeCloseTo(16, 0);
   await button(page, 'Expand Notes').click();
   await expect.poll(() => pinnedOf(runner)[0]).toMatchObject({ folder: 'home', subTiles: [{ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: false }, { widget: 'below', x: 0, y: 3, w: 4, h: 2 }] });
-  await expect.poll(() => drawnAt(page, 'below')).toEqual({ x: 0, y: 3, w: 4, h: 2 });
+  await expect.poll(async () => (await drawnAt(page, 'below')).top).toBe(row(3));
 });
 
 test('in German: the arrow says einklappen and ausklappen', async ({ world }) => {
