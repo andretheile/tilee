@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test, type World } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { noticeOf, openNotices, openSetting } from '../support/menu.ts';
 
 const H = (c: string) => c.repeat(64);
 const LOCK1 = `garmin-sync==1.0.0 --hash=sha256:${H('a')} --hash=sha256:${H('b')}\nrequests==2.32.0 --hash=sha256:${H('c')}\nurllib3==2.2.0 --hash=sha256:${H('d')}\n`;
@@ -46,9 +46,13 @@ test('packages from PyPI: the card shows what the hub read from the lock; the ye
   await page.goto('/');
   // The runner's purpose is the builder's words; the card says so, and shows it as text.
   const addId = await ask(runner, { kind: 'add', source: 'packages', name: 'garmin_sync', package: 'garmin-sync', lock: LOCK1, hosts: ['connect.garmin.com'], purpose: 'Syncs the watch <b>now</b>' });
+  // A person reads the project by its package, in the notice and on the card, never by its name in the workspace.
+  const waits = noticeOf(await openNotices(page), 'project-request');
+  await expect(waits.locator('.notice-title')).toHaveText('A project waits for your yes: garmin-sync');
+  await page.keyboard.press('Escape');
   const dialog = await openProjects(page);
   const card = dialog.locator('.project-update-card').first();
-  await expect(card).toContainText('Add the project garmin_sync');
+  await expect(card).toContainText('Add the project garmin-sync');
   await expect(card).toContainText('Package: garmin-sync 1.0.0');
   await expect(card.getByRole('link', { name: 'its page on PyPI' })).toHaveAttribute('href', 'https://pypi.org/project/garmin-sync/1.0.0/');
   await expect(card).toContainText('It and 2 other packages come from PyPI as ready-made packages, each checked against its hash before it is installed');
@@ -64,11 +68,12 @@ test('packages from PyPI: the card shows what the hub read from the lock; the ye
   expect(trigger).toMatchObject({ id: addId, source: 'packages', kind: 'add', name: 'garmin_sync', package: 'garmin-sync', lock: LOCK1, lockSha256: sha(LOCK1), fromLockSha256: null, hosts: ['connect.garmin.com'] });
   await done(runner, addId, true);
   const item = dialog.locator('.project-item');
+  await expect(item.locator('.project-item-head strong')).toHaveText('garmin-sync');
   await expect(item).toContainText('Package: garmin-sync 1.0.0');
   await expect(item).toContainText('Packages from PyPI, each checked against its hash: 3 in all');
 
   await ask(runner, { kind: 'update', source: 'packages', name: 'garmin_sync', package: 'garmin-sync', lock: LOCK2, fromLock: sha(LOCK1), hosts: ['connect.garmin.com'], purpose: 'Syncs the watch' });
-  const update = dialog.locator('.project-update-card').filter({ hasText: 'Change the project garmin_sync' });
+  const update = dialog.locator('.project-update-card').filter({ hasText: 'Change the project garmin-sync' });
   await expect(update).toContainText('Package: garmin-sync 1.1.0');
   await expect(update).toContainText('What changes in what will be installed');
   await expect(update).toContainText('garmin-sync from 1.0.0 to 1.1.0');

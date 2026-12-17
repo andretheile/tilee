@@ -54,6 +54,7 @@ import {
   type Said,
   type WidgetManifest,
 } from './shared/types.ts';
+import { projectTitle } from './shared/names.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NEW_MS = NOTICE_NEW_DAYS * DAY_MS;
@@ -107,6 +108,16 @@ function strings(raw: string | null): string[] {
     return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
   } catch {
     return [];
+  }
+}
+
+/** The main package a request about packages names, as its body has it; null where it has none. */
+function requestPackage(body: string): string | null {
+  try {
+    const pkg = (JSON.parse(body) as { package?: unknown }).package;
+    return typeof pkg === 'string' ? pkg : null;
+  } catch {
+    return null;
   }
 }
 
@@ -286,13 +297,19 @@ export class NoticeStore {
 
     // --- the routines: waiting for a yes or for more, a run that failed or was skipped, a result that tells.
     const routines = this.#db
-      .prepare('SELECT id, title, widget, enabled, approved, orphaned, wants_writes, wants_on_event, on_event, tell, wants_tell, last_run FROM routines WHERE user_id = ? ORDER BY rowid')
+      .prepare(
+        `SELECT r.id, r.title, r.widget, r.enabled, r.approved, r.orphaned, r.wants_writes, r.wants_on_event, r.on_event, r.tell, r.wants_tell, r.last_run,
+           (SELECT c.conversation FROM chat_runs c WHERE c.user_id = r.user_id AND c.id = r.proposed_run) AS proposed_in
+         FROM routines r WHERE r.user_id = ? ORDER BY r.rowid`,
+      )
       .all(account) as unknown as RoutineRow[];
     for (const row of routines) {
       const routine = { id: row.id, title: row.title };
       const routineTile = row.widget ? tile(row.widget) : null;
       if (row.approved !== 1) {
-        add('waiting', `routine:${row.id}`, null, { kind: 'routine-proposed', routine, tile: routineTile });
+        // Who proposed it: the builder's conversation, else the assistant's (a tile chat is the assistant's too).
+        const by = row.proposed_in === null ? null : row.proposed_in === 'builder' ? 'builder' : 'assistant';
+        add('waiting', `routine:${row.id}`, null, { kind: 'routine-proposed', routine, tile: routineTile, by });
         continue;
       }
       const tell = channelsOf(row.wants_tell).filter((name) => !channelsOf(row.tell).includes(name));
@@ -356,20 +373,29 @@ export class NoticeStore {
 
     // --- projects of packages and tables the assistant asks for.
     const projects = this.#db
-      .prepare("SELECT id, kind, name, requested_at FROM project_requests WHERE user_id = ? AND status = 'pending' AND requested_at >= ? ORDER BY requested_at DESC LIMIT ?")
-      .all(account, now - PENDING_DAYS * DAY_MS, PER_KIND) as { id: string; kind: 'add' | 'update'; name: string; requested_at: number }[];
+      .prepare("SELECT id, kind, name, source, body, requested_at FROM project_requests WHERE user_id = ? AND status = 'pending' AND requested_at >= ? ORDER BY requested_at DESC LIMIT ?")
+      .all(account, now - PENDING_DAYS * DAY_MS, PER_KIND) as { id: string; kind: 'add' | 'update'; name: string; source: string; body: string; requested_at: number }[];
     for (const row of projects) {
-      add('waiting', `project-request:${row.id}`, new Date(row.requested_at).toISOString(), { kind: 'project-request', request: row.id, name: row.name, change: row.kind });
+      const title = row.source === 'packages' ? projectTitle(row.name, requestPackage(row.body)) : row.name;
+      add('waiting', `project-request:${row.id}`, new Date(row.requested_at).toISOString(), { kind: 'project-request', request: row.id, name: row.name, title, change: row.kind });
     }
     // A value a run proposes for a project's setting, while it waits (one per setting at most).
     const proposals = this.#db
       .prepare(
-        `SELECT q.id, q.project, q.name, q.by_whom, q.proposed_at, p.settings_json FROM project_setting_proposals q
+        `SELECT q.id, q.project, q.name, q.by_whom, q.proposed_at, p.settings_json, p.package FROM project_setting_proposals q
          JOIN workspace_projects p ON p.user_id = q.user_id AND p.name = q.project WHERE q.user_id = ? ORDER BY q.proposed_at DESC LIMIT ?`,
       )
-      .all(account, PER_KIND) as { id: string; project: string; name: string; by_whom: 'builder' | 'assistant'; proposed_at: string; settings_json: string | null }[];
+      .all(account, PER_KIND) as { id: string; project: string; name: string; by_whom: 'builder' | 'assistant'; proposed_at: string; settings_json: string | null; package: string | null }[];
     for (const row of proposals) {
-      add('waiting', `setting-proposal:${row.id}`, row.proposed_at, { kind: 'setting-proposal', proposal: row.id, project: row.project, setting: row.name, label: settingLabel(row.settings_json, row.name), by: row.by_whom });
+      add('waiting', `setting-proposal:${row.id}`, row.proposed_at, {
+        kind: 'setting-proposal',
+        proposal: row.id,
+        project: row.project,
+        projectTitle: projectTitle(row.project, row.package),
+        setting: row.name,
+        label: settingLabel(row.settings_json, row.name),
+        by: row.by_whom,
+      });
     }
     const grants = this.#db
       .prepare("SELECT table_name, requested_at FROM assistant_db_grants WHERE user_id = ? AND wants IS NOT NULL AND wants <> '[]' ORDER BY table_name LIMIT ?")
@@ -597,6 +623,8 @@ interface RoutineRow {
   tell: string;
   wants_tell: string;
   last_run: string | null;
+  /** The conversation of the run that proposed or changed it, while that run is kept. */
+  proposed_in: string | null;
 }
 
 /** New entries, problems and the mail-address nudge can be dismissed; what waits for an answer and the administrator's entries cannot. */

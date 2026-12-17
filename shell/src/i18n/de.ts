@@ -4260,6 +4260,8 @@ export const de = {
     "Ich gebe den Code dieser Kachel, ihre Beispieldaten, die Texte, die ich für ihre Karte geschrieben habe, und den Namen, unter dem ich genannt werden will (oder keinen), allen, unter der Apache License 2.0. Alle dürfen sie kopieren, ändern und weitergeben. Der Admin dieses Servers sieht sie sich an, bevor sie diesen Server verlässt. Dann wird sie öffentlich bei der Galerie vorgeschlagen, wo eine Maintainerin oder ein Maintainer entscheidet, und mein Benutzername auf diesem Server wird dabei öffentlich als der genannt, der sie vorgeschlagen hat. Hat die Galerie sie einmal aufgenommen, lässt sie sich nicht zurücknehmen: Sie kann nur in späteren Versionen der Galerie weggelassen werden.",
   "Proposed for everyone: it waits for this server’s administrator.":
     "Für alle vorgeschlagen: Der Vorschlag wartet auf den Admin dieses Servers.",
+  'Proposed for everyone: it waits for you to send it or decline it.':
+    'Für alle vorgeschlagen: Der Vorschlag wartet darauf, dass du ihn sendest oder ablehnst.',
   "Being sent to the gallery.":
     "Wird an die Galerie geschickt.",
   "Proposed at the gallery: a maintainer there decides.":
@@ -4676,6 +4678,9 @@ export const de = {
   '{routine} waits for your yes': '{routine} wartet auf dein Ja',
   'A routine the assistant proposed for the tile “{tile}”.': 'Eine Routine, die der Assistent für die Kachel „{tile}“ vorgeschlagen hat.',
   'A routine the assistant proposed.': 'Eine Routine, die der Assistent vorgeschlagen hat.',
+  'A routine the builder proposed for the tile “{tile}”.': 'Eine Routine, die der Builder für die Kachel „{tile}“ vorgeschlagen hat.',
+  'A routine the builder proposed.': 'Eine Routine, die der Builder vorgeschlagen hat.',
+  'A routine for the tile “{tile}”.': 'Eine Routine für die Kachel „{tile}“.',
   '{routine} asks for more': '{routine} bittet um mehr',
   'It was changed and waits for your yes again.': 'Sie wurde geändert und wartet wieder auf dein Ja.',
   'The builder asks to start {job}': 'Der Builder bittet, {job} zu starten',
@@ -4742,6 +4747,18 @@ export const de = {
   'The gallery account does not work': 'Das Konto der Galerie funktioniert nicht',
   'Something is wrong in “{tile}”': 'Etwas stimmt nicht in „{tile}“',
   'Something is wrong in {file}': 'Etwas stimmt nicht in {file}',
+  'The tile “{tile}” can’t be shown': 'Die Kachel „{tile}“ kann nicht gezeigt werden',
+  'A file of it is broken.': 'Eine ihrer Dateien ist kaputt.',
+  'Ask the builder to fix it': 'Den Builder bitten, es zu reparieren',
+  'The tile {name} cannot be shown: a file in widgets/{name}/ is broken. Fix it so that the tile shows again.':
+    'Die Kachel {name} kann nicht gezeigt werden: Eine Datei in widgets/{name}/ ist kaputt. Repariere sie, damit die Kachel wieder erscheint.',
+  'Your board could not be read': 'Dein Board konnte nicht gelesen werden',
+  'It shows no tiles until it is fixed.': 'Es zeigt keine Kacheln, bis das behoben ist.',
+  'My board cannot be read: board.json is missing or broken. Fix it so that my tiles show again.':
+    'Mein Board kann nicht gelesen werden: board.json fehlt oder ist kaputt. Repariere es, damit meine Kacheln wieder erscheinen.',
+  'Your board’s look could not be read': 'Das Aussehen deines Boards konnte nicht gelesen werden',
+  'It shows the standard look until you choose one in {place}.': 'Es zeigt das Standard-Aussehen, bis du eines in {place} wählst.',
+  'Choose a look': 'Aussehen wählen',
   '{tile} stopped': '{tile} ist stehen geblieben',
   '{tile} ran into an error': 'In {tile} ist ein Fehler aufgetreten',
   'Something is wrong with {title}. The notices say what.': 'Mit {title} stimmt etwas nicht. Die Mitteilungen sagen, was.',
@@ -4821,10 +4838,10 @@ export const de = {
   'What your assistant follows when it works with “{title}”. They came with the tile from the gallery.':
     'Was dein Assistent befolgt, wenn er mit „{title}“ arbeitet. Sie kamen mit der Kachel aus der Galerie.',
   // Ein Wert, den ein Lauf für eine Einstellung eines Projekts vorschlägt (ProjectSettings.tsx, NoticesPanel.tsx).
-  'The assistant suggests: {setting}, {project}: {old} → {new}': 'Der Assistent schlägt vor: {setting}, {project}: {old} → {new}',
-  'The builder suggests: {setting}, {project}: {old} → {new}': 'Der Builder schlägt vor: {setting}, {project}: {old} → {new}',
-  'The assistant suggests a value for {setting}': 'Der Assistent schlägt einen Wert für {setting} vor',
-  'The builder suggests a value for {setting}': 'Der Builder schlägt einen Wert für {setting} vor',
+  'The assistant suggests for “{setting}” of {project}: {old} → {new}': 'Der Assistent schlägt für „{setting}“ von {project} vor: {old} → {new}',
+  'The builder suggests for “{setting}” of {project}: {old} → {new}': 'Der Builder schlägt für „{setting}“ von {project} vor: {old} → {new}',
+  'The assistant suggests a value for “{setting}”': 'Der Assistent schlägt einen Wert für „{setting}“ vor',
+  'The builder suggests a value for “{setting}”': 'Der Builder schlägt einen Wert für „{setting}“ vor',
   'A setting of the project {project}. Nothing changes until you set it.': 'Eine Einstellung des Projekts {project}. Nichts ändert sich, bis du sie setzt.',
   'not set': 'nicht festgelegt',
   'on': 'an',

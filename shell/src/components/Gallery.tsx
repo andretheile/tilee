@@ -144,7 +144,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   // The person's own card opens its tile's Share dialog at the copies for others, here over the gallery.
   const sharing = useSharing(board, state, client, tokens);
   const onBoard = useCallback((widget: string) => board.widgets[widget] !== undefined && !widget.startsWith('@'), [board.widgets]);
-  const cardProps = { client, tokens, live: live.ids, observe: live.observe, onGone: reload, onStale, appName: board.appName, onBoard, noBuilder };
+  const cardProps = { client, tokens, live: live.ids, observe: live.observe, onGone: reload, onStale, appName: board.appName, onBoard, noBuilder, admin: state.admin };
   const loading = source === null && !(q ? searchError : allError);
   const chat = usePageChat({ board, state, client, tokens });
   const ideaFilter = !noBuilder && (filter === 'all' || filter === 'ideas');
@@ -435,6 +435,8 @@ interface CardProps {
   onBoard: (widget: string) => boolean;
   /** The person has no builder: no "Start from this". */
   noBuilder: boolean;
+  /** The person is an administrator, who decides a waiting proposal. */
+  admin: boolean;
 }
 
 /** Who made it: "Starter", "by <name>", or for an idea of a gallery where it comes from. */
@@ -443,7 +445,7 @@ function byline(entry: LibraryEntry, appName: string): string {
   return entry.starter ? t('Starter') : t('by {name}', { name: entry.by.name });
 }
 
-function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appName, onBoard, noBuilder }: CardProps) {
+function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appName, onBoard, noBuilder, admin }: CardProps) {
   const isLive = live.has(entry.id);
   const [full, setFull] = useState<LibraryEntryFull | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -614,7 +616,7 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
       </div>
       {entry.mine && entry.proposal && (
         // Without the Share dialog (the tile is not on the board, or the builder is off), a waiting proposal is taken back here.
-        <ProposalState proposal={entry.proposal} entry={entry.id} client={client} takeBack={!onBoard(entry.widget) || noBuilder} titleId={titleId} />
+        <ProposalState proposal={entry.proposal} entry={entry.id} client={client} takeBack={!onBoard(entry.widget) || noBuilder} titleId={titleId} admin={admin} />
       )}
       {state.phase === 'failed' && (
         <p className="form-error" role="alert">
@@ -682,7 +684,7 @@ function OnBoard({ entry, tiles, client, titleId, onUpdated }: { entry: LibraryE
  * opens; where that cannot open (`takeBack`: the tile is not on the board, or the person has no
  * builder), it is here.
  */
-function ProposalState({ proposal, entry, client, takeBack, titleId }: { proposal: ProposalView; entry: string; client: BoardClient; takeBack: boolean; titleId: string }) {
+function ProposalState({ proposal, entry, client, takeBack, titleId, admin }: { proposal: ProposalView; entry: string; client: BoardClient; takeBack: boolean; titleId: string; admin: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const withdraw = async () => {
@@ -698,7 +700,7 @@ function ProposalState({ proposal, entry, client, takeBack, titleId }: { proposa
   };
   return (
     <div className="gallery-proposal" data-testid="proposal" data-state={proposal.state} data-proposal={proposal.id}>
-      <p role="status">{proposalStateText(proposal.state)}</p>
+      <p role="status">{proposalStateText(proposal.state, admin)}</p>
       {proposal.galleryHas !== null && <p className="gallery-proposal-reason">{t('It could not be sent: the gallery has version {version} of it already. Propose it again as the next version.', { version: proposal.galleryHas })}</p>}
       {proposal.state === 'declined' && proposal.reason && <p className="gallery-proposal-reason">{t('The administrator wrote: “{reason}”', { reason: proposal.reason })}</p>}
       {proposal.state === 'refused' && proposal.problems.length > 0 && (

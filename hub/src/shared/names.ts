@@ -83,3 +83,11 @@ export function cleanDisplayName(raw: string, fallback: string): string {
   // Cutting can leave a combining mark first, or a lone half of a pair: checked once more.
   return checkDisplayName(name).ok ? name : fallback;
 }
+
+/**
+ * How a person reads a project: by its main package's name for packages from PyPI, never by the
+ * workspace's name for it (`coach_tool`); by that name for a repository, which has no package.
+ */
+export function projectTitle(name: string, pkg: string | null | undefined): string {
+  return pkg || name;
+}

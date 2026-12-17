@@ -133,8 +133,20 @@ describe('the list', () => {
     insert('rt_proposed00000', 0);
     insert('rt_wants00000000', 1, 'wants');
     insert('rt_failed0000000', 1, 'failed');
-    const entries = await notices();
+    let entries = await notices();
     expect(entries.filter((n) => n.group === 'waiting').map((n) => n.key).sort()).toEqual(['routine-wants:rt_wants00000000', 'routine:rt_proposed00000']);
+    // Who proposed it: nobody known without its run; the builder's run, or the assistant's (a tile chat's too).
+    expect(entries.find((n) => n.kind === 'routine-proposed')).toMatchObject({ by: null });
+    const proposedIn = async (conversation: string) => {
+      run('DELETE FROM chat_runs WHERE id = ?', 'run_proposing');
+      run("INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation) VALUES ('run_proposing', 'bob', 'done', 'claude', 'm_p', 's', 0, ?, ?)", iso(), conversation);
+      run("UPDATE routines SET proposed_run = 'run_proposing' WHERE id = 'rt_proposed00000'");
+      return (await notices()).find((n) => n.kind === 'routine-proposed');
+    };
+    expect(await proposedIn('builder')).toMatchObject({ by: 'builder' });
+    expect(await proposedIn('assistant')).toMatchObject({ by: 'assistant' });
+    expect(await proposedIn('assistant:weather')).toMatchObject({ by: 'assistant' });
+    entries = await notices();
     expect(entries.find((n) => n.kind === 'routine-wants')).toMatchObject({ writes: ['notes'], onEvent: false, tell: [], dismissable: false });
     expect(entries.find((n) => n.kind === 'routine-failed')).toMatchObject({ group: 'problems', key: 'routine-failed:rt_failed0000000:2026-12-01T07:00:00.000Z', message: 'It broke.', skipped: null });
     expect(entries.every((n) => n.unread === undefined)).toBe(true);
@@ -184,10 +196,11 @@ describe('the list', () => {
   });
 
   it('a project of packages, a table the assistant asks for and a tile that must run at home wait', async () => {
-    run("INSERT INTO project_requests (id, user_id, kind, name, source, lock_sha256, body, status, requested_at) VALUES ('pr', 'bob', 'add', 'garmin', 'packages', 'x', '{}', 'pending', ?)", Date.now());
+    run("INSERT INTO project_requests (id, user_id, kind, name, source, lock_sha256, body, status, requested_at) VALUES ('pr', 'bob', 'add', 'garmin_sync', 'packages', 'x', '{\"package\":\"garmin-sync\"}', 'pending', ?)", Date.now());
     run("INSERT INTO assistant_db_grants (user_id, table_name, wants, requested_at) VALUES ('bob', 'expenses', '[\"insert\"]', ?)", iso());
     const entries = await notices();
-    expect(entries.find((n) => n.kind === 'project-request')).toMatchObject({ key: 'project-request:pr', group: 'waiting', name: 'garmin', change: 'add' });
+    // Named for a person by its main package, never by the workspace's name for it.
+    expect(entries.find((n) => n.kind === 'project-request')).toMatchObject({ key: 'project-request:pr', group: 'waiting', name: 'garmin_sync', title: 'garmin-sync', change: 'add' });
     expect(entries.find((n) => n.kind === 'table-grant')).toMatchObject({ group: 'waiting', table: 'expenses' });
     run("UPDATE project_requests SET status = 'applied'");
     run("UPDATE assistant_db_grants SET wants = NULL");

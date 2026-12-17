@@ -17,7 +17,7 @@ import { errorSentence, type BoardClient, type ClientState } from '../client.ts'
 import { fullTime, navigate, relativeTime, SETTINGS_ENTRY, useNow } from '../hooks.ts';
 import { formatDate, formatNumber, language, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
-import { settingsPath, type ShownEntry } from '../settings-place.ts';
+import { settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
 import { boardPathOf, openOnBoard } from '../sheet.ts';
 import { showWhenThere } from '../show-place.ts';
 import { tileNameOutside } from '../tile-names.ts';
@@ -112,12 +112,26 @@ function lookAtRoutine(id: string): Action {
 function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence' | 'action'> & { dismiss?: Entry['dismiss']; quiet?: boolean } {
   const { board, state, client, now } = ctx;
   switch (notice.kind) {
-    case 'routine-proposed':
+    case 'routine-proposed': {
+      const tile = notice.tile ? tileTitle(board, notice.tile) : null;
       return {
         title: t('{routine} waits for your yes', { routine: notice.routine.title }),
-        sentence: notice.tile ? t('A routine the assistant proposed for the tile “{tile}”.', { tile: tileTitle(board, notice.tile) }) : t('A routine the assistant proposed.'),
+        // Who proposed it, where its run is still known.
+        sentence:
+          notice.by === 'builder'
+            ? tile
+              ? t('A routine the builder proposed for the tile “{tile}”.', { tile })
+              : t('A routine the builder proposed.')
+            : notice.by === 'assistant'
+              ? tile
+                ? t('A routine the assistant proposed for the tile “{tile}”.', { tile })
+                : t('A routine the assistant proposed.')
+              : tile
+                ? t('A routine for the tile “{tile}”.', { tile })
+                : null,
         action: lookAtRoutine(notice.routine.id),
       };
+    }
     case 'routine-wants':
       return {
         title: t('{routine} asks for more', { routine: notice.routine.title }),
@@ -135,15 +149,15 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
     }
     case 'project-request':
       return {
-        title: notice.change === 'add' ? t('A project waits for your yes: {name}', { name: notice.name }) : t('An update of {name} waits for your yes', { name: notice.name }),
+        title: notice.change === 'add' ? t('A project waits for your yes: {name}', { name: notice.title }) : t('An update of {name} waits for your yes', { name: notice.title }),
         sentence: null,
         action: { label: t('Open Projects'), run: () => openSettings('projects') },
       };
     case 'setting-proposal': {
       const label = (notice.label && (notice.label[language()] ?? notice.label.en)) || notice.setting;
       return {
-        title: notice.by === 'builder' ? t('The builder suggests a value for {setting}', { setting: label }) : t('The assistant suggests a value for {setting}', { setting: label }),
-        sentence: t('A setting of the project {project}. Nothing changes until you set it.', { project: notice.project }),
+        title: notice.by === 'builder' ? t('The builder suggests a value for “{setting}”', { setting: label }) : t('The assistant suggests a value for “{setting}”', { setting: label }),
+        sentence: t('A setting of the project {project}. Nothing changes until you set it.', { project: notice.projectTitle }),
         action: { label: t('Open Projects'), run: () => openSettings('projects', `[data-project="${CSS.escape(notice.project)}"] .project-proposals`) },
       };
     }
@@ -425,6 +439,14 @@ function widgetOfFile(file: string): string | null {
   return match ? match[1]! : null;
 }
 
+/** The codes of a board file that could not be read at all: missing, no file, no JSON object. */
+const UNREADABLE = new Set(['problem.file_missing', 'problem.not_a_file', 'problem.invalid_json', 'problem.not_object', 'problem.theme_missing', 'problem.theme_not_object']);
+
+/** Whether a problem says its file could not be read at all; one without a code is the system's own reason why it could not be read. */
+function unreadable(problem: BoardResponse['problems'][number]): boolean {
+  return problem.messageSaid ? UNREADABLE.has(problem.messageSaid.code) : problem.level === 'error';
+}
+
 /** A short mark of a text (FNV-1a), so that a key names a problem's words without carrying them. */
 function markOf(text: string): string {
   let hash = 0x811c9dc5;
@@ -454,17 +476,66 @@ function pageProblems(ctx: Context): Entry[] {
     dismiss: server ? { label: t('Dismiss'), name: t('Dismiss “{title}”', { title }), run: () => client.dismissNotice(key) } : null,
   });
   const titleOf = (widget: string) => tileNameOutside(board, widget, board.widgets[widget]?.manifest.title ?? widget);
-  const out: Entry[] = board.problems.map((problem) => {
+  // The one thing to do about a broken file: the builder's chat on the board, with the request in its input.
+  const askBuilder = (request: string): Action | null =>
+    state.noBuilder
+      ? null
+      : {
+          label: t('Ask the builder to fix it'),
+          run: () => {
+            client.askBuilder(request);
+            navigate('/');
+          },
+        };
+  const out: Entry[] = [];
+  // The board's own two files: one entry each, whatever their problems.
+  const said = new Set<'board' | 'theme'>();
+  // A tile that cannot be shown: one entry for all its files' problems, in the person's words; the files and the parser's words are the builder's.
+  const broken = new Map<string, string[]>();
+  for (const problem of board.problems) {
     const widget = widgetOfFile(problem.file);
-    const shown = widget && board.widgets[widget] ? widget : null;
-    return entry(
-      `page:problem:${markOf(`${problem.file}\n${problem.message}`)}`,
-      shown ? t('Something is wrong in “{tile}”', { tile: titleOf(shown) }) : t('Something is wrong in {file}', { file: problem.file }),
-      // The hub's or the runner's sentence in the page's language.
-      saidText(problem.message, problem.messageSaid),
-      shown,
+    const occurrence = `${problem.file}\n${problem.message}`;
+    if (widget && !board.widgets[widget]) {
+      broken.set(widget, [...(broken.get(widget) ?? []), occurrence]);
+      continue;
+    }
+    const key = `page:problem:${markOf(occurrence)}`;
+    if (problem.file === 'board.json' && unreadable(problem)) {
+      if (!said.has('board')) {
+        said.add('board');
+        out.push({
+          ...entry(key, t('Your board could not be read'), t('It shows no tiles until it is fixed.'), null),
+          action: askBuilder(t('My board cannot be read: board.json is missing or broken. Fix it so that my tiles show again.')),
+        });
+      }
+      continue;
+    }
+    if (problem.file === 'theme.json' && unreadable(problem)) {
+      if (!said.has('theme')) {
+        said.add('theme');
+        out.push({
+          ...entry(key, t('Your board’s look could not be read'), t('It shows the standard look until you choose one in {place}.', { place: settingsPlace('look') }), null),
+          action: { label: t('Choose a look'), run: () => openSettings('look') },
+        });
+      }
+      continue;
+    }
+    out.push(
+      entry(
+        key,
+        widget ? t('Something is wrong in “{tile}”', { tile: titleOf(widget) }) : t('Something is wrong in {file}', { file: problem.file }),
+        // The hub's or the runner's sentence in the page's language.
+        saidText(problem.message, problem.messageSaid),
+        widget,
+      ),
     );
-  });
+  }
+  for (const [widget, occurrences] of broken) {
+    out.push({
+      ...entry(`page:problem:${markOf(occurrences.join('\n'))}`, t('The tile “{tile}” can’t be shown', { tile: tileNameOutside(board, widget, widget) }), t('A file of it is broken.'), null),
+      action: askBuilder(t('The tile {name} cannot be shown: a file in widgets/{name}/ is broken. Fix it so that the tile shows again.', { name: widget })),
+    });
+  }
   for (const [widget, trouble] of Object.entries(state.tileTrouble)) {
     out.push(
       trouble.stopped

@@ -344,7 +344,7 @@ describe('a run proposes a value, the person sets it', () => {
     expect(made.body.message).toContain('Nothing is set yet: the person sets it with one press under your answer, or in Settings, Projects.');
     const run = triggersOf(runner, 'agent-run').at(-1)!.run;
     expect(await waiting()).toEqual([
-      { id: made.body.proposal, project: 'coach_tool', setting: expect.objectContaining({ env: 'COACH_NAME', label: { en: "Coach's name", de: 'Name des Coachs' } }), value: 'Kai', current: 'Ondrix', by: 'assistant', run, at: '2026-12-16T10:00:00.000Z' },
+      { id: made.body.proposal, project: 'coach_tool', projectTitle: 'coach-tool', setting: expect.objectContaining({ env: 'COACH_NAME', label: { en: "Coach's name", de: 'Name des Coachs' } }), value: 'Kai', current: 'Ondrix', by: 'assistant', run, at: '2026-12-16T10:00:00.000Z' },
     ]);
     // The list of projects carries it, for the card under the answer.
     expect((await world.api('GET', '/api/projects', { as: 'alice' })).body.projects[0].settings.proposals).toHaveLength(1);
@@ -478,7 +478,7 @@ describe('a run proposes a value, the person sets it', () => {
     const id = (await propose(assistant, 'COACH_NAME', 'Kai')).body.proposal as string;
     const notices = async () => ((await world.api('GET', '/api/notices', { as: 'alice' })).body.notices as Array<Record<string, any>>).filter((n) => n.kind === 'setting-proposal');
     expect(await notices()).toEqual([
-      expect.objectContaining({ key: `setting-proposal:${id}`, group: 'waiting', proposal: id, project: 'coach_tool', setting: 'COACH_NAME', label: { en: "Coach's name", de: 'Name des Coachs' }, by: 'assistant' }),
+      expect.objectContaining({ key: `setting-proposal:${id}`, group: 'waiting', proposal: id, project: 'coach_tool', projectTitle: 'coach-tool', setting: 'COACH_NAME', label: { en: "Coach's name", de: 'Name des Coachs' }, by: 'assistant' }),
     ]);
     expect((await setIt(id)).status).toBe(200);
     expect(await notices()).toEqual([]);

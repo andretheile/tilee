@@ -944,7 +944,7 @@ function EveryoneStage({
     const again = proposal.state === 'waiting' && proposal.galleryHas !== null;
     return (
       <Stage n={3} stage="everyone" state={again ? 'open' : 'waits'} title={title}>
-        <ProposalLine proposal={proposal} />
+        <ProposalLine proposal={proposal} deciding={state.admin} />
         {proposal.state === 'waiting' && (
           <button type="button" className="button button-small" disabled={busy} onClick={() => void takeBack()}>
             {busy && <SpinnerIcon size={12} />} {t('Take it back')}
@@ -958,13 +958,13 @@ function EveryoneStage({
   if (proposal?.state === 'merged' && proposal.entryVersion === shown.version) {
     return (
       <Stage n={3} stage="everyone" state="done" title={title}>
-        <ProposalLine proposal={proposal} />
+        <ProposalLine proposal={proposal} deciding={state.admin} />
       </Stage>
     );
   }
   return (
     <Stage n={3} stage="everyone" state="open" title={title}>
-      {proposal && <ProposalLine proposal={proposal} />}
+      {proposal && <ProposalLine proposal={proposal} deciding={state.admin} />}
       {form}
     </Stage>
   );
@@ -976,10 +976,10 @@ export function takeBackError(failure: unknown): string {
 }
 
 /** Where the proposal stands, with the administrator's sentence or the check's faults, and its link at the gallery. */
-function ProposalLine({ proposal }: { proposal: ProposalView }) {
+function ProposalLine({ proposal, deciding }: { proposal: ProposalView; deciding: boolean }) {
   return (
     <div className="copy-proposal" data-testid="proposal" data-state={proposal.state} data-proposal={proposal.id}>
-      <p role="status">{proposalStateText(proposal.state)}</p>
+      <p role="status">{proposalStateText(proposal.state, deciding)}</p>
       {proposal.galleryHas !== null && (
         <p className="gallery-proposal-reason" data-testid="gallery-has">
           {t('It could not be sent: the gallery has version {version} of it already. Propose it again as the next version.', { version: proposal.galleryHas })}

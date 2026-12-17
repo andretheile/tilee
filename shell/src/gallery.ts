@@ -96,11 +96,11 @@ export function galleryProjectConsentText(project: Pick<EntryProjectView, 'name'
   );
 }
 
-/** Where a proposal for everyone stands, in one sentence for its person and the administrators. */
-export function proposalStateText(state: ProposalState): string {
+/** Where a proposal for everyone stands, in one sentence for its person and the administrators; `deciding`: the reader is an administrator, who decides a waiting one. */
+export function proposalStateText(state: ProposalState, deciding: boolean): string {
   switch (state) {
     case 'waiting':
-      return t('Proposed for everyone: it waits for this server’s administrator.');
+      return deciding ? t('Proposed for everyone: it waits for you to send it or decline it.') : t('Proposed for everyone: it waits for this server’s administrator.');
     case 'sending':
       return t('Being sent to the gallery.');
     case 'sent':

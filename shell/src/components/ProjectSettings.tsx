@@ -271,7 +271,7 @@ export function SettingProposalCard({ proposal, client, place }: { proposal: Pro
   const label = labelOf(proposal.setting);
   const values = {
     setting: label,
-    project: proposal.project,
+    project: proposal.projectTitle,
     old: proposalValue(proposal.setting, proposal.current, cut),
     new: <strong className="setting-proposal-value">{proposalValue(proposal.setting, proposal.value, cut)}</strong>,
   };
@@ -295,11 +295,11 @@ export function SettingProposalCard({ proposal, client, place }: { proposal: Pro
       data-setting={proposal.setting.env}
       data-testid="setting-proposal"
       role="group"
-      aria-label={proposal.by === 'builder' ? t('The builder suggests a value for {setting}', { setting: label }) : t('The assistant suggests a value for {setting}', { setting: label })}
+      aria-label={proposal.by === 'builder' ? t('The builder suggests a value for “{setting}”', { setting: label }) : t('The assistant suggests a value for “{setting}”', { setting: label })}
     >
       <p className="routine-proposal-head">
         <span>
-          {proposal.by === 'builder' ? tx('The builder suggests: {setting}, {project}: {old} → {new}', values) : tx('The assistant suggests: {setting}, {project}: {old} → {new}', values)}
+          {proposal.by === 'builder' ? tx('The builder suggests for “{setting}” of {project}: {old} → {new}', values) : tx('The assistant suggests for “{setting}” of {project}: {old} → {new}', values)}
         </span>
       </p>
       <div className="routine-proposal-actions">

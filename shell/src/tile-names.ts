@@ -1,5 +1,6 @@
 // A tile named outside its folder: "{folder} · {tile}", so that a line of Now or a notice says where
-// the tile is. On the folder's own page, and for a tile on the board itself, its title alone.
+// the tile is. On the folder's own page, for a tile on the board itself, and for a tile whose folder
+// has its name (a folder without a name of its own takes its cover tile's), its title alone.
 
 import { folderName, folderOf, type BoardResponse } from '@tilee/hub/shared';
 import { t } from './i18n/index.ts';
@@ -8,5 +9,6 @@ import { t } from './i18n/index.ts';
 export function tileNameOutside(board: BoardResponse, widget: string, title: string): string {
   const folder = folderOf(board.board.pinned, widget);
   if (!folder) return title;
-  return t('{folder} · {tile}', { folder: folderName(folder, (name) => board.widgets[name]?.manifest.title), tile: title });
+  const name = folderName(folder, (each) => board.widgets[each]?.manifest.title);
+  return name === title ? title : t('{folder} · {tile}', { folder: name, tile: title });
 }

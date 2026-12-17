@@ -9,11 +9,14 @@
 // runner is shown as text.
 
 import { useEffect, useRef, useState } from 'react';
-import type { ProjectLicence, PackagesRequestView, ProjectRequestView, ProjectView, RepositoryRequestView } from '@tilee/hub/shared';
+import { projectTitle, type ProjectLicence, type PackagesRequestView, type ProjectRequestView, type ProjectView, type RepositoryRequestView } from '@tilee/hub/shared';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { FromPyPI, Hosts, MainPackage, PackagesList, Reach } from './ProjectParts.tsx';
 import { ProjectSettingsForm, SettingProposals } from './ProjectSettings.tsx';
+
+/** A project or a request about one as a person reads it: by its main package, a repository by its name. */
+const titleOf = (p: ProjectView | ProjectRequestView) => projectTitle(p.name, p.source === 'packages' ? p.package : null);
 
 const mb = (bytes: number) => (bytes / 1048576).toFixed(bytes < 10 * 1048576 ? 1 : 0);
 
@@ -156,7 +159,7 @@ function RequestCard({ r, busy, onApprove, onDecline }: { r: ProjectRequestView;
   return (
     <div className="project-update-card" data-status={r.status} data-replaced={r.replaced && r.status === 'pending' ? '' : undefined}>
       <div className="project-update-header">
-        <strong>{r.kind === 'add' ? t('Add the project {name}', { name: r.name }) : t('Change the project {name}', { name: r.name })}</strong>
+        <strong>{r.kind === 'add' ? t('Add the project {name}', { name: titleOf(r) }) : t('Change the project {name}', { name: titleOf(r) })}</strong>
       </div>
       {r.replaced && r.status === 'pending' && <p className="form-error">{t('This request took the place of one that waited before: read it again before you answer.')}</p>}
       {r.source === 'packages' ? <PackagesRequest r={r} /> : <RepositoryRequest r={r} />}
@@ -273,7 +276,7 @@ export function ProjectsSettings({ state, client, project = null }: { state: Cli
             {projects.map((p) => (
               <li key={p.name} className="project-item" data-project={p.name}>
                 <div className="project-item-head">
-                  <strong>{p.name}</strong> <span className="badge">{STATE[p.state]()}</span>
+                  <strong>{titleOf(p)}</strong> <span className="badge">{STATE[p.state]()}</span>
                   {p.env && <span className="badge">{p.env}</span>}
                 </div>
                 {p.source === 'packages' ? (
@@ -298,7 +301,7 @@ export function ProjectsSettings({ state, client, project = null }: { state: Cli
                     {p.source === 'packages' && p.offeredBy !== null ? t('What {name} says it is for: {purpose}', { name: p.offeredBy, purpose: p.purpose }) : t('What the builder says it is for: {purpose}', { purpose: p.purpose })}
                   </p>
                 )}
-                <section className="project-settings" aria-label={t('Settings of {name}', { name: p.name })} data-testid="project-settings">
+                <section className="project-settings" aria-label={t('Settings of {name}', { name: titleOf(p) })} data-testid="project-settings">
                   <h4 className="project-settings-title" tabIndex={-1}>
                     {t('Settings')}
                   </h4>
@@ -311,7 +314,7 @@ export function ProjectsSettings({ state, client, project = null }: { state: Cli
                     className="button button-small"
                     disabled={busyId === p.name}
                     onClick={() => {
-                      if (window.confirm(t('Remove the project {name}? Its folder in the workspace is emptied; its tiles stop working until it is added again.', { name: p.name }))) void act(p.name, () => client.removeProject(p.name));
+                      if (window.confirm(t('Remove the project {name}? Its folder in the workspace is emptied; its tiles stop working until it is added again.', { name: titleOf(p) }))) void act(p.name, () => client.removeProject(p.name));
                     }}
                   >
                     {t('Remove')}

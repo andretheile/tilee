@@ -173,10 +173,12 @@ test('proposed, seen by the administrator, opened, sent, merged: both see where 
     const row = dialog.locator('.proposal-row').filter({ hasText: person.handle });
     await expect(row).toContainText('Note');
     await expect(row).toContainText(`by ${person.handle}`);
-    await expect(row).toContainText('Proposed for everyone: it waits for this server’s administrator.');
+    // The administrator is the one it waits for.
+    await expect(row).toContainText('Proposed for everyone: it waits for you to send it or decline it.');
     await shot(dialog, 'admin-list');
     await row.getByRole('button', { name: 'Open' }).click();
     const opened = dialog.getByTestId('proposal-opened');
+    await expect(opened.getByTestId('proposal-state')).toHaveText('Proposed for everyone: it waits for you to send it or decline it.');
     await expect(opened.locator('details.code-file summary code')).toHaveText(['idea.json', 'index.html', 'widget.json', 'example.json']);
     await expect(opened.frameLocator('iframe').getByText('an example')).toBeVisible({ timeout: 15_000 });
     await shot(dialog, 'admin-opened');

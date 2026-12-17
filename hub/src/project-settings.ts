@@ -43,6 +43,7 @@ import { RateLimiter } from './limiter.ts';
 import { checkValue, readSettings, settingRequired, valuesSizeProblem, type DeclaredSetting, type DeclaredSettings } from '@tilee/rules/project-settings';
 import { packageKey, packageLock } from '@tilee/rules/project-request';
 import type { Language, ProjectSettingHow, ProjectSettingProposal, ProjectSettingView, ProjectSettingsResponse } from './shared/types.ts';
+import { projectTitle } from './shared/names.ts';
 import type { DirectTrigger, TriggerHub } from './triggers.ts';
 
 /** What the runner is sent of one project: the values the person set, by name. */
@@ -177,7 +178,7 @@ export class ProjectSettingsStore {
     const waiting = this.#proposalRows(user, name);
     declared.optional.forEach((entry, i) => {
       const row = waiting.find((r) => r.name === entry.env);
-      if (row) proposals.push({ id: row.id, project: name, setting: entry, value: row.value, current: settings[i]!.value, by: row.by_whom, run: row.run, at: row.proposed_at });
+      if (row) proposals.push({ id: row.id, project: name, projectTitle: projectTitle(name, p.package), setting: entry, value: row.value, current: settings[i]!.value, by: row.by_whom, run: row.run, at: row.proposed_at });
     });
     return { ...base, state: 'declared', problem: null, settings, missing: settings.filter((s) => s.from === null).map((s) => s.env), proposals };
   }

@@ -848,6 +848,8 @@ export interface ProjectSettingsSummary {
 export interface ProjectSettingProposal {
   id: string;
   project: string;
+  /** How a person reads the project: its main package's name. */
+  projectTitle: string;
   /** The setting's entry as the package declares it now. */
   setting: DeclaredSetting;
   value: string;
@@ -4128,12 +4130,14 @@ export interface NoticeTile {
  */
 export type NoticeFacts =
   // Waiting for you.
-  | { kind: 'routine-proposed'; routine: RoutineRef; tile: NoticeTile | null }
+  /** `by`: the conversation of the run that proposed or changed it; null where that run is no longer known. */
+  | { kind: 'routine-proposed'; routine: RoutineRef; tile: NoticeTile | null; by: 'builder' | 'assistant' | null }
   | { kind: 'routine-wants'; routine: RoutineRef; tile: NoticeTile | null; writes: string[]; onEvent: boolean; tell: ChannelName[] }
   | { kind: 'job-request'; request: string; tile: NoticeTile; job: string }
-  | { kind: 'project-request'; request: string; name: string; change: 'add' | 'update' }
-  /** A run proposes a value for a project's setting: `setting` is its name, `label` the package's words for it. */
-  | { kind: 'setting-proposal'; proposal: string; project: string; setting: string; label: SettingWords | null; by: 'builder' | 'assistant' }
+  /** `title`: how a person reads the project, its main package's name for packages, else its name. */
+  | { kind: 'project-request'; request: string; name: string; title: string; change: 'add' | 'update' }
+  /** A run proposes a value for a project's setting: `setting` is its name, `label` the package's words for it, `projectTitle` the project's main package. */
+  | { kind: 'setting-proposal'; proposal: string; project: string; projectTitle: string; setting: string; label: SettingWords | null; by: 'builder' | 'assistant' }
   | { kind: 'table-grant'; table: string }
   | { kind: 'tile-run'; tile: NoticeTile; connector: string; state: 'waits' | 'changed' }
   | { kind: 'signin'; agent: AgentName; expiresAt: string; ended: boolean }

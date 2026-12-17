@@ -18,7 +18,7 @@ import { apiCall, boardFiles, claudeReady, expect, pinned, test, type World } fr
 import { openChat, sideways } from '../support/page.ts';
 import type { ServerHub } from '../support/hub.ts';
 import { G } from '../support/german.ts';
-import { tileMenuEntry } from '../support/menu.ts';
+import { noticeOf, openNotices, tileMenuEntry } from '../support/menu.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
 /** A picture of `target` whole: the window tall, and the settings' dialog for the moment as tall as it. */
@@ -320,10 +320,18 @@ test('the assistant proposes: a card under its answer and first on the project\'
   const { page } = await proposingReady(world, server, 'prop');
   const panel = await openChat(page);
   await say(page, 'Call me coach Kai');
-  const card = panel.getByRole('group', { name: "The assistant suggests a value for Coach's name" });
-  await expect(card).toHaveText(/The assistant suggests: Coach's name, coach_tool: Ondrix → Kai/);
+  // The setting's name in quotes, the project by its package, never by its name in the workspace.
+  const card = panel.getByRole('group', { name: "The assistant suggests a value for “Coach's name”" });
+  await expect(card).toHaveText(/The assistant suggests for “Coach's name” of coach-tool: Ondrix → Kai/);
   await expect(card.locator('.setting-proposal-value')).toHaveText('Kai');
   await shot(panel, 'settings4-chat-desktop');
+  // The notice says it in the same words.
+  const waiting = noticeOf(await openNotices(page), 'setting-proposal');
+  await expect(waiting.locator('.notice-title')).toHaveText('The assistant suggests a value for “Coach\'s name”');
+  await expect(waiting.locator('.notice-sentence')).toHaveText('A setting of the project coach-tool. Nothing changes until you set it.');
+  await page.keyboard.press('Escape');
+  // The bell's press closed the chat: open again, the card is still there.
+  await openChat(page);
   // Nothing is set before the press.
   expect((await settingsOfFull(page)).settings.find((s) => s.env === 'COACH_NAME')).toMatchObject({ value: 'Ondrix', from: 'default' });
   await card.getByRole('button', { name: 'Set' }).click();
@@ -335,12 +343,13 @@ test('the assistant proposes: a card under its answer and first on the project\'
 
   // A long value: cut under the answer, whole on the project's card.
   await say(page, 'I moved to Lisbon');
-  const home = panel.getByRole('group', { name: 'The assistant suggests a value for Where you usually train' });
+  const home = panel.getByRole('group', { name: 'The assistant suggests a value for “Where you usually train”' });
   await expect(home).toContainText('not set →');
   const cut = await home.locator('.setting-proposal-value').textContent();
   expect(cut?.endsWith('…')).toBe(true);
   expect([...(cut ?? '')].length).toBe(60);
   await page.goto('/settings/projects');
+  await expect(settingsDialog(page).locator('.project-item[data-project="coach_tool"] .project-item-head strong')).toHaveText('coach-tool');
   const proposals = part(page).getByTestId('project-proposals');
   await expect(proposals.locator('.setting-proposal-value')).toHaveText(LONG_PLACE);
   // First on the card, above the form.
@@ -369,8 +378,8 @@ test('a proposal in German, and under the answer at a phone\'s width', async ({ 
   const input = page.getByLabel(G('Message to the assistant'));
   await input.fill('Nenn mich Coach Kai');
   await input.press('Enter');
-  const card = panel.getByRole('group', { name: G('The assistant suggests a value for {setting}', { setting: 'Name des Coachs' }) });
-  await expect(card).toHaveText(new RegExp(G('The assistant suggests: {setting}, {project}: {old} → {new}', { setting: 'Name des Coachs', project: 'coach_tool', old: 'Ondrix', new: 'Kai' })));
+  const card = panel.getByRole('group', { name: G('The assistant suggests a value for “{setting}”', { setting: 'Name des Coachs' }) });
+  await expect(card).toHaveText(new RegExp(G('The assistant suggests for “{setting}” of {project}: {old} → {new}', { setting: 'Name des Coachs', project: 'coach-tool', old: 'Ondrix', new: 'Kai' })));
   await expect(card.getByRole('button', { name: G('Not now') })).toBeVisible();
   expect(await sideways(page)).toBeLessThanOrEqual(0);
   await shot(panel, 'settings4-chat-390-german');
