@@ -31,6 +31,7 @@
 // says where and what to write instead; a text of the contract's in it is cut and has no hidden
 // characters.
 
+import { codePoints } from './text.ts';
 import { hiddenCharacterIn } from './project-request.ts';
 
 export const SETTING_TYPES = ['text', 'number', 'switch', 'choice', 'choices', 'time_zone', 'language'] as const;
@@ -130,7 +131,6 @@ export function shown(raw: unknown): string {
   return cut.length > 40 ? `${cut.slice(0, 39).join('')}…` : clean;
 }
 
-const codePoints = (text: string) => [...text].length;
 const utf8Bytes = (text: string) => new TextEncoder().encode(text).length;
 
 /** Why `name` cannot be a setting's (or the contract's no_dotenv_env), or null. */

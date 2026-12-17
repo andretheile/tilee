@@ -33,6 +33,7 @@
 // pages shared between entries by their hash. What an account's snapshots keep on disk counts toward
 // UPLOADS_LIMIT_MB, each view by its own files' sizes (runner-uploads.ts).
 
+import { oneLine } from '@tilee/rules/text';
 import { createHash } from 'node:crypto';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
@@ -89,7 +90,6 @@ function checkUploadedProblems(value: unknown): ProblemsCheck {
   if (value === undefined || value === null) return { ok: true, problems: [] };
   if (!Array.isArray(value)) return { ok: false, message: 'problems must be an array of { "level", "file", "message" }' };
   if (value.length > SNAPSHOT_MAX_PROBLEMS) return { ok: false, message: `problems may have at most ${SNAPSHOT_MAX_PROBLEMS} entries` };
-  const clean = (text: string, max: number) => [...text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()].slice(0, max).join('');
   const problems: Problem[] = [];
   for (const [index, item] of value.entries()) {
     const entry = item as { level?: unknown; file?: unknown; message?: unknown } | null;
@@ -102,9 +102,9 @@ function checkUploadedProblems(value: unknown): ProblemsCheck {
     ) {
       return { ok: false, message: `problems[${index}] must be { "level": "error" or "warning", "file": "...", "message": "..." }` };
     }
-    const message = clean(entry.message, UPLOADED_MESSAGE_MAX);
+    const message = oneLine(entry.message, UPLOADED_MESSAGE_MAX);
     if (!message) return { ok: false, message: `problems[${index}].message must not be empty` };
-    problems.push({ level: entry.level, file: clean(entry.file, UPLOADED_FILE_MAX) || '.', message });
+    problems.push({ level: entry.level, file: oneLine(entry.file, UPLOADED_FILE_MAX) || '.', message });
   }
   return { ok: true, problems };
 }
@@ -300,7 +300,7 @@ function checkNotTaken(value: unknown): { ok: true; list: { path: string; reason
     if (!entry || typeof entry.path !== 'string' || snapshotPathWidget(entry.path, 'published') === null || typeof entry.reason !== 'string') {
       return { ok: false, message: `notTaken[${i}] must be { "path": a snapshot's path, "reason": "..." }` };
     }
-    const reason = [...entry.reason.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()].slice(0, 300).join('') || 'not taken';
+    const reason = oneLine(entry.reason, 300) || 'not taken';
     list.push({ path: entry.path, reason });
   }
   return { ok: true, list };

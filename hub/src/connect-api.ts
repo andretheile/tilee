@@ -11,6 +11,7 @@
 // store secrets, so it follows their rule too: no connect script for a workspace that cannot keep
 // secrets (secretsRefusal).
 
+import { oneLine } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -34,7 +35,7 @@ const line = (max: number) =>
     .nullable()
     .optional()
     .transform((text) => {
-      const clean = [...(text ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()].slice(0, max).join('');
+      const clean = oneLine(text ?? '', max);
       return clean || null;
     });
 
@@ -50,7 +51,7 @@ const connectStepSchema = z.discriminatedUnion(
       message: z
         .string()
         .optional()
-        .transform((m) => [...(m ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()].slice(0, DONE_MESSAGE_MAX).join('')),
+        .transform((m) => oneLine(m ?? '', DONE_MESSAGE_MAX)),
       // The message's code; one that is not a code is left out.
       messageSaid: z.unknown().optional().transform((v) => saidOf(v)),
     }),

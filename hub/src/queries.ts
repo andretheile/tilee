@@ -35,6 +35,7 @@
 //   that user, or a second answer, is refused, and so is an answer of the wrong shape or size.
 // - Nothing of a query's rows is logged, and nothing but the last answer is stored.
 
+import { oneLine } from '@tilee/rules/text';
 import { createHash, randomUUID } from 'node:crypto';
 import { RateLimiter } from './limiter.ts';
 import type { DataStore } from './store.ts';
@@ -266,8 +267,6 @@ function shallow(value: unknown, depth: number): boolean {
   return true;
 }
 
-const cut = (text: string, max: number) => [...text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()].slice(0, max).join('');
-
 function columnsOf(raw: unknown): QueryColumn[] | string {
   if (!Array.isArray(raw)) return 'columns must be a list of { "name", "type" }';
   if (raw.length > COLUMNS_MAX) return `at most ${COLUMNS_MAX} columns`;
@@ -294,7 +293,7 @@ function parseQueryAnswer(raw: unknown, maxRows: number): Settled | string {
     if (!error || typeof error !== 'object' || !(QUERY_ERROR_CODES as readonly unknown[]).includes(error.code)) {
       return `error.code is ${QUERY_ERROR_CODES.map((c) => `"${c}"`).join(', ')}`;
     }
-    const message = typeof error.message === 'string' ? cut(error.message, MESSAGE_MAX) : '';
+    const message = typeof error.message === 'string' ? oneLine(error.message, MESSAGE_MAX) : '';
     return { kind: 'error', code: error.code as QueryErrorCode, message };
   }
   if (Object.keys(body).some((key) => !['columns', 'rows', 'more'].includes(key))) return 'an answer is { "columns", "rows", "more" } and nothing else';
@@ -317,7 +316,7 @@ function parseInfoAnswer(raw: unknown): Settled | string {
   if ('error' in body) {
     const error = body.error as Record<string, unknown> | null;
     if (!error || typeof error !== 'object' || !(QUERY_ERROR_CODES as readonly unknown[]).includes(error.code)) return 'error.code is one of the codes of a query';
-    return { kind: 'error', code: error.code as QueryErrorCode, message: typeof error.message === 'string' ? cut(error.message, MESSAGE_MAX) : '' };
+    return { kind: 'error', code: error.code as QueryErrorCode, message: typeof error.message === 'string' ? oneLine(error.message, MESSAGE_MAX) : '' };
   }
   if (Object.keys(body).some((key) => key !== 'tables' && key !== 'bytes' && key !== 'present')) return 'an answer is { "tables", "bytes" } and nothing else';
   if (body.present !== undefined && typeof body.present !== 'boolean') return 'present must be true or false';

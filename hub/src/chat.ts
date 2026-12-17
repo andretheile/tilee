@@ -19,12 +19,13 @@
 // the kind of run. Only its SHA-256 is stored, and it works only while its run is running: the
 // lookup joins the run and checks its status, and the row is deleted when the run ends.
 
+import { CONTROL_OR_BIDI } from '@tilee/rules/text';
+import { oneLine } from '@tilee/rules/text';
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { choicesFor, INTERNET_DEFAULTS, isModelName, MODEL_DEFAULTS, type ModelSettings } from './models.ts';
 import { cannotSentence, plain, reported, say, sentences, storedSaid, type HubCode, type Sentence } from './said.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
-import { CONTROL_OR_BIDI } from './library-check.ts';
 import {
   AGENT_LABELS,
   CHAT_COMMANDS,
@@ -1348,7 +1349,7 @@ export class ChatHub {
         // the hub's own record, whatever the event says.
         // A run without a level (a builder run) keeps none, and a second start event changes nothing.
         if (event.internet) {
-          const note = event.internet.note ? [...event.internet.note.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()].slice(0, RUN_INTERNET_NOTE_MAX).join('') : null;
+          const note = event.internet.note ? oneLine(event.internet.note, RUN_INTERNET_NOTE_MAX) : null;
           // Its code only with the whole note: one that was cut is shown as it came.
           const noteSaid = note && note === event.internet.note ? saidOf(event.noteSaid) : null;
           const kept = this.#db

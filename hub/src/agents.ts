@@ -5,6 +5,7 @@
 // workspace token. A report never carries an account name, an email address or a token; the hub
 // also drops a `detail` that looks as if it did, so a careless adapter cannot put one on the page.
 
+import { oneLine } from '@tilee/rules/text';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { cleanModelList, looksPrivate, MODEL_LIST_MAX } from '@tilee/rules/model-names';
@@ -59,11 +60,6 @@ export const agentReportSchema = z.object({
     }),
 });
 
-/** Text a person could read, cut to `max` characters, without control characters. */
-function cleanText(text: string, max: number): string {
-  return [...text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()].slice(0, max).join('');
-}
-
 /** Whether a value of a said, or of a sentence in it, looks private (looksPrivate). */
 function saidLooksPrivate(said: Said): boolean {
   return Object.values(said.values ?? {}).some((v) => (typeof v === 'string' ? looksPrivate(v) : typeof v === 'object' ? saidLooksPrivate(v) : false));
@@ -74,10 +70,10 @@ function saidLooksPrivate(said: Said): boolean {
  * its models only while it is signed in, each a model name for `agent` (cleanModelList).
  */
 export function cleanAgentState(state: z.infer<typeof stateSchema>, agent: AgentName): AgentState {
-  const detail = cleanText(state.detail ?? '', DETAIL_MAX);
+  const detail = oneLine(state.detail ?? '', DETAIL_MAX);
   // A code goes with the whole detail only, and never with one that looks private.
   const detailSaid = detail && detail === state.detail && !looksPrivate(detail) && state.detailSaid && !saidLooksPrivate(state.detailSaid) ? state.detailSaid : null;
-  const version = state.version ? cleanText(state.version, VERSION_MAX) : null;
+  const version = state.version ? oneLine(state.version, VERSION_MAX) : null;
   return {
     installed: state.installed,
     version: version && !looksPrivate(version) ? version : null,

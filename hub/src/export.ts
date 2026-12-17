@@ -16,6 +16,7 @@
 // The names' rule and the bounds the runner sends by are rules/export-names.ts, which the runner
 // applies too.
 
+import { HIDDEN_IN_NAME } from '@tilee/rules/text';
 import { randomUUID } from 'node:crypto';
 import { RateLimiter } from './limiter.ts';
 import { EXPORT_FILE_MAX_BYTES, EXPORT_FILES_MAX, EXPORT_FILES_MAX_BYTES, EXPORT_HEADER_MAX_BYTES, EXPORT_LEFT_MAX, exportPathProblem } from '@tilee/rules/export-names';
@@ -156,7 +157,7 @@ type UploadParse = { ok: true; answer: RunnerExport } | { ok: false; status: 400
 
 const SHA = /^[0-9a-f]{4,64}$/;
 /** What shows nothing, or changes the direction of text, in a name the README repeats. */
-const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/gu;
+const HIDDEN = new RegExp(HIDDEN_IN_NAME, 'gu');
 
 /** A name or a message of the runner's as the README and the page may show it: one line, visible letters, at most `max` characters. */
 function shownText(text: string, max: number): string {

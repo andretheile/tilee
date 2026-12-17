@@ -4,7 +4,9 @@
 // @tilee/rules): the hub checks with it what a runner sends, the runner checks what it sends
 // before it goes, and the mock hub of the runner's tests checks with it too.
 //
-// No imports: Node runs it as it is in the hub's image and in a workspace's.
+// No imports but the rules' own: Node runs it as it is in the hub's image and in a workspace's.
+
+import { codePoints } from './text.ts';
 
 export const PROJECT_REQUEST_MAX_BYTES = 256 * 1024;
 const PROJECT_REQUEST_LOCK_FILES = ['requirements.lock', 'requirements.txt', 'uv.lock', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml'] as const;
@@ -66,13 +68,6 @@ const HIDDEN_IN_TEXT = hiddenClass([0x09, 0x0a], 'gu');
 /** Whether a text holds a hidden character (with `lines`, a line feed and a tab are allowed). */
 export function hiddenCharacterIn(text: string, lines = false): boolean {
   return (lines ? CONTROL : CONTROL_LINE).test(text);
-}
-
-/** Its length as the helper counts it: in code points, never UTF-16 units. */
-function codePoints(text: string): number {
-  let n = 0;
-  for (const _ of text) n += 1;
-  return n;
 }
 
 /**

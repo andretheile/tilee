@@ -30,12 +30,13 @@
 // a playbook (rules/playbook.ts, through readCopy) and is at most PLAYBOOK_LIMITS.bytes. Every function
 // here takes any bytes and never throws on them.
 
+import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { coverWarnings } from './cover-check.ts';
 import { say, type Sentence } from './said.ts';
-import { CONTROL_OR_BIDI, PROBLEMS_KEPT, orderedProblems, readCopy, scanCopy } from './library-check.ts';
+import { PROBLEMS_KEPT, orderedProblems, readCopy, scanCopy } from './library-check.ts';
 import {
   checkIndexProject,
   GALLERY_PROJECT_LIMITS,

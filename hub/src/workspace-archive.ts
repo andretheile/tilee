@@ -26,6 +26,7 @@
 // addresses, hosts for embeds, routines' approvals and the internet levels are left out or come back
 // switched off, and the import names each of them.
 
+import { ASCII_CONTROL, codePoints } from '@tilee/rules/text';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -77,14 +78,8 @@ const JSON_COLUMN_MAX = 64 * 1024;
 const ATTACHMENTS_MAX = UPLOADS_PER_MESSAGE * (64 * 1024 + 4096);
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
 
-const codePoints = (s: string): number => {
-  let n = 0;
-  for (const _ of s) n++;
-  return n;
-};
-
 function isValidTimeZone(tz: string): boolean {
-  if (tz.length === 0 || tz.length > 100 || /[\u0000-\u001f\u007f]/.test(tz)) return false;
+  if (tz.length === 0 || tz.length > 100 || ASCII_CONTROL.test(tz)) return false;
   try {
     Intl.DateTimeFormat('en-US', { timeZone: tz });
     return true;
@@ -179,7 +174,7 @@ const listSchema = z.strictObject({
   name: z
     .string()
     .min(1)
-    .refine((s) => codePoints(s) <= LIST_NAME_MAX && !/[\u0000-\u001f\u007f]/.test(s), 'not a list name'),
+    .refine((s) => codePoints(s) <= LIST_NAME_MAX && !ASCII_CONTROL.test(s), 'not a list name'),
   createdAt: iso,
   members: z.array(z.strictObject({ userId: handle, addedAt: iso })).max(LIST_MAX_MEMBERS),
 });
@@ -271,7 +266,7 @@ const hubArchiveSchema = z.strictObject({
       .array(
         z.strictObject({
           widget: widgetName,
-          title: z.string().refine((s) => codePoints(s) <= TILE_CHAT_TITLE_MAX && !/[\u0000-\u001f\u007f]/.test(s) && s.trim() !== '', 'not the title of a tile chat'),
+          title: z.string().refine((s) => codePoints(s) <= TILE_CHAT_TITLE_MAX && !ASCII_CONTROL.test(s) && s.trim() !== '', 'not the title of a tile chat'),
           createdAt: iso,
         }),
       )

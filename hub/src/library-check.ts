@@ -39,6 +39,7 @@
 // gallery instead, judged on its own (gallery-project.ts): the caller says whether the gallery has
 // one of that name that passed, and nothing of it goes with the copy.
 
+import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { createHash, randomBytes, randomFillSync } from 'node:crypto';
 import { say, type Sentence } from './said.ts';
 import { contactsOf } from '@tilee/rules/taken';
@@ -88,8 +89,6 @@ const FILE_NAME_MAX = 200;
 
 const bytes = (text: string): number => Buffer.byteLength(text, 'utf8');
 
-/** C0 and C1 controls, DEL, the line and paragraph separators and every character that changes the direction of text. */
-export const CONTROL_OR_BIDI = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
 const CONTROL_OR_BIDI_ALL = new RegExp(CONTROL_OR_BIDI.source, 'g');
 
 const NAMED_ESCAPES: Record<string, string> = { '\n': '\\n', '\r': '\\r', '\t': '\\t' };

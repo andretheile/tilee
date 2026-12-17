@@ -19,6 +19,7 @@
 // Whether a routine arranges the board (`arranges`) is the user's alone, like `writes`: a token that
 // sends it, true or false, is refused. Marking one takes the mark off the user's other routines.
 
+import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -64,7 +65,7 @@ const title = z
   .trim()
   .min(1, { error: 'title must not be empty' })
   .refine((s) => [...s].length <= ROUTINE_TITLE_MAX, { error: `title may have at most ${ROUTINE_TITLE_MAX} characters` })
-  .refine((s) => !/[\u0000-\u001f\u007f]/.test(s), { error: 'title may not contain control characters' });
+  .refine((s) => !ASCII_CONTROL.test(s), { error: 'title may not contain control characters' });
 
 const prompt = z
   .string({ error: 'prompt is required' })

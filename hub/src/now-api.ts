@@ -3,6 +3,7 @@
 // Every route acts for c.get('user'). `by` comes from how the request was authenticated, never from
 // the request.
 
+import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -70,7 +71,7 @@ const nowSchema = z.object({
             .string({ error: 'reason must be a string' })
             .trim()
             .max(NOW_REASON_MAX, { error: `reason may have at most ${NOW_REASON_MAX} characters` })
-            .refine((s) => !/[\u0000-\u001f\u007f]/.test(s), { error: 'reason may not contain control characters' })
+            .refine((s) => !ASCII_CONTROL.test(s), { error: 'reason may not contain control characters' })
             .optional(),
           until: z.iso.datetime({
             offset: true,

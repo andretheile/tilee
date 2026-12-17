@@ -32,6 +32,7 @@
 // the widget would say by creating it. Its answers name nothing else of the account: never the
 // runner's sentence of a refusal (that is for the person, in Settings), only a fixed one per code.
 
+import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import fs from 'node:fs';
 import type { Context, Hono, MiddlewareHandler } from 'hono';
 import { z } from 'zod';
@@ -53,7 +54,6 @@ import {
 import { SITE_MAX_BYTES, SITES_MAX } from '@tilee/rules/sites';
 import { SITE_HEADER_MAX_BYTES } from './sites.ts';
 import type { CountedKind, SourceRecord } from './sources.ts';
-import { CONTROL_OR_BIDI } from './library-check.ts';
 
 const CONTROL_OR_BIDI_ALL = new RegExp(CONTROL_OR_BIDI.source, 'g');
 

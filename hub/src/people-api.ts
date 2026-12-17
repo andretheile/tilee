@@ -11,6 +11,7 @@
 // tile, is the page's part: the page passes a tile's wish on only right after a press on that tile's
 // own frame (WidgetFrame.tsx). The hub cannot see a press; it sees the session.
 
+import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -35,13 +36,12 @@ import {
 } from './shared/types.ts';
 
 const MAX_BODY_BYTES = 4 * 1024;
-const CONTROL = /[\u0000-\u001f\u007f]/;
 
 /** A key the tile chose, 1 to 120 characters, without control characters. */
 const keySchema = z
   .string({ error: 'key is the text the tile chose for what is marked, such as a to-do’s id' })
   .refine((key) => key.length > 0 && [...key].length <= MARK_KEY_MAX_LENGTH, { error: `key has 1 to ${MARK_KEY_MAX_LENGTH} characters` })
-  .refine((key) => !CONTROL.test(key), { error: 'key may not contain control characters' });
+  .refine((key) => !ASCII_CONTROL.test(key), { error: 'key may not contain control characters' });
 
 const answerSchema = z.strictObject({
   answer: z.enum(PEOPLE_ANSWERS as [PeopleAnswer, ...PeopleAnswer[]], { error: 'answer is "yes" (show my name) or "no" (without my name)' }),

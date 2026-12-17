@@ -13,6 +13,7 @@
 // the person decides): `bin/board check` says of a published widget and site that it belongs to its
 // source, and that a change made in the workspace is overwritten by its next publish.
 
+import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { WIDGET_NAME } from './limits.ts';
 import type { Git } from './git.ts';
 import { entryShapeProblem, candidate, commitTree, placeLater, placeTile, readTree, type TreeRecord } from './take.ts';
@@ -105,7 +106,7 @@ export function parsePublishedWidget(body: Buffer, publish: PublishTrigger): { f
 /** One line of at most `max` characters without control characters or what turns text around, or null. */
 function plainText(value: unknown, max: number, empty = false): string | null {
   if (typeof value !== 'string') return null;
-  if (/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(value)) return null;
+  if (CONTROL_OR_BIDI.test(value)) return null;
   const text = value.trim();
   if ((!empty && !text) || text.length > max) return null;
   return text;

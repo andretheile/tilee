@@ -10,6 +10,7 @@
 // (auth.ts). A session acts for a page account only while its person manages it; the routes that
 // manage page accounts and switch into one act for that person (`actor`), never for the account.
 
+import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -52,7 +53,7 @@ const pageSettingsSchema = z.strictObject(
       .string({ error: 'about must be a string' })
       .transform((s) => s.trim())
       .refine((s) => [...s].length <= PAGE_ABOUT_MAX, { error: `about may have at most ${PAGE_ABOUT_MAX} characters` })
-      .refine((s) => !/[\u0000-\u001f\u007f]/.test(s), { error: 'about may not contain control characters or line breaks' })
+      .refine((s) => !ASCII_CONTROL.test(s), { error: 'about may not contain control characters or line breaks' })
       .optional(),
     indexing: z.boolean({ error: 'indexing must be true or false' }).optional(),
     background: z.boolean({ error: 'background must be true or false' }).optional(),

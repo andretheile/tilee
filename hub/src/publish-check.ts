@@ -11,8 +11,9 @@
 // tools/publish/check.mjs is the same check for the other side, one file without dependencies; a test
 // (hub/test/publish-check.test.ts) holds the two to the same answers.
 
+import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import fs from 'node:fs';
-import { CONTROL_OR_BIDI, lineAt, scanCopy } from './library-check.ts';
+import { lineAt, scanCopy } from './library-check.ts';
 import { MAX_DATA_BYTES } from './http.ts';
 import { PUBLISH_VERSION_PATTERN, type LibraryFile, type Problem, type WidgetManifest } from './shared/types.ts';
 import { SITE_MANIFEST_MAX_BYTES, SITE_MAX_FILES } from '@tilee/rules/sites';

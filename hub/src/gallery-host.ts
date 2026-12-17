@@ -17,6 +17,7 @@
 //   a token taken out. The key is read from its file when a JWT is signed (a new key needs no restart).
 // - Every request has a fixed time, and every answer a fixed size; the bytes are counted as they come.
 
+import { CONTROL_OR_INVISIBLE } from '@tilee/rules/text';
 import { createPrivateKey, sign, type KeyObject } from 'node:crypto';
 import fs from 'node:fs';
 
@@ -112,8 +113,7 @@ function cleanHostText(text: unknown, secrets: readonly (string | null)[] = []):
   clean = clean.replace(/\b(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{10,}/g, '[token]');
   clean = clean.replace(/\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*/g, '[token]');
   clean = clean.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[key]');
-  // eslint-disable-next-line no-control-regex
-  clean = clean.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ').trim();
+  clean = clean.replace(INVISIBLE_RUNS, ' ').trim();
   return [...clean].slice(0, 200).join('');
 }
 
@@ -149,6 +149,7 @@ async function readLimited(res: Response, max: number): Promise<Buffer> {
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+const INVISIBLE_RUNS = new RegExp(`${CONTROL_OR_INVISIBLE.source}+`, 'g');
 const str = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 /** A file of a tree as the hub writes it: its path in the repository and its text; null removes the path. */

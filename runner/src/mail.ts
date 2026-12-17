@@ -31,6 +31,7 @@
 // - The log names the command, its outcome and counts; never an address, a subject, a sender, a
 //   body, a folder's name or anything of the connection but the server's name.
 
+import { ASCII_CONTROL } from '@tilee/rules/text';
 import { randomBytes } from 'node:crypto';
 import dns from 'node:dns/promises';
 import fs from 'node:fs/promises';
@@ -54,9 +55,13 @@ export const MAIL_PORT = 993;
 
 const USER_MAX = 320;
 const PASSWORD_MAX_BYTES = 1024;
-/** Control characters, and the marks that turn the direction of text or hide characters. */
+/**
+ * Control characters, and the marks that turn the direction of text or hide characters, left out of
+ * what the mail helper gives. Not one of rules/text.ts's classes: it keeps a tab and a line feed (a
+ * mail's text has lines), and also lets the line and paragraph separators (U+2028, U+2029), U+00AD
+ * and U+180E through, which HIDDEN_IN_NAME leaves out; why those pass is not known.
+ */
 const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f؜​-‏‪-‮⁠-⁩﻿]/g;
-const CONTROL = /[\u0000-\u001f\u007f]/;
 
 /** The bounds of a call. */
 export interface MailBounds {
@@ -242,7 +247,7 @@ export function mailQuestion(body: string): { op: Op; fields: Record<string, unk
     fields.limit = q.limit;
   }
   if (op === 'search') {
-    if (typeof q.words !== 'string' || !q.words.trim() || q.words.length > 200 || CONTROL.test(q.words) || q.words.replace(HIDDEN, '') !== q.words) return { error: 'the words are one line of at most 200 characters' };
+    if (typeof q.words !== 'string' || !q.words.trim() || q.words.length > 200 || ASCII_CONTROL.test(q.words) || q.words.replace(HIDDEN, '') !== q.words) return { error: 'the words are one line of at most 200 characters' };
     fields.words = q.words.trim();
   }
   if (op === 'read') {
@@ -428,8 +433,8 @@ export class Mail {
         throw error;
       }
       const { user, password } = (parsed && typeof parsed === 'object' ? parsed : {}) as { user?: unknown; password?: unknown };
-      if (typeof user !== 'string' || !user.trim() || user.length > USER_MAX || CONTROL.test(user)) return answer(false, say('mail.user_name'));
-      if (typeof password !== 'string' || !password || Buffer.byteLength(password) > PASSWORD_MAX_BYTES || CONTROL.test(password)) return answer(false, say('mail.password'));
+      if (typeof user !== 'string' || !user.trim() || user.length > USER_MAX || ASCII_CONTROL.test(user)) return answer(false, say('mail.user_name'));
+      if (typeof password !== 'string' || !password || Buffer.byteLength(password) > PASSWORD_MAX_BYTES || ASCII_CONTROL.test(password)) return answer(false, say('mail.password'));
       // The wait of "Test" goes on: set, test, set, test reaches the provider once a minute at most.
       await this.persist({ server, user: user.trim(), password, setAt: new Date(this.now()).toISOString(), refusedAt: null });
       this.opts.log.info('mail.set', { server });

@@ -14,6 +14,7 @@
 // a host is a public name (never an address or a name only a private network has), and its purpose
 // is judged as an idea's texts are (bounds, no hidden character, no address, nothing like a key).
 
+import { codePoints } from '@tilee/rules/text';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -94,7 +95,6 @@ const isObject = (value: unknown): value is Record<string, unknown> => value !==
 const isInteger = (value: unknown, min: number, max: number): value is number => Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
 const HEX64 = /^[0-9a-f]{64}$/;
 const sha256 = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex');
-const codePoints = (text: string): number => [...text].length;
 
 /** A file of a project by its path in the gallery: projects/<name>/<file>. */
 export const projectPath = (name: string, file: string): string => `${PROJECTS_DIR}/${name}/${file}`;

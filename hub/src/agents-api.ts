@@ -16,6 +16,7 @@
 // when it connects. The time starts when the hub learns that the agent is signed in, at the end of a
 // guided sign-in (hub.ts) or with the runner's report below.
 
+import { oneLine } from '@tilee/rules/text';
 import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -107,7 +108,7 @@ const loginStepSchema = z.discriminatedUnion(
       message: z
         .string()
         .optional()
-        .transform((m) => [...(m ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()].slice(0, DONE_MESSAGE_MAX).join('')),
+        .transform((m) => oneLine(m ?? '', DONE_MESSAGE_MAX)),
       // The message's code; one that is not a code is left out.
       messageSaid: z.unknown().optional().transform((v) => saidOf(v)),
     }),

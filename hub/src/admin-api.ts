@@ -14,6 +14,7 @@
 // The link of a new invitation is in the answer that made it and nowhere else: the hub keeps only the
 // hash of its code, and neither the code nor the note ever goes to a log.
 
+import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { normalizeHandle, type InvitationRecord } from './accounts.ts';
@@ -37,7 +38,6 @@ import {
   type ProposalsResponse,
 } from './shared/types.ts';
 import { isPlainObject } from './validate.ts';
-import { CONTROL_OR_BIDI } from './library-check.ts';
 import { previewUrl } from './library-api.ts';
 import { parsedExample } from './library.ts';
 import { PROPOSAL_LIMITS, type ProposalOutcome } from './gallery-proposals.ts';

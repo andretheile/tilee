@@ -10,6 +10,7 @@
 // with the person's right; a workspace token, a builder's and a routine's run never. Whether the user
 // may write is what sharedWidget() says (shares.ts), and nothing else.
 
+import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -58,7 +59,7 @@ const listNameSchema = z.object({
     .trim()
     .min(1, { error: 'the name must not be empty' })
     .refine((s) => [...s].length <= LIST_NAME_MAX, { error: `the name may have at most ${LIST_NAME_MAX} characters` })
-    .refine((s) => !/[\u0000-\u001f\u007f]/.test(s), { error: 'the name may not contain control characters' }),
+    .refine((s) => !ASCII_CONTROL.test(s), { error: 'the name may not contain control characters' }),
 });
 
 const access = z.enum(SHARE_ACCESS as [ShareAccess, ...ShareAccess[]], { error: 'access is "view" or "edit"' });

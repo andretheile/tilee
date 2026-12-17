@@ -12,6 +12,7 @@
 //
 // The names' rule and the bounds are the hub's too (rules/export-names.ts).
 
+import { HIDDEN_IN_NAME } from '@tilee/rules/text';
 import type { Git } from './git.ts';
 import { WIDGET_NAME } from './limits.ts';
 import { EXPORT_FILE_MAX_BYTES, EXPORT_FILES_MAX, EXPORT_FILES_MAX_BYTES, EXPORT_HEADER_MAX_BYTES, EXPORT_LEFT_MAX, exportPathProblem } from '@tilee/rules/export-names';
@@ -20,7 +21,7 @@ import { EXPORT_FILE_MAX_BYTES, EXPORT_FILES_MAX, EXPORT_FILES_MAX_BYTES, EXPORT
 const FILES_HEADER_BUDGET = EXPORT_HEADER_MAX_BYTES - 96 * 1024;
 /** A left-out file's name, as the header carries it: at most 100 characters, what shows nothing as `?`. */
 const LEFT_NAME_MAX = 100;
-const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/gu;
+const HIDDEN = new RegExp(HIDDEN_IN_NAME, 'gu');
 
 export type LeftWhy = 'secret' | 'too_large' | 'too_many' | 'total' | 'name' | 'link' | 'same_name';
 
