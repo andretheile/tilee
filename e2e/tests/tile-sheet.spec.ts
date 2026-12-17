@@ -180,6 +180,49 @@ test('on a phone the sheet is the whole screen, with a back arrow, and the tile 
   await expect(page).toHaveURL(/\/$/);
 });
 
+test('an empty tile opened says so in the upper third of the sheet, not in the middle; on a phone and on a wide screen', async ({ world }) => {
+  const SHOTS = process.env.SHOTS_DIR;
+  const EMPTY = `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>html,body{height:100%;margin:0}body{display:flex;flex-direction:column}</style></head><body>
+<div class="t-empty"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg><strong>No birthdays yet</strong><span>Add the first one in the field above.</span></div>
+<script>board.onData(function () { document.body.classList.add('is-empty'); });</script></body></html>`;
+  const user = await world.user('sheetempty', {
+    viewport: { width: 390, height: 844 },
+    touch: true,
+    files: () => {
+      const base = files();
+      const board = JSON.parse(base['board.json']!) as { pinned: object[] };
+      board.pinned.push({ widget: 'birthdays', x: 8, y: 0, w: 4, h: 2 });
+      return { ...base, 'board.json': JSON.stringify(board), 'widgets/birthdays/index.html': EMPTY, 'widgets/birthdays/widget.json': JSON.stringify({ version: 1, title: 'Birthdays', size: { w: 4, h: 2 } }) };
+    },
+  });
+  await user.runner.connect();
+  const { page } = user;
+  await page.goto('/');
+  // Collapsed by itself on the board; its title opens it.
+  await expect(page.locator(pinned('birthdays'))).toHaveAttribute('data-collapsed', '');
+  await page.locator(pinned('birthdays')).getByRole('button', { name: 'Open Birthdays', exact: true }).tap();
+  const s = sheet(page, 'Birthdays');
+  await expect.poll(async () => (await s.boundingBox())!).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+  const empty = opened(page, 'birthdays').locator('.t-empty');
+  await expect(empty).toBeVisible();
+  /** Where the empty state stands in the sheet's frame: its middle as a share of the frame's height. */
+  const share = async () => {
+    const frame = (await s.locator('iframe').boundingBox())!;
+    const box = (await empty.boundingBox())!;
+    return (box.y + box.height / 2 - frame.y) / frame.height;
+  };
+  expect(await share()).toBeLessThan(1 / 3);
+  expect(await share()).toBeGreaterThan(0.1);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/opened-empty-390.png`, animations: 'disabled' });
+  await s.getByRole('button', { name: 'Close Birthdays' }).tap();
+  await expect(s).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator(pinned('birthdays')).getByRole('button', { name: 'Open Birthdays', exact: true }).click();
+  await expect(empty).toBeVisible();
+  await expect.poll(share).toBeLessThan(1 / 3);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/opened-empty-1440.png`, animations: 'disabled' });
+});
+
 test('a tile shared with me opens as a sheet over "Shared with me", at its address there', async ({ world, server }) => {
   const theo = await world.user('sheetowner', { name: 'Theo Example', files });
   await theo.runner.connect();

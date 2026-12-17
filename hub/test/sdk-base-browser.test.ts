@@ -112,6 +112,29 @@ describe('the view a tile is shown in', () => {
       await frame.page().close();
     }
   });
+
+  it('shows an opened empty tile\'s empty state in the upper third, not in the middle; the cover keeps it centred', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const empty =
+      '<!doctype html><html><head><meta charset="utf-8"><style>html, body { height: 100%; margin: 0; } body { display: flex; flex-direction: column; }</style></head>' +
+      '<body><div class="t-empty"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg><strong>No birthdays yet</strong><span>Add the first one.</span></div><p id="ready" hidden></p></body></html>';
+    /** Where the empty state stands in the 300 pixels high frame: its top, its middle, and its icon's width. */
+    const where = (frame: Frame) =>
+      frame.evaluate('(() => { const box = document.querySelector(".t-empty").getBoundingClientRect(); return [box.top, box.top + box.height / 2, document.querySelector(".t-empty svg").getBoundingClientRect().width]; })()') as Promise<number[]>;
+    const open = await tile(empty, 'open');
+    const [top, middle, icon] = await where(open);
+    // 15vh of the frame's 300 pixels, and its middle in the upper third.
+    expect(top).toBeCloseTo(45, 0);
+    expect(middle).toBeLessThan(100);
+    expect(icon).toBe(48);
+    expect((await computed(open, [['.t-empty', 'max-width']]))[0]).toBe('416px');
+    await open.page().close();
+    const cover = await tile(empty, 'cover');
+    const [, coverMiddle, coverIcon] = await where(cover);
+    expect(Math.abs(coverMiddle! - 150)).toBeLessThan(15);
+    expect(coverIcon).toBe(34);
+    await cover.page().close();
+  });
 });
 
 describe('a press on a cover', () => {

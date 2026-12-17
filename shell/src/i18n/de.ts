@@ -3937,6 +3937,8 @@ export const de = {
   'Expand {title}': '{title} ausklappen',
   Collapse: 'Einklappen',
   Expand: 'Ausklappen',
+  // After the title of a bar that collapsed by itself: its page says it has nothing to show.
+  'Nothing yet': 'Noch nichts',
   'Your workspace is offline, so this cannot be changed now': 'Dein Arbeitsbereich ist offline, deshalb lässt sich das jetzt nicht ändern',
   // A workspace of one's own.
   'This server makes and runs the workspaces itself: there is nothing to set up here.':

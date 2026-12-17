@@ -1075,6 +1075,25 @@ button.tile-action {
   transform: none;
 }
 
+/*
+ * A bar that collapsed by itself (its page says it has nothing to show): "Nothing yet", muted, right
+ * after the title, which then takes only its own width; the note gives way first.
+ */
+.tile-title:has(+ .tile-quiet-note) {
+  flex-grow: 0;
+}
+
+.tile-quiet-note {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .tile[data-collapsed] .tile-collapse {
   opacity: 1;
 }

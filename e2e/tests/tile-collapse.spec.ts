@@ -6,7 +6,9 @@
 // entry's top is where the entries above it end: a bar is followed one gap below by what stood under
 // it, also beside an open tile, and a tile under a bar and an open tile stays below the open one; it
 // comes back on expand, and the places in board.json never change; while arranging every tile shows
-// its full size in full rows. In a folder's page too; never a folder on the board. In German too.
+// its full size in full rows. In a folder's page too; never a folder on the board. In German too. The
+// bar of a tile collapsed by itself says "Nothing yet" after its title; one the person collapsed while
+// it has something shows only its title and arrow.
 
 import path from 'node:path';
 import type { Page } from '@playwright/test';
@@ -103,6 +105,7 @@ test('on a wide screen: an empty tile starts collapsed and opens when data comes
   await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
   await expect(button(page, 'Expand Notes')).toHaveAttribute('aria-expanded', 'false');
   await expect(tileOf(page, 'notes').locator('.tile-body')).toBeHidden();
+  await expect(tileOf(page, 'notes').locator('.tile-quiet-note')).toHaveText('Nothing yet');
   const bar = Math.round((await tileOf(page, 'notes').boundingBox())!.height);
   expect(bar).toBeLessThan(50);
   // Below follows one gap under the bar, beside the open Side; its columns and size stay.
@@ -122,9 +125,13 @@ test('on a wide screen: an empty tile starts collapsed and opens when data comes
   await expect(page.frameLocator('[data-widget="notes"] iframe').locator('#list')).toHaveText('milk');
   await expect.poll(() => drawnAt(page, 'below')).toEqual({ ...own, top: row(3) });
 
-  // The person collapses it: kept with the board, also while it has something; its place stays.
+  await expect(tileOf(page, 'notes').locator('.tile-quiet-note')).toHaveCount(0);
+
+  // The person collapses it: kept with the board, also while it has something; its place stays, and
+  // its bar has only its title and arrow.
   await button(page, 'Collapse Notes').click();
   await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
+  await expect(tileOf(page, 'notes').locator('.tile-quiet-note')).toHaveCount(0);
   await expect.poll(async () => (await drawnAt(page, 'below')).top).toBe(bar + 16);
   await expect.poll(() => pinnedOf(runner)[0]).toEqual({ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: true });
   expect(pinnedOf(runner).slice(1)).toEqual(PINNED.slice(1));
@@ -156,6 +163,7 @@ test('on a wide screen: an empty tile starts collapsed and opens when data comes
   await runner.putData('notes', { items: [] });
   await expect(page.frameLocator('[data-widget="notes"] iframe').locator('body.is-empty')).toHaveCount(1);
   await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
+  await expect(tileOf(page, 'notes').locator('.tile-quiet-note')).toHaveText('Nothing yet');
 
   // The person opens it while it is empty, and it stays open so.
   await button(page, 'Expand Notes').click();
@@ -343,4 +351,52 @@ test('in German: the arrow says einklappen and ausklappen', async ({ world }) =>
   await button(page, 'Notes ausklappen').click();
   await expect(button(page, 'Notes einklappen')).toHaveAttribute('title', 'Einklappen');
   await expect.poll(() => pinnedOf(runner)[0]?.collapsed).toBe(false);
+});
+
+test('the bar of a tile collapsed by itself says Nothing yet right after its title, one the person collapsed with something in it does not; on a phone and in German', async ({ world }) => {
+  // Notes is empty, so collapsed by itself; Side the person collapsed while it shows something.
+  const pinned: PinnedEntry[] = [
+    { widget: 'notes', x: 0, y: 0, w: 4, h: 3 },
+    { widget: 'side', x: 4, y: 0, w: 4, h: 2, collapsed: true },
+    { widget: 'below', x: 0, y: 3, w: 4, h: 2 },
+    { widget: 'corner', x: 8, y: 0, w: 4, h: 2 },
+  ];
+  const { page } = await open(world, 'tcquiet', { viewport: PHONE, touch: true, pinned });
+  await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
+  await expect(tileOf(page, 'side')).toHaveAttribute('data-collapsed', '');
+  const note = tileOf(page, 'notes').locator('.tile-quiet-note');
+  await expect(note).toHaveText('Nothing yet');
+  await expect(tileOf(page, 'side').locator('.tile-quiet-note')).toHaveCount(0);
+  // Right after the title, on the bar's line, muted.
+  const title = (await tileOf(page, 'notes').locator('.tile-title').boundingBox())!;
+  const said = (await note.boundingBox())!;
+  expect(said.x - (title.x + title.width)).toBeLessThan(12);
+  expect(Math.abs(said.y + said.height / 2 - (title.y + title.height / 2))).toBeLessThan(4);
+  const [colour, muted, titleColour] = await note.evaluate((el) => {
+    const probe = el.parentElement!.appendChild(document.createElement('span'));
+    probe.style.color = 'var(--board-muted)';
+    const said = [getComputedStyle(el).color, getComputedStyle(probe).color, getComputedStyle(el.parentElement!.querySelector('.tile-title')!).color];
+    probe.remove();
+    return said;
+  });
+  expect(colour).toBe(muted);
+  expect(colour).not.toBe(titleColour);
+  expect((await page.locator('.cell:has(> article[data-widget="notes"])').boundingBox())!.height).toBeLessThan(52);
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'quiet-bars-en-390.png'), animations: 'disabled' });
+  if (SHOTS) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(note).toBeVisible();
+    await page.screenshot({ path: path.join(SHOTS, 'quiet-bars-en-1440.png'), animations: 'disabled' });
+    await page.setViewportSize(PHONE);
+  }
+
+  const origin = new URL(page.url()).origin;
+  await expect.poll(async () => (await api(page, origin, 'GET', '/api/me')).body.language).not.toBeNull();
+  expect((await api(page, origin, 'PUT', '/api/me', { language: 'de' })).status).toBe(200);
+  await page.goto('/');
+  await expect(tileOf(page, 'notes').locator('.tile-quiet-note')).toHaveText('Noch nichts');
+  await expect(tileOf(page, 'side')).toHaveAttribute('data-collapsed', '');
+  await expect(tileOf(page, 'side').locator('.tile-quiet-note')).toHaveCount(0);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'quiet-bars-de-390.png'), animations: 'disabled' });
 });

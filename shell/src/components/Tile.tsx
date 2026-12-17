@@ -115,9 +115,10 @@ export interface TileCollapse {
 /**
  * What a tile's page says of itself, for its collapse: the last report, from this browser until the
  * page says it anew. While the page is shown (`framed`: no card stands in its place) and says it is
- * empty, the tile is collapsed by itself, which the grid learns (setQuiet); only where it can collapse.
+ * empty, the tile is collapsed by itself (`quiet`), which the grid learns (setQuiet); only where it can
+ * collapse. `onEmpty` takes the page's reports.
  */
-function useSelfCollapse(handle: string, widget: string, collapse: TileCollapse | undefined, framed: boolean): (empty: boolean) => void {
+function useSelfCollapse(handle: string, widget: string, collapse: TileCollapse | undefined, framed: boolean): { quiet: boolean; onEmpty: (empty: boolean) => void } {
   const [empty, setEmpty] = useState(() => lastEmpty(handle, widget));
   const publishes = collapse !== undefined;
   // What it is by itself, whatever the person chose: the grid compares a press with it (Board.tsx).
@@ -128,13 +129,14 @@ function useSelfCollapse(handle: string, widget: string, collapse: TileCollapse 
     setQuiet(widget, quiet);
     return () => setQuiet(widget, false);
   }, [publishes, widget, quiet]);
-  return useCallback(
+  const onEmpty = useCallback(
     (next: boolean) => {
       setEmpty(next);
       keepEmpty(handle, widget, next);
     },
     [handle, widget],
   );
+  return { quiet, onEmpty };
 }
 
 /** An opened tile's size: as large as the window or not, and the change of it. */
@@ -398,7 +400,7 @@ function OwnTile({
   const strips = info ? tileStrips({ info, board, onHub: onHub === true, runsAt, jobRunning, routineError, trigger }) : null;
   // A tile with a strip under its bar has something to tell the person: never collapsed by itself.
   const telling = strips !== null && stripShown(strips);
-  const onEmpty = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling);
+  const { quiet, onEmpty } = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling);
   const collapsed = collapse?.collapsed === true;
 
   if (!info) {
@@ -505,6 +507,7 @@ function OwnTile({
         onFull={fuller}
         full={full}
         collapse={collapse}
+        quiet={quiet}
         menu={
           server && (
             <TileMenu
@@ -774,7 +777,7 @@ export function SharedTile({
   const currentError = runtimeError?.revision === revision ? runtimeError.message : null;
   // Its page is shown, with no step in its place that asks the person.
   const framed = !embed && !site && currentFault === null && !(people && people.answer === null && onPeopleAnswer);
-  const onEmpty = useSelfCollapse(viewer ?? '', dataKey, collapse, framed);
+  const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed);
   const collapsed = collapse?.collapsed === true;
 
   return (
@@ -806,6 +809,7 @@ export function SharedTile({
         onFull={onFull}
         full={full}
         collapse={collapse}
+        quiet={quiet}
         menu={<TileMenu title={folderCover?.name ?? title} site={site?.public ?? undefined} phone={phone} places={places} />}
       >
         {embed && <EmbedNote embed={embed} />}
@@ -927,6 +931,7 @@ function TileBar({
   onFull,
   full,
   collapse,
+  quiet = false,
   menu,
   children,
 }: {
@@ -954,6 +959,8 @@ function TileBar({
   full?: SheetFull;
   /** At rest on the board or a folder's page: the arrow that collapses it to this bar and opens it again, at the bar's end. */
   collapse?: TileCollapse;
+  /** Its page says it has nothing to show: collapsed, the bar says "Nothing yet" after the title, so it differs from one the person collapsed. */
+  quiet?: boolean;
   /** The tile's three dots and their menu, after full screen, before the arrow. */
   menu?: React.ReactNode;
   /** Its marks: what it shows, who sees it, how current it is. */
@@ -980,6 +987,7 @@ function TileBar({
           {title}
         </h3>
       )}
+      {collapse?.collapsed && quiet && <span className="tile-quiet-note">{t('Nothing yet')}</span>}
       {error && (
         <span className="tile-alert" role="img" aria-label={t('Error: {error}', { error })} title={error}>
           <AlertIcon size={14} />

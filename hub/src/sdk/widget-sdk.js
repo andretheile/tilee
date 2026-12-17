@@ -106,6 +106,9 @@
     width: 34px; height: 34px; fill: none; stroke: var(--board-accent);
     stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
   }
+  /* Opened, an empty tile says so in the upper third of its sheet, not in the middle of it. */
+  :root[data-view='open'] .t-empty { flex: none; margin: 15vh auto 0; max-width: 32em; gap: 8px; }
+  :root[data-view='open'] .t-empty svg { width: 48px; height: 48px; }
   /* A finger: 44 pixels to touch, and 16 pixels of text in a field, below which a phone zooms in. */
   @media (pointer: coarse) {
     .t-button, .t-field { min-height: 44px; }
