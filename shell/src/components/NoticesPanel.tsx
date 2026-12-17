@@ -708,10 +708,11 @@ function NoticesPanel({ entries, loaded, now, client, onClose }: { entries: Entr
       if (ref.current?.contains(target) || target.closest?.('.notices-button, dialog')) return;
       onClose(false);
     };
-    window.addEventListener('keydown', onKey);
+    // Before the open chat's own Escape (Chat.tsx), which would close the chat with the panel.
+    window.addEventListener('keydown', onKey, true);
     window.addEventListener('pointerdown', onPointer);
     return () => {
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('pointerdown', onPointer);
     };
   }, [onClose]);

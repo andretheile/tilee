@@ -235,10 +235,7 @@ test('after the first sign-in the only signed-in agent answers the chat: no "Cha
   const panel = page.getByRole('complementary', { name: 'Chat' });
   await expect(panel.locator('.chat-state')).toContainText('No agent is connected yet.');
 
-  // The open chat lies over the account menu: the way to the agents is the chat's own.
-  await panel.getByRole('button', { name: 'No agent connected' }).click();
-  const agents = page.getByRole('dialog', { name: 'Agent sign-in' });
-  await expect(agents).toBeVisible();
+  const agents = await openAgents(page);
   const claude = agents.locator('[data-agent="claude"]');
   await expect(claude.getByRole('radio', { name: 'Chat' })).not.toBeChecked();
   await claude.getByRole('button', { name: 'Connect' }).click();

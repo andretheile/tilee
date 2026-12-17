@@ -160,9 +160,7 @@ test('a routine the assistant proposes shows in the chat in full, and runs only 
   await input.press('Enter');
   const second = panel.getByRole('group', { name: 'Routine “Weather”: waiting for you' });
   await expect(second).toBeVisible();
-  // The panel says it waits for the user, and offers the same (the open chat lies over the account
-  // menu: closed first, and opened again afterwards).
-  await page.getByRole('button', { name: 'Close the chat' }).click();
+  // The panel says it waits for the user, and offers the same.
   await openSetting(page, 'Routines');
   const dialog = page.locator('dialog.settings-dialog');
   await expect(dialog.locator('.routine-row')).toHaveCount(1);
@@ -174,7 +172,6 @@ test('a routine the assistant proposes shows in the chat in full, and runs only 
   await dialog.getByRole('button', { name: 'Run Weather now' }).click();
   await runner.waitForTrigger('agent-run', (t) => t.origin === 'routine');
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await page.getByRole('button', { name: 'Chat' }).click();
   // The chat's card says it is allowed.
   await expect(panel.locator('.routine-proposal[data-state="allowed"]')).toContainText('You allowed the routine Weather');
 });

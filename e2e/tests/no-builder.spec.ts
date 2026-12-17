@@ -134,8 +134,7 @@ test('switched off, the person works with the assistant only, without a reload; 
     await page.getByLabel('Message to the assistant').press('Enter');
     await expect(panel.getByText('Nothing is on your list today.')).toBeVisible();
 
-    // Models and internet: no row for the builder (the open chat lies over the account menu: closed first).
-    await page.getByRole('button', { name: 'Close the chat' }).click();
+    // Models and internet: no row for the builder.
     await openSetting(page, 'Models and internet');
     const models = page.getByRole('dialog', { name: 'Models and internet' });
     await expect(models.locator('.model-rows')).toBeVisible();

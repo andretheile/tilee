@@ -293,6 +293,32 @@ a {
 }
 
 /*
+ * With the chat open beside the board, the bar's buttons stand left of the chat's panel (420 pixels
+ * and its 12 from the edge, and 12 between), so the bell and the person's button and their menus,
+ * which open leftwards under them, stay in reach. Only the bar's inner room changes: it keeps its
+ * one row and its height, the board's name shortens, and nothing under the bar moves. The page is
+ * centred at most 1680 wide, so what lies beside it already counts. On a phone the chat is the whole
+ * screen.
+ */
+@media (min-width: 721px) {
+  .page[data-chat-open] .board-bar {
+    flex-wrap: nowrap;
+    padding-right: max(0px, calc(444px - var(--pad) - max(0px, (100vw - 1680px) / 2)));
+  }
+
+  .page[data-chat-open] .board-bar .topbar-actions {
+    flex-shrink: 0;
+  }
+}
+
+/* Where the bar stays in view, it reaches the page's edge (above) and holds the page's room itself. */
+@media (min-width: 721px) and (min-height: 501px) {
+  .page[data-chat-open] .board-bar {
+    padding-right: max(var(--pad), calc(444px - max(0px, (100vw - 1680px) / 2)));
+  }
+}
+
+/*
  * "Back to the top" (Chrome.tsx), in the lower right corner, above the home indicator and beside the
  * board's dock in its middle. Hidden, it is out of the pointer's and the keyboard's way. With the chat
  * open it moves left of the chat's panel, clear of its writing field and Send; on a phone the chat is

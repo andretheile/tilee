@@ -255,6 +255,60 @@ test('with the chat open on a wide screen, "Back to the top" stands left of the 
   await expect.poll(async () => (await box(toTop)).x + (await box(toTop)).width).toBeLessThan(p.x);
 });
 
+for (const width of [1440, 1024]) {
+  test(`at ${width} with the chat open, the bell and the account stand left of the chat, in both forms of the bar, and so do their menus; the board does not move and the settings window opens over the chat`, async ({ world }) => {
+    const { page } = await open(world, { width, height: 900 }, false);
+    const bar = page.locator('.board-bar');
+    const bell = page.getByTestId('notices-button');
+    const account = page.locator('.account-button');
+    const tile = page.locator('.cell').first();
+    const before = { bar: await box(bar), tile: await box(tile) };
+    await page.getByRole('button', { name: 'Chat' }).click();
+    const panel = page.getByRole('complementary', { name: 'Chat' });
+    await expect(panel).toBeVisible();
+    await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const left = (await box(panel)).x;
+    const leftOfChat = async (what: string, locator: Locator) => {
+      const b = await box(locator);
+      expect(b.x + b.width, `${what} left of the chat`).toBeLessThanOrEqual(left);
+      expect(b.x, `${what} on the screen`).toBeGreaterThanOrEqual(0);
+    };
+    // Only the bar's own room changed: its height, the board's first tile and the title's one line stay.
+    expect(await box(bar)).toMatchObject({ y: before.bar.y, height: before.bar.height });
+    expect(await box(tile)).toEqual(before.tile);
+    await oneRow(page, 'with the chat open');
+    await leftOfChat('the bell', bell);
+    await leftOfChat('the account', account);
+    // Pressed, each opens its menu beside the chat, not under it.
+    await bell.click();
+    await leftOfChat('the notices', await openNotices(page));
+    // Escape closes the notices, and only them.
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('notices-panel')).toBeHidden();
+    await expect(panel).toBeVisible();
+    await account.click();
+    const menu = page.getByRole('menu', { name: 'Account' });
+    await expect(menu).toBeVisible();
+    await leftOfChat('the account menu', menu);
+    // Settings, from there: the window lies over the chat and takes the presses.
+    await menu.getByRole('menuitem', { name: 'Settings' }).click();
+    const settings = page.locator('dialog.settings-dialog');
+    await expect(settings).toBeVisible();
+    const s = await box(settings);
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('dialog.settings-dialog') !== null, { x: s.x + s.width - 30, y: s.y + 30 })).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(settings).toBeHidden();
+    await expect(panel).toBeVisible();
+    // The bar in its smaller form, pinned while the board scrolls: the same.
+    await page.evaluate(() => window.scrollTo(0, 1200));
+    await expect(bar).toHaveAttribute('data-scrolled', '');
+    await leftOfChat('the pinned bell', bell);
+    await leftOfChat('the pinned account', account);
+    await account.click();
+    await leftOfChat('the pinned account menu', menu);
+  });
+}
+
 test('on a phone the chat is the whole screen, and Board at its start goes back to the board', async ({ world }) => {
   const { page } = await open(world, { width: 390, height: 844 }, true);
   await page.evaluate(() => window.scrollTo(0, 300));
