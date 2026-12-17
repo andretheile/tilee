@@ -12,7 +12,7 @@
 // docs/test-vectors/tile-run.json.
 
 import { createHash } from 'node:crypto';
-import { exportPathProblem } from './export.ts';
+import { exportPathProblem } from '@tilee/rules/export-names';
 
 /** At most this many bytes of one tile's files. */
 const TILE_RUN_MAX_BYTES = 5 * 1024 * 1024;

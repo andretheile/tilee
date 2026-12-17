@@ -6,6 +6,7 @@
   "description": "The rules the hub and the runner apply alike: a board's files, a taken tile, a job's question, model names, a project's request, a project's settings and the commands it offers, the wall clock in a time zone, a tile's refresh window, a playbook's form and what a text others read may not hold. TypeScript that Node runs as it is, with nothing to build and no dependency",
   "exports": {
     "./board-rules": "./board-rules.ts",
+    "./export-names": "./export-names.ts",
     "./job-ask": "./job-ask.ts",
     "./model-names": "./model-names.ts",
     "./playbook": "./playbook.ts",

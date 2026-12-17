@@ -12,7 +12,7 @@
 // docs/test-vectors/tile-run.json.
 
 import { createHash } from 'node:crypto';
-import { exportPathProblem } from './export.ts';
+import { exportPathProblem } from '@tilee/rules/export-names';
 import type { Git } from './git.ts';
 import { WIDGET_NAME } from './limits.ts';
 
