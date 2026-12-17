@@ -290,7 +290,7 @@ describe('the runner process', () => {
     const ended = new Date(Date.now() - 60_000).toISOString();
     const record = path.join(home, '.board', 'agent-access.json');
     fs.mkdirSync(path.dirname(record), { recursive: true, mode: 0o700 });
-    const agents = Object.fromEntries(AGENT_NAMES.map((a) => [a, { unknown: 'no-record' }]));
+    const agents: Record<string, unknown> = Object.fromEntries(AGENT_NAMES.map((a) => [a, { unknown: 'no-record' }]));
     agents.claude = { staySignedIn: 4, signedInUntil: ended, endByRunner: false, paused: false, pausedUntil: null, signedOutFor: null };
     fs.writeFileSync(record, JSON.stringify({ version: 1, agents }), { mode: 0o600 });
     const env = { ...gitEnv(home, { PATH: `${FAKE_CLI_DIR}:${path.dirname(process.execPath)}:${process.env.PATH ?? ''}` }), BOARD_HUB_URL: `http://127.0.0.1:${port}`, BOARD_TOKEN: `bw_${'a'.repeat(43)}`, WORKSPACE_DIR: dir, BOARD_TEMPLATE_DIR: template, [UNSEPARATED_FOR_TESTS]: '1' };
@@ -308,7 +308,8 @@ describe('the runner process', () => {
     expect(stdout).toContain('access.signed-out');
     expect(fs.readFileSync(logouts, 'utf8')).toBe('claude\n');
     expect(fs.existsSync(path.join(fakeState(home), 'claude.json'))).toBe(false);
-    expect(JSON.parse(fs.readFileSync(record, 'utf8')).agents.claude).toMatchObject({ staySignedIn: 4, signedInUntil: null, signedOutFor: ended });
+    // The record follows the log's line: waited for, not read at once.
+    await expect.poll(() => JSON.parse(fs.readFileSync(record, 'utf8')).agents.claude, { timeout: 10_000 }).toMatchObject({ staySignedIn: 4, signedInUntil: null, signedOutFor: ended });
     // The workspace waits for the hub: nothing of it is written, and nothing else of the runner started.
     expect(fs.existsSync(path.join(dir, 'board.json'))).toBe(false);
     expect(stdout).not.toContain('runner.start');

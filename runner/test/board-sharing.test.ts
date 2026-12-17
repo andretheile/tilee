@@ -79,8 +79,8 @@ describe('bin/board shared', () => {
     expect(out.stdout).toContain('@alex/shopping  "Shopping" by Alex, shared with you via list "Family", all users');
     expect(out.stdout).toContain('@bea/garden     "Garden" by Bea, shared with you via all users');
     expect(out.stdout).not.toContain('can edit');
-    // The template's pinned tiles fill rows 0 to 4, so the first free 3x4 spot is below them.
-    expect(out.stdout).toContain('{ "widget": "@alex/shopping", "x": 0, "y": 3, "w": 3, "h": 4 }');
+    // The template's board is empty, so the first free spot is its top left.
+    expect(out.stdout).toContain('{ "widget": "@alex/shopping", "x": 0, "y": 0, "w": 3, "h": 4 }');
   });
 
   it('says which of them the user can edit, and that the assistant can too in a chat', async () => {
