@@ -4184,6 +4184,11 @@ export type WidgetToShellMessage =
   | { type: 'board:open-link'; url: string }
   /** A press on a free spot of the tile's cover: the board opens the tile, when a person pressed it. */
   | { type: 'board:open' }
+  /**
+   * Whether the tile's page says it has nothing to show (`is-empty` on its body): once after its first
+   * data was handled, then at every change. The board shows such a tile collapsed, unless the person chose.
+   */
+  | { type: 'board:empty'; empty: boolean }
   /** One of the widget's named queries; `params` is null when they were not plain values. */
   | { type: 'board:query'; id: number | string; name: string; params: QueryParam[] | null }
   /**

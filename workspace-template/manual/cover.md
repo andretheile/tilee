@@ -13,6 +13,8 @@ One lead figure or line, at most three items, at most one kind of action (tick a
 
 A press on a link, button, field or anything with a press listener of its own stays on the cover. Mark a part that handles presses some other way (a listener on the document) with `data-no-open`.
 
+A tile with nothing to show (no items, no data yet) sets the class `is-empty` on its `<body>` where it draws its empty state, and takes it away when it has something again: `document.body.classList.toggle('is-empty', items.length === 0)`. The board then shows the tile collapsed to its title until it has something, unless the user chose otherwise. Set it for nothing else: not while it loads, not for a fault.
+
 The cover does not scroll: the base keeps its page still, so a swipe on it moves the board, on a phone too. A list in a scrolling box of its own that is longer than its box on the cover would take that swipe: cut it, as above.
 
 ## Sizes

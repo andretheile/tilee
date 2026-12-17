@@ -4,7 +4,7 @@
 // around the frames is a stand-in for the shell: it answers board:ready with board:init, keeps the
 // data and its version, refuses a write whose base is not the stored version (409 `changed`, as
 // the hub does), delivers every stored value to every frame of that widget, and records every
-// write, every error a frame reports, the lines each frame says for Now and every request that
+// write, every error a frame reports, the lines each frame says for Now, what it says of being empty, and every request that
 // tried to leave. It does not check for
 // a gesture before a write, as the shell does for someone else's widget: Playwright's
 // own calls into a page count as one. The tests check something stronger: a starter that is only
@@ -78,7 +78,7 @@ window.fakeShell = (() => {
   const frames = new Map();    // name -> { el, cfg, answered }
   const widgets = new Map();   // widget -> { data, updatedAt, by, version }
   // unanswered: writes taken in whose answer is not posted yet (held ones are not taken in).
-  const log = { writes: [], errors: [], links: [], refused: 0, stored: 0, unanswered: 0, marks: [], now: [] };
+  const log = { writes: [], errors: [], links: [], refused: 0, stored: 0, unanswered: 0, marks: [], now: [], empty: [] };
   let hold = false;
   const queue = [];
   const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -202,6 +202,10 @@ window.fakeShell = (() => {
         break;
       case 'board:open-link':
         log.links.push({ frame: f.cfg.name, url: m.url });
+        break;
+      // Whether the page says it has nothing to show (is-empty on its body), for its collapse.
+      case 'board:empty':
+        log.empty.push({ frame: f.cfg.name, empty: m.empty });
         break;
       // The tile's lines for Now, as it sent them (the tests check them as the page does).
       case 'board:now':

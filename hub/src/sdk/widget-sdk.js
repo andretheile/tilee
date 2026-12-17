@@ -837,6 +837,7 @@
         waitingForInit.splice(0).forEach(function (resolve) {
           resolve();
         });
+        watchEmpty();
         break;
       case 'board:people':
         if (state.initialized) receivePeople(message.people);
@@ -912,6 +913,27 @@
       }
     }
   });
+
+  /**
+   * Whether the page says it has nothing to show: `is-empty` on its body, which it sets where it draws
+   * its empty state. Told to the board once its first data was handled (after the listeners that ran
+   * on it, and what they started at once), then at every change; the board shows such a tile
+   * collapsed. Never measured: the same at every size.
+   */
+  function watchEmpty() {
+    /** @type {boolean | null} */
+    var said = null;
+    var tell = function () {
+      var empty = !!document.body && document.body.classList.contains('is-empty');
+      if (empty === said) return;
+      said = empty;
+      post({ type: 'board:empty', empty: empty });
+    };
+    setTimeout(function () {
+      tell();
+      if (document.body) new MutationObserver(tell).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    }, 0);
+  }
 
   window.addEventListener('error', function (event) {
     var error = event.error;

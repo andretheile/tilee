@@ -271,6 +271,7 @@
     const s = summary(categories, expenses, day);
     const empty = loaded && categories.length === 0;
     $('empty').hidden = !empty;
+    document.body.classList.toggle('is-empty', empty);
     for (const id of ['top', 'scroll', 'foot']) $(id).hidden = empty || !loaded;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
     $('empty-add').hidden = board.readOnly === true;

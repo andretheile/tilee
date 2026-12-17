@@ -299,6 +299,7 @@
     const days = agenda(state.events, names, now, today);
     const none = loaded && state.calendars.length === 0;
     $('empty').hidden = !none;
+    document.body.classList.toggle('is-empty', none);
     $('agenda').hidden = none;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
 

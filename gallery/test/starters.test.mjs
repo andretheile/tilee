@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import { LANGUAGES, listStarters, loadStarter, renderStarter, starterExample } from '../render.mjs';
 import { fileProblems, keyboardProblems, layoutProblemsInPage, oneLineProblemsInPage, structureInPage, unlocalizedText } from './checks.mjs';
-import { closeBrowser, NOW, openBoard, sizesFor, TODAY, tokens } from './harness.mjs';
+import { closeBrowser, NOW, openBoard, sizesFor, TODAY, tokens, until } from './harness.mjs';
 import { starterNotes } from '../shared.mjs';
 
 const LOCALES = { en: 'en-GB', de: 'de-DE' };
@@ -57,6 +57,21 @@ for (const name of listStarters()) {
 
       it(`${lang}: follows the rules for a widget's page in its file`, () => {
         assert.deepEqual(fileProblems(html), []);
+      });
+
+      // The board shows a tile collapsed while its page says it has nothing to show (is-empty on its
+      // body): every starter says so with no data, and not with its example.
+      it(`${lang}: says it is empty with no data and not with its example`, async (t) => {
+        for (const [data, empty] of [[null, true], [example, false]]) {
+          const board = await openBoard({ w: { html, data, ...sizes.own } }, { locale: LOCALES[lang] });
+          if (!board) return t.skip('Playwright has no Chromium here');
+          try {
+            const said = await until(async () => (await board.log()).empty.at(-1), { message: 'the page saying whether it is empty' });
+            assert.equal(said.empty, empty, data === null ? 'with no data' : 'with its example');
+          } finally {
+            await board.close();
+          }
+        }
       });
 
       for (const [dataName, data] of DATA_CASES(example)) {

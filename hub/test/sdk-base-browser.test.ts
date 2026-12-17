@@ -168,3 +168,65 @@ describe('a press on a cover', () => {
     await page.close();
   });
 });
+
+describe('a page that says it has nothing to show', () => {
+  // The board's page answers the tile's hello when asked to (`answer`), sends it new data (`send`) and
+  // keeps every message it gets (`said`).
+  const board = (theme: unknown) =>
+    '<!doctype html><iframe id="tile" src="' +
+    `${TILES}/w/plain#view=cover` +
+    '" sandbox="allow-scripts allow-forms" width="400" height="300"></iframe><script>' +
+    'window.said = []; let tile = null;' +
+    'window.addEventListener("message", (event) => { tile = event.source; window.said.push(event.data); });' +
+    `window.answer = (data) => tile.postMessage({ type: "board:init", name: "plain", theme: ${JSON.stringify(theme)}, readOnly: false, data, updatedAt: "t1", by: null, byMe: false }, "*");` +
+    'let version = 1; window.send = (data) => tile.postMessage({ type: "board:data", data, updatedAt: "t" + ++version, by: null, byMe: false }, "*");' +
+    '</script>';
+  // A list that sets is-empty where it draws its empty state, as the starters do.
+  const list =
+    '<!doctype html><html><head><meta charset="utf-8"></head><body><p id="ready"></p><script>' +
+    'board.onData((data) => { const items = (data && data.items) || []; document.body.classList.toggle("is-empty", items.length === 0); });' +
+    '</script></body></html>';
+
+  async function framed(html: string) {
+    const page = await browser!.newPage();
+    await page.route(`${BOARD}/`, (route) => route.fulfill({ contentType: 'text/html', body: board(tokens.light) }));
+    await page.route(`${TILES}/w/plain`, (route) =>
+      route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': widgetCsp(BOARD, TILES) }, body: injectSdk(html, sdkScriptTag({ name: 'plain', shellOrigin: BOARD, theme: tokens })) }),
+    );
+    await page.goto(`${BOARD}/`);
+    await page.waitForFunction('window.said.some((m) => m && m.type === "board:ready")');
+    const empties = async () => ((await page.evaluate('window.said')) as { type: string; empty?: boolean }[]).filter((m) => m.type === 'board:empty').map((m) => m.empty);
+    return { page, empties };
+  }
+
+  it('tells the board once its first data was handled, then at every change and only then, at any size', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const { page, empties } = await framed(list);
+    // Nothing before its data: the class the page has before is no report.
+    await page.waitForTimeout(150);
+    expect(await empties()).toEqual([]);
+    await page.evaluate('window.answer(null)');
+    await expect.poll(empties).toEqual([true]);
+    await page.evaluate('window.send({ items: ["milk"] })');
+    await expect.poll(empties).toEqual([true, false]);
+    // The same again, another class, another size: nothing to tell.
+    await page.evaluate('window.send({ items: ["milk", "bread"] })');
+    await page.frames()[1]!.evaluate('document.body.classList.add("read-only")');
+    await page.evaluate('document.getElementById("tile").height = "30"');
+    await page.waitForTimeout(150);
+    expect(await empties()).toEqual([true, false]);
+    await page.evaluate('window.send({ items: [] })');
+    await expect.poll(empties).toEqual([true, false, true]);
+    await page.close();
+  });
+
+  it('a page that never sets it says once that it is not empty', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const { page, empties } = await framed('<!doctype html><html><head><meta charset="utf-8"></head><body><p id="ready">12</p></body></html>');
+    await page.evaluate('window.answer(null)');
+    await expect.poll(empties).toEqual([false]);
+    await page.waitForTimeout(150);
+    expect(await empties()).toEqual([false]);
+    await page.close();
+  });
+});

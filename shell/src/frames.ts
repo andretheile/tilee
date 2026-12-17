@@ -34,6 +34,9 @@ function parse(data: unknown): WidgetToShellMessage | null {
       return { type: 'board:open-link', url: message.url };
     case 'board:open':
       return { type: 'board:open' };
+    case 'board:empty':
+      if (typeof message.empty !== 'boolean') return null;
+      return { type: 'board:empty', empty: message.empty };
     case 'board:query': {
       // A name and plain values. The hub checks the values against their kinds;
       // here only what cannot be one is turned away, and answered so (params: null).

@@ -366,6 +366,7 @@
     $('new-meter').hidden = meters.length === 0;
     for (const id of ['view', 'chart', 'legend', 'foot']) $(id).hidden = empty || !loaded;
     $('empty').hidden = !empty;
+    document.body.classList.toggle('is-empty', empty);
     if (empty) {
       $('empty-title').textContent = meter ? T.noReadings : T.noMeters;
       $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : meter ? T.noReadingsText : T.noMetersText;
