@@ -245,6 +245,18 @@ async function runConnector(o: {
   return why === 'restart' ? RESTART_CODE : why === 'service-gone' ? 1 : 0;
 }
 
+/** A list of stand-in hosts, `name=address:port,...`; an item of another form is left out. Undefined when the list is empty. */
+function testHosts(list: string | undefined): Map<string, { address: string; port: number }> | undefined {
+  const items = list?.trim();
+  if (!items) return undefined;
+  const out = new Map<string, { address: string; port: number }>();
+  for (const item of items.split(',')) {
+    const m = /^([a-z0-9.-]+)=([0-9.]+):(\d+)$/.exec(item.trim());
+    if (m) out.set(m[1]!, { address: m[2]!, port: Number(m[3]) });
+  }
+  return out;
+}
+
 /**
  * For tests only: `BOARD_PROJECTS_TEST_HOSTS=githost.test=172.18.0.5:8443,...` lets a
  * project reach a stand-in host at a private address, `BOARD_PROJECTS_TEST_CA` names the stand-in's
@@ -254,14 +266,8 @@ async function runConnector(o: {
  */
 function projectTestSettings(env: NodeJS.ProcessEnv, log: Logger): { testHosts?: Map<string, { address: string; port: number }>; ca?: string; pythonIndex?: string } {
   const out: { testHosts?: Map<string, { address: string; port: number }>; ca?: string; pythonIndex?: string } = {};
-  const hosts = env.BOARD_PROJECTS_TEST_HOSTS?.trim();
-  if (hosts) {
-    out.testHosts = new Map();
-    for (const item of hosts.split(',')) {
-      const m = /^([a-z0-9.-]+)=([0-9.]+):(\d+)$/.exec(item.trim());
-      if (m) out.testHosts.set(m[1]!, { address: m[2]!, port: Number(m[3]) });
-    }
-  }
+  const hosts = testHosts(env.BOARD_PROJECTS_TEST_HOSTS);
+  if (hosts) out.testHosts = hosts;
   if (env.BOARD_PROJECTS_TEST_CA?.trim()) out.ca = env.BOARD_PROJECTS_TEST_CA.trim();
   if (env.BOARD_PROJECTS_TEST_PYPI?.trim()) out.pythonIndex = env.BOARD_PROJECTS_TEST_PYPI.trim();
   if (Object.keys(out).length) log.warn('projects.test-settings', { hosts: [...(out.testHosts?.keys() ?? [])].join(','), ca: Boolean(out.ca), note: 'settings for tests with a stand-in git host' });
@@ -276,14 +282,8 @@ function projectTestSettings(env: NodeJS.ProcessEnv, log: Logger): { testHosts?:
  */
 function mailTestSettings(env: NodeJS.ProcessEnv, log: Logger): { testHosts?: Map<string, { address: string; port: number }>; ca?: string } {
   const out: { testHosts?: Map<string, { address: string; port: number }>; ca?: string } = {};
-  const hosts = env.BOARD_MAIL_TEST_HOSTS?.trim();
-  if (hosts) {
-    out.testHosts = new Map();
-    for (const item of hosts.split(',')) {
-      const m = /^([a-z0-9.-]+)=([0-9.]+):(\d+)$/.exec(item.trim());
-      if (m) out.testHosts.set(m[1]!, { address: m[2]!, port: Number(m[3]) });
-    }
-  }
+  const hosts = testHosts(env.BOARD_MAIL_TEST_HOSTS);
+  if (hosts) out.testHosts = hosts;
   if (env.BOARD_MAIL_TEST_CA?.trim()) out.ca = env.BOARD_MAIL_TEST_CA.trim();
   if (Object.keys(out).length) log.warn('mail.test-settings', { hosts: [...(out.testHosts?.keys() ?? [])].join(','), ca: Boolean(out.ca), note: 'settings for tests with a stand-in mail server' });
   return out;

@@ -38,7 +38,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { moveAside, writeFileAtomic } from './atomic.ts';
 import { fileURLToPath } from 'node:url';
-import type { Peer, Placement, SocketAnswer } from './board-socket.ts';
+import { jsonAnswer, type Peer, type Placement, type SocketAnswer } from './board-socket.ts';
 import { plainSpawn, pythonCommand, type ExecChild, type Spawner, type UserIds } from './exec.ts';
 import type { TriggerResult } from './hub.ts';
 import { errorText, type Logger } from './log.ts';
@@ -466,7 +466,7 @@ export class Mail {
     const mail = view
       ? { connected: true, server: view.server, setAt: view.setAt, refused: view.refused, here: refusal ? { may: false, why: refusal.message } : { may: true } }
       : { connected: false, here: refusal ? { may: false, why: refusal.message } : { may: true } };
-    return json(200, { mail });
+    return jsonAnswer(200, { mail });
   }
 
   private refusalFor(peer: Peer, placement: Exclude<Placement, { kind: 'refused' }>): Refusal | null {
@@ -516,7 +516,7 @@ export class Mail {
     }
     const n = Array.isArray(cleaned.messages) ? cleaned.messages.length : Array.isArray(cleaned.folders) ? cleaned.folders.length : 1;
     this.opts.log.info('mail.call', { run, op: question.op, outcome: 'ok', count: n, found: typeof cleaned.found === 'number' ? cleaned.found : undefined, ms });
-    return json(200, { ok: true, op: question.op, ...cleaned });
+    return jsonAnswer(200, { ok: true, op: question.op, ...cleaned });
   }
 
   /** The server's address, looked up once and checked; or why it is not reached. */
@@ -627,10 +627,6 @@ export class Mail {
   }
 }
 
-function json(status: number, body: unknown): SocketAnswer {
-  return { status, contentType: 'application/json', body: Buffer.from(JSON.stringify(body)) };
-}
-
 function error(status: number, code: string, message: string): SocketAnswer {
-  return json(status, { error: { code, message } });
+  return jsonAnswer(status, { error: { code, message } });
 }

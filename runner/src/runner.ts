@@ -39,7 +39,7 @@ import { buildExport, exportBody, exportFailedBody } from './export.ts';
 import { Allowance, walkFiles, type AllowanceTimings, type FilesMeasure } from './usage.ts';
 import { IMAGE_UPLOAD, Uploads } from './uploads.ts';
 import type { Git } from './git.ts';
-import { HubError, HubUnreachable, TriggerStream, answerTrigger, takeTrigger, type ConnectStep, type HubClient, type LoginStep, type Trigger, type TriggerResult } from './hub.ts';
+import { HubError, HubUnreachable, TriggerStream, answerTrigger, postAnswer, takeTrigger, type ConnectStep, type HubClient, type LoginStep, type Trigger, type TriggerResult } from './hub.ts';
 import { notTakenOf, readTaken, takeHandover } from './handover.ts';
 import type { HandoverTaken } from './init.ts';
 import { DEFAULT_LOGIN_TIMINGS, LoginSession, type LoginTimings } from './login.ts';
@@ -1870,19 +1870,8 @@ export class Runner {
     if (!ID.test(trigger.id)) return { ok: false, message: 'a trigger needs a valid "id"' };
     const answer = trigger.type === 'db-query' ? await this.database.query(trigger.sql, trigger.params, trigger.limits) : await this.database.info();
     const failed = 'error' in answer ? answer.error.code : undefined;
-    for (let attempt = 0; attempt < 2 && !this.stopped; attempt++) {
-      try {
-        await this.hub.postDbAnswer(trigger.id, answer);
-        break;
-      } catch (error) {
-        if (error instanceof HubError && !error.retryable) {
-          this.log.warn('db.answer-rejected', { id: trigger.id, error: errorText(error) });
-          break;
-        }
-        if (attempt === 1) this.log.warn('db.answer-failed', { id: trigger.id, error: errorText(error) });
-        else await new Promise((r) => setTimeout(r, 500));
-      }
-    }
+    // Twice at most, half a second apart.
+    await postAnswer(() => this.hub.postDbAnswer(trigger.id, answer), { what: 'db.answer', fields: { id: trigger.id }, log: this.log, tries: 2, waitMs: () => 500, stopped: () => this.stopped });
     return { ok: !failed, message: failed ?? '' };
   }
 

@@ -553,23 +553,31 @@ export function takeTrigger(
 }
 
 /**
- * Posts a trigger's result. The hub counts a trigger as failed after 60 s, so a few quick retries
- * are all that is useful: four tries, none after a refusal or once `stopped`.
+ * Posts an answer the hub waits for (`<what>`: its log lines are `<what>-rejected` and
+ * `<what>-failed`): `tries` tries with `waitMs` between them, none after a refusal or once `stopped`.
  */
-export async function answerTrigger(post: () => Promise<unknown>, o: { id: string; log: Logger; retryMinMs: number; stopped: () => boolean }): Promise<void> {
-  for (let attempt = 0; attempt < 4 && !o.stopped(); attempt++) {
+export async function postAnswer(post: () => Promise<unknown>, o: { what: string; fields: Record<string, unknown>; log: Logger; tries: number; waitMs: (attempt: number) => number; stopped: () => boolean }): Promise<void> {
+  for (let attempt = 0; attempt < o.tries && !o.stopped(); attempt++) {
     try {
       await post();
       return;
     } catch (error) {
       if (error instanceof HubError && !error.retryable) {
-        o.log.warn('trigger.answer-rejected', { id: o.id, error: errorText(error) });
+        o.log.warn(`${o.what}-rejected`, { ...o.fields, error: errorText(error) });
         return;
       }
-      if (attempt === 3) o.log.warn('trigger.answer-failed', { id: o.id, error: errorText(error) });
-      else await new Promise((r) => setTimeout(r, backoffDelay(attempt, o.retryMinMs, 8000)));
+      if (attempt === o.tries - 1) o.log.warn(`${o.what}-failed`, { ...o.fields, error: errorText(error) });
+      else await new Promise((r) => setTimeout(r, o.waitMs(attempt)));
     }
   }
+}
+
+/**
+ * Posts a trigger's result. The hub counts a trigger as failed after 60 s, so a few quick retries
+ * are all that is useful: four tries, none after a refusal or once `stopped`.
+ */
+export function answerTrigger(post: () => Promise<unknown>, o: { id: string; log: Logger; retryMinMs: number; stopped: () => boolean }): Promise<void> {
+  return postAnswer(post, { what: 'trigger.answer', fields: { id: o.id }, log: o.log, tries: 4, waitMs: (attempt) => backoffDelay(attempt, o.retryMinMs, 8000), stopped: o.stopped });
 }
 
 interface TriggerStreamOptions {
