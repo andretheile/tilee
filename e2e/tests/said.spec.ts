@@ -227,7 +227,13 @@ test('the board in German: a refresh that did not run, the problems in the notic
   // A refresh the owner asked for that did not run.
   const tile = page.locator(pinned('weather'));
   await (await tileMenuEntry(tile, G('Run the refresh script now'))).click();
-  await expect(tile.locator('.tile-refresh-error')).toHaveText(G('Not started: {reason}', { reason: G('The workspace is restarting; the run did not start.') }));
+  // One strip in the page's words; Details opens the notices, which say why in the runner's words.
+  await expect(tile.locator('.tile-refresh-error')).toHaveText(`${G('The refresh did not run.')}${G('Details')}`);
+  await tile.getByRole('button', { name: G('Details') }).click();
+  const why = noticeOf(page.getByTestId('notices-panel'), 'refresh');
+  await expect(why.locator('.notice-sentence')).toHaveText(G('Not started: {reason}', { reason: G('The workspace is restarting; the run did not start.') }));
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('notices-panel')).toBeHidden();
 
   // The tile of a widget without its document, and the problems in the notices.
   await expect(page.locator(pinned('broken'))).toContainText(G('file not found'));

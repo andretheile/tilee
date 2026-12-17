@@ -153,19 +153,80 @@ export interface FolderCoverOf {
 
 /**
  * Whether one of the person's own tiles has something wrong, as its one mark says: its frame stopped
- * or threw (`trouble`), its refresh failed or misses a secret, its routine failed, or a file of it has
+ * or threw (`troubled`), its refresh has a strip (tileStrips), its routine failed, or a file of it has
  * a problem. The cover of a folder carries the mark when any of its tiles has it.
  */
-export function tileWrong(board: BoardResponse, name: string, triggers: readonly TriggerState[], trouble: Readonly<Record<string, unknown>>): boolean {
+export function tileWrong(board: BoardResponse, name: string, triggers: readonly TriggerState[], troubled: boolean): boolean {
   const info = board.widgets[name];
   if (!info || parseWidgetRef(name)) return false;
-  const refreshTrigger = triggers.filter((t) => t.type === 'refresh' && t.widget === name).at(-1);
-  return (
-    trouble[name] !== undefined ||
-    (!info.routine && info.refresh !== undefined && (info.refresh.ok === false || (info.refresh.missingSecrets?.length ?? 0) > 0 || refreshTrigger?.status === 'failed')) ||
-    info.routine?.lastRun?.ok === false ||
-    problemsFor(board.problems, name).length > 0
-  );
+  return troubled || refreshStrip(info, lastRefresh(triggers, name)) !== null || info.routine?.lastRun?.ok === false || problemsFor(board.problems, name).length > 0;
+}
+
+/** The last refresh the person started for a tile, as the page knows it. */
+function lastRefresh(triggers: readonly TriggerState[], name: string): TriggerState | undefined {
+  return triggers.filter((t) => t.type === 'refresh' && t.widget === name).at(-1);
+}
+
+type WidgetInfo = NonNullable<BoardResponse['widgets'][string]>;
+
+/**
+ * The one strip of a tile's refresh, if any: the secrets its last run missed (that first, whatever else
+ * went wrong: setting them is what helps), a refresh the person asked for that did not run, or a last
+ * run that failed (not while another runs). The script's own words are not on the tile: the notices
+ * and the tile's menu have them.
+ */
+export type RefreshStrip = { kind: 'secrets'; names: readonly string[] } | { kind: 'not-run'; trigger: TriggerState } | { kind: 'failed' };
+
+function refreshStrip(info: WidgetInfo, trigger: TriggerState | undefined): RefreshStrip | null {
+  if (info.routine || !info.refresh) return null;
+  const missing = info.refresh.missingSecrets ?? [];
+  if (missing.length > 0) return { kind: 'secrets', names: missing };
+  if (trigger?.status === 'failed') return { kind: 'not-run', trigger };
+  if (info.refresh.ok === false && trigger?.status !== 'pending') return { kind: 'failed' };
+  return null;
+}
+
+/**
+ * The strips under one of the person's own tiles' bar, in their order: its refresh's one strip, where
+ * its script runs, that it needs a workspace, a job of it that runs, a routine's error. OwnTile draws
+ * them from this, and stripShown says from it whether any shows.
+ */
+export interface TileStrips {
+  refresh: RefreshStrip | null;
+  runLine: string | null;
+  needsWorkspace: boolean;
+  job: boolean;
+  routineError: string | null;
+}
+
+export function tileStrips({ info, board, onHub, runsAt, jobRunning, routineError, trigger }: {
+  info: WidgetInfo;
+  board: BoardResponse;
+  onHub: boolean;
+  /** Where its script runs at the person's connector, on the owner's draft board. */
+  runsAt: Parameters<typeof tileRunLine>[0] | undefined;
+  jobRunning: boolean;
+  routineError: string | null;
+  trigger: TriggerState | undefined;
+}): TileStrips {
+  const server = board.mode === 'server';
+  const page = !info.embed && info.manifest.kind !== 'site';
+  return {
+    refresh: refreshStrip(info, trigger),
+    runLine: runsAt ? tileRunLine(runsAt) : null,
+    // On a board that lives on the hub, a tile whose script, query or job only a workspace runs stays as
+    // it is and shows what it last had; it says so.
+    needsWorkspace:
+      server && onHub && !canReach(board.workspace) && page && (info.manifest.refresh !== undefined || info.manifest.connect !== undefined || info.manifest.jobs !== undefined || info.manifest.queries !== undefined),
+    // Jobs are offered on the owner's draft board only.
+    job: jobRunning && server && (board.view ?? 'draft') === 'draft' && page && info.manifest.jobs !== undefined,
+    routineError,
+  };
+}
+
+/** Whether a strip shows under the bar: then the tile has something to tell, and never collapses by itself. */
+export function stripShown(strips: TileStrips): boolean {
+  return strips.refresh !== null || strips.runLine !== null || strips.needsWorkspace || strips.job || strips.routineError !== null;
 }
 
 /** "A", "A and B", "A, B and C": names joined as a sentence says them. */
@@ -318,10 +379,10 @@ function OwnTile({
     !(runsAt && client.getState().actor === null && waitsForYes(runsAt) && !notNow) &&
     (!setup || (setup.known && !setup.card)) &&
     !(info.people && info.people.answer === null);
+  const trigger = lastRefresh(triggers, name);
+  const strips = info ? tileStrips({ info, board, onHub: onHub === true, runsAt, jobRunning, routineError, trigger }) : null;
   // A tile with a strip under its bar has something to tell the person: never collapsed by itself.
-  const telling =
-    info !== undefined &&
-    stripShown({ info, board, onHub: onHub === true, runsAt, jobRunning: jobRunning && board.mode === 'server' && (board.view ?? 'draft') === 'draft', routineError, trigger: triggers.filter((t) => t.type === 'refresh' && t.widget === name).at(-1) });
+  const telling = strips !== null && stripShown(strips);
   const onEmpty = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling);
   const collapsed = collapse?.collapsed === true;
 
@@ -369,7 +430,6 @@ function OwnTile({
   const displayTitle = folderCover?.name ?? title;
   const currentFault = fault?.revision === info.revision ? fault.message : null;
   const currentError = runtimeError?.revision === info.revision ? runtimeError.message : null;
-  const refreshTrigger = triggers.filter((t) => t.type === 'refresh' && t.widget === name).at(-1);
   const shared = audience && (audience.lists.length > 0 || audience.instance || audience.public !== null || audience.page) ? audience : null;
   const embed = info.embed;
   // A site of the account: no document and no data of its own.
@@ -384,31 +444,29 @@ function OwnTile({
   const connect = server && view === 'draft' && !embed && !site ? info.manifest.connect : undefined;
   // So do jobs: offered on the owner's draft board only.
   const jobs = server && view === 'draft' && !embed && !site && info.manifest.jobs !== undefined;
-  // On a board that lives on the hub, a tile whose script, query or job
-  // only a workspace runs stays as it is and shows what it last had; it says so.
-  const needsWorkspace =
-    server && onHub === true && !reachable && !embed && !site && (info.manifest.refresh !== undefined || info.manifest.connect !== undefined || info.manifest.jobs !== undefined || info.manifest.queries !== undefined);
   // The yes to what runs at the connector is the person's own, never a page account's.
   const acting = client.getState().actor !== null;
-  const runLine = runsAt ? tileRunLine(runsAt) : null;
   const yesCard = runsAt && !acting && waitsForYes(runsAt) && !notNow ? runsAt : null;
   // In the title's tooltip and the tile's menu: how current it is, and who sees it.
   const routineShown = info.routine ? routineView(info.routine, routineRun.sending, waking, now) : null;
-  const refreshShown = !info.routine && info.refresh ? refreshView(info.refresh, refreshTrigger, refreshRun.sending, runsAt ? false : waking, now) : null;
+  const refreshShown = !info.routine && info.refresh ? refreshView(info.refresh, trigger, refreshRun.sending, runsAt ? false : waking, now) : null;
   // Its refresh window, and that the workspace stays awake through it.
   const windowShown = info.manifest.refresh?.window ? windowLine(info.manifest.refresh.window, info.refresh?.windowEnded, runsAt !== undefined, now) : null;
   if (refreshShown && windowShown) refreshShown.details.push(windowShown);
-  const notes = [routineShown?.label ?? refreshShown?.label, windowShown, shared ? audienceTitle(shared) : null].filter((note): note is string => Boolean(note));
+  const { refresh: refreshProblem, runLine, needsWorkspace, job, routineError: routineProblem } = strips!;
+  // Under "Refresh failed", the words its strip leaves out: the script's own output as it wrote it (the
+  // runner's own sentence in the page's language), or why the refresh the person asked for did not run.
+  const refreshWords =
+    refreshProblem?.kind === 'failed' && info.refresh?.ok === false
+      ? saidText(info.refresh.message.trim(), info.refresh.messageSaid) || t('The refresh script failed without an error message.')
+      : refreshProblem?.kind === 'not-run' && refreshProblem.trigger.message
+        ? saidText(refreshProblem.trigger.message, refreshProblem.trigger.messageSaid)
+        : null;
+  const notes = [routineShown?.label ?? refreshShown?.label, refreshWords, windowShown, shared ? audienceTitle(shared) : null].filter((note): note is string => Boolean(note));
   // A script that runs at the connector runs when the connector is there and has the yes.
   const refreshOnline = runsAt ? runsAt.state === 'approved' && runsAt.online : reachable;
   // Something of it is wrong: one mark in its bar; the notices say what.
-  const wrong =
-    currentFault !== null ||
-    currentError !== null ||
-    (!info.routine && info.refresh !== undefined && (info.refresh.ok === false || (info.refresh.missingSecrets?.length ?? 0) > 0 || refreshTrigger?.status === 'failed')) ||
-    routineShown?.failed === true ||
-    problemsFor(board.problems, name).length > 0 ||
-    folderCover?.wrong === true;
+  const wrong = tileWrong(board, name, triggers, currentFault !== null || currentError !== null) || folderCover?.wrong === true;
 
   return (
     <article
@@ -416,7 +474,7 @@ function OwnTile({
       data-widget={name}
       data-zone={zone}
       data-state={currentFault ? 'error' : 'ok'}
-      data-refresh={info.refresh ? refreshState(info.refresh, refreshTrigger) : undefined}
+      data-refresh={info.refresh ? refreshState(info.refresh, trigger) : undefined}
       data-shared={shared ? '' : undefined}
       data-collapsed={collapsed ? '' : undefined}
       aria-label={displayTitle}
@@ -481,10 +539,7 @@ function OwnTile({
         {shared && <AudienceBadge audience={shared} />}
         {routineShown && !routineShown.waiting ? <RoutineStatus view={routineShown} /> : refreshShown && <RefreshStatus view={refreshShown} />}
       </TileBar>
-      {!info.routine && info.refresh && <RefreshProblem status={info.refresh} trigger={refreshTrigger} client={client} />}
-      {!info.routine && info.refresh?.missingSecrets && info.refresh.missingSecrets.length > 0 && (
-        <MissingSecrets names={info.refresh.missingSecrets} onSecrets={onSecrets} />
-      )}
+      {refreshProblem && <RefreshProblem strip={refreshProblem} onSecrets={onSecrets} client={client} />}
       {runLine && (
         <p className="tile-needs-workspace" role="note" data-testid="tile-run-line">
           {runLine}
@@ -495,10 +550,10 @@ function OwnTile({
           {t('This tile needs a workspace to stay current. It shows what it last had.')}
         </p>
       )}
-      {jobs && <JobStrip widget={name} client={client} />}
-      {routineError && (
+      {job && <JobStrip widget={name} client={client} />}
+      {routineProblem && (
         <div className="tile-refresh-error" role="alert">
-          <p>{routineError}</p>
+          <p>{routineProblem}</p>
           <button type="button" className="icon-button" aria-label={t('Dismiss')} onClick={() => setRoutineError(null)}>
             <CloseIcon size={11} />
           </button>
@@ -577,34 +632,6 @@ function OwnTile({
 }
 
 /**
- * Whether a strip shows under one of the person's own tiles' bar, as OwnTile draws them: why its
- * refresh failed or did not run, the secrets its last run missed, where its script runs, that it needs
- * a workspace, a job that runs, a routine's error.
- */
-function stripShown({ info, board, onHub, runsAt, jobRunning, routineError, trigger }: {
-  info: NonNullable<BoardResponse['widgets'][string]>;
-  board: BoardResponse;
-  onHub: boolean;
-  runsAt: Parameters<typeof tileRunLine>[0] | undefined;
-  jobRunning: boolean;
-  routineError: string | null;
-  trigger: TriggerState | undefined;
-}): boolean {
-  const kind = !info.embed && info.manifest.kind !== 'site';
-  const refresh = !info.routine && info.refresh !== undefined;
-  const needsWorkspace =
-    board.mode === 'server' && onHub && !canReach(board.workspace) && kind && (info.manifest.refresh !== undefined || info.manifest.connect !== undefined || info.manifest.jobs !== undefined || info.manifest.queries !== undefined);
-  return (
-    (refresh && (trigger?.status === 'failed' || (info.refresh!.ok === false && trigger?.status !== 'pending'))) ||
-    (refresh && (info.refresh!.missingSecrets?.length ?? 0) > 0) ||
-    (runsAt !== undefined && tileRunLine(runsAt) !== null) ||
-    needsWorkspace ||
-    (jobRunning && kind && info.manifest.jobs !== undefined) ||
-    routineError !== null
-  );
-}
-
-/**
  * One line of a folder's cover that the page makes: the tile's own frame in its cover view, as low as
  * a line, to look at only. The line takes no pointer and no keyboard (`inert`), and the frame may not
  * write; a press on the line is the folder's. A tile that is no page of its own (an embed, a site,
@@ -632,30 +659,6 @@ export function TileLine({ name, board, tokens, client }: { name: string; board:
         onFault={() => {}}
         onRuntimeError={() => {}}
       />
-    </div>
-  );
-}
-
-/**
- * A refresh script ran without secrets it declares: which, and where to set
- * them. It speaks of the last run, which is what the runner reported: a secret set since then counts
- * from the next run.
- */
-function MissingSecrets({ names, onSecrets }: { names: readonly string[]; onSecrets?: () => void }) {
-  const list = joinAnd(names);
-  return (
-    <div className="tile-refresh-error tile-missing-secrets" role="note">
-      <p>
-        <KeyIcon size={11} />{' '}
-        {names.length === 1
-          ? t('The last run had no {list}: set it in {place}, then refresh.', { list, place: settingsPlace('secrets') })
-          : t('The last run had no {list}: set them in {place}, then refresh.', { list, place: settingsPlace('secrets') })}
-      </p>
-      {onSecrets && (
-        <button type="button" className="button button-small" onClick={onSecrets}>
-          {t('Open Secrets')}
-        </button>
-      )}
     </div>
   );
 }
@@ -1305,26 +1308,36 @@ function RoutineStatus({ view }: { view: RoutineView }) {
   );
 }
 
-/** The script's error output, or why a refresh the owner asked for did not happen. */
-function RefreshProblem({ status, trigger, client }: { status: RefreshStatus; trigger: TriggerState | undefined; client: BoardClient }) {
-  const triggerFailed = trigger?.status === 'failed';
-  if (triggerFailed) {
+/**
+ * The one strip of a tile's refresh, in the page's words, with one button: the secrets its last run
+ * missed and Open Secrets, else that it failed or did not run and Details, which opens the notices,
+ * where the script's or the runner's own words are (the tile's menu has the script's too). In a narrow
+ * tile the sentence wraps; in the narrowest the strip is its mark and its button (styles.css).
+ */
+function RefreshProblem({ strip, onSecrets, client }: { strip: RefreshStrip; onSecrets?: () => void; client: BoardClient }) {
+  if (strip.kind === 'secrets') {
+    const list = joinAnd(strip.names);
+    const sentence = strip.names.length === 1 ? t('The last run had no {list}.', { list }) : t('The last run had no {list}.#several', { list });
     return (
-      <div className="tile-refresh-error" role="alert">
-        {/* Why it did not run: the runner's sentence in the page's language. */}
-        <p>{trigger.message ? saidText(trigger.message, trigger.messageSaid) : t('The refresh did not run.')}</p>
-        <button type="button" className="icon-button" aria-label={t('Dismiss')} onClick={() => client.dismissTrigger(trigger.id)}>
-          <CloseIcon size={11} />
-        </button>
+      <div className="tile-refresh-error tile-missing-secrets" role="note" title={sentence}>
+        <KeyIcon size={12} />
+        <p>{sentence}</p>
+        {onSecrets && (
+          <button type="button" className="button button-small" onClick={onSecrets}>
+            {t('Open Secrets')}
+          </button>
+        )}
       </div>
     );
   }
-  if (status.ok !== false || trigger?.status === 'pending') return null;
-  // The script's own output, as it wrote it; the runner's own sentence in the page's language.
-  const message = saidText(status.message.trim(), status.messageSaid) || t('The refresh script failed without an error message.');
+  const sentence = strip.kind === 'failed' ? t('The last refresh failed.') : t('The refresh did not run.');
   return (
-    <div className="tile-refresh-error" role="note" title={message}>
-      <pre>{message}</pre>
+    <div className="tile-refresh-error" role="note" title={sentence}>
+      <AlertIcon size={12} />
+      <p>{sentence}</p>
+      <button type="button" className="button button-small" onClick={() => client.openNotices()}>
+        {t('Details')}
+      </button>
     </div>
   );
 }

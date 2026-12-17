@@ -8,6 +8,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { apiCall, boardFiles, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
 import { openSetting, tileMenuEntry } from '../support/menu.ts';
+import { openChat } from '../support/page.ts';
 
 const WEATHER = JSON.stringify({ version: 1, title: 'Weather', size: { w: 4, h: 2 }, refresh: { command: './refresh.mjs', every: '15m', secrets: ['WEATHER_API_KEY'] } });
 const STRAVA_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body><p>Strava</p></body></html>';
@@ -188,16 +189,52 @@ test.describe('secrets', () => {
     await expect(dialog.locator('.settings-content input')).toHaveCount(0);
   });
 
-  test('a tile whose script ran without a secret it declares says which, and leads to Secrets', async ({ world }) => {
+  test('a tile whose script ran without a secret it declares says which in one strip, and leads to Secrets', async ({ world }) => {
     const { runner, page } = await ready(world, 'mis');
     await page.goto('/');
     // The page hears of the status through its stream: the upload comes once that is live.
     await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
-    await runner.uploadRefreshStatus({ weather: { ok: true, lastRun: new Date().toISOString(), lastSuccess: new Date().toISOString(), nextRun: null, message: '', missingSecrets: ['WEATHER_API_KEY'] } });
+    // The script failed for want of it: the one strip is the missing secret's, the script's own words are not on the tile.
+    await runner.uploadRefreshStatus({ weather: { ok: false, lastRun: new Date().toISOString(), lastSuccess: null, nextRun: null, message: 'WEATHER_API_KEY is not set', missingSecrets: ['WEATHER_API_KEY'] } });
     const tile = page.locator(pinned('weather'));
-    await expect(tile.getByRole('note')).toHaveText(/The last run had no WEATHER_API_KEY: set it in Settings, Secrets, then refresh\./);
+    await expect(tile.getByRole('note').locator('p')).toHaveText('The last run had no WEATHER_API_KEY.');
+    await expect(tile.locator('.tile-refresh-error')).toHaveCount(1);
+    await expect(tile.locator('pre')).toHaveCount(0);
+    await expect(tile).not.toContainText('is not set');
     await tile.getByRole('button', { name: 'Open Secrets' }).click();
     await expect(page.locator('dialog.settings-dialog [data-state="wanted"][data-name="WEATHER_API_KEY"]')).toBeVisible();
+  });
+
+  test('in a tile two columns wide, at 1024 and beside the open chat, the strip stays inside the tile', async ({ world }) => {
+    const narrow = () => {
+      const base = files();
+      const board = JSON.parse(base['board.json']!) as { pinned: { widget: string; x: number; y: number; w: number; h: number }[] };
+      board.pinned = board.pinned.map((entry) => (entry.widget === 'weather' ? { ...entry, w: 2, h: 3 } : entry));
+      return { ...base, 'board.json': JSON.stringify(board) };
+    };
+    const { runner, page } = await ready(world, 'nar', { files: narrow, viewport: { width: 1024, height: 768 } });
+    await page.goto('/');
+    await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
+    await runner.uploadRefreshStatus({ weather: { ok: false, lastRun: new Date().toISOString(), lastSuccess: null, nextRun: null, message: 'WEATHER_API_KEY is not set', missingSecrets: ['WEATHER_API_KEY'] } });
+    const tile = page.locator(pinned('weather'));
+    const strip = tile.locator('.tile-refresh-error');
+    await expect(strip).toHaveCount(1);
+    const inside = async () => {
+      const box = (await tile.boundingBox())!;
+      for (const part of [strip, strip.getByRole('button', { name: 'Open Secrets' })]) {
+        const at = (await part.boundingBox())!;
+        expect(at.x, 'starts inside the tile').toBeGreaterThanOrEqual(box.x);
+        expect(at.x + at.width, 'ends inside the tile').toBeLessThanOrEqual(box.x + box.width + 0.5);
+        expect(at.y + at.height, 'ends above the tile\'s foot').toBeLessThanOrEqual(box.y + box.height + 0.5);
+      }
+    };
+    await inside();
+    // Beside the open chat the tile is narrower still: the strip is its mark and its button, the sentence its tooltip.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openChat(page);
+    await inside();
+    await expect(strip).toHaveAttribute('title', 'The last run had no WEATHER_API_KEY.');
+    await expect(strip.getByRole('button', { name: 'Open Secrets' })).toBeVisible();
   });
 });
 

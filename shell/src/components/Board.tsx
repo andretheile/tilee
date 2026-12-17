@@ -1128,7 +1128,7 @@ function FolderCover({ folder, name, zone, places }: { folder: PinnedFolder; nam
   const tiles = narrow ? phoneCover(folder) : folderTiles(folder);
   const open = () => openFolder(folder.folder);
   // The one mark of a tile, when any tile of the folder has something wrong; what waits for an answer is only among the notices.
-  const wrong = tiles.some((tile) => tileWrong(board, tile.widget, zone.triggers, zone.trouble));
+  const wrong = tiles.some((tile) => tileWrong(board, tile.widget, zone.triggers, zone.trouble[tile.widget] !== undefined));
   if (folder.cover !== undefined) {
     const foot = (
       <p className="folder-foot" onClick={open}>

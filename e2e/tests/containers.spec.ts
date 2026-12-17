@@ -1341,7 +1341,11 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
 
       // A refresh that writes files is not started, and its tile says why; one that writes none runs, and is told.
       await refreshTile(page, 'filer');
-      await expect(page.locator(pinned('filer')).locator('.tile-refresh-error')).toContainText('Not started: The workspace is over its allowance', { timeout: 60_000 });
+      // The tile's one strip in the page's words; why, in the runner's words, is in its menu (and the notices).
+      await expect(page.locator(pinned('filer')).locator('.tile-refresh-error')).toHaveCount(1, { timeout: 60_000 });
+      await page.locator(pinned('filer')).locator('.tile-menu-button').click();
+      await expect(page.getByTestId('tile-note')).toContainText(['Not started: The workspace is over its allowance']);
+      await page.keyboard.press('Escape');
       expect((await apiJson<{ data: { ran?: string } | null }>(page, '/api/data/filer')).data?.ran).toBe(filerBefore);
       await refreshTile(page, 'plain');
       await expect(frame(page, 'plain').locator('#value')).toHaveText(/^ran at .+, over the allowance$/, { timeout: 60_000 });

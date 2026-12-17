@@ -545,15 +545,20 @@ function pageProblems(ctx: Context): Entry[] {
   }
   for (const trigger of state.triggers) {
     if (trigger.type !== 'refresh' || trigger.status !== 'failed' || !trigger.widget || parseWidgetRef(trigger.widget)) continue;
-    out.push(
-      entry(
-        `page:refresh:${trigger.id}`,
-        t('The refresh of {tile} did not run', { tile: titleOf(trigger.widget) }),
-        // Why it did not run: the runner's sentence in the page's language.
-        trigger.message ? saidText(trigger.message, trigger.messageSaid) : null,
-        trigger.widget,
-      ),
+    const said = entry(
+      `page:refresh:${trigger.id}`,
+      t('The refresh of {tile} did not run', { tile: titleOf(trigger.widget) }),
+      // Why it did not run: the runner's sentence in the page's language.
+      trigger.message ? saidText(trigger.message, trigger.messageSaid) : null,
+      trigger.widget,
     );
+    // Put away here, it goes from its tile too, whose strip sent the person here.
+    const away = said.dismiss;
+    const run = async () => {
+      await away?.run();
+      client.dismissTrigger(trigger.id);
+    };
+    out.push(away ? { ...said, dismiss: { ...away, run } } : said);
   }
   return out.filter((e) => !away.has(e.key));
 }

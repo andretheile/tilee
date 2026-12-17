@@ -535,10 +535,8 @@ export const de = {
   Open: 'Öffnen',
   'Open {title}': '{title} öffnen',
   'Open {title}: {reason}': '{title} öffnen: {reason}',
-  'The last run had no {list}: set it in {place}, then refresh.':
-    'Beim letzten Lauf fehlte {list}: Trag es unter {place} ein und aktualisiere dann.',
-  'The last run had no {list}: set them in {place}, then refresh.':
-    'Beim letzten Lauf fehlten {list}: Trag sie unter {place} ein und aktualisiere dann.',
+  'The last run had no {list}.': 'Beim letzten Lauf fehlte {list}.',
+  'The last run had no {list}.#several': 'Beim letzten Lauf fehlten {list}.',
   'Open Secrets': 'Secrets öffnen',
   '{title}, shared by {name} (@{handle})': '{title}, geteilt von {name} (@{handle})',
   '{title}, shared by {name} (@{handle}). You can edit it': '{title}, geteilt von {name} (@{handle}). Du kannst es bearbeiten',
@@ -587,6 +585,7 @@ export const de = {
   'Allow the routine in the routines panel first': 'Erlaube die Routine zuerst bei den Routinen',
   'Run the routine “{name}” now': 'Routine „{name}“ jetzt ausführen',
   'The refresh did not run.': 'Die Aktualisierung ist nicht gelaufen.',
+  'The last refresh failed.': 'Die letzte Aktualisierung ist fehlgeschlagen.',
   'The refresh script failed without an error message.': 'Das Aktualisierungsskript ist ohne Fehlermeldung fehlgeschlagen.',
 
   // --- Arranging the board and the page (Arrange) --------------------------------------------------

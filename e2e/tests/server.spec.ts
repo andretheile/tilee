@@ -141,7 +141,13 @@ test('a tile shows its refresh status, and the owner can refresh it', async ({ w
   await page.goto('/');
   const tile = page.locator(pinned('weather'));
   await expect(tile.locator('.tile-refresh')).toHaveText('Refresh failed');
-  await expect(tile.locator('.tile-refresh-error')).toContainText('TypeError: fetch failed');
+  // One strip in the page's words; the script's own words are in the tile's menu, under how current it is.
+  await expect(tile.locator('.tile-refresh-error')).toHaveText('The last refresh failed.Details');
+  await expect(tile).not.toContainText('TypeError');
+  const words = page.getByRole('menu', { name: 'More for Weather' }).getByTestId('tile-note');
+  await tile.getByRole('button', { name: 'More for Weather' }).click();
+  await expect(words).toHaveText(['Refresh failed', 'TypeError: fetch failed\n    at refresh.mjs:12:5']);
+  await page.keyboard.press('Escape');
   // Tiles without a refresh script show nothing of this.
   await expect(page.locator(`${pinned('echo')} .tile-refresh`)).toHaveCount(0);
 

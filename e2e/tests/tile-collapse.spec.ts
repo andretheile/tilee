@@ -299,7 +299,7 @@ test('an empty tile whose refresh failed is not collapsed by itself and shows wh
   await page.goto('/');
   await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
   await runner.uploadRefreshStatus({ notes: { ok: false, lastRun: new Date().toISOString(), lastSuccess: null, nextRun: null, message: 'The service answered 503.' } });
-  await expect(tileOf(page, 'notes').locator('.tile-refresh-error')).toHaveText('The service answered 503.');
+  await expect(tileOf(page, 'notes').locator('.tile-refresh-error')).toHaveText('The last refresh failed.Details');
   await expect(page.frameLocator('[data-widget="notes"] iframe').locator('body.is-empty')).toHaveCount(1);
   await page.waitForTimeout(300);
   await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
