@@ -544,6 +544,46 @@ test("a problem of a tile in a folder: one mark on the folder's cover and the ti
   await expect(sheet(page)).toBeVisible();
 });
 
+test("a tile of a folder whose file is broken: its line on the cover the page makes carries the alert sign and the folder's bar the mark; at a phone's width too", async ({ world }) => {
+  const SHOTS = process.env.SHOTS_DIR;
+  const files = () => {
+    const base = folderFiles();
+    const board = JSON.parse(base['board.json']!) as { title: string; pinned: PinnedEntry[] };
+    board.pinned = [
+      board.pinned[0]!,
+      { folder: 'family', groupTitle: 'Family', x: 4, y: 0, w: 4, h: 3, subTiles: [{ widget: 'weather', x: 0, y: 0, w: 4, h: 2 }, { widget: 'owes', x: 4, y: 0, w: 4, h: 2 }, { widget: 'linker', x: 0, y: 2, w: 4, h: 2 }] },
+    ];
+    return {
+      ...base,
+      'board.json': JSON.stringify(board),
+      'widgets/owes/index.html': PLAIN('owes'),
+      'widgets/owes/widget.json': '{ "version": 1, "title": "Owes" "size": { "w": 4, "h": 2 } }',
+    };
+  };
+  const { page, runner } = await world.user('brokenline', { files });
+  await runner.connect();
+  await page.goto('/');
+  const family = coverOf(page, 'family');
+  await expect(family.locator('.folder-line')).toHaveCount(3);
+  // The broken tile's line: its name and the sign, nothing of a page; the other lines have none.
+  const owes = family.locator('.folder-line[data-line="owes"]');
+  await expect(owes.locator('.folder-line-title')).toHaveText('owes');
+  await expect(owes.getByRole('img', { name: 'Something is wrong with owes. The notices say what.' })).toBeVisible();
+  await expect(family.locator('.folder-line[data-line="weather"] .folder-line-mark, .folder-line[data-line="linker"] .folder-line-mark')).toHaveCount(0);
+  // The folder's bar carries the one mark; the other folder none.
+  await expect(family.getByRole('img', { name: 'Something is wrong with Family. The notices say what.' })).toBeVisible();
+  await expect(coverOf(page, 'plan').locator('.tile-mark')).toHaveCount(0);
+  // The notice says what.
+  const panel = await openNotices(page);
+  await expect(panel.locator('.notice-title').filter({ hasText: 'can’t be shown' })).toHaveText('The tile “Family · owes” can’t be shown');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(owes.locator('.folder-line-mark')).toBeVisible();
+  await expect(family.locator('.tile-bar .tile-mark')).toBeVisible();
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  if (SHOTS) await family.screenshot({ path: path.join(SHOTS, 'folder-broken-390.png'), animations: 'disabled' });
+});
+
 test("a tile opened in a folder: every window of its More opens alone over the sheet, Escape closes that window only, and full screen opens none", async ({ world }) => {
   const { page, runner } = await world.user('folderwalk', { files: () => folderFiles(), viewport: { width: 1440, height: 900 } });
   await runner.connect();

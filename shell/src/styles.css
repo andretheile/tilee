@@ -12946,7 +12946,20 @@ summary.code-file-name {
   border-top: 1px solid var(--board-border);
 }
 
+/* Its title, and after it the sign of a tile that has something wrong (tileWrong). */
+.folder-line-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.folder-line-mark {
+  flex: none;
+}
+
 .folder-line-title {
+  min-width: 0;
   overflow: hidden;
   color: var(--board-muted);
   font-size: var(--fs-xs);

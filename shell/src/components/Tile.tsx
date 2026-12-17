@@ -162,8 +162,10 @@ export interface FolderCoverOf {
  * a problem. The cover of a folder carries the mark when any of its tiles has it.
  */
 export function tileWrong(board: BoardResponse, name: string, triggers: readonly TriggerState[], troubled: boolean): boolean {
+  if (parseWidgetRef(name)) return false;
   const info = board.widgets[name];
-  if (!info || parseWidgetRef(name)) return false;
+  // One that cannot be shown: a file of it is broken (a tile that is not there at all has no problem).
+  if (!info) return problemsFor(board.problems, name).length > 0;
   return troubled || refreshStrip(info, lastRefresh(triggers, name)) !== null || info.routine?.lastRun?.ok === false || problemsFor(board.problems, name).length > 0;
 }
 
@@ -419,7 +421,7 @@ function OwnTile({
       >
         <TileBar
           title={folderCover?.name ?? name}
-          mark={!missing || folderCover?.wrong === true}
+          mark={tileWrong(board, name, triggers, false) || folderCover?.wrong === true}
           onOpen={opener}
           onClose={onClose}
           titleId={titleId}

@@ -1130,7 +1130,8 @@ function FolderCover({ folder, name, zone, places }: { folder: PinnedFolder; nam
   const tiles = narrow ? phoneCover(folder) : folderTiles(folder);
   const open = () => openFolder(folder.folder);
   // The one mark of a tile, when any tile of the folder has something wrong; what waits for an answer is only among the notices.
-  const wrong = tiles.some((tile) => tileWrong(board, tile.widget, zone.triggers, zone.trouble[tile.widget] !== undefined));
+  const wrongOne = (widget: string) => tileWrong(board, widget, zone.triggers, zone.trouble[widget] !== undefined);
+  const wrong = tiles.some((tile) => wrongOne(tile.widget));
   if (folder.cover !== undefined) {
     const foot = (
       <p className="folder-foot" onClick={open}>
@@ -1178,7 +1179,15 @@ function FolderCover({ folder, name, zone, places }: { folder: PinnedFolder; nam
       <div className="folder-lines" onClick={open}>
         {lines.map((tile) => (
           <div className="folder-line" key={tile.widget} data-line={tile.widget}>
-            <span className="folder-line-title">{titleOf(tile.widget)}</span>
+            <div className="folder-line-head">
+              <span className="folder-line-title">{titleOf(tile.widget)}</span>
+              {/* A tile of the folder that has something wrong, a broken one too (whose line has nothing else): the bar's sign. */}
+              {wrongOne(tile.widget) && (
+                <span className="tile-alert folder-line-mark" role="img" aria-label={t('Something is wrong with {title}. The notices say what.', { title: titleOf(tile.widget) })} title={t('Something is wrong. The notices say what.')}>
+                  <AlertIcon size={12} />
+                </span>
+              )}
+            </div>
             <TileLine name={tile.widget} board={board} tokens={tokens} client={client} />
           </div>
         ))}
