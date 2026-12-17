@@ -4,6 +4,7 @@ import {
   boardOrderForPage,
   collapsedPlaces,
   compactLayout,
+  dayOrder,
   entryKey,
   folderByKey,
   folderName,
@@ -19,6 +20,7 @@ import {
   type PinnedEntry,
   type PinnedFolder,
   type PinnedTile,
+  type ArrangedShown,
   type Said,
   type SharesResponse,
   type ThemeTokens,
@@ -278,10 +280,17 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     else if (was) document.querySelector<HTMLElement>(`.cell[data-folder="${was}"] .tile-title-button`)?.focus();
   }, [openedFolder?.folder]);
 
+  // Arranging by hand ends today's order (the arranging routine's) once it changed the board: the
+  // person took over. Arrange itself shows and changes the person's own order.
+  const arrangedChanged = useRef(false);
+  const arrangedToday = useRef(board.arranged);
+  arrangedToday.current = board.arranged;
   const stopArranging = useCallback(() => {
     staged.flush();
     setArranging(false);
-  }, [staged]);
+    if (arrangedChanged.current && arrangedToday.current) void client.dropArranged().catch(() => {});
+    arrangedChanged.current = false;
+  }, [staged, client]);
   // The First steps card: on the person's own board, not while acting for a page account, arranging
   // or in a folder. Asked for, it closes what covers it.
   const uncoverFirstSteps = useCallback(() => {
@@ -328,6 +337,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   }, [arranging, folderOpen, chatOpen, stopArranging]);
 
   const arrange = (next: PinnedEntry[], said: string) => {
+    if (!arrangingPage && JSON.stringify(next) !== JSON.stringify(layout)) arrangedChanged.current = true;
     // A folder whose cover tile left keeps the name it had: the check reads no folder without either.
     staged.stage(withNames(layout, next, titleOf));
     setAnnouncement(said);
@@ -406,6 +416,10 @@ export function Board({ board, tokens, client, state }: BoardProps) {
         }
       : null;
   const arrangeEntries = arrangeEntry ? [arrangeEntry] : [];
+  // Today's order of the board, sent by the routine that arranges it: on the owner's own board (the
+  // hub gives it to no other view), in the phone's column, never while arranging. The wide grid stays
+  // as the person arranged it.
+  const todayOrder = board.arranged && server && !published && !arranging && narrow ? board.arranged : null;
   /** A tile's board commands: where it stands, then arranging its page. */
   const menuOf = (widget: string, folderKey: string | null): TileMenuEntry[] => [...placesOf(widget, folderKey), ...arrangeEntries];
 
@@ -550,6 +564,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             folder={openedFolder.folder}
             arranging={arranging}
             narrow={narrow}
+            dayKeys={null}
             collapse={collapse}
             onArrange={(next, said) => arrange(withFolderTiles(layout, openedFolder.folder, next), said)}
             placesOf={menuOf}
@@ -567,6 +582,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 onDismissNote={() => void client.removeNowNote().catch(() => {})}
               />
             )}
+            {todayOrder && <ArrangedLine arranged={todayOrder} onOwn={() => void client.dropArranged().catch(() => {})} />}
             {(layout.length > 0 || arranging) && (
               <PinnedGrid
                 entries={layout}
@@ -575,6 +591,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 folder={null}
                 arranging={arranging}
                 narrow={narrow}
+                dayKeys={todayOrder?.order ?? null}
                 collapse={collapse}
                 onArrange={arrange}
                 placesOf={menuOf}
@@ -927,6 +944,8 @@ interface PinnedProps extends ZoneProps<PinnedEntry> {
   arranging: boolean;
   /** A narrow screen: the entries stand in one column, in the phone's order, and arranging is that order's. */
   narrow: boolean;
+  /** Today's order of the board's entries (dayOrder), in the column on a narrow screen; null for the person's own. */
+  dayKeys: readonly string[] | null;
   onArrange: (layout: PinnedEntry[], said: string) => void;
   /** A tile's commands about where it stands, by its widget and the folder whose page it is on. */
   placesOf: (widget: string, folder: string | null) => TileMenuEntry[];
@@ -937,14 +956,14 @@ interface PinnedProps extends ZoneProps<PinnedEntry> {
 }
 
 /** The board's tiles and folders at their places, or a folder's tiles on its page. */
-function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf, label, folder, arranging, narrow, onArrange, placesOf, onInto, collapse }: PinnedProps) {
+function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf, label, folder, arranging, narrow, dayKeys, onArrange, placesOf, onInto, collapse }: PinnedProps) {
   const nameOf = (entry: PinnedEntry) => (isFolder(entry) ? folderName(entry, titleOf) : titleOf(entry.widget));
   // The same grid and cells in arrange mode, so that no widget frame reloads. On a narrow screen
   // nothing is dragged on the grid: the column is ordered with buttons (PhoneMoves).
   const arrange = useArrangeGrid({ enabled: arranging && !narrow, layout: entries, titleOf: nameOf, onChange: onArrange, onInto });
   const shown = arrange.shown;
-  // On narrow screens the entries stand in one column, in the phone's order.
-  const column = phoneOrder(shown);
+  // On narrow screens the entries stand in one column, in the phone's order, or today's while there is one.
+  const column = dayKeys && !arranging ? dayOrder(shown, dayKeys) : phoneOrder(shown);
   // A tile collapsed to its bar: the person's choice, else while its page says it is empty; never while
   // arranging, where every tile shows its full size, and never a folder on the board (its cover is one).
   const quiet = useQuiet();
@@ -1042,6 +1061,23 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
  * moves, and is taken apart in its own menu, not here. Things to press of 44 px; the first entry has
  * no way up and the last none down. The layer lets a swipe scroll the board.
  */
+/**
+ * Above the tiles while they stand in today's order: which routine arranged them, and the way back
+ * to the person's own order for the rest of the day (the hub drops today's order; the board follows
+ * its `board` event).
+ */
+function ArrangedLine({ arranged, onOwn }: { arranged: ArrangedShown; onOwn: () => void }) {
+  return (
+    <p className="arranged-line" data-testid="arranged-line">
+      <span className="arranged-line-text">{t('Arranged for today by {routine}', { routine: arranged.routine })}</span>
+      <span aria-hidden="true">·</span>
+      <button type="button" className="link-button arranged-line-own" onClick={onOwn}>
+        {t('Use my own order')}
+      </button>
+    </p>
+  );
+}
+
 function PhoneMoves({ entryKey, title, folder, first, last, onMove, onOff }: { entryKey: string; title: string; folder: boolean; first: boolean; last: boolean; onMove: (by: -1 | 1) => void; onOff: () => void }) {
   return (
     <div className="arrange-phone" role="group" aria-label={folder ? t('Folder {title}', { title }) : title} data-key={entryKey}>

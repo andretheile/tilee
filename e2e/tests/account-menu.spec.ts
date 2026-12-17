@@ -71,7 +71,7 @@ async function ownHub(browser: Browser, env: Record<string, string>, handle: str
 }
 
 const PERSON = {
-  Board: ['Look'],
+  Board: ['Look', 'Arrange each morning'],
   Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board', 'Instructions for the assistant'],
   Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Connectors'],
   Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
@@ -150,7 +150,7 @@ test('the window\'s keys: the list is one stop of Tab with arrows, Home and End;
   const search = settingsWindow(page).getByRole('searchbox', { name: 'Search the settings' });
   await expect(list.getByRole('link', { name: 'Look' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(list.getByRole('link', { name: 'Agent sign-in' })).toBeFocused();
+  await expect(list.getByRole('link', { name: 'Arrange each morning' })).toBeFocused();
   await page.keyboard.press('End');
   await expect(list.getByRole('link', { name: 'Download and delete' })).toBeFocused();
   await page.keyboard.press('Home');
@@ -164,6 +164,7 @@ test('the window\'s keys: the list is one stop of Tab with arrows, Home and End;
   await page.keyboard.press('Tab');
   await expect(list.getByRole('link', { name: 'Look' })).toBeFocused();
   // Enter opens the entry and hands the keyboard to it.
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
@@ -301,7 +302,7 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
     await page.goto('/');
     await page.getByRole('button', { name: 'Account: Chief Admin' }).waitFor();
     expect(await structure(page)).toEqual({
-      Board: ['Look'],
+      Board: ['Look', 'Arrange each morning'],
       Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board', 'Instructions for the assistant'],
       Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Workspace', 'Connectors'],
       Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],

@@ -188,6 +188,7 @@ export const de = {
   'Download and delete': 'Herunterladen und löschen',
   'The time zone your routines run in': 'Die Zeitzone, in der deine Routinen laufen',
   'Time zone': 'Zeitzone',
+  'Arrange each morning': 'Jeden Morgen anordnen',
   'Not set': 'Nicht festgelegt',
   'Sign out': 'Abmelden',
 
@@ -470,6 +471,9 @@ export const de = {
     'Dein Arbeitsbereich wird noch eingerichtet. Dein Board erscheint gleich hier.',
   '{title} is on the board.': '{title} ist auf dem Board.',
   '{title} is on the page.': '{title} ist auf der Seite.',
+  // The line above the tiles while they stand in today's order.
+  'Arranged for today by {routine}': 'Für heute angeordnet von {routine}',
+  'Use my own order': 'Meine Anordnung',
 
   // --- The header: connection, workspace, problems, published board (Chrome) -----------------------
   'The server is not reachable right now. Waiting for it to come back…': 'Der Server ist gerade nicht erreichbar. Warte, bis er wieder da ist …',
@@ -1492,6 +1496,32 @@ export const de = {
     'PNG, JPEG oder WebP, bis 5 MB. Nur du siehst es; es erreicht nie eine Kachel oder eine geteilte Seite.',
   'Board controls': 'Board-Steuerung',
 
+  // --- Settings: Arrange each morning (ArrangeMorning.tsx) ---------------------------------------
+  'A routine of yours that sends you a message about the day each morning and puts your tiles in the order of what matters today.':
+    'Eine Routine von dir, die dir jeden Morgen eine Nachricht zum Tag schickt und deine Kacheln danach ordnet, was heute zählt.',
+  'morning order arrange routine automatic sort#search': 'Morgen Reihenfolge anordnen Routine automatisch sortieren',
+  'Each morning a routine tells you what is on today and puts your tiles in the order of what matters today, in the column on a phone.':
+    'Jeden Morgen sagt dir eine Routine, was heute ansteht, und ordnet deine Kacheln danach, was heute zählt, in der Spalte auf dem Handy.',
+  '{routine} arranges your board, {schedule}.': '{routine} ordnet dein Board an, {schedule}.',
+  '{routine} arranges your board, but it is switched off and does not run.': '{routine} ordnet dein Board an, ist aber ausgeschaltet und läuft nicht.',
+  'Show it in Routines': 'In Routinen zeigen',
+  '{routine} no longer arranges your board. It stays and still sends its message; to remove it, delete it in {place}.':
+    '{routine} ordnet dein Board nicht mehr an. Die Routine bleibt und schickt weiter ihre Nachricht; entfernen kannst du sie unter {place}.',
+  'A routine runs each morning: it sends you a short message about the day and puts your tiles in the order of what matters today.':
+    'Jeden Morgen läuft eine Routine: Sie schickt dir eine kurze Nachricht zum Tag und ordnet deine Kacheln danach, was heute zählt.',
+  'Which routine': 'Welche Routine',
+  'A new routine “{title}”': 'Eine neue Routine „{title}“',
+  'Let {title} arrange too': '{title} auch anordnen lassen',
+  'Morning#routine': 'Morgen',
+  'Write me a short message about today: what is in my calendar, what stands in Today and what is due. Keep it brief.':
+    'Schreib mir eine kurze Nachricht zum heutigen Tag: was in meinem Kalender steht, was in Heute steht und was fällig ist. Fass dich kurz.',
+  'Every day, in {zone}.': 'Jeden Tag, Zeitzone {zone}.',
+  'The morning message': 'Die Nachricht am Morgen',
+  'It comes in the assistant’s conversation, and also:': 'Sie kommt in die Unterhaltung des Assistenten und außerdem:',
+  'It comes in the assistant’s conversation. To get it on Telegram or by mail too, pair one in {place}.':
+    'Sie kommt in die Unterhaltung des Assistenten. Um sie auch über Telegram oder per Mail zu bekommen, verbinde eins unter {place}.',
+  'Switch on': 'Einschalten',
+
   // --- Settings: Page ------------------------------------------------------------------------------
   'Your handle, {address}, is a path of this board, so your account cannot have a page there. Everything else works as before.':
     'Dein Benutzername, {address}, ist ein Pfad dieses Boards, deshalb kann dein Konto dort keine Seite haben. Alles andere funktioniert wie bisher.',
@@ -2148,6 +2178,10 @@ export const de = {
     '{agent} ist pausiert, bis du ihn fortsetzt: Fällige Routinen werden übersprungen. Setz ihn unter {place} fort.',
   '{agent} is paused until {until}: routines that come due are skipped. Resume it in {place}.':
     '{agent} ist bis {until} pausiert: Fällige Routinen werden übersprungen. Setz ihn unter {place} fort.',
+  'Arranges your board': 'Ordnet dein Board an',
+  'Its runs put your tiles in the order of what matters today': 'Ihre Läufe ordnen deine Kacheln danach, was heute zählt',
+  'Its runs also put your tiles in the order of what matters today, in the column on a phone. One routine arranges your board: switched on here, it no longer does in another.':
+    'Ihre Läufe ordnen deine Kacheln außerdem danach, was heute zählt, in der Spalte auf dem Handy. Eine Routine ordnet dein Board an: Schaltest du es hier ein, tut es keine andere mehr.',
   'The time you chose for {agent} is up: routines that come due are skipped until you sign in again.':
     'Die Zeit, die du für {agent} gewählt hast, ist um: Fällige Routinen werden übersprungen, bis du dich wieder anmeldest.',
   'New routine': 'Neue Routine',

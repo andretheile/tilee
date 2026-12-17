@@ -11,6 +11,7 @@ import { t } from '../i18n/index.ts';
 import { entryName, isLeaving, offersAccountSettings, settingsPath, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
 import { StorageNote, TimezonePanel, useStorage, zoneLabel } from './Account.tsx';
 import { AgentsPanel } from './Agents.tsx';
+import { ArrangeMorningEntry } from './ArrangeMorning.tsx';
 import { ChannelsSettings } from './Channels.tsx';
 import { DatabaseSettings } from './Database.tsx';
 import { AccountSettings } from './DeleteAccount.tsx';
@@ -300,6 +301,7 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
                 client={client}
                 focus={focus}
                 onModels={() => choose('agent', false)}
+                onRoutines={() => choose('routines', false)}
                 onFirstSteps={onFirstSteps}
                 onTitle={setOverride}
               />
@@ -367,15 +369,19 @@ interface EntryContentProps {
   client: BoardClient;
   focus: SettingsFocus;
   onModels: () => void;
+  /** Opens Routines, from "Arrange each morning". */
+  onRoutines: () => void;
   onFirstSteps: () => void;
   onTitle: (title: string | null) => void;
 }
 
 /** The whole content of an entry, on the right. */
-function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onTitle }: EntryContentProps) {
+function EntryContent({ entry, state, client, focus, onModels, onRoutines, onFirstSteps, onTitle }: EntryContentProps) {
   switch (entry) {
     case 'look':
       return <LookEntry state={state} client={client} />;
+    case 'arrange':
+      return <ArrangeMorningEntry state={state} client={client} onRoutines={onRoutines} />;
     case 'agents':
       return <AgentsPanel state={state} client={client} onModels={onModels} onFirstSteps={onFirstSteps} />;
     case 'agent':

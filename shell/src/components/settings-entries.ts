@@ -8,6 +8,7 @@ import { t } from '../i18n/index.ts';
 import { entryName, isLeaving, offersAccountSettings, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
 import {
   AgentIcon,
+  ArrangeIcon,
   ClockIcon,
   DatabaseIcon,
   FileIcon,
@@ -58,6 +59,13 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     icon: PaletteIcon,
     lead: () => t('How your board looks, and every saved version of it. Changes show at once and are saved to your board.'),
     words: () => t('theme dark light colour color background font text size language sleep history version restore#search'),
+  },
+  // The board that arranges itself each morning: a routine of the person's, marked to arrange it.
+  arrange: {
+    heading: 'board',
+    icon: ArrangeIcon,
+    lead: () => t('A routine of yours that sends you a message about the day each morning and puts your tiles in the order of what matters today.'),
+    words: () => t('morning order arrange routine automatic sort#search'),
   },
   agents: {
     heading: 'agent',
@@ -233,6 +241,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
 /** The entries in the list's order, heading by heading. */
 const ENTRY_ORDER: readonly SettingsEntry[] = [
   'look',
+  'arrange',
   'agents',
   'agent',
   'routines',
@@ -282,6 +291,7 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
   const page = state.board?.pages === true;
   const shown: Record<SettingsEntry, boolean> = {
     look: true,
+    arrange: true,
     agents: true,
     agent: true,
     routines: true,

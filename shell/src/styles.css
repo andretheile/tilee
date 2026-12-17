@@ -720,6 +720,34 @@ a {
   margin: 0;
 }
 
+/*
+ * Above the tiles while they stand in today's order: a quiet line with a hairline under it, and the
+ * way back to the person's own order, a press of at least 44 px.
+ */
+.arranged-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin: 0 0 var(--board-gap);
+  padding: 0 4px;
+  border-bottom: 1px solid var(--board-border);
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.arranged-line-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.link-button.arranged-line-own {
+  min-height: 44px;
+  padding: 0 4px;
+  color: color-mix(in srgb, var(--board-accent) 75%, var(--board-fg));
+  font-weight: var(--fw-regular);
+}
+
 .today-quiet {
   min-width: 0;
   overflow: hidden;
@@ -13232,4 +13260,47 @@ summary.code-file-name {
   display: inline-block;
   width: 1.5ch;
   user-select: none;
+}
+
+/* ---------------------------------------------------------------- arrange each morning */
+
+.arrange-morning-state {
+  margin: 10px 0 0;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.arrange-morning-fields {
+  display: grid;
+  gap: 16px;
+}
+
+.arrange-morning-fields fieldset {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.arrange-morning-fields legend {
+  padding: 0;
+}
+
+.arrange-morning-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.arrange-morning-choice input {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--board-accent);
+}
+
+.routine-arranges-option .field-hint {
+  white-space: normal;
 }

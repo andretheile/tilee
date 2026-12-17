@@ -103,7 +103,7 @@ function timesText(times: readonly string[]): string {
  * `inline` is the form inside a sentence: all lowercase in English; in German only the
  * first letter, and not of a list of days ("Mo., Mi. um 18:30"), whose names keep their capitals.
  */
-function scheduleText(schedule: RoutineSchedule, inline = false): string {
+export function scheduleText(schedule: RoutineSchedule, inline = false): string {
   const text = scheduleWords(schedule);
   if (!inline) return text;
   if (language() === 'en') return text.toLowerCase();
@@ -580,6 +580,11 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                               {t('Quiet')}
                             </span>
                           )}
+                          {routine.arranges && (
+                            <span className="routine-quiet routine-arranges" data-testid="routine-arranges" title={t('Its runs put your tiles in the order of what matters today')}>
+                              {t('Arranges your board')}
+                            </span>
+                          )}
                           {routine.internet !== null && (
                             <span className="routine-quiet routine-internet" data-level={routine.internet} title={t('Its own level of internet: {text}', { text: levelText(routine.internet) })}>
                               <GlobeIcon size={10} />
@@ -867,6 +872,8 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
   // Whether its widget may start it, and how often a day.
   const [onEvent, setOnEvent] = useState(routine?.onEvent ?? false);
   const [maxEventRuns, setMaxEventRuns] = useState(String(routine?.maxEventRuns ?? EVENT_RUNS_DEFAULT));
+  // Whether it arranges the board each morning: at most one routine does, and the hub moves the mark.
+  const [arranges, setArranges] = useState(routine?.arranges ?? false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -907,6 +914,7 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
         // A question a builder asked stays open unless it is answered here by switching it on.
         onEvent: Boolean(widget) && onEvent,
         ...(widget && onEvent ? { maxEventRuns: max } : {}),
+        ...(arranges !== (routine?.arranges ?? false) ? { arranges } : {}),
       });
     } catch (failure) {
       setError(errorText(failure));
@@ -1078,6 +1086,17 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
         <span className="share-option-text">
           <span className="share-option-name">{t('Quiet')}</span>
           <span className="share-option-meta">{t('Only tell me when there is something to say. An answer of “NOTHING” leaves no message.')}</span>
+        </span>
+      </label>
+
+      <label className="page-switch routine-arranges-option">
+        <span className="switch">
+          <input type="checkbox" role="switch" aria-label={t('Arranges your board')} checked={arranges} onChange={(e) => setArranges(e.target.checked)} />
+          <span aria-hidden="true" />
+        </span>
+        <span className="page-switch-text">
+          <span className="page-switch-name">{t('Arranges your board')}</span>
+          <span className="field-hint">{t('Its runs also put your tiles in the order of what matters today, in the column on a phone. One routine arranges your board: switched on here, it no longer does in another.')}</span>
         </span>
       </label>
 

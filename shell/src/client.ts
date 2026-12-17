@@ -3268,9 +3268,31 @@ export class BoardClient implements DataSource {
 
   async updateRoutine(id: string, patch: Partial<RoutineInput>): Promise<Routine> {
     const routine = await this.#call<Routine>('PATCH', `/api/routines/${encodeURIComponent(id)}`, patch);
+    // Marking one that arranges the board takes the mark from the others: the whole list again.
+    if (patch.arranges !== undefined) {
+      await this.loadRoutines();
+      return routine;
+    }
     const routines = this.#state.routines;
     if (routines) this.#set({ routines: { ...routines, routines: routines.routines.map((r) => (r.id === id ? routine : r)) } });
     return routine;
+  }
+
+  /**
+   * Today's order of the board goes (`DELETE /api/arranged`): the board shows the person's own order
+   * at once, and follows the hub's `board` event.
+   */
+  async dropArranged(): Promise<void> {
+    const board = this.#state.board;
+    if (board?.arranged) {
+      const { arranged: _, ...rest } = board;
+      this.#set({ board: rest });
+    }
+    try {
+      await this.#call('DELETE', '/api/arranged');
+    } finally {
+      void this.refreshBoard();
+    }
   }
 
   async deleteRoutine(id: string): Promise<void> {
