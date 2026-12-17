@@ -915,8 +915,10 @@ export const de = {
   // A board on the hub, without a workspace, while the First steps card is hidden.
   'For tiles of your own you need a workspace: {steps} shows how to get one.':
     'Für eigene Kacheln brauchst du einen Arbeitsbereich: {steps} zeigt, wie du einen bekommst.',
-  // The gallery's lead, for the person on their own board.
+  // The gallery's lead, for the person on their own board, and a card a board without a workspace cannot take yet.
   'Not sure where to start? Answer two questions': 'Nicht sicher, womit du anfangen sollst? Zwei Fragen beantworten',
+  'Needs your workspace': 'Braucht deinen Arbeitsbereich',
+  'Get a workspace first': 'Erst Arbeitsbereich holen',
   'the gallery': 'der Galerie',
   'Preview of {title}': 'Vorschau von {title}',
   // Trying a preview, and a frame that took the keyboard (Preview, WidgetFrame).
@@ -3786,8 +3788,8 @@ export const de = {
   'Copy command': 'Befehl kopieren',
   'This server has reached its maximum number of accounts right now.':
     'Dieser Server hat derzeit die maximale Anzahl an Konten erreicht.',
-  'This tile includes a script and needs a workspace. First steps, in the account menu, shows how to get one.':
-    'Diese Kachel enthält ein Skript und braucht einen Arbeitsbereich. „Erste Schritte“ im Kontomenü zeigt, wie du einen bekommst.',
+  'This tile includes a script and needs a workspace. First steps shows how to get one.':
+    'Diese Kachel enthält ein Skript und braucht einen Arbeitsbereich. „Erste Schritte“ zeigt, wie du einen bekommst.',
   'This server does not offer managed workspaces. Connect your own workspace instead.':
     'Dieser Server bietet keine gehosteten Arbeitsbereiche an. Verbinde stattdessen deinen eigenen Arbeitsbereich.',
   'This account already has a workspace connected.':

@@ -144,7 +144,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   // The person's own card opens its tile's Share dialog at the copies for others, here over the gallery.
   const sharing = useSharing(board, state, client, tokens);
   const onBoard = useCallback((widget: string) => board.widgets[widget] !== undefined && !widget.startsWith('@'), [board.widgets]);
-  const cardProps = { client, tokens, live: live.ids, observe: live.observe, onGone: reload, onStale, appName: board.appName, onBoard, noBuilder, admin: state.admin };
+  const cardProps = { client, tokens, live: live.ids, observe: live.observe, onGone: reload, onStale, appName: board.appName, onBoard, noBuilder, admin: state.admin, hubBoard: state.workspaceMode === 'hub' };
   const loading = source === null && !(q ? searchError : allError);
   const chat = usePageChat({ board, state, client, tokens });
   const ideaFilter = !noBuilder && (filter === 'all' || filter === 'ideas');
@@ -452,6 +452,8 @@ interface CardProps {
   noBuilder: boolean;
   /** The person is an administrator, who decides a waiting proposal. */
   admin: boolean;
+  /** The board lives on the hub, without a workspace: a tile with a script or a project cannot be taken yet. */
+  hubBoard: boolean;
 }
 
 /** Who made it: "Starter", "by <name>", or for an idea of a gallery where it comes from. */
@@ -460,7 +462,9 @@ function byline(entry: LibraryEntry, appName: string): string {
   return entry.starter ? t('Starter') : t('by {name}', { name: entry.by.name });
 }
 
-function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appName, onBoard, noBuilder, admin }: CardProps) {
+function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appName, onBoard, noBuilder, admin, hubBoard }: CardProps) {
+  // Said before the press, so that a take can no longer fail after it for want of a workspace.
+  const needsWorkspace = hubBoard && !entry.mine && (entry.hasScript || entry.project !== undefined);
   const isLive = live.has(entry.id);
   const [full, setFull] = useState<LibraryEntryFull | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -586,7 +590,8 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
               <KeyIcon size={11} /> {t('Needs {name}', { name })}
             </li>
           ))}
-          {entry.playbook && <li data-testid="gallery-playbook">{playbookSentence(entry, client.getState().workspaceMode === 'hub')}</li>}
+          {entry.playbook && <li data-testid="gallery-playbook">{playbookSentence(entry, hubBoard)}</li>}
+          {needsWorkspace && <li data-testid="gallery-needs-workspace">{t('Needs your workspace')}</li>}
         </ul>
       </div>
       {entry.onBoard && entry.onBoard.length > 0 && <OnBoard entry={entry} tiles={entry.onBoard} client={client} titleId={titleId} onUpdated={onGone} />}
@@ -622,6 +627,18 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
               {t('Open my board')}
             </a>
           </p>
+        ) : needsWorkspace ? (
+          <button
+            type="button"
+            className="button button-primary"
+            aria-describedby={titleId}
+            onClick={() => {
+              client.showFirstSteps('workspace');
+              navigate('/');
+            }}
+          >
+            {t('Get a workspace first')}
+          </button>
         ) : (
           <>
             <TakeButton action="add" describedBy={titleId} state={state} waiting={take.waiting} wakes={take.wakes} onStart={take.start} primary />

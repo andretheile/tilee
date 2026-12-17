@@ -163,3 +163,26 @@ test('the Workspace tab says why a hand-over waits, and what the workspace did n
   expect(kept.files[0]!.text).toBe(handed.files['widgets/todo/index.html']);
   await context.close();
 });
+
+test('on a board on the hub, a gallery card with a script says it needs a workspace before the press, and leads to the way to one', async ({ browser, mail }) => {
+  const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
+  try {
+    await opened(context, mail, uniqueHandle('hg'));
+    const page = await context.newPage();
+    await page.goto('/gallery');
+    const weather = page.locator('article.gallery-card[data-entry="st_weather"]');
+    await expect(weather.getByTestId('gallery-needs-workspace')).toHaveText('Needs your workspace');
+    await expect(weather.getByRole('button', { name: 'Add to my board' })).toHaveCount(0);
+    await expect(weather.getByRole('button', { name: 'Start from this' })).toHaveCount(0);
+    // A starter without a script is taken as before.
+    const todo = page.locator('article.gallery-card[data-entry="st_todo"]');
+    await expect(todo.getByTestId('gallery-needs-workspace')).toHaveCount(0);
+    await expect(todo.getByRole('button', { name: 'Add to my board' })).toBeVisible();
+    await weather.getByRole('button', { name: 'Get a workspace first' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    const card = page.getByRole('region', { name: 'First steps' });
+    await expect(card.getByRole('heading', { name: 'Get your workspace' })).toBeFocused();
+  } finally {
+    await context.close();
+  }
+});
