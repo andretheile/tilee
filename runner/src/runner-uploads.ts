@@ -168,17 +168,20 @@ export class RunnerUploads {
     if (this.sitesRetry) clearTimeout(this.sitesRetry);
   }
 
-  /** Forgets what the hub has and uploads both snapshots, the history and the refresh status. */
-  resyncAll(reason: string): void {
-    delete this.uploaded.draft;
-    delete this.uploaded.published;
-    delete this.uploaded.history;
-    delete this.uploaded.agents;
-    delete this.uploaded.secrets;
-    delete this.uploaded.mailbox;
+  /**
+   * Forgets what the hub has of every kind, so that the next upload of each sends it whatever it
+   * was: after a connect, and when the hub asks for a sync.
+   */
+  private forgetUploaded(): void {
+    for (const key of Object.keys(this.uploaded) as (keyof typeof this.uploaded)[]) delete this.uploaded[key];
     this.offersKnown = null;
     this.tileRunsKnown = null;
     this.sites.forget();
+  }
+
+  /** Forgets what the hub has and uploads both snapshots, the history and the refresh status. */
+  resyncAll(reason: string): void {
+    this.forgetUploaded();
     this.retryAttempt = 0;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
@@ -187,16 +190,9 @@ export class RunnerUploads {
     void this.rounds.request();
   }
 
-  /** `sync`: uploads both snapshots and the history again, and answers once they arrived. */
+  /** `sync`: uploads everything again, as after a connect, and answers once it arrived. */
   async syncNow(): Promise<TriggerResult> {
-    this.offersKnown = null;
-    this.tileRunsKnown = null;
-    this.sites.forget();
-    delete this.uploaded.secrets;
-    delete this.uploaded.mailbox;
-    delete this.uploaded.draft;
-    delete this.uploaded.published;
-    delete this.uploaded.history;
+    this.forgetUploaded();
     const failures: string[] = [];
     for (const kind of KINDS) {
       try {
