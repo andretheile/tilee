@@ -189,6 +189,29 @@ test('on a phone: an empty tile is its bar in the column and the tiles below mov
   expect((await cell('notes').boundingBox())!.height).toBeLessThan(52);
 });
 
+test('an empty tile whose refresh failed is not collapsed by itself and shows why; the person can still collapse it', async ({ world }) => {
+  const user = await world.user('tcfail', {
+    viewport: WIDE,
+    files: () => ({ ...files(), 'widgets/notes/widget.json': JSON.stringify({ version: 1, title: 'Notes', size: { w: 4, h: 3 }, refresh: { command: './refresh.mjs', every: '15m' } }) }),
+  });
+  const { page, runner } = user;
+  await runner.connect();
+  await page.goto('/');
+  await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
+  await runner.uploadRefreshStatus({ notes: { ok: false, lastRun: new Date().toISOString(), lastSuccess: null, nextRun: null, message: 'The service answered 503.' } });
+  await expect(tileOf(page, 'notes').locator('.tile-refresh-error')).toHaveText('The service answered 503.');
+  await expect(page.frameLocator('[data-widget="notes"] iframe').locator('body.is-empty')).toHaveCount(1);
+  await page.waitForTimeout(300);
+  await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
+  expect(await drawnAt(page, 'below')).toEqual({ x: 0, y: 3, w: 4, h: 2 });
+  // Collapsed by the person: the strip goes with the page, the mark stays; the choice is written.
+  await button(page, 'Collapse Notes').click();
+  await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
+  await expect(tileOf(page, 'notes').locator('.tile-refresh-error')).toBeHidden();
+  await expect(tileOf(page, 'notes').getByRole('img', { name: 'Something is wrong with Notes. The notices say what.' })).toBeVisible();
+  await expect.poll(() => pinnedOf(runner)[0]).toEqual({ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: true });
+});
+
 test('in a folder its tiles collapse as on the board; the folder on the board has no arrow', async ({ world }) => {
   const pinned: PinnedEntry[] = [
     { folder: 'home', groupTitle: 'Home', x: 0, y: 0, w: 4, h: 3, subTiles: [{ widget: 'notes', x: 0, y: 0, w: 4, h: 3 }, { widget: 'below', x: 0, y: 3, w: 4, h: 2 }] },

@@ -525,7 +525,7 @@ async function tiles(world: World, viewport: { width: number; height: number }, 
   return user;
 }
 
-test('at rest a tile\'s bar is its title and its marks, one of them for something wrong; under the pointer and on keyboard focus it holds full screen and the three dots, whose menu has everything else and how current it is and who sees it', async ({ world }) => {
+test('at rest a tile\'s bar is its title and its marks, one of them for something wrong; under the pointer and on keyboard focus it holds full screen, the arrow that collapses it and the three dots, whose menu has everything else and how current it is and who sees it', async ({ world }) => {
   const { page, runner } = await tiles(world, { width: 1440, height: 900 }, false);
   const origin = new URL(page.url()).origin;
   expect((await page.request.fetch('/api/shares/weather', { method: 'PUT', headers: { origin }, data: { lists: [], instance: 'view' } })).status()).toBe(200);
@@ -542,18 +542,23 @@ test('at rest a tile\'s bar is its title and its marks, one of them for somethin
   await expect(tile.locator('.tile-refresh')).toBeHidden();
   for (const action of await tile.locator('.tile-action').all()) await expect(action).toHaveCSS('opacity', '0');
   await expect(tile.locator('.tile-title')).toHaveAttribute('title', 'Updated 12 minutes ago\nShared with everyone on this server.');
-  // On hover: the words, and the bar's only two buttons besides the title, full screen and the three dots.
+  // On hover: the words, and the bar's only three buttons besides the title, full screen, the arrow
+  // that collapses it (it has something to show, so it is open) and the three dots.
   await tile.locator('.tile-title').hover();
   await expect(tile.locator('.tile-refresh')).toHaveText('Updated 12 minutes ago');
-  await expect(tile.locator('.tile-bar button')).toHaveText(['Weather', '', '']);
-  await expect(tile.locator('.tile-action')).toHaveCount(2);
+  await expect(tile.locator('.tile-bar button')).toHaveText(['Weather', '', '', '']);
+  await expect(tile.locator('.tile-action')).toHaveCount(3);
+  await expect(tile.locator('.tile-bar button').nth(2)).toHaveAccessibleName('Collapse Weather');
+  await expect(tile.locator('.tile-bar button').nth(2)).toHaveAttribute('aria-expanded', 'true');
   for (const action of await tile.locator('.tile-action').all()) await expect(action).toHaveCSS('opacity', '1');
   await page.mouse.move(1, 1);
   await expect(tile.locator('.tile-refresh')).toBeHidden();
-  // With the keyboard: from the title on, full screen and the dots show while the focus is in the tile.
+  // With the keyboard: from the title on, full screen, the arrow and the dots show while the focus is in the tile.
   await tile.getByRole('button', { name: 'Open Weather', exact: true }).focus();
   await page.keyboard.press('Tab');
   await expect(tile.getByRole('button', { name: 'Open Weather in full screen' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(tile.getByRole('button', { name: 'Collapse Weather' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(tile.getByRole('button', { name: 'More for Weather' })).toBeFocused();
   for (const action of await tile.locator('.tile-action').all()) await expect(action).toHaveCSS('opacity', '1');
@@ -573,15 +578,16 @@ test('at rest a tile\'s bar is its title and its marks, one of them for somethin
   await expect(noticeOf(await openNotices(page), 'refresh-failed').locator('.notice-title')).toHaveText('Weather could not refresh', { timeout: 10_000 });
 });
 
-test('on a phone a tile\'s bar holds its title, which opens it, and its menu, which has refresh and share', async ({ world }) => {
+test('on a phone a tile\'s bar holds its title, which opens it, the arrow that collapses it, and its menu, which has refresh and share', async ({ world }) => {
   const { page, runner } = await tiles(world, { width: 390, height: 844 }, true);
   const now = Date.now();
   await runner.uploadRefreshStatus({ weather: { ok: true, lastRun: new Date(now - 5 * 60_000).toISOString(), lastSuccess: new Date(now - 5 * 60_000).toISOString(), nextRun: null, message: '' } });
   await page.reload();
   const tile = page.locator(pinned('weather'));
   await tile.scrollIntoViewIfNeeded();
-  await expect(tile.locator('.tile-bar :is(button, a):visible')).toHaveCount(2);
+  await expect(tile.locator('.tile-bar :is(button, a):visible')).toHaveCount(3);
   await expect(tile.getByRole('button', { name: 'Open Weather', exact: true })).toBeVisible();
+  await expect(tile.getByRole('button', { name: 'Collapse Weather', exact: true })).toBeVisible();
   await tile.getByRole('button', { name: 'More for Weather' }).tap();
   const menu = page.getByRole('menu', { name: 'More for Weather' });
   await expect(menu.getByTestId('tile-note')).toHaveText(['Updated 5 minutes ago']);

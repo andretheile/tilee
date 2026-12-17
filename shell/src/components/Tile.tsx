@@ -37,7 +37,7 @@ import {
   SpinnerIcon,
   UsersIcon,
 } from './icons.tsx';
-import { JobStrip, JobsWindow, useHasJobs } from './Jobs.tsx';
+import { JobStrip, JobsWindow, useHasJobs, useJobRunning } from './Jobs.tsx';
 import { EmbedBody, EmbedConsentDialog, EmbedNote } from './Embed.tsx';
 import { SiteBody, siteProblems } from './Site.tsx';
 import { PushAddressDialog, TileMenu, type TileMenuEntry, type TilePhone } from './PushAddress.tsx';
@@ -278,6 +278,7 @@ function OwnTile({
   // Its list of jobs, from its menu, under the menu's button.
   const [jobsFrom, setJobsFrom] = useState<HTMLElement | null>(null);
   const hasJobs = useHasJobs(client, name);
+  const jobRunning = useJobRunning(client, name);
   const refreshRun = useRefreshRun(name, client);
   const routineRun = useRoutineRun(client, setRoutineError);
   const now = useNow();
@@ -317,7 +318,11 @@ function OwnTile({
     !(runsAt && client.getState().actor === null && waitsForYes(runsAt) && !notNow) &&
     (!setup || (setup.known && !setup.card)) &&
     !(info.people && info.people.answer === null);
-  const onEmpty = useSelfCollapse(board.user ?? '', name, collapse, framed);
+  // A tile with a strip under its bar has something to tell the person: never collapsed by itself.
+  const telling =
+    info !== undefined &&
+    stripShown({ info, board, onHub: onHub === true, runsAt, jobRunning: jobRunning && board.mode === 'server' && (board.view ?? 'draft') === 'draft', routineError, trigger: triggers.filter((t) => t.type === 'refresh' && t.widget === name).at(-1) });
+  const onEmpty = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling);
   const collapsed = collapse?.collapsed === true;
 
   if (!info) {
@@ -568,6 +573,34 @@ function OwnTile({
       {playbookOpen && <PlaybookDialog widget={name} title={title} client={client} onClose={() => setPlaybookOpen(false)} />}
       {updateOpen && <TileUpdateDialog client={client} widget={name} title={title} onClose={() => setUpdateOpen(false)} />}
     </article>
+  );
+}
+
+/**
+ * Whether a strip shows under one of the person's own tiles' bar, as OwnTile draws them: why its
+ * refresh failed or did not run, the secrets its last run missed, where its script runs, that it needs
+ * a workspace, a job that runs, a routine's error.
+ */
+function stripShown({ info, board, onHub, runsAt, jobRunning, routineError, trigger }: {
+  info: NonNullable<BoardResponse['widgets'][string]>;
+  board: BoardResponse;
+  onHub: boolean;
+  runsAt: Parameters<typeof tileRunLine>[0] | undefined;
+  jobRunning: boolean;
+  routineError: string | null;
+  trigger: TriggerState | undefined;
+}): boolean {
+  const kind = !info.embed && info.manifest.kind !== 'site';
+  const refresh = !info.routine && info.refresh !== undefined;
+  const needsWorkspace =
+    board.mode === 'server' && onHub && !canReach(board.workspace) && kind && (info.manifest.refresh !== undefined || info.manifest.connect !== undefined || info.manifest.jobs !== undefined || info.manifest.queries !== undefined);
+  return (
+    (refresh && (trigger?.status === 'failed' || (info.refresh!.ok === false && trigger?.status !== 'pending'))) ||
+    (refresh && (info.refresh!.missingSecrets?.length ?? 0) > 0) ||
+    (runsAt !== undefined && tileRunLine(runsAt) !== null) ||
+    needsWorkspace ||
+    (jobRunning && kind && info.manifest.jobs !== undefined) ||
+    routineError !== null
   );
 }
 
