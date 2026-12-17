@@ -78,6 +78,12 @@ describe("the page's writes keep it", () => {
     expect(withCollapsed(board, 'a', false)[1]).toBe(board[1]);
   });
 
+  it('a choice that is what the tile is by itself takes the field away, on the board and in a folder', () => {
+    expect(withCollapsed(board, 'a', null)).toEqual([t('a', 0, 0), board[1]]);
+    expect(withCollapsed(board, 'b', null)).toEqual([board[0], { ...board[1], subTiles: [t('b', 0, 0), t('c', 4, 0)] }]);
+    expect(withCollapsed(board, 'c', null)).toEqual(board);
+  });
+
   it("a tile into a folder, out of one, made into one or out of a dissolved one takes its own; a folder's tiles changed keep theirs", () => {
     const into = moveIntoFolder(board, 'a', 'f')!;
     expect((into[0] as { subTiles: object[] }).subTiles[2]).toEqual({ widget: 'a', x: 8, y: 0, w: 4, h: 2, collapsed: true });

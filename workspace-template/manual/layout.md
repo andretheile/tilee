@@ -41,5 +41,5 @@ The user can collapse a tile on the board or in a folder to its title bar, and o
 { "widget": "todo", "x": 0, "y": 0, "w": 4, "h": 3, "collapsed": true }
 ```
 
-- `true`: collapsed, also when it has something to show. `false`: open, also while it has nothing to show. None: collapsed exactly while its page says it has nothing to show (`manual/cover.md`).
+- `true`: collapsed, also when it has something to show. `false`: open, also while it has nothing to show. None: collapsed exactly while its page says it has nothing to show (`manual/cover.md`); the board writes none when the user's press makes the tile what it is by itself.
 - `collapsed` is the user's: keep it on a tile you move, resize, change or put into a folder, and never add, change or remove it unless the user asks. `bin/board check` warns about one that is not `true` or `false`; the hub ignores such a one.

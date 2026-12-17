@@ -117,6 +117,7 @@ export interface TileCollapse {
 function useSelfCollapse(handle: string, widget: string, collapse: TileCollapse | undefined, framed: boolean): (empty: boolean) => void {
   const [empty, setEmpty] = useState(() => lastEmpty(handle, widget));
   const publishes = collapse !== undefined;
+  // What it is by itself, whatever the person chose: the grid compares a press with it (Board.tsx).
   const quiet = framed && empty;
   // Before the paint, so that the grid lays it out collapsed from the first frame on.
   useLayoutEffect(() => {

@@ -351,7 +351,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   };
   // Collapsing a tile to its bar, on the board and in a folder: the person's choice, kept with the
   // board where its arrangement can be saved; greyed while the workspace is offline, as arranging is.
-  const collapse = server && !published && !arrangingPage ? { online, onChange: (widget: string, collapsed: boolean) => void client.saveLayout(withCollapsed(layout, widget, collapsed)) } : null;
+  // A choice that is what the tile is by itself (null) takes the field away: it follows its page again.
+  const collapse = server && !published && !arrangingPage ? { online, onChange: (widget: string, collapsed: boolean | null) => void client.saveLayout(withCollapsed(layout, widget, collapsed)) } : null;
   const intoFolder = (widget: string, key: string) => {
     const target = folderByKey(layout, key);
     if (!target) return;
@@ -932,7 +933,7 @@ interface PinnedProps extends ZoneProps<PinnedEntry> {
   /** Arranging the board: the entry at `index` was let go over folder `key`'s cover. */
   onInto?: (index: number, key: string) => void;
   /** Where tiles collapse to their bar (the person's own board, not its published view): the control greyed offline, and the person's choice. */
-  collapse: { online: boolean; onChange: (widget: string, collapsed: boolean) => void } | null;
+  collapse: { online: boolean; onChange: (widget: string, collapsed: boolean | null) => void } | null;
 }
 
 /** The board's tiles and folders at their places, or a folder's tiles on its page. */
@@ -1011,7 +1012,7 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
                   onProjects={onProjects}
                   onHub={onHub}
                   places={placesOf(entry.widget, folder)}
-                  collapse={collapse && !arranging ? { collapsed, disabled: !collapse.online, onToggle: () => collapse.onChange(entry.widget, !collapsed) } : undefined}
+                  collapse={collapse && !arranging ? { collapsed, disabled: !collapse.online, onToggle: () => collapse.onChange(entry.widget, !collapsed === quiet(entry.widget) ? null : !collapsed) } : undefined}
                 />
               )}
               {arrange.layer(order, entry)}

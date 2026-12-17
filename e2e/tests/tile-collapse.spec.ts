@@ -124,12 +124,19 @@ test('on a wide screen: an empty tile starts collapsed and opens when data comes
   await button(page, 'Done').click();
   await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
 
-  // The person opens it, and it stays open while it is empty.
+  // Opened again while it has something, it is what it is by itself: the field goes, and it follows its
+  // page again, collapsed by itself when it is empty.
+  await button(page, 'Expand Notes').click();
+  await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
+  await expect.poll(() => pinnedOf(runner)[0]).toEqual({ widget: 'notes', x: 0, y: 0, w: 4, h: 3 });
+  await runner.putData('notes', { items: [] });
+  await expect(page.frameLocator('[data-widget="notes"] iframe').locator('body.is-empty')).toHaveCount(1);
+  await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
+
+  // The person opens it while it is empty, and it stays open so.
   await button(page, 'Expand Notes').click();
   await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
   await expect.poll(() => pinnedOf(runner)[0]).toEqual({ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: false });
-  await runner.putData('notes', { items: [] });
-  await expect(page.frameLocator('[data-widget="notes"] iframe').locator('body.is-empty')).toHaveCount(1);
   await page.waitForTimeout(300);
   await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
   expect(await drawnAt(page, 'below')).toEqual({ x: 0, y: 3, w: 4, h: 2 });
@@ -166,8 +173,14 @@ test('on a phone: an empty tile is its bar in the column and the tiles below mov
   await expect(tileOf(page, 'side')).toBeVisible();
   await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
 
-  // Collapsed by the person, with data in it: kept too.
+  // Collapsed again while empty: what it is by itself, so the field goes; data comes and it opens by itself.
+  await button(page, 'Collapse Notes').click();
+  await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
+  await expect.poll(() => pinnedOf(runner)[0]).toEqual({ widget: 'notes', x: 0, y: 0, w: 4, h: 3 });
   await runner.putData('notes', { items: ['milk'] });
+  await expect(tileOf(page, 'notes')).not.toHaveAttribute('data-collapsed');
+
+  // Collapsed by the person, with data in it: kept too.
   await button(page, 'Collapse Notes').click();
   await expect.poll(() => pinnedOf(runner)[0]).toEqual({ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: true });
   await page.reload();

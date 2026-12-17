@@ -175,11 +175,19 @@ export function withNames(before: readonly PinnedEntry[], after: readonly Pinned
   });
 }
 
-/** The board with the person's choice on the tile of `widget`, on its own or in a folder: collapsed or open. Nothing else changes. */
-export function withCollapsed(layout: readonly PinnedEntry[], widget: string, collapsed: boolean): PinnedEntry[] {
+/**
+ * The board with the person's choice on the tile of `widget`, on its own or in a folder: collapsed
+ * (true) or open (false), or none (null), when the choice is what the tile is by itself. Nothing else changes.
+ */
+export function withCollapsed(layout: readonly PinnedEntry[], widget: string, collapsed: boolean | null): PinnedEntry[] {
+  const chosen = <T extends PinnedTile>(tile: T): T => {
+    if (collapsed !== null) return { ...tile, collapsed };
+    const { collapsed: _, ...rest } = tile;
+    return rest as T;
+  };
   return layout.map((entry) => {
-    if (!isFolder(entry)) return entry.widget === widget ? { ...entry, collapsed } : entry;
+    if (!isFolder(entry)) return entry.widget === widget ? chosen(entry) : entry;
     if (!entry.subTiles.some((t) => t.widget === widget)) return entry;
-    return { ...entry, subTiles: entry.subTiles.map((t) => (t.widget === widget ? { ...t, collapsed } : t)) };
+    return { ...entry, subTiles: entry.subTiles.map((t) => (t.widget === widget ? chosen(t) : t)) };
   });
 }
