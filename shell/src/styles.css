@@ -947,7 +947,7 @@ a {
 .tile-action {
   display: grid;
   place-items: center;
-  width: 30px;
+  width: var(--action-size, 30px);
   height: 30px;
   border-radius: calc(min(var(--board-radius), 14px) * 0.6);
   color: var(--board-muted);
@@ -979,6 +979,45 @@ button.tile-action {
   .tile-action {
     opacity: 1;
   }
+}
+
+/*
+ * With a mouse, the buttons hidden at rest take no room either: the title is cut only where the bar is
+ * really full, and the marks (shared, public, something wrong) stand at the bar's end, as does a
+ * collapsed tile's arrow, which is the bar's last button. At rest the buttons lie, unseen, where they
+ * show under the pointer and on keyboard focus, so nothing but the title gives them room then, and they
+ * stay in the keyboard's order; the tile's size never changes. In a sheet, while the tile's menu is
+ * open, and in the contrast style they are always in the bar.
+ */
+.tile-bar {
+  position: relative;
+  --action-size: 30px;
+}
+
+.tile-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: inherit;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root:not([data-style='contrast']) .tile:not([data-zone='full'], :hover, :focus-within, :has(.tile-menu[data-open])) > .tile-bar > :is(.tile-actions, .tile-collapse[aria-expanded='true']) {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    translate: 0 -50%;
+  }
+
+  /* Before the arrow, which has its place at the end. */
+  :root:not([data-style='contrast']) .tile:not([data-zone='full'], :hover, :focus-within, :has(.tile-menu[data-open])) > .tile-bar > .tile-actions:has(~ .tile-collapse) {
+    right: calc(6px + var(--action-size) + 6px);
+  }
+}
+
+/* While arranging, the size badge and the remove button stand at the bar's end: the marks give them their place. */
+.grid[data-arranging] .tile-bar > :is(.tile-alert, .share-badge, .tile-embed-note, .tile-owner, .tile-refresh) {
+  visibility: hidden;
 }
 
 .tile-body {
@@ -12802,8 +12841,8 @@ summary.code-file-name {
  */
 @media not all and (pointer: coarse) {
   @container (max-width: 300px) {
-    .tile-action {
-      width: 26px;
+    .tile-bar {
+      --action-size: 26px;
     }
   }
 }

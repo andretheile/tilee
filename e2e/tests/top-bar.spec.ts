@@ -14,7 +14,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { AgentState } from '../support/fake-runner.ts';
 import { G } from '../support/german.ts';
 import { boardFiles, expect, frame, pinned, test, type World } from '../support/server.ts';
-import { boardHistory, noticeOf, openNotices, openSettings, settingsList } from '../support/menu.ts';
+import { boardHistory, chooseInMenu, noticeOf, openNotices, openSettings, settingsList } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -542,27 +542,28 @@ test('at rest a tile\'s bar is its title and its marks, one of them for somethin
   await expect(tile.locator('.tile-refresh')).toBeHidden();
   for (const action of await tile.locator('.tile-action').all()) await expect(action).toHaveCSS('opacity', '0');
   await expect(tile.locator('.tile-title')).toHaveAttribute('title', 'Updated 12 minutes ago\nShared with everyone on this server.');
-  // On hover: the words, and the bar's only three buttons besides the title, full screen, the arrow
-  // that collapses it (it has something to show, so it is open) and the three dots.
+  // On hover: the words, and the bar's only three buttons besides the title, full screen, the three
+  // dots and, at the bar's end, the arrow that collapses it (it has something to show, so it is open).
   await tile.locator('.tile-title').hover();
   await expect(tile.locator('.tile-refresh')).toHaveText('Updated 12 minutes ago');
   await expect(tile.locator('.tile-bar button')).toHaveText(['Weather', '', '', '']);
   await expect(tile.locator('.tile-action')).toHaveCount(3);
-  await expect(tile.locator('.tile-bar button').nth(2)).toHaveAccessibleName('Collapse Weather');
-  await expect(tile.locator('.tile-bar button').nth(2)).toHaveAttribute('aria-expanded', 'true');
+  await expect(tile.locator('.tile-bar button').nth(3)).toHaveAccessibleName('Collapse Weather');
+  await expect(tile.locator('.tile-bar button').nth(3)).toHaveAttribute('aria-expanded', 'true');
   for (const action of await tile.locator('.tile-action').all()) await expect(action).toHaveCSS('opacity', '1');
   await page.mouse.move(1, 1);
   await expect(tile.locator('.tile-refresh')).toBeHidden();
-  // With the keyboard: from the title on, full screen, the arrow and the dots show while the focus is in the tile.
+  // With the keyboard: from the title on, full screen, the dots and the arrow show while the focus is in the tile.
   await tile.getByRole('button', { name: 'Open Weather', exact: true }).focus();
   await page.keyboard.press('Tab');
   await expect(tile.getByRole('button', { name: 'Open Weather in full screen' })).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(tile.getByRole('button', { name: 'Collapse Weather' })).toBeFocused();
-  await page.keyboard.press('Tab');
   await expect(tile.getByRole('button', { name: 'More for Weather' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(tile.getByRole('button', { name: 'Collapse Weather' })).toBeFocused();
   for (const action of await tile.locator('.tile-action').all()) await expect(action).toHaveCSS('opacity', '1');
   // The menu says how current it is and who sees it, and holds what the bar had.
+  await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu', { name: 'More for Weather' });
   await expect(menu.getByTestId('tile-note')).toHaveText(['Updated 12 minutes ago', 'Shared with everyone on this server.']);
@@ -576,6 +577,57 @@ test('at rest a tile\'s bar is its title and its marks, one of them for somethin
   await expect(tile.locator('.tile-refresh')).toBeHidden();
   await expect(tile.getByRole('img', { name: 'Something is wrong with Weather. The notices say what.' })).toBeVisible();
   await expect(noticeOf(await openNotices(page), 'refresh-failed').locator('.notice-title')).toHaveText('Weather could not refresh', { timeout: 10_000 });
+});
+
+test('at rest the bar\'s hidden buttons take no room: a title two columns wide is not cut, the marks stand at the bar\'s end; under the pointer only the title shortens, nothing on the board moves; in Arrange the size badge covers no mark', async ({ world }) => {
+  const files = () => {
+    const base = boardFiles(1);
+    const board = JSON.parse(base['board.json']!) as { pinned: { widget: string; x: number; y: number; w: number; h: number }[] };
+    board.pinned = board.pinned.map((entry) => (entry.widget === 'echo' ? { ...entry, w: 2 } : entry));
+    return { ...base, 'board.json': JSON.stringify(board), 'widgets/echo/widget.json': JSON.stringify({ version: 1, title: 'Shopping list', size: { w: 2, h: 2 } }) };
+  };
+  const { page, runner } = await world.user('ruhe', { name: 'Mira Example', files, viewport: { width: 1280, height: 800 } });
+  await runner.connect();
+  await page.goto('/');
+  const origin = new URL(page.url()).origin;
+  expect((await page.request.fetch('/api/shares/weather', { method: 'PUT', headers: { origin }, data: { lists: [], instance: 'view' } })).status()).toBe(200);
+  await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
+  await runner.uploadRefreshStatus({ weather: { ok: false, lastRun: new Date().toISOString(), lastSuccess: null, nextRun: null, message: 'The service answered 503.' } });
+  await page.reload();
+  await page.mouse.move(1, 1);
+  const shopping = page.locator(pinned('echo'));
+  const weather = page.locator(pinned('weather'));
+  await expect(weather.locator('.tile-mark')).toBeVisible();
+  // A title two columns wide is whole: no button takes its room at rest.
+  const cut = (tile: Locator) => tile.locator('.tile-title').evaluate((el) => el.scrollWidth > el.clientWidth);
+  expect(await cut(shopping), 'Shopping list is not cut at rest').toBe(false);
+  // The marks stand at the bar's end: the last of them ends where the bar's padding begins.
+  const end = async (tile: Locator) => {
+    const bar = (await tile.locator('.tile-bar').boundingBox())!;
+    const last = (await tile.locator('.tile-bar > :is(.tile-alert, .share-badge)').last().boundingBox())!;
+    return bar.x + bar.width - (last.x + last.width);
+  };
+  expect(await end(weather)).toBeLessThanOrEqual(8);
+  await expect(weather.locator('.tile-bar > .share-badge')).toBeVisible();
+  // Under the pointer the buttons appear: nothing on the board moves, the tiles and their pages keep their places.
+  const boxes = () => page.locator('.grid > .cell').evaluateAll((cells) => cells.map((cell) => {
+    const at = (el: Element | null) => (el ? ((r) => [r.x, r.y, r.width, r.height].map(Math.round).join(','))(el.getBoundingClientRect()) : '');
+    return `${at(cell)} ${at(cell.querySelector('.tile-body'))}`;
+  }));
+  const before = await boxes();
+  await weather.locator('.tile-title').hover();
+  await expect(weather.getByRole('button', { name: 'More for Weather' })).toHaveCSS('opacity', '1');
+  expect((await weather.getByRole('button', { name: 'More for Weather' }).boundingBox())!.width).toBeGreaterThan(20);
+  expect(await boxes()).toEqual(before);
+  await shopping.locator('iframe').hover();
+  await expect(shopping.getByRole('button', { name: 'More for Shopping list' })).toHaveCSS('opacity', '1');
+  expect(await boxes()).toEqual(before);
+  await page.mouse.move(1, 1);
+  // In Arrange the size badge and the remove button stand at the bar's end, where no mark shows.
+  await chooseInMenu(page, 'Arrange');
+  await expect(page.locator('.arrange-size').first()).toBeVisible();
+  await expect(weather.locator('.tile-mark')).toBeHidden();
+  await expect(weather.locator('.share-badge')).toBeHidden();
 });
 
 test('on a phone a tile\'s bar holds its title, which opens it, the arrow that collapses it, and its menu, which has refresh and share', async ({ world }) => {

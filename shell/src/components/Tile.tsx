@@ -933,9 +933,9 @@ function TileBar({
   onFull?: () => void;
   /** In the sheet: whether it is as large as the window, and the button that changes that, before the close button. */
   full?: SheetFull;
-  /** At rest on the board or a folder's page: the arrow that collapses it to this bar and opens it again, before its menu. */
+  /** At rest on the board or a folder's page: the arrow that collapses it to this bar and opens it again, at the bar's end. */
   collapse?: TileCollapse;
-  /** The tile's three dots and their menu, after full screen. */
+  /** The tile's three dots and their menu, after full screen, before the arrow. */
   menu?: React.ReactNode;
   /** Its marks: what it shows, who sees it, how current it is. */
   children?: React.ReactNode;
@@ -973,12 +973,36 @@ function TileBar({
       )}
       {owner && <OwnerMark owner={owner} editable={editable} />}
       {children}
-      {onFull && (
-        <button type="button" className="tile-action tile-full-open" aria-label={t('Open {title} in full screen', { title })} title={t('Full screen')} onClick={onFull}>
-          <ExpandIcon size={14} />
-        </button>
+      {(onFull || menu || full || onClose) && (
+        // The buttons that show under the pointer and on keyboard focus; at rest they take no room (styles.css).
+        <span className="tile-actions">
+          {onFull && (
+            <button type="button" className="tile-action tile-full-open" aria-label={t('Open {title} in full screen', { title })} title={t('Full screen')} onClick={onFull}>
+              <ExpandIcon size={14} />
+            </button>
+          )}
+          {menu}
+          {full && (
+            <button
+              type="button"
+              className="tile-action tile-sheet-full"
+              aria-label={full.on ? t('Leave full screen') : t('Full screen')}
+              title={full.on ? t('Leave full screen') : t('Full screen')}
+              aria-pressed={full.on}
+              onClick={full.toggle}
+            >
+              {full.on ? <ShrinkIcon size={14} /> : <ExpandIcon size={14} />}
+            </button>
+          )}
+          {onClose && (
+            <button type="button" className="tile-action tile-sheet-close" aria-label={t('Close {title}', { title })} title={t('Close')} onClick={onClose}>
+              <CloseIcon size={14} />
+            </button>
+          )}
+        </span>
       )}
       {collapse && (
+        // Last, at the bar's end: there at rest on a collapsed tile, and in the same place under the pointer.
         <button
           type="button"
           className="tile-action tile-collapse"
@@ -989,24 +1013,6 @@ function TileBar({
           onClick={collapse.onToggle}
         >
           <ChevronIcon size={14} />
-        </button>
-      )}
-      {menu}
-      {full && (
-        <button
-          type="button"
-          className="tile-action tile-sheet-full"
-          aria-label={full.on ? t('Leave full screen') : t('Full screen')}
-          title={full.on ? t('Leave full screen') : t('Full screen')}
-          aria-pressed={full.on}
-          onClick={full.toggle}
-        >
-          {full.on ? <ShrinkIcon size={14} /> : <ExpandIcon size={14} />}
-        </button>
-      )}
-      {onClose && (
-        <button type="button" className="tile-action tile-sheet-close" aria-label={t('Close {title}', { title })} title={t('Close')} onClick={onClose}>
-          <CloseIcon size={14} />
         </button>
       )}
     </header>
