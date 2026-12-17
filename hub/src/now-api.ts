@@ -5,13 +5,12 @@
 
 import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Env } from './auth.ts';
 import type { HubContext } from './context.ts';
 import { connectorMayData } from './connectors-api.ts';
 import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import { boardNowLines } from './now.ts';
 import { audienceViewers, sharedWidget } from './shares.ts';
@@ -171,7 +170,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
   };
   app.put(
     '/api/now-note',
-    bodyLimit({ maxSize: 4 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 4 KB') }),
+    bodyMax(4 * 1024, 'the body may have at most 4 KB'),
     async (c) => {
       const by = assistantRun(c);
       if (!by) return apiError(c, 403, 'assistant_only', "the note at the top of Today is the assistant's: a run of the assistant writes it (bin/board now note)");
@@ -196,7 +195,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.put(
     '/api/now',
-    bodyLimit({ maxSize: 16 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 16 KB') }),
+    bodyMax(16 * 1024, 'the body may have at most 16 KB'),
     async (c) => {
       const body = await readBody(c, nowSchema);
       if (body instanceof Response) return body;
@@ -238,7 +237,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!(await ctx.boards.widgetExists(user, widget))) return apiError(c, 404, 'unknown_widget', `there is no widget "${widget}" in the workspace (widgets/${widget}/)`);
     return widget;
   };
-  const small = bodyLimit({ maxSize: 4 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 4 KB') });
+  const small = bodyMax(4 * 1024, 'the body may have at most 4 KB');
   const widgetField = z.string({ error: 'widget is the tile whose lines these are' }).max(100);
 
   app.put('/api/now-lines', small, async (c) => {

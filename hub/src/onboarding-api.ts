@@ -3,10 +3,9 @@
 // a session that acts for a page account sees that account's, which has none and is done.
 
 import type { Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import type { Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import { apiError } from './http.ts';
+import { apiError, bodyMax } from './http.ts';
 import { isOnboardingAgent } from './onboarding.ts';
 import { AGENT_LABELS, ONBOARDING_AGENTS, type OnboardingResponse } from './shared/types.ts';
 import { isPlainObject } from './validate.ts';
@@ -21,7 +20,7 @@ export function registerOnboardingRoutes(app: Hono<Env>, ctx: HubContext): void 
 
   app.put(
     '/api/onboarding',
-    bodyLimit({ maxSize: 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large') }),
+    bodyMax(1024, 'the body is too large'),
     async (c) => {
       let raw: unknown;
       try {

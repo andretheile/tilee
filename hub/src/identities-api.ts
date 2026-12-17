@@ -36,7 +36,6 @@
 // Nothing of the request (a `return_to`, the provider's `error_description`) ever reaches the answer.
 
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { checkActorPassword } from './account-api.ts';
@@ -45,7 +44,7 @@ import { authEnded, clientKey, setSessionCookie, type Env } from './auth.ts';
 import { fromProxyOnly } from './codes-api.ts';
 import { accountLimits } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import { apiError } from './http.ts';
+import { apiError, bodyMax } from './http.ts';
 import { IDENTITY_ID, INVITE_CODE, OIDC_FLOW_MS, pendingIdentity, setConfirmCookie, setPendingCookie, type FlowPurpose, type Identities } from './identities.ts';
 import { CLOCK_LEEWAY_S, OidcError, type OidcSignedIn } from './oidc.ts';
 import type { OidcProvider } from './oidc-settings.ts';
@@ -74,7 +73,7 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
   const https = config.publicOrigin.startsWith('https:');
   const cookieName = https ? SECURE_FLOW_COOKIE : FLOW_COOKIE;
 
-  const limit = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large') });
+  const limit = bodyMax(MAX_BODY_BYTES, 'the body is too large');
   const retryAfter = (c: Context, ms: number) => c.header('Retry-After', String(Math.max(1, Math.ceil(ms / 1000))));
   const off = (c: Context) => apiError(c, 404, 'oidc_off', 'this server offers no sign-in through another service (OIDC_FILE is not set)');
   const unknownProvider = (c: Context) => apiError(c, 404, 'unknown_provider', 'this server offers no sign-in through this service');

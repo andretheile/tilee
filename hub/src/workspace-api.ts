@@ -4,13 +4,12 @@
 
 import { noticesChanged, refreshProblemsChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { authEnded, type Env } from './auth.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { answerHub, tooManyHubEdits } from './edit-api.ts';
 import { HANDOVER_PENDING, handoverOf, storeUpload, hubBoardHistory, hubWidgetHistory, isHubNativeBoard, restoreHubBoard, restoreHubWidget } from './hub-board.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
 import { forgetLinesOfFailedRefreshes } from './now-api.ts';
 import { RateLimiter } from './limiter.ts';
 import { RUNNER_ARRIVING_RETRY_MS } from './runner-uploads.ts';
@@ -115,8 +114,6 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
   const { bus, boards } = ctx;
-  const limit = (maxSize: number) =>
-    bodyLimit({ maxSize, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${maxSize} bytes`) });
   // A runner may be a stranger's software. Per account, at most 30
   // snapshots, 10 histories and 30 refresh reports a minute (the plan's numbers for the first two),
   // each counted before its body is read; at most 2 of its uploads on their way at once, within the
@@ -153,7 +150,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ handover: id && board ? { id, files: board.files, left: board.left, fromOthers: board.fromOthers } : null });
   });
 
-  app.put('/api/workspace/snapshot/:kind', limit(MAX_SNAPSHOT_BODY_BYTES), async (c) => {
+  app.put('/api/workspace/snapshot/:kind', bodyMax(MAX_SNAPSHOT_BODY_BYTES), async (c) => {
     const kind = c.req.param('kind') as BoardView;
     if (!BOARD_VIEWS.includes(kind)) return apiError(c, 404, 'unknown_snapshot', 'the snapshot kind is "draft" or "published"');
     const user = c.get('user');
@@ -199,7 +196,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
   const boardHistory = async (user: string) => (await read(user, { part: 'board' })) as Extract<HistoryAnswer, { part: 'board' }>;
   const widgetHistory = async (user: string, widget: string) => (await read(user, { part: 'widget', widget })) as Extract<HistoryAnswer, { part: 'widget' }>;
 
-  app.put('/api/workspace/history', limit(MAX_HISTORY_BODY_BYTES), async (c) => {
+  app.put('/api/workspace/history', bodyMax(MAX_HISTORY_BODY_BYTES), async (c) => {
     const user = c.get('user');
     if (!historyLimiter.take(user)) return tooMany(c, historyLimiter.retryAfterMs(user), 'history');
     const release = arrive(c, MAX_HISTORY_BODY_BYTES);
@@ -256,7 +253,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json(body);
   });
 
-  app.post('/api/widgets/:name/history/restore', limit(16 * 1024), async (c) => {
+  app.post('/api/widgets/:name/history/restore', bodyMax(16 * 1024), async (c) => {
     const name = c.req.param('name') ?? '';
     if (!WIDGET_NAME_PATTERN.test(name)) return invalidWidgetName(c);
     const body = await readBody(c, restoreSchema);
@@ -280,7 +277,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ trigger: trigger.id }, 202);
   });
 
-  app.post('/api/history/restore', limit(16 * 1024), async (c) => {
+  app.post('/api/history/restore', bodyMax(16 * 1024), async (c) => {
     const body = await readBody(c, restoreSchema);
     if (body instanceof Response) return body;
     const user = c.get('user');
@@ -304,7 +301,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
   // A report keeps a row only for a widget of the account's
   // draft (at most 200, as a board has), rows of widgets that left go, and only what changed is sent
   // to the account's pages. 30 reports a minute, counted before the body is read.
-  app.put('/api/workspace/refresh-status', limit(1024 * 1024), async (c) => {
+  app.put('/api/workspace/refresh-status', bodyMax(1024 * 1024), async (c) => {
     const user = c.get('user');
     if (!refreshLimiter.take(user)) return tooMany(c, refreshLimiter.retryAfterMs(user), 'refresh status');
     const body = await readBody(c, refreshStatusSchema);
@@ -411,7 +408,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     });
   });
 
-  app.post('/api/workspace/triggers/:id/result', limit(64 * 1024), async (c) => {
+  app.post('/api/workspace/triggers/:id/result', bodyMax(64 * 1024), async (c) => {
     const id = c.req.param('id') ?? '';
     const body = await readBody(c, triggerResultSchema);
     if (body instanceof Response) return body;
@@ -436,8 +433,4 @@ function invalidWidgetName(c: Context): Response {
 
 function unknownWidget(c: Context, name: string): Response {
   return apiError(c, 404, 'unknown_widget', `the workspace has reported no history of a widget "${name}" (widgets/${name}/)`);
-}
-
-function workspaceOffline(c: Context): Response {
-  return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
 }

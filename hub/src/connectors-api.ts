@@ -30,13 +30,12 @@
 
 import { noticesChanged, refreshProblemsChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { authEnded, type Env } from './auth.ts';
 import { checkActorPassword } from './account-api.ts';
 import { checkEncryptedCode } from './agents-api.ts';
 import { CONNECTOR_ID_PATTERN, homeAddressProblem, MAX_CONNECTOR_TILES, MAX_CONNECTORS, type ConnectorRow } from './connectors.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax } from './http.ts';
 import { forgetLinesOfFailedRefreshes } from './now-api.ts';
 import { RateLimiter } from './limiter.ts';
 import { problemOf, say, sentences, type Sentence } from './said.ts';
@@ -288,7 +287,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ connectors, max: MAX_CONNECTORS, maxTiles: MAX_CONNECTOR_TILES, unavailable: hubBoard(user) ? 'hub_board' : null } satisfies ConnectorsResponse);
   });
 
-  app.post('/api/connectors', bodyLimit({ maxSize: 16 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 16 KB') }), async (c) => {
+  app.post('/api/connectors', bodyMax(16 * 1024, 'the body may have at most 16 KB'), async (c) => {
     const user = ownAccount(c);
     if (typeof user !== 'string') return user;
     if (hubBoard(user)) return apiError(c, 409, 'hub_board', 'your board lives on the hub, which runs no scripts, so a connector has nothing to run: it needs a workspace');
@@ -305,7 +304,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     return tokenAnswer(c, { id: made.id, name, createdAt: made.createdAt }, made.token);
   });
 
-  app.post('/api/connectors/:id/token', bodyLimit({ maxSize: 16 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 16 KB') }), async (c) => {
+  app.post('/api/connectors/:id/token', bodyMax(16 * 1024, 'the body may have at most 16 KB'), async (c) => {
     const user = ownAccount(c);
     if (typeof user !== 'string') return user;
     const row = connectorOf(c, user);
@@ -321,7 +320,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     return tokenAnswer(c, row, token);
   });
 
-  app.delete('/api/connectors/:id', bodyLimit({ maxSize: 16 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 16 KB') }), async (c) => {
+  app.delete('/api/connectors/:id', bodyMax(16 * 1024, 'the body may have at most 16 KB'), async (c) => {
     const user = ownAccount(c);
     if (typeof user !== 'string') return user;
     const row = connectorOf(c, user);
@@ -369,7 +368,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json(body);
   });
 
-  app.post('/api/connectors/:id/tiles/:widget/approval', bodyLimit({ maxSize: 16 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 16 KB') }), async (c) => {
+  app.post('/api/connectors/:id/tiles/:widget/approval', bodyMax(16 * 1024, 'the body may have at most 16 KB'), async (c) => {
     const user = ownAccount(c);
     if (typeof user !== 'string') return user;
     const row = connectorOf(c, user);
@@ -426,7 +425,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
   };
   const connectorOffline = (c: Context, row: ConnectorRow) => apiError(c, 409, 'connector_offline', `the connector "${row.name}" is not connected; start it and try again`);
 
-  app.put('/api/connectors/:id/secrets/:name', bodyLimit({ maxSize: SECRET_BODY_MAX, onError: (c) => apiError(c, 413, SECRET_LIMIT.tooLarge, SECRET_LIMIT.message) }), async (c) => {
+  app.put('/api/connectors/:id/secrets/:name', bodyMax(SECRET_BODY_MAX, SECRET_LIMIT.message, SECRET_LIMIT.tooLarge), async (c) => {
     const user = ownAccount(c);
     if (typeof user !== 'string') return user;
     const row = connectorOf(c, user);
@@ -466,7 +465,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.get('/api/workspace/tile-runs', (c) => c.json({ tiles: server.connectors.tileRuns(c.get('user')) }));
 
-  app.put('/api/workspace/tile-runs/:widget', bodyLimit({ maxSize: TILE_RUN_BODY_MAX_BYTES, onError: (c) => apiError(c, 413, 'payload_too_large', 'a tile\'s files for a connector have at most 5 MB') }), async (c) => {
+  app.put('/api/workspace/tile-runs/:widget', bodyMax(TILE_RUN_BODY_MAX_BYTES, 'a tile\'s files for a connector have at most 5 MB'), async (c) => {
     const widget = c.req.param('widget') ?? '';
     if (!WIDGET_NAME_PATTERN.test(widget)) return apiError(c, 400, 'invalid_widget_name', 'widget names are lowercase letters, digits and hyphens, at most 40 characters');
     const user = c.get('user');
@@ -543,7 +542,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     });
   });
 
-  app.post('/api/connector/triggers/:id/result', bodyLimit({ maxSize: 64 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 64 KB') }), async (c) => {
+  app.post('/api/connector/triggers/:id/result', bodyMax(64 * 1024, 'the body may have at most 64 KB'), async (c) => {
     const id = c.req.param('id') ?? '';
     const body = await readBody(c, triggerResultSchema);
     if (body instanceof Response) return body;
@@ -576,7 +575,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ widget, digest, files: files.map((f) => ({ path: f.path, exec: f.exec, content: f.bytes.toString('base64') })) });
   });
 
-  app.put('/api/connector/secrets', bodyLimit({ maxSize: 64 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the report may have at most 64 KB') }), async (c) => {
+  app.put('/api/connector/secrets', bodyMax(64 * 1024, 'the report may have at most 64 KB'), async (c) => {
     const body = await readBody(c, reportSchema);
     if (body instanceof Response) return body;
     // Its secrets are nothing of the notices.
@@ -590,7 +589,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ widgets: Object.fromEntries(Object.entries(all).filter(([name]) => here.has(name))), timezone: server.routines.timezone(c.get('user')), language: server.accounts.language(c.get('user')) ?? 'en' });
   });
 
-  app.put('/api/connector/refresh-status', bodyLimit({ maxSize: 1024 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the report may have at most 1 MB') }), async (c) => {
+  app.put('/api/connector/refresh-status', bodyMax(1024 * 1024, 'the report may have at most 1 MB'), async (c) => {
     if (!refreshReports.take(self(c).id)) {
       c.header('Retry-After', String(Math.max(1, Math.ceil(refreshReports.retryAfterMs(self(c).id) / 1000))));
       return apiError(c, 429, 'too_many_requests', 'too many refresh status reports from this connector; try again in a moment');

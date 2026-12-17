@@ -19,12 +19,11 @@
 import { oneLine } from '@tilee/rules/text';
 import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { agentReportSchema, cleanAgentState, type AgentReport } from './agents.ts';
 import type { Env } from './auth.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
 import { LOGIN_ID_PATTERN } from './logins.ts';
 import { allChoices, checkInternet, checkSetting, INTERNET_DEFAULTS, MODEL_DEFAULTS } from './models.ts';
 import {
@@ -191,8 +190,6 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
   const { bus } = ctx;
-  const limit = (maxSize: number) =>
-    bodyLimit({ maxSize, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${maxSize} bytes`) });
 
   /** `:agent`, validated. */
   const agentParam = (c: Context<Env>): AgentName | Response => {
@@ -200,7 +197,6 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!isAgentName(name)) return apiError(c, 400, 'invalid_agent', AGENT_NAMES_TEXT);
     return name;
   };
-  const offline = (c: Context) => apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
   const unknownLogin = (c: Context) => apiError(c, 404, 'unknown_login', 'there is no such sign-in');
   const loginEnded = (c: Context) => apiError(c, 409, 'login_ended', 'this sign-in has ended');
   const loginParam = (c: Context<Env>): string => {
@@ -210,7 +206,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   // --- the runner's side -------------------------------------------------------------------
 
-  app.put('/api/workspace/agents', limit(64 * 1024), async (c) => {
+  app.put('/api/workspace/agents', bodyMax(64 * 1024), async (c) => {
     const body = await readBody(c, agentReportSchema);
     if (body instanceof Response) return body;
     const user = c.get('user');
@@ -255,7 +251,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ ok: true });
   });
 
-  app.post('/api/workspace/logins/:login/steps', limit(16 * 1024), async (c) => {
+  app.post('/api/workspace/logins/:login/steps', bodyMax(16 * 1024), async (c) => {
     const body = await readBody(c, loginStepSchema);
     if (body instanceof Response) return body;
     const id = loginParam(c);
@@ -295,7 +291,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json(body);
   });
 
-  app.put('/api/agents/active', limit(1024), async (c) => {
+  app.put('/api/agents/active', bodyMax(1024), async (c) => {
     const body = await readBody(c, activeSchema);
     if (body instanceof Response) return body;
     if (!isAgentName(body.agent)) return apiError(c, 400, 'invalid_agent', AGENT_NAMES_TEXT);
@@ -328,7 +324,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
   // The model and thinking level of an agent's kinds of run, and how much internet assistant and routine
   // runs have, which belongs to no agent. Only a session gets here (auth.ts): no token changes how much
   // internet a run has, or the list of sites.
-  app.put('/api/agents/models', limit(16 * 1024), async (c) => {
+  app.put('/api/agents/models', bodyMax(16 * 1024), async (c) => {
     let raw: unknown;
     try {
       raw = await c.req.json();
@@ -377,7 +373,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ access: server.access.get(user, agent) });
   };
 
-  app.put('/api/agents/:agent/access', limit(1024), async (c) => {
+  app.put('/api/agents/:agent/access', bodyMax(1024), async (c) => {
     const agent = agentParam(c);
     if (typeof agent !== 'string') return agent;
     const body = await readBody(c, staySchema, 'invalid_access');
@@ -390,7 +386,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     return accessAnswer(c, agent);
   });
 
-  app.post('/api/agents/:agent/pause', limit(1024), async (c) => {
+  app.post('/api/agents/:agent/pause', bodyMax(1024), async (c) => {
     const agent = agentParam(c);
     if (typeof agent !== 'string') return agent;
     const body = await readBody(c, pauseSchema, 'invalid_pause');
@@ -417,7 +413,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     // A sleeping workspace is woken, and the sign-out waits for it.
     await server.sleep.awake(c.get('user'), 'sign-out');
     const trigger = server.triggers.send(c.get('user'), { type: 'logout', agent });
-    if (!trigger) return offline(c);
+    if (!trigger) return workspaceOffline(c);
     return c.json({ trigger: trigger.id }, 202);
   });
 
@@ -435,7 +431,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (result.ok) return c.json({ login: result.login }, 202);
     switch (result.reason) {
       case 'offline':
-        return offline(c);
+        return workspaceOffline(c);
       case 'in_progress':
         return apiError(c, 409, 'login_in_progress', 'a sign-in is already running; finish or cancel it first');
       case 'limited':
@@ -445,11 +441,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.post(
     '/api/agents/logins/:login/code',
-    bodyLimit({
-      maxSize: CODE_BODY_MAX,
-      onError: (c) =>
-        apiError(c, 413, 'code_too_large', `the encrypted code may have at most ${ENCRYPTED_CODE_MAX_BYTES} bytes`),
-    }),
+    bodyMax(CODE_BODY_MAX, `the encrypted code may have at most ${ENCRYPTED_CODE_MAX_BYTES} bytes`, 'code_too_large'),
     async (c) => {
       let raw: unknown;
       try {
@@ -470,7 +462,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
         case 'not_waiting':
           return apiError(c, 409, 'not_waiting_for_code', 'this sign-in is not waiting for a code right now');
         case 'offline':
-          return offline(c);
+          return workspaceOffline(c);
       }
     },
   );

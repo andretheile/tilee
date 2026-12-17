@@ -3,7 +3,6 @@
 import { registerChannelRoutes } from './channels-api.ts';
 import { shownRevision } from './given-files.ts';
 import { Hono, type Context } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { registerAccountRoutes } from './account-api.ts';
 import { registerAdminRoutes } from './admin-api.ts';
@@ -26,7 +25,7 @@ import { libraryFinder, registerLibraryRoutes } from './library-api.ts';
 import { errorScope, widgetUrl, workspaceStatus, type HubContext } from './context.ts';
 import { shellHostGuard } from './hosts.ts';
 import { ownerFull, writeData } from './data-write.ts';
-import { apiError, baseParam } from './http.ts';
+import { apiError, baseParam, bodyMax } from './http.ts';
 import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
 import { boardNow, boardNowLines } from './now.ts';
 import { registerNowRoutes } from './now-api.ts';
@@ -465,10 +464,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
 
   app.post(
     '/api/widget-errors',
-    bodyLimit({
-      maxSize: MAX_ERROR_REPORT_BYTES,
-      onError: (c) => apiError(c, 413, 'payload_too_large', 'error reports must be at most 64 KB'),
-    }),
+    bodyMax(MAX_ERROR_REPORT_BYTES, 'error reports must be at most 64 KB'),
     async (c) => {
       let raw: unknown;
       try {

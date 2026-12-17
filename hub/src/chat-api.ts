@@ -4,13 +4,12 @@
 // lookup that is already keyed by that user, and a run token only reaches its own run.
 
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Env } from './auth.ts';
 import { BUILDER_OFF_MESSAGE } from './builder-switch.ts';
 import { CHAT_TEXT_MAX, NEXT_STEPS_MAX, nextStepProblem, QUEUE_MAX, SUGGESTION_MAX } from './chat.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import { apiError, sayingError, readBody } from './http.ts';
+import { apiError, sayingError, readBody, bodyMax } from './http.ts';
 import type { Sentence } from './said.ts';
 import { checkRunEvents, EVENTS_BODY_MAX, EVENTS_INLINE_BYTES, type RunEventsCheck } from './run-events.ts';
 import { refuseUpload, uploadRefusal } from './uploads-api.ts';
@@ -190,8 +189,6 @@ function removeTileChat(server: ServerParts, user: string, widget: string): bool
 export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
-  const limit = (maxSize: number) =>
-    bodyLimit({ maxSize, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${maxSize} bytes`) });
   const unknownRun = (c: Context) => apiError(c, 404, 'unknown_run', 'there is no such run');
   const ended = (c: Context) => apiError(c, 409, 'run_ended', 'this run is already over');
 
@@ -203,7 +200,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
   // Opens a tile's chat or a folder's (or finds it open): a widget of the user's own board or the key
   // of one of its folders, with the title the page shows for it, else the one its snapshot has. A
   // tile in a folder talks in its folder's chat: asked for, that one opens.
-  app.post('/api/chat/tiles', limit(4 * 1024), async (c) => {
+  app.post('/api/chat/tiles', bodyMax(4 * 1024), async (c) => {
     const body = await readBody(c, openTileChatSchema);
     if (body instanceof Response) return body;
     const user = c.get('user');
@@ -248,7 +245,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
   });
 
   // The text, and the previews of up to 5 pictures of 64 KB each.
-  app.post('/api/chat/messages', limit(512 * 1024), async (c) => {
+  app.post('/api/chat/messages', bodyMax(512 * 1024), async (c) => {
     const body = await readBody(c, messageSchema);
     if (body instanceof Response) return body;
     const chat: Conversation = (body.conversation as Conversation | undefined) ?? DEFAULT_CONVERSATION;
@@ -296,7 +293,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ run: result.run, stopping: result.stopping }, result.stopping ? 202 : 200);
   });
 
-  app.post('/api/chat/new', limit(1024), async (c) => {
+  app.post('/api/chat/new', bodyMax(1024), async (c) => {
     const body = await optionalBody(c, newConversationSchema);
     if (body instanceof Response) return body;
     const chat: Conversation = (body.conversation as Conversation | undefined) ?? DEFAULT_CONVERSATION;
@@ -307,7 +304,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   // --- the runner's side -------------------------------------------------------------------
 
-  app.post('/api/workspace/runs/:run/events', limit(EVENTS_BODY_MAX), async (c) => {
+  app.post('/api/workspace/runs/:run/events', bodyMax(EVENTS_BODY_MAX), async (c) => {
     // The runner's own path: a run token is refused before this (auth.ts).
     const body = new Uint8Array(await c.req.arrayBuffer());
     const user = c.get('user');
@@ -333,7 +330,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   // --- the next steps under an answer (`bin/board suggest`), any chat run's ---------------
 
-  app.post('/api/workspace/runs/:run/next', limit(4 * 1024), async (c) => {
+  app.post('/api/workspace/runs/:run/next', bodyMax(4 * 1024), async (c) => {
     const run = c.get('run');
     if (c.get('auth') !== 'run' || !run) return apiError(c, 403, 'run_token_required', 'suggestions come from a run, with its run token');
     // A run token reaches its own run only.
@@ -356,7 +353,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   // --- the assistant's side ------------------------------------------
 
-  app.post('/api/workspace/runs/:run/suggestion', limit(16 * 1024), async (c) => {
+  app.post('/api/workspace/runs/:run/suggestion', bodyMax(16 * 1024), async (c) => {
     const run = c.get('run');
     if (c.get('auth') !== 'run' || !run) {
       return apiError(c, 403, 'run_token_required', 'a build suggestion comes from an assistant run, with its run token');

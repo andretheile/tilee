@@ -12,10 +12,9 @@
 // its body is read, and one beyond is 429 `too_many_uploads` with `Retry-After`.
 
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { authEnded, type Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import { apiError } from './http.ts';
+import { apiError, bodyMax } from './http.ts';
 import { pageChanged } from './shares.ts';
 import { BOARD_VIEWS, type BoardView } from './shared/types.ts';
 import { SITE_UPLOADS_PER_HOUR } from './site-server.ts';
@@ -54,7 +53,7 @@ export function registerSiteRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.put(
     '/api/workspace/sites/:view/:name',
-    bodyLimit({ maxSize: SITE_BODY_MAX_BYTES, onError: (c) => apiError(c, 413, 'site_too_large', 'a site has at most 16 MB') }),
+    bodyMax(SITE_BODY_MAX_BYTES, 'a site has at most 16 MB', 'site_too_large'),
     async (c) => {
       const refused = runnerOnly(c);
       if (refused) return refused;

@@ -15,12 +15,11 @@
 // account. The request is kept nowhere and logged nowhere.
 
 import type { Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { MAX_MATCHES, ruleFor, type EmbedIndex } from './embed.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import type { Language } from '../../gallery/render.mjs';
 import type { LibraryEntry, SearchMatch, SearchResponse } from './shared/types.ts';
@@ -71,7 +70,7 @@ export function registerEmbedRoutes(app: Hono<Env>, ctx: HubContext, finder: Lib
   const server = ctx.server;
   if (!server) return;
 
-  app.post('/api/widgets/search', bodyLimit({ maxSize: 8 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 8 KB') }), async (c) => {
+  app.post('/api/widgets/search', bodyMax(8 * 1024, 'the body may have at most 8 KB'), async (c) => {
     // A workspace token passes the sign-in check for its own paths only; this one is the asker's.
     if (c.get('auth') === 'token') return apiError(c, 403, 'token_not_allowed', 'a workspace token may not search: only a person, and the builder in a run, may');
     const user = c.get('user');

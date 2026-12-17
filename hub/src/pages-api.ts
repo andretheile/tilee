@@ -12,14 +12,13 @@
 
 import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { handleProblemMessage, normalizeHandle, NOT_OWNER_MESSAGE, PAGE_ACCOUNTS_PER_DAY } from './accounts.ts';
 import { displayNameSchema } from './account-api.ts';
 import { clientKey, sessionCookie, type Env } from './auth.ts';
 import { pageUrl, type HubContext, type PageSignal, type ServerParts } from './context.ts';
 import { effectiveMaxAccounts } from './config.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax } from './http.ts';
 import { PAGE_ABOUT_MAX } from './pages.ts';
 import { PUBLIC_STREAMS_PER_CLIENT, PUBLIC_STREAMS_PER_LINK } from './public-api.ts';
 import { audienceViewers, dataBody, notifyShared, pageChanged, pageFor, sharedWidget } from './shares.ts';
@@ -105,7 +104,7 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
   const { accounts, pages, sharing } = server;
-  const limit = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large') });
+  const limit = bodyMax(MAX_BODY_BYTES, 'the body is too large');
 
   /** `:handle` of a page, normalised. '' for anything that cannot be a handle. */
   const handleParam = (c: Context<Env>): string => {

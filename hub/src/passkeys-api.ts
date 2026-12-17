@@ -19,14 +19,13 @@
 // The password's own path (POST /api/session) is not touched: a passkey is a second way in beside it.
 
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { checkActorPassword } from './account-api.ts';
 import type { UserRecord } from './accounts.ts';
 import { authEnded, clientKey, setSessionCookie, type Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import { apiError } from './http.ts';
+import { apiError, bodyMax } from './http.ts';
 import { MAX_PASSKEYS, PASSKEY_ID, type Passkeys, type StoredPasskey } from './passkeys.ts';
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
 import { hashSecret } from './secrets.ts';
@@ -87,7 +86,7 @@ export function registerPasskeyRoutes(app: Hono<Env>, ctx: HubContext, options: 
   const https = config.publicOrigin.startsWith('https:');
   const cookieName = https ? SECURE_PASSKEY_COOKIE : PASSKEY_COOKIE;
 
-  const limit = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large') });
+  const limit = bodyMax(MAX_BODY_BYTES, 'the body is too large');
   const retryAfter = (c: Context, ms: number) => c.header('Retry-After', String(Math.max(1, Math.ceil(ms / 1000))));
   const off = (c: Context) => apiError(c, 404, 'passkeys_off', 'this server offers no passkeys (PASSKEYS is off)');
   const busy = (c: Context, message: string): Response => {

@@ -17,13 +17,12 @@
 // paused or out of time, or a run of the user going or waiting.
 
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { looksPrivate } from '@tilee/rules/model-names';
 import type { Env } from './auth.ts';
 import { REMOVED, REMOVED_TEXT, type CheckReport } from './checks.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import { apiError, sayingError, readBody } from './http.ts';
+import { apiError, sayingError, readBody, bodyMax, workspaceOffline } from './http.ts';
 import {
   AGENT_LABELS,
   AGENT_NAMES,
@@ -149,8 +148,6 @@ export function registerCheckRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
   const { checks } = server;
-  const limit = (maxSize: number) =>
-    bodyLimit({ maxSize, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${maxSize} bytes`) });
 
   const agentParam = (c: Context<Env>): AgentName | Response => {
     const name = c.req.param('agent') ?? '';
@@ -165,7 +162,7 @@ export function registerCheckRoutes(app: Hono<Env>, ctx: HubContext): void {
     const label = AGENT_LABELS[agent];
     // A sleeping workspace is woken, and the check waits for it.
     await server.sleep.awake(user, 'check');
-    if (!server.triggers.isOnline(user)) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+    if (!server.triggers.isOnline(user)) return workspaceOffline(c);
     // Without separate users every point would fail: nothing to check yet, and the allowance is the user's.
     if (!server.secretReports.state(user).available) {
       return apiError(c, 409, 'workspace_not_protected', 'your workspace does not run with separate users yet, so there is nothing to check; it needs an update by your administrator first');
@@ -186,7 +183,7 @@ export function registerCheckRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (state.signedIn === false) return apiError(c, 409, 'not_signed_in', `sign in to ${label} first`);
     if (server.chat.busy(user)) return apiError(c, 409, 'run_in_progress', 'a run is going or waiting; check once it has ended');
     const started = checks.start(user, agent);
-    if (!started.ok) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+    if (!started.ok) return workspaceOffline(c);
     return c.json({ check: started.check }, 202);
   });
 
@@ -199,7 +196,7 @@ export function registerCheckRoutes(app: Hono<Env>, ctx: HubContext): void {
   });
 
   // The runner's one report (the workspace token; auth.ts keeps every run token out).
-  app.post('/api/workspace/checks/:id', limit(64 * 1024), async (c) => {
+  app.post('/api/workspace/checks/:id', bodyMax(64 * 1024), async (c) => {
     const body = await readBody(c, reportSchema);
     if (body instanceof Response) return body;
     // The way the runner runs the CLI now, as its last agents report says. A check starts only for

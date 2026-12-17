@@ -21,11 +21,10 @@
 
 import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { authEnded, type Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
 import {
   DAILY_LIMIT,
   EVERY_MAX_MINUTES,
@@ -175,7 +174,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
   const { routines } = server;
-  const limit = bodyLimit({ maxSize: 32 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 32 KB') });
+  const limit = bodyMax(32 * 1024, 'the body may have at most 32 KB');
   const unknown = (c: Context) => apiError(c, 404, 'unknown_routine', 'there is no such routine');
 
   /**
@@ -439,7 +438,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
       case 'not_approved':
         return apiError(c, 409, 'not_approved', 'this routine waits for you to allow it in the routines panel; it does not run before that');
       case 'offline':
-        return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+        return workspaceOffline(c);
       case 'busy':
         return apiError(c, 409, 'routine_running', 'a routine run is still going; wait until it ends');
       case 'limit':

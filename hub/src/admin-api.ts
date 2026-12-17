@@ -16,7 +16,6 @@
 
 import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { normalizeHandle, type InvitationRecord } from './accounts.ts';
 import type { Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
@@ -24,7 +23,7 @@ import { checkActorPassword } from './account-api.ts';
 import { setBuilder } from './builder-switch.ts';
 import { effectiveMaxAccounts } from './config.ts';
 import { adminDeletionCheck, HANDLE_MISMATCH_WORDS, lastManagerWords, pageAccountsChangedWords, removeCommand } from './deletions.ts';
-import { apiError, readCapped } from './http.ts';
+import { apiError, readCapped, bodyMax } from './http.ts';
 import { reportedRecently } from './provisioning.ts';
 import { checkInvitationNote } from './shared/names.ts';
 import {
@@ -98,7 +97,7 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
   // accounts keep what they have.
   app.put(
     '/api/admin/new-accounts',
-    bodyLimit({ maxSize: NOTE_BODY_MAX, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${NOTE_BODY_MAX} bytes`) }),
+    bodyMax(NOTE_BODY_MAX),
     async (c) => {
       const raw = await switchBody(c, 'builder');
       if (raw instanceof Response) return raw;
@@ -110,7 +109,7 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.post(
     '/api/admin/invitations',
-    bodyLimit({ maxSize: NOTE_BODY_MAX, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${NOTE_BODY_MAX} bytes`) }),
+    bodyMax(NOTE_BODY_MAX),
     async (c) => {
       // `{ "note"? }`; an empty body is an invitation without a note.
       const text = (await readCapped(c.req.raw, NOTE_BODY_MAX)) ?? '';
@@ -189,7 +188,7 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
 
     app.post(
       '/api/admin/proposals/:id/decline',
-      bodyLimit({ maxSize: NOTE_BODY_MAX, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${NOTE_BODY_MAX} bytes`) }),
+      bodyMax(NOTE_BODY_MAX),
       async (c) => {
         // `{ "reason"? }`: a sentence for the person, plain text, or none.
         const text = (await readCapped(c.req.raw, NOTE_BODY_MAX)) ?? '';
@@ -248,7 +247,7 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
   // can be undone. A page account has no switch of its own (409 `not_a_person`).
   app.put(
     '/api/admin/accounts/:handle/builder',
-    bodyLimit({ maxSize: NOTE_BODY_MAX, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${NOTE_BODY_MAX} bytes`) }),
+    bodyMax(NOTE_BODY_MAX),
     async (c) => {
       const on = await switchBody(c, 'on');
       if (on instanceof Response) return on;
@@ -315,7 +314,7 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
    */
   app.delete(
     '/api/admin/accounts/:handle',
-    bodyLimit({ maxSize: NOTE_BODY_MAX, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${NOTE_BODY_MAX} bytes`) }),
+    bodyMax(NOTE_BODY_MAX),
     async (c) => {
       const handle = normalizeHandle(c.req.param('handle') ?? '');
       const text = (await readCapped(c.req.raw, NOTE_BODY_MAX)) ?? '';

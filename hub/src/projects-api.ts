@@ -19,11 +19,10 @@
 // stranger's software.
 
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Env } from './auth.ts';
 import { workspaceStatus, type HubContext } from './context.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax } from './http.ts';
 import { RUN_ID_PATTERN } from './chat.ts';
 import { PROJECT_COMMIT_PATTERN, PROJECT_REQUEST_MAX_BYTES, hiddenCharacterIn, projectRequestProblem, type ProjectRequestBody } from '@tilee/rules/project-request';
 import { COMMANDS_OFFERED_MAX_BYTES } from '@tilee/rules/project-commands';
@@ -159,7 +158,7 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.put(
     '/api/projects/:name/settings',
-    bodyLimit({ maxSize: 32 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'The values of a project are at most 32 KB.') }),
+    bodyMax(32 * 1024, 'The values of a project are at most 32 KB.'),
     async (c) => {
       const refused = sessionOnly(c);
       if (refused) return refused;
@@ -205,7 +204,7 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
   // A builder's or an assistant's run in a chat proposes a value (bin/board project settings <name>
   // --propose NAME=value); the person sets it with one press. auth.ts lets every run's token here, so
   // that a routine's run, a check's, a script and a job hear why not, in a sentence.
-  app.post('/api/workspace/projects/:name/settings/proposals', bodyLimit({ maxSize: 16 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'A proposal is at most 16 KB.') }), async (c) => {
+  app.post('/api/workspace/projects/:name/settings/proposals', bodyMax(16 * 1024, 'A proposal is at most 16 KB.'), async (c) => {
     const run = c.get('run');
     if (c.get('auth') !== 'run' || !run) {
       return apiError(c, 403, 'run_token_required', "A tile's script or job does not propose a setting: only a builder's or an assistant's run in a chat does, and only the person sets one, in Settings, Projects.");
@@ -241,7 +240,7 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.post(
     '/api/workspace/projects/requests',
-    bodyLimit({ maxSize: PROJECT_REQUEST_MAX_BYTES, onError: (c) => apiError(c, 413, 'payload_too_large', 'A project request is at most 256 KB.') }),
+    bodyMax(PROJECT_REQUEST_MAX_BYTES, 'A project request is at most 256 KB.'),
     async (c) => {
       const refused = runnerOnly(c);
       if (refused) return refused;
@@ -262,7 +261,7 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.post(
     '/api/workspace/projects/requests/:id/done',
-    bodyLimit({ maxSize: 80 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'The answer is too large.') }),
+    bodyMax(80 * 1024, 'The answer is too large.'),
     async (c) => {
       const refused = runnerOnly(c);
       if (refused) return refused;
@@ -279,7 +278,7 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
     '/api/workspace/projects/state',
     // With each project's contract: its settings (SETTINGS_DECLARED_MAX_BYTES) and its commands
     // (COMMANDS_OFFERED_MAX_BYTES), for each of PROJECT_SLOTS projects, and room for the rest.
-    bodyLimit({ maxSize: STATE_MAX_BYTES, onError: (c) => apiError(c, 413, 'payload_too_large', `The state of the projects is at most ${STATE_MAX_BYTES / 1024} KB.`) }),
+    bodyMax(STATE_MAX_BYTES, `The state of the projects is at most ${STATE_MAX_BYTES / 1024} KB.`),
     async (c) => {
       const refused = runnerOnly(c);
       if (refused) return refused;

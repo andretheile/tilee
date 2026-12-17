@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { authEnded, type Env } from './auth.ts';
 import { isProtected, type HubContext, type ServerParts } from './context.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, workspaceOffline } from './http.ts';
 import { isHubNativeBoard } from './hub-board.ts';
 import { invalidName, langOf, tokenNotAllowed } from './library-api.ts';
 import { failTake, HOUR_MS, ideaFrom, judgeIdea, PROJECT_TAKE_WAIT_MS, type PlaybookSend, type ProjectTake, type TakeParts } from './library-take.ts';
@@ -171,13 +171,12 @@ async function playbookPlan(server: ServerParts, c: Context<Env>, user: string, 
 
 /** The runner's facts of the tile as it is now; or the answer that says why there are none. */
 async function tileNow(server: ServerParts, c: Context<Env>, user: string, widget: string, entry: string): Promise<TileFacts | Response> {
-  const offline = () => apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
   await server.sleep.awake(user, 'take');
   const sent = server.triggers.send(user, { type: 'library-update-check', widget, entry });
   const settled = sent ? server.triggers.settled(user, sent.id) : null;
-  if (!settled) return offline();
+  if (!settled) return workspaceOffline(c);
   const answer = await settled;
-  if (answer.timedOut) return offline();
+  if (answer.timedOut) return workspaceOffline(c);
   if (!answer.outcome.ok || !answer.tile) {
     return c.json({ error: { code: 'refused', message: answer.outcome.message, ...(answer.outcome.messageSaid ? { messageSaid: answer.outcome.messageSaid } : {}) } }, 422);
   }
@@ -260,7 +259,7 @@ export async function sendUpdate(parts: TakeParts, c: Context<Env, '/api/library
   if (library.takesSince(user, HOUR_MS) >= LIBRARY_LIMITS.takesPerHour) return apiError(c, 429, 'too_many_takes', `at most ${LIBRARY_LIMITS.takesPerHour} takes an hour`);
   await server.sleep.awake(user, 'take');
   if (server.takes.waiting(user).length > 0) return pending();
-  if (!server.triggers.isOnline(user)) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+  if (!server.triggers.isOnline(user)) return workspaceOffline(c);
   if (target.idea) {
     if (ideaTakesJudged.has(user)) return pending();
     ideaTakesJudged.add(user);
@@ -272,7 +271,7 @@ export async function sendUpdate(parts: TakeParts, c: Context<Env, '/api/library
     }
     if (refused) return refused;
     if (server.takes.waiting(user).length > 0) return pending();
-    if (!server.triggers.isOnline(user)) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+    if (!server.triggers.isOnline(user)) return workspaceOffline(c);
   }
   if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
   const files = takenFiles(target.files);
@@ -326,7 +325,7 @@ export async function sendUpdate(parts: TakeParts, c: Context<Env, '/api/library
     ...(part ? { project: { name: part.name, lockSha256: part.lockSha256 } } : {}),
     ...sent,
   });
-  if (!trigger) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+  if (!trigger) return workspaceOffline(c);
   server.takes.add(trigger.id, { user, entry: record.id, version, lang, update: true, ...(delivery ? { playbook: delivery } : {}) });
   library.noteTake(user);
   const answer: TakeResponse = { trigger: trigger.id, ...(part ? { project: 'there' as const } : {}) };

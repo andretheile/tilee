@@ -32,13 +32,12 @@
 import { coverWarnings } from './cover-check.ts';
 import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { authEnded, type Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { libraryMatches, SEARCH_MAX_LENGTH, SEARCHES_PER_MINUTE, type Findable, type LibraryFinder } from './embed-api.ts';
 import type { LibrarySource } from './embed.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax } from './http.ts';
 import { isHubNativeBoard } from './hub-board.ts';
 import { entryProjectView, projectYes } from './projects.ts';
 import { orderedProblems, readCopy, runnerProblemsOf, scanKey, type JudgedCopy, type ProjectLookup, type ReadCopy } from './library-check.ts';
@@ -482,7 +481,7 @@ const cardsSchema = z.object(
   { error: 'expected { "offers": [{ "entry", "sentence" }] }' },
 );
 
-const limit = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${Math.round(maxSize / 1024)} KB`) });
+const limit = (maxSize: number) => bodyMax(maxSize, `the body may have at most ${Math.round(maxSize / 1024)} KB`);
 
 const bytes = (text: string): number => Buffer.byteLength(text, 'utf8');
 

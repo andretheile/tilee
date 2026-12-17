@@ -11,7 +11,6 @@
 
 import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { handleProblemMessage, normalizeHandle, NOT_OWNER_MESSAGE, type UserRecord } from './accounts.ts';
 import { parseAddress } from './addresses.ts';
@@ -21,7 +20,7 @@ import { effectiveWorkspaceMode, invitedMode, LOCAL_USER } from './config.ts';
 import { HANDOVER_TRIES } from './handover-state.ts';
 import { boardCameToHub, seedHubBoard } from './hub-board.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import { passwordNotice } from './mail-texts.ts';
 import { registerPasskeyRoutes } from './passkeys-api.ts';
@@ -225,7 +224,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   // from the browser on first sign-in, and the user changes it in the settings. The language
   // is the person's: the shell saves the browser's the first time it learns it, and the
   // person changes it in the settings. Both are checked before either is written.
-  app.put('/api/me', bodyLimit({ maxSize: 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large') }), async (c) => {
+  app.put('/api/me', bodyMax(1024, 'the body is too large'), async (c) => {
     const body = await readBody(c, meSchema);
     if (body instanceof Response) return body;
     const language = body.language === undefined ? undefined : isLanguage(body.language) ? body.language : null;
@@ -243,7 +242,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   });
   // The account switches sleeping off (or on again) for its own
   // workspace; on a server without sleeping the choice is kept and changes nothing.
-  app.patch('/api/account', bodyLimit({ maxSize: 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large') }), async (c) => {
+  app.patch('/api/account', bodyMax(1024, 'the body is too large'), async (c) => {
     const body = await readBody(c, accountSchema);
     if (body instanceof Response) return body;
     const id = c.get('user');
@@ -260,10 +259,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ workspace: workspaceStatus(server, id) } satisfies WakeResponse, 202);
   });
 
-  const limit = bodyLimit({
-    maxSize: MAX_ACCOUNT_BODY_BYTES,
-    onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large'),
-  });
+  const limit = bodyMax(MAX_ACCOUNT_BODY_BYTES, 'the body is too large');
 
   const signIn = (c: Context<Env>, user: UserRecord, status: 200 | 201 = 200): Response => {
     setSessionCookie(c, config, server.accounts.createSession(user.id));

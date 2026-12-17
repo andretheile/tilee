@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { authEnded, type Env } from './auth.ts';
 import { isProtected, type HubContext, type ServerParts } from './context.ts';
 import { answerHub, tooManyHubEdits } from './edit-api.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, workspaceOffline } from './http.ts';
 import { isHubNativeBoard, takeIntoHubBoard } from './hub-board.ts';
 import { langOf, tokenNotAllowed, tooManyJudgments, unknownEntry } from './library-api.ts';
 import { galleryName, galleryProjectOf, ideaBy, ideaPlaybook, parsedExample, takenFiles, withRecord, zoneOrNull, type CopyFrom, type EntryRecord, type LoadedStarter } from './library.ts';
@@ -282,7 +282,7 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
   // A sleeping workspace is woken, and the take waits for it.
   await server.sleep.awake(user, 'take');
   if (server.takes.waiting(user).length > 0) return apiError(c, 409, 'take_pending', 'a take of this account is still on its way to the workspace; wait for its answer');
-  if (!server.triggers.isOnline(user)) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+  if (!server.triggers.isOnline(user)) return workspaceOffline(c);
   if (found.idea && !checked) {
     // One judgment of a take at a time per account, so that a burst of one account never fills the
     // workers' queue for everyone else.
@@ -296,7 +296,7 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
     }
     if (refused) return refused;
     if (server.takes.waiting(user).length > 0) return apiError(c, 409, 'take_pending', 'a take of this account is still on its way to the workspace; wait for its answer');
-    if (!server.triggers.isOnline(user)) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+    if (!server.triggers.isOnline(user)) return workspaceOffline(c);
   }
   if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
   // The text the person said yes to goes with the take; with their no, none does.
@@ -355,7 +355,7 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
     ...(project ? { project: { name: project.name, lockSha256: project.lockSha256 } } : {}),
     ...sent,
   });
-  if (!trigger) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+  if (!trigger) return workspaceOffline(c);
   server.takes.add(trigger.id, { user, entry: id, version, lang, ...(delivery ? { playbook: delivery } : {}) });
   if (!counted) library.noteTake(user);
   const answer: TakeResponse = { trigger: trigger.id, ...(projectThere ? { project: 'there' as const } : {}) };

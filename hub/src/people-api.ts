@@ -13,12 +13,11 @@
 
 import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { authEnded, type Env } from './auth.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import { keyMarks, namedPeople, notifyPeople, peopleState, tilePeople, yesFingerprint } from './people.ts';
 import {
@@ -57,7 +56,7 @@ export function registerPeopleRoutes(app: Hono<Env>, ctx: HubContext): void {
   const server: ServerParts = ctx.server;
   // The marks' limit per person, sets and clears together; each hub process counts its own, as every limiter of the hub does.
   const rate = new RateLimiter(MARKS_PER_MINUTE, 60_000, Date.now, 100_000);
-  const limit = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large') });
+  const limit = bodyMax(MAX_BODY_BYTES, 'the body is too large');
 
   const notFound = (c: Context) => apiError(c, 404, 'not_found', 'this tile does not know its people, or you are not one of them');
 

@@ -40,7 +40,7 @@ import type { Env } from './auth.ts';
 import { publishPath } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { megabytes } from './data-write.ts';
-import { apiError, MAX_DATA_BYTES, readCapped } from './http.ts';
+import { apiError, MAX_DATA_BYTES, readCapped, workspaceOffline } from './http.ts';
 import { checkSiteHeader, PUBLISH_WIDGET_BODY_MAX_BYTES, type SiteHeaderCheck, type WidgetFileCheck } from './publish-check.ts';
 import type { Arrival, Pending, PublishEnd, PublishKind } from './publish.ts';
 import { dataChanged } from './shares.ts';
@@ -167,7 +167,7 @@ export function registerPublishIntake(app: Hono<Env>, ctx: HubContext, guard: Mi
     // The workspace: one that neither runs nor sleeps takes nothing (a 200 and a 202 both need one); one
     // that sleeps is woken for a source's publish at most once in 10 minutes.
     const online = server.triggers.isOnline(user);
-    if (!online && !server.sleep.sleeps(user)) return apiError(c, 409, 'workspace_offline', 'the workspace of this account is not running; publish again once it is');
+    if (!online && !server.sleep.sleeps(user)) return workspaceOffline(c, 'the workspace of this account is not running; publish again once it is');
     const asleep = !online || server.sleep.holds(user);
     if (asleep) {
       const may = server.sleep.publishMayWake(user, false);

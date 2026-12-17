@@ -13,13 +13,12 @@
 
 import { oneLine } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { checkEncryptedCode, ENCRYPTED_CODE_MAX_BYTES, publicKeySchema } from './agents-api.ts';
 import type { Env } from './auth.ts';
 import { CONNECT_ID_PATTERN, CONNECT_URL_MAX } from './connects.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
 import { secretsRefusal } from './secrets-api.ts';
 import { saidOf, WIDGET_NAME_PATTERN, type ConnectStep, type ConnectsResponse } from './shared/types.ts';
 
@@ -64,7 +63,6 @@ export function registerConnectRoutes(app: Hono<Env>, ctx: HubContext): void {
   const server: ServerParts = ctx.server;
   const { boards } = ctx;
 
-  const offline = (c: Context) => apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
   const unknownConnect = (c: Context) => apiError(c, 404, 'unknown_connect', 'there is no such connection');
   const connectEnded = (c: Context) => apiError(c, 409, 'connect_ended', 'this connection has ended');
   const connectParam = (c: Context<Env>): string => {
@@ -90,7 +88,7 @@ export function registerConnectRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (result.ok) return c.json({ connect: result.connect }, 202);
     switch (result.reason) {
       case 'offline':
-        return offline(c);
+        return workspaceOffline(c);
       case 'in_progress':
         return apiError(c, 409, 'connect_in_progress', 'a connection is already running; finish or cancel it first');
       case 'limited':
@@ -102,7 +100,7 @@ export function registerConnectRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.post(
     '/api/connects/:connect/code',
-    bodyLimit({ maxSize: CODE_BODY_MAX, onError: (c) => apiError(c, 413, 'code_too_large', `the encrypted text may have at most ${ENCRYPTED_CODE_MAX_BYTES} bytes`) }),
+    bodyMax(CODE_BODY_MAX, `the encrypted text may have at most ${ENCRYPTED_CODE_MAX_BYTES} bytes`, 'code_too_large'),
     async (c) => {
       let raw: unknown;
       try {
@@ -123,7 +121,7 @@ export function registerConnectRoutes(app: Hono<Env>, ctx: HubContext): void {
         case 'not_waiting':
           return apiError(c, 409, 'not_waiting_for_code', 'this connection is not waiting for anything to be pasted right now');
         case 'offline':
-          return offline(c);
+          return workspaceOffline(c);
       }
     },
   );
@@ -138,7 +136,7 @@ export function registerConnectRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.post(
     '/api/workspace/connects/:connect/steps',
-    bodyLimit({ maxSize: 16 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'a step may have at most 16 KB') }),
+    bodyMax(16 * 1024, 'a step may have at most 16 KB'),
     async (c) => {
       const body = await readBody(c, connectStepSchema, 'invalid_step');
       if (body instanceof Response) return body;

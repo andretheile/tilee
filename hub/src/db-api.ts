@@ -25,7 +25,7 @@ import { z } from 'zod';
 import type { Env } from './auth.ts';
 import { authEnded } from './auth.ts';
 import { errorScope, isProtected, workspaceStatus, type HubContext, type ServerParts } from './context.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import { pageVisitor } from './pages-api.ts';
 import { publicTarget } from './public-api.ts';
@@ -115,7 +115,7 @@ export const USAGE_REPORTS_PER_MINUTE = 30;
 export function registerQueryRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
-  const queryLimit = bodyLimit({ maxSize: QUERY_BODY_BYTES, onError: (c) => apiError(c, 413, 'payload_too_large', 'a query takes at most 16 KB of parameters') });
+  const queryLimit = bodyMax(QUERY_BODY_BYTES, 'a query takes at most 16 KB of parameters');
 
   /** The body of a query's request; an empty body is no parameters. */
   const paramsOf = async (c: Context<Env>): Promise<unknown[] | Response> => {
@@ -332,7 +332,7 @@ export function registerQueryRoutes(app: Hono<Env>, ctx: HubContext): void {
   );
 
   const usageLimiter = new RateLimiter(USAGE_REPORTS_PER_MINUTE, 60_000, Date.now, 10_000, 'forget');
-  app.put('/api/workspace/usage', bodyLimit({ maxSize: 4096, onError: (c) => apiError(c, 413, 'payload_too_large', 'a usage report is small') }), async (c) => {
+  app.put('/api/workspace/usage', bodyMax(4096, 'a usage report is small'), async (c) => {
     const refused = runnerOnly(c);
     if (refused) return refused;
     if (!usageLimiter.take(c.get('user'))) {

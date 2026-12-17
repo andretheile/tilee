@@ -19,11 +19,10 @@
 // marked; the administrator's group is the person's (notices.ts).
 
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax } from './http.ts';
 import { noticesChanged } from './notice-events.ts';
 import type { NoticeAsker } from './notices.ts';
 import { NOTICE_KEY_MAX, NOTICE_SEEN_MAX, type NoticesResponse } from './shared/types.ts';
@@ -41,7 +40,7 @@ const dismissSchema = z.strictObject({ key: keySchema }, { error: 'expected { "k
 export function registerNoticeRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
-  const limit = bodyLimit({ maxSize: MARK_BODY_MAX, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 64 KB') });
+  const limit = bodyMax(MARK_BODY_MAX, 'the body may have at most 64 KB');
 
   const askerOf = (c: Context<Env>): NoticeAsker => {
     const account = c.get('user');
