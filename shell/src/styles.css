@@ -5879,13 +5879,18 @@ a.menu-item {
   gap: 2px;
 }
 
-.routine-actions .icon-button:disabled {
-  cursor: default;
-  opacity: 0.4;
+/* The card's foot: run now, edit, delete, each with its word. */
+.routine-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
 }
 
-.routine-actions .switch {
-  margin-right: 6px;
+@media (pointer: coarse) {
+  .routine-foot .button {
+    min-height: 44px;
+  }
 }
 
 /* An on/off switch on a real checkbox. */
@@ -8100,15 +8105,6 @@ pre.routine-change-before {
   /* The text takes the row beside the mark; the buttons go to the next line, under the text. */
   .agent-text {
     flex: 1 1 calc(100% - 46px);
-  }
-
-  .routine-row {
-    flex-wrap: wrap;
-  }
-
-  .routine-actions {
-    width: 100%;
-    justify-content: flex-start;
   }
 
   .chat-tab {

@@ -48,7 +48,8 @@ test('a routine asks to write a shared widget, the user agrees, and its write th
   await expect(tile.locator('.tile-routine')).toHaveCount(0);
   const waits = noticeOf(await openNotices(page), 'routine-proposed');
   await expect(waits.locator('.notice-title')).toHaveText('Echo keeper waits for your yes');
-  await expect(waits.locator('.notice-sentence')).toHaveText('A routine the assistant proposed for the tile “Echo”.');
+  // The builder's run proposed it, and the notice says so.
+  await expect(waits.locator('.notice-sentence')).toHaveText('A routine the builder proposed for the tile “Echo”.');
 
   // "Look at it": the routines panel shows it in full; the user allows it.
   await waits.getByRole('button', { name: 'Look at it' }).click();
@@ -58,8 +59,15 @@ test('a routine asks to write a shared widget, the user agrees, and its write th
   await expect(proposal.locator('.routine-proposal-prompt')).toHaveText('Keep the echo current.');
   await expect(proposal).toContainText('Every hour');
   await expect(dialog.locator('.routine-waiting')).toHaveText('· waiting for you');
+  // Its switch is off until the yes, and it cannot be run yet: no "Run now" on its card.
+  const onSchedule = dialog.getByRole('switch', { name: 'Echo keeper runs on its schedule' });
+  await expect(onSchedule).not.toBeChecked();
+  await expect(onSchedule).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Run Echo keeper now' })).toHaveCount(0);
   await proposal.getByRole('button', { name: 'Allow' }).click();
   await expect(proposal).toHaveCount(0);
+  await expect(onSchedule).toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'Run Echo keeper now' })).toHaveText('Run now');
   await dialog.getByRole('button', { name: 'Done' }).click();
 
   // The tile says which routine keeps it current; its refresh action runs the routine.

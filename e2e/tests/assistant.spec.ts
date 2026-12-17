@@ -302,6 +302,8 @@ test('a routine made in the panel runs now, and its answer appears in the assist
   await expect(row.locator('.routine-schedule')).toContainText('next');
   await expect(row.locator('.routine-last')).toHaveText('Not run yet');
   await expect(row.getByRole('switch', { name: 'Morning runs on its schedule' })).toBeChecked();
+  // Its actions say what they do in words.
+  await expect(row.locator('.routine-foot').getByRole('button')).toHaveText(['Run now', 'Edit', 'Delete']);
 
   await row.getByRole('button', { name: 'Run Morning now' }).click();
   const trigger = await runner.waitForTrigger('agent-run');
@@ -403,9 +405,9 @@ test('the time zone comes from the browser on first sign-in, and the account men
   await expect(routines.locator('.dialog-lead')).toContainText('Times are in Europe/Berlin.');
 });
 
-test('at phone width the chat has both tabs, and the routines panel fits', async ({ world }) => {
+test('at phone width the chat has both tabs, and the routines panel fits, with the card\'s actions in words as high as a finger', async ({ world }) => {
   const phone = { width: 390, height: 844 };
-  const { page } = await ready(world, 'pho', async (run, r) => end(r, run.run, 'Hello.'), { viewport: phone });
+  const { page } = await ready(world, 'pho', async (run, r) => end(r, run.run, 'Hello.'), { viewport: phone, touch: true });
   const panel = await openChat(page);
   for (const name of ['Assistant', 'Builder']) await expect(panel.getByRole('tab', { name })).toBeVisible();
   const box = await panel.boundingBox();
@@ -432,4 +434,8 @@ test('at phone width the chat has both tabs, and the routines panel fits', async
   await dialog.getByLabel('What the assistant does').fill('Sum up today.');
   await dialog.getByRole('button', { name: 'Add routine' }).click();
   await expect(dialog.locator('.routine-row .routine-schedule')).toContainText('Every day at 07:00, 09:00 and 10:00');
+  const foot = dialog.locator('.routine-row .routine-foot').getByRole('button');
+  await expect(foot).toHaveText(['Run now', 'Edit', 'Delete']);
+  for (const button of await foot.all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
 });

@@ -770,61 +770,68 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                             {errors[routine.id]}
                           </p>
                         )}
+                        {/* What can be done with it, in words: while it waits for its yes, only Edit. */}
+                        <div className="routine-foot">
+                          {!waiting && (
+                            <button
+                              type="button"
+                              className="button button-small"
+                              aria-label={t('Run {title} now', { title: routine.title })}
+                              title={!online ? t('Your workspace is offline') : limited ? t('Today’s runs are used up') : undefined}
+                              disabled={busy !== null || !online || limited || last === 'running'}
+                              onClick={() => void act(`run:${routine.id}`, routine.id, () => client.runRoutine(routine.id))}
+                            >
+                              {busy === `run:${routine.id}` ? <SpinnerIcon size={12} /> : <PlayIcon size={12} />}
+                              {t('Run now')}
+                            </button>
+                          )}
+                          <button type="button" className="button button-small" aria-label={t('Edit {title}', { title: routine.title })} onClick={() => setEditing(routine)}>
+                            <PencilIcon size={12} />
+                            {t('Edit')}
+                          </button>
+                          {/* A proposal is discarded in its own card. */}
+                          {waiting ? null : deleting ? (
+                            <button
+                              type="button"
+                              className="button button-small button-danger"
+                              onBlur={() => setConfirming(null)}
+                              onClick={() => void act(`delete:${routine.id}`, routine.id, () => client.deleteRoutine(routine.id))}
+                            >
+                              <TrashIcon size={12} />
+                              {t('Delete')}
+                            </button>
+                          ) : (
+                            <button type="button" className="button button-small" aria-label={t('Delete {title}', { title: routine.title })} onClick={() => setConfirming(routine.id)}>
+                              <TrashIcon size={12} />
+                              {t('Delete')}
+                            </button>
+                          )}
+                        </div>
                       </div>
+                      {/* Off while it waits for the person's yes: it runs on its schedule only once it is allowed. */}
                       <div className="routine-actions">
                         <label
                           className="switch"
                           title={
-                            routine.enabled
-                              ? routine.onEvent
-                                ? t('On: runs on its schedule and when its tile asks. Taking “Also runs when its tile asks” away is the stop that no run can undo.')
-                                : t('On: runs on its schedule')
-                              : t('Off: runs only when you run it now')
+                            waiting
+                              ? t('Off until you allow it')
+                              : routine.enabled
+                                ? routine.onEvent
+                                  ? t('On: runs on its schedule and when its tile asks. Taking “Also runs when its tile asks” away is the stop that no run can undo.')
+                                  : t('On: runs on its schedule')
+                                : t('Off: runs only when you run it now')
                           }
                         >
                           <input
                             type="checkbox"
                             role="switch"
                             aria-label={t('{title} runs on its schedule', { title: routine.title })}
-                            checked={routine.enabled}
-                            disabled={busy !== null}
+                            checked={routine.enabled && !waiting}
+                            disabled={busy !== null || waiting}
                             onChange={() => void act(`toggle:${routine.id}`, routine.id, () => client.updateRoutine(routine.id, { enabled: !routine.enabled }))}
                           />
                           <span aria-hidden="true" />
                         </label>
-                        <button
-                          type="button"
-                          className="icon-button"
-                          aria-label={t('Run {title} now', { title: routine.title })}
-                          title={waiting ? t('Allow it first') : !online ? t('Your workspace is offline') : limited ? t('Today’s runs are used up') : t('Run now')}
-                          disabled={busy !== null || waiting || !online || limited || last === 'running'}
-                          onClick={() => void act(`run:${routine.id}`, routine.id, () => client.runRoutine(routine.id))}
-                        >
-                          {busy === `run:${routine.id}` ? <SpinnerIcon size={13} /> : <PlayIcon size={13} />}
-                        </button>
-                        <button type="button" className="icon-button" aria-label={t('Edit {title}', { title: routine.title })} title={t('Edit')} onClick={() => setEditing(routine)}>
-                          <PencilIcon size={13} />
-                        </button>
-                        {deleting ? (
-                          <button
-                            type="button"
-                            className="button button-small button-danger"
-                            onBlur={() => setConfirming(null)}
-                            onClick={() => void act(`delete:${routine.id}`, routine.id, () => client.deleteRoutine(routine.id))}
-                          >
-                            {t('Delete')}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="icon-button"
-                            aria-label={t('Delete {title}', { title: routine.title })}
-                            title={t('Delete')}
-                            onClick={() => setConfirming(routine.id)}
-                          >
-                            <TrashIcon size={13} />
-                          </button>
-                        )}
                       </div>
                     </li>
                   );

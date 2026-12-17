@@ -473,7 +473,7 @@ export const de = {
   '{title} is on the page.': '{title} ist auf der Seite.',
   // The line above the tiles while they stand in today's order.
   'Arranged for today by {routine}': 'Für heute angeordnet von {routine}',
-  'Use my own order': 'Meine Anordnung',
+  'Use my own order': 'Meine Anordnung nehmen',
 
   // --- The header: connection, workspace, problems, published board (Chrome) -----------------------
   'The server is not reachable right now. Waiting for it to come back…': 'Der Server ist gerade nicht erreichbar. Warte, bis er wieder da ist …',
@@ -1500,8 +1500,6 @@ export const de = {
   'A routine of yours that sends you a message about the day each morning and puts your tiles in the order of what matters today.':
     'Eine Routine von dir, die dir jeden Morgen eine Nachricht zum Tag schickt und deine Kacheln danach ordnet, was heute zählt.',
   'morning order arrange routine automatic sort#search': 'Morgen Reihenfolge anordnen Routine automatisch sortieren',
-  'Each morning a routine tells you what is on today and puts your tiles in the order of what matters today.':
-    'Jeden Morgen sagt dir eine Routine, was heute ansteht, und ordnet deine Kacheln danach, was heute zählt.',
   '{routine} arranges your board, {schedule}.': '{routine} ordnet dein Board an, {schedule}.',
   '{routine} arranges your board, but it is switched off and does not run.': '{routine} ordnet dein Board an, ist aber ausgeschaltet und läuft nicht.',
   'Show it in Routines': 'In Routinen zeigen',
@@ -1512,7 +1510,7 @@ export const de = {
   'Which routine': 'Welche Routine',
   'A new routine “{title}”': 'Eine neue Routine „{title}“',
   'Let {title} arrange too': '{title} auch anordnen lassen',
-  'Morning#routine': 'Morgen',
+  'Morning#routine': 'Morgenroutine',
   'Write me a short message about today: what is in my calendar, what stands in Today and what is due. Keep it brief.':
     'Schreib mir eine kurze Nachricht zum heutigen Tag: was in meinem Kalender steht, was in Heute steht und was fällig ist. Fass dich kurz.',
   'Every day, in {zone}.': 'Jeden Tag, Zeitzone {zone}.',
@@ -2224,9 +2222,9 @@ export const de = {
   Decline: 'Ablehnen',
   'On: runs on its schedule': 'An: läuft nach Zeitplan',
   'Off: runs only when you run it now': 'Aus: läuft nur, wenn du sie jetzt startest',
+  'Off until you allow it': 'Aus, bis du sie erlaubst',
   '{title} runs on its schedule': '{title} läuft nach Zeitplan',
   'Run {title} now': '{title} jetzt ausführen',
-  'Allow it first': 'Erlaube sie zuerst',
   'Today’s runs are used up': 'Die Läufe für heute sind aufgebraucht',
   'Run now': 'Jetzt ausführen',
   'Edit {title}': '{title} bearbeiten',

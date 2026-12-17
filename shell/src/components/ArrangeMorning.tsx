@@ -51,7 +51,7 @@ interface EntryProps {
 }
 
 export function ArrangeMorningEntry({ state, client, onRoutines }: EntryProps) {
-  const hint = useId();
+  const stateId = useId();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,13 +94,14 @@ export function ArrangeMorningEntry({ state, client, onRoutines }: EntryProps) {
   return (
     <div className="settings-body arrange-morning" data-testid="arrange-morning" data-on={on ? '' : undefined}>
       <section className="settings-section">
+        {/* The entry's lead says what it does; the switch says its state: off, or which routine arranges and when. */}
         <label className="page-switch">
           <span className="switch">
             <input
               type="checkbox"
               role="switch"
               aria-label={t('Arrange each morning')}
-              aria-describedby={hint}
+              aria-describedby={stateId}
               aria-busy={busy || undefined}
               checked={on}
               onChange={() => {
@@ -115,17 +116,17 @@ export function ArrangeMorningEntry({ state, client, onRoutines }: EntryProps) {
             <span />
           </span>
           <span className="page-switch-text">
-            <span className="page-switch-name">{t('Arrange each morning')}</span>
-            <span className="field-hint" id={hint}>
-              {t('Each morning a routine tells you what is on today and puts your tiles in the order of what matters today.')}
+            <span className="page-switch-name" id={stateId} data-testid={marked ? 'arrange-morning-routine' : undefined}>
+              {!marked
+                ? t('Off')
+                : marked.enabled
+                  ? t('{routine} arranges your board, {schedule}.', { routine: marked.title, schedule: scheduleText(marked.schedule, true) })
+                  : t('{routine} arranges your board, but it is switched off and does not run.', { routine: marked.title })}
             </span>
           </span>
         </label>
         {marked && (
-          <p className="arrange-morning-state" data-testid="arrange-morning-routine">
-            {marked.enabled
-              ? t('{routine} arranges your board, {schedule}.', { routine: marked.title, schedule: scheduleText(marked.schedule, true) })
-              : t('{routine} arranges your board, but it is switched off and does not run.', { routine: marked.title })}{' '}
+          <p className="arrange-morning-state">
             <button type="button" className="link-button" onClick={onRoutines}>
               {t('Show it in Routines')}
             </button>
