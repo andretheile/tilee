@@ -19,6 +19,7 @@ import { connectionOf, sseHead, sseResponse } from './sse.ts';
 import {
   BOARD_VIEWS,
   isSecretName,
+  manifestTitle,
   saidOf,
   MAX_SECRETS,
   WIDGET_NAME_PATTERN,
@@ -245,7 +246,8 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     const manifest = own(draft?.widgets, name)?.manifest ?? (removed ? null : own((await boards.load(user, 'published')).widgets, name)?.manifest);
     const body: WidgetHistoryResponse = {
       widget: name,
-      title: manifest?.title ?? removed?.title ?? name,
+      // A tile there by its title in the account's language; a removed one by the title the workspace's history read in git.
+      title: (manifest ? manifestTitle(manifest, server.accounts.language(user) ?? 'en') : null) ?? removed?.title ?? name,
       onBoard: !removed,
       dataVersion: removed ? null : (manifest?.dataVersion ?? commits[0]?.dataVersion ?? null),
       commits,

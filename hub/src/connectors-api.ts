@@ -43,6 +43,7 @@ import { declaredSecrets, reportSchema, SECRET_BODY_MAX, SECRET_LIMIT, wantedOf 
 import {
   CONNECTOR_NAME_PATTERN,
   MAX_SECRETS,
+  manifestTitle,
   secretNameProblem,
   WIDGET_NAME_PATTERN,
   type ConnectorInfo,
@@ -266,6 +267,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (typeof user !== 'string') return user;
     const stands = await tileStands(server, user);
     const draft = await ctx.boards.load(user, 'draft');
+    const lang = server.accounts.language(user) ?? 'en';
     const connectors: ConnectorInfo[] = server.connectors.list(user).map((row) => {
       const held = server.connectors.secrets(row.id);
       const declared = declaredSecrets(draft, row.name);
@@ -278,7 +280,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
         online: server.connectorTriggers.isOnline(row.id),
         since: server.connectors.since(row.id),
         lastSeen: server.connectorTriggers.isOnline(row.id) ? new Date().toISOString() : row.lastSeen,
-        tiles: [...stands.values()].filter((s) => s.connector === row.name).map((s) => ({ widget: s.widget, title: s.manifest.title, state: s.state, ...reasonOf(s) })),
+        tiles: [...stands.values()].filter((s) => s.connector === row.name).map((s) => ({ widget: s.widget, title: manifestTitle(s.manifest, lang), state: s.state, ...reasonOf(s) })),
         secrets: held.map(({ name, updatedAt }) => ({ name, updatedAt, usedBy: declared.get(name) ?? [] })),
         wanted: wantedOf(declared, new Set(held.map((s) => s.name))),
         publicKey: server.connectors.publicKey(row.id),
@@ -355,7 +357,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     const refresh = stand.manifest.refresh;
     const body: TileRunResponse = {
       widget: stand.widget,
-      title: stand.manifest.title,
+      title: manifestTitle(stand.manifest, server.accounts.language(user) ?? 'en'),
       state: stand.state,
       ...reasonOf(stand),
       digest: files ? run!.digest : null,

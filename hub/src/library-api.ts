@@ -532,7 +532,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
    */
   const withTaken = async <T extends LibraryEntry>(user: string, entries: T[]): Promise<T[]> => {
     if (entries.length === 0) return entries;
-    const taken = takenTiles(server, (await ctx.boards.load(user, 'draft')).widgets, !isHubNativeBoard(server, user));
+    const taken = takenTiles(server, (await ctx.boards.load(user, 'draft')).widgets, !isHubNativeBoard(server, user), server.accounts.language(user) ?? 'en');
     if (taken.size === 0) return entries;
     return entries.map((e) => {
       const tiles = taken.get(e.id);

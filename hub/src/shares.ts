@@ -36,6 +36,7 @@ import {
   boardOrderForPage,
   compactLayout,
   WIDGET_NAME_PATTERN,
+  manifestTitle,
   parseWidgetRef,
   widgetRef,
   type AccountUser,
@@ -190,11 +191,13 @@ export async function sharedWithMe(ctx: HubContext, viewer: string): Promise<Sha
     const target = await sharedWidget(ctx, viewer, owner, widget);
     if (target) out.push(target);
   }
+  // By the titles the viewer reads, in their language.
+  const lang = server.accounts.language(viewer) ?? 'en';
   return out.sort(
     (a, b) =>
       a.owner.name.localeCompare(b.owner.name) ||
       a.owner.id.localeCompare(b.owner.id) ||
-      a.manifest.title.localeCompare(b.manifest.title) ||
+      manifestTitle(a.manifest, lang).localeCompare(manifestTitle(b.manifest, lang)) ||
       a.name.localeCompare(b.name),
   );
 }
@@ -429,7 +432,7 @@ export function afterPublishedUpload(ctx: HubContext, owner: string, previous: W
     const shown = shownRevision(server.givenFiles, owner, widget, after.revision);
     if (manifestChanged) {
       // Title or size changed: the list and the boards change; the notices name the title.
-      if (before?.manifest.title !== after.manifest.title) notifySharedNotices(ctx, viewers);
+      if (!before || (['en', 'de'] as const).some((lang) => manifestTitle(before.manifest, lang) !== manifestTitle(after.manifest, lang))) notifySharedNotices(ctx, viewers);
       else notifyShared(ctx, viewers);
     } else if (revisionChanged) {
       const ref = widgetRef(owner, widget);

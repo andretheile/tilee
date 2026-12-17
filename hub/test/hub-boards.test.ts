@@ -364,7 +364,11 @@ describe('history, going back, and removing a tile', () => {
     }
     expect((await world.api('GET', '/api/data/todo', { as: 'alice' })).body.data).not.toBeNull();
     const history = await world.api('GET', '/api/history', { as: 'alice' });
-    expect(history.body.removedWidgets.todo).toMatchObject({ removed: history.body.commits[0].sha });
+    expect(history.body.removedWidgets.todo).toMatchObject({ removed: history.body.commits[0].sha, title: 'To-do' });
+    // Named in the account's language: a starter's widget.json holds both.
+    expect((await world.api('PUT', '/api/me', { as: 'alice', body: { language: 'de' } })).status).toBe(200);
+    expect((await world.api('GET', '/api/history', { as: 'alice' })).body.removedWidgets.todo.title).toBe('Aufgaben');
+    expect((await world.api('GET', '/api/widgets/todo/history', { as: 'alice' })).body.title).toBe('Aufgaben');
     const back = await world.api('POST', '/api/widgets/todo/history/restore', { as: 'alice', body: { sha: history.body.removedWidgets.todo.removed } });
     expect(back.status).toBe(202);
     const board = await world.api('GET', '/api/board', { as: 'alice' });

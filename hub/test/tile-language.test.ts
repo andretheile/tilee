@@ -1,15 +1,19 @@
 // A tile in the page's language: the language a frame's address names (frameLanguage), a
-// widget.json's `en`/`de` (validateManifest, a viewer's manifest, manifestTitle), and what of a
-// page's strings block the hub could not fill, among the board's problems (loadWorkspace).
+// widget.json's `en`/`de` (validateManifest, a viewer's manifest, manifestTitle), what of a
+// page's strings block the hub could not fill, among the board's problems (loadWorkspace), and a
+// taken starter named in the account's language wherever the hub names a tile to its person.
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { takeStarter } from '../../gallery/render.mjs';
+import { takenHash } from '../../rules/taken.ts';
 import { viewerManifest } from '../src/shares.ts';
-import { frameLanguage, manifestConnect, manifestStep, manifestTitle, type Problem } from '../src/shared/types.ts';
+import { frameLanguage, manifestConnect, manifestStep, manifestTitle, type LibraryEntry, type PlaybooksResponse, type Problem, type SearchResponse } from '../src/shared/types.ts';
 import { validateManifest } from '../src/validate.ts';
 import { loadWorkspace } from '../src/workspace.ts';
-import { copyFixture, removeTempDirs } from './helpers.ts';
+import { boardFiles, copyFixture, removeTempDirs } from './helpers.ts';
+import { createWorld } from './world.ts';
 
 afterAll(removeTempDirs);
 
@@ -101,5 +105,42 @@ describe("a page's strings block among the board's problems", () => {
     ]);
     await fs.writeFile(path.join(dir, 'widgets/notes/index.html'), '<p>{{t.hello}}</p>');
     expect((await loadWorkspace(dir)).problems.filter((p) => p.file === 'widgets/notes/index.html')).toEqual([]);
+  });
+});
+
+describe("a taken starter, named to a German account", () => {
+  it('by its German title: a tile chat the page opens without a title, its instructions, the search, "On your board"', async () => {
+    const world = await createWorld({ routineTickMs: 0 });
+    try {
+      world.addUser('alice');
+      // The to-do list as a take writes it (the same for everyone, its widget.json's own title English), with its record.
+      const taken = takeStarter('todo').files.map((f) => ({ path: f.path, content: f.content }));
+      const manifest = JSON.parse(taken.find((f) => f.path === 'widget.json')!.content);
+      manifest.from.hash = takenHash(taken);
+      const files = boardFiles({
+        'widgets/todo/index.html': taken.find((f) => f.path === 'index.html')!.content,
+        'widgets/todo/widget.json': JSON.stringify(manifest),
+        'playbooks/todo.md': '# To-do\n\nAnswer with the open tasks.\n',
+      });
+      expect((await world.api('PUT', '/api/workspace/snapshot/draft', { token: 'alice', body: { commit: 'abc1234', files } })).status).toBe(200);
+      const published = { ...files };
+      delete published['playbooks/todo.md'];
+      expect((await world.api('PUT', '/api/workspace/snapshot/published', { token: 'alice', body: { commit: 'abc1234', files: published } })).status).toBe(200);
+      expect((await world.api('PUT', '/api/me', { as: 'alice', body: { language: 'de' } })).status).toBe(200);
+
+      const chat = await world.api('POST', '/api/chat/tiles', { as: 'alice', body: { widget: 'todo' } });
+      expect(chat.status, chat.text).toBe(201);
+      expect(chat.body.tileChat.title).toBe('Aufgaben');
+      const playbooks = (await world.api<PlaybooksResponse>('GET', '/api/playbooks', { as: 'alice' })).body.playbooks;
+      expect(playbooks.find((p) => p.widget === 'todo')?.title).toBe('Aufgaben');
+      // Found by its German title, and named by it.
+      const found = await world.api<SearchResponse>('POST', '/api/widgets/search', { as: 'alice', body: { q: 'aufgaben' } });
+      expect(found.status, found.text).toBe(200);
+      expect(found.body.matches.find((m) => m.kind === 'own' && m.widget === 'todo')).toMatchObject({ title: 'Aufgaben' });
+      const card = await world.api<LibraryEntry>('GET', '/api/library/st_todo', { as: 'alice' });
+      expect(card.body.onBoard).toEqual([expect.objectContaining({ widget: 'todo', title: 'Aufgaben' })]);
+    } finally {
+      await world.close();
+    }
   });
 });

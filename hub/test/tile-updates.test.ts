@@ -259,8 +259,10 @@ describe('the yes', () => {
     const tile = older.map((f) => (f.path === 'widget.json' ? { ...f, content: `${JSON.stringify(manifest, null, 2)}\n` } : f));
     await place('todo', tile);
     expect((await world.api<{ widgets: Record<string, any> }>('GET', '/api/board', { as: 'bob' })).body.widgets.todo.update).toEqual({ to: null });
+    // The dialog names the tile in the account's language.
+    expect((await world.api('PUT', '/api/me', { as: 'bob', body: { language: 'de' } })).status).toBe(200);
     const shown = await preview(runner, 'todo', tile);
-    expect(shown.body).toMatchObject({ kind: 'starter', from: null, to: null, page: true, edited: false, scriptFiles: [] });
+    expect(shown.body).toMatchObject({ kind: 'starter', title: 'Aufgaben', from: null, to: null, page: true, edited: false, scriptFiles: [] });
     const after = runner.events.length;
     expect((await world.api('POST', '/api/library/updates/todo', { as: 'bob', body: { hash: shown.body.hash, base: shown.body.base } })).status).toBe(202);
     expect(await triggerOf(runner, 'library-update', after)).toMatchObject({ widget: 'todo', entry: 'st_todo', version: 1 });

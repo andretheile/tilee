@@ -28,6 +28,7 @@ import {
   type TakeResponse,
   type TileUpdate,
   type TileUpdatePlaybook,
+  manifestTitle,
 } from './shared/types.ts';
 
 const updateSchema = z.object(
@@ -57,11 +58,11 @@ interface PlaybookPlan {
 
 // --- updating a taken tile -------------------------------------------------------------------
 
-/** The tile's record of its source and its title, from the owner's working board; null when it has none. */
+/** The tile's record of its source and its title in the account's language, from the owner's working board; null when it has none. */
 async function tileRecord(ctx: HubContext, user: string, widget: string): Promise<{ record: TakenRecord; title: string } | null> {
   const manifest = (await ctx.boards.load(user, 'draft')).widgets[widget]?.manifest;
   const record = manifest ? recordOf(manifest) : null;
-  return record && manifest ? { record, title: manifest.title } : null;
+  return record && manifest ? { record, title: manifestTitle(manifest, ctx.server?.accounts.language(user) ?? 'en') } : null;
 }
 
 /** What an update to the newest version of a record's source writes, and what the dialog shows of it. */

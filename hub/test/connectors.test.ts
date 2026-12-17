@@ -259,6 +259,16 @@ describe('a tile that runs at a connector', () => {
     expect((await world.api('GET', `/api/connectors/${id}/tiles/plug`, { as: 'bob' })).status).toBe(404);
   });
 
+  it('names its tiles in the account\'s language, from the en/de of their widget.json', async () => {
+    await publish('alice', files({ ...MANIFEST, de: { title: 'Steckdose' } }));
+    expect((await upload('alice', 'plug', SCRIPT, { ...MANIFEST, de: { title: 'Steckdose' } })).status).toBe(200);
+    const { id } = await makeConnector('alice');
+    expect((await world.api('PUT', '/api/me', { as: 'alice', body: { language: 'de' } })).status).toBe(200);
+    const list = await world.api<ConnectorsResponse>('GET', '/api/connectors', { as: 'alice' });
+    expect(list.body.connectors[0]!.tiles).toEqual([expect.objectContaining({ widget: 'plug', title: 'Steckdose' })]);
+    expect((await world.api<TileRunResponse>('GET', `/api/connectors/${id}/tiles/plug`, { as: 'alice' })).body.title).toBe('Steckdose');
+  });
+
   it('takes the yes only for the current files, with one home address for each place and no other', async () => {
     await publish('alice');
     const sent = await upload('alice');

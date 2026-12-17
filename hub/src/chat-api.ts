@@ -26,6 +26,7 @@ import {
   isConversation,
   TILE_CHAT_TITLE_MAX,
   TILE_CHATS_MAX,
+  manifestTitle,
   tileConversation,
   tileOfConversation,
   WIDGET_NAME_PATTERN,
@@ -210,7 +211,13 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     const widget = draft?.snapshot.widgets[body.widget];
     if (!folder && !widget) return apiError(c, 404, 'unknown_widget', `there is no tile or folder "${body.widget}" on your board`);
     const key = folder ? folder.folder : body.widget;
-    const named = folder ? folderName(folder, (w) => draft?.snapshot.widgets[w]?.manifest.title) : (widget?.manifest.title ?? body.widget);
+    // Named as the page names it, in the account's language, where the page gave no title.
+    const lang = server.accounts.language(user) ?? 'en';
+    const titleOf = (w: string) => {
+      const manifest = draft?.snapshot.widgets[w]?.manifest;
+      return manifest && manifestTitle(manifest, lang);
+    };
+    const named = folder ? folderName(folder, titleOf) : (titleOf(body.widget) ?? body.widget);
     const title = cleanTileChatTitle((folder && folder.folder !== body.widget ? undefined : body.title) ?? named, key);
     const opened = server.tileChats.open(user, key, title);
     if (!opened.ok) {

@@ -800,6 +800,7 @@ function versionsOf(revisions: readonly HubRevision[], name: string): WidgetVers
 export async function hubBoardHistory(ctx: HubContext, user: string): Promise<HistoryResponse> {
   const server = ctx.server!;
   const revisions = await server.hubBoards.history.list(user);
+  const lang = server.accounts.language(user) ?? 'en';
   const removedWidgets: Record<string, RemovedWidget> = {};
   const newest = revisions[0];
   const names = new Set(revisions.flatMap((r) => Object.keys(r.files).map((rel) => /^widgets\/([^/]+)\//.exec(rel)?.[1] ?? '').filter(Boolean)));
@@ -810,7 +811,7 @@ export async function hubBoardHistory(ctx: HubContext, user: string): Promise<Hi
     const last = versions.find((v) => !v.gone);
     if (!removal?.gone || !last) continue;
     const manifest = await manifestOf(server, user, last.revision, name);
-    Object.defineProperty(removedWidgets, name, { value: { removed: removal.revision.id, title: titleOf(manifest, name) }, enumerable: true, writable: true, configurable: true });
+    Object.defineProperty(removedWidgets, name, { value: { removed: removal.revision.id, title: titleOf(manifest, name, lang) }, enumerable: true, writable: true, configurable: true });
   }
   return {
     head: newest?.id ?? null,
@@ -832,7 +833,13 @@ async function manifestOf(server: ServerParts, user: string, revision: HubRevisi
   }
 }
 
-const titleOf = (manifest: Record<string, unknown> | null, name: string) => (typeof manifest?.title === 'string' && manifest.title.trim() ? manifest.title.slice(0, 120) : name);
+/** A kept widget.json's title in `lang` (its `en`/`de`, as manifestTitle), else its own, else the name; it was never checked, so each is read with care. */
+const titleOf = (manifest: Record<string, unknown> | null, name: string, lang: Language) => {
+  const words = manifest?.[lang];
+  const own = words && typeof words === 'object' && !Array.isArray(words) ? (words as Record<string, unknown>).title : undefined;
+  const title = typeof own === 'string' && own.trim() ? own : manifest?.title;
+  return typeof title === 'string' && title.trim() ? title.slice(0, 120) : name;
+};
 const dataVersionOf = (manifest: Record<string, unknown> | null) =>
   manifest === null ? null : Number.isInteger(manifest.dataVersion) && (manifest.dataVersion as number) >= 1 ? (manifest.dataVersion as number) : 1;
 
@@ -842,11 +849,12 @@ export async function hubWidgetHistory(ctx: HubContext, user: string, name: stri
   const revisions = await server.hubBoards.history.list(user);
   const versions = versionsOf(revisions, name);
   if (versions.length === 0) return null;
+  const lang = server.accounts.language(user) ?? 'en';
   const commits: WidgetHistoryCommit[] = [];
   let title: string | null = null;
   for (const v of versions) {
     const manifest = v.gone ? null : await manifestOf(server, user, v.revision, name);
-    if (title === null && manifest) title = titleOf(manifest, name);
+    if (title === null && manifest) title = titleOf(manifest, name, lang);
     commits.push({ sha: v.revision.id, message: v.revision.message, at: v.revision.at, author: v.revision.author, dataVersion: dataVersionOf(manifest) });
   }
   const removed = versions[0]!.gone;

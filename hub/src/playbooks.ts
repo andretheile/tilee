@@ -30,7 +30,7 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 import { playbookProblems } from '@tilee/rules/playbook';
-import type { PlaybookInfo, TakenPlaybook, TriggerOutcome } from './shared/types.ts';
+import { manifestTitle, type Language, type PlaybookInfo, type TakenPlaybook, type TriggerOutcome } from './shared/types.ts';
 import type { TriggerHub, TriggerRecord } from './triggers.ts';
 import type { WorkspaceSnapshot } from './workspace.ts';
 
@@ -87,6 +87,8 @@ interface PlaybookStoreOptions {
   changed(user: string): void;
   /** No switch off is under way any more: the runs that waited go. */
   released(user: string): void;
+  /** The account's language, in which a tile is named to the person. */
+  language(user: string): Language;
   /** Where an idea of a gallery stands now (GalleryStore.standing). */
   standing(entry: string): 'listed' | 'hidden' | 'gone';
   /** A switch off the hub made by itself waits for a workspace that sleeps: it is woken. */
@@ -116,12 +118,14 @@ export class PlaybookStore {
   list(user: string, draft: WorkspaceSnapshot): PlaybookInfo[] {
     const rows = this.#rows(user);
     const takenRows = this.#takenRows(user);
+    const lang = this.#options.language(user);
     const out: PlaybookInfo[] = [];
     for (const widget of draft.widgetDirs) {
       const row = rows.get(widget);
       const file = draft.playbooks[widget];
       if (!row && !file) continue;
-      const title = draft.widgets[widget]?.manifest.title ?? widget;
+      const manifest = draft.widgets[widget]?.manifest;
+      const title = manifest ? manifestTitle(manifest, lang) : widget;
       const text = row ? row.text : file!.text;
       const shown = playbookProblems(text).length === 0 ? text : null;
       const sha256 = row ? row.sha256 : file!.sha256;

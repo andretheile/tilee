@@ -233,7 +233,8 @@ function byWords(q: string, widgets: Record<string, WidgetSnapshot>, found: read
   if (words.length === 0) return { by: 'words', matches: [] };
   const candidates: Candidate[] = [];
   for (const [name, widget] of Object.entries(widgets)) {
-    const head = `${name} ${widget.manifest.title}`.toLowerCase();
+    // Found by its title in either language, as a starter is.
+    const head = `${name} ${widget.manifest.title} ${widget.manifest.en?.title ?? ''} ${widget.manifest.de?.title ?? ''}`.toLowerCase();
     const all = `${head} ${widget.manifest.description ?? ''}`.toLowerCase();
     if (!words.every((w) => all.includes(w))) continue;
     // Words in the name or the title count before words only in the description.

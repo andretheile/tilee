@@ -759,6 +759,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       changed: (user) => bus.publish(user, { event: 'playbooks', data: {} }),
       // The runs that waited for a switch off go now.
       released: (user) => parts.chat.dispatch(user),
+      language: (user) => accounts.language(user) ?? 'en',
       standing: (entry) => parts.galleries.store.standing(entry),
       wake: (user) => void parts.sleep.awake(user, 'setting'),
       now: options.now,

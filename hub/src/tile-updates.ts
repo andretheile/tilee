@@ -14,7 +14,7 @@
 import { scriptKind, takenHash, type TileFacts } from '@tilee/rules/taken';
 import type { ServerParts } from './context.ts';
 import type { LoadedStarter } from './library.ts';
-import { ENTRY_ID_PATTERN, GALLERY_IDEA_ID_PATTERN, STARTER_ID_PATTERN, type TakenTile, type TileUpdate, type WidgetManifest } from './shared/types.ts';
+import { ENTRY_ID_PATTERN, GALLERY_IDEA_ID_PATTERN, manifestTitle, STARTER_ID_PATTERN, type Language, type TakenTile, type TileUpdate, type WidgetManifest } from './shared/types.ts';
 
 /** A tile's record of its source. */
 export interface TakenRecord {
@@ -115,13 +115,13 @@ export function newerVersions(server: Pick<ServerParts, 'library' | 'galleries'>
 
 /**
  * The tiles of a board taken from each source, by the source's id: what the gallery's card of it says
- * ("On your board"), the tile's version and whether it can be updated.
+ * ("On your board"), each tile by its title in `lang`, the tile's version and whether it can be updated.
  */
-export function takenTiles(server: Pick<ServerParts, 'library' | 'galleries'>, widgets: Readonly<Record<string, { manifest: WidgetManifest }>>, updates: boolean): Map<string, TakenTile[]> {
+export function takenTiles(server: Pick<ServerParts, 'library' | 'galleries'>, widgets: Readonly<Record<string, { manifest: WidgetManifest }>>, updates: boolean, lang: Language): Map<string, TakenTile[]> {
   const records: Array<{ name: string; title: string; record: TakenRecord }> = [];
   for (const [name, widget] of Object.entries(widgets)) {
     const record = recordOf(widget.manifest);
-    if (record) records.push({ name, title: widget.manifest.title, record });
+    if (record) records.push({ name, title: manifestTitle(widget.manifest, lang), record });
   }
   const out = new Map<string, TakenTile[]>();
   if (records.length === 0) return out;
