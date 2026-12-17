@@ -12,6 +12,7 @@ import path from 'node:path';
 import { USER_ID_PATTERN } from './config.ts';
 import { EMBED_HOST_PATTERN } from './shared/types.ts';
 import { SITE_NAME_PATTERN } from '@tilee/rules/sites';
+import { writeFileAtomic } from './files.ts';
 
 const SITE_HOSTS_FILE = 'site-hosts.json';
 /** More would be a hub of sites, which this is not. */
@@ -54,9 +55,7 @@ function readSiteHosts(dataDir: string): SiteHost[] {
 /** Writes the whole list, into a new file renamed over the old one. */
 function writeSiteHosts(dataDir: string, hosts: readonly SiteHost[]): void {
   const file = path.join(dataDir, SITE_HOSTS_FILE);
-  const temporary = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(temporary, `${JSON.stringify({ version: 1, hosts }, null, 2)}\n`, { mode: 0o644 });
-  fs.renameSync(temporary, file);
+  writeFileAtomic(file, `${JSON.stringify({ version: 1, hosts }, null, 2)}\n`, { mode: 0o644 });
 }
 
 /**

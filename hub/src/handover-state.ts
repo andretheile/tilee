@@ -4,11 +4,10 @@
 // {DATA_DIR}/users/<user>/: `handover.json` and `handover-left.json`, each written as a new file renamed
 // into place. The admin CLI (`end-handover`, another process) writes the second too.
 
-import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { USER_ID_PATTERN } from './config.ts';
-import { isNotFound } from './files.ts';
+import { isNotFound, writeFileAtomicAsync } from './files.ts';
 import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
 
 /** A published upload that names the hand-over and does not hold it may be refused this often; the next ends it. */
@@ -84,13 +83,15 @@ export class HandoverState {
         });
       }
     }
-    const temp = path.join(dir, `.incoming-${randomBytes(8).toString('hex')}`);
-    await fs.writeFile(temp, JSON.stringify(value), { flag: 'wx', mode: 0o644 });
-    if (!accountStands(this.#dataDir, user)) {
-      await fs.rm(path.join(this.#dataDir, 'users', user), { recursive: true, force: true });
-      throw new AccountGone(user);
-    }
-    await fs.rename(temp, file);
+    await writeFileAtomicAsync(file, JSON.stringify(value), {
+      mode: 0o644,
+      beforeRename: async () => {
+        if (!accountStands(this.#dataDir, user)) {
+          await fs.rm(path.join(this.#dataDir, 'users', user), { recursive: true, force: true });
+          throw new AccountGone(user);
+        }
+      },
+    });
   }
 
   /** The refusals of the hand-over `id` so far (another id's do not count). */

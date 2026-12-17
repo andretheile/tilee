@@ -41,7 +41,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
 import { USER_ID_PATTERN } from './config.ts';
-import { isInside, isNotFound, readInside, realRoot } from './files.ts';
+import { isInside, isNotFound, readInside, realRoot, swapDir } from './files.ts';
 import { problemOf, say } from './said.ts';
 import { randomSecret } from './secrets.ts';
 import { BOARD_MAX_WIDGETS, BOARD_VIEWS, type BoardView, type Problem } from './shared/types.ts';
@@ -1003,26 +1003,12 @@ export class SnapshotStore {
     }
     // Swap the directories. Both renames run in the same synchronous step, and requests are
     // answered from memory until the new snapshot is loaded, so the gap is never visible.
-    const target = path.join(base, view);
-    const old = path.join(base, `.old-${view}-${randomSecret().slice(0, 10)}`);
-    let moved = false;
     try {
-      fsSync.renameSync(target, old);
-      moved = true;
+      await swapDir(incoming, path.join(base, view), path.join(base, `.old-${view}-${randomSecret().slice(0, 10)}`));
     } catch (error) {
-      if (!isNotFound(error)) {
-        await fs.rm(incoming, { recursive: true, force: true });
-        throw error;
-      }
-    }
-    try {
-      fsSync.renameSync(incoming, target);
-    } catch (error) {
-      if (moved) fsSync.renameSync(old, target);
       await fs.rm(incoming, { recursive: true, force: true });
       throw error;
     }
-    if (moved) await fs.rm(old, { recursive: true, force: true });
   }
 
   /**

@@ -38,6 +38,7 @@ import { SCRUB_VACUUM_MAX_BYTES } from './sqlite-scrub.ts';
 import { AGENT_NAMES } from './shared/types.ts';
 import { removeSiteHostsOf } from './site-hosts.ts';
 import { releaseWorkspace } from './workspace-hold.ts';
+import { writeFileAtomic } from './files.ts';
 
 export const DELETION_STEPS = ['marked', 'logout', 'tokens', 'remove', 'database', 'disk', 'memory', 'workspace', 'mailed'] as const;
 export type DeletionStep = (typeof DELETION_STEPS)[number];
@@ -178,9 +179,7 @@ export function syncRetiredHandles(dataDir: string, accounts: Pick<AccountStore,
   const rows = accounts.mergeRetired(kept);
   const next = rows.map((r) => `${r.hash} ${r.retiredAt}\n`).join('');
   if (next === text) return;
-  const temporary = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(temporary, next, { mode: 0o600 });
-  fs.renameSync(temporary, file);
+  writeFileAtomic(file, next, { mode: 0o600 });
 }
 
 /** The file of syncRetiredHandles, under the data folder. */

@@ -14,7 +14,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { USER_ID_PATTERN } from './config.ts';
-import { isNotFound } from './files.ts';
+import { isNotFound, writeFileAtomicAsync } from './files.ts';
 import { assertAccountStands } from './account-stands.ts';
 
 /** How many states a board on the hub keeps. */
@@ -315,9 +315,7 @@ export class HubHistory {
     } catch (error) {
       if (!isNotFound(error)) throw error;
     }
-    const temp = path.join(blobs, `.incoming-${randomBytes(8).toString('hex')}`);
-    await fs.writeFile(temp, text, { flag: 'wx', mode: 0o644 });
-    await fs.rename(temp, target);
+    await writeFileAtomicAsync(target, text, { mode: 0o644 });
     this.#grow(path.basename(path.dirname(path.dirname(blobs))), Buffer.byteLength(text, 'utf8'));
   }
 
@@ -329,9 +327,7 @@ export class HubHistory {
   async #replace(dir: string, name: string, text: string): Promise<void> {
     const target = path.join(dir, name);
     const before = await fs.lstat(target).then((s) => s.size, () => 0);
-    const temp = path.join(dir, `.incoming-${randomBytes(8).toString('hex')}`);
-    await fs.writeFile(temp, text, { flag: 'wx', mode: 0o644 });
-    await fs.rename(temp, target);
+    await writeFileAtomicAsync(target, text, { mode: 0o644 });
     this.#grow(path.basename(path.dirname(dir)), Buffer.byteLength(text, 'utf8') - before);
   }
 
