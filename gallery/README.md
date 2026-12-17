@@ -37,7 +37,7 @@ pnpm gallery:test                       # the starters in a browser
 | Dates and deadlines | `deadlines`, `birthdays`, `countdown`, `calendar`, `dates`, `trip` |
 | Habits and learning | `habits`, `learning`, `language`, `routine`, `reading` |
 
-Only a tile pressed alone is suggested: one the gallery's own take adds without its step (`needsTakeStep` in `shell/src/gallery.ts`), so a starter and not an idea of a followed gallery, whose take first says who wrote its page; without a project, instructions for the assistant or a secret, and with a script only when the board has a workspace; never a tile from people here.
+Only starters are suggested, never an idea of a gallery or a tile from people here; a starter without a project, instructions for the assistant or a secret, and with a script only when the board has a workspace.
 
 **Renewing the copy before a release.** Clone the gallery's repository, check out the commit to ship, and run `pnpm gallery:pull <that checkout>` here. It refuses a checkout with any file that is not its commit, checks every idea and project (and fails, changing nothing, when one fails), then replaces `shared/tiles/` and `shared/projects/` and writes `shared/index.json` and `shared/source.json` (the repository's address, kept from the current copy or given with `--repository <address>`, and the commit). Commit the result. The gallery's repository is https://github.com/andretheile/tilee-gallery (`GALLERY_REPOSITORY_URL` in `hub/src/shared/types.ts`, and `repository` in `shared/source.json`); it names its commits by SHA-256, so a commit is 64 hexadecimal digits (40 are taken too).
 
