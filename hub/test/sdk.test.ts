@@ -43,7 +43,7 @@ function tokens(text: string, comments: Array<[number, number]> = []): string[] 
   return out;
 }
 
-/** The bound on the inlined SDK's size: a little over what it is (see the test below). */
+/** The bound on the inlined SDK's size: a little over its 40,552 bytes of 2026-12-17 (see the test below). */
 const SDK_MAX_BYTES = 41_000;
 
 describe('widget SDK source', () => {
@@ -123,7 +123,7 @@ describe('widget SDK source', () => {
     };
     const doc = {
       readyState: 'complete',
-      documentElement: { style: { setProperty: (k: string, v: string) => props.set(k, v), removeProperty: (k: string) => props.delete(k), colorScheme: '' } },
+      documentElement: { getAttribute: () => null, setAttribute: () => {}, style: { setProperty: (k: string, v: string) => props.set(k, v), removeProperty: (k: string) => props.delete(k), colorScheme: '' } },
       addEventListener: () => {},
       createElement: () => ({ setAttribute: () => {}, textContent: '' }),
       head: { firstChild: null, insertBefore: () => {} },
@@ -161,7 +161,7 @@ describe('widget SDK source', () => {
     const props = new Map<string, string>();
     const doc = {
       readyState: 'complete',
-      documentElement: { style: { setProperty: (k: string, v: string) => props.set(k, v), removeProperty: (k: string) => props.delete(k), colorScheme: '' } },
+      documentElement: { getAttribute: () => null, setAttribute: () => {}, style: { setProperty: (k: string, v: string) => props.set(k, v), removeProperty: (k: string) => props.delete(k), colorScheme: '' } },
       addEventListener: () => {},
       createElement: () => ({ setAttribute: () => {}, textContent: '' }),
       head: { firstChild: null, insertBefore: () => {} },
@@ -177,6 +177,44 @@ describe('widget SDK source', () => {
     expect(board.theme).toMatchObject({ surface: '#fdfcff', zoom: 1.12, style: 'soft', fontSize: 'large' });
     expect(props.get('--board-shadow')).toMatch(/rgb\(/);
     expect(props.get('--board-glow')).toBe('none');
+  });
+});
+
+describe('board.lang and board.locale', () => {
+  /** Runs the SDK with `config` in a page whose root has the attributes `attributes`; its board and the root's attributes after. */
+  function run(extra: Record<string, unknown>, attributes: Record<string, string> = {}, browser = 'en-US') {
+    const attrs = new Map(Object.entries(attributes));
+    const doc = {
+      readyState: 'complete',
+      documentElement: {
+        getAttribute: (k: string) => attrs.get(k) ?? null,
+        setAttribute: (k: string, v: string) => attrs.set(k, v),
+        style: { setProperty: () => {}, removeProperty: () => {}, colorScheme: '' },
+      },
+      addEventListener: () => {},
+      createElement: () => ({ setAttribute: () => {}, textContent: '' }),
+      head: { firstChild: null, insertBefore: () => {} },
+    };
+    const win: Record<string, unknown> = { parent: { postMessage: () => {} }, location: { hash: '' }, matchMedia: () => ({ matches: false }), addEventListener: () => {}, setTimeout: () => 0, clearTimeout: () => {} };
+    const tag = sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet(DEFAULT_THEME), ...extra });
+    const code = tag.replace(/^<script data-board-sdk>/, '').replace(/<\/script>$/, '');
+    new Function('window', 'document', 'setTimeout', 'TextEncoder', 'navigator', code)(win, doc, () => 0, TextEncoder, { language: browser });
+    return { board: win.board as { lang: string; locale: string }, lang: attrs.get('lang') };
+  }
+
+  it("are the page's language and locale from the config, and the page's root says the language unless it says its own", () => {
+    expect(run({ lang: 'de', locale: 'de-AT' })).toEqual({ board: expect.objectContaining({ lang: 'de', locale: 'de-AT' }), lang: 'de' });
+    expect(run({ lang: 'de', locale: 'de-AT' }, { lang: 'en' }).lang).toBe('en');
+    const { board } = run({ lang: 'en', locale: 'en-GB' });
+    expect([board.lang, board.locale]).toEqual(['en', 'en-GB']);
+    // Fixed: they are getters of a frozen board.
+    expect(() => Object.assign(board, { lang: 'de' })).toThrow();
+  });
+
+  it("follow the browser where the address named none: German for a German browser, else English", () => {
+    expect(run({}, {}, 'de-CH').board).toMatchObject({ lang: 'de', locale: 'de' });
+    expect(run({}, {}, 'fr-FR').board).toMatchObject({ lang: 'en', locale: 'en' });
+    expect(run({}, {}, 'en-US').lang).toBe('en');
   });
 });
 
@@ -206,7 +244,7 @@ function fakePage() {
   };
   const doc = {
     readyState: 'complete',
-    documentElement: { style: { setProperty: () => {}, removeProperty: () => {}, colorScheme: '' } },
+    documentElement: { getAttribute: () => null, setAttribute: () => {}, style: { setProperty: () => {}, removeProperty: () => {}, colorScheme: '' } },
     addEventListener: () => {},
     createElement: () => ({ setAttribute: () => {}, textContent: '' }),
     head: { firstChild: null, insertBefore: () => {} },

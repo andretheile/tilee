@@ -18,6 +18,7 @@ import {
   loadStarter,
   renderPage,
   renderScript,
+  renderTolerant,
   renderStarter,
   resolveDates,
   shiftDate,
@@ -96,6 +97,47 @@ describe('renderPage', () => {
   });
 });
 
+
+describe('renderTolerant', () => {
+  const block = (value) => `<script type="application/json" data-board-strings>${JSON.stringify(value)}</script>`;
+
+  it('fills a page that holds both languages for one, and takes its block out', () => {
+    const html = `<h1 title="{{t.tip}}">{{t.hi}}</h1>\n<script>const T = /*STRINGS*/{};</script>\n${block({ en: { hi: 'Hi & bye', tip: 'tip' }, de: { hi: 'Hallo', tip: 'Tipp' } })}\n`;
+    assert.deepEqual(renderTolerant(html, 'de'), { html: '<h1 title="Tipp">Hallo</h1>\n<script>const T = {"hi":"Hallo","tip":"Tipp"};</script>\n\n', problems: [] });
+    assert.equal(renderTolerant(html, 'en').html.split('\n')[0], '<h1 title="tip">Hi &amp; bye</h1>');
+  });
+
+  it('gives a page without a block back as it is, places and all', () => {
+    const html = '<p>{{t.a}} {{t.b</p><script>/*STRINGS*/{}</script>';
+    assert.deepEqual(renderTolerant(html, 'de'), { html, problems: [] });
+  });
+
+  it('leaves what it cannot fill and tells it, with its line, instead of throwing', () => {
+    const html = `<p>{{t.hi}}</p>\n<p>{{t.gone}}</p>\n<p>{{t.broken</p>\n<style>p::after { content: "{{t.hi}}" }</style>\n${block({ en: { hi: 'Hi' }, de: { hi: 'Hallo' } })}`;
+    const { html: out, problems } = renderTolerant(html, 'de');
+    assert.equal(out, '<p>Hallo</p>\n<p>{{t.gone}}</p>\n<p>{{t.broken</p>\n<style>p::after { content: "{{t.hi}}" }</style>\n');
+    assert.deepEqual(problems.map((p) => [p.code, p.line]), [['unreplaced', 3], ['placeholder_in_script', 4], ['unknown_key', 2]]);
+    assert.match(problems[2].message, /^line 2: \{\{t\.gone\}\} has no string in de/);
+  });
+
+  it('uses what it can of a block that is not right, and says so; a second block is not read', () => {
+    const lopsided = `<p>{{t.a}}{{t.b}}</p>${block({ en: { a: 'A', b: 'B' }, de: { a: 'Ä' } })}`;
+    const de = renderTolerant(lopsided, 'de');
+    assert.equal(de.html, '<p>Ä{{t.b}}</p>');
+    assert.deepEqual(de.problems.map((p) => p.code), ['missing_string', 'unknown_key']);
+    assert.equal(renderTolerant(lopsided, 'en').html, '<p>AB</p>');
+    const broken = renderTolerant('<p>{{t.a}}</p><script type="application/json" data-board-strings>{nope</script>', 'en');
+    assert.equal(broken.html, '<p>{{t.a}}</p>');
+    assert.deepEqual(broken.problems.map((p) => p.code), ['invalid_strings', 'unknown_key']);
+    const twice = renderTolerant(`<p>{{t.a}}</p>${block({ en: { a: 'A' }, de: { a: 'A' } })}${block({ en: { a: 'B' }, de: { a: 'B' } })}`, 'en');
+    assert.equal(twice.html, '<p>A</p>');
+    assert.deepEqual(twice.problems.map((p) => p.code), ['strings_twice']);
+  });
+
+  it('refuses a language it does not keep', () => {
+    assert.throws(() => renderTolerant('<p></p>', 'fr'), fault('invalid_language'));
+  });
+});
 describe('dates in an example', () => {
   const at = (today) => ({ today, now: new Date(`${today}T09:30:00Z`) });
 

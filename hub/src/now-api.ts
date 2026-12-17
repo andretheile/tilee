@@ -15,6 +15,7 @@ import { RateLimiter } from './limiter.ts';
 import { boardNowLines } from './now.ts';
 import { audienceViewers, sharedWidget } from './shares.ts';
 import {
+  manifestTitle,
   allPinnedWidgets,
   NOW_LINE_TEXT_MAX,
   NOW_MAX_ENTRIES,
@@ -132,18 +133,20 @@ export async function todayOf(ctx: HubContext, user: string): Promise<{ lines: N
   const { board, widgets, problems } = await ctx.boards.load(user, 'draft');
   const shown: Record<string, unknown> = { ...widgets };
   const tiles = new Map<string, TodayTile>();
+  // Named in the account's language: what the phone is told, and what a run reads.
+  const lang = ctx.server?.accounts.language(user) ?? 'en';
   for (const widget of allPinnedWidgets(board.pinned)) {
     const ref = parseWidgetRef(widget);
     if (!ref) {
       const own = widgets[widget];
-      if (own) tiles.set(widget, { title: own.manifest.title });
+      if (own) tiles.set(widget, { title: manifestTitle(own.manifest, lang) });
       continue;
     }
     if (ref.owner === user) continue;
     const target = await sharedWidget(ctx, user, ref.owner, ref.name);
     if (!target) continue;
     shown[widget] = target;
-    tiles.set(widget, { title: target.manifest.title, owner: target.owner.name });
+    tiles.set(widget, { title: manifestTitle(target.manifest, lang), owner: target.owner.name });
   }
   const lines = boardNowLines(ctx, user, board.pinned, shown, false).map((line) => {
     const owner = tiles.get(line.widget)?.owner;

@@ -40,6 +40,7 @@ import {
   AGENT_NAMES,
   folderName,
   folderOf,
+  manifestTitle,
   NOTICE_GROUPS,
   NOTICE_NEW_DAYS,
   NOTICE_PAGE_KEEP,
@@ -53,10 +54,14 @@ import {
   type RoutineLastRun,
   type Said,
   type WidgetManifest,
+  type Language,
 } from './shared/types.ts';
 import { projectTitle } from './shared/names.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A tile's title in the language `lang` gives, where there is a tile. */
+const titleIn = (manifest: WidgetManifest | undefined, lang: () => Language): string | undefined => manifest && manifestTitle(manifest, lang());
 const NEW_MS = NOTICE_NEW_DAYS * DAY_MS;
 const SIGNIN_MS = NOTICE_SIGNIN_DAYS * DAY_MS;
 /** A job that failed is a problem this long, as its tile showed it, unless a newer run or putting it away ends it first. */
@@ -293,7 +298,10 @@ export class NoticeStore {
     const user = server.accounts.user(account);
     if (!user) return out;
     const draft = (await server.snapshots.get(account, 'draft'))?.snapshot.widgets ?? {};
-    const tile = (widget: string): NoticeTile => ({ widget, title: draft[widget]?.manifest.title ?? null });
+    // Tiles are named in the language of the person asking, looked up once a tile is named.
+    let known: Language | undefined;
+    const lang = (): Language => (known ??= server.accounts.language(person) ?? 'en');
+    const tile = (widget: string): NoticeTile => ({ widget, title: titleIn(draft[widget]?.manifest, lang) ?? null });
 
     // --- the routines: waiting for a yes or for more, a run that failed or was skipped, a result that tells.
     const routines = this.#db
@@ -470,7 +478,7 @@ export class NoticeStore {
     }
 
     // --- shared with the account, and lists it was put on.
-    await this.#shares(ctx, account, user.createdAt, newSince, add);
+    await this.#shares(ctx, account, user.createdAt, newSince, add, lang);
     const lists = this.#db
       .prepare(
         `SELECT l.id, l.name, o.id AS owner_id, o.name AS owner_name, m.added_at FROM list_members m
@@ -526,7 +534,7 @@ export class NoticeStore {
    * it was shared, for an account that existed then). A way in without a time (a share from before
    * shares kept one) makes it no news; one that the account cannot see (sharedWidget) is none.
    */
-  async #shares(ctx: HubContext, account: string, createdAt: string, since: string, add: (group: NoticeGroup, key: string, at: string | null, facts: NoticeFacts) => void): Promise<void> {
+  async #shares(ctx: HubContext, account: string, createdAt: string, since: string, add: (group: NoticeGroup, key: string, at: string | null, facts: NoticeFacts) => void, lang: () => Language): Promise<void> {
     const ways = new Map<string, { owner: string; widget: string; at: string | null }>();
     const way = (owner: string, widget: string, at: string | null) => {
       const key = `${owner}/${widget}`;
@@ -559,18 +567,18 @@ export class NoticeStore {
       const [first] = go.tiles;
       if (!first) continue;
       if (go.tiles.length === 1) {
-        add('new', `share:${go.owner}/${first.widget}`, go.at, { kind: 'share', ref: first.target.ref, owner: first.target.owner, tile: { widget: first.widget, title: first.target.manifest.title } });
+        add('new', `share:${go.owner}/${first.widget}`, go.at, { kind: 'share', ref: first.target.ref, owner: first.target.owner, tile: { widget: first.widget, title: manifestTitle(first.target.manifest, lang()) } });
         continue;
       }
       // The owner's folder that holds them all, by its name, as the start of the receiver's own.
       const published = (await ctx.server?.snapshots.get(go.owner, 'published'))?.snapshot;
       const folders = new Set(go.tiles.map((tile) => (published ? folderOf(published.board.pinned, tile.widget) : null)));
       const [folder] = folders;
-      const name = folders.size === 1 && folder && published ? folderName(folder, (widget) => published.widgets[widget]?.manifest.title) : null;
+      const name = folders.size === 1 && folder && published ? folderName(folder, (widget) => titleIn(published.widgets[widget]?.manifest, lang)) : null;
       add('new', `shares:${key}`, go.at, {
         kind: 'shares',
         owner: first.target.owner,
-        tiles: go.tiles.map((tile) => ({ ref: tile.target.ref, widget: tile.widget, title: tile.target.manifest.title })),
+        tiles: go.tiles.map((tile) => ({ ref: tile.target.ref, widget: tile.widget, title: manifestTitle(tile.target.manifest, lang()) })),
         folder: name,
       });
     }

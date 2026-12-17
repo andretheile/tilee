@@ -22,7 +22,7 @@ import { MAX_MATCHES, ruleFor, type EmbedIndex } from './embed.ts';
 import { apiError, readBody, bodyMax } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import type { Language } from '../../gallery/render.mjs';
-import type { LibraryEntry, SearchMatch, SearchResponse } from './shared/types.ts';
+import { manifestTitle, type LibraryEntry, type SearchMatch, type SearchResponse } from './shared/types.ts';
 import type { WidgetSnapshot } from './workspace.ts';
 
 /** Searches per account and minute, both paths together. */
@@ -85,7 +85,9 @@ export function registerEmbedRoutes(app: Hono<Env>, ctx: HubContext, finder: Lib
     const session = c.get('auth') === 'session' ? c.get('session') : undefined;
     const show: Show = (view) => finder.preview(view, user, lang, session);
     const answer = (await byMeaning(server.embed, user, body.q, widgets, (ids) => finder.some(user, lang, ids), show)) ?? byWords(body.q, widgets, finder.all(user, lang), show);
-    return c.json(answer satisfies SearchResponse);
+    // An own tile by its title in the language of the one searching.
+    const matches = answer.matches.map((m) => (m.kind === 'own' && widgets[m.widget] ? { ...m, title: manifestTitle(widgets[m.widget]!.manifest, lang) } : m));
+    return c.json({ ...answer, matches } satisfies SearchResponse);
   });
 }
 

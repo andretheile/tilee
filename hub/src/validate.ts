@@ -56,6 +56,7 @@ import {
   type PublishedFrom,
   publishedFromOf,
   type WidgetJob,
+  type ManifestWords,
   type WidgetManifest,
   type WidgetQuery,
 } from './shared/types.ts';
@@ -693,9 +694,15 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     for (const message of issueMessages(parsed.error.issues)) problems.push({ level: 'error', file, message });
     return null;
   }
-  warnUnknownKeys(raw, ['version', 'title', 'description', 'size', 'dataVersion', 'refresh', 'kind', 'embed', 'site', 'connect', 'queries', 'jobs', 'setup', 'from', 'project', 'people', 'runsAt', 'reaches'], file, '', problems);
+  warnUnknownKeys(raw, ['version', 'title', 'description', 'size', 'dataVersion', 'refresh', 'kind', 'embed', 'site', 'connect', 'queries', 'jobs', 'setup', 'from', 'project', 'people', 'runsAt', 'reaches', 'en', 'de'], file, '', problems);
 
   const data = parsed.data;
+  // The tile's words in each language; a field that is not right is left out with a warning.
+  const words: Pick<WidgetManifest, 'en' | 'de'> = {};
+  for (const lang of ['en', 'de'] as const) {
+    const read = wordsOf(raw[lang], lang, file, problems);
+    if (read) words[lang] = read;
+  }
   // Only the manifest's word that the tile is made for it; it switches nothing on.
   if (data.people !== undefined && data.people !== true) problems.push(problemOf('warning', file, say('problem.people_not_true')));
   else if (data.people === true && (data.kind === 'embed' || data.kind === 'site')) problems.push(problemOf('warning', file, say('problem.people_kind')));
@@ -712,7 +719,7 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     }
     if (data.setup !== undefined) problems.push({ level: 'warning', file, message: SETUP_NOT_READ });
     if (data.runsAt !== undefined || data.reaches !== undefined) problems.push(problemOf('warning', file, say('problem.runs_at_no_refresh')));
-    const manifest: WidgetManifest = { version: 1, title: data.title, size: data.size ?? { ...DEFAULT_SITE_SIZE }, dataVersion: 1, kind: 'site', site: data.site };
+    const manifest: WidgetManifest = { version: 1, title: data.title, size: data.size ?? { ...DEFAULT_SITE_SIZE }, dataVersion: 1, kind: 'site', site: data.site, ...words };
     if (data.description !== undefined) manifest.description = data.description;
     return manifest;
   }
@@ -739,6 +746,7 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     title: data.title,
     size: data.size ?? { ...DEFAULT_WIDGET_SIZE },
     dataVersion: data.dataVersion ?? 1,
+    ...words,
   };
   if (data.description !== undefined) manifest.description = data.description;
   const from = fromOf(data.from, file, problems);
@@ -1089,6 +1097,44 @@ function secretList(raw: unknown, where: string, file: string, problems: Problem
 }
 
 /** `connect`: `command`, an optional `title`, and the secrets it declares. */
+/** At most this many characters of a connect button's or a set-up step's title in `en`/`de`, as in the gallery's starters. */
+const WORDS_SHORT_MAX = 80;
+
+/**
+ * `"en"` or `"de"` of a widget.json: `{ "title", "description", "connect", "steps" }`, each optional.
+ * A field that is not right is left out with a warning; null when nothing of it is kept.
+ */
+function wordsOf(raw: unknown, lang: 'en' | 'de', file: string, problems: Problem[]): ManifestWords | null {
+  if (raw === undefined) return null;
+  const warn = (message: string) => problems.push({ level: 'warning', file, message });
+  if (!isPlainObject(raw)) {
+    warn(`${lang} must be { "title", "description", "connect", "steps" }, the tile's words in ${lang === 'en' ? 'English' : 'German'}; it is ignored`);
+    return null;
+  }
+  warnUnknownKeys(raw, ['title', 'description', 'connect', 'steps'], file, lang, problems);
+  const text = (key: string, max: number): string | undefined => {
+    const value = raw[key];
+    if (value === undefined) return undefined;
+    if (typeof value === 'string' && value.trim() && value.trim().length <= max) return value.trim();
+    warn(`${lang}.${key} must be a text of 1 to ${max} characters; it is ignored`);
+    return undefined;
+  };
+  const out: ManifestWords = {};
+  const title = text('title', 80);
+  if (title !== undefined) out.title = title;
+  const description = text('description', 500);
+  if (description !== undefined) out.description = description;
+  const connect = text('connect', WORDS_SHORT_MAX);
+  if (connect !== undefined) out.connect = connect;
+  if (raw.steps !== undefined) {
+    const steps = raw.steps;
+    if (isPlainObject(steps) && Object.entries(steps).every(([id, title]) => SETUP_ID_PATTERN.test(id) && typeof title === 'string' && title.trim() && title.trim().length <= WORDS_SHORT_MAX)) {
+      out.steps = Object.fromEntries(Object.entries(steps).map(([id, title]) => [id, (title as string).trim()]));
+    } else warn(`${lang}.steps must give each step of "setup" a title of 1 to ${WORDS_SHORT_MAX} characters, by its id; it is ignored`);
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 function connectOf(raw: unknown, fallbackTitle: string, file: string, problems: Problem[]): WidgetConnect | null {
   if (raw === undefined) return null;
   if (!isPlainObject(raw) || typeof raw.command !== 'string' || !raw.command.trim()) {

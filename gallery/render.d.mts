@@ -67,6 +67,13 @@ export declare function loadStarter(name: string, options?: DirOption): Starter;
 export declare function renderStarter(name: string, lang: Language, options?: StarterOption): string;
 export declare function starterWidgetJson(name: string, lang: Language, options?: StarterOption & { appName?: string }): Record<string, unknown>;
 export declare function renderScript(text: string, lang: Language): string;
+/** One place of a page that holds both languages that could not be filled, as the hub tells it. */
+export interface PageProblem {
+  code: string;
+  line: number;
+  message: string;
+}
+export declare function renderTolerant(html: string, lang: Language): { html: string; problems: PageProblem[] };
 export declare function starterExample(name: string, lang: Language, options?: StarterOption & DayOption): unknown;
 export declare function takeStarter(
   name: string,

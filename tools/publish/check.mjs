@@ -59,7 +59,9 @@ const SENTENCES = {
   looks_like_key: 'Something in this line looks like a key or a token.',
 };
 const NEVER_PUBLISHED = ['refresh', 'connect', 'jobs', 'queries', 'embed', 'site', 'from', 'project'];
-const MANIFEST_FIELDS = ['version', 'title', 'description', 'size', 'dataVersion', 'refresh', 'kind', 'embed', 'site', 'connect', 'queries', 'jobs', 'from', 'people'];
+const MANIFEST_FIELDS = ['version', 'title', 'description', 'size', 'dataVersion', 'refresh', 'kind', 'embed', 'site', 'connect', 'queries', 'jobs', 'from', 'people', 'en', 'de'];
+/** The fields of `en` and `de`, the tile's words in each language, with their most characters (steps: each step's title). */
+const WORDS_FIELDS = { title: 80, description: 500, connect: 80, steps: 80 };
 
 const fault = (file, line, reason, message = SENTENCES[reason]) => ({ file, line, reason, message });
 
@@ -79,6 +81,24 @@ function manifestProblems(raw) {
   // Only the word that the tile is made to know its people; its owner switches it on, never a file.
   if (raw.people !== undefined && raw.people !== true) {
     out.push('"people" is true (the tile is made to know the people it is shared with; its owner switches that on in the share dialog) or left out; it is ignored');
+  }
+  // The tile's words in each language: each field as the hub reads it, or a problem.
+  for (const lang of ['en', 'de']) {
+    const words = raw[lang];
+    if (words === undefined) continue;
+    if (!isObj(words)) {
+      out.push(`${lang} must be { "title", "description", "connect", "steps" }; it is ignored`);
+      continue;
+    }
+    for (const key of Object.keys(words)) if (!(key in WORDS_FIELDS)) out.push(`${lang}.${key.slice(0, 80)} is not a known field and is ignored`);
+    const text = (value, max) => typeof value === 'string' && value.trim() !== '' && value.trim().length <= max;
+    for (const key of ['title', 'description', 'connect']) {
+      if (words[key] !== undefined && !text(words[key], WORDS_FIELDS[key])) out.push(`${lang}.${key} must be a text of 1 to ${WORDS_FIELDS[key]} characters; it is ignored`);
+    }
+    const steps = words.steps;
+    if (steps !== undefined && !(isObj(steps) && Object.entries(steps).every(([id, title]) => /^[a-z][a-z0-9-]{0,23}$/.test(id) && text(title, WORDS_FIELDS.steps)))) {
+      out.push(`${lang}.steps must give each step of "setup" a title of 1 to ${WORDS_FIELDS.steps} characters, by its id; it is ignored`);
+    }
   }
   // Unknown fields are refused too (the hub warns of them, and a widget published is checked as an entry of the library, where a warning counts).
   if (out.length === 0) for (const key of Object.keys(raw)) if (!MANIFEST_FIELDS.includes(key) && !key.startsWith('$')) out.push(`${key.slice(0, 80)} is not a known field and is ignored`);
@@ -108,7 +128,9 @@ export function manifestFaults(text) {
   if (raw.refresh !== undefined || raw.connect !== undefined) out.push(fault('widget.json', null, 'script'));
   if (raw.from !== undefined) out.push(fault('widget.json', null, 'from'));
   if (raw.project !== undefined) out.push(fault('widget.json', null, 'project'));
-  if ((typeof raw.title === 'string' && CONTROL_OR_BIDI.test(raw.title)) || (typeof raw.description === 'string' && CONTROL_OR_BIDI.test(raw.description))) out.push(fault('widget.json', null, 'control_characters'));
+  // The title and description, in each language too.
+  const texts = [raw, raw.en, raw.de].flatMap((o) => (isObj(o) ? [o.title, o.description] : []));
+  if (texts.some((text) => typeof text === 'string' && CONTROL_OR_BIDI.test(text))) out.push(fault('widget.json', null, 'control_characters'));
   return out;
 }
 

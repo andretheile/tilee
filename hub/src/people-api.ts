@@ -21,6 +21,7 @@ import { apiError, readBody, bodyMax } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import { keyMarks, namedPeople, notifyPeople, peopleState, tilePeople, yesFingerprint } from './people.ts';
 import {
+  manifestTitle,
   MARK_CLEAR_KEYS_MAX,
   MARK_KEY_MAX_LENGTH,
   MARK_KEYS_MAX,
@@ -181,11 +182,13 @@ export function registerPeopleRoutes(app: Hono<Env>, ctx: HubContext): void {
   app.get('/api/me/people', async (c) => {
     const person = c.get('user');
     const answers: PeopleAnswersResponse['answers'] = [];
+    const lang = server.accounts.language(person) ?? 'en';
     for (const row of server.people.answersOf(person)) {
       const owner = server.accounts.user(row.owner);
       // What a suspended account shares is shown to nobody, its tiles' answers too.
       if (!owner || server.accounts.suspended(row.owner)) continue;
-      const title = (await server.snapshots.get(row.owner, 'published'))?.snapshot.widgets[row.widget]?.manifest.title ?? row.widget;
+      const manifest = (await server.snapshots.get(row.owner, 'published'))?.snapshot.widgets[row.widget]?.manifest;
+      const title = manifest ? manifestTitle(manifest, lang) : row.widget;
       // The person's own marks there, to see what was marked in their name and to clear it.
       const marks = server.people.marks(row.owner, row.widget, undefined, person).map((m) => ({ key: m.key, value: JSON.parse(m.value) as unknown, at: m.at }));
       answers.push({ owner: { id: owner.id, name: owner.name }, widget: row.widget, title, answer: row.answer, at: row.at, marks });

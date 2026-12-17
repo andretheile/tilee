@@ -2,6 +2,7 @@
 
 import fs from 'node:fs';
 import type { ThemeTokenSet } from './shared/theme.ts';
+import type { Language } from './shared/types.ts';
 
 const CONFIG_TOKEN = '__BOARD_SDK_CONFIG__';
 
@@ -11,6 +12,9 @@ interface SdkConfig {
   theme: ThemeTokenSet;
   /** viewer-sealed picture addresses for `board.picture(key)`. */
   pictures?: Record<string, string>;
+  /** The page's language and locale (`board.lang`, `board.locale`); left out where the frame's address names none. */
+  lang?: Language;
+  locale?: string;
 }
 
 /** Words after which a `/` starts a regular expression and not a division. */

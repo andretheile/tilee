@@ -45,7 +45,8 @@ import { readCopy } from './library-check.ts';
 import { PREVIEW_PURPOSE } from './library-api.ts';
 import { pageTheme, sharedWidget } from './shares.ts';
 import { themeTokenSet, themeWithoutBackground } from './shared/theme.ts';
-import { BOARD_VIEWS, WIDGET_NAME_PATTERN, type BoardView, type ThemeFile } from './shared/types.ts';
+import { BOARD_VIEWS, frameLocale, WIDGET_NAME_PATTERN, type BoardView, type ThemeFile } from './shared/types.ts';
+import { renderTolerant } from '../../gallery/render.mjs';
 import { isPublicSitePath, isSitePath, registerSiteServing, siteHostRequests, siteLimiter, siteRefusals } from './site-server.ts';
 import { connectionOf } from './sse.ts';
 import { MIRROR_REQUESTS_PER_MINUTE } from './tile-libraries.ts';
@@ -423,16 +424,32 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     // is compressed now when small, or goes as it is while a worker compresses it.
     const tokens = themeTokenSet(theme);
     const hasPictures = Object.keys(pictures).length > 0;
+    // The language of the page the frame is on, from its address (`locale=`, which the page's frame
+    // address puts in): it goes to the SDK and fills a page's strings block. A document asked for
+    // without one gets neither (the SDK then follows the browser) and its strings in English.
+    const given = c.req.query('locale');
+    const shown = given === undefined ? null : frameLocale(given);
     // A picture's address stays the same for an hour (Sealer.sealSteady), so that it can be
     // part of the inputs and a revalidation within the hour is still answered 304.
-    const inputs = source === null ? null : `${source}\n${name}\n${JSON.stringify(tokens)}${hasPictures ? `\n${JSON.stringify(pictures)}` : ''}`;
+    const inputs =
+      source === null
+        ? null
+        : `${source}\n${name}\n${JSON.stringify(tokens)}\n${shown ? `${shown.lang}:${shown.locale}` : '-'}${hasPictures ? `\n${JSON.stringify(pictures)}` : ''}`;
     let rendered: Buffer | null = null;
-    const render = (): Buffer =>
-      // The tiles' origin in place of a code host's, in the page as it is sent,
-      // so that its version, its ETag and what is kept compressed are of the page as sent.
-      (rendered ??= Buffer.from(injectSdk(replaceHosts(html, config.widgetOrigin, libraries), sdkScriptTag({ name, shellOrigin: config.publicOrigin, theme: tokens, ...(hasPictures ? { pictures } : {}) })), 'utf8'));
+    const render = (): Buffer => {
+      // A page that holds both languages, in the viewer's; then the tiles' origin in place of a code
+      // host's, in the page as it is sent, so that its version, its ETag and what is kept compressed
+      // are of the page as sent.
+      if (rendered) return rendered;
+      const page = renderTolerant(html, shown?.lang ?? 'en').html;
+      const sdk = sdkScriptTag({ name, shellOrigin: config.publicOrigin, theme: tokens, ...(hasPictures ? { pictures } : {}), ...(shown ? { lang: shown.lang, locale: shown.locale } : {}) });
+      rendered = Buffer.from(injectSdk(replaceHosts(page, config.widgetOrigin, libraries), sdk), 'utf8');
+      return rendered;
+    };
     const digest = bodies.version(inputs, render);
-    const address = c.req.path.startsWith('/w/') ? `${c.req.path}?v=${c.req.query('v') ?? ''}` : c.req.path;
+    // One address per language: two viewers of one public link in two languages do not take turns
+    // dropping what the other's was compressed to.
+    const address = `${c.req.path.startsWith('/w/') ? `${c.req.path}?v=${c.req.query('v') ?? ''}` : c.req.path}${shown ? `#${shown.locale}` : ''}`;
     const held = heldVersion(c.req.header('if-none-match'), digest);
     if (held) {
       bodies.serves(address, digest);

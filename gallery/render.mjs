@@ -131,31 +131,56 @@ const lineOf = (text, offset) => text.slice(0, offset).split('\n').length;
 /**
  * The places of a page: every {{t.<key>}} with its key, and the one /*STRINGS*\/{}. Throws on a
  * place that rendering could not replace: a key of the wrong form, a placeholder inside a script
- * or a style (there, use the strings object), an unclosed one, a second strings object.
+ * or a style (there, use the strings object), an unclosed one, a second strings object. Given a
+ * list `faults`, it puts each such fault there instead (`{ code, offset, line, message }`) and
+ * leaves the place out.
  */
-export function placesOf(html, file = 'index.html') {
+export function placesOf(html, file = 'index.html', faults = null) {
   const ranges = rawRanges(html);
   const inRaw = (offset) => ranges.find((r) => offset >= r.start && offset < r.end);
   const where = (offset) => `${file}:${lineOf(html, offset)}`;
+  // With `faults`, a place that cannot be filled is told there and left as it is, instead of thrown.
+  const fault = (code, offset, message) => {
+    if (!faults) fail(code, `${where(offset)}: ${message}`, file);
+    faults.push({ code, offset, line: lineOf(html, offset), message });
+  };
   const keys = [];
   const marks = [];
   for (let i = html.indexOf(OPEN); i !== -1; i = html.indexOf(OPEN, i + 1)) {
     const end = html.indexOf('}}', i);
     const nextOpen = html.indexOf('{{', i + 2);
-    if (end === -1 || (nextOpen !== -1 && nextOpen < end)) fail('unreplaced', `${where(i)}: "${html.slice(i, i + 30)}…" is not closed with }}`, file);
+    if (end === -1 || (nextOpen !== -1 && nextOpen < end)) {
+      fault('unreplaced', i, `"${html.slice(i, i + 30)}…" is not closed with }}`);
+      continue;
+    }
     const key = html.slice(i + OPEN.length, end);
-    if (!KEY.test(key)) fail('invalid_key', `${where(i)}: {{t.${key}}} is not a key: keys match ${KEY}`, file);
+    if (!KEY.test(key)) {
+      fault('invalid_key', i, `{{t.${key}}} is not a key: keys match ${KEY}`);
+      continue;
+    }
     const raw = inRaw(i);
-    if (raw) fail('placeholder_in_script', `${where(i)}: {{t.${key}}} is inside a <${raw.kind}>; there, use the strings object (/*STRINGS*/{})`, file);
+    if (raw) {
+      fault('placeholder_in_script', i, `{{t.${key}}} is inside a <${raw.kind}>; there, use the strings object (/*STRINGS*/{})`);
+      continue;
+    }
     keys.push({ key, offset: i, length: end + 2 - i });
   }
   for (let i = html.indexOf(MARK); i !== -1; i = html.indexOf(MARK, i + 1)) {
-    if (!html.startsWith(MARK_WITH_OBJECT, i)) fail('unreplaced', `${where(i)}: ${MARK} must be followed directly by {}`, file);
+    if (!html.startsWith(MARK_WITH_OBJECT, i)) {
+      fault('unreplaced', i, `${MARK} must be followed directly by {}`);
+      continue;
+    }
     const raw = inRaw(i);
-    if (!raw || raw.kind !== 'script') fail('unreplaced', `${where(i)}: ${MARK_WITH_OBJECT} must be inside a <script>`, file);
+    if (!raw || raw.kind !== 'script') {
+      fault('unreplaced', i, `${MARK_WITH_OBJECT} must be inside a <script>`);
+      continue;
+    }
     marks.push({ offset: i, length: MARK_WITH_OBJECT.length });
   }
-  if (marks.length > 1) fail('strings_twice', `${where(marks[1].offset)}: ${MARK_WITH_OBJECT} may stand once in a page; it is there ${marks.length} times`, file);
+  if (marks.length > 1) {
+    fault('strings_twice', marks[1].offset, `${MARK_WITH_OBJECT} may stand once in a page; it is there ${marks.length} times`);
+    marks.length = 1;
+  }
   return { keys, mark: marks[0] ?? null };
 }
 
@@ -181,6 +206,64 @@ export function renderPage(html, strings, lang, { file = 'index.html', stringsFi
     at = place.offset + place.length;
   }
   return out + html.slice(at);
+}
+
+// ---------------------------------------------------------------- a page that holds both languages
+
+/** A page's strings block: `<script type="application/json" data-board-strings>{"en":{…},"de":{…}}</script>`. */
+const STRINGS_BLOCK = /<script\b[^>]*\sdata-board-strings(?:[\s=/][^>]*)?>([\s\S]*?)<\/script\s*>/gi;
+
+/**
+ * A page that holds both languages, for one of them, as the hub serves it: its strings block goes, and
+ * its places are filled from it in `lang` as renderPage fills them, but nothing throws: a place that
+ * cannot be filled (a key with no string in `lang`, or a fault renderPage would refuse) stays as it
+ * is and is told in `problems`, each `{ code, line, message }` (the message starts with its line).
+ * A page without a block is given back as it is. Pure: takes text, gives text.
+ */
+export function renderTolerant(html, lang) {
+  checkLanguage(lang);
+  const blocks = [...html.matchAll(STRINGS_BLOCK)].map((m) => ({ start: m.index, end: m.index + m[0].length, text: m[1] }));
+  if (blocks.length === 0) return { html, problems: [] };
+  const problems = [];
+  const tell = (code, offset, message) => problems.push({ code, line: lineOf(html, offset), message: `line ${lineOf(html, offset)}: ${message}` });
+  if (blocks.length > 1) tell('strings_twice', blocks[1].start, 'a page holds one strings block (data-board-strings); only the first is read');
+  let strings = null;
+  try {
+    const parsed = JSON.parse(blocks[0].text);
+    checkStrings(parsed, 'the strings block');
+    strings = parsed;
+  } catch (error) {
+    if (error instanceof GalleryError) tell(error.code, blocks[0].start, error.message);
+    else tell('invalid_strings', blocks[0].start, `the strings block (data-board-strings) is not valid JSON: ${error.message}`);
+    // What can be used of it still is: each string of the language under a key.
+    let parsed = null;
+    try {
+      parsed = JSON.parse(blocks[0].text);
+    } catch {
+      // Nothing of it.
+    }
+    const own = isObject(parsed) && isObject(parsed[lang]) ? parsed[lang] : {};
+    strings = { [lang]: Object.fromEntries(Object.entries(own).filter(([key, value]) => KEY.test(key) && typeof value === 'string' && !value.includes(OPEN) && !value.includes(MARK))) };
+  }
+  const inBlock = (offset) => blocks.some((b) => offset >= b.start && offset < b.end);
+  const faults = [];
+  const { keys, mark } = placesOf(html, 'index.html', faults);
+  for (const { code, offset, message } of faults) if (!inBlock(offset)) tell(code, offset, message);
+  const edits = blocks.map((b) => ({ offset: b.start, length: b.end - b.start, text: '' }));
+  for (const { key, offset, length } of keys) {
+    if (inBlock(offset)) continue;
+    if (Object.prototype.hasOwnProperty.call(strings[lang], key)) edits.push({ offset, length, text: escapeHtml(strings[lang][key]) });
+    else tell('unknown_key', offset, `{{t.${key}}} has no string in ${lang} in the strings block; it is shown as it is`);
+  }
+  if (mark && !inBlock(mark.offset)) edits.push({ ...mark, text: scriptJson(strings[lang]) });
+  edits.sort((x, y) => x.offset - y.offset);
+  let out = '';
+  let at = 0;
+  for (const edit of edits) {
+    out += html.slice(at, edit.offset) + edit.text;
+    at = edit.offset + edit.length;
+  }
+  return { html: out + html.slice(at), problems };
 }
 
 // ---------------------------------------------------------------- a starter's files

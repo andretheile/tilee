@@ -7,6 +7,9 @@ interface BoardSdkConfig {
   shellOrigin: string;
   theme: import('../shared/theme.ts').ThemeTokenSet;
   pictures?: Record<string, string>;
+  /** The page's language and its locale, from the frame's address; absent where the address names none. */
+  lang?: 'en' | 'de';
+  locale?: string;
 }
 
 /** Who changed the data last. */
@@ -34,6 +37,10 @@ interface BoardMark {
 // <body>, is-empty (nothing to show) and t-fill (on a phone the board shows the whole cover, not only the band watchExtent measures).
 interface BoardSdk {
   readonly name: string;
+  /** The language of the page the tile is on; fixed for the frame's life. */
+  readonly lang: 'en' | 'de';
+  /** The page's locale, such as `de-AT`, for `Intl.*(board.locale)`. */
+  readonly locale: string;
   readonly data: unknown;
   readonly readOnly: boolean;
   readonly by: BoardBy | null;

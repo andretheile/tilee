@@ -77,6 +77,12 @@ export interface SharedTarget {
 export function viewerManifest(manifest: WidgetManifest): WidgetManifest {
   const out: WidgetManifest = { version: manifest.version, title: manifest.title, size: manifest.size, dataVersion: manifest.dataVersion };
   if (manifest.description !== undefined) out.description = manifest.description;
+  // Its name and description in the viewer's language; what its set-up says is the owner's.
+  for (const lang of ['en', 'de'] as const) {
+    const words = manifest[lang];
+    if (!words || (words.title === undefined && words.description === undefined)) continue;
+    out[lang] = { ...(words.title !== undefined ? { title: words.title } : {}), ...(words.description !== undefined ? { description: words.description } : {}) };
+  }
   if (manifest.kind === 'embed' && manifest.embed) {
     out.kind = 'embed';
     out.embed = { url: manifest.embed.url };

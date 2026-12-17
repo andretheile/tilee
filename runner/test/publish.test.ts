@@ -311,6 +311,17 @@ describe('what the runner checks again, whatever the hub checked', () => {
     }
   });
 
+  it("a published widget's title and description in each language are kept as checked; anything else there is refused", () => {
+    const words = { en: { title: 'Balance' }, de: { title: '  Kontostand ', description: 'Was übrig ist' } };
+    const parsed = parsePublishedWidget(widgetBody([{ path: 'index.html', content: '<p>x</p>' }, { path: 'widget.json', content: manifest('abc1234', words) }]), PUBLISH);
+    if ('error' in parsed) throw new Error(parsed.error);
+    expect(JSON.parse(parsed.files.find((f) => f.path === 'widget.json')!.content)).toMatchObject({ en: { title: 'Balance' }, de: { title: 'Kontostand', description: 'Was übrig ist' } });
+    for (const extra of [{ de: 'Kontostand' }, { de: { title: '' } }, { en: { connect: 'Connect' } }, { de: { title: `Konto${String.fromCharCode(0x202e)}` } }]) {
+      const body = widgetBody([{ path: 'index.html', content: '<p>x</p>' }, { path: 'widget.json', content: manifest('abc1234', extra) }]);
+      expect(parsePublishedWidget(body, PUBLISH), JSON.stringify(extra)).toHaveProperty('error');
+    }
+  });
+
   it("a site's first publish stops at files the builder has not committed in its folder, and a later one at any change there; a widget's later one too", async () => {
     const { dir, env, g } = setup();
     const take = async (beforeCommit?: () => Promise<boolean>) => {

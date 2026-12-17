@@ -7,6 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { errorMessage, readInside, realRoot, type ReadResult } from './files.ts';
 import { DEFAULT_THEME } from './shared/theme.ts';
+import { renderTolerant } from '../../gallery/render.mjs';
 import {
   WIDGET_NAME_PATTERN,
   type BoardFile,
@@ -187,6 +188,20 @@ async function loadThemeFrom(root: WorkspaceReader, problems: Problem[]): Promis
   return raw === undefined ? { ...DEFAULT_THEME } : validateTheme(raw, problems);
 }
 
+/**
+ * What of a page's strings block the hub cannot fill when it serves the page, in either language
+ * (gallery/render.mjs, renderTolerant): each place once, as a warning. None for a page without one.
+ */
+function stringsProblems(html: string, file: string): Problem[] {
+  const seen = new Map<string, Problem>();
+  for (const lang of ['en', 'de'] as const) {
+    for (const p of renderTolerant(html, lang).problems) {
+      if (!seen.has(p.message)) seen.set(p.message, { level: 'warning', file, message: p.message });
+    }
+  }
+  return [...seen.values()];
+}
+
 async function loadWidgets(
   root: WorkspaceReader,
   problems: Problem[],
@@ -238,6 +253,7 @@ async function loadWidgets(
     }
     const html = await root.read(htmlPath);
     if (!html.ok) problems.push(fileProblem(htmlPath, html));
+    else problems.push(...stringsProblems(html.text, htmlPath));
 
     if (manifest && html.ok) widgets[name] = { manifest, revision: revisionOf(html.text) };
   }

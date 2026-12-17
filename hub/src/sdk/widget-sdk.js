@@ -141,6 +141,23 @@
   var root = document.documentElement;
 
   /**
+   * The language of the page the tile is on (`en` or `de`) and its locale for Intl, as the hub got
+   * them from the frame's address; fixed for the frame's life (the board loads its frames again when
+   * the person switches). A document opened without them follows the browser: German if its
+   * language is, else English.
+   */
+  /** @type {{ lang: 'en' | 'de', locale: string }} */
+  var LANG = (function () {
+    if (config.lang === 'en' || config.lang === 'de') return { lang: config.lang, locale: config.locale || config.lang };
+    var own = String((typeof navigator !== 'undefined' && navigator.language) || '');
+    /** @type {'en' | 'de'} */
+    var lang = /^de\b/i.test(own) ? 'de' : 'en';
+    return { lang: lang, locale: lang };
+  })();
+  // The page's language, unless the page says its own.
+  if (!root.getAttribute('lang')) root.setAttribute('lang', LANG.lang);
+
+  /**
    * `updatedAt` is the version of `data` a board.update is based on; `by` and `byMe` say who changed
    * it last. Who is looking the widget is told only where it knows its people:
    * `people`, `me` and `marks` stay null everywhere else.
@@ -731,6 +748,12 @@
   var board = Object.freeze({
     get name() {
       return config.name;
+    },
+    get lang() {
+      return LANG.lang;
+    },
+    get locale() {
+      return LANG.locale;
     },
     get data() {
       return state.data;

@@ -174,7 +174,7 @@ describe('what is kept', () => {
     }
     expect(bodies.stats()).toMatchObject({ onLoop: 1, hits: 2, entries: 1 });
     const first = bodies.stats().bytes;
-    // Longer, and with the tile base (some 41 KB) still under what the loop compresses itself.
+    // Longer, and with the tile base (some 42 KB) still under what the loop compresses itself.
     const next = await upload(`<!doctype html><p>${'the second version, longer. '.repeat(100)}</p>`);
     const res = await hub!.widgetApp.request(next, { headers: { 'accept-encoding': 'br' } });
     expect(decode(new Uint8Array(await res.arrayBuffer()), res.headers.get('content-encoding'))).toContain('the second version');
@@ -182,6 +182,22 @@ describe('what is kept', () => {
     expect(now).toMatchObject({ onLoop: 2, entries: 1 });
     expect(now.bytes).not.toBe(first);
     expect(now.largestOnLoop).toBeLessThanOrEqual(LOOP_COMPRESS_MAX_BYTES);
+  });
+
+  it("a document in two languages is two versions at two addresses: each one's ETag is answered 304, and neither drops the other", async () => {
+    const strings = '<script type="application/json" data-board-strings>{"en":{"hi":"Hello"},"de":{"hi":"Hallo"}}</script>';
+    const { url } = await ownerWithWidget(`<!doctype html><p>{{t.hi}} ${'words. '.repeat(100)}</p>${strings}`);
+    const bodies = bodiesOf(hub!);
+    const ask = (locale: string, etag?: string) =>
+      hub!.widgetApp.request(`${url}&locale=${locale}`, { headers: { 'accept-encoding': 'br', ...(etag ? { 'if-none-match': etag } : {}) } });
+    const de = await ask('de-DE');
+    const en = await ask('en-GB');
+    expect(decode(new Uint8Array(await de.arrayBuffer()), 'br')).toContain('<p>Hallo ');
+    expect(decode(new Uint8Array(await en.arrayBuffer()), 'br')).toContain('<p>Hello ');
+    expect(de.headers.get('etag')).not.toBe(en.headers.get('etag'));
+    expect((await ask('de-DE', de.headers.get('etag')!)).status).toBe(304);
+    expect((await ask('en-GB', de.headers.get('etag')!)).status).toBe(200);
+    expect(bodies.stats()).toMatchObject({ entries: 2, addresses: 2 });
   });
 
   it('is bounded in bytes and in addresses; a version shared by two addresses stays while one serves it', () => {

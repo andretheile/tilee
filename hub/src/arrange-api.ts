@@ -29,6 +29,7 @@ import { apiError, readBody, bodyMax } from './http.ts';
 import { todayOf } from './now-api.ts';
 import { settingsStepDone, setupAction, setupDone } from './shared/setup.ts';
 import {
+  manifestTitle,
   ARRANGE_DESCRIPTION_MAX,
   ARRANGE_WRITES_PER_DAY,
   BOARD_MAX_WIDGETS,
@@ -64,7 +65,11 @@ async function arrangeEntries(ctx: HubContext, server: ServerParts, user: string
   const nowEntries = ctx.nowZone.list(user);
   const today = await todayOf(ctx, user);
 
-  const titleOf = (widget: string): string => (parseWidgetRef(widget) ? today.tiles.get(widget)?.title : widgets[widget]?.manifest.title) ?? widget;
+  const lang = server.accounts.language(user) ?? 'en';
+  const titleOf = (widget: string): string => {
+    const own = widgets[widget]?.manifest;
+    return (parseWidgetRef(widget) ? today.tiles.get(widget)?.title : own && manifestTitle(own, lang)) ?? widget;
+  };
 
   /** What the hub knows of one of the user's own tiles; a shared one says nothing of its owner's data. */
   const stateOf = (widget: string): ArrangeTileState => {
