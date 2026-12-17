@@ -163,6 +163,7 @@ import {
 import { withoutTile } from './folders.ts';
 import { errorText, secretNameText } from './i18n/errors.ts';
 import { language, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
+import { firstFree } from './layout.ts';
 import { saidText, toldText, type Told } from './i18n/said.ts';
 import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
 import { accountMark } from './marks.ts';
@@ -537,17 +538,6 @@ export function loadPage(url: string): void {
 
 /** What an edit from the page changes: the layout, the look, or the page's arrangement. */
 export type EditKind = 'layout' | 'theme' | 'page';
-
-/** The first free place, row by row from the top, for a tile of this size (the rule of the arrange tray). */
-function firstFreeSpot(layout: readonly PinnedEntry[], size: { w: number; h: number }): { x: number; y: number; w: number; h: number } {
-  const w = Math.min(Math.max(size.w, 2), 12);
-  const h = Math.min(Math.max(size.h, 1), 48);
-  for (let y = 0; ; y++) {
-    for (let x = 0; x + w <= 12; x++) {
-      if (!layout.some((e) => x < e.x + e.w && e.x < x + w && y < e.y + e.h && e.y < y + h)) return { x, y, w, h };
-    }
-  }
-}
 
 /** An edit on its way to the workspace. */
 export interface PendingEdit<T> {
@@ -2161,7 +2151,7 @@ export class BoardClient implements DataSource {
     const board = boardWithEdits(this.#state);
     const pinned = board?.board.pinned ?? [];
     if (hasPinnedWidget(pinned, ref)) return Promise.resolve();
-    return this.saveLayout([...pinned, { widget: ref, ...firstFreeSpot(pinned, size) }]);
+    return this.saveLayout([...pinned, { widget: ref, ...firstFree(pinned, size) }]);
   }
 
   /**

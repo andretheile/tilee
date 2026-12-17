@@ -42,6 +42,7 @@ import {
   type BoardFile,
   DEFAULT_BOARD_TITLE,
   isFolder,
+  overlaps,
   type PinnedEntry,
   type Problem,
   type PinnedFolder,
@@ -604,10 +605,6 @@ function validateTiles(raw: unknown, key: string, presence: WidgetPresence, prob
 const TILE_FIELDS = ['widget', 'x', 'y', 'w', 'h'] as const;
 const BOARD_TILE_FIELDS = [...TILE_FIELDS, 'phone', 'collapsed'] as const;
 const FOLDER_FIELDS = ['folder', 'groupTitle', 'cover', 'x', 'y', 'w', 'h', 'phone', 'subTiles'] as const;
-
-function overlaps(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-}
 
 // ---------------------------------------------------------------------------------------------
 // theme.json

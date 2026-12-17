@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { Problem } from '../../hub/src/shared/types.ts';
 import { validateBoard } from '../../hub/src/validate.ts';
-import { mergePinned, parseEdit, type Entry } from '../src/board-edit.ts';
+import { mergePinned, parseEdit, type PinnedEntry } from '../src/board-edit.ts';
 import { withTile } from '../src/restore.ts';
 import { cleanupTmp, runBoard, tmpDir, write } from './helpers.ts';
 
@@ -46,7 +46,7 @@ describe('what writes board.json besides the page knows folders', () => {
 
   it('mergePinned adds a tile the builder just put into a folder the page has; a wrong name is left out', () => {
     const fromFile = [folder('run', 0, 0, [tile('old', 0, 0), tile('new', 0, 0)], { groupTitle: 'x'.repeat(61) })];
-    const page: Entry[] = [folder('run', 0, 0, [tile('old', 0, 0)], { groupTitle: 'Running' })];
+    const page: PinnedEntry[] = [folder('run', 0, 0, [tile('old', 0, 0)], { groupTitle: 'Running' })];
     const merged = mergePinned(fromFile, page, (w) => w === 'new', () => true);
     expect(merged.pinned).toEqual([folder('run', 0, 0, [tile('old', 0, 0), tile('new', 0, 3)], { groupTitle: 'Running' })]);
     expect(merged.kept).toEqual(['new']);
@@ -55,7 +55,7 @@ describe('what writes board.json besides the page knows folders', () => {
   });
 
   it('a folder goes with its last tile, and its cover with the cover tile', () => {
-    const page: Entry[] = [folder('run', 0, 0, [tile('gone', 0, 0)], { groupTitle: 'Running' }), folder('two', 4, 0, [tile('gone2', 0, 0), tile('stays', 4, 0)], { cover: 'gone2' })];
+    const page: PinnedEntry[] = [folder('run', 0, 0, [tile('gone', 0, 0)], { groupTitle: 'Running' }), folder('two', 4, 0, [tile('gone2', 0, 0), tile('stays', 4, 0)], { cover: 'gone2' })];
     const merged = mergePinned([], page, () => false, (w) => !w.startsWith('gone'));
     expect(merged.pinned).toEqual([folder('two', 4, 0, [tile('stays', 4, 0)])]);
     expect(merged.dropped).toEqual(['gone', 'gone2']);

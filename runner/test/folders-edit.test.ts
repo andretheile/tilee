@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FOLDERS_MESSAGE } from '@tilee/rules/board-rules';
-import { formatJson, mergePinned, parseEdit, pinnedNames, type Entry } from '../src/board-edit.ts';
+import { formatJson, mergePinned, parseEdit, pinnedNames, type PinnedEntry } from '../src/board-edit.ts';
 import { foldersInBoard } from '../src/folders.ts';
 import { Git } from '../src/git.ts';
 import { INITIAL_MESSAGE, prepareWorkspace } from '../src/init.ts';
@@ -55,7 +55,7 @@ describe('a layout with folders', () => {
   });
 
   it("mergePinned drops a folder's tile whose widget is gone, and pinnedNames names the tiles of folders, not their keys", () => {
-    const page: Entry[] = [{ folder: 'running', groupTitle: 'Running', x: 0, y: 0, w: 4, h: 3, subTiles: [tile('pace', 0, 0, 6), tile('deleted', 6, 0, 6), tile('@bob/shared', 0, 3, 6)] }, tile('notes', 4, 0)];
+    const page: PinnedEntry[] = [{ folder: 'running', groupTitle: 'Running', x: 0, y: 0, w: 4, h: 3, subTiles: [tile('pace', 0, 0, 6), tile('deleted', 6, 0, 6), tile('@bob/shared', 0, 3, 6)] }, tile('notes', 4, 0)];
     const merged = mergePinned([], page, () => false, (w) => w !== 'deleted');
     expect(merged.dropped).toEqual(['deleted']);
     expect(merged.pinned).toEqual([{ folder: 'running', groupTitle: 'Running', x: 0, y: 0, w: 4, h: 3, subTiles: [tile('pace', 0, 0, 6), tile('@bob/shared', 0, 3, 6)] }, tile('notes', 4, 0)]);

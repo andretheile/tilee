@@ -2,7 +2,7 @@
 // 2 by 1. A tile that is placed onto others pushes them down, as far as needed and no further.
 // On a phone, the order of the one column instead (`phone`, phoneOrder): the grid's places stay.
 
-import { GRID_COLUMNS, phoneOrder, type PinnedEntry } from '@tilee/hub/shared';
+import { GRID_COLUMNS, overlaps, phoneOrder, type PinnedEntry } from '@tilee/hub/shared';
 import { t } from './i18n/index.ts';
 
 const MIN_W = 2;
@@ -14,10 +14,6 @@ export interface Rect {
   y: number;
   w: number;
   h: number;
-}
-
-function overlaps(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));

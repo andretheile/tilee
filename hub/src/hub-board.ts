@@ -57,8 +57,6 @@ import {
   withTile,
   FOLDERS_MESSAGE,
   foldersFromTopics,
-  type Entry,
-  type Tile,
 } from '@tilee/rules/board-rules';
 import { DEFAULT_THEME } from './shared/theme.ts';
 import { diffSnapshots } from './watcher.ts';
@@ -589,7 +587,7 @@ export function applyHubLayout(ctx: HubContext, userId: string, pinned: PinnedEn
         const parsed = parseBoardText(current);
         if (!parsed.ok) return unreadable(parsed);
         const dirs = widgetDirsOf(files);
-        const merged = mergePinned(parsed.board.pinned, pinned as Entry[], (w) => ctx.server!.hubBoards.unseen(userId, w), (w) => dirs.has(w));
+        const merged = mergePinned(parsed.board.pinned, pinned, (w) => ctx.server!.hubBoards.unseen(userId, w), (w) => dirs.has(w));
         const next = formatJson(boardWithLayout(parsed.board, merged.pinned));
         // Same content, perhaps in another format: left as it is.
         if (current === null || next !== formatJson(parsed.board)) setFile(files, 'board.json', next);
@@ -615,7 +613,7 @@ export function applyHubPageLayout(ctx: HubContext, userId: string, page: Pinned
         const parsed = parseBoardText(current);
         if (!parsed.ok) return unreadable(parsed);
         const dirs = widgetDirsOf(files);
-        const merged = page === null ? null : mergePinned([], page as Tile[], () => false, (w) => dirs.has(w));
+        const merged = page === null ? null : mergePinned([], page, () => false, (w) => dirs.has(w));
         const next = formatJson(boardWithPage(parsed.board, merged ? merged.pinned : null));
         if (current === null || next !== formatJson(parsed.board)) setFile(files, 'board.json', next);
         return { files, notes: merged?.dropped.length ? [say('hubboard.left_out', { widgets: quoted(merged.dropped) })] : [] };

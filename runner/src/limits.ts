@@ -1,11 +1,12 @@
 // Names, paths and limits of a workspace's widgets and snapshots.
 
-export const WIDGET_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+// A widget's name and how many a board may have: the board's rules, under the runner's names.
+import { BOARD_MAX_WIDGETS as MAX_WIDGETS, WIDGET_NAME_PATTERN as WIDGET_NAME } from '@tilee/rules/board-rules';
+export { MAX_WIDGETS, WIDGET_NAME };
 
 /** 1 MB per file: 1,048,576 bytes. */
 export const MAX_FILE_BYTES = 1024 * 1024;
 export const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
-export const MAX_WIDGETS = 200;
 export const MAX_HISTORY = 200;
 
 /** The files a widget contributes to a snapshot, in upload order. */

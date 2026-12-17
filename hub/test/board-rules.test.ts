@@ -25,10 +25,10 @@ describe('one text for the hub and the runner', () => {
     expect(runnerShape).toBe(rules.entryShapeProblem);
   });
 
-  it('its widget names and grid columns are the shared types\' on both sides', () => {
-    expect(rules.RULES_WIDGET_NAME.source).toBe(WIDGET_NAME_PATTERN.source);
-    expect(rules.RULES_WIDGET_NAME.source).toBe(WIDGET_NAME.source);
-    expect(rules.RULES_GRID_COLUMNS).toBe(GRID_COLUMNS);
+  it('the shared types and the runner take the board\'s names and sizes from it', () => {
+    expect(WIDGET_NAME_PATTERN).toBe(rules.WIDGET_NAME_PATTERN);
+    expect(WIDGET_NAME).toBe(rules.WIDGET_NAME_PATTERN);
+    expect(GRID_COLUMNS).toBe(rules.GRID_COLUMNS);
   });
 });
 

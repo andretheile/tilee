@@ -31,11 +31,11 @@
 import { createHash, createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto';
 import { openSealed, readTriggers } from './triggers.ts';
 import { takenHash, tileFacts, type TileFacts } from '../../rules/taken.ts';
+import { TAKE_FILE, WIDGET_NAME_PATTERN, type PinnedTile } from '../../rules/board-rules.ts';
 
 export type Files = Record<string, string>;
 
 /** An entry of board.json's `pinned`: a tile (`widget`), or a folder of tiles (`folder` and `subTiles`). */
-export type PinnedTile = { widget: string; x: number; y: number; w: number; h: number; phone?: number; collapsed?: boolean };
 export type PinnedEntry = { widget?: string; folder?: string; groupTitle?: string; cover?: string; x: number; y: number; w: number; h: number; phone?: number; collapsed?: boolean; subTiles?: PinnedTile[] };
 
 interface FakeCommit {
@@ -343,9 +343,6 @@ export interface FakeRunnerOptions {
   refuseSleep?: string;
 }
 
-/** The files a take writes: the page, the manifest and the scripts. */
-const TAKE_FILE = /^(?:index\.html|widget\.json|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
-const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** What a snapshot may hold; a tile's instructions for the assistant only the draft. */
 const SNAPSHOT_PATH = /^(?:board\.json|theme\.json|widgets\/[a-z0-9][a-z0-9-]{0,39}\/(?:index\.html|widget\.json))$/;
 const PLAYBOOK_PATH = /^playbooks\/([a-z0-9][a-z0-9-]{0,39})\.md$/;
@@ -1056,7 +1053,7 @@ export class FakeRunner {
     const paths = files.map((f) => f.path);
     if (
       !trigger.name ||
-      !NAME.test(trigger.name) ||
+      !WIDGET_NAME_PATTERN.test(trigger.name) ||
       files.length === 0 ||
       !paths.every((p) => TAKE_FILE.test(p)) ||
       new Set(paths).size !== paths.length ||
@@ -1098,14 +1095,14 @@ export class FakeRunner {
     for (let n = 1; n <= 50 && !name; n++) {
       const suffix = n === 1 ? '' : `-${n}`;
       const candidate = `${trigger.name.slice(0, 40 - suffix.length).replace(/-+$/, '')}${suffix}`;
-      if (NAME.test(candidate) && !taken.has(candidate)) name = candidate;
+      if (WIDGET_NAME_PATTERN.test(candidate) && !taken.has(candidate)) name = candidate;
     }
     if (name && trigger.playbook) {
       // A name is free only while its playbook's file is too.
       for (let n = 1; n <= 50; n++) {
         const suffix = n === 1 ? '' : `-${n}`;
         const candidate = `${trigger.name.slice(0, 40 - suffix.length).replace(/-+$/, '')}${suffix}`;
-        if (NAME.test(candidate) && !taken.has(candidate) && this.draft[`playbooks/${candidate}.md`] === undefined && this.head?.files[`playbooks/${candidate}.md`] === undefined) {
+        if (WIDGET_NAME_PATTERN.test(candidate) && !taken.has(candidate) && this.draft[`playbooks/${candidate}.md`] === undefined && this.head?.files[`playbooks/${candidate}.md`] === undefined) {
           name = candidate;
           break;
         }
@@ -1314,7 +1311,7 @@ export class FakeRunner {
       this.published.push({ id, kind: String(kind), name: String(name), ok: body.ok === true, ...(typeof body.code === 'string' ? { code: body.code } : {}) });
       await this.#call('POST', `/api/workspace/publish/${id}/done`, body).catch(() => {});
     };
-    if (!name || !NAME.test(name) || !source || typeof version !== 'string' || (kind !== 'widget' && kind !== 'site')) return;
+    if (!name || !WIDGET_NAME_PATTERN.test(name) || !source || typeof version !== 'string' || (kind !== 'widget' && kind !== 'site')) return;
     const res = await fetch(`${this.hubUrl}/api/workspace/publish/${id}`, { headers: { authorization: `Bearer ${this.token}` } });
     if (!res.ok) return;
     const body = Buffer.from(await res.arrayBuffer());
