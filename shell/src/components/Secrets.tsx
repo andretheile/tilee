@@ -17,6 +17,7 @@ import { t } from '../i18n/index.ts';
 import { CheckIcon, KeyIcon, LockIcon, PlusIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 import { settingsPlace } from '../settings-place.ts';
+import { shownTitle } from '../tile-names.ts';
 
 /** The one sentence every value field carries; `connector`: a field of the connector of that name. */
 export function valueNote(connector?: string): string {
@@ -91,7 +92,7 @@ export function SecretsSettings({ state, client }: { state: ClientState; client:
   }, [client, own]);
   if (!secrets) return <p className="share-hint settings-body">{t('Loading…')}</p>;
 
-  const titleOf = (name: string) => state.board?.widgets[name]?.manifest.title ?? name;
+  const titleOf = (name: string) => shownTitle(state.board?.widgets[name]?.manifest) ?? name;
   // A sleeping workspace is woken for a secret, which waits for it meanwhile.
   const wakes = secrets.available && !secrets.workspace.online && canReach(state.board?.workspace ?? secrets.workspace);
   const notice = secretsNotice(secrets, wakes, state.workspaceMode === 'hub');

@@ -58,6 +58,7 @@ import { settingsPlace } from '../settings-place.ts';
 import { openTile } from '../sheet.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
 import { useFit } from '../fit.ts';
+import { shownTitle } from '../tile-names.ts';
 
 /**
  * Where a tile is shown: on the board or in a folder (`pinned`), on Shared with me (`shared`), each as
@@ -288,7 +289,7 @@ export function Tile(props: TileProps) {
     <SharedTile
       dataKey={name}
       name={ref.name}
-      title={info.manifest.title}
+      title={shownTitle(info.manifest)}
       owner={info.shared.owner}
       revision={info.revision}
       url={info.url}
@@ -466,7 +467,7 @@ function OwnTile({
     );
   }
 
-  const title = info.manifest.title;
+  const title = shownTitle(info.manifest);
   const displayTitle = folderCover?.name ?? title;
   const currentFault = fault?.revision === info.revision ? fault.message : null;
   const currentError = runtimeError?.revision === info.revision ? runtimeError.message : null;
@@ -694,7 +695,7 @@ export function TileLine({ name, board, tokens, client }: { name: string; board:
         dataKey={name}
         url={info.url}
         view="cover"
-        title={info.manifest.title}
+        title={shownTitle(info.manifest)}
         tokens={tokens}
         source={client}
         write={null}

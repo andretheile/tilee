@@ -20,7 +20,7 @@ import { saidText } from '../i18n/said.ts';
 import { settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
 import { boardPathOf, openOnBoard } from '../sheet.ts';
 import { showWhenThere } from '../show-place.ts';
-import { tileNameOutside } from '../tile-names.ts';
+import { tileNameOutside, shownTitle } from '../tile-names.ts';
 import { BackIcon, BellIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { SharedFolderDialog } from './FolderShare.tsx';
 import { jobErrorText } from './Jobs.tsx';
@@ -100,7 +100,7 @@ function showTile(board: BoardResponse, widget: string): void {
 
 /** A tile's title as an entry says it: the hub's, the board's, else its name; with its folder's name for a tile in one. */
 function tileTitle(board: BoardResponse, tile: { widget: string; title: string | null }): string {
-  return tileNameOutside(board, tile.widget, tile.title ?? board.widgets[tile.widget]?.manifest.title ?? tile.widget);
+  return tileNameOutside(board, tile.widget, tile.title ?? shownTitle(board.widgets[tile.widget]?.manifest) ?? tile.widget);
 }
 
 /** The routine in Settings, Routines. */
@@ -293,7 +293,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
     case 'share':
       return {
         // The shared tile's own title: the viewer's folders say nothing of someone else's tile.
-        title: t('{name} shares “{title}” with you', { name: notice.owner.name, title: notice.tile.title ?? board.widgets[notice.ref]?.manifest.title ?? notice.tile.widget }),
+        title: t('{name} shares “{title}” with you', { name: notice.owner.name, title: notice.tile.title ?? shownTitle(board.widgets[notice.ref]?.manifest) ?? notice.tile.widget }),
         sentence: null,
         action: { label: t('Show'), run: () => goTo('/shared', `article.tile[data-widget="${CSS.escape(notice.ref)}"]`) },
       };
@@ -475,7 +475,7 @@ function pageProblems(ctx: Context): Entry[] {
     action: widget ? { label: t('Show'), run: () => showTile(board, widget) } : null,
     dismiss: server ? { label: t('Dismiss'), name: t('Dismiss “{title}”', { title }), run: () => client.dismissNotice(key) } : null,
   });
-  const titleOf = (widget: string) => tileNameOutside(board, widget, board.widgets[widget]?.manifest.title ?? widget);
+  const titleOf = (widget: string) => tileNameOutside(board, widget, shownTitle(board.widgets[widget]?.manifest) ?? widget);
   // The one thing to do about a broken file: the builder's chat on the board, with the request in its input.
   const askBuilder = (request: string): Action | null =>
     state.noBuilder

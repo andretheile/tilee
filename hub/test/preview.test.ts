@@ -124,7 +124,9 @@ describe('the code that answers previews stays apart from the code that answers 
   it('the preview\'s frame uses preview.ts and a listener of its own, never the client, frames.ts or WidgetFrame', () => {
     const used = imports('components/Preview.tsx');
     expect(used).toContain('../preview.ts');
-    expect(used.filter((m) => m?.startsWith('.')).sort()).toEqual(['../focus-guard.ts', '../i18n/index.ts', '../preview.ts', './icons.tsx']);
+    expect(used.filter((m) => m?.startsWith('.')).sort()).toEqual(['../focus-guard.ts', '../frame-address.ts', '../i18n/index.ts', '../preview.ts', './icons.tsx']);
+    // The frame's address, shared with the board's frames, knows only the page's language.
+    expect(imports('frame-address.ts').filter((m) => m?.startsWith('.'))).toEqual(['./i18n/index.ts']);
     // The watch of the keyboard talks to nobody either.
     expect(imports('focus-guard.ts')).toEqual([]);
     for (const forbidden of ['../client.ts', '../frames.ts', './WidgetFrame.tsx', '../reach.ts']) expect(used).not.toContain(forbidden);

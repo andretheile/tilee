@@ -15,6 +15,7 @@ import { withoutTile } from '../folders.ts';
 import { CheckIcon, PlusIcon, RemoveIcon, ResizeIcon } from './icons.tsx';
 import { PlaceDialog } from './Place.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
+import { shownTitle } from '../tile-names.ts';
 
 const NARROW = '(max-width: 720px)';
 /** A finished change waits this long for the next before it is sent. */
@@ -129,7 +130,7 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
   const placedTree = onPage ? layout : (allPinned ?? layout);
   const off = Object.entries(board.widgets)
     .filter(([name]) => !parseWidgetRef(name) && !hasPinnedWidget(placedTree, name) && (!onPage || pageWidgets.includes(name)))
-    .sort(([, a], [, b]) => a.manifest.title.localeCompare(b.manifest.title));
+    .sort(([, a], [, b]) => shownTitle(a.manifest).localeCompare(shownTitle(b.manifest)));
   // Others' widgets, under their owner's name; never on a page.
   const owners: { owner: SharedWidget['owner']; widgets: SharedWidget[] }[] = [];
   for (const widget of onPage ? [] : (shared ?? [])) {
@@ -224,19 +225,19 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
                   type="button"
                   className="button button-small arrange-put"
                   onClick={() => onAdd(name)}
-                  aria-label={onPage ? t('Put {title} on the page', { title: info.manifest.title }) : t('Put {title} on the board', { title: info.manifest.title })}
+                  aria-label={onPage ? t('Put {title} on the page', { title: shownTitle(info.manifest) }) : t('Put {title} on the board', { title: shownTitle(info.manifest) })}
                 >
                   <PlusIcon size={12} />
-                  {info.manifest.title}
+                  {shownTitle(info.manifest)}
                 </button>
                 {onRemove && !onPage && removing?.name !== name && (
-                  <button type="button" className="button button-small arrange-tray-remove" onClick={() => setRemoving({ name, busy: false, error: null })} aria-label={t('Remove {title}', { title: info.manifest.title })}>
+                  <button type="button" className="button button-small arrange-tray-remove" onClick={() => setRemoving({ name, busy: false, error: null })} aria-label={t('Remove {title}', { title: shownTitle(info.manifest) })}>
                     {t('Remove')}
                   </button>
                 )}
                 {onRemove && !onPage && removing?.name === name && (
-                  <span className="arrange-remove-confirm" role="group" aria-label={t('Remove {title}', { title: info.manifest.title })}>
-                    <span>{t('Remove {title} for good? Its data is kept for 7 days, and History can bring it back.', { title: info.manifest.title })}</span>
+                  <span className="arrange-remove-confirm" role="group" aria-label={t('Remove {title}', { title: shownTitle(info.manifest) })}>
+                    <span>{t('Remove {title} for good? Its data is kept for 7 days, and History can bring it back.', { title: shownTitle(info.manifest) })}</span>
                     <button
                       type="button"
                       className="button button-small button-danger"
@@ -283,10 +284,10 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
                     asker.current = event.currentTarget;
                     setAsking({ widget, owner: owner.name });
                   }}
-                  aria-label={t('Put {title} by {name} on the board', { title: widget.manifest.title, name: owner.name })}
+                  aria-label={t('Put {title} by {name} on the board', { title: shownTitle(widget.manifest), name: owner.name })}
                 >
                   <PlusIcon size={12} />
-                  {widget.manifest.title}
+                  {shownTitle(widget.manifest)}
                 </button>
               </li>
             ))}
@@ -295,7 +296,7 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
       ))}
       {asking && (
         <PlaceDialog
-          title={asking.widget.manifest.title}
+          title={shownTitle(asking.widget.manifest)}
           ownerName={asking.owner}
           label={t('Put on the board')}
           onCancel={() => {

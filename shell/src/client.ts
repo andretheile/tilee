@@ -170,6 +170,7 @@ import { accountMark } from './marks.ts';
 import { readReports, reportsKey, writeReports, type KeptReports } from './chat-reports.ts';
 import { heardPageBuild } from './page-build.ts';
 import { hubFetch, hubGet, UnreachableError, whenBack } from './reach.ts';
+import { shownTitle } from './tile-names.ts';
 
 export { UnreachableError };
 
@@ -3878,8 +3879,8 @@ export class BoardClient implements DataSource {
     const manifest = this.#state.board?.widgets[widget]?.manifest;
     return {
       widget,
-      title: manifest?.connect?.title ?? t('Connect {widget}', { widget: manifest?.title ?? widget }),
-      widgetTitle: manifest?.title ?? widget,
+      title: manifest?.connect?.title ?? t('Connect {widget}', { widget: shownTitle(manifest) ?? widget }),
+      widgetTitle: shownTitle(manifest) ?? widget,
       url: null,
       note: null,
       label: null,
@@ -4527,7 +4528,7 @@ export class BoardClient implements DataSource {
 
   /** A change a frame made in the user's name, gathered per tile for the notice outside the frames. */
   #noteMarked(key: string, kind: 'set' | 'cleared' | 'clearedAll', n: number): void {
-    const title = this.#state.board?.widgets[key]?.manifest.title ?? this.#state.shared?.widgets.find((w) => w.ref === key)?.manifest.title ?? key;
+    const title = shownTitle(this.#state.board?.widgets[key]?.manifest) ?? shownTitle(this.#state.shared?.widgets.find((w) => w.ref === key)?.manifest) ?? key;
     const now = Date.now();
     const previous = this.#state.markNotice && now - this.#state.markNotice.at < MARK_NOTICE_GATHER_MS ? this.#state.markNotice.tiles : [];
     const tiles = previous.some((tile) => tile.key === key) ? previous.map((tile) => ({ ...tile })) : [...previous.map((tile) => ({ ...tile })), { key, title, set: 0, cleared: 0, clearedAll: 0 }];

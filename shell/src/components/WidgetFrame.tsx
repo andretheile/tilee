@@ -3,8 +3,9 @@ import { MARK_FRAME_BURST, MARK_FRAME_GAP_MS, MARK_FRAME_WINDOW_MS, nowLinesOf, 
 import { ChangedError, HubError, type DataEntry, type DataSource } from '../client.ts';
 import { cameInByItself, guardFrame, ownWidgetVerdict, pressedToUse, takeKeyboard, type Evidence, type Verdict } from '../focus-guard.ts';
 import { useLabelClear } from '../float-clear.ts';
+import { frameAddress } from '../frame-address.ts';
 import { openWidgetLink, pressedOn, registerFrame } from '../frames.ts';
-import { t } from '../i18n/index.ts';
+import { t, useLanguage } from '../i18n/index.ts';
 import { KeyboardIcon } from './icons.tsx';
 
 export type TileView = 'cover' | 'open';
@@ -17,8 +18,8 @@ interface FrameProps {
   url: string;
   /**
    * The view the tile is shown in: `cover` at rest among other tiles, `open` when it is the one tile
-   * shown. Told in the address (`#view=`), which the tile base reads before the first paint. Fixed
-   * for the frame's life.
+   * shown. Told in the address (`#view=`, frameAddress), which the tile base reads before the first
+   * paint. Fixed for the frame's life.
    */
   view: TileView;
   title: string;
@@ -146,8 +147,10 @@ function stateOf(entry: DataEntry, viewer: string | null | undefined): WidgetDat
 export function WidgetFrame(props: FrameProps) {
   const [stopped, setStopped] = useState(false);
   const [shown, setShown] = useState(0);
+  // The tile is told the page's language when it loads (frameAddress): a switch loads it again.
+  const language = useLanguage();
   if (stopped) return <FrameStopped onShowAgain={() => (setStopped(false), setShown((n) => n + 1))} />;
-  return <WidgetDocument key={shown} {...props} onTookKeyboard={() => setStopped(true)} />;
+  return <WidgetDocument key={`${shown}:${language}`} {...props} onTookKeyboard={() => setStopped(true)} />;
 }
 
 /** In place of a frame that took the keyboard by itself: one line, and the person's way to bring it back. */
@@ -244,7 +247,7 @@ function WidgetDocument({
   const decideRef = useRef(use.decide);
   // The address is fixed for this frame's life. In server mode the board is fetched again for fresh
   // signed URLs; a new src would reload the widget (and count as navigating away).
-  const [src] = useState(`${url}#view=${view}`);
+  const [src] = useState(() => frameAddress(url, view));
   const [coverView] = useState(view === 'cover');
   const tokensRef = useRef(tokens);
   const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onOpen, onEmpty, onExtent, inUse: use.open });

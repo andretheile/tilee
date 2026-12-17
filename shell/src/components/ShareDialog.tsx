@@ -13,6 +13,7 @@ import { CheckIcon, CloseIcon, CopyIcon, GlobeIcon, LinkIcon, PageIcon, SpinnerI
 import { PeopleSwitch } from './People.tsx';
 import { ShareCopies } from './ShareCopies.tsx';
 import { peopleText } from './Sharing.tsx';
+import { shownTitle } from '../tile-names.ts';
 
 const NOBODY: Audience = { lists: [], instance: false, public: null, page: false };
 
@@ -77,7 +78,7 @@ export function useSharing(board: BoardResponse, state: ClientState, client: Boa
         // Not the tile's name alone: the opened tile's sheet beside it is keyed by that name too.
         key={`share:${open.name}`}
         name={open.name}
-        title={widget?.manifest.title ?? open.name}
+        title={shownTitle(widget?.manifest) ?? open.name}
         state={state}
         client={client}
         tokens={tokens}

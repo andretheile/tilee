@@ -77,6 +77,7 @@ import {
   WarningIcon,
   WrenchIcon,
 } from './icons.tsx';
+import { shownTitle } from '../tile-names.ts';
 
 const TEXT_MAX = 8000;
 
@@ -726,7 +727,7 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
   // The question belongs to the tile chat it was asked for.
   useEffect(() => setAsking(false), [tab]);
   const open = new Set(tileChats.map((c) => c.widget));
-  const titleOf = (widget: string) => board.widgets[widget]?.manifest.title || widget;
+  const titleOf = (widget: string) => shownTitle(board.widgets[widget]?.manifest) || widget;
   // The board's own tiles and its folders in their order, a folder by its name: a tile in a folder
   // talks in the folder's chat, and a tile of someone else is not one.
   const addable: { widget: string; title: string }[] = [];
@@ -1180,7 +1181,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
       if (!(failure instanceof UnreachableError)) setError(sendErrorText(failure, named));
     }
   };
-  const titleOf = (name: string) => board.widgets[name]?.manifest.title ?? name;
+  const titleOf = (name: string) => shownTitle(board.widgets[name]?.manifest) ?? name;
 
   return (
     <div

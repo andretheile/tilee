@@ -33,6 +33,7 @@ import { connectorSecretsNotice, secretsNotice, ValueForm, valueNote } from './S
 import { Step, type StepState } from './Steps.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 import { bodyRoom } from '../fit.ts';
+import { shownTitle } from '../tile-names.ts';
 
 /** Below this width or height of the tile's body, the card is one line and its steps open in a dialog. */
 const COMPACT_WIDTH = 260;
@@ -209,7 +210,7 @@ export function TileSetupCard({ setup, name, manifest, client, online, onProject
           {t('Show the steps')}
         </button>
         {dialog && (
-          <SetupDialog title={manifest.title} onClose={() => setDialog(false)}>
+          <SetupDialog title={shownTitle(manifest)} onClose={() => setDialog(false)}>
             {/* What a job of the tile is doing, as the tile shows it above its body. */}
             {manifest.jobs && <JobStrip widget={name} client={client} />}
             {body(3)}

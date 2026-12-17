@@ -50,6 +50,7 @@ import { audienceSentence } from './Tile.tsx';
 import { saidText } from '../i18n/said.ts';
 import { waitingWord } from './Waking.tsx';
 import { settingsPlace } from '../settings-place.ts';
+import { shownTitle } from '../tile-names.ts';
 
 const TITLE_MAX = 60;
 const PROMPT_MAX = 4000;
@@ -448,7 +449,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
   // The user's own widgets, for the widget a routine keeps current.
   const widgets = Object.entries(state.board?.widgets ?? {})
     .filter(([name]) => !parseWidgetRef(name))
-    .map(([name, info]) => ({ name, title: info.manifest.title }))
+    .map(([name, info]) => ({ name, title: shownTitle(info.manifest) }))
     .sort((a, b) => a.title.localeCompare(b.title));
   const titleOf = (name: string) => widgets.find((w) => w.name === name)?.title ?? name;
   const internetOf = (routine: Routine) => routineInternet(state, routine);
