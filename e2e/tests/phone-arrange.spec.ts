@@ -298,8 +298,9 @@ test('on a phone: while arranging every entry is its bar with only its title, th
   await expect(page.locator('.tile[data-widget="alpha"] .tile-body')).toBeVisible();
   await expect(page.locator('.cell[data-folder="home"] .folder-lines')).toBeVisible();
   const height = (name: string) => page.locator(`.cell:has(> article[data-widget="${name}"])`).evaluate((cell) => Math.round(cell.getBoundingClientRect().height));
-  expect(await height('alpha')).toBe(before[0]);
-  expect(await height('delta')).toBe(before[3]);
+  // As high as before, to the pixel's rounding: on a phone a tile is as high as what its cover draws, which its page reports again once it shows.
+  await expect.poll(async () => Math.abs((await height('alpha')) - before[0]!)).toBeLessThanOrEqual(1);
+  await expect.poll(async () => Math.abs((await height('delta')) - before[3]!)).toBeLessThanOrEqual(1);
   expect(await kept()).not.toContain(false);
 
   // The tray works as before, the entries still bars.
