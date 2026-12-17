@@ -311,7 +311,8 @@ if (process.argv[2] === 'slow') {
     expect((await ask(builder.token, { widget: 'importer', job: 'nothing' })).status).toBe(404);
     const refused = await ask(assistant.token, { widget: 'importer', job: 'backfill' });
     expect(refused.status).toBe(403);
-    expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('builder_only');
+    // The hub refuses an assistant's run at its guard (rules/run-paths.ts), before the route's own 'builder_only'.
+    expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('token_not_allowed');
     expect(user.jobRequests).toEqual([expect.objectContaining({ run: builder.run, widget: 'importer', job: 'backfill' })]);
     expect(user.jobs.size).toBe(0);
   });
