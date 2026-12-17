@@ -759,6 +759,14 @@ export interface UserState {
   /** What bin/board tell sent, and the channels the user switched on for it (none: 409 no_channel). */
   tells: string[];
   tellChannels: Array<'telegram' | 'mail'>;
+  /**
+   * The board that arranges itself: what GET /api/workspace/arrange answers (null: 404), every order a
+   * run sent on PUT /api/workspace/runs/:run/arrange, and what the mock answers to it (null: the order
+   * stored as sent, nothing moved, 5 left).
+   */
+  arrangeSummary: unknown;
+  arrangeOrders: unknown[];
+  arrangeAnswer: { status: number; body: unknown } | null;
   /** The queries waiting for their answer, and every answer that arrived. */
   dbPending: Map<string, { rows: number; resolve: (answer: unknown) => void }>;
   dbAnswers: Array<{ id: string; answer: unknown }>;
@@ -879,7 +887,7 @@ function newUser(id: string): UserState {
     now: [], tileLines: new Map(), todayLines: [], nowNote: null, routines: [], routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
     unprotectedReports: 0, secretsUnprotected: false, checks: new Map(), separation: {},
     internet: { assistant: 'search', routine: 'off', sites: [] },
-    jobs: new Map(), jobRequests: [], routineRunAsks: [], tells: [], tellChannels: [], dbPending: new Map(), dbAnswers: [], assistantReports: [],
+    jobs: new Map(), jobRequests: [], routineRunAsks: [], tells: [], tellChannels: [], arrangeSummary: null, arrangeOrders: [], arrangeAnswer: null, dbPending: new Map(), dbAnswers: [], assistantReports: [],
     projects: { record: [], requests: [], state: [] },
     offers: new Map(), offerUploads: [], tileRuns: new Map(), tileRunUploads: [], sites: { draft: new Map(), published: new Map() }, offerChecks: [], offerCheckProject: null, offerCards: new Map(), publishes: new Map(), publishDone: [], exports: new Map(),
     models: Object.fromEntries(AGENTS.map((a) => [a, noSettings()])),
@@ -1486,6 +1494,22 @@ export class MockHub {
         status: 202,
         body: { started: true, run: `run_${randomBytes(8).toString('hex')}`, eventRunsToday: user.routineRunAsks.length, maxEventRuns: 6 },
       };
+      return this.json(res, answer.status, answer.body);
+    }
+
+    // ---- the board that arranges itself: the summary for an assistant's run, and the order (which the
+    // real hub takes only from the arranging routine's run; the mock answers with arrangeAnswer).
+    if (path === '/api/workspace/arrange' && method === 'GET') {
+      if (who.via !== 'run') throw new ApiError(403, 'run_token_required', 'the summary of the board is for a run of the assistant, with its run token');
+      if (user.arrangeSummary === null) throw new ApiError(404, 'not_found', 'no summary in the mock');
+      return this.json(res, 200, user.arrangeSummary);
+    }
+    if (/^\/api\/workspace\/runs\/[^/]+\/arrange$/.test(path) && method === 'PUT') {
+      if (who.via !== 'run') throw new ApiError(403, 'run_token_required', 'bin/board arrange --order is for a run of the assistant, with its run token');
+      const sent = (await this.body(req, 32 * 1024)) as { order?: unknown };
+      user.arrangeOrders.push(sent);
+      const order = Array.isArray(sent.order) ? sent.order : [];
+      const answer = user.arrangeAnswer ?? { status: 200, body: { arranged: { order, routine: 'Morning', at: new Date().toISOString() }, movedFirst: [], writesLeft: 5 } };
       return this.json(res, answer.status, answer.body);
     }
 
@@ -3089,6 +3113,10 @@ export class MockHub {
     // bin/board tell, an assistant's run for its own run.
     const told = /^\/api\/workspace\/runs\/([^/]+)\/tell$/.exec(path);
     if (told) return mode === 'assistant' && method === 'POST' && decodeURIComponent(told[1] ?? '') === run;
+    // bin/board arrange, and arrange --order for its own run.
+    if (path === '/api/workspace/arrange') return mode === 'assistant' && read;
+    const arrange = /^\/api\/workspace\/runs\/([^/]+)\/arrange$/.exec(path);
+    if (arrange) return mode === 'assistant' && method === 'PUT' && decodeURIComponent(arrange[1] ?? '') === run;
     // A builder asks the user to start a job; it starts nothing (the path refuses others).
     if (path === '/api/workspace/jobs/requests') return method === 'POST';
     // bin/board file list and remove.
