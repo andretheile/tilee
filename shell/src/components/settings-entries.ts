@@ -58,7 +58,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     heading: 'board',
     icon: PaletteIcon,
     lead: () => t('How your board looks, and every saved version of it. Changes show at once and are saved to your board.'),
-    words: () => t('theme dark light colour color background font text size language sleep history version restore#search'),
+    words: () => t('theme dark light colour color background font text size language history version restore#search'),
   },
   // The board that arranges itself each morning: a routine of the person's, marked to arrange it.
   arrange: {
@@ -71,7 +71,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     heading: 'agent',
     icon: AgentIcon,
     lead: () => t("The coding agents in your workspace. Each one signs in with your own account, on its vendor's own site: this board never sees your password or your login."),
-    words: () => t('login connect sign out subscription Claude Codex Gemini Copilot Grok pause#search'),
+    words: () => t('login connect sign out subscription Claude Codex Gemini Copilot Grok pause sleep workspace#search'),
   },
   agent: {
     heading: 'agent',

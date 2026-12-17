@@ -15,7 +15,7 @@ import { helpEn } from '../i18n/help/en.ts';
 import { t, tx, useLanguage } from '../i18n/index.ts';
 import { StandardLookUnlessBoard } from './Backdrop.tsx';
 import { PageFoot } from './Foot.tsx';
-import { BoardMark } from './icons.tsx';
+import { BackIcon, BoardMark } from './icons.tsx';
 import { knownAppName } from './Mail.tsx';
 import { Markdown } from './Markdown.tsx';
 
@@ -78,6 +78,11 @@ export function HelpPage({ client }: { client: BoardClient }) {
     <div className="auth-page help-page">
       <StandardLookUnlessBoard />
       <main className="help-card" data-testid="help" data-loaded={loaded ? '' : undefined}>
+        {/* The way back at the top, as the gallery has it: to the board, or to signing in. */}
+        <a className="back-link help-back-link" href="/" onClick={linkTo('/')}>
+          <BackIcon size={14} />
+          <span>{t('Back')}</span>
+        </a>
         <header className="help-head">
           <span className="auth-mark" aria-hidden="true">
             <BoardMark size={22} />
@@ -135,11 +140,6 @@ export function HelpPage({ client }: { client: BoardClient }) {
             })}
           </>
         )}
-        <div className="auth-links">
-          <a className="auth-link" href="/" onClick={linkTo('/')}>
-            {t('Back')}
-          </a>
-        </div>
       </main>
       <PageFoot language options={options ?? null} />
     </div>

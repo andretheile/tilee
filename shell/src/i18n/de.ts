@@ -1359,8 +1359,8 @@ export const de = {
   'Back to the settings': 'Zurück zu den Einstellungen',
   'Leaves the settings': 'Verlässt die Einstellungen',
   // Weitere Wörter, unter denen die Suche einen Eintrag findet.
-  'theme dark light colour color background font text size language sleep history version restore#search': 'Thema dunkel hell Farbe Hintergrund Schrift Textgröße Sprache Schlafen Verlauf Version wiederherstellen',
-  'login connect sign out subscription Claude Codex Gemini Copilot Grok pause#search': 'Login verbinden abmelden Abo Claude Codex Gemini Copilot Grok Pause',
+  'theme dark light colour color background font text size language history version restore#search': 'Thema dunkel hell Farbe Hintergrund Schrift Textgröße Sprache Verlauf Version wiederherstellen',
+  'login connect sign out subscription Claude Codex Gemini Copilot Grok pause sleep workspace#search': 'Login verbinden abmelden Abo Claude Codex Gemini Copilot Grok Pause schlafen Arbeitsbereich',
   'model thinking level effort web sites#search': 'Modell Denken Denkstufe Web Websites',
   'schedule daily automatic prompt#search': 'Zeitplan täglich automatisch Auftrag',
   'Telegram mail notifications#search': 'Telegram E-Mail Benachrichtigungen',
@@ -2466,8 +2466,10 @@ export const de = {
   'Project X': 'Projekt X',
   'Name of the new page account': 'Name des neuen Seitenkontos',
   'You manage {max} page accounts, the most this server allows.': 'Du verwaltest {max} Seitenkonten, mehr erlaubt dieser Server nicht.',
-  'Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_". Give it a workspace like any account (scripts/add-workspace).':
-    'Seine Seite liegt unter dem Benutzernamen, wie deine. Mindestens 3 Zeichen: Kleinbuchstaben, Ziffern, „-“ und „_“. Gib ihm einen Arbeitsbereich wie jedem Konto (scripts/add-workspace).',
+  'Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_".':
+    'Seine Seite liegt unter dem Benutzernamen, wie deine. Mindestens 3 Zeichen: Kleinbuchstaben, Ziffern, „-“ und „_“.',
+  'Give it a workspace on the server, as any account: scripts/add-workspace with its handle.': 'Gib ihm auf dem Server einen Arbeitsbereich wie jedem Konto: scripts/add-workspace mit seinem Benutzernamen.',
+  'The server’s administrator gives it a workspace.': 'Der Admin des Servers gibt ihm einen Arbeitsbereich.',
   'Create page account': 'Seitenkonto erstellen',
   'Open now': 'Gerade offen',
   'Switch to {name}': 'Zu {name} wechseln',

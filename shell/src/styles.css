@@ -2267,6 +2267,11 @@ a.menu-item {
   overflow-wrap: anywhere;
 }
 
+.help-back-link {
+  margin-bottom: 12px;
+  font-size: var(--fs-m);
+}
+
 .help-head .auth-lead {
   font-size: var(--fs-l);
 }
@@ -8263,16 +8268,13 @@ pre.routine-change-before {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* One field per row, so that a default's hint in a field is not cut. */
   .model-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .model-kind {
-    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .model-status {
-    grid-column: 1 / -1;
+    grid-column: 1;
   }
 
   .internet-kinds {

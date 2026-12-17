@@ -164,8 +164,10 @@ test('signed in, in both languages and in light and dark: the same page, and sti
   const after = apiRequests(page);
   await page.waitForTimeout(500);
   expect(after.filter((p) => p !== '/api/signin/options')).toEqual([]);
-  // "Back" leads to the board again.
-  await page.getByRole('link', { name: G('Back') }).click();
+  // "Back", at the top above the title, leads to the board again.
+  const back = page.getByRole('link', { name: G('Back') });
+  expect((await back.boundingBox())!.y).toBeLessThan((await page.getByRole('heading', { level: 1 }).boundingBox())!.y);
+  await back.click();
   await expect(page.locator('.account-button')).toBeVisible();
   // Another page has no link at its foot; its account menu leads there too, and the page stays in the account's language.
   await page.goto('/lists');
@@ -226,8 +228,11 @@ test('the page read and its list used with the keyboard alone', async ({ world }
   const page = await world.anonymous();
   await openHelp(page);
   const list = page.getByTestId('help-contents');
-  // Tab reaches the list's first part before anything else of the help.
-  for (let i = 0; i < 6 && !(await list.getByRole('link').first().evaluate((link) => link === document.activeElement)); i++) await page.keyboard.press('Tab');
+  // Tab reaches the way back at the top first, as the gallery has it, then the list's first part.
+  const back = page.getByTestId('help').getByRole('link', { name: 'Back' });
+  for (let i = 0; i < 6 && !(await back.evaluate((link) => link === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(list.getByRole('link', { name: EN.tiles })).toBeFocused();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');

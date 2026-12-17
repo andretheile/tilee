@@ -102,6 +102,11 @@ test('an ordinary person: a short menu, and a window with every entry under its 
   await expect(dialog).toHaveAccessibleName('Secrets');
   await expect(settingsList(page).getByRole('link', { name: 'Secrets' })).toHaveAttribute('aria-current', 'page');
   await expect(settingsList(page).getByRole('link', { name: 'Look' })).not.toHaveAttribute('aria-current', 'page');
+  // Page accounts: the server's command is an administrator's; a person reads who gives a workspace.
+  await settingsList(page).getByRole('link', { name: 'Page accounts' }).click();
+  await expect(dialog.locator('.page-account-new .field-hint')).toHaveText(
+    'Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_". The server’s administrator gives it a workspace.',
+  );
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);
@@ -317,6 +322,9 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
       await expect(dialog.getByRole('heading', { level: 2, name }), name).toBeVisible();
       await expect(settingsList(page).locator('[aria-current="page"] .settings-entry-name'), name).toHaveText(name);
     }
+    // Page accounts: the administrator reads the server's command.
+    await settingsList(page).getByRole('link', { name: 'Page accounts' }).click();
+    await expect(dialog.locator('.page-account-new .field-hint')).toContainText('Give it a workspace on the server, as any account: scripts/add-workspace with its handle.');
   } finally {
     await own.stop();
   }

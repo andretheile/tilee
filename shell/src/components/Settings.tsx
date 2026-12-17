@@ -108,15 +108,14 @@ function percent(share: number): string {
 
 /**
  * The settings' Look. The language is not part of the look, which the workspace keeps: it is first
- * here, outside the look's fields, and works while the workspace is offline. So is whether the
- * workspace may sleep, which the hub keeps for the account. The board's history is last: its saved
- * versions are the board's as it looked and was arranged.
+ * here, outside the look's fields, and works while the workspace is offline. The board's history is
+ * last: its saved versions are the board's as it looked and was arranged. Whether the workspace may
+ * sleep stands with the workspace, in the Agents view.
  */
 export function LookEntry({ state, client }: { state: ClientState; client: BoardClient }) {
   return (
     <div className="settings-body">
       <LanguageChoice client={client} />
-      <SleepChoice state={state} client={client} />
       <LookSettings state={state} client={client} />
       <BoardHistory state={state} client={client} />
     </div>
@@ -127,8 +126,7 @@ export function LookEntry({ state, client }: { state: ClientState; client: Board
  * Whether the account's workspace sleeps while nobody uses it, what that
  * means, and the account's own switch (PATCH /api/account). Shown only where the server can put this
  * workspace to sleep (`sleep.possible`); elsewhere, and on a server without sleeping, nothing. In the
- * settings (beside the language, outside the look's fields, so that it works while the workspace is
- * away) and in the Agents view.
+ * Agents view, the workspace's entry, where it works while the workspace is away: the hub keeps it.
  */
 export function SleepChoice({ state, client, className }: { state: ClientState; client: BoardClient; className?: string }) {
   const sleep = state.board?.workspace?.sleep;
