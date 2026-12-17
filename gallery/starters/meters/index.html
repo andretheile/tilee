@@ -31,6 +31,9 @@
   .method { color: var(--board-muted); font-size: var(--t-s); }
 
   .chart { position: relative; flex: 1; min-height: 0; }
+  /* Opened, the chart has a height of its own, whatever the frame's: on a tall phone it would grow
+     without end, and the content's height would follow it. The cover may fill. */
+  :root[data-view='open'] .chart { flex: none; height: clamp(160px, 40vh, 320px); }
   .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .now { fill: var(--board-accent); }
   .before { stroke: var(--board-fg); stroke-opacity: 0.55; stroke-width: 2; stroke-linecap: round; }
