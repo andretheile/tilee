@@ -4,6 +4,7 @@
 
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { ANSWERS, SHOWN, suggest, suggestable, TICKED, TOPICS, WHO, type Answers } from '../../shell/src/arriving.ts';
+import { needsTakeStep } from '../../shell/src/gallery.ts';
 import type { LibraryEntry } from '../src/shared/types.ts';
 import { removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
@@ -54,9 +55,13 @@ describe('the table', () => {
 });
 
 describe('which entries may be suggested', () => {
-  it('only what a press takes alone: a starter or a followed gallery’s idea, nothing more to say yes to', () => {
+  it('only what the gallery’s own take adds without its step (needsTakeStep): a starter, nothing more to say yes to', () => {
     expect(suggestable(entry('a', []), false)).toBe(true);
-    expect(suggestable(entry('idea', [], { starter: false, gallery: GALLERY }), false)).toBe(true);
+    // Another person's idea of a followed gallery: its take first says who wrote its page.
+    expect(needsTakeStep(entry('idea', [], { starter: false, gallery: GALLERY }))).toBe(true);
+    expect(suggestable(entry('idea', [], { starter: false, gallery: GALLERY }), false)).toBe(false);
+    // The person's own idea in a gallery is taken without the step, so the rule lets it through.
+    expect(suggestable(entry('own idea', [], { starter: false, mine: true, gallery: GALLERY }), false)).toBe(true);
     // A person's offer here: never.
     expect(suggestable(entry('offer', [], { starter: false }), false)).toBe(false);
     expect(suggestable(entry('secret', [], { wantsSecrets: ['KEY'] }), true)).toBe(false);
@@ -80,7 +85,8 @@ describe('the order', () => {
       entry('a-one', ['money']),
       entry('family', ['money', 'family']),
       entry('taken', ['money'], { taken: 5 }),
-      entry('idea', ['money', 'family'], { starter: false, gallery: GALLERY }),
+      entry('idea', ['money', 'family'], { starter: false, mine: true, gallery: GALLERY }),
+      entry('other idea', ['money', 'family', 'tasks'], { starter: false, gallery: GALLERY }),
     ];
     expect(ids(suggest(list, ask('family', 'money', 'everyday'), en))).toEqual(['both', 'family', 'idea', 'taken']);
     expect(ids(suggest(list.slice(0, 3), ask(null, 'money'), en))).toEqual(['a-one', 'b-one', 'both']);
@@ -104,11 +110,11 @@ describe('without a match', () => {
     expect(suggest([], ask('family', 'everyday'), en)).toEqual([]);
   });
 
-  it('works on a gallery without starters: its ideas, by their tags', () => {
+  it('on a gallery without starters suggests nothing: each idea’s take has its step', () => {
     const idea = (id: string, tags: string[]) => entry(id, tags, { starter: false, gallery: GALLERY });
     const list = [idea('rent', ['money', 'flatshare']), idea('plants', ['household']), idea('offer', ['money'])];
     list[2]!.gallery = undefined;
-    expect(ids(suggest(list, ask('flatshare', 'money', 'everyday'), en))).toEqual(['rent', 'plants']);
+    expect(suggest(list, ask('flatshare', 'money', 'everyday'), en)).toEqual([]);
   });
 });
 

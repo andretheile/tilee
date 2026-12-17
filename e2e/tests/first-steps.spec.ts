@@ -380,6 +380,7 @@ test('Skip: the card goes on, also after a reload; the empty board\'s Suggest ti
     await expect(empty).toHaveCount(0);
     await answer(page, 'Just me', 'Money');
     await step(page).getByRole('button', { name: 'Show suggestions' }).click();
+    await expect(step(page).getByText('Suggested for you')).toBeVisible();
     expect(await suggestedTitles(page)).toEqual(['Budget', 'Contracts', 'Meter readings', 'Warranties']);
     // The suggestions have no Skip of their own: back to the answers, and Skip there.
     await step(page).getByRole('button', { name: 'Change answers' }).click();

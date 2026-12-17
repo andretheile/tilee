@@ -2,9 +2,11 @@
 // (components/SuggestTiles.tsx). A fixed table from the answers to tag words, never to tile names, so
 // that an installation without some starters, or with a gallery of its own, suggests whatever of its
 // entries carry these words (gallery/README.md, "Tags that arriving reads"). Pure, without a DOM, so
-// that hub/test/arriving.test.ts tests it on its own.
+// that hub/test/arriving.test.ts tests it on its own: what it imports (gallery.ts, and through it the
+// catalog of i18n/index.ts) touches no browser when loaded.
 
 import type { Language, LibraryEntry } from '@tilee/hub/shared';
+import { needsTakeStep } from './gallery.ts';
 
 /** Who uses the board (question 1); null: not answered. */
 export type Who = 'me' | 'family' | 'flatshare';
@@ -48,12 +50,14 @@ export const TICKED = 3;
 
 /**
  * Whether the press alone takes the entry, with no question after it: a starter or an idea of a
- * followed gallery (never a person's own offer here); no project, no instructions for the
- * assistant, no secret; a script only in a starter, and only once the workspace is ready; and not on
- * the board already.
+ * followed gallery (never a person's own offer here) that the gallery's own take adds without its
+ * step (needsTakeStep, the gallery's rule: another person's idea first says who wrote its page, so in
+ * practice only starters); no project, no instructions for the assistant, no secret; a script only in
+ * a starter, and only once the workspace is ready; and not on the board already.
  */
 export function suggestable(entry: LibraryEntry, workspaceReady: boolean): boolean {
   if (!entry.starter && !entry.gallery) return false;
+  if (needsTakeStep(entry)) return false;
   if (entry.project || entry.playbook || entry.wantsSecrets.length > 0) return false;
   if (entry.hasScript && !(entry.starter && workspaceReady)) return false;
   return !entry.onBoard || entry.onBoard.length === 0;
