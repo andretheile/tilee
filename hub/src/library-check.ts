@@ -24,9 +24,6 @@
 //     project, unless the caller vouches for the project (below); a title or a description with a
 //     control character or one that changes the direction of text; a script named by widget.json
 //     that is not in the copy; index.html, widget.json or example.json missing, or example.json not JSON;
-//   - an example.json with a top-level key `setup`: a take makes the example the tile's first data,
-//     and the set-up card reads its steps from that key, so the taker's card would show steps as done
-//     that nobody did;
 //   - a playbook.md (the tile's instructions for the assistant) that breaks the form of a playbook
 //     (rules/playbook.ts). It is searched for addresses, keys and the owner's data as every file is.
 //     It goes with the entry only on its way to the product's gallery: no take writes it.
@@ -313,10 +310,6 @@ export function readCopy(given: readonly LibraryFile[], runnerProblems: readonly
     const parsed = parseJson(exampleJson.content);
     if ('error' in parsed) problems.push(problem('example.json', parsed.line, 'invalid_json', say('library.problem.invalid_json', { error: parsed.error })));
     else example = parsed.value;
-    if (example !== null && typeof example === 'object' && !Array.isArray(example) && Object.hasOwn(example, 'setup')) {
-      const at = /"setup"\s*:/.exec(exampleJson.content);
-      problems.push(problem('example.json', at ? lineAt(exampleJson.content, at.index) : null, 'example_setup', say('library.problem.example_setup')));
-    }
   }
   // The instructions for the assistant, in the form every playbook has.
   const playbook = byName.get(PLAYBOOK_FILE);

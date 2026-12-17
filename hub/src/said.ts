@@ -359,7 +359,6 @@ export const HUB_SAID = {
   'library.problem.missing_widget_json': 'widget.json is missing: it says what the tile is called and how large it is.',
   'library.problem.missing_example': 'example.json is missing: it holds made-up data that shows the tile working.',
   'library.problem.invalid_json': 'This file is not valid JSON: {error}',
-  'library.problem.example_setup': 'example.json has the key "setup": it would mark the set-up steps as done for whoever takes the tile. Take it out.',
   'library.problem.widget_json': 'widget.json is not accepted as it is: {problem}',
   'library.problem.embed': 'An embed shows another site and has no page of its own, so it cannot be offered.',
   'library.problem.site': 'A site of an account shows its own files and has no page of its own, so it cannot be offered.',

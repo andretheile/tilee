@@ -4638,8 +4638,6 @@ export interface LibraryListResponse {
 const LIBRARY_FAULTS = [
   'not_allowed', 'too_large', 'too_large_total', 'not_text', 'link', 'secret_value',
   'owner_data', 'email', 'looks_like_key', 'missing', 'invalid_json', 'widget_json', 'embed', 'jobs', 'script_missing',
-  // An example with the set-up steps' key, which would mark them done for whoever takes it.
-  'example_setup',
   // Queries, a control character, or a copy too costly to check.
   'queries', 'control_characters', 'too_costly',
   // A tile that wraps a project of the workspace.

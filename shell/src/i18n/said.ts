@@ -788,7 +788,6 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'library.problem.missing_index': () => t('index.html is missing: it is the tile itself.'),
   'library.problem.missing_widget_json': () => t('widget.json is missing: it says what the tile is called and how large it is.'),
   'library.problem.missing_example': () => t('example.json is missing: it holds made-up data that shows the tile working.'),
-  'library.problem.example_setup': () => t('example.json has the key "setup": it would mark the set-up steps as done for whoever takes the tile. Take it out.'),
   'library.problem.invalid_json': (v) => t('This file is not valid JSON: {error}', vals(v)),
   'library.problem.widget_json': (v) => t('widget.json is not accepted as it is: {problem}', vals(v)),
   'library.problem.embed': () => t('An embed shows another site and has no page of its own, so it cannot be offered.'),

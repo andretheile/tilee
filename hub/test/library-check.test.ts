@@ -192,12 +192,10 @@ describe('every refusal of an offer, with its file and line', () => {
     expect(faults(copy({ 'example.json': '{\n  "value": 4,\n}\n' }))).toEqual([{ file: 'example.json', line: 3, reason: 'invalid_json' }]);
   });
 
-  it('an example with a top-level key "setup" is refused, with or without set-up steps in widget.json; one deeper down is data', () => {
+  it('an example is the preview\'s only, so a key "setup" in it is data like any other', () => {
     const steps = JSON.stringify({ ...MANIFEST, connect: { command: './connect.mjs', title: 'Connect' }, setup: [{ id: 'signin', title: 'Sign in', does: 'connect' }] });
-    expect(faults(copy({ 'example.json': '{\n  "value": 42,\n  "setup": { "signin": true }\n}\n' }))).toEqual([{ file: 'example.json', line: 3, reason: 'example_setup' }]);
-    expect(faults(copy({ 'widget.json': steps, 'connect.mjs': '#!/usr/bin/env node\n', 'example.json': '{ "value": 42, "setup": {} }' }))).toEqual([{ file: 'example.json', line: 1, reason: 'example_setup' }]);
-    expect(faults(copy({ 'example.json': '{ "value": 42, "rows": [{ "setup": true }] }' }))).toEqual([]);
-    expect(faults(copy({ 'example.json': '[{ "setup": true }]' }))).toEqual([]);
+    expect(faults(copy({ 'example.json': '{\n  "value": 42,\n  "setup": { "signin": true }\n}\n' }))).toEqual([]);
+    expect(faults(copy({ 'widget.json': steps, 'connect.mjs': '#!/usr/bin/env node\n', 'example.json': '{ "value": 42, "setup": {} }' }))).toEqual([]);
   });
 
   it('instructions for the assistant (playbook.md): kept last, judged by the form of a playbook, searched as every file', () => {
