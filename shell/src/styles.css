@@ -10,6 +10,9 @@
 
   --row: 88px;
   --bar: 36px;
+  /* A tile's border; a row of the wide grid where only collapsed tiles stand is their bar and it, above and below. */
+  --tile-edge: 1px;
+  --bar-row: calc(var(--bar) + 2 * var(--tile-edge));
   --pad: clamp(16px, 3.2vw, 40px);
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
@@ -688,6 +691,8 @@ a {
 }
 
 .grid {
+  /* --rows: the rows where only collapsed tiles stand are --bar-row high (PinnedGrid); the rest --row. */
+  grid-template-rows: var(--rows, none);
   grid-auto-rows: var(--row);
 }
 
@@ -876,7 +881,7 @@ a {
   height: 100%;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--tile-border);
+  border: var(--tile-edge) solid var(--tile-border);
   border-radius: var(--board-radius);
   background: var(--board-surface);
   box-shadow: var(--tile-shadow);
@@ -6266,10 +6271,7 @@ a.menu-item {
 /* contrast: strong lines, full-strength titles, actions always visible, a thick focus ring. */
 :root[data-style='contrast'] {
   --hover: color-mix(in srgb, var(--board-fg) 12%, transparent);
-}
-
-:root[data-style='contrast'] .tile {
-  border-width: 2px;
+  --tile-edge: 2px;
 }
 
 :root[data-style='contrast'] .tile-title {

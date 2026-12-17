@@ -7,7 +7,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { dissolved, moveIntoFolder, newFolderWith, takeOutOfFolder, withCollapsed, withFolderTiles } from '../../shell/src/folders.ts';
 import * as rules from '@tilee/rules/board-rules';
-import { collapsedPlaces, normalizePinnedEntry, type PinnedEntry, type Problem } from '../src/shared/types.ts';
+import { barRows, collapsedPlaces, normalizePinnedEntry, type PinnedEntry, type Problem } from '../src/shared/types.ts';
 import { validateBoard } from '../src/validate.ts';
 import { boardFiles, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
@@ -150,6 +150,45 @@ describe('the wide grid while tiles are collapsed', () => {
     }
     const none = collapsedPlaces(layout, () => false);
     none.forEach((e, i) => expect(e).toBe(layout[i]));
+  });
+});
+
+/** The rows drawn as high as a bar, with `collapsed` collapsed (after collapsedPlaces, as the grid draws them). */
+const barsOf = (layout: readonly { widget: string; x: number; y: number; w: number; h: number }[], collapsed: readonly string[]) => {
+  const isCollapsed = (e: { widget: string }) => collapsed.includes(e.widget);
+  return barRows(collapsedPlaces(layout, isCollapsed), isCollapsed);
+};
+
+describe("the wide grid's rows while tiles are collapsed", () => {
+  it('a row where only collapsed tiles stand is a bar high; the rows below them keep theirs', () => {
+    const layout = [tile('a', 0, 0, 4, 2), tile('b', 4, 0, 4, 3), tile('c', 8, 0, 4, 1), tile('below', 0, 3, 12, 2)];
+    expect(barsOf(layout, ['a', 'b', 'c'])).toEqual([0]);
+  });
+
+  it('a collapsed tile beside an open one that covers its row keeps the full row', () => {
+    const layout = [tile('a', 0, 0, 4, 2), tile('open', 4, 0, 4, 2), tile('below', 0, 2, 4, 2)];
+    expect(barsOf(layout, ['a'])).toEqual([]);
+    expect(barsOf(layout, ['a', 'open'])).toEqual([0]);
+  });
+
+  it('a gap a person left stays a full row, also beside a collapsed tile', () => {
+    // a collapsed at row 2; the rows 0 and 1 above it are empty in its columns, and only 'side' covers them.
+    const layout = [tile('side', 4, 0, 4, 2), tile('a', 0, 2, 4, 3), tile('below', 0, 7, 4, 2)];
+    expect(barsOf(layout, ['a'])).toEqual([2]);
+    // Nothing at all in row 0: it is not a bar.
+    expect(barRows([tile('a', 0, 1, 4, 1)], () => true)).toEqual([1]);
+  });
+
+  it('a tall open tile keeps every row it covers; the collapsed tiles below it make their own rows bars', () => {
+    const layout = [tile('tall', 0, 0, 4, 4), tile('a', 4, 0, 4, 2), tile('b', 4, 2, 4, 2), tile('c', 0, 4, 6, 2), tile('d', 6, 4, 6, 1)];
+    expect(barsOf(layout, ['a', 'b'])).toEqual([]);
+    expect(barsOf(layout, ['c', 'd'])).toEqual([4]);
+    expect(barsOf(layout, ['a', 'b', 'c', 'd'])).toEqual([4]);
+  });
+
+  it('with nothing collapsed no row is a bar', () => {
+    const layout = [tile('a', 0, 0, 4, 2), tile('b', 4, 0, 4, 1), tile('c', 0, 3, 12, 1)];
+    expect(barsOf(layout, [])).toEqual([]);
   });
 });
 

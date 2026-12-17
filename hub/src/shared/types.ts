@@ -430,6 +430,23 @@ export function collapsedPlaces<T extends { x: number; y: number; w: number; h: 
   return result;
 }
 
+/**
+ * The rows of a wide grid that are drawn as high as a tile's bar: those in which every entry that
+ * covers the row is a collapsed tile (`collapsed` says which), and at least one does. `drawn` is
+ * where the entries are drawn (collapsedPlaces' result). A row beside an open entry keeps its full
+ * height, and so does a row nothing covers (a gap a person left). Rows counted from 0, ascending.
+ * Only for drawing.
+ */
+export function barRows<T extends { y: number; h: number }>(drawn: readonly T[], collapsed: (entry: T) => boolean): number[] {
+  /** Per row: true while only collapsed tiles cover it, false once an open entry does. */
+  const bar = new Map<number, boolean>();
+  for (const entry of drawn) {
+    const isBar = collapsed(entry);
+    for (let row = entry.y; row < entry.y + entry.h; row++) bar.set(row, isBar && bar.get(row) !== false);
+  }
+  return [...bar].filter(([, isBar]) => isBar).map(([row]) => row).sort((a, b) => a - b);
+}
+
 /** An entry of `pinned`: a tile or a folder. */
 export type PinnedEntry = PinnedTile | PinnedFolder;
 

@@ -1,6 +1,7 @@
 import { MarkNotice } from './People.tsx';
 import { Fragment, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import {
+  barRows,
   boardOrderForPage,
   collapsedPlaces,
   compactLayout,
@@ -974,6 +975,10 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
   // collapses or opens moves others only up or down. On a phone the column closes up by itself.
   const placed = dayKeys && !arranging && !narrow ? dayPlaces(shown, dayKeys) : shown;
   const drawn = collapsing && !narrow ? collapsedPlaces(placed, isCollapsed) : placed;
+  // A row where only collapsed tiles stand is as high as their bar (--bar-row); the others keep --row.
+  // Only the rows' heights: the cells stay where they are, so no frame reloads.
+  const bars = collapsing && !narrow ? barRows(drawn, isCollapsed) : [];
+  const rows = bars.length > 0 ? Array.from({ length: bars.at(-1)! + 1 }, (_, row) => (bars.includes(row) ? 'var(--bar-row)' : 'var(--row)')).join(' ') : undefined;
   const zone = { board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf };
   const gridRef = arrange.gridRef;
   /** The entry that moved last on a phone and which way, so that the focus stays with it. */
@@ -1001,7 +1006,7 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
   };
   return (
     <section className="zone zone-pinned" aria-label={label}>
-      <div className="grid" ref={gridRef} data-arranging={arranging ? '' : undefined} data-narrow={narrow ? '' : undefined}>
+      <div className="grid" ref={gridRef} style={rows ? ({ '--rows': rows } as CSSProperties) : undefined} data-arranging={arranging ? '' : undefined} data-narrow={narrow ? '' : undefined}>
         {keyed(shown).map(({ key, entry, order }) => {
           const at = column.indexOf(entry);
           const style = { ...arrange.cellStyle(order, drawn[order] ?? entry), '--order': at } as React.CSSProperties;
