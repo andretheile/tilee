@@ -30,6 +30,8 @@ interface BoardMark {
   readonly at: string;
 }
 
+// The base's classes (BASE_CSS): t-muted, t-label, t-row, t-chip, t-button, t-primary, t-field, t-fade, t-empty, t-cover, t-detail; on
+// <body>, is-empty (nothing to show) and t-fill (on a phone the board shows the whole cover, not only the band watchExtent measures).
 interface BoardSdk {
   readonly name: string;
   readonly data: unknown;

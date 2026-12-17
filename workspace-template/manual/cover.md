@@ -4,6 +4,7 @@ At rest the board shows each tile as its cover. The tile's title, or a press on 
 
 - `t-cover`: shown only at rest, such as the first three items and a "+ 4 more" line.
 - `t-detail`: shown only when opened: add fields and forms, the full list, legends, settings, explanations, second-rank buttons.
+- `t-fill` on `<body>`: on a phone the board shows the whole cover, not only the band in which something is drawn; for a cover that must fill its room (a chart, a map, a board).
 - What has neither class shows in both. Without `data-view` (a preview, the library) both marked parts show, so the page must still make sense with both.
 - `data-view` does not change while the page runs. Style by it in CSS, e.g. `:root[data-view='cover'] .count { font-size: var(--t-l) }`; a script may read it once.
 

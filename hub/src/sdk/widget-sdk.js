@@ -841,6 +841,7 @@
           resolve();
         });
         watchEmpty();
+        if (VIEW === 'cover') watchExtent();
         break;
       case 'board:people':
         if (state.initialized) receivePeople(message.people);
@@ -935,6 +936,215 @@
     setTimeout(function () {
       tell();
       if (document.body) new MutationObserver(tell).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    }, 0);
+  }
+
+  /** The most elements one measure of the cover looks at; past them the whole frame counts as drawn. */
+  var EXTENT_MOST_ELEMENTS = 3000;
+  /** At most four reports of the band a second; the last one wins. */
+  var EXTENT_GAP_MS = 250;
+  /** Elements that are drawn as themselves; the measure does not look into them. */
+  /** @type {Record<string, true>} */
+  var DRAWN = { img: true, svg: true, canvas: true, video: true, input: true, select: true, textarea: true, button: true, progress: true, meter: true, iframe: true, object: true, embed: true };
+
+  /**
+   * The alpha of a computed colour: 0 for transparent, else what its rgba() or `/ a` says, else 1.
+   * @param {string} color
+   */
+  function alphaOf(color) {
+    if (!color || color === 'transparent') return 0;
+    var slash = /\/\s*([\d.]+)(%?)\s*\)$/.exec(color);
+    if (slash) return parseFloat(slash[1] || '1') / (slash[2] ? 100 : 1);
+    var rgba = /^rgba\(([^)]*)\)$/.exec(color);
+    if (rgba) return parseFloat((rgba[1] || '').split(',')[3] || '1');
+    return 1;
+  }
+
+  /**
+   * Whether an element paints something of its own: a background, a border or a shadow.
+   * @param {CSSStyleDeclaration} style
+   */
+  function paints(style) {
+    if (style.backgroundImage !== 'none' || alphaOf(style.backgroundColor) > 0 || style.boxShadow !== 'none') return true;
+    var sides = ['Top', 'Right', 'Bottom', 'Left'];
+    for (var i = 0; i < sides.length; i++) {
+      var side = /** @type {Record<string, string>} */ (/** @type {unknown} */ (style));
+      if (parseFloat(side['border' + sides[i] + 'Width'] || '0') > 0 && side['border' + sides[i] + 'Style'] !== 'none' && side['border' + sides[i] + 'Style'] !== 'hidden' && alphaOf(side['border' + sides[i] + 'Color'] || '') > 0) return true;
+    }
+    return false;
+  }
+
+  /**
+   * The band of the cover in which something is drawn, in the frame's pixels, and whether drawn content
+   * runs below the frame outside a box of the page's own that scrolls (`more`): text, what is drawn as
+   * itself (images, controls, charts) and elements with a background, border or shadow of their own
+   * (not html or body), each clipped by the ancestors that clip it and capped at the frame. Hidden
+   * subtrees do not count. With `t-fill` on the body, or past EXTENT_MOST_ELEMENTS, the whole frame.
+   * Null while the frame has no height (a collapsed tile).
+   * @returns {{ top: number, bottom: number, more: boolean } | null}
+   */
+  function measureExtent() {
+    var height = window.innerHeight;
+    var width = window.innerWidth;
+    var body = document.body;
+    if (!body || !(height > 0)) return null;
+    if (body.classList.contains('t-fill')) return { top: 0, bottom: height, more: false };
+    var top = Infinity;
+    var bottom = -Infinity;
+    var more = false;
+    var count = 0;
+    var whole = false;
+    var range = document.createRange();
+    /**
+     * @param {{ left: number, top: number, right: number, bottom: number }} rect
+     * @param {{ left: number, top: number, right: number, bottom: number }} clip
+     * @param {boolean} scrolls
+     */
+    var add = function (rect, clip, scrolls) {
+      var l = Math.max(rect.left, clip.left, 0);
+      var r = Math.min(rect.right, clip.right, width);
+      var t = Math.max(rect.top, clip.top);
+      var b = Math.min(rect.bottom, clip.bottom);
+      if (r <= l || b <= t) return;
+      if (b > height + 0.5 && !scrolls) more = true;
+      t = Math.max(t, 0);
+      b = Math.min(b, height);
+      if (b <= t) return;
+      if (t < top) top = t;
+      if (b > bottom) bottom = b;
+    };
+    /**
+     * @param {Element} element
+     * @param {{ left: number, top: number, right: number, bottom: number }} clip
+     * @param {boolean} scrolls
+     * @param {boolean} shown
+     * @param {number} line its line height, in the frame's pixels
+     */
+    var walk = function (element, clip, scrolls, shown, line) {
+      for (var child = element.firstChild; child && !whole; child = child.nextSibling) {
+        if (child.nodeType === 3) {
+          if (!shown || !/\S/.test(/** @type {Text} */ (child).data)) continue;
+          range.selectNodeContents(child);
+          // A text's lines, as high as their line boxes: its glyphs and the room the line gives them.
+          var lines = range.getClientRects();
+          if (lines.length === 0) continue;
+          var first = lines[0];
+          var last = lines[lines.length - 1];
+          var span = range.getBoundingClientRect();
+          var above = first ? Math.max(0, (line - first.height) / 2) : 0;
+          var below = last ? Math.max(0, (line - last.height) / 2) : 0;
+          add({ left: span.left, right: span.right, top: span.top - above, bottom: span.bottom + below }, clip, scrolls);
+          continue;
+        }
+        if (child.nodeType !== 1) continue;
+        if (++count > EXTENT_MOST_ELEMENTS) {
+          whole = true;
+          return;
+        }
+        var node = /** @type {Element} */ (child);
+        var style = window.getComputedStyle(node);
+        if (style.display === 'none' || parseFloat(style.opacity) === 0 || style.getPropertyValue('content-visibility') === 'hidden') continue;
+        var visible = style.visibility === 'visible';
+        var rect = style.display === 'contents' ? null : node.getBoundingClientRect();
+        var drawn = DRAWN[node.localName] === true;
+        if (rect && visible && (drawn || paints(style))) add(rect, clip, scrolls);
+        if (drawn) continue;
+        var inner = clip;
+        var innerScrolls = scrolls;
+        if (rect && (style.overflowX !== 'visible' || style.overflowY !== 'visible')) {
+          inner = { left: Math.max(clip.left, rect.left), top: Math.max(clip.top, rect.top), right: Math.min(clip.right, rect.right), bottom: Math.min(clip.bottom, rect.bottom) };
+          if (/^(auto|scroll|overlay)$/.test(style.overflowY)) innerScrolls = true;
+        }
+        walk(node, inner, innerScrolls, visible, lineOf(style));
+      }
+    };
+    // Lengths of the page's styles are in its own pixels, which the board's font size zooms (the root's zoom).
+    var bodyStyle = window.getComputedStyle(body);
+    var zoom = (parseFloat(window.getComputedStyle(root).getPropertyValue('zoom')) || 1) * (parseFloat(bodyStyle.getPropertyValue('zoom')) || 1);
+    /** @param {CSSStyleDeclaration} style */
+    var lineOf = function (style) {
+      var size = parseFloat(style.lineHeight);
+      return (Number.isFinite(size) ? size : (parseFloat(style.fontSize) || 0) * 1.2) * zoom;
+    };
+    // The root and the body clip at the frame anyway (the base keeps the cover from scrolling): what
+    // runs past it is what `more` tells.
+    walk(body, { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity }, false, bodyStyle.visibility === 'visible', lineOf(bodyStyle));
+    if (whole) return { top: 0, bottom: height, more: false };
+    var padTop = (parseFloat(bodyStyle.paddingTop) || 0) * zoom;
+    var padBottom = (parseFloat(bodyStyle.paddingBottom) || 0) * zoom;
+    if (top === Infinity) return { top: 0, bottom: Math.min(height, Math.ceil(padTop + padBottom)), more: more };
+    return { top: Math.max(0, Math.floor(top - padTop)), bottom: Math.min(height, Math.ceil(bottom + padBottom)), more: more };
+  }
+
+  /**
+   * Tells the board where on the cover something is drawn (`board:extent`), so that on a phone it shows
+   * that band of the frame, whose own size never changes. After the first data was handled, when the
+   * fonts are there, and after every change that may move something: a size, the page's elements, a
+   * picture or a font that arrived. One measure an animation frame (or a tenth of a second where the
+   * browser draws no frames for this one), a report only when the band moved by a pixel or `more`
+   * changed, at most four a second. Nothing while the frame has no height.
+   */
+  function watchExtent() {
+    /** @type {{ top: number, bottom: number, more: boolean } | null} */
+    var said = null;
+    /** @type {{ top: number, bottom: number, more: boolean } | null} */
+    var waiting = null;
+    var sentAt = 0;
+    var sendTimer = 0;
+    var asked = false;
+    var frame = 0;
+    var fallback = 0;
+    var send = function () {
+      var wait = sentAt + EXTENT_GAP_MS - Date.now();
+      if (wait > 0) {
+        if (!sendTimer) {
+          sendTimer = window.setTimeout(function () {
+            sendTimer = 0;
+            send();
+          }, wait);
+        }
+        return;
+      }
+      if (!waiting) return;
+      said = waiting;
+      waiting = null;
+      sentAt = Date.now();
+      post({ type: 'board:extent', top: said.top, bottom: said.bottom, more: said.more });
+    };
+    var measure = function () {
+      if (!asked) return;
+      asked = false;
+      if (frame && window.cancelAnimationFrame) window.cancelAnimationFrame(frame);
+      window.clearTimeout(fallback);
+      var extent = measureExtent();
+      if (!extent) return;
+      var same = said !== null && Math.abs(extent.top - said.top) < 1 && Math.abs(extent.bottom - said.bottom) < 1 && extent.more === said.more;
+      waiting = same ? null : extent;
+      if (waiting) send();
+    };
+    var ask = function () {
+      if (asked) return;
+      asked = true;
+      frame = window.requestAnimationFrame ? window.requestAnimationFrame(measure) : 0;
+      fallback = window.setTimeout(measure, 100);
+    };
+    setTimeout(function () {
+      ask();
+      var body = document.body;
+      if (body) new MutationObserver(ask).observe(body, { subtree: true, childList: true, characterData: true, attributes: true });
+      if (typeof ResizeObserver === 'function') {
+        var sizes = new ResizeObserver(ask);
+        sizes.observe(root);
+        if (body) sizes.observe(body);
+      }
+      window.addEventListener('resize', ask);
+      // A picture that arrived; load does not bubble, so it is caught on its way down.
+      document.addEventListener('load', ask, true);
+      var fonts = document.fonts;
+      if (fonts) {
+        fonts.ready.then(ask, function () {});
+        fonts.addEventListener('loadingdone', ask);
+      }
     }, 0);
   }
 

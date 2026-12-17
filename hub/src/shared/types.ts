@@ -4297,6 +4297,13 @@ export type WidgetToShellMessage =
    * data was handled, then at every change. The board shows such a tile collapsed, unless the person chose.
    */
   | { type: 'board:empty'; empty: boolean }
+  /**
+   * Where on its cover the tile's page draws something, in the frame's CSS pixels (`0 ≤ top ≤ bottom ≤
+   * 4000`), and whether drawn content runs below the frame (`more`): the SDK's measure, sent at every
+   * change from a cover. On a phone the board shows only that band of the frame, whose size never
+   * depends on it; a page that lies shows less of itself, or blank parts of itself, nothing else.
+   */
+  | { type: 'board:extent'; top: number; bottom: number; more: boolean }
   /** One of the widget's named queries; `params` is null when they were not plain values. */
   | { type: 'board:query'; id: number | string; name: string; params: QueryParam[] | null }
   /**
