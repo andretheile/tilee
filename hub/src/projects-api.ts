@@ -25,10 +25,10 @@ import type { Env } from './auth.ts';
 import { workspaceStatus, type HubContext } from './context.ts';
 import { apiError, readBody } from './http.ts';
 import { RUN_ID_PATTERN } from './chat.ts';
-import { PROJECT_REQUEST_MAX_BYTES, hiddenCharacterIn, projectRequestProblem, type ProjectRequestBody } from '@tilee/rules/project-request';
+import { PROJECT_COMMIT_PATTERN, PROJECT_REQUEST_MAX_BYTES, hiddenCharacterIn, projectRequestProblem, type ProjectRequestBody } from '@tilee/rules/project-request';
 import { COMMANDS_OFFERED_MAX_BYTES } from '@tilee/rules/project-commands';
 import { SETTINGS_DECLARED_MAX_BYTES } from '@tilee/rules/project-settings';
-import { PROJECT_COMMIT_PATTERN, PROJECT_SLOTS, projectNameProblem, type ProjectsResponse } from './shared/types.ts';
+import { PROJECT_SLOTS, projectNameProblem, type ProjectsResponse } from './shared/types.ts';
 import { SETTING_NAME, SETTINGS_MAX } from '@tilee/rules/project-settings';
 
 const REQUEST_ID = /^[0-9a-f-]{36}$/;

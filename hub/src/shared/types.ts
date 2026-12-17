@@ -5,6 +5,7 @@ import type { WidgetSetupStep } from './setup.ts';
 import type { JobAsk } from '@tilee/rules/job-ask';
 import type { RefreshWindow } from '@tilee/rules/refresh-window';
 import type { DeclaredSetting, SettingWords } from '@tilee/rules/project-settings';
+import { PROJECT_NAME_PATTERN, projectNameReserved } from '@tilee/rules/project-request';
 
 export type { RefreshWindow } from '@tilee/rules/refresh-window';
 
@@ -752,14 +753,8 @@ export const MAX_REACHES = 8;
 /** At most this many characters of a place's label. */
 export const REACH_LABEL_MAX = 80;
 
-/** A project's name, which is also its schema's in the workspace's database. */
-const PROJECT_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
-export const PROJECT_COMMIT_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 /** The image's users for projects, and so the most projects a workspace holds. */
 export const PROJECT_SLOTS = 4;
-const PROJECT_RESERVED_NAMES: readonly string[] = ['public', 'board', 'information_schema'];
-/** A host of a project's list: a name (its last part with a letter), or `*.` and a name. */
-export const PROJECT_HOST_PATTERN = /^(\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 /** The most characters of a gallery's project's purpose, in each language (project.json `purpose`). */
 export const GALLERY_PROJECT_PURPOSE_MAX = 300;
 
@@ -768,7 +763,7 @@ export function projectNameProblem(name: unknown): string | null {
   if (typeof name !== 'string' || !PROJECT_NAME_PATTERN.test(name)) {
     return 'a project name is lower-case letters, digits and _, starting with a letter, at most 32 characters';
   }
-  if (PROJECT_RESERVED_NAMES.includes(name) || name.startsWith('pg_')) return `"${name}" is reserved and cannot be a project's name`;
+  if (projectNameReserved(name)) return `"${name}" is reserved and cannot be a project's name`;
   return null;
 }
 

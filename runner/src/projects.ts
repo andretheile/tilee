@@ -31,15 +31,26 @@ import type { ExecUser, Spawner } from './exec.ts';
 import { HubError } from './hub.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
-import { ProjectProxy, HOST_PATTERN, MAX_HOSTS, type SlotPass } from './project-proxy.ts';
-import { LOCK_SHA256, PROJECT_REQUEST_MAX_BYTES, fitProjectRequest, packageKey, packageLock, projectRequestProblem, type LockedPackage, type ProjectRequestBody } from '@tilee/rules/project-request';
+import { ProjectProxy, MAX_HOSTS, type SlotPass } from './project-proxy.ts';
+import {
+  LOCK_SHA256,
+  PROJECT_COMMIT_PATTERN,
+  PROJECT_HOST_PATTERN,
+  PROJECT_NAME_PATTERN,
+  PROJECT_REQUEST_MAX_BYTES,
+  fitProjectRequest,
+  packageKey,
+  packageLock,
+  projectNameReserved,
+  projectRequestProblem,
+  type LockedPackage,
+  type ProjectRequestBody,
+} from '@tilee/rules/project-request';
 import { secretNameProblem } from './secrets.ts';
 import { commandsText, readContract, reportedReading, settingsText, storedReading, type ContractReading } from './project-contract.ts';
 import { EMPTY_COPY, readValues, settingsLayer, valueSources, type AccountValues, type ValuesCopy } from './project-values.ts';
 import type { DeclaredSetting } from '@tilee/rules/project-settings';
 
-const PROJECT_NAME = /^[a-z][a-z0-9_]{0,31}$/;
-const PROJECT_COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 /**
  * The image's users for projects, and so the most projects a workspace holds. Each is a
  * user, an exec service that runs all the time, a rule of the packet filter and a port of the proxy;
@@ -60,7 +71,6 @@ const PROJECT_COMMANDS_ROOT = '/var/lib/board/project-commands';
 const RESERVED_COMMAND = /^(python|pip|node|nodejs|npm|npx|yarn|pnpm|corepack|git|board|sh|bash|dash|zsh|env|sudo|su|activate|deactivate)([0-9._-].*)?$/i;
 const SYSTEM_DIRS = ['/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin'];
 const COMMAND_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const PROJECT_RESERVED: readonly string[] = ['public', 'board', 'information_schema'];
 /** A build suggestion passed on is the assistant's text, never the person's message. */
 const SUGGESTION_PREFIX = 'Suggested by the assistant:';
 const PURPOSE_MAX = 300;
@@ -90,10 +100,10 @@ type SlotUser = `project${number}`;
 const slotUser = (slot: number): SlotUser => `project${slot}` as SlotUser;
 
 export function projectNameProblem(name: unknown): string | null {
-  if (typeof name !== 'string' || !PROJECT_NAME.test(name)) {
+  if (typeof name !== 'string' || !PROJECT_NAME_PATTERN.test(name)) {
     return 'a project name is lower-case letters, digits and _, starting with a letter, at most 32 characters (it is also the name of its schema)';
   }
-  if (PROJECT_RESERVED.includes(name) || name.startsWith('pg_')) return `"${name}" is reserved and cannot be a project's name`;
+  if (projectNameReserved(name)) return `"${name}" is reserved and cannot be a project's name`;
   return null;
 }
 
@@ -122,7 +132,7 @@ export function parseRepoAddress(raw: unknown): RepoAddress | { error: string } 
   }
   if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443') || u.search || u.hash) return bad;
   const host = u.hostname.toLowerCase();
-  if (!HOST_PATTERN.test(host) || host.startsWith('*.') || /^[0-9.]+$/.test(host)) return { error: 'a repository is named by its host name, not an address' };
+  if (!PROJECT_HOST_PATTERN.test(host) || host.startsWith('*.') || /^[0-9.]+$/.test(host)) return { error: 'a repository is named by its host name, not an address' };
   const p = u.pathname.replace(/\/+$/, '');
   if (!/^\/[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)+$/.test(p) || p.split('/').some((s) => s === '.' || s === '..')) {
     return { error: 'the path of the address is /<owner>/<repository>, of letters, digits and . _ ~ -' };
@@ -163,7 +173,7 @@ export function checkHosts(raw: unknown): { hosts: string[] } | { error: string 
   const hosts: string[] = [];
   for (const h of raw) {
     const host = typeof h === 'string' ? h.trim().toLowerCase() : '';
-    if (!HOST_PATTERN.test(host)) return { error: `"${String(h).slice(0, 60)}" is not a host name (such as api.example.com, or *.example.com for it and every name below it)` };
+    if (!PROJECT_HOST_PATTERN.test(host)) return { error: `"${String(h).slice(0, 60)}" is not a host name (such as api.example.com, or *.example.com for it and every name below it)` };
     if (!hosts.includes(host)) hosts.push(host);
   }
   if (hosts.length > MAX_HOSTS) return { error: `at most ${MAX_HOSTS} hosts` };
@@ -218,7 +228,7 @@ function checkedLock(lock: unknown, sha: unknown, main: unknown): { packages: Lo
 /** Whether this runner can follow a project of the record; a record it cannot read is as if it were not there. */
 function readableRecord(p: ProjectRecord): boolean {
   if (!p || typeof p !== 'object' || projectNameProblem(p.name)) return false;
-  if (p.source === 'repository') return PROJECT_COMMIT.test(p.commit) && !('error' in parseRepoAddress(p.url));
+  if (p.source === 'repository') return PROJECT_COMMIT_PATTERN.test(p.commit) && !('error' in parseRepoAddress(p.url));
   if (p.source === 'packages') return !('error' in checkedLock(p.lock, p.lockSha256, p.package));
   return false;
 }
@@ -1059,7 +1069,7 @@ export class ProjectManager {
       if (fetchSecret) {
         // Nothing goes to the host with the secret before the person agreed to exactly
         // that; so the commit is named in full, and what it holds is shown once it is fetched.
-        if (!PROJECT_COMMIT.test(ref)) return { ok: false, error: 'a repository read with a secret is added at a full commit (the 40 hex digits), not a tag: the person agrees to that commit before anything is fetched with the secret' };
+        if (!PROJECT_COMMIT_PATTERN.test(ref)) return { ok: false, error: 'a repository read with a secret is added at a full commit (the 40 hex digits), not a tag: the person agrees to that commit before anything is fetched with the secret' };
         commit = ref;
         how = 'commit';
       } else {
@@ -1247,7 +1257,7 @@ export class ProjectManager {
         await this.must(s.slot, 'prepare', {});
         try {
           const args = this.gitArgs(s.slot, p.url, p.fetchSecret);
-          const commitOf = async (ref: string) => (PROJECT_COMMIT.test(ref) ? ref : String((await this.must(s.slot, 'resolve', { ...args, ref })).commit));
+          const commitOf = async (ref: string) => (PROJECT_COMMIT_PATTERN.test(ref) ? ref : String((await this.must(s.slot, 'resolve', { ...args, ref })).commit));
           const toCommit = await commitOf(to);
           const fromCommit = await commitOf(from);
           await this.must(s.slot, 'fetch', { ...args, commit: toCommit, depth: 1, also: [fromCommit] });
@@ -1487,7 +1497,7 @@ export class ProjectManager {
     return this.serial(async () => {
       if (this.unreadable.has(t.name)) return { ok: false, message: `${t.name}: ${UNREADABLE}` };
       const address = parseRepoAddress(t.url);
-      if ('error' in address || projectNameProblem(t.name) || !PROJECT_COMMIT.test(t.commit)) return { ok: false, message: 'the request is not one this runner can carry out' };
+      if ('error' in address || projectNameProblem(t.name) || !PROJECT_COMMIT_PATTERN.test(t.commit)) return { ok: false, message: 'the request is not one this runner can carry out' };
       const hosts = checkHosts(t.hosts);
       if ('error' in hosts) return { ok: false, message: hosts.error };
       const record: RepositoryRecord = { source: 'repository', name: t.name, url: address.url, commit: t.commit, hosts: hosts.hosts, fetchSecret: t.fetchSecret, purpose: t.purpose };

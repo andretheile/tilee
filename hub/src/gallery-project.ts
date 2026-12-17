@@ -19,8 +19,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { scanCopy } from './library-check.ts';
 import { say, type Sentence } from './said.ts';
-import { hiddenCharacterIn, packageKey, packageLock, PACKAGE_LOCK_MAX_BYTES, type LockedPackage } from '@tilee/rules/project-request';
-import { GALLERY_PROJECT_PURPOSE_MAX, PROJECT_HOST_PATTERN, projectNameProblem, type EntryProjectPart, type LibraryFault, type LibraryProblem } from './shared/types.ts';
+import { hiddenCharacterIn, packageKey, packageLock, PACKAGE_LOCK_MAX_BYTES, PROJECT_HOST_PATTERN, type LockedPackage } from '@tilee/rules/project-request';
+import { GALLERY_PROJECT_PURPOSE_MAX, projectNameProblem, type EntryProjectPart, type LibraryFault, type LibraryProblem } from './shared/types.ts';
 import type { IdeaFile, IndexFile } from './gallery-idea.ts';
 
 /** The folder of a gallery that holds its projects, one folder each. */

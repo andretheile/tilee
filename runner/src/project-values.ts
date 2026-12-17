@@ -20,9 +20,9 @@
 // names it (missingSentence). Nothing here logs a value: names only.
 
 import { checkValue, settingRequired, type DeclaredSetting, type DeclaredSettings } from '@tilee/rules/project-settings';
+import { PROJECT_NAME_PATTERN } from '@tilee/rules/project-request';
 import { say, type Sentence } from './said.ts';
 
-const PROJECT_NAME = /^[a-z][a-z0-9_]{0,31}$/;
 const SETTING_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
 /** As the hub bounds a project's values (rules/project-settings.ts, 4 KB), with room; more is not taken. */
 const VALUE_MAX = 4096;
@@ -60,7 +60,7 @@ export function readValues(raw: unknown): ValuesCopy | null {
   if (!entries || entries.length > PROJECTS_MAX) return null;
   const out: ValuesCopy = { version, projects: {} };
   for (const [name, values] of entries) {
-    if (typeof name !== 'string' || !PROJECT_NAME.test(name) || !values || typeof values !== 'object' || Array.isArray(values)) return null;
+    if (typeof name !== 'string' || !PROJECT_NAME_PATTERN.test(name) || !values || typeof values !== 'object' || Array.isArray(values)) return null;
     const kept: Record<string, string> = {};
     const list = Object.entries(values as Record<string, unknown>);
     if (list.length > VALUES_MAX) return null;
