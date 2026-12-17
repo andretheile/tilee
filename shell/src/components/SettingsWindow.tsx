@@ -6,6 +6,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { loadPage, type BoardClient, type ClientState } from '../client.ts';
+import { focusByPage } from '../focus.ts';
 import { navigate } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { entryName, isLeaving, offersAccountSettings, settingsPath, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
@@ -125,9 +126,8 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
   const found = offered.filter((each) => entryMatches(each, words, state));
   const tabStop = roving !== null && found.includes(roving) ? roving : entry !== null && found.includes(entry) ? entry : (found[0] ?? null);
 
-  const focusEntry = (each: SettingsEntry | null) => {
-    if (each) navRef.current?.querySelector<HTMLElement>(`[data-entry="${each}"]`)?.focus();
-  };
+  const entryOf = (each: SettingsEntry | null) => (each ? navRef.current?.querySelector<HTMLElement>(`[data-entry="${each}"]`) : null);
+  const focusEntry = (each: SettingsEntry | null) => entryOf(each)?.focus();
 
   // The focus on opening: the list's entry, or the content where the list is not shown; for an entry
   // the address names, once the list has it.
@@ -138,7 +138,11 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
     if (focused.current || waiting) return;
     focused.current = true;
     if (view === 'entry' && phone) contentRef.current?.focus();
-    else focusEntry(tabStop);
+    else {
+      // The page chose it: its ring only for a person who came by a key.
+      const shown = entryOf(tabStop);
+      if (shown) focusByPage(shown);
+    }
   });
   useEffect(() => {
     const next = focusNext.current;

@@ -121,10 +121,18 @@ a {
   outline-offset: 2px;
 }
 
-/* The focus that came back to a tile's title when its sheet closed by the pointer (TileSheet): no ring
-   until the person uses a key. */
+/* The focus the page put on a control by itself (focus.ts): no ring until the person uses a key. */
 [data-quiet-focus]:focus-visible,
 :root[data-style] [data-quiet-focus]:focus-visible {
+  outline: none;
+}
+
+/*
+ * What the page focuses by itself and no key reaches (tabindex -1): an opened tile's sheet, the notices,
+ * a folder's or a step's heading, a scrolling part of a window. It shows no ring, in any look; the ring
+ * is the keyboard's, on controls. A control in a row whose keys move the focus (tabs, a list) keeps it.
+ */
+:root [tabindex='-1']:not(a, button, input, select, textarea, [role='tab'], [role='menuitem'], [role='option']):focus {
   outline: none;
 }
 
@@ -1150,10 +1158,6 @@ button.tile-collapse:disabled {
   .page[data-chat-open] .tile-sheet .board-dock-wrap {
     padding-right: 444px;
   }
-}
-
-.tile-sheet:focus {
-  outline: none;
 }
 
 .tile-sheet > .tile {
@@ -2330,18 +2334,6 @@ a.menu-item {
   font-size: var(--fs-3xl);
   font-weight: var(--fw-strong);
   letter-spacing: -0.01em;
-}
-
-.help-part-title:focus,
-.help-contents-title:focus {
-  outline: none;
-}
-
-.help-part-title:focus-visible,
-.help-contents-title:focus-visible {
-  border-radius: 4px;
-  outline: 2px solid var(--board-accent);
-  outline-offset: 3px;
 }
 
 .help-part .md strong {
@@ -6281,12 +6273,6 @@ a.menu-item {
   outline-offset: 2px;
 }
 
-/* A focused region that scrolls shows the ring inside its edge, and only that one. */
-:root[data-style='calm'] .settings-content:focus-visible {
-  outline-offset: -2px;
-  box-shadow: none;
-}
-
 /* A focused field draws its own line in the text colour, twice as strong, and no ring besides. */
 :root[data-style='calm'] :is(.input:focus, .chat-composer:focus-within) {
   border-color: var(--board-fg);
@@ -6630,14 +6616,6 @@ a.menu-item {
   min-height: 0;
   padding: 18px 22px;
   overflow-y: auto;
-}
-
-.settings-content:focus {
-  outline: none;
-}
-
-.settings-content:focus-visible {
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--board-accent) 40%, transparent);
 }
 
 .settings-main > .dialog-foot {
@@ -10441,16 +10419,6 @@ pre.routine-change-before {
   margin-top: -6px;
 }
 
-.onb-step .auth-title:focus {
-  outline: none;
-}
-
-.onb-step .auth-title:focus-visible {
-  outline: 2px solid var(--board-accent);
-  outline-offset: 4px;
-  border-radius: 4px;
-}
-
 .onb-foot {
   display: flex;
   flex-wrap: wrap;
@@ -10753,15 +10721,6 @@ pre.routine-change-before {
   font-weight: var(--fw-strong);
 }
 
-.first-steps :is(.tile-title, .first-step-title):focus {
-  outline: none;
-}
-
-.first-steps :is(.tile-title, .first-step-title):focus-visible {
-  outline: 2px solid var(--board-accent);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
 
 .first-steps-body {
   display: grid;
@@ -10945,16 +10904,6 @@ pre.routine-change-before {
   gap: 2px 8px;
   font-size: var(--fs-l);
   font-weight: var(--fw-strong);
-}
-
-.tile-setup-title:focus {
-  outline: none;
-}
-
-.tile-setup-title:focus-visible {
-  outline: 2px solid var(--board-accent);
-  outline-offset: 2px;
-  border-radius: 4px;
 }
 
 .tile-setup-progress {
@@ -13137,14 +13086,6 @@ summary.code-file-name {
   margin: 0;
   font-size: var(--fs-m);
   font-weight: var(--fw-strong);
-}
-.project-settings-title:focus {
-  outline: none;
-}
-.project-settings-title:focus-visible {
-  outline: 2px solid var(--board-accent);
-  outline-offset: 2px;
-  border-radius: 4px;
 }
 /* What a run proposes for a setting: first on the card, and under its answer in the chat. */
 .project-proposals {
