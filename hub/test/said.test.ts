@@ -4,8 +4,9 @@
 // back to the English text for a code it does not know, and never decides by the English words.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { HUB_SAID, plain, say, sentenceOf, wire, type SayValue } from '../src/said.ts';
-import { RUNNER_SAID, sentenceOf as runnerSentenceOf } from '../../runner/src/said.ts';
+import { HUB_SAID, plain, say, wire } from '../src/said.ts';
+import { sentenceOf } from '@tilee/rules/said-engine';
+import { RUNNER_SAID } from '../../runner/src/said.ts';
 import { SAID_CODE_PATTERN, saidOf } from '../src/shared/types.ts';
 import { setLanguage } from '../../shell/src/i18n/index.ts';
 import { SAID_SENTENCES, saidText, toldText } from '../../shell/src/i18n/said.ts';
@@ -90,16 +91,6 @@ describe('a sentence of the hub or the runner', () => {
     expect(outer).toEqual({ text: 'Not started: the time is up.', said: { code: 'test.outer', values: { reason: { code: 'test.inner' } } } });
     const free = sentenceOf('Not started: {reason}.', 'test.outer', { reason: plain('Something the CLI said') });
     expect(free).toEqual({ text: 'Not started: Something the CLI said.', said: null });
-  });
-
-  it('is made the same way by the hub and by the runner', () => {
-    const cases: [string, Record<string, SayValue>][] = [
-      ['{n} run was skipped.|{n} runs were skipped.', { n: 1 }],
-      ['{n} run was skipped.|{n} runs were skipped.', { n: 3 }],
-      ['{who} said: {what}', { who: 'Codex', what: sentenceOf('it {x}', 'test.inner', { x: 'stopped' }) }],
-      ['Nothing in {place}', {}],
-    ];
-    for (const [template, values] of cases) expect(runnerSentenceOf(template, 'test.same', values)).toEqual(sentenceOf(template, 'test.same', values));
   });
 
   it('goes out as the field and its said', () => {

@@ -16,6 +16,7 @@
     "./taken": "./taken.ts",
     "./refresh-window": "./refresh-window.ts",
     "./run-paths": "./run-paths.ts",
+    "./said-engine": "./said-engine.ts",
     "./wall-clock": "./wall-clock.ts"
   }
 }

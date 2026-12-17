@@ -4,7 +4,7 @@
 // it does not know, for the agents and for logs, and beside it `xSaid`, the code with its values,
 // from which the page makes its own sentence in its language (shell/src/i18n/said.ts).
 // runner/src/said.ts is the same for the runner's sentences; hub/test/said.test.ts checks that the
-// page knows every code of both, with the same English.
+// page knows every code of both, with the same English. Both make a sentence with rules/said-engine.ts.
 //
 // How to add a sentence: give it a code under the heading of its part (a new part gets a heading of
 // its own), make it with `say(code, values)`, and add the page's sentence for the code, with its
@@ -12,7 +12,10 @@
 // (a vendor's error, a script's output), or a sentence (`say(...)`, or the runner's text with its
 // `said`); never a piece of an English sentence: a sentence with two forms gets two codes.
 
-import { CHAT_COMMANDS, INTERNET_LEVEL_TEXT, internetFit, saidOf, type InternetLevel, type Said, type SaidValue } from './shared/types.ts';
+import { plain, sentenceOf, type SayValue, type Sentence } from '@tilee/rules/said-engine';
+import { CHAT_COMMANDS, INTERNET_LEVEL_TEXT, internetFit, saidOf, type InternetLevel, type Said } from './shared/types.ts';
+
+export { plain, sentences, type SayValue, type Sentence } from '@tilee/rules/said-engine';
 
 /**
  * The hub's sentences for a person: code → its English, with `{name}` for a value, and `one|other`
@@ -440,71 +443,14 @@ function helpText(): string {
 
 export type HubCode = keyof typeof HUB_SAID;
 
-/** A sentence for a person: its English text, and its code with its values; `said` is null when a part of it has none. */
-export interface Sentence {
-  text: string;
-  said: Said | null;
-}
-
-/** A value for `say`: a text or a number as it is, or a sentence of its own. */
-export type SayValue = string | number | Sentence;
-
-const PLACE = /\{([a-zA-Z][a-zA-Z0-9]*)\}/g;
-const plural = new Intl.PluralRules('en');
-
-/**
- * `template` with its values in their places, and its code with the values: the English text and
- * the said of one sentence. A sentence among the values gives its text to the English and its said
- * to the said; one without a said leaves the whole sentence without one, so that the page shows it
- * in English rather than half translated.
- */
-export function sentenceOf(template: string, code: string, values: Record<string, SayValue> = {}): Sentence {
-  let form = template;
-  // Two forms only in a sentence with a number: a `|` elsewhere is text (`/web off|search|sites|open`).
-  if (template.includes('|') && template.includes('{n}')) {
-    const [one = '', other = one] = template.split('|');
-    form = typeof values.n === 'number' && plural.select(values.n) === 'one' ? one : other;
-  }
-  const text = form.replace(PLACE, (whole, name: string) => {
-    const value = values[name];
-    return value === undefined ? whole : typeof value === 'object' ? value.text : String(value);
-  });
-  const said: Record<string, SaidValue> = {};
-  for (const [name, value] of Object.entries(values)) {
-    if (typeof value !== 'object') said[name] = value;
-    else if (value.said) said[name] = value.said;
-    else return { text, said: null };
-  }
-  return { text, said: Object.keys(said).length > 0 ? { code, values: said } : { code } };
-}
-
 /** One of the hub's sentences for a person. */
 export function say(code: HubCode, values: Record<string, SayValue> = {}): Sentence {
   return sentenceOf(HUB_SAID[code], code, values);
 }
 
-/** A text no code covers, as a sentence: shown as it is. */
-export function plain(text: string): Sentence {
-  return { text, said: null };
-}
-
 /** A problem of the board with one of the hub's sentences and its code. */
 export function problemOf(level: 'error' | 'warning', file: string, sentence: Sentence): { level: 'error' | 'warning'; file: string; message: string; messageSaid?: Said } {
   return { level, file, message: sentence.text, ...(sentence.said ? { messageSaid: sentence.said } : {}) };
-}
-
-const JOIN_NAMES = ['a', 'b', 'c', 'd', 'e', 'f'] as const;
-
-/** Sentences one after another, joined by a space (code `sentences`, at most six): each keeps its own code. */
-export function sentences(...parts: Sentence[]): Sentence {
-  const list = parts.filter((p) => p.text);
-  if (list.length === 1) return list[0]!;
-  if (list.length > JOIN_NAMES.length) return plain(list.map((p) => p.text).join(' '));
-  return sentenceOf(
-    JOIN_NAMES.slice(0, list.length).map((n) => `{${n}}`).join(' '),
-    'sentences',
-    Object.fromEntries(list.map((p, i) => [JOIN_NAMES[i]!, p])),
-  );
 }
 
 /**
