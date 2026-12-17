@@ -37,6 +37,7 @@ const NAMED = [
   '/api/now', '/api/now/todo', '/api/now/@ann/todo', '/api/routines', '/api/routines/rt_1', '/api/routines/rt_1/run',
   '/api/workspace/runs/run_1/suggestion', '/api/workspace/refresh/todo', '/api/workspace/secrets', '/api/library', '/api/library/lib_1',
   '/api/workspace/jobs/requests', '/api/widgets/search', '/api/workspace/projects/coach/settings/proposals',
+  '/api/workspace/arrange', '/api/workspace/runs/run_1/arrange', '/api/arranged',
 ];
 const OTHERS = [
   '/api/agents', '/api/agents/claude/check', '/api/agents/active', '/api/assets', '/api/board', '/api/chat', '/api/chat/messages', '/api/db',
@@ -99,6 +100,14 @@ describe('the runner\'s list of paths for a run is the hub\'s', () => {
     // The builder searches before it builds; the assistant does not.
     expect(runMayAsk('builder', 'POST', '/api/widgets/search')).toBe(true);
     expect(runMayAsk('assistant', 'POST', '/api/widgets/search')).toBe(false);
+    // An assistant's run reads the summary of the board and sends an order (the hub decides whose); a
+    // builder's does neither, and no run takes the person's own order back.
+    expect(runMayAsk('assistant', 'GET', '/api/workspace/arrange')).toBe(true);
+    expect(runMayAsk('assistant', 'PUT', '/api/workspace/runs/run_1/arrange')).toBe(true);
+    expect(runMayAsk('assistant', 'PUT', '/api/workspace/arrange')).toBe(false);
+    expect(runMayAsk('builder', 'GET', '/api/workspace/arrange')).toBe(false);
+    expect(runMayAsk('builder', 'PUT', '/api/workspace/runs/run_1/arrange')).toBe(false);
+    for (const mode of MODES) expect(runMayAsk(mode, 'DELETE', '/api/arranged')).toBe(false);
     // Every run reads Today (bin/board now: the entries and the tiles' lines); none says a tile's lines.
     for (const mode of MODES) {
       expect(runMayAsk(mode, 'GET', '/api/now')).toBe(true);

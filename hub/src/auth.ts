@@ -275,6 +275,9 @@ export function sourceTokenGuard(refuse: (c: Context, message: string) => Respon
  *   PUT, DELETE     /api/now-note                         the assistant's note at the top of Today
  *   POST            /api/workspace/runs/:run/suggestion   its own run (chat-api.ts)
  *   POST            /api/workspace/runs/:run/tell         its own run, to the person's channels
+ *   GET, HEAD       /api/workspace/arrange                the summary of the person's board
+ *   PUT             /api/workspace/runs/:run/arrange      its own run, the day's order of the board
+ *                                                         (arrange-api.ts refuses all but the arranging routine's)
  * An assistant's run in a chat only (no routine's):
  *   GET, HEAD, PUT  /api/shared/:owner/:widget/data       a widget another user shares with its
  *                                                         user; writing needs the share's `edit`
@@ -311,6 +314,10 @@ export function runTokenMay(kind: RunKind, method: string, pathname: string): bo
   if (/^\/api\/workspace\/projects\/[^/]+\/settings\/proposals$/.test(pathname)) return method === 'POST';
   // What an assistant's run sends to the person's channels on purpose.
   if (/^\/api\/workspace\/runs\/[^/]+\/tell$/.test(pathname)) return mode === 'assistant' && method === 'POST';
+  // The board that arranges itself: the summary for a run of the assistant, the order for the arranging
+  // routine's run (the route refuses every other).
+  if (pathname === '/api/workspace/arrange') return mode === 'assistant' && read;
+  if (/^\/api\/workspace\/runs\/[^/]+\/arrange$/.test(pathname)) return mode === 'assistant' && method === 'PUT';
   // What was given to the person, listed and removed by a run (`bin/board file list` and `remove`);
   // giving is the runner's own (its socket, the workspace token).
   if (pathname === '/api/workspace/files') return read;
@@ -382,9 +389,9 @@ export function runTokenMayWriteShared(run: RunInfo, routine: { approved: boolea
 /** What the 403 for a request outside runTokenMay says, for the kind of run. */
 const RUN_TOKEN_SCOPE: Record<RunKind, string> = {
   assistant:
-    "an assistant's run token in a chat may read what the workspace may read, write the data of the user's own widgets, shared ones included, read and write the data of a widget another user shares with the user (writing only when it is shared to edit), read and write the Now zone and routines, send its run's build suggestion, tell the person something through the channels they chose, propose a value for a project's setting, and list and remove the files given to the person; nothing else",
+    "an assistant's run token in a chat may read what the workspace may read, write the data of the user's own widgets, shared ones included, read and write the data of a widget another user shares with the user (writing only when it is shared to edit), read and write the Now zone and routines, send its run's build suggestion, tell the person something through the channels they chose, propose a value for a project's setting, read the summary of the board, and list and remove the files given to the person; nothing else",
   routine:
-    "a routine's run token may do what an assistant's may in a chat, except that it writes the user's shared widgets only where the user let the routine write them, and never reads or writes a widget another user shares (/api/shared is not for it); nothing else",
+    "a routine's run token may do what an assistant's may in a chat, except that it writes the user's shared widgets only where the user let the routine write them, and never reads or writes a widget another user shares (/api/shared is not for it); the routine the user chose to arrange the board also sends the day's order; nothing else",
   builder:
     "a builder's run token may read what the workspace may read, write the data of the user's own widgets, shared ones included, read and write the Now zone and routines, list and remove the files given to the person, propose a value for a project's setting, ask for a refresh, read the names of secrets, search the user's own widgets and the library, read the library, check a prepared copy and offer entries under its answer; it never offers, takes or withdraws, and never reads or writes a widget another user shares; the runner's own paths and a session's are not for it",
 };

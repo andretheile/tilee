@@ -1570,6 +1570,13 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   ALTER TABLE workspace_projects ADD COLUMN settings_saved_at TEXT;
   `,
+  // 64: the routine that arranges its person's board each morning (arranged.ts). routines.arranges: 1
+  // for at most one routine of a person, which only a session marks (routines-api.ts); marking one takes
+  // the mark off the others. 0 for every other, every one until now. The day's order it makes is kept in
+  // the person's data.sqlite, not here.
+  `
+  ALTER TABLE routines ADD COLUMN arranges INTEGER NOT NULL DEFAULT 0 CHECK (arranges IN (0, 1));
+  `,
 ];
 
 /** The schema version this code works with. */

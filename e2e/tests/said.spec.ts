@@ -268,6 +268,7 @@ test('the board in German: a refresh that did not run, the problems in the notic
         waitingSince: null,
         tell: [],
         wantsTell: [],
+        arranges: false,
       } satisfies Routine,
     ];
     await route.fulfill({ response: res, json: body });

@@ -1523,6 +1523,80 @@ export interface BoardResponse {
   galleryProposals?: true;
   /** Server mode, while the person's Telegram is paired: the tiles whose lines also go to the phone (line-tells.ts). */
   phone?: PhoneState;
+  /**
+   * Server mode, on the owner's own working board only (a session's, never a view of others or the
+   * published one): the order the arranging routine sent for today, while its day is today in the
+   * account's time zone (arranged.ts). Entries it leaves out follow in the person's own order.
+   */
+  arranged?: ArrangedShown;
+}
+
+/** Today's order of the board as the owner's page gets it: the entries' keys, the routine's title then, and when. */
+export interface ArrangedShown {
+  order: string[];
+  routine: string;
+  at: string;
+}
+
+/** The most orders the arranging routine may send for one person in a day. */
+export const ARRANGE_WRITES_PER_DAY = 6;
+/** The most characters of a tile's description the summary of the board carries. */
+export const ARRANGE_DESCRIPTION_MAX = 160;
+
+/** A tile's or folder's state in the summary of the board that the arranging run reads, as far as the hub knows it. */
+export interface ArrangeTileState {
+  /** Data is stored for it (a folder: for one of its own tiles at least); left out for a shared tile, whose data is another person's. */
+  data?: boolean;
+  /** Its refresh script's last run: ok or failed, and when; left out without a refresh script or for a shared tile. */
+  refresh?: { ok: boolean | null; at: string | null };
+  /** A step of its set-up is not done. */
+  setupWaits?: true;
+}
+
+/**
+ * One top-level entry of the board in the summary (`GET /api/workspace/arrange`): its key (`<tile>`,
+ * `@owner/name`, `folder:<key>`), its title and the start of its description, its size, for a
+ * folder the titles of its tiles, what the hub knows of its state, its entry and lines in Today (the
+ * tile's own text, a shared tile's marked with its owner), and the person's `collapsed` choice.
+ * Never a tile's data.
+ */
+export interface ArrangeEntry extends ArrangeTileState {
+  key: string;
+  title: string;
+  description?: string;
+  size: { w: number; h: number };
+  /** A shared tile: its owner's name. */
+  owner?: string;
+  /** A folder: its tiles' titles, in the order a person reads them. */
+  tiles?: string[];
+  /** It waits for the person (a set-up that waits, a failed refresh): the hub puts it first. */
+  waits: boolean;
+  /** Its entry in Today, with who set it. */
+  today?: { reason: string; until: string; by: NowBy };
+  /** Its lines in Today that are not hidden, a shared tile's with its owner's name (as `bin/board now` has them). */
+  lines?: { text: string; from?: string; until: string; owner?: string }[];
+  /** The person's choice: true collapsed, false opened; left out when it follows its page. */
+  collapsed?: boolean;
+}
+
+/** `GET /api/workspace/arrange`: the summary of the person's board for the arranging run. */
+export interface ArrangeSummary {
+  /** Today's date in the account's time zone, and that zone. */
+  today: string;
+  timezone: string;
+  /** Every top-level entry, in the person's own order (phoneOrder). */
+  entries: ArrangeEntry[];
+  /** Today's order, if one was sent. */
+  arranged: ArrangedShown | null;
+  /** How many more orders may be sent today. */
+  writesLeft: number;
+}
+
+/** `PUT /api/workspace/runs/:run/arrange`: the order stored, and the entries that wait for the person, put first whatever was sent. */
+export interface ArrangeResponse {
+  arranged: ArrangedShown;
+  movedFirst: string[];
+  writesLeft: number;
 }
 
 /** A tile's lines on the phone: the tiles the person switched on, own (`name`) and shared (`@owner/name`). */
@@ -3709,6 +3783,11 @@ export interface Routine {
   tell: ChannelName[];
   /** Channels a builder asked to tell its result on, waiting for the user's answer. */
   wantsTell: ChannelName[];
+  /**
+   * It arranges the person's board for the day (arranged.ts): its runs are told how, and may send the
+   * day's order. At most one routine of a person; only the user marks it, with a session.
+   */
+  arranges: boolean;
 }
 
 /** How long a routine that came due waits for its turn behind another routine's run before it is skipped. */

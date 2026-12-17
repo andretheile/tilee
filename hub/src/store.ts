@@ -26,6 +26,9 @@
 // (`allowed`, inside a write's transaction) could open other files, so a file in a transaction is
 // never the one closed.
 //
+// The same file keeps the board's order for a day that the routine which arranges the board sent
+// (arranged.ts): one row, never in an export; an import of an archive drops it.
+//
 // The same file keeps the last answer of each widget's query, so that a board
 // still shows something while its workspace restarts: per widget, query and parameters, the last
 // answer the database gave, with when it gave it. Nothing else of a query's rows is kept anywhere.
@@ -53,6 +56,13 @@ export interface StoredData {
   updatedAt: string;
   /** The user id of the person who wrote it, or null for a script or an agent. */
   by: string | null;
+}
+
+/** The row of the board's order (board_arranged): its day, the orders sent that day, and the order while there is one. */
+export interface StoredArranged {
+  day: string;
+  writes: number;
+  order: { entries: string; run: string; routineId: string; routineTitle: string; at: string } | null;
 }
 
 interface Row {
@@ -192,6 +202,21 @@ const SCHEMA = `
     lines      TEXT NOT NULL,
     updated_at TEXT NOT NULL
   ) STRICT;
+
+  -- The board's order for one day, which the routine that arranges the board sent (arranged.ts): one
+  -- row, for \`day\` (a date in the account's time zone); \`writes\`, how many orders were sent that day;
+  -- the order itself (\`entries\`, the entries' keys as JSON), the run, the routine and its title then,
+  -- and when, all NULL while that day has no order (none was sent, or it was dropped).
+  CREATE TABLE IF NOT EXISTS board_arranged (
+    id            INTEGER PRIMARY KEY CHECK (id = 1),
+    day           TEXT NOT NULL,
+    writes        INTEGER NOT NULL,
+    entries       TEXT,
+    run           TEXT,
+    routine_id    TEXT,
+    routine_title TEXT,
+    at            TEXT
+  ) STRICT;
 `;
 
 /** The columns of each table of SCHEMA. */
@@ -201,6 +226,7 @@ const COLUMNS: Record<string, readonly string[]> = {
   now_zone: ['id', 'entries', 'updated_at'],
   now_lines: ['widget', 'lines', 'updated_at'],
   tile_lines: ['widget', 'lines', 'updated_at'],
+  board_arranged: ['id', 'day', 'writes', 'entries', 'run', 'routine_id', 'routine_title', 'at'],
 };
 
 /** What a file's tables lack of SCHEMA's columns, such as "widget_data without by_id, size"; null when nothing. */
@@ -536,6 +562,53 @@ export class DataStore {
     ).run(widget, lines, new Date(this.#now()).toISOString());
   }
 
+  /**
+   * A widget's stored data reduced to its key `setup`, as `{ setup }`, when that is an object (setupDone
+   * in shared/setup.ts reads which steps are done from it), read in SQLite so that the rest of the data
+   * is never loaded; null otherwise.
+   */
+  setupMarks(user: string, widget: string): unknown {
+    assertWidget(widget);
+    const row = this.#db(user)
+      .prepare("SELECT json_extract(json, '$.setup') AS setup FROM widget_data WHERE widget = ? AND json_valid(json) AND json_type(json, '$.setup') = 'object'")
+      .get(widget) as { setup: string } | undefined;
+    if (!row) return null;
+    try {
+      return { setup: JSON.parse(row.setup) as unknown };
+    } catch {
+      return null;
+    }
+  }
+
+  /** The board's order for a day as stored (arranged.ts reads it), or null when there is no row. */
+  getArranged(user: string): StoredArranged | null {
+    const row = this.#db(user).prepare('SELECT day, writes, entries, run, routine_id, routine_title, at FROM board_arranged WHERE id = 1').get() as
+      | { day: string; writes: number; entries: string | null; run: string | null; routine_id: string | null; routine_title: string | null; at: string | null }
+      | undefined;
+    if (!row) return null;
+    const order =
+      row.entries !== null && row.run !== null && row.routine_id !== null && row.routine_title !== null && row.at !== null
+        ? { entries: row.entries, run: row.run, routineId: row.routine_id, routineTitle: row.routine_title, at: row.at }
+        : null;
+    return { day: row.day, writes: row.writes, order };
+  }
+
+  /** Replaces the row of the board's order: a day, its count of writes, and its order or none; null deletes the row. */
+  setArranged(user: string, value: StoredArranged | null): void {
+    if (value === null) {
+      this.#db(user).prepare('DELETE FROM board_arranged').run();
+      return;
+    }
+    const o = value.order;
+    this.#db(user)
+      .prepare(
+        `INSERT INTO board_arranged (id, day, writes, entries, run, routine_id, routine_title, at) VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET day = excluded.day, writes = excluded.writes, entries = excluded.entries, run = excluded.run,
+           routine_id = excluded.routine_id, routine_title = excluded.routine_title, at = excluded.at`,
+      )
+      .run(value.day, value.writes, o?.entries ?? null, o?.run ?? null, o?.routineId ?? null, o?.routineTitle ?? null, o?.at ?? null);
+  }
+
   /** Whether the user has any stored widget data or Now zone entries. */
   hasUserData(user: string): boolean {
     const file = this.pathFor(user);
@@ -611,6 +684,8 @@ export class DataStore {
         if (keep.has(item.widget)) continue;
         insertWidget.run(item.widget, item.json, item.updatedAt, item.bySelf ? user : null, rowBytes(item.json), item.goneSince);
       }
+      // A day's order of the board is the replaced board's: it goes, and an archive holds none.
+      db.prepare('DELETE FROM board_arranged').run();
       const nowRow = db.prepare('SELECT updated_at FROM now_zone WHERE id = 1').get() as { updated_at: string } | undefined;
       if (!(keepSince && nowRow && nowRow.updated_at >= keepSince)) {
         db.prepare('DELETE FROM now_zone').run();

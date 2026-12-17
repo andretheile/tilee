@@ -22,6 +22,9 @@
  *   PUT, DELETE     /api/now-note                         (bin/board now note, now remove-note)
  *   POST            /api/workspace/runs/:run/suggestion
  *   POST            /api/workspace/runs/:run/tell        (bin/board tell)
+ *   GET, HEAD       /api/workspace/arrange               (bin/board arrange)
+ *   PUT             /api/workspace/runs/:run/arrange     (bin/board arrange --order; the hub refuses all
+ *                                                        but the run of the routine that arranges the board)
  *   GET, HEAD, PUT  /api/shared/:owner/:widget/data       (bin/board data get/set @owner/name; a chat's only, the hub decides)
  * A builder run only:
  *   POST            /api/workspace/refresh/:widget
@@ -49,6 +52,9 @@ export function runMayAsk(mode: 'builder' | 'assistant', method: string, pathnam
   if (/^\/api\/workspace\/projects\/[^/]+\/settings\/proposals$/.test(pathname)) return method === 'POST';
   // What an assistant's run sends to the person's channels on purpose.
   if (/^\/api\/workspace\/runs\/[^/]+\/tell$/.test(pathname)) return mode === 'assistant' && method === 'POST';
+  // `bin/board arrange`, and `arrange --order` (the hub decides whose run may send it).
+  if (pathname === '/api/workspace/arrange') return mode === 'assistant' && read;
+  if (/^\/api\/workspace\/runs\/[^/]+\/arrange$/.test(pathname)) return mode === 'assistant' && method === 'PUT';
   // `bin/board file list` and `remove`; giving is the socket's own path.
   if (pathname === '/api/workspace/files') return read;
   if (/^\/api\/workspace\/files\/[^/]+$/.test(pathname)) return method === 'DELETE';

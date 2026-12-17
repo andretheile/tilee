@@ -315,8 +315,10 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   expect((await w.api('POST', '/api/widgets/todo/push-address', as('quentin'))).status).toBe(201);
   const source = await w.api('POST', '/api/sources', { ...as('quentin'), body: { name: 'quentin-repo', widgets: ['todo'], sites: [], place: true, ends: null } });
   expect(source.status, source.text).toBe(201);
-  const routine = await w.api('POST', '/api/routines', { ...as('quentin'), body: { title: 'Morning', prompt: 'Look', schedule: { kind: 'every', minutes: 15 } } });
+  const routine = await w.api('POST', '/api/routines', { ...as('quentin'), body: { title: 'Morning', prompt: 'Look', schedule: { kind: 'every', minutes: 15 }, arranges: true } });
   expect(routine.status, routine.text).toBe(201);
+  // It arranges his board: today's order is kept in his data file, which goes with the account.
+  expect(w.hub.context.server!.arranged.set('quentin', ['todo'], 'run_quentin', { id: routine.body.id, title: 'Morning' }).ok).toBe(true);
   // Page accounts: one quentin alone manages (it goes with him), one he manages with rosa (it stays).
   expect((await w.api('POST', '/api/page-accounts', { ...as('quentin'), body: { handle: 'quentinclub', name: 'Club' } })).status).toBe(201);
   expect((await w.api('POST', '/api/page-accounts', { ...as('rosa'), body: { handle: 'sharedclub', name: 'Shared' } })).status).toBe(201);

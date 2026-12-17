@@ -15,6 +15,9 @@
 // Whether a routine's widget may start it (`onEvent`) and how often a day
 // (`maxEventRuns`) is the user's; a builder asks with `wantsOnEvent`, as for `wantsWrites`. The
 // runner's POST /api/workspace/routines/run is how a widget's refresh script or job asks.
+//
+// Whether a routine arranges the board (`arranges`) is the user's alone, like `writes`: a token that
+// sends it, true or false, is refused. Marking one takes the mark off the user's other routines.
 
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -129,6 +132,8 @@ const createSchema = z.object({
   // The channels its result is told on (the user's), and a builder's question for them.
   tell: channels.optional(),
   wantsTell: channels.optional(),
+  // It arranges the board each morning (arranged.ts): the user's alone, at most one routine.
+  arranges: z.boolean({ error: 'arranges must be true or false' }).optional(),
 });
 
 const patchSchema = createSchema.partial();
@@ -184,6 +189,10 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
     const answer = routines.list(c.get('user'));
     return c.json({ ...answer, routines: answer.routines.map((r) => shown(c, r)) } satisfies RoutinesResponse);
   });
+
+  /** `arranges` from a token: refused, whatever its value (the user marks the routine in the routines panel). */
+  const arrangesNeedsUser = (c: Context) =>
+    apiError(c, 403, 'arranges_needs_user', 'only the user lets a routine arrange the board, in the routines panel');
 
   const needsUser = (c: Context, what: string) =>
     apiError(c, 403, 'approval_needs_user', `only the user ${what}, in the routines panel; a routine an agent makes or changes waits for that`);
@@ -316,6 +325,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (body instanceof Response) return body;
     const session = c.get('auth') === 'session';
     if (!session && body.approved !== undefined) return needsUser(c, 'allows a routine');
+    if (!session && body.arranges !== undefined) return arrangesNeedsUser(c);
     const extra = await widgetFields(c, body, null);
     if (extra instanceof Response) return extra;
     const events = eventFields(c, body, extra.widget ?? null);
@@ -341,6 +351,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
       maxEventRuns: events.maxEventRuns ?? EVENT_RUNS_DEFAULT,
       tell: told.tell ?? [],
       wantsTell: told.wantsTell ?? [],
+      arranges: body.arranges ?? false,
     };
     const routine = routines.create(c.get('user'), fields);
     if (!routine) return apiError(c, 409, 'too_many_routines', `you can have at most ${ROUTINES_MAX} routines`);
@@ -362,6 +373,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!current) return unknown(c);
     const session = c.get('auth') === 'session';
     if (!session && body.approved !== undefined) return needsUser(c, 'allows a routine');
+    if (!session && body.arranges !== undefined) return arrangesNeedsUser(c);
     const extra = await widgetFields(c, body, current);
     if (extra instanceof Response) return extra;
     const events = eventFields(c, body, extra.widget !== undefined ? extra.widget : current.widget);
@@ -372,6 +384,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
     Object.assign(patch, told);
     if (session) {
       if (body.approved !== undefined) patch.approved = body.approved;
+      if (body.arranges !== undefined) patch.arranges = body.arranges;
     } else {
       // Anything about what it does, when, how loudly or for which widget is a new proposal: it
       // waits for the user, and writes nothing shared.

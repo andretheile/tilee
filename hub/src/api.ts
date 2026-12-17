@@ -39,6 +39,7 @@ import { RateLimiter } from './limiter.ts';
 /** Widget data a workspace writes, per account and minute. */
 const WORKSPACE_DATA_WRITES_PER_MINUTE = 120;
 import { registerPushIntake, registerPushRoutes } from './push-api.ts';
+import { registerArrangeRoutes } from './arrange-api.ts';
 import { registerRoutineRoutes } from './routines-api.ts';
 import { registerSecretRoutes } from './secrets-api.ts';
 import { registerMailboxRoutes } from './mailboxes-api.ts';
@@ -183,6 +184,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerChannelRoutes(app, ctx);
   registerNowRoutes(app, ctx);
   registerRoutineRoutes(app, ctx);
+  // The board that arranges itself: the summary and the order of the arranging routine's run, the person's way back.
+  registerArrangeRoutes(app, ctx);
   registerAssetRoutes(app, ctx);
   registerGivenFileRoutes(app, ctx);
   registerEditRoutes(app, ctx);
@@ -299,6 +302,9 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
         if (view === 'draft' && known) ctx.server.lineTells.keepOnly(user, allPinnedWidgets(board.pinned).filter((w) => Object.hasOwn(widgets, w)));
         body.phone = ctx.server.lineTells.state(user);
       }
+      // Today's order of the board, on the owner's own working board alone.
+      const arranged = view === 'draft' && c.get('auth') === 'session' ? ctx.server.arranged.shown(user) : null;
+      if (arranged) body.arranged = arranged;
     }
     return c.json(body);
   });

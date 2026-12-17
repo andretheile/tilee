@@ -22,13 +22,13 @@
 // code calls a widget.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { setupAction, setupDone, SETUP_TITLE_MAX, type ProjectView, type TileRunInfo, type WidgetManifest, type WidgetSetupStep } from '@tilee/hub/shared';
+import { settingsStepDone, setupAction, setupDone, SETUP_TITLE_MAX, type ProjectView, type TileRunInfo, type WidgetManifest, type WidgetSetupStep } from '@tilee/hub/shared';
 import type { BoardClient } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { keepTilePageChosen, tilePageChosen } from '../tile-setup.ts';
 import { CloseIcon, PlayIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
 import { JobAskField, JobDefinitionView, jobErrorText, jobsBlocked, JobStrip, useJobAnswer, useJobs } from './Jobs.tsx';
-import { ProjectSettingsForm, settingsStepDone } from './ProjectSettings.tsx';
+import { ProjectSettingsForm } from './ProjectSettings.tsx';
 import { connectorSecretsNotice, secretsNotice, ValueForm, valueNote } from './Secrets.tsx';
 import { Step, type StepState } from './Steps.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';

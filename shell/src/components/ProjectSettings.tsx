@@ -40,18 +40,6 @@ function openSettingsAt(entry: ShownEntry): void {
   else navigate(settingsPath(entry), { state: { [SETTINGS_ENTRY]: true }, scroll: false });
 }
 
-/**
- * Whether a tile's `settings` step is done, as the hub knows it: every required setting has a value
- * and the person saved them once. A project whose contract declares none (or none that count, or a
- * repository) leaves nothing to set. Never from the tile's data.
- */
-export function settingsStepDone(summary: ProjectSettingsSummary | undefined): boolean {
-  if (!summary) return false;
-  if (summary.state === 'not_read') return false;
-  if (summary.state !== 'declared' || summary.count === 0) return true;
-  return summary.missing.length === 0 && summary.savedAt !== null;
-}
-
 /** Whether a project has settings the person can set (the tile's menu offers them then). */
 export function hasSettings(summary: ProjectSettingsSummary | undefined): boolean {
   return summary?.state === 'declared' && summary.count > 0;

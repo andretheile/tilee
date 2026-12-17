@@ -12,6 +12,8 @@
 // only as the hub knows it (every required setting has a value, and the person saved them once),
 // never by the tile's data.
 
+import type { ProjectSettingsSummary } from './types.ts';
+
 /** The most steps a tile names. */
 export const SETUP_STEPS_MAX = 6;
 /** A step's id: a short lower-case name. */
@@ -68,4 +70,16 @@ function isPlain(value: unknown): value is object {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
   const proto = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Whether a tile's `settings` step is done, as the hub knows it: every required setting has a value
+ * and the person saved them once. A project whose contract declares none (or none that count, or a
+ * repository) leaves nothing to set. Never from the tile's data.
+ */
+export function settingsStepDone(summary: ProjectSettingsSummary | undefined): boolean {
+  if (!summary) return false;
+  if (summary.state === 'not_read') return false;
+  if (summary.state !== 'declared' || summary.count === 0) return true;
+  return summary.missing.length === 0 && summary.savedAt !== null;
 }

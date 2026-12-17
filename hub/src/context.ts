@@ -2,6 +2,7 @@ import type { SourceStore } from './sources.ts';
 import type { PublishHub } from './publish.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import type { AccountStore } from './accounts.ts';
+import type { ArrangedBoards } from './arranged.ts';
 import type { AgentAccessStore } from './agent-access.ts';
 import type { CheckHub } from './checks.ts';
 import type { CodeHub } from './codes.ts';
@@ -130,6 +131,8 @@ export interface ServerParts {
   tileChats: TileChatStore;
   /** Routines and their scheduler. */
   routines: RoutineHub;
+  /** The board's order for a day, which the routine that arranges the board sent (arranged.ts). */
+  arranged: ArrangedBoards;
   /** A tile's lines on the phone: the switches, and the timer that sends them. */
   lineTells: LineTells;
   /** The users' background pictures. */

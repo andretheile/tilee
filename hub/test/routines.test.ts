@@ -92,6 +92,8 @@ describe('the API', () => {
       // Told on the board only.
       tell: [],
       wantsTell: [],
+      // It does not arrange the board.
+      arranges: false,
     });
     await page.waitFor((e) => e.event === 'routines');
     // Quiet and on unless asked otherwise.

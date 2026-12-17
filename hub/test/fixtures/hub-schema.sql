@@ -1,4 +1,4 @@
--- user_version 63
+-- user_version 64
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -1294,7 +1294,7 @@ CREATE TABLE routines (
     waiting_since  TEXT,
     tell           TEXT NOT NULL DEFAULT '[]',
     wants_tell     TEXT NOT NULL DEFAULT '[]'
-  ) STRICT;
+  , arranges INTEGER NOT NULL DEFAULT 0 CHECK (arranges IN (0, 1))) STRICT;
 
 -- table run_tokens on run_tokens
 CREATE TABLE run_tokens (

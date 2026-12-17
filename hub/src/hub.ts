@@ -70,6 +70,7 @@ import { TablesAndKeptHub } from './tables-and-kept.ts';
 import { QueryHub } from './queries.ts';
 import { UsageStore } from './usage.ts';
 import { RoutineHub } from './routines.ts';
+import { ArrangedBoards } from './arranged.ts';
 import { RuntimeErrorLog } from './runtime-errors.ts';
 import { SecretReports } from './secret-reports.ts';
 import { MailboxStore } from './mailboxes.ts';
@@ -573,10 +574,13 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       },
       // A routine due while its workspace sleeps runs as always, after the wake.
       sleeping: (user) => parts.sleep.wakeIfAsleep(user, 'routine'),
+      // The day's order goes with the arranging routine's mark; the publish after it tells the page.
+      arrangeEnded: (user) => void parts.arranged.drop(user),
       now: options.now,
       tickMs: options.routineTickMs,
       log: options.log ?? ((line) => console.error(line)),
     }),
+    arranged: new ArrangedBoards({ store, timezone: (user) => accounts.timezone(user) ?? 'UTC', now: options.now }),
     // Made with the context, below.
     lineTells: null as unknown as LineTells,
     checks: new CheckHub({
