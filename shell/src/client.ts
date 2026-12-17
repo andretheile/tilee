@@ -1094,7 +1094,7 @@ type Load = ({ path: string; error?: 'sharedError' | 'routinesError' } | { load:
   resync?: Reload;
 };
 
-/** What the page loads, by its key in the state. */
+/** What the page loads, by its key in the state. A resync loads again what an event would have. */
 const LOADS = {
   // The background picture, changed in this or another tab.
   assets: { path: '/api/assets', event: 'assets', on: 'always', resync: 'server' },
@@ -1109,23 +1109,23 @@ const LOADS = {
   history: { load: 'loadHistory', event: 'history', on: 'loaded', resync: 'loaded' },
   widgetHistory: { load: 'loadWidgetHistory', event: 'history', on: 'loaded', resync: 'loaded' },
   // The model settings, changed in the settings or with a chat command.
-  models: { path: '/api/agents/models', event: 'models', on: 'loaded' },
+  models: { path: '/api/agents/models', event: 'models', on: 'loaded', resync: 'loaded' },
   routines: { path: '/api/routines', error: 'routinesError', event: 'routines', on: 'loaded', resync: 'loaded' },
   storage: { path: '/api/me/storage', event: 'storage', on: 'loaded', resync: 'loaded' },
   // Jobs and the allowance.
   jobs: { path: '/api/jobs', event: 'jobs', on: 'always', resync: 'server' },
   // The page's settings, changed in this or another tab.
-  pageSettings: { path: '/api/me/page', event: 'page', on: 'loaded' },
+  pageSettings: { path: '/api/me/page', event: 'page', on: 'loaded', resync: 'loaded' },
   pageAccounts: { path: '/api/page-accounts' },
   pushAddresses: { path: '/api/push-addresses', event: 'push-addresses', on: 'loaded', resync: 'loaded' },
   // Messages outside the board: paired, unpaired or switched, also by the bot.
   channels: { path: '/api/channels', event: 'channels', on: 'loaded', resync: 'loaded' },
   // Files given to the person: given, removed, or gone with their widget.
-  givenFiles: { path: '/api/files', event: 'given-files', on: 'loaded' },
+  givenFiles: { path: '/api/files', event: 'given-files', on: 'loaded', resync: 'loaded' },
   // Publishing: a source made or ended, or one that published.
   sources: { path: '/api/sources', event: 'sources', on: 'loaded', resync: 'loaded' },
   // External repository projects and update proposals.
-  projects: { path: '/api/projects', event: 'projects', on: 'loaded' },
+  projects: { path: '/api/projects', event: 'projects', on: 'loaded', resync: 'loaded' },
 } satisfies { [K in keyof ClientState]?: Load };
 
 type LoadKey = keyof typeof LOADS;
@@ -1521,12 +1521,17 @@ export class BoardClient implements DataSource {
     for (const conversation of this.#conversations()) if (this.#state.chats[conversation]) void this.loadChat(conversation);
     if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     void this.loadSecrets();
+    void this.loadMailbox();
+    void this.loadConnectors();
+    if (this.#state.workspacePairing !== null) void this.loadWorkspacePairing().catch(() => {});
+    if (this.#server) void this.#builderChanged();
     if (this.#server) void this.loadConnect();
     if (this.#server) void this.loadOnboarding();
     this.#reloadAdmin();
     this.#loadNoticesSoon();
-    // Whatever shows the library loads it again.
-    this.#set({ libraryStamp: this.#state.libraryStamp + 1 });
+    // Whatever shows the library, a connector's tiles, or the assistant's tables and the kept originals loads them again.
+    const { libraryStamp, connectorsStamp, tablesAndKeptStamp } = this.#state;
+    this.#set({ libraryStamp: libraryStamp + 1, connectorsStamp: connectorsStamp + 1, tablesAndKeptStamp: tablesAndKeptStamp + 1 });
     for (const name of this.#data.keys()) void this.#fetchData(name);
   }
 
