@@ -165,7 +165,7 @@ test('a routine the assistant proposes shows in the chat in full, and runs only 
   const dialog = page.locator('dialog.settings-dialog');
   await expect(dialog.locator('.routine-row')).toHaveCount(1);
   await expect(dialog.locator('.routine-waiting')).toHaveText('· waiting for you');
-  await expect(dialog.getByRole('button', { name: 'Run Weather now' })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Run Weather now' })).toHaveCount(0);
   await dialog.getByRole('group', { name: 'Routine “Weather”: waiting for you' }).getByRole('button', { name: 'Allow' }).click();
   await expect(dialog.locator('.routine-waiting')).toHaveCount(0);
   await expect(dialog.locator('.routine-schedule')).toContainText('next');
