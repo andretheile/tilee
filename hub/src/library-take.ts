@@ -12,7 +12,7 @@ import { answerHub, tooManyHubEdits } from './edit-api.ts';
 import { apiError, readBody, workspaceOffline } from './http.ts';
 import { isHubNativeBoard, takeIntoHubBoard } from './hub-board.ts';
 import { langOf, tokenNotAllowed, tooManyJudgments, unknownEntry } from './library-api.ts';
-import { galleryName, galleryProjectOf, ideaBy, ideaPlaybook, parsedExample, takenFiles, withRecord, zoneOrNull, type CopyFrom, type EntryRecord, type LoadedStarter } from './library.ts';
+import { galleryName, galleryProjectOf, ideaBy, ideaPlaybook, takenFiles, withRecord, type CopyFrom, type EntryRecord, type LoadedStarter } from './library.ts';
 import { cardTextIn, type IdeaRecord, type ProjectRecord } from './galleries.ts';
 import type { PlaybookDelivery } from './playbooks.ts';
 import { projectYes } from './projects.ts';
@@ -149,7 +149,6 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
   let name: string;
   let version: number;
   let hasScript: boolean;
-  let example: unknown = null;
   /** What comes of an idea's instructions for the assistant, by the person's word; none for every other source. */
   let delivery: PlaybookDelivery | undefined;
   /** An idea's project of its gallery, as the hub lists it now (an idea is shown only with it). */
@@ -189,7 +188,6 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
     name = entry.widget;
     version = entry.version;
     hasScript = entry.hasScript;
-    example = parsedExample(entry.exampleText);
   } else if (found.idea) {
     const idea = found.idea;
     // As an entry is taken, from someone outside this server.
@@ -224,10 +222,9 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
     name = idea.name;
     version = idea.version;
     hasScript = idea.hasScript;
-    example = parsedExample(idea.files.find((f) => f.path === 'example.json')?.content ?? 'null');
   } else {
     const starter = found.starter;
-    const taken = library.gallery.take(starter, lang, zoneOrNull(server.accounts.timezone(user)));
+    const taken = library.gallery.take(starter, lang);
     const recorded = withRecord(taken.files, { entry: starter.id, version: starter.version, by: ctx.config.appName, lang });
     if (!recorded) return unknownEntry(c);
     files = recorded;
@@ -235,7 +232,6 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
     name = starter.name;
     version = starter.version;
     hasScript = starter.hasScript;
-    example = taken.data;
   }
   const toWrite = takenFiles(files);
   let counted = false;
@@ -268,7 +264,7 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
       if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
       library.noteTake(user);
       counted = true;
-      const answer = await takeIntoHubBoard(ctx, user, { entry: id, name: body.as ?? name, files: toWrite, place: body.place ?? true, example, title, may: c.get('stillAuthorized') });
+      const answer = await takeIntoHubBoard(ctx, user, { entry: id, name: body.as ?? name, files: toWrite, place: body.place ?? true, title, may: c.get('stillAuthorized') });
       const answered = answerHub(c, ctx, answer, answer.kind === 'done' && answer.outcome.widget ? { widget: answer.outcome.widget } : {});
       if (answered) return answered;
       // The board became a workspace's meanwhile: the take goes there, as below.

@@ -215,7 +215,7 @@ describe('a take of an idea of the product\'s gallery that brings instructions f
     // A board on the hub takes the product's idea as a tile without them, and needs no word on them.
     world.addUser('carol');
     server().accounts.moveWorkspace('carol', 'hub');
-    await seedHubBoard(world.hub.context, 'carol', 'en', null);
+    await seedHubBoard(world.hub.context, 'carol', 'en');
     expect((await world.api<LibraryEntryFull>('GET', `/api/library/${PACKING}`, { as: 'carol' })).body).not.toHaveProperty('instructions');
     const onHub = await take({}, 'carol');
     expect(onHub.status, onHub.text).toBe(202);

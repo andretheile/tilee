@@ -59,13 +59,13 @@ describe('open registration and Hub-native boards', () => {
     expect(me.status).toBe(200);
     expect(me.body).toMatchObject({ user: { id: 'alice', name: 'Alice' }, workspaceMode: 'hub', onboarding: 'done' });
 
-    // Hub-native board is immediately ready and seeded with the todo starter tile.
+    // Hub-native board is immediately ready, and empty: the person takes the tiles they want.
     const onboarding = await alice.api('GET', '/api/onboarding');
     expect(onboarding.body.workspace.state).toBe('ready');
     const board = await alice.api('GET', '/api/board');
     expect(board.status).toBe(200);
-    expect(board.body.widgets.todo).toBeDefined();
-    expect(board.body.board.pinned.some((p: { widget: string }) => p.widget === 'todo')).toBe(true);
+    expect(board.body.widgets).toEqual({});
+    expect(board.body.board).toMatchObject({ title: 'My board', pinned: [] });
 
     // Hub-native accounts do not take a managed workspace slot.
     expect(world.hub.context.server!.accounts.places(2)).toEqual({ total: 2, used: 0, held: 0, left: 2 });
@@ -111,14 +111,7 @@ describe('open registration and Hub-native boards', () => {
     const afterTheme = await alice.api('GET', '/api/board');
     expect(afterTheme.body.theme).toMatchObject({ mode: 'dark', style: 'soft', accent: '#2f9e44' });
 
-    // 2. Layout edit applies directly on the Hub without a runner.
-    const layoutRes = await alice.api('PUT', '/api/layout', { pinned: [{ widget: 'todo', x: 2, y: 1, w: 5, h: 4 }] });
-    expect(layoutRes.status).toBe(202);
-    expect(layoutRes.body.applied).toBe('hub');
-    const afterLayout = await alice.api('GET', '/api/board');
-    expect(afterLayout.body.board.pinned).toEqual([{ widget: 'todo', x: 2, y: 1, w: 5, h: 4 }]);
-
-    // 3. Taking a script-free starter from the gallery installs it directly on the Hub with its example data.
+    // 2. Taking a script-free starter from the gallery installs it directly on the Hub, without its example data.
     const shoppingInfo = await alice.api('GET', '/api/library/st_shopping?lang=en');
     expect(shoppingInfo.status).toBe(200);
     const takeFree = await alice.api('POST', '/api/library/st_shopping/take?lang=en', { version: shoppingInfo.body.version, place: true });
@@ -130,7 +123,14 @@ describe('open registration and Hub-native boards', () => {
     expect(afterTake.body.board.pinned.some((p: { widget: string }) => p.widget === 'shopping')).toBe(true);
     const shoppingData = await alice.api('GET', '/api/data/shopping');
     expect(shoppingData.status).toBe(200);
-    expect(shoppingData.body.data).not.toBeNull();
+    expect(shoppingData.body.data).toBeNull();
+
+    // 3. Layout edit applies directly on the Hub without a runner.
+    const layoutRes = await alice.api('PUT', '/api/layout', { pinned: [{ widget: 'shopping', x: 2, y: 1, w: 5, h: 4 }] });
+    expect(layoutRes.status).toBe(202);
+    expect(layoutRes.body.applied).toBe('hub');
+    const afterLayout = await alice.api('GET', '/api/board');
+    expect(afterLayout.body.board.pinned).toEqual([{ widget: 'shopping', x: 2, y: 1, w: 5, h: 4 }]);
 
     // 4. Taking a starter WITH a script (weather) is refused on Hub-native boards with 409 needs_workspace.
     const weatherInfo = await alice.api('GET', '/api/library/st_weather?lang=en');
@@ -240,6 +240,8 @@ describe('hostile-runner rate limits', () => {
   it('hands the hub board over to the workspace token while the mark is set, and refuses sessions', async () => {
     world = await createMailWorld({ config: { registration: 'open', workspaceMode: 'byo' } });
     const alice = await openSignUp(world, { address: 'alice@example.org', handle: 'alice', name: 'Alice' });
+    const todo = await alice.api('GET', '/api/library/st_todo?lang=en');
+    expect((await alice.api('POST', '/api/library/st_todo/take?lang=en', { version: todo.body.version, place: true })).status).toBe(202);
 
     // Session auth is refused on the runner-only /api/workspace/handover.
     expect((await alice.api('GET', '/api/workspace/handover')).status).toBe(403);

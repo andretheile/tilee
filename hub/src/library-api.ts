@@ -67,7 +67,6 @@ import { PROPOSAL_LIMITS, projectInputOf, proposalHash, type StoredProject } fro
 import { lockSha256 } from './projects.ts';
 import { packageKey, packageLock } from '@tilee/rules/project-request';
 import { noteTake } from './people.ts';
-import { dataChanged } from './shares.ts';
 import {
   ENTRY_FILE_PATTERN,
   ENTRY_ID_PATTERN,
@@ -144,7 +143,7 @@ interface TakeWait {
   alias?: string;
   /** The project this take made, which goes again when the take fails. */
   madeProject?: string;
-  /** An update of a taken tile: it writes no example, and counts as no take of its source. */
+  /** An update of a taken tile: it counts as no take of its source. */
   update?: true;
   /** What came of the instructions for the assistant of an idea of the product's gallery, recorded once it is done. */
   playbook?: PlaybookDelivery;
@@ -565,8 +564,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     const starter = found.starter;
     let view = starterView(starter, lang, library.starterTaken(starter.name), ctx.config.appName);
     if (session) view = { ...view, preview: previewUrl(server, ctx.config.widgetOrigin, user, session, 's', starter.name, String(starter.version), lang) };
-    const taken = library.gallery.take(starter, lang, zoneOrNull(server.accounts.timezone(user)));
-    return entryFull(view, taken.files, taken.data);
+    return entryFull(view, library.gallery.take(starter, lang).files, library.gallery.example(starter, lang, zoneOrNull(server.accounts.timezone(user))));
   };
 
   /** The owner's prepared copy, read without looking into its text (cheap); null when nothing is prepared. */
@@ -990,40 +988,14 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (outcome.ok && outcome.widget && wait && !wait.update) noteTake(ctx, user, outcome.widget, wait.entry);
     // What came of the tile's instructions for the assistant, recorded in the same turn: the person's no keeps them off.
     if (outcome.ok && outcome.widget && wait?.playbook && WIDGET_NAME_PATTERN.test(outcome.widget)) server.playbooks.delivered(user, outcome.widget, wait.playbook);
-    void (async () => {
-      try {
-      // An update leaves the tile's data as it is: a source's example is never written over it.
-      if (outcome.ok && outcome.widget && wait && !wait.update && WIDGET_NAME_PATTERN.test(outcome.widget)) {
-        // The example becomes the copy's first data, only where nothing is stored yet. It is
-        // read now: an entry's of the version taken, which is gone when its owner offered
-        // another one meanwhile; a starter's in the taker's language and time zone.
-        let example: unknown = null;
-        if (STARTER_ID_PATTERN.test(wait.entry)) {
-          const starter = library.gallery.get(wait.entry);
-          if (starter && starter.version === wait.version) example = library.gallery.example(starter, wait.lang, zoneOrNull(server.accounts.timezone(user)));
-        } else if (GALLERY_IDEA_ID_PATTERN.test(wait.entry)) {
-          const idea = galleries.store.idea(wait.entry);
-          if (idea && idea.version === wait.version) example = parsedExample(idea.files.find((f) => f.path === 'example.json')?.content ?? 'null');
-        } else {
-          const entry = library.entry(wait.entry);
-          if (entry && entry.version === wait.version) example = parsedExample(entry.exampleText);
-        }
-        if (example !== null && example !== undefined) {
-          try {
-            const result = ctx.store.write(user, outcome.widget, JSON.stringify(example), { allowed: () => true, base: null });
-            if (result.ok) await dataChanged(ctx, user, outcome.widget, example, result.updatedAt, null);
-          } catch (error) {
-            console.error(`library.take-data ${user}: ${(error as Error).name}`);
-          }
-        }
-        noteTaken(server, wait.entry, user);
-      }
-      } catch (error) {
-        // The hub is closing, or the account went meanwhile: the take is done, its count and data are not.
-        console.error(`library.take-answer ${user}: ${(error as Error).name}`);
-      }
-      ctx.bus.publish(user, { event: 'trigger', data: outcome });
-    })();
+    // A take writes no data: the copy starts empty and invites (the example is the gallery's preview's only).
+    try {
+      if (outcome.ok && outcome.widget && wait && !wait.update && WIDGET_NAME_PATTERN.test(outcome.widget)) noteTaken(server, wait.entry, user);
+    } catch (error) {
+      // The hub is closing, or the account went meanwhile: the take is done, its count is not.
+      console.error(`library.take-answer ${user}: ${(error as Error).name}`);
+    }
+    ctx.bus.publish(user, { event: 'trigger', data: outcome });
   });
 
   // --- the runner's upload of prepared copies -------------------------------------------

@@ -22,12 +22,12 @@ import { errorScope, workspaceStatus } from './context.ts';
 import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
 import { HANDOVER_TRIES, HandoverState, sameText, type Left, type LeftFile, type NotHeld } from './handover-state.ts';
 import { HubHistory, REVISION_ID_PATTERN, textHash, type HubRevision } from './hub-history.ts';
-import { noteTaken, zoneOrNull } from './library.ts';
+import { noteTaken } from './library.ts';
 import { RateLimiter } from './limiter.ts';
 import { megabytes } from './runner-uploads.ts';
 import { say, sentences, type Sentence } from './said.ts';
 import { noteTake } from './people.ts';
-import { afterPublishedUpload, dataChanged } from './shares.ts';
+import { afterPublishedUpload } from './shares.ts';
 import { SNAPSHOT_RECORD, storedBytes, type CheckedUpload, type LoadedSnapshot, type SnapshotStore, type UploadCheck } from './snapshots.ts';
 import {
   BOARD_MAX_WIDGETS,
@@ -649,52 +649,24 @@ export function applyHubTheme(ctx: HubContext, userId: string, theme: ThemeFile,
 // ---------------------------------------------------------------- the first board
 
 /**
- * The board a new account whose board lives on the hub starts with: an empty one in its language and
- * the gallery's `todo`, when the administrator has not hidden it, with its example as its first data.
- * The caller goes on whatever happens here: an account without it gets an empty board at its first edit.
+ * The board a new account whose board lives on the hub starts with: an empty one in its language, with
+ * no tile. The caller goes on whatever happens here: an account without it gets an empty board at its first edit.
  */
-export async function seedHubBoard(ctx: HubContext, userId: string, lang: Language, timeZone: string | null): Promise<void> {
+export async function seedHubBoard(ctx: HubContext, userId: string, lang: Language): Promise<void> {
   // Whoever made the account goes on; the failure is logged.
-  await makeFirstBoard(ctx, userId, lang, timeZone).catch((error: Error) => {
+  await makeFirstBoard(ctx, userId, lang).catch((error: Error) => {
     console.error(`hubboard.seed-failed ${userId}: ${error.name} ${String(error.message).slice(0, 200)}`);
   });
 }
 
-async function makeFirstBoard(ctx: HubContext, userId: string, lang: Language, timeZone: string | null): Promise<void> {
-  const server = ctx.server;
-  if (!server) return;
-  const starter = server.library.visibleStarter('st_todo');
-  const taken = starter && !starter.hasScript ? server.library.gallery.take(starter, lang, zoneOrNull(timeZone)) : null;
-  const answer = await runEdit(ctx, userId, () => ({
+async function makeFirstBoard(ctx: HubContext, userId: string, lang: Language): Promise<void> {
+  if (!ctx.server) return;
+  await runEdit(ctx, userId, () => ({
     outcome: { type: 'board-edit', edit: 'layout' },
     message: 'Initial board',
     author: ctx.config.appName,
-    before: () => {
-      if (taken) noteTake(ctx, userId, 'todo', 'st_todo');
-    },
-    after: async () => {
-      if (!taken) return;
-      const html = taken.files.find((f) => f.path === 'index.html')?.content;
-      const manifest = taken.files.find((f) => f.path === 'widget.json')?.content;
-      if (html !== undefined && manifest !== undefined) await server.hubBoards.history.noteTaken(userId, 'todo', { entry: 'st_todo', html, manifest });
-    },
-    build: () => {
-      const files = defaultBoard(lang);
-      if (taken) {
-        for (const file of taken.files) if (file.path === 'index.html' || file.path === 'widget.json') setFile(files, `widgets/todo/${file.path}`, file.content);
-        const placed = withTile(files['board.json']!, 'todo', manifestSize(files['widgets/todo/widget.json']));
-        if (typeof placed === 'string') setFile(files, 'board.json', placed);
-      }
-      return { files };
-    },
+    build: () => ({ files: defaultBoard(lang) }),
   }));
-  if (answer.kind === 'done' && answer.revision && taken && taken.data !== null && taken.data !== undefined) {
-    try {
-      ctx.store.write(userId, 'todo', JSON.stringify(taken.data), { allowed: () => true, base: null });
-    } catch {
-      // Non-fatal: the tile opens with its own empty state.
-    }
-  }
 }
 
 // ---------------------------------------------------------------- a take, on the hub
@@ -706,7 +678,6 @@ interface HubTakeOptions {
   /** index.html and widget.json, checked before (library-api.ts). */
   files: LibraryFile[];
   place: boolean;
-  example: unknown;
   title: string;
   may?: () => boolean;
 }
@@ -756,14 +727,6 @@ export async function takeIntoHubBoard(ctx: HubContext, userId: string, options:
     },
     options.may,
   );
-  if (answer.kind === 'done' && answer.revision && options.example !== null && options.example !== undefined) {
-    try {
-      const written = ctx.store.write(userId, chosen, JSON.stringify(options.example), { allowed: () => true, base: null });
-      if (written.ok) await dataChanged(ctx, userId, chosen, options.example, written.updatedAt, null);
-    } catch {
-      // Non-fatal: the tile opens cleanly even if its example is not written.
-    }
-  }
   if (answer.kind === 'done' && answer.revision) noteTaken(server, options.entry, userId);
   return answer;
 }

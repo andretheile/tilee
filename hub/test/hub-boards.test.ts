@@ -37,7 +37,7 @@ async function disconnect(w: World, handle: string): Promise<void> {
 async function hubAccount(w: World, handle: string): Promise<void> {
   w.addUser(handle);
   server(w).accounts.setWorkspaceMode(handle, 'hub');
-  await seedHubBoard(w.hub.context, handle, 'en', null);
+  await seedHubBoard(w.hub.context, handle, 'en');
 }
 
 const THEME = { version: 1, mode: 'dark', style: 'soft', accent: '#2f9e44', radius: 16, font: 'rounded', fontSize: 'medium', density: 'comfortable' };
@@ -49,6 +49,13 @@ async function upload(w: World, handle: string, kind: 'draft' | 'published', fil
 const stored = (w: World, handle: string, view: string, rel: string) => fs.readFileSync(path.join(w.dataDir, 'users', handle, 'snapshots', view, ...rel.split('/')), 'utf8');
 
 const starterVersion = async (w: World, handle: string, id: string) => (await w.api('GET', `/api/library/${id}?lang=en`, { as: handle })).body.version as number;
+
+/** The person takes the gallery's to-do list onto their board on the hub, as the page does: its tile, and no data. */
+async function takeTodo(w: World, handle: string): Promise<void> {
+  const taken = await w.api('POST', '/api/library/st_todo/take?lang=en', { as: handle, body: { version: await starterVersion(w, handle, 'st_todo'), place: true } });
+  expect(taken.status, taken.text).toBe(202);
+  expect(taken.body.widget).toBe('todo');
+}
 
 /** An entry of mallory's, stored as the offer's check would never let it be (an older entry, or a gap of the check). */
 function storedEntry(w: World, widgetJson: Record<string, unknown>, extra: { hasScript?: boolean; files?: { path: string; content: string }[] } = {}) {
@@ -104,7 +111,7 @@ describe('who writes, and the board handed to a workspace', () => {
     await w.person('alice');
     const alice = await w.signedIn('alice');
     w.hub.context.server!.accounts.setWorkspaceMode('alice', 'hub');
-    await seedHubBoard(w.hub.context, 'alice', 'en', null);
+    await seedHubBoard(w.hub.context, 'alice', 'en');
     const first = await alice.api('POST', '/api/me/workspace/token', { password: PASSWORD });
     expect(first.status).toBe(201);
     const repo = {
@@ -166,6 +173,7 @@ describe('one writer at a time', () => {
   it('a theme and a layout edit at the same time both stay', async () => {
     world = await createWorld();
     await hubAccount(world, 'alice');
+    await takeTodo(world, 'alice');
     for (let i = 0; i < 5; i++) {
       const accent = `#00000${i}`;
       const [theme, layout] = await Promise.all([
@@ -343,7 +351,9 @@ describe('history, going back, and removing a tile', () => {
   it('removes a tile: its folder goes, its data stays 7 days, and "Bring back" puts it and its tile back', async () => {
     world = await createWorld();
     await hubAccount(world, 'alice');
-    expect((await world.api('GET', '/api/data/todo', { as: 'alice' })).body.data).not.toBeNull();
+    await takeTodo(world, 'alice');
+    expect((await world.api('GET', '/api/data/todo', { as: 'alice' })).body.data).toBeNull();
+    expect((await world.api('PUT', '/api/data/todo', { as: 'alice', body: { items: [{ id: 'a', text: 'Milk', done: false }] } })).status).toBe(200);
     const removed = await world.api('DELETE', '/api/widgets/todo', { as: 'alice' });
     expect(removed.status).toBe(202);
     expect(removed.body.outcome).toMatchObject({ type: 'board-edit', edit: 'remove', widget: 'todo', ok: true });
@@ -361,7 +371,7 @@ describe('history, going back, and removing a tile', () => {
     expect(board.body.widgets.todo).toBeDefined();
     expect(board.body.board.pinned.map((p: { widget: string }) => p.widget)).toEqual(['todo']);
     const widget = await world.api('GET', '/api/widgets/todo/history', { as: 'alice' });
-    expect(widget.body.commits.map((c: { message: string }) => c.message.split(' ')[0])).toEqual(['Restore', 'Remove', 'Initial']);
+    expect(widget.body.commits.map((c: { message: string }) => c.message.split(' ')[0])).toEqual(['Restore', 'Remove', 'Add']);
   });
 
   it('a board with 200 widgets can take again once one is removed; a workspace\'s board removes nothing on the hub', async () => {
@@ -464,18 +474,19 @@ describe('the look a new board starts with', () => {
 });
 
 describe('starters, late edits, a first board that fails, and scripts', () => {
-  it('a starter the administrator hid is not put on a new board', async () => {
+  it('a new board has no tile and no data: the person takes what they want', async () => {
     world = await createWorld();
-    expect(server(world).library.remove('st_todo')).toBe(true);
     await hubAccount(world, 'alice');
     const board = await world.api('GET', '/api/board', { as: 'alice' });
-    expect(board.body.widgets.todo).toBeUndefined();
+    expect(board.body.widgets).toEqual({});
     expect(board.body.board.pinned).toEqual([]);
+    expect((await world.api('GET', '/api/history', { as: 'alice' })).body.commits.map((c: { message: string }) => c.message)).toEqual(['Initial board']);
   });
 
   it('an edit whose session ended while it waited is not written', async () => {
     world = await createWorld();
     await hubAccount(world, 'alice');
+    await takeTodo(world, 'alice');
     const accounts = server(world).accounts;
     const session = accounts.createSession('alice');
     let open!: () => void;

@@ -633,7 +633,6 @@ describe('folders on a board that lives on the hub', () => {
         { path: 'widget.json', content: JSON.stringify({ version: 1, title: 'Fresh' }) },
       ],
       place: true,
-      example: null,
     });
     expect(taken).toMatchObject({ kind: 'done' });
     expect(await pinnedNow()).toEqual([folder('daily', 0, 0, [tile('todo', 0, 0), tile('notes', 4, 0)], { groupTitle: 'Daily', cover: 'todo' }), tile('fresh', 4, 0)]);

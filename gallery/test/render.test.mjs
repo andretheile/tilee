@@ -175,11 +175,11 @@ describe('a starter\'s files', () => {
       assert.deepEqual(problems.map((p) => `${p.level}: ${p.message}`), []);
       assert.deepEqual(read.from, { entry: 'st_budget', version: 3, by: 'Example' });
 
-      const take = takeStarter('budget', 'en', { dir, today: '2026-11-27' });
+      const take = takeStarter('budget', 'en', { dir });
       assert.deepEqual(take.files.map((f) => [f.path, f.executable]), [['index.html', false], ['widget.json', false], ['refresh.mjs', true]]);
       assert.equal(take.files[0].content, '<p>A</p><script>const T = {"a":"A"};</script>');
       assert.equal(JSON.parse(take.files[1].content).title, 'Budget');
-      assert.deepEqual(take.data, { n: 1 });
+      assert.deepEqual(Object.keys(take), ['files'], 'a take writes no data: the example is for the preview only');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -205,7 +205,7 @@ describe('a starter\'s files', () => {
       assert.ok(validateManifest(json, 'widgets/budget/widget.json', problems));
       assert.deepEqual(problems.map((p) => `${p.level}: ${p.message}`), []);
 
-      const take = takeStarter('budget', 'de', { dir, today: '2026-11-27' });
+      const take = takeStarter('budget', 'de', { dir });
       assert.deepEqual(take.files.map((f) => [f.path, f.executable]), [['index.html', false], ['widget.json', false], ['refresh.mjs', true], ['connect.mjs', true]]);
       assert.equal(take.files[2].content, "#!/usr/bin/env node\nconst LANG = /*LANGUAGE*/'de';\n");
       assert.equal(renderScript("x = /*LANGUAGE*/'en'", 'en'), "x = /*LANGUAGE*/'en'");

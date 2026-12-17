@@ -272,7 +272,7 @@ test('Add to my board takes it into the first free name and says "Added. Open my
   await expect.poll(() => viewer.runner.head?.message).toBe('Add widgets/weather-2/ from the library');
   await weather.getByRole('link', { name: 'Open my board' }).click();
   await expect(page).toHaveURL(/\/$/);
-  // The board has the widget called weather already: the copy is weather-2, on the board with its example.
+  // The board has the widget called weather already: the copy is weather-2, on the board without data.
   await expect(page.locator(pinned('weather-2'))).toBeVisible();
 
   // Start from this: taken, then the builder's chat with "Change <name>: ", the name the take gave
@@ -352,7 +352,9 @@ for (const lang of ['en', 'de'] as const) {
     const trigger = await viewer.runner.waitForTrigger('library-take');
     expect(trigger).toMatchObject({ entry: tally, name: 'tally' });
     await expect(card(page, tally).locator('.gallery-added')).toContainText(say(lang, 'Added.'));
-    await expect.poll(async () => (await api(page, viewer.origin, 'GET', '/api/data/tally')).body?.data ?? null).toEqual({ count: 7 });
+    // The example is the card's preview only: the copy starts without data.
+    await expect.poll(() => viewer.runner.answered.find((a) => a.id === trigger.id)?.ok).toBe(true);
+    expect((await api(page, viewer.origin, 'GET', '/api/data/tally')).body?.data ?? null).toBeNull();
   });
 }
 

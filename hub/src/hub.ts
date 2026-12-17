@@ -316,7 +316,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         case 'sleep':
           parts.sleep.answered(user, outcome.ok, outcome.message, timedOut);
           return;
-        // A take stores the example as the copy's first data, then tells the page; an update tells it.
+        // A take and an update tell the page (a take writes no data).
         case 'library-take':
         case 'library-update':
           parts.takes.answered(user, outcome);

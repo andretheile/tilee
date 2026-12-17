@@ -418,7 +418,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (result.ok) {
       server.invitations.changed();
       if (pending) clearPendingCookie(c, config);
-      if (mode === 'hub') await seedHubBoard(ctx, result.user.id, language ?? 'en', null);
+      if (mode === 'hub') await seedHubBoard(ctx, result.user.id, language ?? 'en');
       else provisioning?.queued(result.user.id);
       return signIn(c, result.user, 201);
     }

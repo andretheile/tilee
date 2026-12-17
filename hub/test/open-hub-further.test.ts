@@ -520,6 +520,9 @@ describe('a runner path’s limit: widget data a workspace writes', () => {
   it('120 writes a minute with the workspace token; a person’s own writes are not counted', async () => {
     world = await createMailWorld({ config: { registration: 'open', workspaceMode: 'byo' } });
     const alice = await openSignUp(world, 'alice@example.org', 'alice');
+    // A new board is empty: alice takes the gallery's to-do list, whose data the workspace then writes.
+    const todo = await alice.api('GET', '/api/library/st_todo?lang=en');
+    expect((await alice.api('POST', '/api/library/st_todo/take?lang=en', { version: todo.body.version, place: true })).status).toBe(202);
     const token = await ownToken(alice);
     for (let i = 0; i < 120; i++) expect((await world.request('PUT', '/api/data/todo', { headers: json(token), body: JSON.stringify({ n: i }) })).status, `write ${i + 1}`).toBe(200);
     const refused = await world.request('PUT', '/api/data/todo', { headers: json(token), body: '{"n":121}' });

@@ -276,6 +276,9 @@ test.describe('a server with terms of use, whose invitations ask for no address'
     const context = await newContext(browser, server, 'en', true);
     try {
       await signIn(context, server, olga);
+      // A new board is empty: Olga took the gallery's to-do list.
+      const todo = (await (await context.request.get(`${server.url}/api/library/st_todo?lang=en`)).json()) as { version: number };
+      expect((await context.request.post(`${server.url}/api/library/st_todo/take?lang=en`, { data: { version: todo.version, place: true }, headers: { origin: server.url } })).status()).toBe(202);
       const page = await context.newPage();
       await page.goto('/');
       // Nothing of the board waits for it; the bell says that something waits.

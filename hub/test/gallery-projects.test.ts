@@ -330,7 +330,7 @@ describe('taking a gallery\'s tile with a project', () => {
     expect((await s.w.api('POST', `/api/workspace/triggers/${data.id}/result`, { token: 'bob', body: { ok: true, message: '', widget: 'example-sync' } })).status).toBe(200);
     const outcome = await page.waitFor((e) => e.event === 'trigger' && (e.data as { id?: string }).id === taken.body.trigger);
     expect(outcome.data).toMatchObject({ ok: true, widget: 'example-sync' });
-    await waitFor(() => (s.w.hub.context.store.get('bob', 'example-sync') ? true : undefined));
+    expect(s.w.hub.context.store.get('bob', 'example-sync')).toBeNull();
   });
 
   it('the yes names the hosts shown: a project that gains a host under the same lock and idea version is not set up under the yes to what was shown, and the take answers with what is now so', async () => {
@@ -389,7 +389,7 @@ describe('taking a gallery\'s tile with a project', () => {
   it('a board on the hub is told it needs a workspace; a project that fails its check at the take takes nothing and is gone with its tiles', async () => {
     const s = await fetched();
     s.w.hub.context.server!.accounts.moveWorkspace('alice', 'hub');
-    await seedHubBoard(s.w.hub.context, 'alice', 'en', null);
+    await seedHubBoard(s.w.hub.context, 'alice', 'en');
     const onHub = await take(s, {}, 'alice');
     expect(onHub.status).toBe(409);
     expect(onHub.body.error.code).toBe('needs_workspace');

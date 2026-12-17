@@ -1042,8 +1042,8 @@ export class FakeRunner {
    * As the real runner does it: the trigger's files (only the page, the manifest and the scripts, not example.json,
    * each at most 256 KB) into `widgets/<name>/` for the first free name (the trigger's, then -2, -3,
    * skipping `avoid` and every name of the working folder and the latest commit), the tile in the
-   * first free spot with `place`, one commit "Add widgets/<name>/ from the library". The example is the hub's
-   * to store. Answers with the name it chose; a malformed trigger writes nothing.
+   * first free spot with `place`, one commit "Add widgets/<name>/ from the library". No data: a taken tile
+   * starts empty. Answers with the name it chose; a malformed trigger writes nothing.
    */
   async takeEntry(trigger: Trigger): Promise<{ ok: boolean; message?: string; messageSaid?: Said; widget?: string }> {
     const files = Array.isArray(trigger.files) ? trigger.files : [];

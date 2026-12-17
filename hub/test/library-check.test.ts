@@ -57,7 +57,7 @@ describe('a clean copy', () => {
   it('every starter of the gallery, in both languages, and the template\'s widgets pass', () => {
     for (const name of listStarters()) {
       for (const lang of LANGUAGES) {
-        const taken = takeStarter(name, lang, { today: '2026-11-28' });
+        const taken = takeStarter(name, lang);
         const files = [...taken.files.map((f) => ({ path: f.path, content: f.content })), { path: 'example.json', content: JSON.stringify(starterExample(name, lang, { today: '2026-11-28' }), null, 2) }];
         expect(faults(files), `${name} ${lang}`).toEqual([]);
       }

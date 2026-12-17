@@ -32,15 +32,17 @@ const THEME = { version: 1, mode: 'dark', style: 'soft', accent: '#2f9e44', radi
 const bearer = (token: string, handover?: string) => ({ authorization: `Bearer ${token}`, ...(handover ? { 'x-board-handover': handover } : {}) });
 type Handed = { id: string; files: Record<string, string>; left: Record<string, string>; fromOthers: string[] };
 
-async function hubAccount(w: World, handle: string): Promise<void> {
-  w.addUser(handle);
-  server(w).accounts.moveWorkspace(handle, 'hub');
-  await seedHubBoard(w.hub.context, handle, 'en', null);
-}
-
 async function take(w: World, handle: string, id: string) {
   const version = (await w.api('GET', `/api/library/${id}?lang=en`, { as: handle })).body.version;
   return w.api('POST', `/api/library/${id}/take?lang=en`, { as: handle, body: { version, place: true } });
+}
+
+/** An account whose board lives on the hub, with the gallery's to-do list taken onto its new, empty board. */
+async function hubAccount(w: World, handle: string): Promise<void> {
+  w.addUser(handle);
+  server(w).accounts.moveWorkspace(handle, 'hub');
+  await seedHubBoard(w.hub.context, handle, 'en');
+  expect((await take(w, handle, 'st_todo')).status).toBe(202);
 }
 
 /** The person makes a token on the page: the board is marked to be handed over. */
@@ -388,9 +390,7 @@ describe('a view left half new, and room on the hub', () => {
     expect((await world.api('GET', '/api/history', { as: 'alice' })).body.commits.length).toBeLessThan(states + 1);
     // A board that does not fit by itself: refused, with what makes room, and its history left as it is.
     const dataDir = world.dataDir;
-    world.addUser('bob');
-    server(world).accounts.moveWorkspace('bob', 'hub');
-    await seedHubBoard(world.hub.context, 'bob', 'en', null);
+    await hubAccount(world, 'bob');
     const views = ['published', 'draft'].reduce((sum, view) => {
       const dir = path.join(dataDir, 'users', 'bob', 'snapshots', view);
       const walk = (d: string): number => fs.readdirSync(d, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.startsWith('.') ? 0 : fs.statSync(path.join(d, e.name)).size), 0);

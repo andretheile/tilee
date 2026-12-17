@@ -489,8 +489,8 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       }
       if (provenAddress) server.codes?.countOpenSignup(client, address);
       // seedHubBoard never throws; a first board that cannot be made
-      // costs the person nothing but its tile, and the account and its session stay.
-      await seedHubBoard(ctx, result.user.id, chosenLang, timezone);
+      // costs the person nothing, and the account and its session stay.
+      await seedHubBoard(ctx, result.user.id, chosenLang);
       return made(result.user);
     }
 
@@ -535,7 +535,7 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       }
     }
     server.invitations.changed();
-    if (mode === 'hub') await seedHubBoard(ctx, result.user.id, chosenLang, timezone);
+    if (mode === 'hub') await seedHubBoard(ctx, result.user.id, chosenLang);
     else provisioning?.queued(result.user.id);
     return made(result.user);
   });

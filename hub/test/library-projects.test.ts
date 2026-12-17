@@ -288,7 +288,7 @@ describe('taking a tile that runs a project', () => {
     expect((await world.api('POST', `/api/workspace/triggers/${tileId}/result`, { token: 'bob', body: { ok: true, message: '', widget: 'runs' } })).status).toBe(200);
     const outcome = await outcomeOf(bobPage, taken.body.trigger);
     expect(outcome.data).toMatchObject({ type: 'library-take', ok: true, entry: made.id, widget: 'runs' });
-    await waitFor(() => (world.hub.context.store.get('bob', 'runs') ? true : undefined));
+    expect(world.hub.context.store.get('bob', 'runs')).toBeNull();
     expect(records('bob')).toHaveLength(1);
     // The project is one of the person's projects, with who offered it.
     const listed = (await world.api('GET', '/api/projects', { as: 'bob' })).body.projects[0];
@@ -370,7 +370,7 @@ describe('taking a tile that runs a project', () => {
     const { made } = await offered();
     world.addUser('carol');
     world.hub.context.server!.accounts.setWorkspaceMode('carol', 'hub');
-    await seedHubBoard(world.hub.context, 'carol', 'en', null);
+    await seedHubBoard(world.hub.context, 'carol', 'en');
     const res = await world.api('POST', `/api/library/${made.id}/take`, { as: 'carol', body: { version: made.version, script: 'seen', project: made.project!.digest } });
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('needs_workspace');

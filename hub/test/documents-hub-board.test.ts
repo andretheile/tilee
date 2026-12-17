@@ -39,9 +39,12 @@ async function setUp(): Promise<{ widget: string; addresses: () => Promise<Recor
   world.addUser('alice');
   world.addUser('bob');
   accounts.moveWorkspace('alice', 'hub');
-  await seedHubBoard(world.hub.context, 'alice', 'en', null);
+  await seedHubBoard(world.hub.context, 'alice', 'en');
+  // A new board has no tile: alice takes the gallery's to-do list.
+  const version = (await world.api('GET', '/api/library/st_todo?lang=en', { as: 'alice' })).body.version;
+  expect((await world.api('POST', '/api/library/st_todo/take?lang=en', { as: 'alice', body: { version, place: true } })).status).toBe(202);
   const board = (await world.api('GET', '/api/board?view=published', { as: 'alice' })).body;
-  // The seeded tile with the largest page, so that its compressed body is kept.
+  // The tile with the largest page, so that its compressed body is kept.
   const widget = Object.keys(board.widgets).sort((a, b) => (board.widgets[b].size ?? 0) - (board.widgets[a].size ?? 0))[0]!;
   expect((await world.api('PUT', '/api/me/page', { as: 'alice', body: { enabled: true } })).status).toBe(200);
   expect((await world.api('PUT', `/api/shares/${widget}`, { as: 'alice', body: { lists: [], instance: 'view', page: true } })).status).toBe(200);
@@ -140,7 +143,7 @@ describe('a board that the hub edits', () => {
 
     // A restore from the hub's history, to the board before the theme: the theme goes again.
     const history = (await world.api('GET', '/api/history', { as: 'alice' })).body.commits as { sha: string; message: string }[];
-    const beforeTheme = history[history.length - 1]!;
+    const beforeTheme = history.find((c) => c.message === `Add widgets/${widget}/ from the library`)!;
     expect((await world.api('POST', '/api/history/restore', { as: 'alice', body: { sha: beforeTheme.sha.slice(0, 7) } })).status).toBe(202);
     next = await check('restore', await addresses(), held);
     expect(changed(held, next).sort()).toEqual(['owner', 'page', 'publicLink']);

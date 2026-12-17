@@ -12,7 +12,7 @@ import { apiError, readBody, workspaceOffline } from './http.ts';
 import { isHubNativeBoard } from './hub-board.ts';
 import { invalidName, langOf, tokenNotAllowed } from './library-api.ts';
 import { failTake, HOUR_MS, ideaFrom, judgeIdea, PROJECT_TAKE_WAIT_MS, type PlaybookSend, type ProjectTake, type TakeParts } from './library-take.ts';
-import { entryView, galleryName, galleryProjectOf, ideaPlaybook, ideaView, starterView, takenFiles, withRecord, zoneOrNull } from './library.ts';
+import { entryView, galleryName, galleryProjectOf, ideaPlaybook, ideaView, starterView, takenFiles, withRecord } from './library.ts';
 import { cardTextIn, type IdeaRecord, type ProjectRecord } from './galleries.ts';
 import type { PlaybookDelivery } from './playbooks.ts';
 import { entryProjectView } from './projects.ts';
@@ -111,7 +111,7 @@ function targetOf(parts: TakeParts, c: Context<Env>, user: string, record: Taken
   const starter = found.starter;
   const tongue = record.lang ?? lang;
   if (starterHash(server, starter, tongue) === record.hash) return 'none';
-  const taken = library.gallery.take(starter, tongue, zoneOrNull(server.accounts.timezone(user)));
+  const taken = library.gallery.take(starter, tongue);
   const files = withRecord(taken.files, { entry: starter.id, version: starter.version, by: ctx.config.appName, lang: tongue });
   if (!files) return 'gone';
   return { files, facts: tileFacts(files), to: null, view: starterView(starter, lang, library.starterTaken(starter.name), ctx.config.appName), strangers: false, project: null, idea: null, galleryProject: null, title: starter.text[tongue].title };

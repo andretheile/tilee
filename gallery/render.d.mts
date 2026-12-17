@@ -71,8 +71,8 @@ export declare function starterExample(name: string, lang: Language, options?: S
 export declare function takeStarter(
   name: string,
   lang: Language,
-  options?: StarterOption & DayOption & { appName?: string },
-): { files: { path: string; content: string; executable: boolean }[]; data: unknown };
+  options?: StarterOption & { appName?: string },
+): { files: { path: string; content: string; executable: boolean }[] };
 export declare function loadIdeas(options?: { file?: string }): { id: string; en: IdeaText; de: IdeaText }[];
 export declare function loadIdeas(options: { file?: string; lang: Language }): ({ id: string } & IdeaText)[];
 export declare function checkAll(options?: { dir?: string; ideasFile?: string }): { starters: string[]; faults: string[] };

@@ -33,8 +33,6 @@ const test = base.extend<object, { hybrid: Hybrid }>({
       const mail = await startMailHub({ env: { REGISTRATION: 'open', WORKSPACE_MODE: 'hybrid', PROVISIONER_SOCKET: socket, MAX_WORKSPACES: '8' } });
       const stand = new StandInProvisioner(socket, mail.server.admin('provisioner-token'));
       expect(await stand.connect()).toBe(200);
-      // A new board starts empty: the gallery's starter is not put on it.
-      mail.server.admin('library', 'remove', 'st_todo');
       await use({ mail, stand });
       await stand.disconnect();
       await mail.stop();
@@ -68,7 +66,6 @@ async function ownHub(env: (socket: string) => Record<string, string>, use: (mai
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-first-steps-'));
   const mail = await startMailHub({ env: { REGISTRATION: 'open', ...env(path.join(folder, 'hub.sock')) } });
   try {
-    mail.server.admin('library', 'remove', 'st_todo');
     await use(mail);
   } finally {
     await mail.stop();

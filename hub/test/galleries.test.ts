@@ -281,9 +281,9 @@ describe('a gallery served by a stand-in', () => {
     expect(trigger.files.map((f: { path: string }) => f.path)).toEqual(['index.html', 'widget.json']);
     expect(JSON.parse(trigger.files[1].content).from).toEqual({ entry: plant, version: 1, by: 'Ann Gardner', hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
     expect((await s.world.api('POST', `/api/workspace/triggers/${trigger.id}/result`, { token: 'bob', body: { ok: true, message: '', widget: 'plant-round' } })).status).toBe(200);
-    await waitFor(() => (s.world.hub.context.store.get('bob', 'plant-round') ? true : undefined));
-    expect(JSON.parse(s.world.hub.context.store.get('bob', 'plant-round')!.json)).toEqual({ plants: 3 });
     await waitFor(async () => ((await listed(s.world)).find((e) => e.id === plant)!.taken === 1 ? true : undefined));
+    // Its example is the gallery's preview only: the copy starts without data.
+    expect(s.world.hub.context.store.get('bob', 'plant-round')).toBeNull();
     // An idea with a script: only once the page showed it.
     const rain = s.id(s.stranger, 'rain-today');
     const unseen = await s.world.api('POST', `/api/library/${rain}/take`, { as: 'bob', body: { version: 1 } });
@@ -305,7 +305,7 @@ describe('a gallery served by a stand-in', () => {
     await galleries(s.world).round();
     const accounts = s.world.hub.context.server!.accounts;
     accounts.moveWorkspace('alice', 'hub');
-    await seedHubBoard(s.world.hub.context, 'alice', 'en', null);
+    await seedHubBoard(s.world.hub.context, 'alice', 'en');
     const plant = s.id(s.stranger, 'plant-round');
     const taken = await s.world.api('POST', `/api/library/${plant}/take`, { as: 'alice', body: { version: 1 } });
     expect(taken.status, taken.text).toBe(202);

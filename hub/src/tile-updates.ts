@@ -52,7 +52,7 @@ export function starterHash(server: Pick<ServerParts, 'library'>, starter: Loade
   }
   const kept = known[lang];
   if (kept) return kept;
-  const hash = takenHash(server.library.gallery.take(starter, lang, null).files);
+  const hash = takenHash(server.library.gallery.take(starter, lang).files);
   known[lang] = hash;
   return hash;
 }

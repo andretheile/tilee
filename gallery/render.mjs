@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The gallery's one renderer: it makes a starter's page for a
-// language, the first data a person gets with it, and the widget.json of their copy. Node, no
+// language, its example for the gallery's preview, and the widget.json of a copy. Node, no
 // dependencies. The hub and the runner import it; it also runs from the command line:
 //
 //   node gallery/render.mjs <name> <en|de>                  the page
@@ -356,7 +356,7 @@ export function renderScript(text, lang) {
   return text.replace(LANGUAGE_MARK, `/*LANGUAGE*/'${lang}'`);
 }
 
-/** The example of a language as first data, its date tokens made real for `today`. */
+/** The example of a language, for the gallery's preview, its date tokens made real for `today`. */
 export function starterExample(name, lang, options = {}) {
   checkLanguage(lang);
   const { examples } = options.starter ?? loadStarter(name, options);
@@ -364,8 +364,8 @@ export function starterExample(name, lang, options = {}) {
 }
 
 /**
- * Everything a take writes: the files of the widget's folder, and its first data.
- * `files` are `{ path, content, executable }`; the runner writes them as they are.
+ * Everything a take writes: the files of the widget's folder, never data (its example is for the
+ * gallery's preview only). `files` are `{ path, content, executable }`; the runner writes them as they are.
  */
 export function takeStarter(name, lang, options = {}) {
   checkLanguage(lang);
@@ -376,7 +376,7 @@ export function takeStarter(name, lang, options = {}) {
     { path: 'widget.json', content: `${JSON.stringify(starterWidgetJson(name, lang, opts), null, 2)}\n`, executable: false },
   ];
   for (const script of starter.scripts) files.push({ path: script.file, content: renderScript(script.text, lang), executable: true });
-  return { files, data: starterExample(name, lang, opts) };
+  return { files };
 }
 
 // ---------------------------------------------------------------- dates in an example

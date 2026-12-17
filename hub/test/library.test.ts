@@ -481,7 +481,7 @@ describe('withdrawing and removing', () => {
 });
 
 describe('taking', () => {
-  it('sends the files without the example, widget.json with `from`, and the names to avoid; then stores the example as the first data', async () => {
+  it('sends the files without the example, widget.json with `from`, and the names to avoid; the copy starts without data', async () => {
     await setUp();
     const made = await offer('alice', 'tally');
     const runner = await world.runner('bob');
@@ -498,10 +498,10 @@ describe('taking', () => {
     expect((await world.api('POST', `/api/workspace/triggers/${trigger.id}/result`, { token: 'bob', body: { ok: true, message: '', widget: 'tally-2' } })).status).toBe(200);
     const outcome = await waitFor(() => events.events.find((e) => e.event === 'trigger' && (e.data as any).type === 'library-take'));
     expect(outcome.data).toMatchObject({ id: trigger.id, ok: true, entry: made.id, widget: 'tally-2' });
-    await waitFor(() => (world.hub.context.store.get('bob', 'tally-2') ? true : undefined));
-    expect(JSON.parse(world.hub.context.store.get('bob', 'tally-2')!.json)).toEqual({ count: 3 });
-    expect(JSON.parse(world.hub.context.store.get('bob', 'tally')!.json)).toEqual({ old: true });
     expect((await world.api<LibraryEntry>('GET', `/api/library/${made.id}`, { as: 'alice' })).body.taken).toBe(1);
+    // The example is the gallery's preview only: the copy has no data, and the old widget's stays its own.
+    expect(world.hub.context.store.get('bob', 'tally-2')).toBeNull();
+    expect(JSON.parse(world.hub.context.store.get('bob', 'tally')!.json)).toEqual({ old: true });
   });
 
   it('another person\'s script is taken only once the page showed it; a starter and one\'s own need no such step', async () => {

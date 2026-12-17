@@ -150,10 +150,10 @@ export class Gallery {
     return starterExample(starter.name, lang, { starter: starter.starter, ...(timeZone ? { timeZone } : {}) });
   }
 
-  /** What a take writes and the first data, in one language. */
-  take(starter: LoadedStarter, lang: Language, timeZone: string | null): { files: LibraryFile[]; data: unknown } {
-    const taken = takeStarter(starter.name, lang, { starter: starter.starter, appName: this.appName, ...(timeZone ? { timeZone } : {}) });
-    return { files: taken.files.map((f) => ({ path: f.path, content: f.content })), data: taken.data };
+  /** What a take writes, in one language: its files, never data (a taken tile starts empty). */
+  take(starter: LoadedStarter, lang: Language): { files: LibraryFile[] } {
+    const taken = takeStarter(starter.name, lang, { starter: starter.starter, appName: this.appName });
+    return { files: taken.files.map((f) => ({ path: f.path, content: f.content })) };
   }
 }
 
@@ -735,8 +735,8 @@ export function ideaPlaybook(idea: IdeaRecord | null): { text: string; sha256: s
 }
 
 /**
- * The files of an entry that a take writes into the tile's folder: all but the example, which becomes
- * the first data, and the instructions for the assistant, which never go there (ideaPlaybook).
+ * The files of an entry that a take writes into the tile's folder: all but the example, which is for
+ * the gallery's preview only, and the instructions for the assistant, which never go there (ideaPlaybook).
  */
 export function takenFiles(files: readonly LibraryFile[]): LibraryFile[] {
   return files.filter((f) => f.path !== 'example.json' && f.path !== PLAYBOOK_FILE && ENTRY_FILE_PATTERN.test(f.path));
