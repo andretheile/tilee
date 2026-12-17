@@ -44,6 +44,7 @@ import { errorText, type Logger } from './log.ts';
 import { CodeError, MAIL_INFO, type EncryptedCode } from './login-crypto.ts';
 import { closedRanges, publicAddress } from './project-proxy.ts';
 import { answer, say, type Sentence } from './said.ts';
+import { MAIL_SERVER_PATTERN, MAILBOX_CIPHERTEXT_MAX_BYTES } from '@tilee/rules/mail';
 
 /** The image's mail helper, which the service of `imap` starts by this path and no other. */
 export const IMAGE_MAIL_HELPER = '/opt/board/runner/exec/board-mail';
@@ -51,12 +52,8 @@ export const IMAGE_MAIL_HELPER = '/opt/board/runner/exec/board-mail';
 const TREE_MAIL_HELPER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'exec', 'board-mail');
 export const MAIL_PORT = 993;
 
-/** A server's name: a host name with a letter in its last part (no address, no wildcard). */
-const SERVER_NAME = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const USER_MAX = 320;
 const PASSWORD_MAX_BYTES = 1024;
-/** The encrypted user name and password with their JSON and the tag. */
-const MAIL_CIPHERTEXT_MAX = 4096;
 /** Control characters, and the marks that turn the direction of text or hide characters. */
 const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f؜​-‏‪-‮⁠-⁩﻿]/g;
 const CONTROL = /[\u0000-\u001f\u007f]/;
@@ -83,8 +80,6 @@ const FIELD_CHARS = 300;
 const TEXT_CHARS = 20_000;
 const ATTACHMENTS_MAX = 20;
 const FOLDERS_MAX = 200;
-/** What a request of bin/board may be. */
-export const MAIL_REQUEST_MAX = 8 * 1024;
 const FOLDER = /^[\x20-\x7e]{1,200}$/;
 const MAIL_ID = /^[0-9]{1,10}-[0-9]{1,10}$/;
 const DAY = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/;
@@ -367,7 +362,7 @@ export class Mail {
     try {
       const parsed = JSON.parse(text) as MailFile;
       const c = parsed?.connection;
-      if (parsed?.version !== 1 || !c || typeof c.server !== 'string' || !SERVER_NAME.test(c.server) || typeof c.user !== 'string' || typeof c.password !== 'string' || typeof c.setAt !== 'string') throw new Error('not a mail file');
+      if (parsed?.version !== 1 || !c || typeof c.server !== 'string' || !MAIL_SERVER_PATTERN.test(c.server) || typeof c.user !== 'string' || typeof c.password !== 'string' || typeof c.setAt !== 'string') throw new Error('not a mail file');
       this.connection = { server: c.server, user: c.user, password: c.password, setAt: c.setAt, refusedAt: typeof c.refusedAt === 'string' ? c.refusedAt : null };
       this.opts.log.info('mail.loaded', { server: c.server });
     } catch {
@@ -423,10 +418,10 @@ export class Mail {
    */
   set(server: unknown, encrypted: EncryptedCode): Promise<TriggerResult> {
     return this.serialized(async () => {
-      if (typeof server !== 'string' || !SERVER_NAME.test(server)) return answer(false, say('mail.server_name'));
+      if (typeof server !== 'string' || !MAIL_SERVER_PATTERN.test(server)) return answer(false, say('mail.server_name'));
       let parsed: unknown;
       try {
-        parsed = JSON.parse(this.opts.open(MAIL_INFO, server, encrypted, MAIL_CIPHERTEXT_MAX));
+        parsed = JSON.parse(this.opts.open(MAIL_INFO, server, encrypted, MAILBOX_CIPHERTEXT_MAX_BYTES));
       } catch (error) {
         if (error instanceof CodeError) return answer(false, say('mail.not_decrypted'));
         if (error instanceof SyntaxError) return answer(false, say('mail.not_a_connection'));

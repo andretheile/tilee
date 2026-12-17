@@ -1109,11 +1109,8 @@ export interface WorkspaceSecretsResponse {
 
 // --- the mailbox (server mode, MAILBOXES) ----------------------------------------------------
 
-/**
- * A server's name as a mailbox takes it: a host name with a letter in its last part, in lower case
- * (no address, no wildcard, no port: the port is 993 with TLS). The runner checks the same.
- */
-export const MAIL_SERVER_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+/** A server's name as a mailbox takes it (the page checks it before it sends). */
+export { MAIL_SERVER_PATTERN } from '@tilee/rules/mail';
 
 /** The mailbox as the hub keeps it: never the user name or the password. */
 export interface MailboxInfo {

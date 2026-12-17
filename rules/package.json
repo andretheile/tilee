@@ -8,6 +8,7 @@
     "./board-rules": "./board-rules.ts",
     "./export-names": "./export-names.ts",
     "./job-ask": "./job-ask.ts",
+    "./mail": "./mail.ts",
     "./model-names": "./model-names.ts",
     "./playbook": "./playbook.ts",
     "./private-text": "./private-text.ts",

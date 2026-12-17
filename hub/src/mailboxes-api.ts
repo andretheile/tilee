@@ -25,11 +25,9 @@ import type { Env } from './auth.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { apiError, readBody } from './http.ts';
 import { secretsRefusal } from './secrets-api.ts';
-import { MAIL_SERVER_PATTERN, type MailboxAnswer, type MailboxResponse } from './shared/types.ts';
+import { MAIL_SERVER_PATTERN, MAILBOX_CIPHERTEXT_MAX_BYTES } from '@tilee/rules/mail';
+import type { MailboxAnswer, MailboxResponse } from './shared/types.ts';
 import type { TriggerRecord } from './triggers.ts';
-
-/** The sealed user name and password: what the runner opens at most (runner/src/mail.ts), with the tag. */
-export const MAILBOX_CIPHERTEXT_MAX_BYTES = 4096;
 
 const MAILBOX_LIMIT: CodeLimit = {
   maxBytes: MAILBOX_CIPHERTEXT_MAX_BYTES,
