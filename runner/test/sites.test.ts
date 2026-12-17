@@ -390,7 +390,8 @@ describe('bin/board and sites', () => {
     fs.rmSync(path.join(dir, 'sites/simulator/.env.json'));
     fs.symlinkSync('/etc/hostname', path.join(dir, 'sites/simulator/host.txt'));
     expect(await check()).toMatch(/sites\/simulator\/host\.txt +it is a symbolic link/);
-    fs.rmSync(path.join(dir, 'sites/simulator/host.txt'));
+    // unlink, not rm: where the link's target does not exist, Node 25's rmSync leaves the link.
+    fs.unlinkSync(path.join(dir, 'sites/simulator/host.txt'));
     fs.writeFileSync(path.join(dir, 'sites/simulator/big.js'), Buffer.alloc(SITE_FILE_MAX_BYTES + 1));
     expect(await check()).toMatch(/sites\/simulator\/big\.js +larger than 1 MB/);
     fs.rmSync(path.join(dir, 'sites/simulator/big.js'));

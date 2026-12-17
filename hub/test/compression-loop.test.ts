@@ -165,7 +165,7 @@ describe('a widget document of 1 MB', () => {
 
 describe('what is kept', () => {
   it('a small document is compressed on the loop once per version and encoding; its address serving another version drops the old one', async () => {
-    const { url, upload } = await ownerWithWidget(`<!doctype html><p>${'version one. '.repeat(400)}</p>`);
+    const { url, upload } = await ownerWithWidget(`<!doctype html><p>${'version one. '.repeat(100)}</p>`);
     const bodies = bodiesOf(hub!);
     for (let i = 0; i < 3; i++) {
       const res = await hub!.widgetApp.request(url, { headers: { 'accept-encoding': 'br' } });
@@ -174,8 +174,8 @@ describe('what is kept', () => {
     }
     expect(bodies.stats()).toMatchObject({ onLoop: 1, hits: 2, entries: 1 });
     const first = bodies.stats().bytes;
-    // Longer, and with the tile base (some 43 KB) still under what the loop compresses itself.
-    const next = await upload(`<!doctype html><p>${'the second version, longer. '.repeat(500)}</p>`);
+    // Longer, and with the tile base (some 56 KB) still under what the loop compresses itself.
+    const next = await upload(`<!doctype html><p>${'the second version, longer. '.repeat(100)}</p>`);
     const res = await hub!.widgetApp.request(next, { headers: { 'accept-encoding': 'br' } });
     expect(decode(new Uint8Array(await res.arrayBuffer()), res.headers.get('content-encoding'))).toContain('the second version');
     const now = bodies.stats();
