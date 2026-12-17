@@ -141,7 +141,15 @@ describe('sharing one’s own entry with everyone', () => {
       const list = (await other.api<{ entries: LibraryEntry[] }>('GET', '/api/library', { as: 'carol' })).body.entries.filter((e) => e.gallery);
       expect(list.map((e) => [e.id, e.title, e.by.name])).toEqual([['gi_product_tap-tally', 'Tap tally', 'Alice M.']]);
       const full = await other.api<LibraryEntryFull>('GET', '/api/library/gi_product_tap-tally', { as: 'carol' });
-      expect(full.body.files).toEqual(made.files.filter((f) => f.path === 'index.html' || f.path === 'widget.json'));
+      // The page as contributed; widget.json as a take writes it, with the card's words in both languages.
+      const contributed = (name: string) => made.files.find((f) => f.path === name)!;
+      expect(full.body.files.map((f) => f.path)).toEqual(['index.html', 'widget.json']);
+      expect(full.body.files[0]).toEqual(contributed('index.html'));
+      expect(JSON.parse(full.body.files[1]!.content)).toEqual({
+        ...JSON.parse(contributed('widget.json').content),
+        en: expect.objectContaining({ title: 'Tap tally' }),
+        de: expect.objectContaining({ title: 'Strichliste' }),
+      });
       expect(full.body.example).toEqual({ count: 3 });
     } finally {
       await other.close();
