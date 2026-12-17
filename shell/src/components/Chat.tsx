@@ -2,7 +2,7 @@
 // user's data and never changes widgets; the builder changes the board. Under the assistant's tab, a
 // row of chips: the board's own assistant chat and the chats of tiles, each with its own history and
 // agent session (one queue for all of them); a tile chat is opened from a list of the board's tiles
-// and removed after one question. A drawer beside the board on wide screens, a sheet from the bottom
+// and removed after one question. A drawer over the board on wide screens, a sheet from the bottom
 // on phones. Each conversation has its own running state and input, and a dot when something
 // happened in it while another one was shown. An assistant's answer can carry a
 // suggestion for the builder, with a button that passes it on. The panel shows the answer as it is

@@ -235,7 +235,10 @@ test('after the first sign-in the only signed-in agent answers the chat: no "Cha
   const panel = page.getByRole('complementary', { name: 'Chat' });
   await expect(panel.locator('.chat-state')).toContainText('No agent is connected yet.');
 
-  const agents = await openAgents(page);
+  // The open chat lies over the account menu: the way to the agents is the chat's own.
+  await panel.getByRole('button', { name: 'No agent connected' }).click();
+  const agents = page.getByRole('dialog', { name: 'Agent sign-in' });
+  await expect(agents).toBeVisible();
   const claude = agents.locator('[data-agent="claude"]');
   await expect(claude.getByRole('radio', { name: 'Chat' })).not.toBeChecked();
   await claude.getByRole('button', { name: 'Connect' }).click();
@@ -515,7 +518,8 @@ test('a chat message streams the answer with activity lines, and the board follo
   await expect(live.locator('.chat-activity li')).toHaveText(['Reading board.json', 'Editing widgets/version/index.html']);
   await expect(live.locator('.chat-activity li[data-current]')).toHaveText('Editing widgets/version/index.html');
   await expect(live.locator('.chat-bubble')).toHaveText('Changing the version widget…');
-  await expect(page.locator('.chat-button-dot')).toBeVisible();
+  // The dock is not there while the chat is open: the tab says that the agent works.
+  await expect(panel.getByRole('tab', { name: 'Builder' }).locator('.chat-tab-running')).toBeVisible();
   const trigger = await runner.waitForTrigger('agent-run');
   expect(trigger).toMatchObject({ agent: 'claude', prompt: 'Show version 2 on the board', newConversation: true, conversation: expect.stringMatching(/^cv_/) });
 
@@ -524,7 +528,7 @@ test('a chat message streams the answer with activity lines, and the board follo
   await expect(panel.locator('.chat-msg[data-role="agent"] .chat-bubble')).toHaveText('Done: the version widget now shows version 2.');
   await expect(panel.locator('.chat-msg[data-role="agent"] code')).toHaveText('version 2');
   await expect(page.frameLocator('[data-zone="pinned"][data-widget="version"] iframe').locator('#version')).toHaveText('version 2');
-  await expect(page.locator('.chat-button-dot')).toHaveCount(0);
+  await expect(panel.locator('.chat-tab-running')).toHaveCount(0);
 
   // A reload shows the conversation again.
   await page.reload();

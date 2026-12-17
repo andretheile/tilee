@@ -1184,7 +1184,7 @@ button.tile-collapse:disabled {
  * With the chat open, the sheet stands in the room left of it, centred there, never under it. It
  * is at least 360 pixels wide, the width at which the gallery's tests check every starter opened on
  * a phone: that needs a window of 840 pixels (the chat's 432 and the sheet's margins of 24). In a
- * narrower window the chat lies over the sheet, as it lies over the board there, and its own close
+ * narrower window the chat lies over the sheet, as it lies over the board, and its own close
  * button gives the tile back; on a phone both are the whole screen.
  */
 @media (min-width: 840px) {
@@ -4426,7 +4426,7 @@ a.menu-item {
   animation: pulse 1.4s ease-in-out infinite;
 }
 
-/* A drawer on the right; on wide screens the board makes room for it (below). */
+/* A drawer on the right, over the board, which keeps its width and place; on a phone the whole screen. */
 .chat-panel {
   position: fixed;
   top: 12px;
@@ -4456,12 +4456,6 @@ a.menu-item {
 .chat-panel[data-still],
 :root[data-style] .chat-panel[data-still] {
   animation: none;
-}
-
-@media (min-width: 1180px) {
-  .page[data-chat-open] {
-    padding-right: calc(var(--pad) + 432px);
-  }
 }
 
 .chat-head {
@@ -7985,17 +7979,6 @@ pre.routine-change-before {
   }
 }
 
-/* With the chat open beside it, the board is 432 pixels narrower: the same, up to 1024 pixels of board. */
-@media (min-width: 1180px) and (max-width: 1456px) {
-  .page[data-chat-open] :is(.conn-label, .ws-offline-label) {
-    display: none;
-  }
-
-  .page[data-chat-open] .topbar-actions {
-    gap: 8px;
-  }
-}
-
 /* A phone on its side: a dialog uses the screen's height, and its buttons stay at its lower edge. */
 @media (min-width: 721px) and (max-height: 500px) {
   .dialog {
@@ -9120,15 +9103,9 @@ pre.routine-change-before {
   animation: fade-in 0.3s both;
 }
 
-/* Above the board's dock, not on it, so that its buttons stay in reach; beside the chat, like the dock. */
+/* Above the board's dock, not on it, so that its buttons stay in reach. */
 :root:has(.page[data-has-dock]) .outdated-banner {
   bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
-}
-
-@media (min-width: 1180px) {
-  :root:has(.page[data-has-dock][data-chat-open]) .outdated-banner {
-    left: calc(50% - 222px);
-  }
 }
 
 .outdated-banner .button,

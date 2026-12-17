@@ -82,6 +82,8 @@ test('a run\'s answer shows the picture it names and a file to download; a widge
   // Settings, Database: what was given, and deleting the file of the chat.
   const listed = await page.request.fetch('/api/files');
   expect(((await listed.json()) as { files: unknown[] }).files).toHaveLength(3);
+  // The open chat lies over the account menu: closed first.
+  await page.getByRole('button', { name: 'Close the chat' }).click();
   await openSetting(page, 'Database');
   const given = page.locator('dialog.settings-dialog').getByTestId('given-files');
   await expect(given.locator('.given-file')).toHaveCount(3);
