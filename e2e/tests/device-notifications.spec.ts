@@ -160,9 +160,11 @@ test('in German, in German', async ({ world, server }) => {
   await standInPush(page.context());
   await runner.connect();
   await runner.reportAgents({ claude: { ...CLAUDE, expiresAt: new Date(Date.now() + 2 * DAY).toISOString() } });
-  await page.goto('/');
+  // The account's language before any page of it loads: a page that finds an account without one saves
+  // its own (the browser's English) once, without waiting, and that save could come after this one.
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.goto('/settings/messages');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   const part = block(page);
   await expect(part.getByRole('heading', { name: G('Notifications on this device') })).toBeVisible();
   await expect(part).toContainText('verschlüsselt über den Push-Dienst des Herstellers');
