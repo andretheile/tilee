@@ -143,9 +143,8 @@ export class DeviceWaits {
   readonly #gatherMs: number;
   /** Per account, the next look and when it is. */
   readonly #timers = new Map<string, { at: number; timer: NodeJS.Timeout }>();
-  /** Accounts being looked at now, and those to look at again right after. */
-  readonly #checking = new Set<string>();
-  readonly #again = new Set<string>();
+  /** Per account, the look that runs now (and those asked after it, in turn). */
+  readonly #checking = new Map<string, Promise<void>>();
   #lookTimer: NodeJS.Timeout | null = null;
   #looking = false;
   #closed = false;
@@ -178,7 +177,8 @@ export class DeviceWaits {
 
   #schedule(user: string, at: number): void {
     const kept = this.#timers.get(user);
-    if (kept && kept.at <= at) return;
+    // A look ahead that comes first stays; one whose time has passed is made anew.
+    if (kept && kept.at <= at && kept.at > this.#now()) return;
     if (kept) clearTimeout(kept.timer);
     const timer = setTimeout(() => {
       this.#timers.delete(user);
@@ -196,23 +196,25 @@ export class DeviceWaits {
     this.#timers.delete(user);
   }
 
-  /** Looks at the account's Waiting entries now: keeps what is new, tells what still waits after the bound. */
-  async check(user: string): Promise<void> {
-    if (this.#closed) return;
-    if (this.#checking.has(user)) {
-      this.#again.add(user);
-      return;
-    }
-    if (!this.#state(user)) return;
-    this.#checking.add(user);
-    try {
-      await this.#check(user);
-    } catch (error) {
-      if (!this.#closed) this.#options.log(`device.waits-failed @${user}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
-    } finally {
-      this.#checking.delete(user);
-      if (this.#again.delete(user)) void this.check(user);
-    }
+  /**
+   * Looks at the account's Waiting entries now: keeps what is new, tells what still waits after the
+   * bound. One look at a time per account: a look asked while one runs follows it.
+   */
+  check(user: string): Promise<void> {
+    const before = this.#checking.get(user) ?? Promise.resolve();
+    const next = before.then(async () => {
+      if (this.#closed || !this.#state(user)) return;
+      try {
+        await this.#check(user);
+      } catch (error) {
+        if (!this.#closed) this.#options.log(`device.waits-failed @${user}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+      }
+    });
+    this.#checking.set(user, next);
+    void next.then(() => {
+      if (this.#checking.get(user) === next) this.#checking.delete(user);
+    });
+    return next;
   }
 
   async #check(user: string): Promise<void> {
@@ -270,7 +272,7 @@ export class DeviceWaits {
         .all() as { user_id: string }[];
       for (const { user_id } of users) {
         if (this.#closed) return;
-        if (this.#timers.has(user_id)) continue;
+        if ((this.#timers.get(user_id)?.at ?? 0) > this.#now()) continue;
         await this.check(user_id);
         await new Promise((resolve) => setImmediate(resolve));
       }
