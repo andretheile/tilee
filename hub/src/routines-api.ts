@@ -103,7 +103,7 @@ const schedule = z.discriminatedUnion(
 const widgetName = z.string({ error: 'a widget name' }).regex(WIDGET_NAME_PATTERN, { error: 'must be a widget name of yours' });
 const widgetNames = z.array(widgetName, { error: 'must be a list of widget names' }).max(50, { error: 'at most 50 widgets' });
 
-const channels = z.array(z.enum(CHANNEL_NAMES, { error: 'a channel is "telegram" or "mail"' }), { error: 'must be a list of channels' }).max(CHANNEL_NAMES.length);
+const channels = z.array(z.enum(CHANNEL_NAMES, { error: 'a channel is "telegram", "mail" or "device"' }), { error: 'must be a list of channels' }).max(CHANNEL_NAMES.length);
 
 const createSchema = z.object({
   title,
