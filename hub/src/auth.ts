@@ -116,6 +116,9 @@ function accessFor(pathname: string): Access {
   if (pathname.startsWith('/api/push/')) return 'public';
   // Pages: anyone, signed in or not; what they see depends on who they are.
   if (pathname.startsWith('/api/pages/') || pathname === '/api/explore') return 'public';
+  // The gallery for visitors without an account (visitors-gallery.ts); only a hub with open
+  // registration has its paths.
+  if (pathname.startsWith('/api/visitors/')) return 'public';
   // The address a check asks to be opened from outside.
   if (pathname.startsWith('/api/probe/')) return 'public';
   // A source's publish is judged by its own token (publish-api.ts answers it before this check); no

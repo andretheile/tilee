@@ -30,6 +30,7 @@ import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
 import { boardNow, boardNowLines } from './now.ts';
 import { registerNowRoutes } from './now-api.ts';
 import { registerPageRoutes } from './pages-api.ts';
+import { registerVisitorGallery } from './visitors-gallery.ts';
 import { pageRouteLimit, publicGuard, publicLimiter, registerPublicRoutes } from './public-api.ts';
 import { BusyError } from './workers.ts';
 import { LeftoverFolderError } from './account-stands.ts';
@@ -137,6 +138,9 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerPushIntake(app, ctx, guard);
   // A source's publish: judged by its own token alone, with the same guard.
   registerPublishIntake(app, ctx, guard);
+  // The gallery for visitors, on a hub with open registration: before the sign-in check, so that no
+  // cookie is read or set on its paths.
+  registerVisitorGallery(app, ctx, guard);
   app.use('/api/*', authMiddleware(ctx, apiError));
 
   // Healthy while the hub answers; it says no more than that to anyone, and the commit the image was

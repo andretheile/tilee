@@ -10,6 +10,10 @@
 //   /l/<sealed>/                         a preview of the library: an entry, a starter or the owner's
 //                                        prepared copy, sealed for one signed-in viewer and their
 //                                        session, checked again on every request
+//   /gallery/<kind>/<id>/<version>/<lang>/
+//                                        a visitor's preview of a starter or a followed gallery's idea,
+//                                        the same for everyone, only on a hub with open registration
+//                                        (visitors-gallery.ts)
 //
 // An address that is malformed, tampered with or expired answers 403 before anything is looked up.
 // A valid address whose share has ended answers 404, like a widget that does not exist.
@@ -43,8 +47,9 @@ import type { LoadedSnapshot } from './snapshots.ts';
 import { injectSdk, sdkScriptTag } from './sdk.ts';
 import { readCopy } from './library-check.ts';
 import { PREVIEW_PURPOSE } from './library-api.ts';
+import { VISITOR_PREVIEW_MAX_AGE_S, visitorPreviewPage, visitorsWelcome } from './visitors-gallery.ts';
 import { pageTheme, sharedWidget } from './shares.ts';
-import { themeTokenSet, themeWithoutBackground } from './shared/theme.ts';
+import { DEFAULT_THEME, themeTokenSet, themeWithoutBackground } from './shared/theme.ts';
 import { BOARD_VIEWS, frameLanguage, WIDGET_NAME_PATTERN, type BoardView, type ThemeFile } from './shared/types.ts';
 import { renderTolerant } from '../../gallery/render.mjs';
 import { isPublicSitePath, isSitePath, registerSiteServing, siteHostRequests, siteLimiter, siteRefusals } from './site-server.ts';
@@ -244,7 +249,9 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
       // again before each use (304 while unchanged), and by no shared cache. Everything else here,
       // a library's preview and every refusal included, is kept by nobody.
       const document = (c.res.status === 200 || c.res.status === 304) && /^\/[wspv]\//.test(c.req.path);
-      c.header('Cache-Control', document ? 'private, no-cache' : 'no-store');
+      // A visitor's preview is the same for everyone and names its version: anyone may keep it a day.
+      const visitors = (c.res.status === 200 || c.res.status === 304) && c.req.path.startsWith('/gallery/');
+      c.header('Cache-Control', visitors ? `public, max-age=${VISITOR_PREVIEW_MAX_AGE_S}, immutable` : document ? 'private, no-cache' : 'no-store');
     }
     c.header('X-Content-Type-Options', 'nosniff');
     c.header('Referrer-Policy', 'no-referrer');
@@ -464,6 +471,8 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
   };
 
   const SEALED = /^[A-Za-z0-9_-]{1,600}$/;
+  /** Whose the visitors' previews are counted as where compressed bodies are kept: no account's name (handles have no `@`). */
+  const VISITORS = '@visitors';
   app.get('/w/:user/:name', (c) => {
     const user = c.req.param('user');
     const name = c.req.param('name');
@@ -633,6 +642,23 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     // A preview is kept by nobody (no-store), so it is never revalidated: no version is remembered.
     return serve(c, held ? withPreviewNotice(html, lang) : html, name, await ctx.boards.theme(viewer, 'draft'), viewer, null);
   });
+
+  // A visitor's preview of a starter or an idea of a followed gallery, on a hub with open
+  // registration: the same document for everyone, with the standard look (the page tells the tile the
+  // look it shows, as it does a signed-in preview), and answered by the page with its made-up example
+  // alone. Its address names kind, id, version and language; the frame's `locale` is its only query.
+  // Nothing is fetched for it: only an account's own action fetches a tile's libraries.
+  if (visitorsWelcome(config)) {
+    app.use('/gallery/*', limitPublic);
+    app.get('/gallery/:kind/:id/:version/:lang/', (c) => {
+      const query = new URL(c.req.url).searchParams;
+      if ([...query.keys()].some((key) => key !== 'locale')) return notFound(c);
+      const found = visitorPreviewPage(server, c.req.param('kind'), c.req.param('id'), c.req.param('version'), c.req.param('lang'));
+      if (!found) return notFound(c);
+      const { kind, id, version } = c.req.param();
+      return serve(c, found.html, found.name, DEFAULT_THEME, VISITORS, `visitors:${kind}:${id}:${version}`);
+    });
+  }
 
   // A public link's widget, with the owner's theme.
   app.get('/p/:sealed/', async (c) => {

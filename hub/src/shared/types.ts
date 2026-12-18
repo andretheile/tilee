@@ -4557,6 +4557,22 @@ export interface LibraryEntry {
   playbook?: true;
 }
 
+/** What a card of the gallery shows of a tile, for a signed-in person and for a visitor alike. */
+export type GalleryCardEntry = Pick<LibraryEntry, 'id' | 'version' | 'title' | 'description' | 'tags' | 'by' | 'hasScript' | 'contacts' | 'wantsSecrets' | 'starter' | 'widget' | 'gallery' | 'project' | 'playbook' | 'preview'>;
+
+/**
+ * A card of the gallery for a visitor without an account (`GET /api/visitors/gallery`, only on a hub
+ * with open registration): a starter of the product or an idea of a gallery the hub follows, with
+ * its made-up example data and the address of its preview, which is the same for everyone. Nothing
+ * of a person: no entry of this server's own gallery, no count, no mark.
+ */
+export type VisitorEntry = Omit<GalleryCardEntry, 'preview'> & { preview: string; example: unknown };
+
+/** `GET /api/visitors/gallery?lang=`. */
+export interface VisitorGalleryResponse {
+  entries: VisitorEntry[];
+}
+
 /** A tile of the asker's board taken from an entry, a starter or an idea, by its record. */
 export interface TakenTile {
   widget: string;
