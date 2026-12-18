@@ -10,7 +10,7 @@
 //   /l/<sealed>/                         a preview of the library: an entry, a starter or the owner's
 //                                        prepared copy, sealed for one signed-in viewer and their
 //                                        session, checked again on every request
-//   /gallery/<kind>/<id>/<version>/<lang>/
+//   /gallery/<kind>/<id>/<version>/
 //                                        a visitor's preview of a starter or a followed gallery's idea,
 //                                        the same for everyone, only on a hub with open registration
 //                                        (visitors-gallery.ts)
@@ -646,14 +646,14 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
   // A visitor's preview of a starter or an idea of a followed gallery, on a hub with open
   // registration: the same document for everyone, with the standard look (the page tells the tile the
   // look it shows, as it does a signed-in preview), and answered by the page with its made-up example
-  // alone. Its address names kind, id, version and language; the frame's `locale` is its only query.
+  // alone. Its address names kind, id and version; the frame's `locale`, its only query, gives its language.
   // Nothing is fetched for it: only an account's own action fetches a tile's libraries.
   if (visitorsWelcome(config)) {
     app.use('/gallery/*', limitPublic);
-    app.get('/gallery/:kind/:id/:version/:lang/', (c) => {
+    app.get('/gallery/:kind/:id/:version/', (c) => {
       const query = new URL(c.req.url).searchParams;
       if ([...query.keys()].some((key) => key !== 'locale')) return notFound(c);
-      const found = visitorPreviewPage(server, c.req.param('kind'), c.req.param('id'), c.req.param('version'), c.req.param('lang'));
+      const found = visitorPreviewPage(server, c.req.param('kind'), c.req.param('id'), c.req.param('version'));
       if (!found) return notFound(c);
       const { kind, id, version } = c.req.param();
       return serve(c, found.html, found.name, DEFAULT_THEME, VISITORS, `visitors:${kind}:${id}:${version}`);

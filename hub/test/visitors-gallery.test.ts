@@ -66,11 +66,12 @@ describe('the list', () => {
     expect(text).not.toMatch(/"taken"|"mine"|"onBoard"|"proposal"|"offeredAt"|alice|bob|Tally/);
     const weather = body.entries.find((e) => e.id === 'st_weather')!;
     expect(weather.example).not.toBeNull();
-    expect(weather.preview).toBe(`${world.hub.config.widgetOrigin}/gallery/s/weather/${weather.version}/en/`);
+    expect(weather.preview).toBe(`${world.hub.config.widgetOrigin}/gallery/s/weather/${weather.version}/`);
     // In German, the starters' own words.
     const german = (await (await world.request('GET', '/api/visitors/gallery?lang=de')).json()) as VisitorGalleryResponse;
     expect(german.entries.find((e) => e.id === 'st_weather')!.title).not.toBe(weather.title);
-    expect(german.entries.find((e) => e.id === 'st_weather')!.preview).toMatch(/\/de\/$/);
+    // The preview's address names no language: the frame's `locale=` gives it.
+    expect(german.entries.find((e) => e.id === 'st_weather')!.preview).toBe(weather.preview);
   });
 
   it('is the same with a session\'s cookie, sets no cookie, can be kept a minute and answers 304 to its ETag', async () => {
@@ -132,23 +133,43 @@ describe('a preview', () => {
     expect((await load(starter.preview, { 'sec-fetch-dest': 'document' })).status).toBe(403);
   });
 
-  it('is refused for an entry of this server, an unknown name, a wrong version, another language or a query', async () => {
+  it('takes its language from the frame\'s locale alone, as every tile frame does', async () => {
+    await open();
+    const list = (await (await world.request('GET', '/api/visitors/gallery?lang=en')).json()) as VisitorGalleryResponse;
+    const todo = list.entries.find((e) => e.id === 'st_todo')!;
+    const german = await load(`${todo.preview}?locale=de`);
+    const english = await load(`${todo.preview}?locale=en`);
+    const none = await load(todo.preview);
+    for (const res of [german, english, none]) expect(res.status).toBe(200);
+    const [de, en, plain] = await Promise.all([german.text(), english.text(), none.text()]);
+    expect(de).toContain('Aufgaben');
+    expect(de).toContain('"lang":"de"');
+    expect(en).not.toContain('Aufgaben');
+    expect(en).toContain('"lang":"en"');
+    // Without a locale: the document as every frame without one gets it, its strings in English and no language for the SDK.
+    expect(plain).not.toContain('Aufgaben');
+    expect(plain).not.toMatch(/"lang":"(en|de)"/);
+    const tags = [german, english, none].map((res) => res.headers.get('etag'));
+    expect(new Set(tags).size).toBe(3);
+  });
+
+  it('is refused for an entry of this server, an unknown name, a wrong version, a segment more or a query', async () => {
     await open();
     const entry = await offerTally();
     const origin = world.hub.config.widgetOrigin;
     const list = (await (await world.request('GET', '/api/visitors/gallery?lang=en')).json()) as VisitorGalleryResponse;
     const weather = list.entries.find((e) => e.id === 'st_weather')!;
     const refused = [
-      `${origin}/gallery/e/${entry}/1/en/`,
-      `${origin}/gallery/s/${entry}/1/en/`,
-      `${origin}/gallery/g/${entry}/1/en/`,
-      `${origin}/gallery/s/tally/1/en/`,
-      `${origin}/gallery/s/no-such-starter/1/en/`,
-      `${origin}/gallery/g/gi_product_no-such-idea/1/en/`,
-      `${origin}/gallery/s/weather/${weather.version + 1}/en/`,
-      `${origin}/gallery/s/weather/0${weather.version}/en/`,
-      `${origin}/gallery/s/weather/${weather.version}/fr/`,
-      `${origin}/gallery/s/st_weather/${weather.version}/en/`,
+      `${origin}/gallery/e/${entry}/1/`,
+      `${origin}/gallery/s/${entry}/1/`,
+      `${origin}/gallery/g/${entry}/1/`,
+      `${origin}/gallery/s/tally/1/`,
+      `${origin}/gallery/s/no-such-starter/1/`,
+      `${origin}/gallery/g/gi_product_no-such-idea/1/`,
+      `${origin}/gallery/s/weather/${weather.version + 1}/`,
+      `${origin}/gallery/s/weather/0${weather.version}/`,
+      `${origin}/gallery/s/weather/${weather.version}/en/`,
+      `${origin}/gallery/s/st_weather/${weather.version}/`,
       `${weather.preview}?u=alice`,
     ];
     for (const url of refused) {
@@ -172,7 +193,7 @@ describe('a hub without open registration', () => {
       expect(list.body).toEqual({ error: { code: 'not_found', message: 'no endpoint GET /api/visitors/gallery' } });
       expect((await world.api('POST', '/api/visitors/gallery', { body: {} })).status).toBe(404);
       const version = world.hub.context.server!.library.visibleStarter('st_weather')!.version;
-      const preview = await load(`${world.hub.config.widgetOrigin}/gallery/s/weather/${version}/en/`);
+      const preview = await load(`${world.hub.config.widgetOrigin}/gallery/s/weather/${version}/`);
       expect(preview.status).toBe(404);
       expect(await preview.text()).toContain('Widget not found.');
     });

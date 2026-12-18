@@ -6,9 +6,10 @@
 //                                          galleries, each with its made-up example and the address of
 //                                          its preview; never an entry of this server's own gallery,
 //                                          never a count, a mark or anything of an account
-//   <widget origin>/gallery/<kind>/<id>/<version>/<lang>/
+//   <widget origin>/gallery/<kind>/<id>/<version>/
 //                                          the preview's document (widget-server.ts): `s` a starter by
-//                                          its name, `g` an idea of a gallery by its id
+//                                          its name, `g` an idea of a gallery by its id; its language
+//                                          comes from the frame's `locale=`, as every tile frame's does
 //
 // Every path is GET (HEAD), takes no body, sets and reads no cookie (they are answered before the
 // sign-in check, which is what reads and renews a session's cookie), and counts in the table of client
@@ -40,28 +41,28 @@ export function visitorsWelcome(config: Pick<HubConfig, 'registration'>): boolea
 /** The kinds of a visitor's preview: a starter by its name, an idea of a followed gallery by its id. */
 export type VisitorPreviewKind = 's' | 'g';
 
-/** The address of a visitor's preview: kind, id, version and language, and nothing else. */
-export function visitorPreviewUrl(widgetOrigin: string, kind: VisitorPreviewKind, id: string, version: number, lang: Language): string {
-  return `${widgetOrigin}/gallery/${kind}/${id}/${version}/${lang}/`;
+/** The address of a visitor's preview: kind, id and version, and nothing else (the frame adds its `locale=`). */
+export function visitorPreviewUrl(widgetOrigin: string, kind: VisitorPreviewKind, id: string, version: number): string {
+  return `${widgetOrigin}/gallery/${kind}/${id}/${version}/`;
 }
 
 /**
  * The page and the widget's name of a visitor's preview, or null: only a starter nobody hid or an idea
  * the hub lists now, only in the version the address names, only in English or German.
  */
-export function visitorPreviewPage(server: ServerParts, kind: string, id: string, version: string, lang: string): { html: string; name: string; lang: Language } | null {
-  if ((lang !== 'en' && lang !== 'de') || !/^[1-9][0-9]{0,8}$/.test(version)) return null;
+export function visitorPreviewPage(server: ServerParts, kind: string, id: string, version: string): { html: string; name: string } | null {
+  if (!/^[1-9][0-9]{0,8}$/.test(version)) return null;
   if (kind === 's') {
     if (!WIDGET_NAME_PATTERN.test(id)) return null;
     const starter = server.library.visibleStarter(id);
     const html = starter?.files.find((f) => f.path === 'index.html')?.content;
-    return starter && starter.name === id && String(starter.version) === version && html !== undefined ? { html, name: starter.name, lang } : null;
+    return starter && starter.name === id && String(starter.version) === version && html !== undefined ? { html, name: starter.name } : null;
   }
   if (kind === 'g') {
     if (!GALLERY_IDEA_ID_PATTERN.test(id)) return null;
     const idea = server.galleries.store.idea(id);
     const html = idea?.card ? idea.files.find((f) => f.path === 'index.html')?.content : undefined;
-    return idea && String(idea.version) === version && html !== undefined ? { html, name: idea.name, lang } : null;
+    return idea && String(idea.version) === version && html !== undefined ? { html, name: idea.name } : null;
   }
   return null;
 }
@@ -95,14 +96,14 @@ function visitorList(ctx: HubContext, server: ServerParts, lang: Language): Visi
   for (const starter of server.library.visibleStarters()) {
     // The count of takes is no part of what a visitor sees.
     const view = starterView(starter, lang, 0, ctx.config.appName);
-    entries.push(visitorEntry(view, visitorPreviewUrl(origin, 's', starter.name, starter.version, lang), server.library.gallery.example(starter, lang, null)));
+    entries.push(visitorEntry(view, visitorPreviewUrl(origin, 's', starter.name, starter.version), server.library.gallery.example(starter, lang, null)));
   }
   const store = server.galleries.store;
   for (const idea of store.visible(true)) {
     if (!idea.card) continue;
     const view = ideaView(idea, lang, 0, store.setting(idea.gallery), idea.project ? store.project(idea.gallery, idea.project) : null);
     const example = parsedExample(idea.files.find((f) => f.path === 'example.json')?.content ?? 'null');
-    entries.push(visitorEntry(view, visitorPreviewUrl(origin, 'g', idea.id, idea.version, lang), example));
+    entries.push(visitorEntry(view, visitorPreviewUrl(origin, 'g', idea.id, idea.version), example));
   }
   return { entries };
 }
