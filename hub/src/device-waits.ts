@@ -1,0 +1,297 @@
+// A notification when something starts to wait for the person: an entry of the bell's group Waiting
+// (notices.ts) that is new for the account goes to its devices (devices.ts), and nowhere else.
+//
+// - Only for an account with a device and its switch "When something waits for me" on
+//   (channel_links.waits of its `device` row; on with the first device). For every other account
+//   nothing here is worked out: not its entries, not a timer.
+// - When: the hub hears every `notices` event (noticesChanged, through the bus's watch) and looks at
+//   the account's Waiting entries once GATHER_MS later, gathering what came together. An entry is
+//   told only when it still waits WAIT_BOUND_MS after the hub first saw it, so that what the person
+//   answers at the board meanwhile is never sent, and what began together goes as one notification.
+// - Entries that begin by time alone, with no event: an agent's sign-in that ends within
+//   NOTICE_SIGNIN_DAYS, and what another process changed (new terms of use at a restart, the admin
+//   CLI's taking an address away). A slow look over the accounts with a device and the switch on
+//   catches them every LOOK_EVERY_MS, one account at a time, giving the hub's loop back in between.
+// - What is kept: device_waits, per account the Waiting keys seen, since when, and whether they were
+//   told, so that none is told twice, also after a restart; a key that no longer waits is forgotten,
+//   and told again should it wait again later. What already waits when the switch comes on (or the
+//   first device is allowed) is kept as told: old news.
+// - One entry: the tile's name where it is about a tile, else the board's, and the entry's own words
+//   as the bell says them; several: the board's name and how many. A press opens the place of the
+//   page where the bell's entry leads, else the board. They count toward the device channel's day.
+
+import type { DatabaseSync } from 'node:sqlite';
+import { transaction } from './accounts.ts';
+import type { HubContext, ServerParts } from './context.ts';
+import { tilePath } from './devices.ts';
+import { AGENT_LABELS, type Language, type Notice } from './shared/types.ts';
+
+/** How long an entry must still wait after the hub first saw it before the devices are told. */
+export const WAIT_BOUND_MS = 2 * 60_000;
+/** What comes for one account within this time is looked at together. */
+const GATHER_MS = 2_000;
+/** The slow look for what begins by time alone. */
+const LOOK_EVERY_MS = 10 * 60_000;
+
+/** The entry's own words, as the bell says them (shell/src/components/NoticesPanel.tsx), in the account's language. */
+const WORDS: Record<Language, Record<string, string>> = {
+  en: {
+    routineProposed: '{routine} waits for your yes',
+    routineWants: '{routine} asks for more',
+    jobRequest: 'The builder asks to start {job}',
+    projectAdd: 'A project waits for your yes: {name}',
+    projectUpdate: 'An update of {name} waits for your yes',
+    settingBuilder: 'The builder suggests a value for “{setting}”',
+    settingAssistant: 'The assistant suggests a value for “{setting}”',
+    tableGrant: 'The assistant asks to write to the table {table}',
+    tileRunChanged: '{tile} changed: allow it at home again',
+    tileRunWaits: '{tile} waits for your yes to run at home',
+    signinEnded: 'Your sign-in to {agent} has ended',
+    signinSoon: 'Your sign-in to {agent} ends soon',
+    termsChanged: 'The terms of use of this server have changed',
+    termsNew: 'This server has terms of use',
+    address: 'Add an e-mail address',
+    several: '{n} things wait for you',
+  },
+  de: {
+    routineProposed: '{routine} wartet auf dein Ja',
+    routineWants: '{routine} bittet um mehr',
+    jobRequest: 'Der Builder bittet, {job} zu starten',
+    projectAdd: 'Ein Projekt wartet auf dein Ja: {name}',
+    projectUpdate: 'Eine Aktualisierung von {name} wartet auf dein Ja',
+    settingBuilder: 'Der Builder schlägt einen Wert für „{setting}“ vor',
+    settingAssistant: 'Der Assistent schlägt einen Wert für „{setting}“ vor',
+    tableGrant: 'Der Assistent bittet, in die Tabelle {table} zu schreiben',
+    tileRunChanged: '{tile} hat sich geändert: Erlaube sie zu Hause noch einmal',
+    tileRunWaits: '{tile} wartet auf dein Ja, um zu Hause zu laufen',
+    signinEnded: 'Deine Anmeldung bei {agent} ist abgelaufen',
+    signinSoon: 'Deine Anmeldung bei {agent} läuft bald ab',
+    termsChanged: 'Die Nutzungsbedingungen dieses Servers haben sich geändert',
+    termsNew: 'Dieser Server hat Nutzungsbedingungen',
+    address: 'E-Mail-Adresse hinzufügen',
+    several: '{n} Dinge warten auf dich',
+  },
+};
+
+const fill = (template: string, values: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
+
+/** What one Waiting entry's notification says, and where a press on it leads. */
+export function waitingNotice(notice: Notice, language: Language): { title: string | null; widget: string | null; text: string; navigate: string } {
+  const w = WORDS[language];
+  const tile = 'tile' in notice && notice.tile ? notice.tile : null;
+  const tileName = tile ? (tile.title ?? tile.widget) : '';
+  const about = (text: string, navigate: string) => ({ title: tile ? tileName : null, widget: tile ? tile.widget : null, text, navigate });
+  switch (notice.kind) {
+    case 'routine-proposed':
+      return about(fill(w.routineProposed!, { routine: notice.routine.title }), '/settings/routines');
+    case 'routine-wants':
+      return about(fill(w.routineWants!, { routine: notice.routine.title }), '/settings/routines');
+    case 'job-request':
+      return about(fill(w.jobRequest!, { job: notice.job }), tilePath(notice.tile.widget));
+    case 'project-request':
+      return about(fill(notice.change === 'add' ? w.projectAdd! : w.projectUpdate!, { name: notice.title }), '/settings/projects');
+    case 'setting-proposal': {
+      const setting = (notice.label && (notice.label[language] ?? notice.label.en)) || notice.setting;
+      return about(fill(notice.by === 'builder' ? w.settingBuilder! : w.settingAssistant!, { setting }), '/settings/projects');
+    }
+    case 'table-grant':
+      return about(fill(w.tableGrant!, { table: notice.table }), '/settings/database');
+    case 'tile-run':
+      return about(fill(notice.state === 'changed' ? w.tileRunChanged! : w.tileRunWaits!, { tile: tileName }), '/settings/connectors');
+    case 'signin':
+      return about(fill(notice.ended ? w.signinEnded! : w.signinSoon!, { agent: AGENT_LABELS[notice.agent] }), '/settings/agent-sign-in');
+    case 'terms':
+      return about(notice.state === 'changed' ? w.termsChanged! : w.termsNew!, '/');
+    case 'address':
+      return about(w.address!, '/settings/e-mail-address');
+    default:
+      return about('', '/');
+  }
+}
+
+/** The notification for several entries that are told together. */
+export function severalNotice(count: number, language: Language): { title: null; widget: null; text: string; navigate: string } {
+  return { title: null, widget: null, text: fill(WORDS[language].several!, { n: count }), navigate: '/' };
+}
+
+export interface DeviceWaitsOptions {
+  db: DatabaseSync;
+  context: () => HubContext;
+  /** One notification to the account's devices, counted toward their day; false when it did not go. */
+  tell: (user: string, message: { title: string | null; widget: string | null; text: string; navigate: string }) => boolean;
+  log: (line: string) => void;
+  now?: () => number;
+  /** WAIT_BOUND_MS unless the tests give their own. */
+  boundMs?: number;
+  /** GATHER_MS unless the tests give their own; 0 looks at once (in the next turn). */
+  gatherMs?: number;
+  /** LOOK_EVERY_MS unless the tests give their own; 0 starts no slow look (tests call look()). */
+  lookEveryMs?: number;
+}
+
+interface WaitRow {
+  key: string;
+  began_at: number;
+  told: number;
+}
+
+export class DeviceWaits {
+  readonly #db: DatabaseSync;
+  readonly #options: DeviceWaitsOptions;
+  readonly #now: () => number;
+  readonly #boundMs: number;
+  readonly #gatherMs: number;
+  /** Per account, the next look and when it is. */
+  readonly #timers = new Map<string, { at: number; timer: NodeJS.Timeout }>();
+  /** Accounts being looked at now, and those to look at again right after. */
+  readonly #checking = new Set<string>();
+  readonly #again = new Set<string>();
+  #lookTimer: NodeJS.Timeout | null = null;
+  #looking = false;
+  #closed = false;
+  /** How many times an account's entries were worked out (tests show by it that no work is done). */
+  checks = 0;
+
+  constructor(options: DeviceWaitsOptions) {
+    this.#db = options.db;
+    this.#options = options;
+    this.#now = options.now ?? Date.now;
+    this.#boundMs = options.boundMs ?? WAIT_BOUND_MS;
+    this.#gatherMs = options.gatherMs ?? GATHER_MS;
+  }
+
+  /** The account's switch: null without a device (or without its row), else 0 off, 1 on with what waits now old news, 2 on. */
+  #state(user: string): number | null {
+    const row = this.#db
+      .prepare("SELECT l.waits FROM channel_links l WHERE l.user_id = ? AND l.channel = 'device' AND EXISTS (SELECT 1 FROM devices d WHERE d.user_id = l.user_id)")
+      .get(user) as { waits: number } | undefined;
+    return row ? row.waits : null;
+  }
+
+  /** The account's notices changed (noticesChanged): a look soon, for an account with a device and the switch on only. */
+  changed(user: string): void {
+    if (this.#closed) return;
+    const state = this.#state(user);
+    if (state === null || state === 0) return;
+    this.#schedule(user, this.#now() + this.#gatherMs);
+  }
+
+  #schedule(user: string, at: number): void {
+    const kept = this.#timers.get(user);
+    if (kept && kept.at <= at) return;
+    if (kept) clearTimeout(kept.timer);
+    const timer = setTimeout(() => {
+      this.#timers.delete(user);
+      void this.check(user);
+    }, Math.max(0, at - this.#now()));
+    timer.unref();
+    this.#timers.set(user, { at, timer });
+  }
+
+  /** Forgets what was seen for the account (its last device went, or the switch went off). */
+  forget(user: string): void {
+    this.#db.prepare('DELETE FROM device_waits WHERE user_id = ?').run(user);
+    const kept = this.#timers.get(user);
+    if (kept) clearTimeout(kept.timer);
+    this.#timers.delete(user);
+  }
+
+  /** Looks at the account's Waiting entries now: keeps what is new, tells what still waits after the bound. */
+  async check(user: string): Promise<void> {
+    if (this.#closed) return;
+    if (this.#checking.has(user)) {
+      this.#again.add(user);
+      return;
+    }
+    if (!this.#state(user)) return;
+    this.#checking.add(user);
+    try {
+      await this.#check(user);
+    } catch (error) {
+      if (!this.#closed) this.#options.log(`device.waits-failed @${user}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+    } finally {
+      this.#checking.delete(user);
+      if (this.#again.delete(user)) void this.check(user);
+    }
+  }
+
+  async #check(user: string): Promise<void> {
+    const ctx = this.#options.context();
+    const server = ctx.server as ServerParts;
+    this.checks += 1;
+    const entries = await server.notices.entries(ctx, { account: user, person: user, admin: server.invitations.isAdmin(user) });
+    if (this.#closed) return;
+    const waiting = server.notices.shown(user, entries).notices.filter((n) => n.group === 'waiting');
+    const now = this.#now();
+    const due: Notice[] = [];
+    let next: number | null = null;
+    transaction(this.#db, () => {
+      // Read again: the switch, or the last device, may have gone meanwhile.
+      const state = this.#state(user);
+      if (!state) return;
+      const keys = JSON.stringify(waiting.map((n) => n.key));
+      this.#db.prepare('DELETE FROM device_waits WHERE user_id = ? AND key NOT IN (SELECT value FROM json_each(?))').run(user, keys);
+      const insert = this.#db.prepare('INSERT INTO device_waits (user_id, key, began_at, told) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, key) DO NOTHING');
+      if (state === 1) {
+        // Switched on, or the first device: what waits now is old news.
+        for (const n of waiting) insert.run(user, n.key, now, 1);
+        this.#db.prepare("UPDATE channel_links SET waits = 2 WHERE user_id = ? AND channel = 'device' AND waits = 1").run(user);
+        return;
+      }
+      for (const n of waiting) insert.run(user, n.key, now, 0);
+      const rows = this.#db.prepare('SELECT key, began_at, told FROM device_waits WHERE user_id = ? AND told = 0').all(user) as unknown as WaitRow[];
+      const byKey = new Map(waiting.map((n) => [n.key, n]));
+      for (const row of rows) {
+        const ripe = row.began_at + this.#boundMs;
+        if (ripe <= now) {
+          const notice = byKey.get(row.key);
+          if (notice) due.push(notice);
+          this.#db.prepare('UPDATE device_waits SET told = 1 WHERE user_id = ? AND key = ?').run(user, row.key);
+        } else if (next === null || ripe < next) next = ripe;
+      }
+    });
+    if (next !== null) this.#schedule(user, next);
+    if (due.length === 0) return;
+    const language = server.accounts.language(user) ?? 'en';
+    const message = due.length === 1 ? waitingNotice(due[0]!, language) : severalNotice(due.length, language);
+    if (!this.#options.tell(user, message)) this.#options.log(`device.waits-not-sent @${user}: the day's limit, or the account cannot be told`);
+  }
+
+  /**
+   * The slow look: every account with a device and the switch on, one after another, giving the loop
+   * back between two; an account with a look of its own ahead is left to it.
+   */
+  async look(): Promise<void> {
+    if (this.#looking || this.#closed) return;
+    this.#looking = true;
+    try {
+      const users = this.#db
+        .prepare("SELECT l.user_id FROM channel_links l WHERE l.channel = 'device' AND l.waits != 0 AND EXISTS (SELECT 1 FROM devices d WHERE d.user_id = l.user_id) ORDER BY l.user_id")
+        .all() as { user_id: string }[];
+      for (const { user_id } of users) {
+        if (this.#closed) return;
+        if (this.#timers.has(user_id)) continue;
+        await this.check(user_id);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    } finally {
+      this.#looking = false;
+    }
+  }
+
+  start(): void {
+    if (this.#closed || this.#lookTimer) return;
+    const every = this.#options.lookEveryMs ?? LOOK_EVERY_MS;
+    if (every <= 0) return;
+    this.#lookTimer = setInterval(() => void this.look(), every);
+    this.#lookTimer.unref();
+  }
+
+  close(): void {
+    this.#closed = true;
+    if (this.#lookTimer) clearInterval(this.#lookTimer);
+    this.#lookTimer = null;
+    for (const { timer } of this.#timers.values()) clearTimeout(timer);
+    this.#timers.clear();
+  }
+}

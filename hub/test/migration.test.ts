@@ -126,7 +126,7 @@ describe('the schema version', () => {
   });
 
   it('a new folder, and an empty database file, are made at this hub\'s version, 64', async () => {
-    expect(SCHEMA_VERSION).toBe(65);
+    expect(SCHEMA_VERSION).toBe(66);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -809,7 +809,7 @@ describe('step 65: notifications on devices', () => {
     db.close();
     openHubDb(dataDir).close();
     expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
-    expect(rows(dataDir, 'SELECT * FROM channel_links ORDER BY channel')).toEqual([
+    expect(rows(dataDir, 'SELECT user_id, channel, chat_id, assistant, since FROM channel_links ORDER BY channel')).toEqual([
       { user_id: 'alice', channel: 'mail', chat_id: null, assistant: 0, since: '2026-12-02T00:00:00Z' },
       { user_id: 'alice', channel: 'telegram', chat_id: '9001', assistant: 1, since: '2026-12-01T00:00:00Z' },
     ]);
@@ -835,6 +835,35 @@ describe('step 65: notifications on devices', () => {
     expect(after.prepare('SELECT user_id, channel FROM channel_links').all()).toEqual([{ user_id: 'bob', channel: 'device' }]);
     after.close();
     const fresh = await tempDir('hub-step-65-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 66: a notification when something waits', () => {
+  it('a database at 65 gets the switch on for every device row and an empty record of what waited, which goes with the account; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-66-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 18));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 65 });
+    for (const id of ['alice', 'bob']) db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, ?, 'x', '2026-12-01T00:00:00Z')").run(id, `${id} Example`);
+    db.prepare("INSERT INTO channel_links (user_id, channel, chat_id, assistant, since) VALUES ('alice', 'device', NULL, 1, '2026-12-01T00:00:00Z')").run();
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
+    expect(rows(dataDir, 'SELECT user_id, channel, assistant, waits FROM channel_links')).toEqual([{ user_id: 'alice', channel: 'device', assistant: 1, waits: 1 }]);
+    const after = openHubDb(dataDir);
+    expect(() => after.prepare("UPDATE channel_links SET waits = 3 WHERE user_id = 'alice'").run()).toThrow(/CHECK/);
+    const insert = after.prepare('INSERT INTO device_waits (user_id, key, began_at, told) VALUES (?, ?, 1, 0)');
+    insert.run('alice', 'routine:r1');
+    insert.run('bob', 'routine:r2');
+    expect(() => insert.run('alice', 'routine:r1')).toThrow(/UNIQUE|PRIMARY/);
+    after.prepare("DELETE FROM users WHERE id = 'alice'").run();
+    expect(after.prepare('SELECT user_id FROM device_waits').all()).toEqual([{ user_id: 'bob' }]);
+    after.close();
+    const fresh = await tempDir('hub-step-66-new-');
     openHubDb(fresh).close();
     const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
     expect(objects(dataDir)).toEqual(objects(fresh));

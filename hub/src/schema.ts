@@ -1626,6 +1626,23 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX device_outbox_due ON device_outbox (due_at) WHERE sending = 0;
   CREATE INDEX device_outbox_by_device ON device_outbox (device);
   `,
+  // 66: a notification when something starts to wait for the person (device-waits.ts).
+  // channel_links.waits: on the row of `device` only, the account's switch "When something waits for
+  // me": 0 off; 1 on, and what waits now is old news (not yet looked at: the next look keeps it as
+  // told, without a notification); 2 on. 1 for every row (the switch is on with the first device).
+  // device_waits: per account the keys of the bell's Waiting entries the hub saw, since when
+  // (began_at, ms) and whether its devices were told (told); a key that no longer waits goes at the next
+  // look. They go with the account (ON DELETE CASCADE).
+  `
+  ALTER TABLE channel_links ADD COLUMN waits INTEGER NOT NULL DEFAULT 1 CHECK (waits IN (0, 1, 2));
+  CREATE TABLE device_waits (
+    user_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    key      TEXT NOT NULL,
+    began_at INTEGER NOT NULL,
+    told     INTEGER NOT NULL CHECK (told IN (0, 1)),
+    PRIMARY KEY (user_id, key)
+  ) STRICT;
+  `,
 ];
 
 /** The schema version this code works with. */

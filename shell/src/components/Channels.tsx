@@ -267,6 +267,18 @@ function DevicePart({ device, perDay, account, client }: { device: NonNullable<C
         ) : (
           <p className="secret-meta">{t('This browser cannot show notifications from the board.')}</p>
         ))}
+      {device.devices.length > 0 && (
+        <label className="page-switch">
+          <span className="switch">
+            <input type="checkbox" aria-label={t('When something waits for me')} checked={device.waits} disabled={busy} onChange={(e) => void act(() => client.setChannel('device', { waits: e.target.checked }))} />
+            <span />
+          </span>
+          <span className="page-switch-text">
+            <span className="page-switch-name">{t('When something waits for me')}</span>
+            <span className="page-switch-hint">{t('When something in the bell still waits for your answer two minutes after it began, such as a routine to allow or a sign-in that ends soon.')}</span>
+          </span>
+        </label>
+      )}
       {device.devices.length > 0 && <AssistantSwitch on={device.assistant} busy={busy} onChange={(on) => void act(() => client.setChannel('device', { assistant: on }))} />}
       {error && (
         <p className="form-error" role="alert">

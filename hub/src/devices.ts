@@ -38,7 +38,7 @@ const TICK_MS = 5_000;
 const BODY_MAX = 240;
 
 /** What a message is, for its Topic and its title. */
-export type DeviceKind = 'routine' | 'tell' | 'line';
+export type DeviceKind = 'routine' | 'tell' | 'line' | 'waits';
 
 /** What waits in device_outbox.body. */
 interface Queued {
@@ -138,6 +138,8 @@ export interface DevicesOptions {
   publish: (user: string) => void;
   /** The account has no device any more (by whatever way). */
   noneLeft: (user: string) => void;
+  /** A device was allowed: what waits for the account now is looked at (device-waits.ts). */
+  allowed?: (user: string) => void;
   log: (line: string) => void;
   now?: () => number;
   /** 0 starts no timer; tests call pump() themselves. */
@@ -210,6 +212,7 @@ export class Devices {
     if (result.ok) {
       this.#options.log(`device.allowed @${user}`);
       this.#options.publish(user);
+      this.#options.allowed?.(user);
       if (other !== null) this.#afterGone(other);
     }
     return result;
@@ -229,6 +232,7 @@ export class Devices {
   #afterGone(user: string): void {
     if (!this.has(user)) {
       this.#db.prepare("DELETE FROM channel_links WHERE user_id = ? AND channel = 'device'").run(user);
+      this.#db.prepare('DELETE FROM device_waits WHERE user_id = ?').run(user);
       this.#options.noneLeft(user);
     }
     this.#options.publish(user);

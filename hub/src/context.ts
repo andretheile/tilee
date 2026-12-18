@@ -9,6 +9,7 @@ import type { CodeHub } from './codes.ts';
 import type { MailHub } from './mail.ts';
 import type { ChannelHub } from './channels.ts';
 import type { Devices } from './devices.ts';
+import type { DeviceWaits } from './device-waits.ts';
 import type { AssetStore } from './assets.ts';
 import type { GivenFileStore } from './given-files.ts';
 import type { PictureLane } from './picture-lane.ts';
@@ -204,6 +205,8 @@ export interface ServerParts {
   channels: ChannelHub;
   /** Notifications on the account's devices (web push); null while the server has them off. */
   devices: Devices | null;
+  /** The notification when something starts to wait for the person (device-waits.ts); null with `devices`. */
+  deviceWaits: DeviceWaits | null;
   /** Codes that prove an address; null while mail is not set up. */
   codes: CodeHub | null;
   /**

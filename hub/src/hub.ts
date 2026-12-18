@@ -4,6 +4,7 @@
 
 import { ChannelHub } from './channels.ts';
 import { Devices } from './devices.ts';
+import { DeviceWaits } from './device-waits.ts';
 import { loadOrCreateVapidKey, WebPush, type PushNet } from './web-push.ts';
 import { PUBLIC_ONLY, systemLookup } from './net-guard.ts';
 import type { TelegramTimes } from './telegram.ts';
@@ -162,6 +163,8 @@ export interface HubOptions {
    * push services at public addresses only; no setting of the environment reaches this.
    */
   pushNet?: PushNet;
+  /** Tests only: the bound, the gathering and the slow look of the notification when something waits (0: no timer). */
+  deviceWaits?: { boundMs?: number; gatherMs?: number; lookEveryMs?: number };
   /** How long the hub waits for a whole request with a body of JSON (tests shorten it). */
   bodyTimeoutMs?: number;
   /** How long it waits for a whole request that takes a file (tests shorten it). */
@@ -597,6 +600,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     lineTells: null as unknown as LineTells,
     // Made with the context below, where the server has notifications on devices on.
     devices: null,
+    deviceWaits: null,
     checks: new CheckHub({
       db,
       triggers,
@@ -1084,10 +1088,31 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         // A tile's menu offers its lines to the phone while a phone channel is there.
         bus.publish(user, { event: 'board', data: {} });
       },
-      noneLeft: (user) => server.channels.devicesGone(user),
+      noneLeft: (user) => {
+        server.channels.devicesGone(user);
+        server.deviceWaits?.forget(user);
+      },
+      allowed: (user) => server.deviceWaits?.changed(user),
       log,
       now: options.now,
       tickMs: options.deviceTickMs,
+    });
+  }
+  // When something starts to wait for a person with a device: every `notices` event is heard here.
+  if (server?.devices) {
+    const waits = new DeviceWaits({
+      db: server.db,
+      context: () => context,
+      tell: (user, message) => server.channels.tellWaits(user, message),
+      log: options.log ?? ((line: string) => console.error(line)),
+      now: options.now,
+      boundMs: options.deviceWaits?.boundMs,
+      gatherMs: options.deviceWaits?.gatherMs,
+      lookEveryMs: options.deviceWaits?.lookEveryMs,
+    });
+    server.deviceWaits = waits;
+    bus.watch((user, event) => {
+      if (event.event === 'notices') waits.changed(user);
     });
   }
   if (server) server.lineTells = new LineTells({ db: server.db, context, now: options.now, tickMs: options.lineTellTickMs, log: options.log ?? ((line) => console.error(line)) });
@@ -1251,6 +1276,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
 
       // Notifications on devices are sent by the hub's one process, until close().
       server?.devices?.start();
+      server?.deviceWaits?.start();
 
       // The collector of snapshot files runs by itself; what it removes no view links.
       if (server) {
@@ -1308,6 +1334,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       context.server?.routines.close();
       context.server?.lineTells.close();
       context.server?.devices?.close();
+      context.server?.deviceWaits?.close();
       context.server?.queries.close();
       context.server?.jobs.close();
       context.server?.uploads.close();

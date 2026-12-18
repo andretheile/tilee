@@ -5349,6 +5349,8 @@ export interface ChannelsResponse {
     key: string;
     devices: DeviceEntry[];
     assistant: boolean;
+    /** The devices are told when something starts to wait for the person (on with the first device). */
+    waits: boolean;
     sentToday: number;
     max: number;
   } | null;

@@ -1,4 +1,4 @@
--- user_version 65
+-- user_version 66
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -173,6 +173,8 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_connectors_2 on connectors
 
 -- index sqlite_autoindex_connectors_3 on connectors
+
+-- index sqlite_autoindex_device_waits_1 on device_waits
 
 -- index sqlite_autoindex_devices_1 on devices
 
@@ -524,7 +526,7 @@ CREATE TABLE "channel_links" (
     channel   TEXT NOT NULL CHECK (channel IN ('telegram', 'mail', 'device')),
     chat_id   TEXT,
     assistant INTEGER NOT NULL DEFAULT 0,
-    since     TEXT NOT NULL,
+    since     TEXT NOT NULL, waits INTEGER NOT NULL DEFAULT 1 CHECK (waits IN (0, 1, 2)),
     PRIMARY KEY (user_id, channel)
   ) STRICT;
 
@@ -644,6 +646,15 @@ CREATE TABLE device_outbox (
     tries     INTEGER NOT NULL DEFAULT 0,
     due_at    INTEGER NOT NULL,
     sending   INTEGER NOT NULL DEFAULT 0 CHECK (sending IN (0, 1))
+  ) STRICT;
+
+-- table device_waits on device_waits
+CREATE TABLE device_waits (
+    user_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    key      TEXT NOT NULL,
+    began_at INTEGER NOT NULL,
+    told     INTEGER NOT NULL CHECK (told IN (0, 1)),
+    PRIMARY KEY (user_id, key)
   ) STRICT;
 
 -- table devices on devices

@@ -1198,6 +1198,7 @@ export class AccountStore {
     this.#db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
     this.#db.prepare('DELETE FROM devices WHERE user_id = ?').run(userId);
     this.#db.prepare("DELETE FROM channel_links WHERE user_id = ? AND channel = 'device'").run(userId);
+    this.#db.prepare('DELETE FROM device_waits WHERE user_id = ?').run(userId);
   }
 
   /**

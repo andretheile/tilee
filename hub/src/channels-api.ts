@@ -10,7 +10,7 @@
 //                                         not_push_service (an address the hub does not post to) or
 //                                         bad_keys, 409 too_many_devices. The label comes from the request's
 //                                         User-Agent; the endpoint and keys never come back.
-//   PATCH  /api/channels/device           session: { "assistant": bool }; 409 no_device
+//   PATCH  /api/channels/device           session: { "assistant"?: bool, "waits"?: bool }; 409 no_device
 //   DELETE /api/channels/device/:id       session: the device takes nothing more; 404 unknown_device
 //   The device routes exist only while the server has notifications on devices on (devicePushOn).
 //   POST   /api/workspace/runs/:run/tell  an assistant's run token, its own run: { "text" } to the channels the
@@ -37,6 +37,9 @@ const deviceSchema = z
     endpoint: z.string({ error: 'endpoint is required' }).min(1).max(ENDPOINT_MAX, { error: `endpoint may have at most ${ENDPOINT_MAX} characters` }),
     keys: z.object({ p256dh: z.string({ error: 'keys.p256dh is required' }).max(200), auth: z.string({ error: 'keys.auth is required' }).max(100) }).strict(),
   })
+  .strict();
+const deviceSwitchSchema = z
+  .object({ assistant: z.boolean({ error: 'assistant must be true or false' }).optional(), waits: z.boolean({ error: 'waits must be true or false' }).optional() })
   .strict();
 const FILE_REF = /^file:([0-9a-f]{24})$/;
 const tellSchema = z
@@ -105,9 +108,9 @@ export function registerChannelRoutes(app: Hono<Env>, ctx: HubContext): void {
     });
 
     app.patch('/api/channels/device', bodyMax(1024), async (c) => {
-      const body = await readBody(c, telegramSchema);
+      const body = await readBody(c, deviceSwitchSchema);
       if (body instanceof Response) return body;
-      if (!channels.setDevice(c.get('user'), body.assistant)) return apiError(c, 409, 'no_device', 'allow notifications on a device first');
+      if (!channels.setDevice(c.get('user'), body)) return apiError(c, 409, 'no_device', 'allow notifications on a device first');
       return c.json(channels.state(c.get('user')) satisfies ChannelsResponse);
     });
 

@@ -1739,6 +1739,9 @@ export const de = {
   'Allowed {when}': 'Erlaubt {when}',
   'Remove {device}': '{device} entfernen',
   'Allow on this device': 'Auf diesem Gerät erlauben',
+  'When something waits for me': 'Wenn etwas auf mich wartet',
+  'When something in the bell still waits for your answer two minutes after it began, such as a routine to allow or a sign-in that ends soon.':
+    'Wenn etwas in der Glocke zwei Minuten, nachdem es begann, noch auf deine Antwort wartet, etwa eine Routine zum Erlauben oder eine Anmeldung, die bald abläuft.',
   '{max} devices have notifications already, the most. Remove one to allow this one.': 'Schon {max} Geräte bekommen Mitteilungen, so viele wie möglich. Entferne eines, um dieses zu erlauben.',
   'On an iPhone or iPad, add this page to your home screen first (Share, Add to Home Screen) and open it from there; then notifications can be allowed.':
     'Auf einem iPhone oder iPad füge diese Seite zuerst zum Home-Bildschirm hinzu (Teilen, Zum Home-Bildschirm) und öffne sie von dort; dann lassen sich Mitteilungen erlauben.',

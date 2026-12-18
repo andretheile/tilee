@@ -506,6 +506,7 @@ export class ChannelHub {
             key: devices.key,
             devices: devices.list(user),
             assistant: this.#link(user, 'device')?.assistant ?? false,
+            waits: this.#deviceWaits(user),
             sentToday: this.#sentToday(user, 'device'),
             max: DEVICES_MAX,
           }
@@ -589,11 +590,36 @@ export class ChannelHub {
     return went;
   }
 
-  /** Whether `bin/board tell` goes to the account's devices too; false when it has none. */
-  setDevice(user: string, assistant: boolean): boolean {
-    const changed = this.#db.prepare("UPDATE channel_links SET assistant = ? WHERE user_id = ? AND channel = 'device'").run(assistant ? 1 : 0, user).changes;
-    if (changed > 0) this.#options.publish(user);
-    return changed > 0;
+  /** Whether the account's devices are told when something starts to wait (channel_links.waits, schema step 66). */
+  #deviceWaits(user: string): boolean {
+    const row = this.#db.prepare("SELECT waits FROM channel_links WHERE user_id = ? AND channel = 'device'").get(user) as { waits: number } | undefined;
+    return row ? row.waits !== 0 : true;
+  }
+
+  /**
+   * The device channel's two switches: whether `bin/board tell` goes to the account's devices too, and
+   * whether they are told when something starts to wait. False when the account has no device.
+   * Switched on, what waits now is old news (1, device-waits.ts); off, what was seen is forgotten.
+   */
+  setDevice(user: string, patch: { assistant?: boolean; waits?: boolean }): boolean {
+    if (!this.#link(user, 'device')) return false;
+    if (patch.assistant !== undefined) this.#db.prepare("UPDATE channel_links SET assistant = ? WHERE user_id = ? AND channel = 'device'").run(patch.assistant ? 1 : 0, user);
+    if (patch.waits !== undefined && patch.waits !== this.#deviceWaits(user)) {
+      this.#db.prepare("UPDATE channel_links SET waits = ? WHERE user_id = ? AND channel = 'device'").run(patch.waits ? 1 : 0, user);
+      const waits = this.#options.server().deviceWaits;
+      if (patch.waits) waits?.changed(user);
+      else waits?.forget(user);
+    }
+    this.#options.publish(user);
+    return true;
+  }
+
+  /** One notification that something waits, to the account's devices, counted toward their day (device-waits.ts). */
+  tellWaits(user: string, message: { title: string | null; widget: string | null; text: string; navigate: string }): boolean {
+    const devices = this.#options.server().devices;
+    if (!devices || this.#options.accounts.suspended(user) || !devices.has(user)) return false;
+    if (!this.#takeDay(user, 'device')) return false;
+    return devices.queue(user, { kind: 'waits', ...message, notify: false }) > 0;
   }
 
   /** The account has no device any more: its tiles' lines go to the phone no more unless Telegram is paired. */

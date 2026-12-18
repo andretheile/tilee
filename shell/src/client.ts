@@ -4049,7 +4049,7 @@ export class BoardClient implements DataSource {
     this.#set({ channels: await this.#call<ChannelsResponse>('DELETE', '/api/channels/telegram') });
   }
 
-  async setChannel(channel: 'telegram' | 'mail' | 'device', patch: { on?: boolean; assistant?: boolean }): Promise<void> {
+  async setChannel(channel: 'telegram' | 'mail' | 'device', patch: { on?: boolean; assistant?: boolean; waits?: boolean }): Promise<void> {
     this.#set({ channels: await this.#call<ChannelsResponse>('PATCH', `/api/channels/${channel}`, patch) });
   }
 
