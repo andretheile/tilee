@@ -693,8 +693,9 @@ export class AccountStore {
     return isLanguage(row?.language) ? row.language : null;
   }
 
-  setLanguage(id: string, language: Language): void {
-    this.#db.prepare('UPDATE users SET language = ? WHERE id = ?').run(language, id);
+  /** `ifNone`: only while the account has none, in the one statement, so a choice made meanwhile stays. */
+  setLanguage(id: string, language: Language, ifNone = false): void {
+    this.#db.prepare(`UPDATE users SET language = ? WHERE id = ?${ifNone ? ' AND language IS NULL' : ''}`).run(language, id);
   }
 
   /**

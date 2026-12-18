@@ -92,15 +92,18 @@ const acceptSchema = z.object({
 
 const resetSchema = z.object({ password });
 
-// The time zone, the language, or both.
+// The time zone, the language, or both. `ifNone`: the language only while the account has none
+// (a page's guess from the browser), decided by the hub, so that it never overwrites a choice.
 const meSchema = z
   .object({
     timezone: z.string({ error: 'timezone must be an IANA name such as "Europe/Berlin"' }).max(64).optional(),
     language: z.unknown().optional(),
+    ifNone: z.boolean({ error: 'ifNone must be true or false' }).optional(),
   })
   .refine((body) => body.timezone !== undefined || body.language !== undefined, {
     error: 'give "timezone" (an IANA name such as "Europe/Berlin"), "language" ("en" or "de"), or both',
-  });
+  })
+  .refine((body) => body.ifNone === undefined || body.language !== undefined, { error: '"ifNone" goes with "language"' });
 
 // `{ "sleep": true | false }` and nothing else.
 const accountSchema = z.strictObject({ sleep: z.boolean({ error: 'sleep must be true or false' }) }, { error: 'the body is { "sleep": true | false }' });
@@ -222,7 +225,8 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   // The user's time zone, for the schedules of routines. The shell sets it
   // from the browser on first sign-in, and the user changes it in the settings. The language
-  // is the person's: the shell saves the browser's the first time it learns it, and the
+  // is the person's: the shell saves the browser's the first time it learns it (with `ifNone`, so
+  // that a language set meanwhile stays; the answer says the one the account has), and the
   // person changes it in the settings. Both are checked before either is written.
   app.put('/api/me', bodyMax(1024, 'the body is too large'), async (c) => {
     const body = await readBody(c, meSchema);
@@ -237,7 +241,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = server.accounts.user(id);
     if (!user) return apiError(c, 401, 'not_signed_in', 'sign in first');
     if (timezone && server.accounts.setTimezone(id, timezone)) server.routines.timezoneChanged(id);
-    if (language) server.accounts.setLanguage(c.get('actor') || id, language);
+    if (language) server.accounts.setLanguage(c.get('actor') || id, language, body.ifNone === true);
     return c.json(me(user, c.get('actor')));
   });
   // The account switches sleeping off (or on again) for its own

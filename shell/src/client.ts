@@ -1630,9 +1630,16 @@ export class BoardClient implements DataSource {
         () => {},
       );
       // The account's language; while it has none, the page's (this browser's choice, else its
-      // languages) is saved to it the first time a page learns it.
+      // languages) is saved to it the first time a page learns it. The hub saves it only while the
+      // account still has none, and answers the one it has: one set meanwhile stays, and is shown.
       if (chosen) setLanguage(chosen);
-      else void this.#call<MeResponse>('PUT', '/api/me', { language: language() }).catch(() => {});
+      else
+        void this.#call<MeResponse>('PUT', '/api/me', { language: language(), ifNone: true }).then(
+          (now) => {
+            if (now.language) setLanguage(now.language);
+          },
+          () => {},
+        );
       // On first sign-in the time zone is unset: this browser's is the best guess.
       const guess = browserTimeZone();
       if (timezone === null && guess) void this.setTimezone(guess).catch(() => {});

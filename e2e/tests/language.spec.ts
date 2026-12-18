@@ -144,6 +144,39 @@ test('the choice in the settings changes the page at once, is saved to the accou
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
 
+test("a language set while a new account's first page saves the browser's stays, and the page shows it", async ({ world, server }) => {
+  const { runner, page } = await world.user('reihe', { name: 'Rita Reihe' });
+  await runner.connect();
+  // The order a busy machine can give: the page reads the account (no language yet), German is set,
+  // and only then does the page's own save of the browser's English reach the hub.
+  const read = page.waitForResponse((res) => new URL(res.url()).pathname === '/api/me' && res.request().method() === 'GET');
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let held = false;
+  await page.route('**/api/me', async (route) => {
+    const body = route.request().postDataJSON() as { language?: string } | null;
+    if (route.request().method() === 'PUT' && body?.language !== undefined && !held) {
+      held = true;
+      await released;
+    }
+    await route.continue();
+  });
+  const saved = page.waitForResponse((res) => new URL(res.url()).pathname === '/api/me' && res.request().method() === 'PUT' && res.request().postDataJSON()?.language !== undefined);
+  await page.goto('/');
+  expect(((await (await read).json()) as { language: string | null }).language).toBeNull();
+  await expect.poll(() => held).toBe(true);
+  const set = await page.request.fetch('/api/me', { method: 'PUT', headers: { origin: new URL(server.url).origin }, data: { language: 'de' } });
+  expect(set.status()).toBe(200);
+  release();
+  await saved;
+  // Whatever the page saved, the account and the page are German, without loading it again.
+  expect((await me(page)).language).toBe('de');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  await expect(page.getByRole('button', { name: G('Account: {name}', { name: 'Rita Reihe' }) })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+});
+
 test("a tile is in the page's language: its strings, its board.lang and board.locale and its title, and a switch loads it again", async ({ world }) => {
   // A tile that holds both languages: a strings block, and its title in each in widget.json.
   const page = `<!doctype html><html><head></head><body><p id="hi">{{t.hi}}</p><p id="said"></p>
