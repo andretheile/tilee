@@ -4880,4 +4880,11 @@ export const de = {
   'This suggestion waits no longer: it was set, put away or replaced.': 'Dieser Vorschlag wartet nicht mehr: Er wurde gesetzt, weggelegt oder ersetzt.',
   'This suggestion no longer fits the setting, as the package declares it now: nothing was set.':
     'Dieser Vorschlag passt nicht mehr zur Einstellung, wie das Paket sie jetzt angibt: Es wurde nichts gesetzt.',
+  // The gallery for visitors without an account (VisitorGallery.tsx), and its way back after the sign-up.
+  'See what you can build': 'Sieh dir an, was du bauen kannst',
+  'Sign up': 'Registrieren',
+  'Sign up to take it': 'Registrieren, um sie zu nehmen',
+  'Ready-made tiles you can take onto your board once you have one. Each one shows made-up data, never anybody’s own.':
+    'Fertige Kacheln, die du auf dein Board nehmen kannst, sobald du eins hast. Jede zeigt ausgedachte Daten, nie die von jemandem.',
+  'You chose this tile before you signed up. Add it to your board when you like.': 'Du hast diese Kachel vor deiner Registrierung gewählt. Leg sie auf dein Board, wann du magst.',
 } as const satisfies Record<string, string>;

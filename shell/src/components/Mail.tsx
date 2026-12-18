@@ -11,6 +11,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { DEFAULT_APP_NAME, type CodeCurrent, type CodePurpose, type CodeResent, type CodeStarted, type CodeVerified, type SigninOptions, type SignupIdentityResponse } from '@tilee/hub/shared';
 import { HubError, knownSigninOptions, type BoardClient } from '../client.ts';
+import { chosenTile } from '../chosen-tile.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
@@ -612,7 +613,8 @@ function SignupDetails({ address, fixed, app, options, client, identity, over, o
     try {
       const hash = terms ? await shownTerms.current() : undefined;
       await client.signUp({ handle: fixed ?? handle, name, ...(identity ? {} : { password }), ...(hash ? { terms: hash } : {}) });
-      navigate('/', { replace: true });
+      // A tile chosen in the gallery before the sign-up: the gallery shows it (Gallery.tsx).
+      navigate(chosenTile() ? '/gallery' : '/', { replace: true });
     } catch (error) {
       if (over(error)) return setBusy(false);
       if (error instanceof HubError && error.code === 'no_challenge') return onExpired(mailMessage(error, 'details', app));

@@ -35,6 +35,7 @@ import {
   type OperatorTextResponse,
   type TermsResponse,
   type SigninOptions,
+  type VisitorGalleryResponse,
   type PasskeyInfo,
   type PasskeyOptionsResponse,
   type PasskeysResponse,
@@ -1893,6 +1894,11 @@ export class BoardClient implements DataSource {
   /** What the pages without a session are offered: addresses, codes, the operator's texts, registration. */
   signinOptions(): Promise<SigninOptions> {
     return askSigninOptions();
+  }
+
+  /** The gallery for a visitor without an account, on a hub with open registration; the same answer for everyone. */
+  visitorGallery(lang: Language): Promise<VisitorGalleryResponse> {
+    return send<VisitorGalleryResponse>('GET', `/api/visitors/gallery?lang=${lang}`);
   }
 
   /** One of the operator's texts as its file has it (Markdown): the privacy notice, the imprint or the terms of use. */
