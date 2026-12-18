@@ -1086,6 +1086,14 @@ export const de = {
   'Conversation with the assistant': 'Unterhaltung mit dem Assistenten',
   'Conversation with the builder': 'Unterhaltung mit dem Builder',
 
+  // --- Chat: the marks at its edge, one per question ----------------------------------------------
+  'Your questions': 'Deine Fragen',
+  Questions: 'Fragen',
+  'Jump to: {title}': 'Springen zu: {title}',
+  'Jump to the routine’s report: {title}': 'Springen zum Bericht der Routine: {title}',
+  Routine: 'Routine',
+  'Jump to the newest message': 'Zur neuesten Nachricht springen',
+
   // --- Chat: an empty conversation -----------------------------------------------------------------
   'Ask about your day': 'Frag nach deinem Tag',
   'Such as “what is on my list today?” or “put the weather into Today until tonight”. The assistant reads and updates your data and what is in Today; it never changes your tiles, and suggests to the builder when something should.':
