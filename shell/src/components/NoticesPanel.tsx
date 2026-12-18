@@ -640,7 +640,17 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
     setOpen(false);
     if (back) button.current?.focus();
   }, []);
-  const label = dot === 'problem' ? t('Notices: a problem') : dot === 'waits' ? t('Notices: something waits for you') : t('Notices');
+  // How many things wait for the person, as the hub counts them: a number on the bell while it is above
+  // zero (the same as on the icon on a home screen), the dot otherwise.
+  const waiting = board.mode === 'server' ? state.noticesWaiting : 0;
+  const label =
+    dot === 'problem'
+      ? t('Notices: a problem')
+      : waiting > 0
+        ? t('Notices: {n} thing waits for you|Notices: {n} things wait for you', { n: waiting })
+        : dot === 'waits'
+          ? t('Notices: something waits for you')
+          : t('Notices');
   return (
     <div className="notices">
       <button
@@ -656,7 +666,13 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
         onClick={() => (open ? close(false) : setOpen(true))}
       >
         <BellIcon size={16} />
-        {dot && <span className="bar-dot" data-dot={dot} aria-hidden="true" data-testid="notices-dot" />}
+        {waiting > 0 ? (
+          <span className="bar-count" data-dot={dot ?? undefined} aria-hidden="true" data-testid="notices-count">
+            {waiting > 99 ? '99+' : waiting}
+          </span>
+        ) : (
+          dot && <span className="bar-dot" data-dot={dot} aria-hidden="true" data-testid="notices-dot" />
+        )}
       </button>
       {open && <NoticesPanel entries={entries} loaded={board.mode !== 'server' || state.notices !== null} now={now} client={client} onClose={close} />}
       {dialog?.kind === 'tile-run' && (

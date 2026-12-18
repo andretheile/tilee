@@ -59,6 +59,7 @@ async function shareNotes(): Promise<string> {
 describe('the list', () => {
   it('is empty for an account with nothing going on, and only a session reads it', async () => {
     expect(await notices()).toEqual([]);
+    expect((await world.api<NoticesResponse>('GET', '/api/notices', { as: 'bob' })).body.waiting).toBe(0);
     const token = await world.api('GET', '/api/notices', { token: 'bob' });
     expect(token.status).toBe(403);
     expect((await world.api('GET', '/api/notices')).status).toBe(401);
@@ -135,6 +136,9 @@ describe('the list', () => {
     insert('rt_failed0000000', 1, 'failed');
     let entries = await notices();
     expect(entries.filter((n) => n.group === 'waiting').map((n) => n.key).sort()).toEqual(['routine-wants:rt_wants00000000', 'routine:rt_proposed00000']);
+    // The number of what waits, the one on the bell, on the icon and in every notification.
+    expect((await world.api<NoticesResponse>('GET', '/api/notices', { as: 'bob' })).body.waiting).toBe(2);
+    expect(await world.hub.context.server!.notices.waiting(world.hub.context, 'bob', false)).toBe(2);
     // Who proposed it: nobody known without its run; the builder's run, or the assistant's (a tile chat's too).
     expect(entries.find((n) => n.kind === 'routine-proposed')).toMatchObject({ by: null });
     const proposedIn = async (conversation: string) => {

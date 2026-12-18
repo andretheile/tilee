@@ -47,6 +47,9 @@ function servers(): SigninOptions[] {
                     ...(pages ? { pages: true as const } : {}),
                     ...(proposals ? { galleryProposals: true as const } : {}),
                     ...(mailboxes ? { mailboxes: true as const } : {}),
+                    // Notifications on devices go with the gallery's App here, so that the loops stay as many:
+                    // every pair of Telegram and devices is among them.
+                    ...(proposals ? { devices: true as const } : {}),
                   });
   return out;
 }
@@ -153,6 +156,11 @@ describe('true for this server', () => {
         expect(text.parts['own-computer'].body.includes(managed), said).toBe(options.workspaceMode === 'hybrid');
         const signup = language === 'de' ? de['Create a board'] : 'Create a board';
         expect(text.parts.account.body.includes(signup), said).toBe(options.registration === 'open' && options.codes);
+        // A tile's lines for the phone: spoken of where Telegram or notifications on devices reach it, in words that fit what there is.
+        const phone = language === 'de' ? de['Also send its Today lines to my phone'] : 'Also send its Today lines to my phone';
+        expect(text.parts.now.body.includes(phone), `${said}: the phone switch`).toBe(Boolean(options.telegram || options.devices));
+        if (options.devices) expect(text.parts.now.body, `${said}: devices`).toMatch(language === 'de' ? /als Mitteilung an die Geräte/ : /as a notification to the devices/);
+        else expect(text.parts.now.body, `${said}: no devices`).not.toMatch(language === 'de' ? /Mitteilung/ : /notification/);
       }
     }
   });

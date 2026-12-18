@@ -1024,8 +1024,10 @@ describe('a refresh window', () => {
     // 06:40: what the script waited for came, and it ended the window; the workspace had nothing to do
     // before, so it is asked at once.
     advance(at('2026-12-14T05:40:00Z') - now());
-    await report({ windowEnded: new Date(now()).toISOString() });
-    expect(server().records.refreshStatus('alice').night?.windowEnded).toBe('2026-12-14T05:40:00.000Z');
+    // The moment is read once: the test's clock runs on, and a millisecond may pass between two reads.
+    const ended = new Date(now()).toISOString();
+    await report({ windowEnded: ended });
+    expect(server().records.refreshStatus('alice').night?.windowEnded).toBe(ended);
     await sleep().tick();
     await nextTrigger('alice', 'sleep', asked + 1);
   });

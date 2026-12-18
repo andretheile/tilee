@@ -40,6 +40,8 @@ export interface HelpFacts {
   mail: boolean | null;
   /** The server has a Telegram bot. */
   telegram: boolean | null;
+  /** The server offers notifications on a person's devices. */
+  devices: boolean | null;
   /** Who can open an account: anyone with an address, by invitation, or nobody now. */
   registration: Registration | null;
   /** A person can connect a workspace on their own computer (WORKSPACE_MODE byo or hybrid). */
@@ -67,6 +69,7 @@ export const UNKNOWN_FACTS: HelpFacts = {
   app: null,
   mail: null,
   telegram: null,
+  devices: null,
   registration: null,
   ownComputer: null,
   managedOnRequest: null,
@@ -88,6 +91,7 @@ export function helpFacts(options: SigninOptions | null): HelpFacts {
     app: options.appName || null,
     mail: options.codes,
     telegram: options.telegram === true,
+    devices: options.devices === true,
     registration,
     ownComputer: options.workspaceMode === 'byo' || options.workspaceMode === 'hybrid',
     managedOnRequest: options.workspaceMode === 'hybrid',
@@ -109,14 +113,14 @@ export const HELP_DEPENDS: Record<HelpPartId, readonly (keyof HelpFacts)[]> = {
   folders: [],
   agent: ['ownComputer', 'mailboxes'],
   chats: [],
-  now: ['mail', 'telegram'],
-  notices: [],
+  now: ['mail', 'telegram', 'devices'],
+  notices: ['devices'],
   sharing: ['pages'],
   look: [],
-  account: ['mail', 'telegram', 'passkeys', 'registration', 'ownComputer', 'terms'],
+  account: ['mail', 'telegram', 'devices', 'passkeys', 'registration', 'ownComputer', 'terms'],
   'own-computer': ['ownComputer', 'managedOnRequest'],
   keyboard: [],
-  'who-reads-what': ['mail', 'telegram', 'ownComputer'],
+  'who-reads-what': ['mail', 'telegram', 'devices', 'ownComputer'],
   'more-help': ['mail', 'registration', 'privacy', 'imprint'],
 };
 

@@ -77,11 +77,11 @@ When your answer ends with a question of yours, or there is a clear next step th
 
 ## Telling the user outside the board (hosted boards)
 
-The user may have chosen to be told on their phone (Telegram) or by mail too. A message that came from there is marked so on the board, and your answer goes back there by itself: answer as always, briefly. Telegram shows bold, italic, code, links, lists, quotes and a heading as a bold line; a table arrives as its text, and a mail is plain text. When something cannot wait until they open the board, such as a cancelled train or a reminder they asked for, send it on purpose:
+The user may have chosen to be told on their phone (Telegram, a notification) or by mail. A message that came from there is marked so on the board, and your answer goes back there by itself: answer as always, briefly. Telegram shows bold, italic, code, links, lists, quotes and a heading as a bold line; a table arrives as its text, and a mail is plain text. When something cannot wait until they open the board, such as a cancelled train or a reminder they asked for, send it on purpose:
 
     bin/board tell "Your 17:12 train is cancelled; the next one leaves at 17:42."
 
-- One or two short sentences, in the user's language; at most a few times a run, and only what they would want on their phone. Never a secret, a code or anything private of other people: it passes through Telegram's servers or their mail provider.
+- One or two short sentences, in the user's language; at most a few times a run, and only what they would want on their phone. Never a secret, a code or anything private of other people: it passes Telegram, their mail provider or a push service.
 - It goes only where the user switched it on, and the board shows it too. When it says "Not sent", say it in your answer instead.
 
 ## The Now zone

@@ -35,6 +35,7 @@ import {
   type OperatorTextResponse,
   type TermsResponse,
   type SigninOptions,
+  type VisitorGalleryResponse,
   type PasskeyInfo,
   type PasskeyOptionsResponse,
   type PasskeysResponse,
@@ -99,6 +100,7 @@ import {
   type SourcesResponse,
   type GivenFilesResponse,
   type ChannelsResponse,
+  type DeviceAllowedResponse,
   type TelegramPairingResponse,
   type ManagerRemoved,
   type ManagerRemovedResponse,
@@ -171,6 +173,7 @@ import { readReports, reportsKey, writeReports, type KeptReports } from './chat-
 import { heardPageBuild } from './page-build.ts';
 import { hubFetch, hubGet, UnreachableError, whenBack } from './reach.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
+import { rememberDevice, setIconBadge, thisDevice, unsubscribeHere } from './device-push.ts';
 
 export { UnreachableError };
 
@@ -484,6 +487,8 @@ export interface ClientState {
   notices: Notice[] | null;
   /** Server mode: the keys of the page's own problems the account put away, as the hub keeps them. */
   noticesPageDismissed: readonly string[];
+  /** Server mode: how many entries wait for the person, as the hub counts them: the number on the bell and on the icon. */
+  noticesWaiting: number;
   /** Counts the asks of a part of the page (a tile's mark) to open the notices. */
   noticesAsked: number;
   /** The tiles of this page that stopped or ran into an error, with why: the notices list them among the problems. */
@@ -1218,6 +1223,7 @@ function firstState(): ClientState {
     taking: null,
     notices: null,
     noticesPageDismissed: [],
+    noticesWaiting: 0,
     noticesAsked: 0,
     tileTrouble: {},
   };
@@ -1895,6 +1901,11 @@ export class BoardClient implements DataSource {
     return askSigninOptions();
   }
 
+  /** The gallery for a visitor without an account, on a hub with open registration; the same answer for everyone. */
+  visitorGallery(lang: Language): Promise<VisitorGalleryResponse> {
+    return send<VisitorGalleryResponse>('GET', `/api/visitors/gallery?lang=${lang}`);
+  }
+
   /** One of the operator's texts as its file has it (Markdown): the privacy notice, the imprint or the terms of use. */
   async operatorText(text: OperatorText): Promise<string> {
     return (await send<OperatorTextResponse>('GET', `/api/${text}`)).text;
@@ -1986,11 +1997,35 @@ export class BoardClient implements DataSource {
   }
 
   async signOut(): Promise<void> {
+    // A browser no longer signed in gets nothing more of the account on its lock screen: this device
+    // leaves the account's list first, while the session still may say so. Nothing of it keeps the
+    // person from signing out.
+    await this.#forgetThisDevice();
     try {
       await send('DELETE', '/api/session');
     } finally {
       this.#signedOut();
     }
+  }
+
+  /** This browser's device of the signed-in account, removed at the hub and in the browser; the icon's number cleared. Never throws. */
+  async #forgetThisDevice(): Promise<void> {
+    try {
+      for (const account of new Set([this.#state.board?.user, this.#state.me?.id].filter((a): a is string => Boolean(a)))) {
+        const id = thisDevice(account);
+        if (id === null) continue;
+        try {
+          await send('DELETE', `/api/channels/device/${encodeURIComponent(id)}`);
+        } catch {
+          // Gone already, or the hub not reached: the browser's own subscription still ends below.
+        }
+        await unsubscribeHere();
+        rememberDevice(account, null);
+      }
+    } catch {
+      // Signing out goes on.
+    }
+    setIconBadge(0);
   }
 
   inviteInfo(code: string): Promise<LinkInfo> {
@@ -3496,7 +3531,10 @@ export class BoardClient implements DataSource {
   }
 
   #setNotices(response: NoticesResponse): void {
-    this.#set({ notices: response.notices, noticesPageDismissed: response.pageDismissed ?? [] });
+    const waiting = response.waiting ?? 0;
+    this.#set({ notices: response.notices, noticesPageDismissed: response.pageDismissed ?? [], noticesWaiting: waiting });
+    // The icon on the home screen shows the same number, where the browser has a badge.
+    setIconBadge(waiting);
   }
 
   /** A part of the page asks for the notices to open (a tile's mark). */
@@ -4011,8 +4049,19 @@ export class BoardClient implements DataSource {
     this.#set({ channels: await this.#call<ChannelsResponse>('DELETE', '/api/channels/telegram') });
   }
 
-  async setChannel(channel: 'telegram' | 'mail', patch: { on?: boolean; assistant?: boolean }): Promise<void> {
+  async setChannel(channel: 'telegram' | 'mail' | 'device', patch: { on?: boolean; assistant?: boolean; waits?: boolean }): Promise<void> {
     this.#set({ channels: await this.#call<ChannelsResponse>('PATCH', `/api/channels/${channel}`, patch) });
+  }
+
+  /** Notifications on this device: the browser's subscription to the hub, which keeps it as one of the account's devices. */
+  async allowDevice(subscription: { endpoint: string; keys: { p256dh: string; auth: string } }): Promise<DeviceAllowedResponse> {
+    const allowed = await this.#call<DeviceAllowedResponse>('POST', '/api/channels/device', subscription);
+    this.#set({ channels: allowed.channels });
+    return allowed;
+  }
+
+  async removeDevice(id: string): Promise<void> {
+    this.#set({ channels: await this.#call<ChannelsResponse>('DELETE', `/api/channels/device/${encodeURIComponent(id)}`) });
   }
 
   // --- files given to the person ---------------------------------------------------------

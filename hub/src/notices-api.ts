@@ -13,7 +13,8 @@
 //   POST /api/notices/clear        { "keys": [...] }: Clear all. Those of the keys the panel showed
 //                                  that can go stay away; the others are left out. { notices }
 //
-// Every answer is { notices, pageDismissed } (NoticesResponse).
+// Every answer is { notices, pageDismissed, waiting } (NoticesResponse): `waiting` is how many entries
+// wait for the person, the number on the bell and on the icon, and the one every notification carries.
 //
 // While a session acts for a page account, the entries are the page account's and so is what is
 // marked; the administrator's group is the person's (notices.ts).

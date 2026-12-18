@@ -234,6 +234,29 @@ a {
   background: var(--board-danger);
 }
 
+/* The number of what waits for the person, in the dot's place while it is above zero. */
+.bar-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--board-accent);
+  color: var(--board-accent-fg);
+  box-shadow: 0 0 0 2px var(--board-surface);
+  font-size: 10px;
+  font-weight: var(--fw-strong);
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-count[data-dot='problem'] {
+  background: var(--board-danger);
+}
+
 /*
  * On a wide screen the bar stays in view while the board scrolls, and once it has scrolled the bar
  * takes a smaller, quieter form: the name smaller, the date gone, a plate behind it. Not on a phone,
@@ -12046,6 +12069,41 @@ button.ws-offline:hover {
 
 .gallery-card > .form-error {
   margin: 0 2px;
+}
+
+/* The card of the tile a person chose before they signed up, shown once in their gallery. */
+.gallery-card[data-chosen] {
+  border-color: var(--board-accent);
+  box-shadow: var(--shadow-raised), 0 0 0 1px var(--board-accent);
+}
+
+.gallery-chosen {
+  margin: 0 2px;
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+/* The gallery for a visitor: the product's name where the board's way back would be. */
+.visitor-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--board-fg);
+}
+
+.visitor-gallery .topbar-actions .button {
+  text-decoration: none;
+}
+
+.visitor-brand-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* An idea: words and a request, no widget; dashed, as something not made yet. */

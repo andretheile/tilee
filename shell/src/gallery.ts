@@ -3,7 +3,7 @@
 // search, what a card says about an entry's script and secrets, and what of an entry the step of a
 // take shows.
 
-import { ENTRY_SCRIPT_PATTERN, PRODUCT_GALLERY, type EntryProjectView, type GalleryIdea, type LibraryEntry, type LibraryFile, type ProposalState, type ProposalView } from '@tilee/hub/shared';
+import { ENTRY_SCRIPT_PATTERN, PRODUCT_GALLERY, type EntryProjectView, type GalleryCardEntry, type GalleryIdea, type LibraryEntry, type LibraryFile, type ProposalState, type ProposalView } from '@tilee/hub/shared';
 import { t } from './i18n/index.ts';
 
 /** At most this many previews are live at once; the others show their title on a plain tile. */
@@ -54,10 +54,30 @@ export function ideaMatches(idea: GalleryIdea, q: string): boolean {
   return words.every((w) => text.includes(w));
 }
 
+/**
+ * Whether a card fits a search filtered in the page (the gallery for visitors, which asks no search of
+ * the hub): every counted word is in its title, its description or its tags.
+ */
+export function entryMatches(entry: Pick<GalleryCardEntry, 'title' | 'description' | 'tags'>, q: string): boolean {
+  const words = searchWords(q);
+  if (words.length === 0) return true;
+  const text = [entry.title, entry.description, ...entry.tags].join(' ').toLowerCase();
+  return words.every((w) => text.includes(w));
+}
+
+/**
+ * Whether a card says "Needs your workspace": a tile with a script or a project, not the person's own,
+ * for a board that lives on the hub. A visitor's new account starts on one (open registration never
+ * makes a workspace by itself).
+ */
+export function needsWorkspace(entry: Pick<GalleryCardEntry, 'hasScript' | 'project'> & { mine?: boolean }, hubBoard: boolean): boolean {
+  return hubBoard && !entry.mine && (entry.hasScript || entry.project !== undefined);
+}
+
 export type GalleryFilter = 'all' | 'starters' | 'people' | 'galleries' | 'ideas';
 
 /** The entries a filter shows, in the hub's order (people's newest first, then the starters, then the galleries' ideas; or best first). */
-export function entriesFor(filter: GalleryFilter, entries: readonly LibraryEntry[]): LibraryEntry[] {
+export function entriesFor<T extends Pick<LibraryEntry, 'starter' | 'gallery'>>(filter: GalleryFilter, entries: readonly T[]): T[] {
   if (filter === 'ideas') return [];
   if (filter === 'starters') return entries.filter((e) => e.starter);
   if (filter === 'people') return entries.filter((e) => !e.starter && !e.gallery);

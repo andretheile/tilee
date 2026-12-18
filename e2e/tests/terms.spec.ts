@@ -281,9 +281,9 @@ test.describe('a server with terms of use, whose invitations ask for no address'
       expect((await context.request.post(`${server.url}/api/library/st_todo/take?lang=en`, { data: { version: todo.version, place: true }, headers: { origin: server.url } })).status()).toBe(202);
       const page = await context.newPage();
       await page.goto('/');
-      // Nothing of the board waits for it; the bell says that something waits.
+      // Nothing of the board waits for it; the bell says that one thing waits.
       await expect(page.locator('.tile[data-widget="todo"] iframe')).toBeVisible();
-      await expect(page.getByTestId('notices-button')).toHaveAccessibleName('Notices: something waits for you');
+      await expect(page.getByTestId('notices-button')).toHaveAccessibleName('Notices: 1 thing waits for you');
       const panel = await openNotices(page);
       const notice = noticeOf(panel, 'terms');
       await expect(notice.locator('.notice-title')).toHaveText('This server has terms of use');

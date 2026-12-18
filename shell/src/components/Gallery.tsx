@@ -8,10 +8,12 @@
 // the gallery's App, the person's own card says where its proposal for everyone stands.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { BoardResponse, GalleryIdea, LibraryEntry, LibraryEntryFull, ProposalView, TakenTile, ThemeTokens } from '@tilee/hub/shared';
+import type { BoardResponse, GalleryCardEntry, GalleryIdea, LibraryEntry, LibraryEntryFull, ProposalView, TakenTile, ThemeTokens } from '@tilee/hub/shared';
 import { HubError, errorSentence, type BoardClient, type ClientState } from '../client.ts';
-import { canShareWithEveryone, changeRequest, chooseLive, entriesFor, gallerySource, ideasFor, playbookSentence, proposalStateText, type GalleryFilter } from '../gallery.ts';
+import { canShareWithEveryone, changeRequest, chooseLive, entriesFor, gallerySource, ideasFor, needsWorkspace, playbookSentence, proposalStateText, type GalleryFilter } from '../gallery.ts';
+import { chosenTile, forgetChosenTile } from '../chosen-tile.ts';
 import { saidText } from '../i18n/said.ts';
+import { showWhenThere } from '../show-place.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { language, t, useLanguage, type Language } from '../i18n/index.ts';
 import { BackToBoard, EditNotice, firstSteps, ToTop, TopBar } from './Chrome.tsx';
@@ -144,7 +146,18 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   // The person's own card opens its tile's Share dialog at the copies for others, here over the gallery.
   const sharing = useSharing(board, state, client, tokens);
   const onBoard = useCallback((widget: string) => board.widgets[widget] !== undefined && !widget.startsWith('@'), [board.widgets]);
-  const cardProps = { client, tokens, live: live.ids, observe: live.observe, onGone: reload, onStale, appName: board.appName, onBoard, noBuilder, admin: state.admin, hubBoard: state.workspaceMode === 'hub' };
+  // The tile chosen before the sign-up, in this browser's session: its card is scrolled to and marked, once.
+  const [chosen, setChosen] = useState<string | null>(null);
+  useEffect(() => {
+    if (!all) return;
+    const id = chosenTile();
+    if (!id) return;
+    forgetChosenTile();
+    if (!all.entries.some((e) => e.id === id)) return;
+    setChosen(id);
+    showWhenThere(`article.gallery-card[data-entry="${CSS.escape(id)}"]`);
+  }, [all]);
+  const cardProps = { client, tokens, chosen, live: live.ids, observe: live.observe, onGone: reload, onStale, appName: board.appName, onBoard, noBuilder, admin: state.admin, hubBoard: state.workspaceMode === 'hub' };
   const loading = source === null && !(q ? searchError : allError);
   const chat = usePageChat({ board, state, client, tokens });
   const ideaFilter = !noBuilder && (filter === 'all' || filter === 'ideas');
@@ -179,7 +192,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
           )}
         </div>
         <div className="gallery-tools">
-          <GalleryFilters filter={filter} ideas={!noBuilder} onFilter={setFilter} />
+          <GalleryFilters filter={filter} values={(['all', 'starters', 'people', 'galleries', 'ideas'] as const).filter((value) => !noBuilder || value !== 'ideas')} onFilter={setFilter} />
           <label className="gallery-search">
             <span className="sr-only">{t('Search the gallery')}</span>
             <SearchIcon size={14} />
@@ -290,7 +303,8 @@ function searchErrorText(error: unknown): string {
   return errorSentence(error);
 }
 
-function GalleryFilters({ filter, ideas, onFilter }: { filter: GalleryFilter; ideas: boolean; onFilter: (filter: GalleryFilter) => void }) {
+/** The filter by kind; `values` are the kinds a page offers. */
+export function GalleryFilters({ filter, values, onFilter }: { filter: GalleryFilter; values: readonly GalleryFilter[]; onFilter: (filter: GalleryFilter) => void }) {
   const name = useId();
   // One row that scrolls sideways on a phone (styles.css): the chosen segment is scrolled into it.
   const row = useRef<HTMLDivElement>(null);
@@ -312,7 +326,7 @@ function GalleryFilters({ filter, ideas, onFilter }: { filter: GalleryFilter; id
   };
   return (
     <div className="segmented gallery-filters" role="radiogroup" aria-label={t('Show')} ref={row}>
-      {(['all', 'starters', 'people', 'galleries', 'ideas'] as const).filter((value) => ideas || value !== 'ideas').map((value) => (
+      {values.map((value) => (
         <label key={value}>
           <input type="radio" name={name} checked={filter === value} onChange={() => onFilter(value)} />
           <span>{labels[value]()}</span>
@@ -322,7 +336,7 @@ function GalleryFilters({ filter, ideas, onFilter }: { filter: GalleryFilter; id
   );
 }
 
-function GallerySection({
+export function GallerySection({
   heading,
   text,
   empty,
@@ -357,7 +371,7 @@ function GallerySection({
  * Watches the cards' previews and keeps at most 12 of those near the visible part live. `observe`
  * is the ref of a card's preview, which carries its id.
  */
-function useLivePreviews(order: readonly string[]): { ids: ReadonlySet<string>; observe: (id: string) => (element: HTMLElement | null) => void } {
+export function useLivePreviews(order: readonly string[]): { ids: ReadonlySet<string>; observe: (id: string) => (element: HTMLElement | null) => void } {
   const [near, setNear] = useState<ReadonlySet<string>>(() => new Set());
   const observer = useRef<IntersectionObserver | null>(null);
   const elements = useRef(new Map<string, HTMLElement>());
@@ -438,6 +452,8 @@ function loadFull(client: BoardClient, entry: LibraryEntry, lang: Language): Pro
 interface CardProps {
   entry: LibraryEntry;
   client: BoardClient;
+  /** The card of the tile the person chose before they signed up, marked once. */
+  chosen: string | null;
   tokens: ThemeTokens;
   live: ReadonlySet<string>;
   observe: (id: string) => (element: HTMLElement | null) => void;
@@ -457,21 +473,104 @@ interface CardProps {
 }
 
 /** Who made it: "Starter", "by <name>", or for an idea of a gallery where it comes from. */
-function byline(entry: LibraryEntry, appName: string): string {
+function byline(entry: GalleryCardEntry, appName: string): string {
   if (entry.gallery) return gallerySource(entry.gallery, appName);
   return entry.starter ? t('Starter') : t('by {name}', { name: entry.by.name });
 }
 
-function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appName, onBoard, noBuilder, admin, hubBoard }: CardProps) {
+interface CardFaceProps {
+  entry: GalleryCardEntry;
+  titleId: string;
+  /** The preview may be live now (useLivePreviews). */
+  live: boolean;
+  /** Its made-up example, once loaded; null before. */
+  example: { value: unknown } | null;
+  tokens: ThemeTokens;
+  observe: (id: string) => (element: HTMLElement | null) => void;
+  onStale: () => void;
+  appName: string;
+  /** It says "Needs your workspace" (needsWorkspace). */
+  needsWorkspace: boolean;
+  /** The board lives on the hub: what the instructions for the assistant come to. */
+  hubBoard: boolean;
+}
+
+/**
+ * What a card shows of a tile, the same for a signed-in person and a visitor: its live preview with
+ * the made-up example, its title, its description and its facts. The actions are each card's own.
+ */
+export function CardFace({ entry, titleId, live, example, tokens, observe, onStale, appName, needsWorkspace: needs, hubBoard }: CardFaceProps) {
+  /** Where the preview puts "Try it": among the buttons, but before the frame in the page. */
+  const [trySlot, setTrySlot] = useState<HTMLElement | null>(null);
+  const preview = entry.preview;
+  return (
+    <>
+      <div className="preview-try-slot" ref={setTrySlot} />
+      <div className="tile gallery-preview" ref={observe(entry.id)} data-entry={entry.id} data-live={live && example && preview ? '' : undefined}>
+        {live && example && preview ? (
+          // Keyed by the version: every listing seals a new address, and a frame keeps the one it loaded.
+          <PreviewFrame
+            key={`${entry.id}:${entry.version}`}
+            url={preview}
+            name={entry.widget}
+            example={example.value}
+            title={entry.title}
+            tokens={tokens}
+            onStale={onStale}
+            tryIn={trySlot}
+          />
+        ) : (
+          <div className="gallery-plain" aria-hidden="true">
+            <span>{entry.title}</span>
+          </div>
+        )}
+      </div>
+      <div className="gallery-card-text">
+        <h3 id={titleId} className="gallery-card-title">
+          {entry.title}
+        </h3>
+        {entry.description && (
+          <p className="gallery-card-desc" title={entry.description}>
+            {entry.description}
+          </p>
+        )}
+        <ul className="gallery-facts">
+          <li className="gallery-by">{byline(entry, appName)}</li>
+          {entry.gallery && entry.by.name && <li className="gallery-credit">{t('by {name}', { name: entry.by.name })}</li>}
+          {entry.hasScript && entry.contacts.length > 0 && (
+            <li>
+              <PlugIcon size={11} /> {t('Gets its data from {hosts}', { hosts: joinAnd(entry.contacts) })}
+            </li>
+          )}
+          {entry.project && (
+            <li data-testid="gallery-project">
+              <PlugIcon size={11} />{' '}
+              {entry.gallery
+                ? t('Sets up {package} {version} from PyPI, as the gallery has it, reaching {hosts}', { package: entry.project.package, version: entry.project.version, hosts: joinAnd(entry.project.hosts) })
+                : t('Sets up {package} {version} from PyPI, reaching {hosts}', { package: entry.project.package, version: entry.project.version, hosts: joinAnd(entry.project.hosts) })}
+            </li>
+          )}
+          {entry.wantsSecrets.map((name) => (
+            <li key={name}>
+              <KeyIcon size={11} /> {t('Needs {name}', { name })}
+            </li>
+          ))}
+          {entry.playbook && <li data-testid="gallery-playbook">{playbookSentence(entry, hubBoard)}</li>}
+          {needs && <li data-testid="gallery-needs-workspace">{t('Needs your workspace')}</li>}
+        </ul>
+      </div>
+    </>
+  );
+}
+
+function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onStale, appName, onBoard, noBuilder, admin, hubBoard }: CardProps) {
   // Said before the press, so that a take can no longer fail after it for want of a workspace.
-  const needsWorkspace = hubBoard && !entry.mine && (entry.hasScript || entry.project !== undefined);
+  const needs = needsWorkspace(entry, hubBoard);
   const isLive = live.has(entry.id);
   const [full, setFull] = useState<LibraryEntryFull | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** Where the preview puts "Try it": among the buttons, but before the frame in the page. */
-  const [trySlot, setTrySlot] = useState<HTMLElement | null>(null);
   const titleId = useId();
   const take = useTake({
     client,
@@ -520,7 +619,6 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
 
   const state = take.state;
   const added = state.phase === 'done' && state.action === 'add';
-  const preview = entry.preview;
   // Once added, the way to the board takes the focus that the card's button had.
   const cardRef = useRef<HTMLElement>(null);
   const boardLink = useRef<HTMLAnchorElement>(null);
@@ -539,61 +637,25 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
       data-starter={entry.starter ? '' : undefined}
       data-mine={entry.mine ? '' : undefined}
       data-gallery={entry.gallery ? entry.gallery.id : undefined}
+      data-chosen={chosen === entry.id ? '' : undefined}
     >
-      <div className="preview-try-slot" ref={setTrySlot} />
-      <div className="tile gallery-preview" ref={observe(entry.id)} data-entry={entry.id} data-live={isLive && current && preview ? '' : undefined}>
-        {isLive && current && preview ? (
-          // Keyed by the version: every listing seals a new address, and a frame keeps the one it loaded.
-          <PreviewFrame
-            key={`${entry.id}:${entry.version}`}
-            url={preview}
-            name={entry.widget}
-            example={current.example}
-            title={entry.title}
-            tokens={tokens}
-            onStale={onStale}
-            tryIn={trySlot}
-          />
-        ) : (
-          <div className="gallery-plain" aria-hidden="true">
-            <span>{entry.title}</span>
-          </div>
-        )}
-      </div>
-      <div className="gallery-card-text">
-        <h3 id={titleId} className="gallery-card-title">
-          {entry.title}
-        </h3>
-        {entry.description && (
-          <p className="gallery-card-desc" title={entry.description}>
-            {entry.description}
-          </p>
-        )}
-        <ul className="gallery-facts">
-          <li className="gallery-by">{byline(entry, appName)}</li>
-          {entry.gallery && entry.by.name && <li className="gallery-credit">{t('by {name}', { name: entry.by.name })}</li>}
-          {entry.hasScript && entry.contacts.length > 0 && (
-            <li>
-              <PlugIcon size={11} /> {t('Gets its data from {hosts}', { hosts: joinAnd(entry.contacts) })}
-            </li>
-          )}
-          {entry.project && (
-            <li data-testid="gallery-project">
-              <PlugIcon size={11} />{' '}
-              {entry.gallery
-                ? t('Sets up {package} {version} from PyPI, as the gallery has it, reaching {hosts}', { package: entry.project.package, version: entry.project.version, hosts: joinAnd(entry.project.hosts) })
-                : t('Sets up {package} {version} from PyPI, reaching {hosts}', { package: entry.project.package, version: entry.project.version, hosts: joinAnd(entry.project.hosts) })}
-            </li>
-          )}
-          {entry.wantsSecrets.map((name) => (
-            <li key={name}>
-              <KeyIcon size={11} /> {t('Needs {name}', { name })}
-            </li>
-          ))}
-          {entry.playbook && <li data-testid="gallery-playbook">{playbookSentence(entry, hubBoard)}</li>}
-          {needsWorkspace && <li data-testid="gallery-needs-workspace">{t('Needs your workspace')}</li>}
-        </ul>
-      </div>
+      <CardFace
+        entry={entry}
+        titleId={titleId}
+        live={isLive}
+        example={current ? { value: current.example } : null}
+        tokens={tokens}
+        observe={observe}
+        onStale={onStale}
+        appName={appName}
+        needsWorkspace={needs}
+        hubBoard={hubBoard}
+      />
+      {chosen === entry.id && (
+        <p className="gallery-chosen" role="status">
+          {t('You chose this tile before you signed up. Add it to your board when you like.')}
+        </p>
+      )}
       {entry.onBoard && entry.onBoard.length > 0 && <OnBoard entry={entry} tiles={entry.onBoard} client={client} titleId={titleId} onUpdated={onGone} />}
       <div className="gallery-actions">
         {entry.mine ? (
@@ -627,7 +689,7 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
               {t('Open my board')}
             </a>
           </p>
-        ) : needsWorkspace ? (
+        ) : needs ? (
           <button
             type="button"
             className="button button-primary"

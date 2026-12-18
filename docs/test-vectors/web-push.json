@@ -1,0 +1,11 @@
+{
+  "description": "TEST VALUES ONLY. RFC 8291, section 5 and appendix A: a push message encrypted for a device (aes128gcm, one record of 4096) with the sender's key pair and salt given, so that the body is always the same. All values base64url. hub/test/web-push.test.ts checks hub/src/web-push.ts against it.",
+  "plaintext": "When I grow up, I want to be a watermelon",
+  "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+  "receiverPublic": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+  "receiverPrivate": "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94",
+  "senderPublic": "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8",
+  "senderPrivate": "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw",
+  "salt": "DGv6ra1nlYgDCS1FRnbzlw",
+  "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN"
+}

@@ -10,6 +10,9 @@
 //   channel is answered not at all.
 // - Mail: an account with a confirmed address switches it on; it goes through the mail
 //   queue (mail.ts) and its limits. Nothing comes in by mail.
+// - Device: notifications on the person's own devices (web push, devices.ts), where the person
+//   allowed them on a device; a title and the first line, nothing comes back. Its row in
+//   channel_links is there while the account has a device, and holds the switch for `bin/board tell`.
 // - What comes in is a message to a conversation of the assistant's mode, through the same function
 //   as one typed on the board (chat-api.ts, submitMessage): the same limits, queue and waking. Where a
 //   chat is mapped to a conversation is one function, `conversationFor`: the board's assistant,
@@ -45,6 +48,7 @@ import type { ServerParts } from './context.ts';
 import { extractFileRefs } from './given-files.ts';
 import { FailureLimiter, RateLimiter } from './limiter.ts';
 import type { MailHub } from './mail.ts';
+import { tilePath } from './devices.ts';
 import { markdownAsPlainText } from './markdown-text.ts';
 import { say, type HubCode } from './said.ts';
 import { localDate } from '@tilee/rules/wall-clock';
@@ -55,6 +59,7 @@ import {
   TELL_FILES_MAX,
   CHANNEL_LIMITS,
   CHANNEL_NAMES,
+  DEVICES_MAX,
   tileConversation,
   tileOfConversation,
   type ChannelName,
@@ -480,6 +485,7 @@ export class ChannelHub {
     const telegram = this.#link(user, 'telegram');
     const mail = this.#link(user, 'mail');
     const pairing = this.#db.prepare('SELECT expires_at FROM channel_pairings WHERE user_id = ? AND expires_at > ?').get(user, this.#now()) as { expires_at: number } | undefined;
+    const devices = this.#options.server().devices;
     return {
       telegram: this.#api
         ? {
@@ -494,6 +500,16 @@ export class ChannelHub {
         : null,
       mail: this.#options.mail
         ? { address: this.#options.accounts.address(user)?.display ?? null, on: mail !== null, assistant: mail?.assistant ?? false, sentToday: this.#sentToday(user, 'mail') }
+        : null,
+      device: devices
+        ? {
+            key: devices.key,
+            devices: devices.list(user),
+            assistant: this.#link(user, 'device')?.assistant ?? false,
+            waits: this.#deviceWaits(user),
+            sentToday: this.#sentToday(user, 'device'),
+            max: DEVICES_MAX,
+          }
         : null,
       perDay: CHANNEL_LIMITS.perDay,
     };
@@ -550,14 +566,65 @@ export class ChannelHub {
     return this.#api !== null && this.#link(user, 'telegram')?.chatId != null;
   }
 
+  /** Whether a tile's lines can reach the account's phone: its Telegram is paired, or it has a device. */
+  phoneReachable(user: string): boolean {
+    return this.paired(user) || (this.#options.server().devices?.has(user) ?? false);
+  }
+
   /**
-   * A tile's line to the account's chat (line-tells.ts), as plain text that the hub framed: counted
-   * toward the day's 40; never told on the board when it does not go. False when it cannot go now.
+   * A tile's line to every phone channel of the account (line-tells.ts): to its chat as the plain text
+   * the hub framed (`telegram`; null when Telegram would make a link of something in it), and to its
+   * devices as a notification with the tile's title and the line. Each counts toward its channel's day
+   * of 40; never told on the board when it does not go. False when it went nowhere.
    */
-  tellLine(user: string, text: string): boolean {
+  tellLine(user: string, line: { telegram: string | null; title: string; text: string; widget: string }): boolean {
+    if (this.#options.accounts.suspended(user)) return false;
+    let went = false;
     const link = this.#link(user, 'telegram');
-    if (!this.#api || !link?.chatId || this.#options.accounts.suspended(user)) return false;
-    return this.#queueTelegram(user, link.chatId, text, false) !== null;
+    if (line.telegram !== null && this.#api && link?.chatId && this.#queueTelegram(user, link.chatId, line.telegram, false) !== null) went = true;
+    const devices = this.#options.server().devices;
+    if (devices?.has(user) && this.#takeDay(user, 'device')) {
+      devices.queue(user, { kind: 'line', title: line.title, widget: null, text: line.text, navigate: tilePath(line.widget), notify: false });
+      went = true;
+    }
+    return went;
+  }
+
+  /** Whether the account's devices are told when something starts to wait (channel_links.waits, schema step 66). */
+  #deviceWaits(user: string): boolean {
+    const row = this.#db.prepare("SELECT waits FROM channel_links WHERE user_id = ? AND channel = 'device'").get(user) as { waits: number } | undefined;
+    return row ? row.waits !== 0 : true;
+  }
+
+  /**
+   * The device channel's two switches: whether `bin/board tell` goes to the account's devices too, and
+   * whether they are told when something starts to wait. False when the account has no device.
+   * Switched on, what waits now is old news (1, device-waits.ts); off, what was seen is forgotten.
+   */
+  setDevice(user: string, patch: { assistant?: boolean; waits?: boolean }): boolean {
+    if (!this.#link(user, 'device')) return false;
+    if (patch.assistant !== undefined) this.#db.prepare("UPDATE channel_links SET assistant = ? WHERE user_id = ? AND channel = 'device'").run(patch.assistant ? 1 : 0, user);
+    if (patch.waits !== undefined && patch.waits !== this.#deviceWaits(user)) {
+      this.#db.prepare("UPDATE channel_links SET waits = ? WHERE user_id = ? AND channel = 'device'").run(patch.waits ? 1 : 0, user);
+      const waits = this.#options.server().deviceWaits;
+      if (patch.waits) waits?.changed(user);
+      else waits?.forget(user);
+    }
+    this.#options.publish(user);
+    return true;
+  }
+
+  /** One notification that something waits, to the account's devices, counted toward their day (device-waits.ts). */
+  tellWaits(user: string, message: { title: string | null; widget: string | null; text: string; navigate: string }): boolean {
+    const devices = this.#options.server().devices;
+    if (!devices || this.#options.accounts.suspended(user) || !devices.has(user)) return false;
+    if (!this.#takeDay(user, 'device')) return false;
+    return devices.queue(user, { kind: 'waits', ...message, notify: false }) > 0;
+  }
+
+  /** The account has no device any more: its tiles' lines go to the phone no more unless Telegram is paired. */
+  devicesGone(user: string): void {
+    if (!this.phoneReachable(user)) this.#options.server().lineTells.forget(user);
   }
 
   /** Whether `bin/board tell` goes to Telegram too; false when the account has no chat. */
@@ -948,7 +1015,7 @@ export class ChannelHub {
 
   /** Whenever a chat leaves an account, by whatever way, that account's board says so, and its tiles' lines go to the phone no more. */
   #left(user: string, how: 'replaced' | 'unpaired' | 'unpaired_by_chat'): void {
-    if (!this.paired(user)) this.#options.server().lineTells.forget(user);
+    if (!this.phoneReachable(user)) this.#options.server().lineTells.forget(user);
     this.#options.server().chat.channelNotice(user, 'channel', 'telegram', say(`channel.telegram.${how}`));
   }
 
@@ -1160,7 +1227,7 @@ export class ChannelHub {
     }
     if (run.routine && run.answer) {
       const routine = this.#options.server().routines.get(user, run.routine.id);
-      for (const channel of routine?.tell ?? []) this.#deliver(user, channel, run.answer, routine!.title, run.id, [], tile);
+      for (const channel of routine?.tell ?? []) this.#deliver(user, channel, run.answer, routine!.title, run.id, [], tile, routine!.widget);
     }
   }
 
@@ -1186,7 +1253,10 @@ export class ChannelHub {
   tell(user: string, run: string, text: string, fileIds: readonly string[] = []): TellResponse | 'no_channel' | 'tell_limit' {
     const channels = CHANNEL_NAMES.filter((channel) => {
       const link = this.#link(user, channel);
-      return link?.assistant === true && (channel === 'telegram' ? this.#api !== null && link.chatId !== null : this.#options.mail !== null);
+      if (link?.assistant !== true) return false;
+      if (channel === 'telegram') return this.#api !== null && link.chatId !== null;
+      if (channel === 'device') return this.#options.server().devices?.has(user) === true;
+      return this.#options.mail !== null;
     });
     if (channels.length === 0) return 'no_channel';
     const told = (this.#db.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE user_id = ? AND run = ? AND notice = 'told'").get(user, run) as { n: number }).n;
@@ -1217,6 +1287,7 @@ export class ChannelHub {
     run: string | null,
     fileIds: readonly string[] = [],
     tile: TileChatRow | null = null,
+    routineWidget: string | null = null,
   ): { queued: true; filesNotSent: string[] } | { queued: false; why: 'daily_limit' | 'not_available' | 'no_address' | 'off' } {
     const language = this.#language(user);
     const conversation: Conversation = tile ? tileConversation(tile.widget) : 'assistant';
@@ -1240,6 +1311,24 @@ export class ChannelHub {
           this.#fileNotSent({ user_id: user, file: id, tile: place.tile }, 'file_daily_limit', run);
         }
       }
+    } else if (channel === 'device') {
+      // A title and the first line, to every device of the account: the routine's tile or the tile
+      // chat's tile by its name, else the routine's name, else the board's.
+      const devices = this.#options.server().devices;
+      const widget = routineWidget ?? tile?.widget ?? null;
+      if (!devices) why = 'not_available';
+      else if (!devices.has(user)) return { queued: false, why: 'off' };
+      else if (!this.#takeDay(user, 'device')) why = 'daily_limit';
+      else
+        devices.queue(user, {
+          kind: about !== null ? 'routine' : 'tell',
+          title: about ?? tile?.title ?? null,
+          widget,
+          text: markdownAsPlainText(text),
+          navigate: widget !== null ? tilePath(widget) : '/',
+          conversation,
+          notify: true,
+        });
     } else {
       const mail = this.#options.mail;
       const address = this.#options.accounts.address(user);

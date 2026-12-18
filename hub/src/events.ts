@@ -62,6 +62,8 @@ export class EventBus<E = HubEvent> {
   readonly #slicing = new Set<string>();
   /** The next turn, which hands on what waits. */
   #nextTurn: NodeJS.Immediate | null = null;
+  /** Who in the hub's own process hears every event as it is published, for any key, open streams or not. */
+  readonly #watchers: ((user: string, event: E) => void)[] = [];
 
   constructor(options: EventBusOptions = {}) {
     this.#slices = options.slices !== false;
@@ -88,7 +90,21 @@ export class EventBus<E = HubEvent> {
     };
   }
 
+  /**
+   * Hears every event as it is published, for every key, whether anyone has it open or not: for the
+   * hub's own parts that act on an event (devices' notifications, device-waits.ts). It must be quick
+   * and must not throw. Returns the way to stop.
+   */
+  watch(watcher: (user: string, event: E) => void): () => void {
+    this.#watchers.push(watcher);
+    return () => {
+      const at = this.#watchers.indexOf(watcher);
+      if (at >= 0) this.#watchers.splice(at, 1);
+    };
+  }
+
   publish(user: string, event: E): void {
+    for (const watcher of this.#watchers) watcher(user, event);
     const map = this.#listeners.get(user);
     if (!map) return;
     let listeners = this.#snapshots.get(user);

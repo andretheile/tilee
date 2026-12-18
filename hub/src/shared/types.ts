@@ -2336,6 +2336,8 @@ export interface SigninOptions {
    * anyone has paired, nor the bot's name.
    */
   telegram?: true;
+  /** There, and true, only where the server offers notifications on devices (DEVICE_NOTIFICATIONS, at https). Never whether anyone allowed them. */
+  devices?: true;
   /** There, and true, only where PAGES is on. */
   pages?: true;
   /** There, and true, only where the administrator switched mailboxes on (MAILBOXES). Never whether anyone connected one. */
@@ -4220,6 +4222,13 @@ export type NoticeFacts =
 
 export type NoticeKind = NoticeFacts['kind'];
 
+/** The kinds of the group Waiting (notices.ts lists each only there): what a person's devices are told of (device-waits.ts). */
+export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'signin', 'terms', 'address'] as const satisfies readonly NoticeKind[];
+export type WaitingNoticeKind = (typeof NOTICE_WAITING_KINDS)[number];
+/** An entry of the group Waiting. */
+export type WaitingNotice = Notice & { kind: WaitingNoticeKind };
+export const isWaitingNotice = (notice: Notice): notice is WaitingNotice => notice.group === 'waiting' && (NOTICE_WAITING_KINDS as readonly string[]).includes(notice.kind);
+
 /**
  * One entry of the notices panel. `key` is stable per thing and version (a newer version of the same
  * thing is another key; a problem's key names its occurrence, so that one that happens again is another
@@ -4241,6 +4250,8 @@ export type Notice = NoticeFacts & {
 export interface NoticesResponse {
   notices: Notice[];
   pageDismissed: string[];
+  /** How many entries of the group Waiting there are: the number on the bell and on the icon, and in every notification. */
+  waiting: number;
 }
 
 /** Events on `GET /api/public/:token/events`. */
@@ -4555,6 +4566,22 @@ export interface LibraryEntry {
   onBoard?: TakenTile[];
   /** Its files hold instructions for the assistant (PLAYBOOK_FILE), which a take leaves out; left out for none. */
   playbook?: true;
+}
+
+/** What a card of the gallery shows of a tile, for a signed-in person and for a visitor alike. */
+export type GalleryCardEntry = Pick<LibraryEntry, 'id' | 'version' | 'title' | 'description' | 'tags' | 'by' | 'hasScript' | 'contacts' | 'wantsSecrets' | 'starter' | 'widget' | 'gallery' | 'project' | 'playbook' | 'preview'>;
+
+/**
+ * A card of the gallery for a visitor without an account (`GET /api/visitors/gallery`, only on a hub
+ * with open registration): a starter of the product or an idea of a gallery the hub follows, with
+ * its made-up example data and the address of its preview, which is the same for everyone. Nothing
+ * of a person: no entry of this server's own gallery, no count, no mark.
+ */
+export type VisitorEntry = Omit<GalleryCardEntry, 'preview'> & { preview: string; example: unknown };
+
+/** `GET /api/visitors/gallery?lang=`. */
+export interface VisitorGalleryResponse {
+  entries: VisitorEntry[];
 }
 
 /** A tile of the asker's board taken from an entry, a starter or an idea, by its record. */
@@ -5272,10 +5299,25 @@ export function publishedFromOf(raw: unknown): PublishedFrom | null {
 
 // --- Channels -------------------------------------------------------------------------------------
 
-/** The ways the hub reaches a person outside the board: Telegram (one bot for the server) and mail. */
-export const CHANNEL_NAMES = ['telegram', 'mail'] as const;
+/**
+ * The ways the hub reaches a person outside the board: Telegram (one bot for the server), mail, and
+ * notifications on the person's own devices (web push, devices.ts).
+ */
+export const CHANNEL_NAMES = ['telegram', 'mail', 'device'] as const;
 export type ChannelName = (typeof CHANNEL_NAMES)[number];
-export const isChannelName = (value: unknown): value is ChannelName => value === 'telegram' || value === 'mail';
+export const isChannelName = (value: unknown): value is ChannelName => value === 'telegram' || value === 'mail' || value === 'device';
+
+/** At most this many devices an account allows notifications on. */
+export const DEVICES_MAX = 10;
+
+/** A device an account allowed notifications on, as the page sees it: never its address or its keys. */
+export interface DeviceEntry {
+  id: string;
+  /** Its browser and system, as the hub read them when it was allowed ("Safari on iPhone"). */
+  label: string;
+  /** When it was allowed. */
+  since: string;
+}
 
 /** Messages a day out per account and channel, and characters per message. */
 export const CHANNEL_LIMITS = { perDay: 40, textMax: 4000, pairingMinutes: 10, tellsPerRun: 5, tellTextMax: 8000 } as const;
@@ -5305,7 +5347,27 @@ export interface ChannelsResponse {
     assistant: boolean;
     sentToday: number;
   } | null;
+  /**
+   * Notifications on the person's devices; null when the server has them off (DEVICE_NOTIFICATIONS)
+   * or its public address is not https, where a browser gives no push.
+   */
+  device: {
+    /** The hub's public key, for the browser's subscription (`applicationServerKey`), base64url. */
+    key: string;
+    devices: DeviceEntry[];
+    assistant: boolean;
+    /** The devices are told when something starts to wait for the person (on with the first device). */
+    waits: boolean;
+    sentToday: number;
+    max: number;
+  } | null;
   perDay: number;
+}
+
+/** `POST /api/channels/device`: the device as the hub keeps it, and the channels' state. */
+export interface DeviceAllowedResponse {
+  device: DeviceEntry;
+  channels: ChannelsResponse;
 }
 
 /** `POST /api/channels/telegram/pairing`: the code, shown this once, good for 10 minutes and one use. */

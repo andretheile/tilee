@@ -604,7 +604,7 @@ test('a login that ends within three days waits in the notices, and leads to the
   await page.keyboard.press('Escape');
   await runner.setAgent('claude', { expiresAt: new Date(Date.now() + 2 * day).toISOString() });
   const bell = page.getByTestId('notices-button');
-  await expect(bell).toHaveAccessibleName('Notices: something waits for you', { timeout: 10_000 });
+  await expect(bell).toHaveAccessibleName('Notices: 1 thing waits for you', { timeout: 10_000 });
   const notice = noticeOf(await openNotices(page), 'signin');
   await expect(notice.locator('.notice-title')).toHaveText('Your sign-in to Claude Code ends soon');
   await expect(notice.locator('.notice-sentence')).toHaveText(/^Sign in again before .+, so that the chat keeps working\.$/);

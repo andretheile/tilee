@@ -30,6 +30,7 @@ import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
 import { boardNow, boardNowLines } from './now.ts';
 import { registerNowRoutes } from './now-api.ts';
 import { registerPageRoutes } from './pages-api.ts';
+import { registerVisitorGallery } from './visitors-gallery.ts';
 import { pageRouteLimit, publicGuard, publicLimiter, registerPublicRoutes } from './public-api.ts';
 import { BusyError } from './workers.ts';
 import { LeftoverFolderError } from './account-stands.ts';
@@ -52,7 +53,7 @@ import { sendPageBuild } from './page-build.ts';
 import { madeForPeople, peopleInfo, whosePage } from './people.ts';
 import { sessionStream } from './session-streams.ts';
 import { connectionOf, sseHead, sseResponse } from './sse.ts';
-import { isPageRoute, serveShell } from './static.ts';
+import { isPageRoute, MANIFEST_PATH, serveManifest, serveShell } from './static.ts';
 import {
   allPinnedWidgets,
   BOARD_VIEWS,
@@ -137,6 +138,9 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerPushIntake(app, ctx, guard);
   // A source's publish: judged by its own token alone, with the same guard.
   registerPublishIntake(app, ctx, guard);
+  // The gallery for visitors, on a hub with open registration: before the sign-in check, so that no
+  // cookie is read or set on its paths.
+  registerVisitorGallery(app, ctx, guard);
   app.use('/api/*', authMiddleware(ctx, apiError));
 
   // Healthy while the hub answers; it says no more than that to anyone, and the commit the image was
@@ -295,7 +299,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       body.frameHosts = await boardFrameHosts(ctx, user);
       body.pages = config.pages;
       if (ctx.server.proposals) body.galleryProposals = true;
-      if (ctx.server.channels.paired(user)) {
+      // A tile's lines can go to the phone while Telegram is paired or a device has notifications.
+      if (ctx.server.channels.phoneReachable(user)) {
         // The working board says which tiles are on it: a switch of a tile that left it, or whose share ended, goes.
         const known = !snapshot.problems.some((p) => p.message === NO_SNAPSHOT_MESSAGE);
         if (view === 'draft' && known) ctx.server.lineTells.keepOnly(user, allPinnedWidgets(board.pinned).filter((w) => Object.hasOwn(widgets, w)));
@@ -486,6 +491,9 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   );
 
   app.all('/api/*', (c) => apiError(c, 404, 'not_found', `no endpoint ${c.req.method} ${c.req.path}`));
+
+  // The web app manifest is the hub's (it names the operator's app), in dev mode too (hub.ts).
+  app.get(MANIFEST_PATH, serveManifest(config));
 
   // In dev mode Vite serves the shell before requests reach this app. The page of a handle is a
   // public path like the page's API: the same limit, in the same table.

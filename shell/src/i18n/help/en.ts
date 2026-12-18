@@ -13,6 +13,19 @@ const p = (...paragraphs: (string | false | null | undefined)[]) => paragraphs.f
 const list = (...items: (string | false | null | undefined)[]) => items.filter(Boolean).map((item) => `- ${item}`).join('\n');
 
 /** "Telegram", "mail", "Telegram or mail": the ways a server may reach a person, by what is known of them. */
+/** Two ways or one, joined by `word`. */
+const list2 = (a: string | false, c: string | false, word: string) => [a, c].filter(Boolean).join(` ${word} `);
+
+/** When a tile's lines reach the phone: once Telegram is paired or a device allowed, as far as the page knows the server. */
+function phoneWhen(f: HelpFacts): string {
+  const ways = list2(
+    f.telegram !== false && (f.telegram === null ? 'your server offers Telegram and you paired it' : 'you paired Telegram'),
+    f.devices !== false && (f.devices === null ? 'your server offers notifications on devices and you allowed them on one' : 'you allowed notifications on a device'),
+    'or',
+  );
+  return f.telegram === null || f.devices === null ? `If ${ways}` : `Once ${ways}`;
+}
+
 function channels(f: HelpFacts, joiner: string): string {
   const names = [f.telegram !== false && 'Telegram', f.mail !== false && 'mail'].filter(Boolean);
   return names.join(joiner);
@@ -62,6 +75,7 @@ export const helpEn: HelpWriter = (f) => {
           `${b(t('Try it'))} lets you use a tile in the gallery before you take it; nothing you do there is kept. ${b(t('Add to my board'))} puts a copy on your board. ${b(t('Start from this'))} does the same and opens the builder’s chat with a request to change your copy, for you to finish and send. Your copy is yours: it does not change by itself when its maker changes theirs.`,
           `When what you took has a newer version, its card in the gallery says so beside “On your board”, and the tile’s ${b(t('More'))} menu offers the update; your board itself does not show it. Before you say yes, the page says what changes: the page of the tile, each script that comes, changes or goes (another person’s script shown in full, as at a take), secrets it newly asks for, the sites its scripts newly contact, a project it sets up or changes, and a newer form of its data. The update keeps the tile’s name, its place, its data, its secrets and who it is shared with. If you or the builder changed the tile since you took it, the page says so: the update replaces those changes, and the tile’s ${b(t('History'))} keeps them. A tile whose record of where it came from was removed cannot be updated.`,
           'Before you take a tile that someone else made, the page says who wrote it and that a tile’s page can pass on what you put into it. If it brings a script, a small program that runs in your workspace, the page shows the script in full and what it contacts: read it before you take it. A tile with a script cannot be taken onto a board that has no workspace.',
+          `On a server where anyone can sign up, someone without an account can look through its gallery too, from ${b(t('See what you can build'))} on the sign-in page: the starters and the tiles of the galleries it follows, each live with made-up data. ${b(t('Sign up to take it'))} leads to the sign-up, and afterwards your gallery shows the tile you chose; you add it to your board yourself.`,
           `On a board without a workspace, the card of a tile with a script or a project says ${b(t('Needs your workspace'))}, and in place of ${b(t('Add to my board'))} it has ${b(t('Get a workspace first'))}, which leads to the way to one in ${b(t('First steps'))}.`,
           `A tile from the gallery shared with everyone can bring instructions for your assistant, reviewed there. Before you take it, the page shows their whole text and what they reach; your assistant follows them only if you tick ${b(t('Let my assistant follow these instructions.'))}, and without the tick the tile comes with them switched off. An update that changes them shows what changes and asks again. If the builder changes them, they are your own from then on. When the gallery takes the tile away, or an administrator of this server hides it, they are switched off by themselves. Tiles from this server’s gallery or from other galleries come without such instructions.`,
           'A tile that runs a project of packages, from this server or from a gallery, shows it before you take it: the packages from PyPI that will be installed, the hosts its code may reach, and what its maker or the gallery says it is for. Taking it sets the project up in your workspace first, after your yes to exactly that, and the tile follows; if either fails, nothing of it stays. A project from a gallery comes from that gallery, as its maintainers took it, never from the tile. Such a tile needs a workspace with separate users.',
@@ -140,8 +154,8 @@ export const helpEn: HelpWriter = (f) => {
         body: p(
           `${b(t('Today'))}, the first row of your board, says what your day is about. Your tiles say it themselves, without any assistant: a birthday tomorrow, a paper to renew. Each line stands under its tile’s name and opens the tile. At rest you see one row, one line per tile, and a press below shows every line. On a day with nothing, the row is a low bar.`,
           `You, the assistant, a routine or a script can also put a line there in front, with the reason; it says who put it there when it was not you. Every line leaves by itself when its time is over; ${b(t('Hide'))} takes one away sooner. A tile’s line you hide stays away until the tile has something else to say.`,
-          f.telegram !== false &&
-            `${f.telegram === null ? 'If your server offers Telegram and you paired it' : 'Once you paired Telegram'} (see “Your account”), ${b(t('Also send its Today lines to my phone'))} in a tile’s ${b(t('More'))} menu sends each line that tile says here to your Telegram chat when its time begins, also while your board is closed. It is your own switch, for your tiles and for those shared with you; at most 10 lines a day per tile and 20 in all go, and none with a link or an address in it.`,
+          (f.telegram !== false || f.devices !== false) &&
+            `${phoneWhen(f)} (see “Your account”), ${b(t('Also send its Today lines to my phone'))} in a tile’s ${b(t('More'))} menu sends each line that tile says here ${list2(f.telegram !== false && 'to your Telegram chat', f.devices !== false && 'as a notification to the devices you allowed them on', 'and')} when its time begins, also while your board is closed. It is your own switch, for your tiles and for those shared with you; at most 10 lines a day per tile and 20 in all go${f.telegram === false ? '' : ', and none with a link or an address in it goes to Telegram'}.`,
           `A routine is a task your assistant does by itself on a schedule, such as a summary every morning. Its answers appear in the assistant’s conversation. Open ${b(at('routines'))} and press ${b(t('Add a routine'))}: give it a ${b(t('Title'))}, say ${b(t('When'))} it runs (${b(t('At a time of day'))} on the days you choose, with ${b(t('Add a time'))} for more times a day, or ${b(t('Every few minutes'))}, at most every 15 minutes), and write ${b(t('What the assistant does'))}. A routine can keep a tile current (${b(t('Keeps a tile current'))}), and with ${b(t('Quiet'))} it tells you something only when there is something to say.`,
           `A switch turns a routine off; ${b(t('Run now'))} runs it at once, and ${b(t('Edit'))} changes it. Times are in your time zone, which ${b(at('timezone'))} sets. The panel shows how many runs a day there may be.`,
           someChannel &&
@@ -153,7 +167,7 @@ export const helpEn: HelpWriter = (f) => {
       notices: {
         title: 'Notices',
         body: p(
-          `The bell at the top of your board, beside the account menu, opens ${b(t('Notices'))}: one place for what waits for you, what is broken and what is new. A dot on the bell says that something is there, in red when something is broken; it has no number.`,
+          `The bell at the top of your board, beside the account menu, opens ${b(t('Notices'))}: one place for what waits for you, what is broken and what is new. A dot on the bell says that something is there, in red when something is broken. While something waits for you, the bell shows how many things wait instead of the dot; the board’s icon on your phone’s home screen shows the same number where the phone can${f.devices === false ? '' : ' (see “Your account”)'}.`,
           list(
             `${b(t('Waiting for you'))}: what needs your yes or a sign-in, such as a routine your agent proposed, a job the builder asks to start, a tile that would run at home, or a sign-in of your agent that ends within three days.`,
             `${b(t('Problems'))}: what is broken, such as a refresh or a routine that failed, a tile that stopped, or a workspace that is offline.`,
@@ -254,7 +268,9 @@ export const helpEn: HelpWriter = (f) => {
             `${f.telegram === null ? 'If your server offers Telegram: ' : 'Telegram: '}press ${b(t('Pair with Telegram'))} and send the code it shows to the server’s bot in Telegram. Then what you write to the bot goes to your assistant, and its answers come back there; the board can also send you the results of the routines you choose, the lines in Today of the tiles you switch on in their menu, and what the assistant wants to tell you, if you switch that on. If the bot has topics, each tile chat gets a topic of its own there, and what you write in it goes to that tile chat; when you remove a tile chat, its topic stays in Telegram, marked as removed, and you can delete it there. ${b(t('Unpair'))} ends it.`,
           f.mail !== false &&
             `${f.mail === null ? 'If your server sends e-mail: ' : 'Mail: '}once your e-mail address is confirmed, you can switch on messages by mail there. Nothing you write by mail reaches the board.`,
-          f.telegram === false && f.mail === false && 'This server has no way to reach you outside the board.',
+          f.devices !== false &&
+            `${b(t('Notifications on this device'))}${f.devices === null ? ', if your server offers them' : ''}: on the phone or computer you want them on, press ${b(t('Allow on this device'))} and allow notifications when the browser asks. On an iPhone or iPad, first add the board to your home screen (Share, Add to Home Screen) and open it from there; Safari offers notifications only to a page opened that way. A notification shows a tile’s name and the first line of what is told: the results of the routines you choose, the lines in Today of the tiles you switch on in their menu, and what the assistant wants to tell you, if you switch that on. A press on it opens the tile or the board, and the board’s icon shows how many things wait for you. With ${b(t('When something waits for me'))} on, a device is also told when something in the bell still waits for your answer two minutes after it began; the number on the icon goes down only once you open the board, since a phone shows no notification that says nothing. Each device is listed with its browser and system, the one you are on marked; ${b(t('Remove'))} ends it for that device.`,
+          f.telegram === false && f.mail === false && f.devices === false && 'This server has no way to reach you outside the board.',
           `${b(at('timezone'))} sets the time your routines run in. ${b(at('page-accounts'))} makes accounts for a page you look after with others, such as a club’s, and switches to them. Its owner is whoever has managed it longest, at first whoever made it: only the owner removes other managers or deletes it, and any manager can leave it. ${b(t('Sign out'))} signs you out in this browser.`,
           // Downloading before deleting: first what a person takes along, then leaving.
           `To take your tiles along, open ${b(at('account'))} and press ${b(t('Download my tiles'))}. You get one zip file: every tile’s folder with all its files, such as its page, its widget.json and its scripts, each tile’s data, your board’s layout and look, and a short text that says how to put a tile into another board, here or on another server. A tile you share with others is in it. No secret is in it, no sign-in of an agent, no token, no history, and nothing that others share with you. If your workspace cannot be reached, the page offers what the server holds instead, without the scripts and other files that only your workspace has.`,
@@ -302,6 +318,8 @@ export const helpEn: HelpWriter = (f) => {
               f.telegram !== false && `Messages through Telegram pass through Telegram’s servers${f.telegram === null ? ', where your server offers it' : ''}.`,
               f.mail !== false && `What the board sends you by mail passes through your mail provider${f.mail === null ? ', where your server sends e-mail' : ''}.`,
             ),
+          f.devices !== false &&
+            `A notification on one of your devices${f.devices === null ? ', where your server offers them,' : ''} passes, encrypted, the push service of your phone’s or browser’s maker (Apple, Google, Mozilla or Microsoft): it learns when and how much is sent to that device, not what. What it says shows on your lock screen unless you hide previews in your phone’s settings.`,
         ),
         see: ['sharing', 'more-help'],
       },

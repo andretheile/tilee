@@ -15,6 +15,7 @@ import { HelpPage } from './components/Help.tsx';
 import { PageView } from './components/PageView.tsx';
 import { PublicPage } from './components/PublicPage.tsx';
 import { ListsView, SharedView } from './components/Sharing.tsx';
+import { VisitorGalleryPage } from './components/VisitorGallery.tsx';
 import { WelcomePage } from './components/Welcome.tsx';
 import { navigate, useApplyTheme, usePath, useThemeTokens } from './hooks.ts';
 import { holdReload } from './page-build.ts';
@@ -31,7 +32,7 @@ const PUBLIC_ROUTE = /^\/p\/([A-Za-z0-9_-]{1,100})\/?$/;
 const SHARED_ROUTE = /^\/shared\/?$/;
 const LISTS_ROUTE = /^\/lists\/?$/;
 const EXPLORE_ROUTE = /^\/explore\/?$/;
-/** The gallery, for signed-in accounts of the server. */
+/** The gallery: for signed-in accounts of the server, and for visitors where anyone may register. */
 const GALLERY_ROUTE = /^\/gallery\/?$/;
 /**
  * The operator's texts, the privacy notice, the imprint and the
@@ -136,6 +137,8 @@ function BoardApp({ path }: { path: string }) {
   // Forgotten password and open sign-up, without a session.
   if (state.auth === 'signed-out' && FORGOT_ROUTE.test(path)) return withStandard(<ForgotPage client={client} />);
   if (state.auth === 'signed-out' && SIGNUP_ROUTE.test(path)) return withStandard(<SignupPage client={client} />);
+  // The gallery for a visitor, only where anyone may register; elsewhere the sign-in page.
+  if (state.auth === 'signed-out' && GALLERY_ROUTE.test(path)) return withStandard(<VisitorGalleryPage client={client} tokens={tokens} />);
   if (state.auth === 'signed-out') return withStandard(<SignInPage client={client} />);
 
   if (!board) {

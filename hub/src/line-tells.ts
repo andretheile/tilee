@@ -1,6 +1,8 @@
 // A tile's lines on the phone: a person switches it on per tile, in the tile's menu, while their
-// Telegram is paired; from then on each line that tile says for Today goes to their chat when its
-// window opens, as `Tile "<title>": <line>`, sent by the hub alone: no workspace, no agent, no run.
+// Telegram is paired or they allowed notifications on a device; from then on each line that tile says
+// for Today goes to every such channel when its window opens: to their chat as
+// `Tile "<title>": <line>`, to their devices as a notification titled with the tile's name whose body
+// is the line. Sent by the hub alone: no workspace, no agent, no run.
 //
 // - The hub keeps no line. One row per person and tile (tile_phone, schema step 56) holds when to look
 //   next (`next_at`), and at that time the hub reads what the tile says now through the same code that
@@ -10,13 +12,14 @@
 //   lines marks the row due: `said`, `tileSaid`). Not sent: the lines open when the switch goes on; the
 //   same text again (or the same window with another text) while the first line lives; a line whose
 //   window opened more than 15 minutes ago (the hub was down); a line with a web or mail address, a
-//   @name or a /command in it, which Telegram would make a link of; and past the caps: 10 a day per tile
-//   and person, 20 a day per person, which the tile's menu then says. Each counts toward the 40 a day
-//   of the person's Telegram (ChannelHub).
+//   @name or a /command in it, which Telegram would make a link of (to Telegram; a device gets it);
+//   and past the caps: 10 a day per tile
+//   and person, 20 a day per person, which the tile's menu then says. A line counts once toward these
+//   caps, and toward the 40 a day of each channel it went to (ChannelHub).
 // - Whose: the person's own tiles, and a tile someone shares with them where they switched it on
 //   themselves (`@owner/name`), its owner named in the message. Never by a token, a run or a script.
 // - Off by itself: when the tile leaves the board or the share ends (the next look, or the board's
-//   answer), when the pairing ends (forget), with the account (ON DELETE CASCADE).
+//   answer), when neither a pairing nor a device is left (forget), with the account (ON DELETE CASCADE).
 // - One timer for all accounts: one indexed query a tick; a file is read only for a tile that is due.
 
 import type { DatabaseSync } from 'node:sqlite';
@@ -68,6 +71,14 @@ export function lineMessage(language: Language, tile: TodayTile, text: string): 
   const owner = tile.owner === undefined ? null : cleanName(tile.owner);
   if (language === 'de') return owner === null ? `Kachel „${title}“: ${text}` : `Kachel „${title}“ von ${owner}: ${text}`;
   return owner === null ? `Tile "${title}": ${text}` : `Tile "${title}" of ${owner}: ${text}`;
+}
+
+/** The title of a line's notification on a device: the tile's name, and its owner's for a shared one. */
+export function lineTitle(language: Language, tile: TodayTile): string {
+  const title = cleanName(tile.title);
+  const owner = tile.owner === undefined ? null : cleanName(tile.owner);
+  if (owner === null) return title;
+  return language === 'de' ? `${title} von ${owner}` : `${title} of ${owner}`;
 }
 
 /** A line the hub handled (sent or not), kept while it lives. */
@@ -161,7 +172,7 @@ export class LineTells {
    */
   async on(user: string, widget: string): Promise<'on' | 'not_paired' | 'not_on_board'> {
     const ctx = this.#options.context;
-    if (!ctx.server!.channels.paired(user)) return 'not_paired';
+    if (!ctx.server!.channels.phoneReachable(user)) return 'not_paired';
     const { lines, tiles } = await todayOf(ctx, user);
     if (!tiles.has(widget)) return 'not_on_board';
     const now = this.#now();
@@ -181,7 +192,7 @@ export class LineTells {
     return gone;
   }
 
-  /** The pairing ended: every switch of the person goes. */
+  /** No phone channel is left (no pairing, no device): every switch of the person goes. */
   forget(user: string): void {
     if (this.#db.prepare('DELETE FROM tile_phone WHERE user_id = ?').run(user).changes > 0) this.#publish(user);
   }
@@ -233,7 +244,7 @@ export class LineTells {
   async #serve(user: string, widgets: readonly string[]): Promise<void> {
     const ctx = this.#options.context;
     const server = ctx.server!;
-    if (!server.channels.paired(user)) return this.forget(user);
+    if (!server.channels.phoneReachable(user)) return this.forget(user);
     const { lines, tiles, known } = await todayOf(ctx, user);
     const now = this.#now();
     let changed = false;
@@ -274,9 +285,10 @@ export class LineTells {
         continue;
       }
       const message = lineMessage(language, tile, line.text);
-      if (linksInTelegram(message)) {
-        this.#options.log(`phone.address @${user} ${row.widget}: a line with an address is not sent`);
-        continue;
+      const telegram = linksInTelegram(message) ? null : message;
+      if (telegram === null) {
+        this.#options.log(`phone.address @${user} ${row.widget}: a line with an address is not sent to Telegram`);
+        if (!server.devices?.has(user)) continue;
       }
       const others = (this.#db.prepare('SELECT COALESCE(SUM(sent), 0) AS n FROM tile_phone WHERE user_id = ? AND day = ? AND widget != ?').get(user, day, row.widget) as { n: number }).n;
       if (sent >= LINE_TELL_LIMITS.perTile || others + sent >= LINE_TELL_LIMITS.perPerson) {
@@ -284,8 +296,8 @@ export class LineTells {
         held = day;
         continue;
       }
-      if (!server.channels.tellLine(user, message)) {
-        this.#options.log(`phone.not-sent @${user} ${row.widget}: Telegram's day is full, or the account cannot be told`);
+      if (!server.channels.tellLine(user, { telegram, title: lineTitle(language, tile), text: line.text, widget: row.widget })) {
+        this.#options.log(`phone.not-sent @${user} ${row.widget}: the channels' day is full, or the account cannot be told`);
         continue;
       }
       sent += 1;

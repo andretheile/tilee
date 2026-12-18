@@ -1577,6 +1577,72 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE routines ADD COLUMN arranges INTEGER NOT NULL DEFAULT 0 CHECK (arranges IN (0, 1));
   `,
+  // 65: notifications on a person's own devices, the channel `device` (devices.ts, web-push.ts).
+  // devices: one row per browser on a device that the person allowed notifications on: the push
+  // service's address for it (`endpoint`, unique) and its keys (`p256dh`, `auth`), which never go
+  // back to the page; a label of its browser and system, when it was allowed, and when a message last
+  // reached its push service. device_outbox: a message that waits to go to one device (`body`, JSON
+  // of what it says; the number on the icon is read when it goes), with the account's Topic for its
+  // kind, its tries, when it is due, and `sending` while a push service may have it; `notify` 1 when
+  // the board is told that it could not go. channel_links takes `device` too, for the account's
+  // switch of what the assistant tells (its row is there while the account has a device). All go
+  // with the account (ON DELETE CASCADE), the outbox's rows with their device.
+  `
+  CREATE TABLE channel_links_65 (
+    user_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    channel   TEXT NOT NULL CHECK (channel IN ('telegram', 'mail', 'device')),
+    chat_id   TEXT,
+    assistant INTEGER NOT NULL DEFAULT 0,
+    since     TEXT NOT NULL,
+    PRIMARY KEY (user_id, channel)
+  ) STRICT;
+  INSERT INTO channel_links_65 (user_id, channel, chat_id, assistant, since) SELECT user_id, channel, chat_id, assistant, since FROM channel_links;
+  DROP TABLE channel_links;
+  ALTER TABLE channel_links_65 RENAME TO channel_links;
+  CREATE UNIQUE INDEX channel_links_by_chat ON channel_links (channel, chat_id) WHERE chat_id IS NOT NULL;
+  CREATE TABLE devices (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    endpoint   TEXT NOT NULL UNIQUE,
+    p256dh     TEXT NOT NULL,
+    auth       TEXT NOT NULL,
+    label      TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    last_ok    TEXT
+  ) STRICT;
+  CREATE INDEX devices_by_user ON devices (user_id);
+  CREATE TABLE device_outbox (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    device    TEXT NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+    topic     TEXT NOT NULL,
+    body      TEXT NOT NULL,
+    notify    INTEGER NOT NULL DEFAULT 1 CHECK (notify IN (0, 1)),
+    queued_at INTEGER NOT NULL,
+    tries     INTEGER NOT NULL DEFAULT 0,
+    due_at    INTEGER NOT NULL,
+    sending   INTEGER NOT NULL DEFAULT 0 CHECK (sending IN (0, 1))
+  ) STRICT;
+  CREATE INDEX device_outbox_due ON device_outbox (due_at) WHERE sending = 0;
+  CREATE INDEX device_outbox_by_device ON device_outbox (device);
+  `,
+  // 66: a notification when something starts to wait for the person (device-waits.ts).
+  // channel_links.waits: on the row of `device` only, the account's switch "When something waits for
+  // me": 0 off; 1 on, and what waits now is old news (not yet looked at: the next look keeps it as
+  // told, without a notification); 2 on. 1 for every row (the switch is on with the first device).
+  // device_waits: per account the keys of the bell's Waiting entries the hub saw, since when
+  // (began_at, ms) and whether its devices were told (told); a key that no longer waits goes at the next
+  // look. They go with the account (ON DELETE CASCADE).
+  `
+  ALTER TABLE channel_links ADD COLUMN waits INTEGER NOT NULL DEFAULT 1 CHECK (waits IN (0, 1, 2));
+  CREATE TABLE device_waits (
+    user_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    key      TEXT NOT NULL,
+    began_at INTEGER NOT NULL,
+    told     INTEGER NOT NULL CHECK (told IN (0, 1)),
+    PRIMARY KEY (user_id, key)
+  ) STRICT;
+  `,
 ];
 
 /** The schema version this code works with. */

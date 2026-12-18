@@ -1126,7 +1126,7 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
   );
 }
 
-const CHANNEL_TEXT: Record<ChannelName, () => string> = { telegram: () => t('Telegram'), mail: () => t('Mail') };
+const CHANNEL_TEXT: Record<ChannelName, () => string> = { telegram: () => t('Telegram'), mail: () => t('Mail'), device: () => t('My devices') };
 
 /**
  * The channels a routine's result is told on, which only the person
@@ -1136,7 +1136,7 @@ const CHANNEL_TEXT: Record<ChannelName, () => string> = { telegram: () => t('Tel
 function RoutineTell({ routine, channels, busy, onChange }: { routine: Routine; channels: ChannelsResponse | null; busy: boolean; onChange: (patch: { tell: ChannelName[]; wantsTell?: ChannelName[] } | { wantsTell: ChannelName[] }) => void }) {
   const tell = routine.tell;
   const asked = routine.wantsTell;
-  const usable = CHANNEL_NAMES.filter((name) => (name === 'telegram' ? channels?.telegram?.paired === true : channels?.mail?.on === true));
+  const usable = CHANNEL_NAMES.filter((name) => (name === 'telegram' ? channels?.telegram?.paired === true : name === 'mail' ? channels?.mail?.on === true : (channels?.device?.devices.length ?? 0) > 0));
   const shown = CHANNEL_NAMES.filter((name) => usable.includes(name) || tell.includes(name));
   if (shown.length === 0 && asked.length === 0) return null;
   return (

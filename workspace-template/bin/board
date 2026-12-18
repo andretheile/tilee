@@ -63,14 +63,14 @@ const USAGE = `Usage: bin/board <command>
   routine list                 List the routines (hosted boards)
   routine add --title "<title>" --daily HH:MM[,HH:MM...] [--days mon,tue,...] --prompt "<text>" [--not-quiet]
   routine add --title "<title>" --every <minutes> --prompt "<text>" [--not-quiet]
-              [--widget <widget>] [--wants-write <widget>[,<widget>]] [--on-event] [--tell telegram,mail]
+              [--widget <widget>] [--wants-write <widget>[,<widget>]] [--on-event] [--tell telegram,mail,device]
                                Propose a routine: once the user allows it on the board page,
                                the assistant runs the prompt on that schedule.
                                --prompt - reads it from stdin. --widget: the widget it keeps
                                current. --wants-write: asks the user to let its runs write
                                these widgets although they are shared. --on-event: asks the user
                                to let that widget's refresh script or job start it (manual/routines.md).
-                               --tell: asks the user to also send its result to their phone (Telegram) or mail
+                               --tell: asks the user to also send its result to their phone (Telegram), mail or their devices' notifications
   routine on-event <id>        Ask the same for a routine that keeps a widget current
   routine enable|disable|remove <id>
                                Switch a routine on or off, or delete it. Only the user can allow
@@ -93,7 +93,7 @@ const USAGE = `Usage: bin/board <command>
                                first, sent once (manual/routines.md)
   tell [--file <path> ...] "<text>"
                                In an assistant run: send the user a short message (and up to 4 files)
-                               where they chose to be told (Telegram, mail), besides your answer
+                               where they chose to be told (Telegram, mail, their devices), besides your answer
   library search "<words>"     Before you build a new widget: which of the user's own widgets and of
                                the library's entries fit what the user asked for (hosted boards)
   library show <id>            An entry of the library: its fields, every file (its scripts too) and
@@ -2262,7 +2262,7 @@ function routineWidgetLines(r) {
       'until then such a request is refused');
   }
   // Where its result is told besides the board.
-  const channelName = (c) => (c === 'telegram' ? 'Telegram' : c === 'mail' ? 'mail' : null);
+  const channelName = (c) => (c === 'telegram' ? 'Telegram' : c === 'mail' ? 'mail' : c === 'device' ? 'a notification on their devices' : null);
   const tell = list(r.tell).map(channelName).filter(Boolean);
   const wantsTell = list(r.wantsTell).map(channelName).filter(Boolean);
   if (tell.length) lines.push(`tells its result by ${tell.join(' and ')} too (the user chose it)`);
@@ -2474,8 +2474,8 @@ async function routine(args) {
     }
     // Asks the user to send its result to a channel of theirs too; they agree on the board page.
     if (options.tell !== undefined) {
-      const wrong = options.tell.filter((c) => c !== 'telegram' && c !== 'mail');
-      if (!options.tell.length || wrong.length) throw usageError(`--tell takes telegram, mail or both${wrong.length ? `; not "${wrong[0]}"` : ''}.`);
+      const wrong = options.tell.filter((c) => c !== 'telegram' && c !== 'mail' && c !== 'device');
+      if (!options.tell.length || wrong.length) throw usageError(`--tell takes telegram, mail, device or several of them${wrong.length ? `; not "${wrong[0]}"` : ''}.`);
       body.wantsTell = [...new Set(options.tell)];
     }
     let created;
@@ -2885,7 +2885,7 @@ async function tellUser(args) {
   }
   if (!res) throw new CliError('This board is local: it has no channels. Say it in your answer.');
   const told = Array.isArray(res.told) ? res.told : [];
-  const name = (c) => (c === 'telegram' ? 'Telegram' : 'mail');
+  const name = (c) => (c === 'telegram' ? 'Telegram' : c === 'device' ? 'a notification on their devices' : 'mail');
   const sent = told.filter((t) => t && t.sent === true).map((t) => name(t.channel));
   const not = told.filter((t) => t && t.sent !== true);
   if (sent.length) console.log(`Sent by ${sent.join(' and ')}. It also stands on the board; do not repeat it in your answer.`);

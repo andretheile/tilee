@@ -249,6 +249,14 @@ export function SignInPage({ client }: { client: BoardClient }) {
       ) : (
         <p className="auth-note">{t('There is no sign-up here. To join, ask the person who runs this board for an invite.')}</p>
       )}
+      {/* Where anyone may register, the gallery shows a visitor what they can build. */}
+      {options?.registration === 'open' && (
+        <p className="auth-note">
+          <a className="auth-link" href="/gallery" onClick={linkTo('/gallery')}>
+            {t('See what you can build')}
+          </a>
+        </p>
+      )}
     </AuthLayout>
   );
 }

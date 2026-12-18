@@ -8,7 +8,7 @@
 
 </div>
 
-> **Status: beta, version 0.3.0.** Things still change from one version to the next. You can try Tilee at [tilee.app](https://tilee.app), which has open sign-up for a limited number of accounts, or run it yourself, on your computer or on a server. tilee.app is a beta too: nothing on it is safe from loss, so put nothing there that you cannot lose, and a workspace there holds the sign-in of your agent ([Security and privacy](#security-and-privacy)). Tilee has a large test suite, but it is not a finished service.
+> **Status: beta, version 0.3.5.** Things still change from one version to the next. You can try Tilee at [tilee.app](https://tilee.app), which has open sign-up for a limited number of accounts, or run it yourself, on your computer or on a server. tilee.app is a beta too: nothing on it is safe from loss, so put nothing there that you cannot lose, and a workspace there holds the sign-in of your agent ([Security and privacy](#security-and-privacy)). Tilee has a large test suite, but it is not a finished service.
 
 ## What it is
 

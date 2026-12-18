@@ -187,8 +187,8 @@ async function sessionCookie(handle: string): Promise<string | undefined> {
   return cookies.get(handle);
 }
 
-/** A file of the page's build: the same for everyone (not the page's HTML). */
-const buildFile = (s: Seen) => /^shell GET \/(assets\/[^ ]+|favicon\.svg)( as \w+)?$/.test(s.where) && s.status === 200;
+/** A file of the page's build, or the web app manifest: the same for everyone (not the page's HTML). */
+const buildFile = (s: Seen) => /^shell GET \/(assets\/[^ ]+|favicon\.svg|manifest\.webmanifest)( as \w+)?$/.test(s.where) && s.status === 200;
 /** A widget document as served: the owner's, a shared one, a public link's, a page's. */
 const widgetDocument = (s: Seen) => /^widgets GET \/[wspvl]\//.test(s.where) && s.status === 200 && (s.type ?? '').startsWith('text/html');
 /** A picture given to a tile, at an address that names it and its viewer (it never changes what it answers). */
