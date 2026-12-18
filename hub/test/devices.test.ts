@@ -279,6 +279,42 @@ describe('what reaches a device', () => {
   });
 });
 
+describe('when the hub ends every session of an account', () => {
+  it('a new password and a reset take the account’s devices with them, and nothing more is sent there; another account’s stay', async () => {
+    await ready('bob');
+    const theirs = await allow('bob', 'b1');
+    const first = await allow('alice', 'p1');
+    await world.api('PATCH', '/api/channels/device', { as: 'alice', body: { assistant: true } });
+    // Something waits to go out to it when the password changes.
+    push.status.set(first.path, 500);
+    await routineSays('Before.');
+    await vi.waitFor(() => expect(push.pushed.filter((p) => p.path === first.path)).toHaveLength(1));
+    expect(server().db.prepare("SELECT COUNT(*) AS n FROM device_outbox WHERE user_id = 'alice'").get()).toEqual({ n: 1 });
+    server().accounts.setPassword('alice', 'a new hash');
+    world.session('alice');
+    expect((await channels('alice')).device).toMatchObject({ devices: [], assistant: false });
+    expect(server().db.prepare("SELECT COUNT(*) AS n FROM device_outbox WHERE user_id = 'alice'").get()).toEqual({ n: 0 });
+    expect(server().db.prepare("SELECT COUNT(*) AS n FROM channel_links WHERE user_id = 'alice' AND channel = 'device'").get()).toEqual({ n: 0 });
+    skew += 60_000;
+    await server().devices!.pump();
+    await routineSays('After the new password.');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(push.pushed.filter((p) => p.path === first.path)).toHaveLength(1);
+
+    // A reset by its link, likewise.
+    const second = await allow('alice', 'p2');
+    const code = server().accounts.createPasswordReset('alice');
+    expect(server().accounts.completePasswordReset(code, 'another hash')).not.toBeNull();
+    world.session('alice');
+    expect((await channels('alice')).device!.devices).toEqual([]);
+    await routineSays('After the reset.');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(got(second)).toEqual([]);
+    // Bob's device was never touched.
+    expect((await channels('bob')).device!.devices.map((d) => d.id)).toEqual([theirs.id]);
+  });
+});
+
 describe('what the push service answers', () => {
   it('410 takes the device away and the board says so; 429 waits its Retry-After; 500 is tried again; 400 is refused and said', async () => {
     const gone = await allow('alice', 'gone');

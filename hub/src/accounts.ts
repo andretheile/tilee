@@ -1186,6 +1186,21 @@ export class AccountStore {
   }
 
   /**
+   * Ends every session of the account, for a reason that is to lock out whoever held one (a new
+   * password, a reset, the account's deletion), and with them every device a session allowed
+   * notifications on (devices.ts): a browser someone allowed with a stolen session gets nothing more.
+   * The devices' waiting messages go with them, and so does the account's `device` row in
+   * channel_links, as when the last device is removed. Inside the caller's transaction. A suspension
+   * ends the sessions alone: nothing is sent to a suspended account's devices, and lifting it gives
+   * the person back what they had.
+   */
+  #endSessions(userId: string): void {
+    this.#db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+    this.#db.prepare('DELETE FROM devices WHERE user_id = ?').run(userId);
+    this.#db.prepare("DELETE FROM channel_links WHERE user_id = ? AND channel = 'device'").run(userId);
+  }
+
+  /**
    * Sets a new password and signs the person out everywhere, as a reset link does; earlier reset
    * links stop working, and the account's passkeys and identities are removed. Null for an account
    * that is not a person.
@@ -1194,7 +1209,7 @@ export class AccountStore {
     return transaction(this.#db, () => {
       if (!this.person(userId)) return null;
       this.#db.prepare('UPDATE users SET password = ? WHERE id = ?').run(passwordHash, userId);
-      this.#db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+      this.#endSessions(userId);
       this.#db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(userId);
       // A new password ends the workspace token the person made; the board comes back to the hub,
       // and the caller awaits boardCameToHub.
@@ -1240,7 +1255,7 @@ export class AccountStore {
       if (!reset) return null;
       this.#db.prepare('UPDATE password_resets SET used_at = ? WHERE hash = ?').run(this.#iso(), hashSecret(code));
       this.#db.prepare('UPDATE users SET password = ? WHERE id = ?').run(passwordHash, reset.userId);
-      this.#db.prepare('DELETE FROM sessions WHERE user_id = ?').run(reset.userId);
+      this.#endSessions(reset.userId);
       const move = this.#endOwnToken(reset.userId);
       this.#db.prepare('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE user_id = ?').run(reset.userId);
       // A reset ends the passkeys and the identities with the sessions.
@@ -1738,8 +1753,8 @@ export class AccountStore {
         const address = one.kind === 'person' ? this.address(id) : null;
         mark.run(id, one.kind, one.workspaceMode, options.by, now, 'marked', now, address?.display ?? null, address ? this.language(id) : null);
         retire.run(retiredHash(key, id), now);
-        // Its sessions end, and so does every session's acting for it; a link for a new password too.
-        this.#db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+        // Its sessions end, with the devices they allowed, and so does every session's acting for it; a link for a new password too.
+        this.#endSessions(id);
         this.#db.prepare('UPDATE sessions SET acting_as = NULL WHERE acting_as = ?').run(id);
         this.#db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(id);
         // What others saw or dismissed of its shares names its handle (notices.ts); its own rows go with its row.
