@@ -10,7 +10,7 @@ const nav = () => navigator as Navigator & { standalone?: boolean; setAppBadge?:
 
 export function pushSupport(): PushSupport {
   if (typeof window === 'undefined') return 'none';
-  if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) return 'ok';
+  if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) return 'ok'; // i18n-ignore: names of the browser's parts
   // Safari on an iPhone or iPad has push only for a page opened from the home screen (iOS 16.4 and later).
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const standalone = nav().standalone === true || window.matchMedia?.('(display-mode: standalone)').matches === true;
@@ -73,7 +73,7 @@ export async function subscribeHere(key: string): Promise<{ endpoint: string; ke
     const subscription =
       (await registration.pushManager.getSubscription()) ?? (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) }));
     const json = subscription.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
-    if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw new Error('no subscription');
+    if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw new Error('no subscription'); // i18n-ignore
     return { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } };
   } catch {
     throw new PushRefused('failed');

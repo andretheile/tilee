@@ -32,6 +32,7 @@ function servers(): SigninOptions[] {
                 for (const imprint of [true, false])
                   for (const proposals of [true, false])
                   for (const mailboxes of [true, false])
+                  for (const devices of [true, false])
                   out.push({
                     addresses: codes,
                     codes,
@@ -47,6 +48,7 @@ function servers(): SigninOptions[] {
                     ...(pages ? { pages: true as const } : {}),
                     ...(proposals ? { galleryProposals: true as const } : {}),
                     ...(mailboxes ? { mailboxes: true as const } : {}),
+                    ...(devices ? { devices: true as const } : {}),
                   });
   return out;
 }

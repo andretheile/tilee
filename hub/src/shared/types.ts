@@ -2336,6 +2336,8 @@ export interface SigninOptions {
    * anyone has paired, nor the bot's name.
    */
   telegram?: true;
+  /** There, and true, only where the server offers notifications on devices (DEVICE_NOTIFICATIONS, at https). Never whether anyone allowed them. */
+  devices?: true;
   /** There, and true, only where PAGES is on. */
   pages?: true;
   /** There, and true, only where the administrator switched mailboxes on (MAILBOXES). Never whether anyone connected one. */

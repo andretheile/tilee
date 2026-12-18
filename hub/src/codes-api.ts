@@ -126,6 +126,8 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       ...(server.passkeys ? { passkeys: true as const } : {}),
       // What the help may say of this server, each left out while off.
       ...(server.channels.telegramSetUp ? { telegram: true as const } : {}),
+      // The server's switch, never whether anyone allowed notifications on a device.
+      ...(server.devices ? { devices: true as const } : {}),
       ...(config.pages ? { pages: true as const } : {}),
       // The server's switch, never whether anyone connected a mailbox.
       ...(server.mailboxes ? { mailboxes: true as const } : {}),
