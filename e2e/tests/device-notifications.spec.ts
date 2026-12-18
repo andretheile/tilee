@@ -95,6 +95,14 @@ test('the block says what passes the push service; Allow asks the browser only f
   await expect(device).toContainText(/Chrome · /);
   await expect(device).toContainText('This device');
   await expect(part.getByRole('button', { name: 'Allow on this device' })).toHaveCount(0);
+  // When something waits: on from the first device, and the person's to switch off and on.
+  const waits = part.getByRole('checkbox', { name: 'When something waits for me' });
+  await expect(waits).toBeChecked();
+  await waits.uncheck();
+  await expect(waits).not.toBeChecked();
+  expect(((await (await page.request.get(`${server.url}/api/channels`)).json()) as { device: { waits: boolean } }).device.waits).toBe(false);
+  await waits.check();
+  await expect(waits).toBeChecked();
   // The page gets an id, a label and a date: never the address or the keys.
   const channels = await (await page.request.get(`${server.url}/api/channels`)).text();
   expect(channels).not.toContain('web.push.apple.com');
@@ -159,6 +167,12 @@ test('in German, in German', async ({ world, server }) => {
   await expect(part).toContainText('verschlüsselt über den Push-Dienst des Herstellers');
   await part.getByRole('button', { name: G('Allow on this device') }).click();
   await expect(part.getByTestId('device')).toContainText(G('This device'));
+  const waits = part.getByRole('checkbox', { name: G('When something waits for me') });
+  await expect(waits).toBeChecked();
+  await waits.uncheck();
+  await expect(waits).not.toBeChecked();
+  await waits.check();
+  await expect(waits).toBeChecked();
   await expect(page.getByTestId('notices-button')).toHaveAccessibleName(G('Notices: {n} thing waits for you|Notices: {n} things wait for you', { n: 1 }));
 });
 
