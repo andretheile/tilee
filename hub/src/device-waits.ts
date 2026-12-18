@@ -24,7 +24,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { transaction } from './accounts.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { tilePath } from './devices.ts';
-import { AGENT_LABELS, type Language, type Notice } from './shared/types.ts';
+import { AGENT_LABELS, isWaitingNotice, type Language, type Notice, type WaitingNotice } from './shared/types.ts';
 
 /** How long an entry must still wait after the hub first saw it before the devices are told. */
 export const WAIT_BOUND_MS = 2 * 60_000;
@@ -33,8 +33,12 @@ const GATHER_MS = 2_000;
 /** The slow look for what begins by time alone. */
 const LOOK_EVERY_MS = 10 * 60_000;
 
-/** The entry's own words, as the bell says them (shell/src/components/NoticesPanel.tsx), in the account's language. */
-const WORDS: Record<Language, Record<string, string>> = {
+/**
+ * The entry's own words, as the bell says them (shell/src/components/NoticesPanel.tsx), in the account's
+ * language; the German is the page's (shell/src/i18n/de.ts). hub/test/device-waits.test.ts holds them to
+ * the page's, so that a sentence changed there fails until it changes here too.
+ */
+export const WAIT_WORDS = {
   en: {
     routineProposed: '{routine} waits for your yes',
     routineWants: '{routine} asks for more',
@@ -71,12 +75,13 @@ const WORDS: Record<Language, Record<string, string>> = {
     address: 'E-Mail-Adresse hinzufügen',
     several: '{n} Dinge warten auf dich',
   },
-};
+} as const satisfies Record<Language, Record<string, string>>;
+const WORDS: Record<Language, Record<keyof (typeof WAIT_WORDS)['en'], string>> = WAIT_WORDS;
 
 const fill = (template: string, values: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
 
 /** What one Waiting entry's notification says, and where a press on it leads. */
-export function waitingNotice(notice: Notice, language: Language): { title: string | null; widget: string | null; text: string; navigate: string } {
+export function waitingNotice(notice: WaitingNotice, language: Language): { title: string | null; widget: string | null; text: string; navigate: string } {
   const w = WORDS[language];
   const tile = 'tile' in notice && notice.tile ? notice.tile : null;
   const tileName = tile ? (tile.title ?? tile.widget) : '';
@@ -104,8 +109,11 @@ export function waitingNotice(notice: Notice, language: Language): { title: stri
       return about(notice.state === 'changed' ? w.termsChanged! : w.termsNew!, '/');
     case 'address':
       return about(w.address!, '/settings/e-mail-address');
-    default:
-      return about('', '/');
+    default: {
+      // A kind added to the group Waiting fails here until it has its words and its place.
+      const unknown: never = notice;
+      throw new Error(`no words for the waiting kind ${(unknown as Notice).kind}`);
+    }
   }
 }
 
@@ -223,9 +231,9 @@ export class DeviceWaits {
     this.checks += 1;
     const entries = await server.notices.entries(ctx, { account: user, person: user, admin: server.invitations.isAdmin(user) });
     if (this.#closed) return;
-    const waiting = server.notices.shown(user, entries).notices.filter((n) => n.group === 'waiting');
+    const waiting = server.notices.shown(user, entries).notices.filter(isWaitingNotice);
     const now = this.#now();
-    const due: Notice[] = [];
+    const due: WaitingNotice[] = [];
     let next: number | null = null;
     transaction(this.#db, () => {
       // Read again: the switch, or the last device, may have gone meanwhile.

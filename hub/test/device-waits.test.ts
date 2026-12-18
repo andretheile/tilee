@@ -6,7 +6,10 @@
 // by time alone; the day's cap; the words in German.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { severalNotice, waitingNotice, WAIT_BOUND_MS } from '../src/device-waits.ts';
+import fs from 'node:fs';
+import { severalNotice, waitingNotice, WAIT_BOUND_MS, WAIT_WORDS } from '../src/device-waits.ts';
+import { NOTICE_WAITING_KINDS } from '../src/shared/types.ts';
+import { de } from '../../shell/src/i18n/de.ts';
 import { noticesChanged } from '../src/notice-events.ts';
 import type { ChannelsResponse, DeviceAllowedResponse, NoticesResponse } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs } from './helpers.ts';
@@ -274,5 +277,59 @@ describe('the words', () => {
       expect(waitingNotice(notice, 'en')).toMatchObject({ title, text, navigate });
     }
     expect(severalNotice(4, 'de')).toEqual({ title: null, widget: null, text: '4 Dinge warten auf dich', navigate: '/' });
+  });
+});
+
+describe('the words are the bell’s', () => {
+  const source = (rel: string) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  /** Each kind's sentences as the bell's panel says them: the t('…') texts of its `case` in describe(). */
+  function pageSentences(): Map<string, string[]> {
+    const panel = source('../../shell/src/components/NoticesPanel.tsx');
+    const body = panel.slice(panel.indexOf('function describe('));
+    const out = new Map<string, string[]>();
+    const cases = [...body.matchAll(/case '([a-z-]+)':/g)];
+    cases.forEach((match, i) => {
+      const part = body.slice(match.index!, cases[i + 1]?.index ?? body.length);
+      out.set(match[1]!, [...part.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]!.replace(/\\'/g, "'")));
+    });
+    return out;
+  }
+  /** Which kind each of the hub's sentences is for. */
+  const KIND: Record<Exclude<keyof (typeof WAIT_WORDS)['en'], 'several'>, string> = {
+    routineProposed: 'routine-proposed',
+    routineWants: 'routine-wants',
+    jobRequest: 'job-request',
+    projectAdd: 'project-request',
+    projectUpdate: 'project-request',
+    settingBuilder: 'setting-proposal',
+    settingAssistant: 'setting-proposal',
+    tableGrant: 'table-grant',
+    tileRunChanged: 'tile-run',
+    tileRunWaits: 'tile-run',
+    signinEnded: 'signin',
+    signinSoon: 'signin',
+    termsChanged: 'terms',
+    termsNew: 'terms',
+    address: 'address',
+  };
+
+  it('every sentence is one the bell says for that kind, with the same places, and its German is the page’s', () => {
+    const page = pageSentences();
+    const wrong: string[] = [];
+    for (const [name, kind] of Object.entries(KIND)) {
+      const english = WAIT_WORDS.en[name as keyof typeof KIND];
+      if (!(page.get(kind) ?? []).includes(english)) wrong.push(`${name}: the bell says none of its ${kind} entries as ${JSON.stringify(english)}`);
+      const german = (de as Record<string, string>)[english];
+      if (german !== WAIT_WORDS.de[name as keyof typeof KIND]) wrong.push(`${name}: the page's German is ${JSON.stringify(german)}, the hub's ${JSON.stringify(WAIT_WORDS.de[name as keyof typeof KIND])}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('every kind of the group Waiting has words and a place, and the group has no kind the list does not name', () => {
+    // What notices.ts lists in the group Waiting, read from its source.
+    const listed = new Set([...source('../src/notices.ts').matchAll(/add\('waiting',[\s\S]*?kind: '([a-z-]+)'/g)].map((m) => m[1]!));
+    expect([...listed].sort()).toEqual([...NOTICE_WAITING_KINDS].sort());
+    const covered = new Set(Object.values(KIND));
+    for (const kind of NOTICE_WAITING_KINDS) expect(covered.has(kind), kind).toBe(true);
   });
 });

@@ -4222,6 +4222,13 @@ export type NoticeFacts =
 
 export type NoticeKind = NoticeFacts['kind'];
 
+/** The kinds of the group Waiting (notices.ts lists each only there): what a person's devices are told of (device-waits.ts). */
+export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'signin', 'terms', 'address'] as const satisfies readonly NoticeKind[];
+export type WaitingNoticeKind = (typeof NOTICE_WAITING_KINDS)[number];
+/** An entry of the group Waiting. */
+export type WaitingNotice = Notice & { kind: WaitingNoticeKind };
+export const isWaitingNotice = (notice: Notice): notice is WaitingNotice => notice.group === 'waiting' && (NOTICE_WAITING_KINDS as readonly string[]).includes(notice.kind);
+
 /**
  * One entry of the notices panel. `key` is stable per thing and version (a newer version of the same
  * thing is another key; a problem's key names its occurrence, so that one that happens again is another
