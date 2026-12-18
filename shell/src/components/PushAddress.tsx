@@ -95,7 +95,7 @@ export function TileMenu({
             label: t('Also send its Today lines to my phone'),
             icon: <PhoneIcon size={14} />,
             checked: phone.on,
-            title: t('Each line this tile says in Today comes to your Telegram chat when its time begins.'),
+            title: t('Each line this tile says in Today comes to your phone when its time begins: to your Telegram chat and as a notification on your devices, wherever you set them up.'),
             run: phone.toggle,
           },
         ]

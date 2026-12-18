@@ -330,7 +330,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     const widget = phoneWidget(c);
     if (widget instanceof Response) return widget;
     const outcome = await ctx.server!.lineTells.on(c.get('user'), widget);
-    if (outcome === 'not_paired') return apiError(c, 409, 'not_paired', 'pair a chat with the bot first, in Settings, Messages outside the board');
+    if (outcome === 'not_paired') return apiError(c, 409, 'not_paired', 'pair a chat with the bot or allow notifications on a device first, in Settings, Messages outside the board');
     if (outcome === 'not_on_board') return apiError(c, 404, 'unknown_widget', `"${widget}" is not on your board`);
     return c.json({ on: true });
   });

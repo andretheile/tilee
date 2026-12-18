@@ -507,7 +507,7 @@ export const de = {
   // --- A tile (Tile) -------------------------------------------------------------------------------
   'Hide {title} from Today': '{title} aus „Heute“ ausblenden',
   'Also send its Today lines to my phone': 'Ihre Zeilen aus „Heute“ auch aufs Handy schicken',
-  'Each line this tile says in Today comes to your Telegram chat when its time begins.': 'Jede Zeile, die diese Kachel in „Heute“ sagt, kommt in deinen Telegram-Chat, sobald ihre Zeit beginnt.',
+  'Each line this tile says in Today comes to your phone when its time begins: to your Telegram chat and as a notification on your devices, wherever you set them up.': 'Jede Zeile, die diese Kachel in „Heute“ sagt, kommt auf dein Handy, sobald ihre Zeit beginnt: in deinen Telegram-Chat und als Mitteilung auf deine Geräte, wo immer du sie eingerichtet hast.',
   'Phone: today’s limit is reached. Its further lines today stay on the board.': 'Handy: Das Limit für heute ist erreicht. Ihre weiteren Zeilen bleiben heute auf dem Board.',
   'Hide this line of {title}': 'Diese Zeile von {title} ausblenden',
   'From the assistant': 'Vom Assistenten',

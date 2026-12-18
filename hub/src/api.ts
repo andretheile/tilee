@@ -299,7 +299,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       body.frameHosts = await boardFrameHosts(ctx, user);
       body.pages = config.pages;
       if (ctx.server.proposals) body.galleryProposals = true;
-      if (ctx.server.channels.paired(user)) {
+      // A tile's lines can go to the phone while Telegram is paired or a device has notifications.
+      if (ctx.server.channels.phoneReachable(user)) {
         // The working board says which tiles are on it: a switch of a tile that left it, or whose share ended, goes.
         const known = !snapshot.problems.some((p) => p.message === NO_SNAPSHOT_MESSAGE);
         if (view === 'draft' && known) ctx.server.lineTells.keepOnly(user, allPinnedWidgets(board.pinned).filter((w) => Object.hasOwn(widgets, w)));
