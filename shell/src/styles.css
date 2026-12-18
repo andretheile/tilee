@@ -12069,6 +12069,10 @@ button.ws-offline:hover {
   color: var(--board-fg);
 }
 
+.visitor-gallery .topbar-actions .button {
+  text-decoration: none;
+}
+
 .visitor-brand-name {
   min-width: 0;
   overflow: hidden;
