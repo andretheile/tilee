@@ -14,6 +14,7 @@ import type { BrowserContext, Page } from '@playwright/test';
 import type { AgentState } from '../support/fake-runner.ts';
 import { G } from '../support/german.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
+import { accountMenu } from '../support/menu.ts';
 import { apiCall, createAccount, expect, signIn, test, uniqueHandle } from '../support/server.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -106,6 +107,25 @@ test('the block says what passes the push service; Allow asks the browser only f
   await expect(block(page).getByTestId('device')).toHaveCount(0);
   expect((await record(page)).unsubscribed).toBe(1);
   await expect(block(page).getByRole('button', { name: 'Allow on this device' })).toBeVisible();
+});
+
+test('signing out on a device takes it off the account and ends its subscription, so that the signed-out browser gets nothing more', async ({ world, server }) => {
+  const { page, runner, handle } = await world.user('out', { name: 'Ada Example' });
+  await standInPush(page.context());
+  await runner.connect();
+  await page.goto('/settings/messages');
+  await block(page).getByRole('button', { name: 'Allow on this device' }).click();
+  await expect(block(page)).toHaveAttribute('data-state', 'here');
+  await page.goto('/');
+  await (await accountMenu(page)).getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page.getByRole('button', { name: 'Sign in' }).first()).toBeVisible();
+  expect((await record(page)).unsubscribed).toBe(1);
+  expect((await record(page)).badges.at(-1)).toBe(0);
+  expect(await page.evaluate((key) => window.localStorage.getItem(key), `tilee.device.${handle}`)).toBeNull();
+  // The hub keeps no device of the account.
+  const other = await world.page(handle);
+  const channels = (await (await other.request.get(`${server.url}/api/channels`)).json()) as { device: { devices: unknown[] } };
+  expect(channels.device.devices).toEqual([]);
 });
 
 test('the bell shows the number of what waits, and the page sets it on the icon', async ({ world }) => {

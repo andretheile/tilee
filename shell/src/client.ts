@@ -173,7 +173,7 @@ import { readReports, reportsKey, writeReports, type KeptReports } from './chat-
 import { heardPageBuild } from './page-build.ts';
 import { hubFetch, hubGet, UnreachableError, whenBack } from './reach.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
-import { setIconBadge } from './device-push.ts';
+import { rememberDevice, setIconBadge, thisDevice, unsubscribeHere } from './device-push.ts';
 
 export { UnreachableError };
 
@@ -1997,11 +1997,35 @@ export class BoardClient implements DataSource {
   }
 
   async signOut(): Promise<void> {
+    // A browser no longer signed in gets nothing more of the account on its lock screen: this device
+    // leaves the account's list first, while the session still may say so. Nothing of it keeps the
+    // person from signing out.
+    await this.#forgetThisDevice();
     try {
       await send('DELETE', '/api/session');
     } finally {
       this.#signedOut();
     }
+  }
+
+  /** This browser's device of the signed-in account, removed at the hub and in the browser; the icon's number cleared. Never throws. */
+  async #forgetThisDevice(): Promise<void> {
+    try {
+      for (const account of new Set([this.#state.board?.user, this.#state.me?.id].filter((a): a is string => Boolean(a)))) {
+        const id = thisDevice(account);
+        if (id === null) continue;
+        try {
+          await send('DELETE', `/api/channels/device/${encodeURIComponent(id)}`);
+        } catch {
+          // Gone already, or the hub not reached: the browser's own subscription still ends below.
+        }
+        await unsubscribeHere();
+        rememberDevice(account, null);
+      }
+    } catch {
+      // Signing out goes on.
+    }
+    setIconBadge(0);
   }
 
   inviteInfo(code: string): Promise<LinkInfo> {
