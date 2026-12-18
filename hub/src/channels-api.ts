@@ -14,11 +14,10 @@
 // anything else again, and the runner's socket passes it for an assistant's or a routine's run alone.
 
 import type { Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax } from './http.ts';
 import { CHANNEL_LIMITS, TELL_FILES_MAX, type ChannelsResponse, type TelegramPairingResponse, type TellResponse } from './shared/types.ts';
 
 const telegramSchema = z.object({ assistant: z.boolean({ error: 'assistant must be true or false' }) }).strict();
@@ -43,7 +42,6 @@ export function registerChannelRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
   const { channels } = server;
-  const limit = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${maxSize} bytes`) });
 
   app.get('/api/channels', (c) => c.json(channels.state(c.get('user')) satisfies ChannelsResponse));
 
@@ -53,7 +51,7 @@ export function registerChannelRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json(made satisfies TelegramPairingResponse, 201);
   });
 
-  app.patch('/api/channels/telegram', limit(1024), async (c) => {
+  app.patch('/api/channels/telegram', bodyMax(1024), async (c) => {
     const body = await readBody(c, telegramSchema);
     if (body instanceof Response) return body;
     if (!channels.telegramSetUp) return apiError(c, 404, 'channel_not_set_up', 'this server has no Telegram bot');
@@ -67,7 +65,7 @@ export function registerChannelRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json(channels.state(c.get('user')) satisfies ChannelsResponse);
   });
 
-  app.patch('/api/channels/mail', limit(1024), async (c) => {
+  app.patch('/api/channels/mail', bodyMax(1024), async (c) => {
     const body = await readBody(c, mailSchema);
     if (body instanceof Response) return body;
     const result = channels.setMail(c.get('user'), body);
@@ -76,7 +74,7 @@ export function registerChannelRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json(channels.state(c.get('user')) satisfies ChannelsResponse);
   });
 
-  app.post('/api/workspace/runs/:run/tell', limit(64 * 1024), async (c) => {
+  app.post('/api/workspace/runs/:run/tell', bodyMax(64 * 1024), async (c) => {
     const run = c.get('run');
     // An assistant's run sends on purpose; a builder's run, a script and a job cannot.
     if (c.get('auth') !== 'run' || !run) return apiError(c, 403, 'run_token_required', "bin/board tell is for an assistant's run, with its run token");

@@ -558,7 +558,7 @@ describe('folders on a board that lives on the hub', () => {
     expect(rules.withoutTile(huge, 'main')).toBe(null);
     expect(rules.mergePinned(JSON.parse(huge).pinned, [tile('a', 0, 0)], () => true, () => true).pinned).toEqual([tile('a', 0, 0)]);
     expect(performance.now() - started).toBeLessThan(2000);
-    expect(rules.countFileTiles(JSON.parse(huge).pinned)).toBeGreaterThan(rules.RULES_MAX_TILES);
+    expect(rules.countFileTiles(JSON.parse(huge).pinned)).toBeGreaterThan(rules.BOARD_MAX_WIDGETS);
   });
 
   it('the shared rules know folders: no second tile of a tile in a folder; a tile taken out of its folder; the last one out takes the folder', () => {
@@ -633,7 +633,6 @@ describe('folders on a board that lives on the hub', () => {
         { path: 'widget.json', content: JSON.stringify({ version: 1, title: 'Fresh' }) },
       ],
       place: true,
-      example: null,
     });
     expect(taken).toMatchObject({ kind: 'done' });
     expect(await pinnedNow()).toEqual([folder('daily', 0, 0, [tile('todo', 0, 0), tile('notes', 4, 0)], { groupTitle: 'Daily', cover: 'todo' }), tile('fresh', 4, 0)]);

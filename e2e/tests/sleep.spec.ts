@@ -14,8 +14,8 @@
 // "Try again", which works with the keyboard, and a message that waited for it stays in the input with
 // why; every other control whose request waits for the wake (a restore, a secret, a connection, a
 // sign-in, a refresh) says so with the same word, and is carried out after it; and the account's
-// switch for sleeping, in the settings
-// and in the Agents view, kept across a reload. In English and German, and at phone width.
+// switch for sleeping, in the Agents view
+// (the workspace's entry, not Look), kept across a reload. In English and German, and at phone width.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -378,7 +378,7 @@ test('a wake that fails is a problem in the notices, in one sentence with "Try a
   expect(listed(ada.handle)).not.toMatch(/last wake failed/);
 });
 
-test('the account switches sleeping off in the settings with the keyboard, the Agents view says so, and the choice is kept across a reload', async ({ browser }) => {
+test('the account switches sleeping off in the Agents view, the workspace\'s entry, with the keyboard, and the choice is kept across a reload; Look holds no such switch', async ({ browser }) => {
   const ada = await person(browser, 'opt');
   // A workspace the provisioner does not start and stop: nothing about sleeping anywhere.
   workspaces.get(ada.handle)!.sleep = false;
@@ -386,16 +386,19 @@ test('the account switches sleeping off in the settings with the keyboard, the A
   const page = await ada.context.newPage();
   await page.goto('/');
   const settings = page.locator('dialog.settings-dialog');
-  await openMenu(page, 'Account: Ada Example', 'Look');
-  await expect(settings.getByTestId('language-choice')).toBeVisible();
+  await openMenu(page, 'Account: Ada Example', 'Agent sign-in');
   await expect(settings.getByTestId('sleep-choice')).toHaveCount(0);
   await settings.getByRole('button', { name: 'Done' }).click();
 
-  // It may sleep: the settings say what that means, with the account's switch, on by default.
+  // It may sleep: the Agents view says what that means, with the account's switch, on by default; Look does not.
   workspaces.get(ada.handle)!.sleep = true;
   await inventory();
   await page.reload();
   await openMenu(page, 'Account: Ada Example', 'Look');
+  await expect(settings.getByTestId('language-choice')).toBeVisible();
+  await expect(settings.getByTestId('sleep-choice')).toHaveCount(0);
+  await settings.getByRole('button', { name: 'Done' }).click();
+  await openMenu(page, 'Account: Ada Example', 'Agent sign-in');
   const choice = settings.getByTestId('sleep-choice');
   const toggle = choice.getByRole('checkbox', { name: 'Let your workspace sleep' });
   await expect(toggle).toBeChecked();
@@ -413,19 +416,18 @@ test('the account switches sleeping off in the settings with the keyboard, the A
   );
   await expect.poll(() => listed(ada.handle)).toMatch(/sleeping switched off by its account/);
 
-  // Kept across a reload; the Agents view says so too.
+  // Kept across a reload.
   await page.reload();
   await openMenu(page, 'Account: Ada Example', 'Agent sign-in');
-  const agents = page.getByRole('dialog', { name: 'Agent sign-in' });
-  const inAgents = agents.getByTestId('sleep-choice');
+  const inAgents = page.getByRole('dialog', { name: 'Agent sign-in' }).getByTestId('sleep-choice');
   await expect(inAgents.getByRole('checkbox', { name: 'Let your workspace sleep' })).not.toBeChecked();
   await expect(inAgents.locator('.field-hint')).toHaveText(/^Your workspace stays awake all the time\./);
-  await agents.getByRole('button', { name: 'Done' }).click();
+  await settings.getByRole('button', { name: 'Done' }).click();
 
   // In German, the same, still off.
   expect(await ada.api('PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.reload();
-  await openMenu(page, 'Konto: Ada Example', 'Aussehen');
+  await openMenu(page, 'Konto: Ada Example', 'Anmeldung der Agenten');
   const german = settings.getByTestId('sleep-choice');
   await expect(german.getByRole('heading', { name: 'Schlafen' })).toBeVisible();
   const schalter = german.getByRole('checkbox', { name: 'Arbeitsbereich schlafen lassen' });

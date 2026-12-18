@@ -50,6 +50,7 @@ import { audienceSentence } from './Tile.tsx';
 import { saidText } from '../i18n/said.ts';
 import { waitingWord } from './Waking.tsx';
 import { settingsPlace } from '../settings-place.ts';
+import { shownTitle } from '../tile-names.ts';
 
 const TITLE_MAX = 60;
 const PROMPT_MAX = 4000;
@@ -103,7 +104,7 @@ function timesText(times: readonly string[]): string {
  * `inline` is the form inside a sentence: all lowercase in English; in German only the
  * first letter, and not of a list of days ("Mo., Mi. um 18:30"), whose names keep their capitals.
  */
-function scheduleText(schedule: RoutineSchedule, inline = false): string {
+export function scheduleText(schedule: RoutineSchedule, inline = false): string {
   const text = scheduleWords(schedule);
   if (!inline) return text;
   if (language() === 'en') return text.toLowerCase();
@@ -448,7 +449,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
   // The user's own widgets, for the widget a routine keeps current.
   const widgets = Object.entries(state.board?.widgets ?? {})
     .filter(([name]) => !parseWidgetRef(name))
-    .map(([name, info]) => ({ name, title: info.manifest.title }))
+    .map(([name, info]) => ({ name, title: shownTitle(info.manifest) }))
     .sort((a, b) => a.title.localeCompare(b.title));
   const titleOf = (name: string) => widgets.find((w) => w.name === name)?.title ?? name;
   const internetOf = (routine: Routine) => routineInternet(state, routine);
@@ -578,6 +579,11 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                           {routine.quiet && (
                             <span className="routine-quiet" title={t('Only tells you when there is something to say')}>
                               {t('Quiet')}
+                            </span>
+                          )}
+                          {routine.arranges && (
+                            <span className="routine-quiet routine-arranges" data-testid="routine-arranges" title={t('Its runs put your tiles in the order of what matters today')}>
+                              {t('Arranges your board')}
                             </span>
                           )}
                           {routine.internet !== null && (
@@ -765,61 +771,68 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                             {errors[routine.id]}
                           </p>
                         )}
+                        {/* What can be done with it, in words: while it waits for its yes, only Edit. */}
+                        <div className="routine-foot">
+                          {!waiting && (
+                            <button
+                              type="button"
+                              className="button button-small"
+                              aria-label={t('Run {title} now', { title: routine.title })}
+                              title={!online ? t('Your workspace is offline') : limited ? t('Today’s runs are used up') : undefined}
+                              disabled={busy !== null || !online || limited || last === 'running'}
+                              onClick={() => void act(`run:${routine.id}`, routine.id, () => client.runRoutine(routine.id))}
+                            >
+                              {busy === `run:${routine.id}` ? <SpinnerIcon size={12} /> : <PlayIcon size={12} />}
+                              {t('Run now')}
+                            </button>
+                          )}
+                          <button type="button" className="button button-small" aria-label={t('Edit {title}', { title: routine.title })} onClick={() => setEditing(routine)}>
+                            <PencilIcon size={12} />
+                            {t('Edit')}
+                          </button>
+                          {/* A proposal is discarded in its own card. */}
+                          {waiting ? null : deleting ? (
+                            <button
+                              type="button"
+                              className="button button-small button-danger"
+                              onBlur={() => setConfirming(null)}
+                              onClick={() => void act(`delete:${routine.id}`, routine.id, () => client.deleteRoutine(routine.id))}
+                            >
+                              <TrashIcon size={12} />
+                              {t('Delete')}
+                            </button>
+                          ) : (
+                            <button type="button" className="button button-small" aria-label={t('Delete {title}', { title: routine.title })} onClick={() => setConfirming(routine.id)}>
+                              <TrashIcon size={12} />
+                              {t('Delete')}
+                            </button>
+                          )}
+                        </div>
                       </div>
+                      {/* Off while it waits for the person's yes: it runs on its schedule only once it is allowed. */}
                       <div className="routine-actions">
                         <label
                           className="switch"
                           title={
-                            routine.enabled
-                              ? routine.onEvent
-                                ? t('On: runs on its schedule and when its tile asks. Taking “Also runs when its tile asks” away is the stop that no run can undo.')
-                                : t('On: runs on its schedule')
-                              : t('Off: runs only when you run it now')
+                            waiting
+                              ? t('Off until you allow it')
+                              : routine.enabled
+                                ? routine.onEvent
+                                  ? t('On: runs on its schedule and when its tile asks. Taking “Also runs when its tile asks” away is the stop that no run can undo.')
+                                  : t('On: runs on its schedule')
+                                : t('Off: runs only when you run it now')
                           }
                         >
                           <input
                             type="checkbox"
                             role="switch"
                             aria-label={t('{title} runs on its schedule', { title: routine.title })}
-                            checked={routine.enabled}
-                            disabled={busy !== null}
+                            checked={routine.enabled && !waiting}
+                            disabled={busy !== null || waiting}
                             onChange={() => void act(`toggle:${routine.id}`, routine.id, () => client.updateRoutine(routine.id, { enabled: !routine.enabled }))}
                           />
                           <span aria-hidden="true" />
                         </label>
-                        <button
-                          type="button"
-                          className="icon-button"
-                          aria-label={t('Run {title} now', { title: routine.title })}
-                          title={waiting ? t('Allow it first') : !online ? t('Your workspace is offline') : limited ? t('Today’s runs are used up') : t('Run now')}
-                          disabled={busy !== null || waiting || !online || limited || last === 'running'}
-                          onClick={() => void act(`run:${routine.id}`, routine.id, () => client.runRoutine(routine.id))}
-                        >
-                          {busy === `run:${routine.id}` ? <SpinnerIcon size={13} /> : <PlayIcon size={13} />}
-                        </button>
-                        <button type="button" className="icon-button" aria-label={t('Edit {title}', { title: routine.title })} title={t('Edit')} onClick={() => setEditing(routine)}>
-                          <PencilIcon size={13} />
-                        </button>
-                        {deleting ? (
-                          <button
-                            type="button"
-                            className="button button-small button-danger"
-                            onBlur={() => setConfirming(null)}
-                            onClick={() => void act(`delete:${routine.id}`, routine.id, () => client.deleteRoutine(routine.id))}
-                          >
-                            {t('Delete')}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="icon-button"
-                            aria-label={t('Delete {title}', { title: routine.title })}
-                            title={t('Delete')}
-                            onClick={() => setConfirming(routine.id)}
-                          >
-                            <TrashIcon size={13} />
-                          </button>
-                        )}
                       </div>
                     </li>
                   );
@@ -867,6 +880,8 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
   // Whether its widget may start it, and how often a day.
   const [onEvent, setOnEvent] = useState(routine?.onEvent ?? false);
   const [maxEventRuns, setMaxEventRuns] = useState(String(routine?.maxEventRuns ?? EVENT_RUNS_DEFAULT));
+  // Whether it arranges the board each morning: at most one routine does, and the hub moves the mark.
+  const [arranges, setArranges] = useState(routine?.arranges ?? false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -907,6 +922,7 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
         // A question a builder asked stays open unless it is answered here by switching it on.
         onEvent: Boolean(widget) && onEvent,
         ...(widget && onEvent ? { maxEventRuns: max } : {}),
+        ...(arranges !== (routine?.arranges ?? false) ? { arranges } : {}),
       });
     } catch (failure) {
       setError(errorText(failure));
@@ -1078,6 +1094,17 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
         <span className="share-option-text">
           <span className="share-option-name">{t('Quiet')}</span>
           <span className="share-option-meta">{t('Only tell me when there is something to say. An answer of “NOTHING” leaves no message.')}</span>
+        </span>
+      </label>
+
+      <label className="page-switch routine-arranges-option">
+        <span className="switch">
+          <input type="checkbox" role="switch" aria-label={t('Arranges your board')} checked={arranges} onChange={(e) => setArranges(e.target.checked)} />
+          <span aria-hidden="true" />
+        </span>
+        <span className="page-switch-text">
+          <span className="page-switch-name">{t('Arranges your board')}</span>
+          <span className="field-hint">{t('Its runs also put your tiles in the order of what matters today. One routine arranges your board: switched on here, it no longer does in another.')}</span>
         </span>
       </label>
 

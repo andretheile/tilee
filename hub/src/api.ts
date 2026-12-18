@@ -3,7 +3,6 @@
 import { registerChannelRoutes } from './channels-api.ts';
 import { shownRevision } from './given-files.ts';
 import { Hono, type Context } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { registerAccountRoutes } from './account-api.ts';
 import { registerAdminRoutes } from './admin-api.ts';
@@ -26,7 +25,7 @@ import { libraryFinder, registerLibraryRoutes } from './library-api.ts';
 import { errorScope, widgetUrl, workspaceStatus, type HubContext } from './context.ts';
 import { shellHostGuard } from './hosts.ts';
 import { ownerFull, writeData } from './data-write.ts';
-import { apiError, baseParam } from './http.ts';
+import { apiError, baseParam, bodyMax } from './http.ts';
 import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
 import { boardNow, boardNowLines } from './now.ts';
 import { registerNowRoutes } from './now-api.ts';
@@ -39,6 +38,7 @@ import { RateLimiter } from './limiter.ts';
 /** Widget data a workspace writes, per account and minute. */
 const WORKSPACE_DATA_WRITES_PER_MINUTE = 120;
 import { registerPushIntake, registerPushRoutes } from './push-api.ts';
+import { registerArrangeRoutes } from './arrange-api.ts';
 import { registerRoutineRoutes } from './routines-api.ts';
 import { registerSecretRoutes } from './secrets-api.ts';
 import { registerMailboxRoutes } from './mailboxes-api.ts';
@@ -74,6 +74,7 @@ import { tilePages } from './tile-libraries.ts';
 import type { WorkspaceSnapshot } from './workspace.ts';
 import { registerProjectRoutes } from './projects-api.ts';
 import { registerNoticeRoutes } from './notices-api.ts';
+import { registerPlaybookRoutes } from './playbooks-api.ts';
 import { isHubNativeBoard } from './hub-board.ts';
 import { newerVersions } from './tile-updates.ts';
 
@@ -182,6 +183,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerChannelRoutes(app, ctx);
   registerNowRoutes(app, ctx);
   registerRoutineRoutes(app, ctx);
+  // The board that arranges itself: the summary and the order of the arranging routine's run, the person's way back.
+  registerArrangeRoutes(app, ctx);
   registerAssetRoutes(app, ctx);
   registerGivenFileRoutes(app, ctx);
   registerEditRoutes(app, ctx);
@@ -199,6 +202,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerLibraryRoutes(app, ctx);
   // The notices panel: what waits, what is broken, what is new.
   registerNoticeRoutes(app, ctx);
+  // The tiles' instructions for the assistant: read, and switched off and on, by their owner only.
+  registerPlaybookRoutes(app, ctx);
 
   /** `?view=` in server mode: `draft` (the owner's default) or `published`. Local mode has one view. */
   const viewParam = (c: Context<Env>): BoardView | Response => {
@@ -225,6 +230,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     const atConnector = ctx.server ? await tileRunInfos(ctx.server, user) : new Map();
     // The owner's working board in a workspace: whose tiles' sources have a newer version, one lookup per kind.
     const updates = ctx.server && view === 'draft' && !isHubNativeBoard(ctx.server, user) ? newerVersions(ctx.server, snapshot.widgets) : new Map<string, { to: number | null }>();
+    // Which tiles have instructions for the assistant, on the owner's working board only.
+    const playbooks = ctx.server && view === 'draft' && !isHubNativeBoard(ctx.server, user) ? ctx.server.playbooks.states(user, snapshot) : new Map<string, 'on' | 'off'>();
     const widgets: Record<string, WidgetInfo> = {};
     for (const [name, widget] of Object.entries(snapshot.widgets)) {
       // A widget's pictures are part of what its frame shows.
@@ -256,6 +263,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       }
       const update = updates.get(name);
       if (update) info.update = update;
+      const playbook = playbooks.get(name);
+      if (playbook) info.playbook = playbook;
       widgets[name] = info;
     }
     // Widgets other users share, referenced as @owner/name.
@@ -292,6 +301,9 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
         if (view === 'draft' && known) ctx.server.lineTells.keepOnly(user, allPinnedWidgets(board.pinned).filter((w) => Object.hasOwn(widgets, w)));
         body.phone = ctx.server.lineTells.state(user);
       }
+      // Today's order of the board, on the owner's own working board alone.
+      const arranged = view === 'draft' && c.get('auth') === 'session' ? ctx.server.arranged.shown(user) : null;
+      if (arranged) body.arranged = arranged;
     }
     return c.json(body);
   });
@@ -452,10 +464,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
 
   app.post(
     '/api/widget-errors',
-    bodyLimit({
-      maxSize: MAX_ERROR_REPORT_BYTES,
-      onError: (c) => apiError(c, 413, 'payload_too_large', 'error reports must be at most 64 KB'),
-    }),
+    bodyMax(MAX_ERROR_REPORT_BYTES, 'error reports must be at most 64 KB'),
     async (c) => {
       let raw: unknown;
       try {

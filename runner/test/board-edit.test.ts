@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BoardEditor, EDIT_MESSAGE, NO_RUNS, formatJson, mergePinned, parseEdit, type EditTimings, type Tile } from '../src/board-edit.ts';
+import { BoardEditor, EDIT_MESSAGE, NO_RUNS, formatJson, mergePinned, parseEdit, type EditTimings, type PinnedTile } from '../src/board-edit.ts';
 import { Git } from '../src/git.ts';
 import { agentWorkspace, call, signIn, startAgentRunner } from './agents-helpers.ts';
 import { TEMPLATE_DIR, cleanupTmp, commitAll, git, gitEnv, initRepo, memoryLogger, tmpDir, until, write } from './helpers.ts';
@@ -59,10 +59,10 @@ async function edit(s: Setup, route: '/api/layout' | '/api/theme', body: unknown
   expect(res.status, JSON.stringify(res.json)).toBe(202);
   return s.hub.waitFor(() => s.user.outcomes.find((o) => o.trigger.id === res.json.trigger), 10_000, 'the board-edit answer');
 }
-const layout = (s: Setup, pinned: Tile[]) => edit(s, '/api/layout', { pinned });
+const layout = (s: Setup, pinned: PinnedTile[]) => edit(s, '/api/layout', { pinned });
 const theme = (s: Setup, value: Record<string, unknown>) => edit(s, '/api/theme', value);
 
-const tile = (widget: string, x: number, y: number, w = 4, h = 3): Tile => ({ widget, x, y, w, h });
+const tile = (widget: string, x: number, y: number, w = 4, h = 3): PinnedTile => ({ widget, x, y, w, h });
 const read = (s: Setup, rel: string) => fs.readFileSync(path.join(s.ws.dir, rel), 'utf8');
 const board = (s: Setup) => JSON.parse(read(s, 'board.json'));
 const subjects = (s: Setup) => git(s.ws.dir, s.ws.env, 'log', '--format=%s', `${s.base}..HEAD`).split('\n').filter(Boolean);
@@ -222,7 +222,7 @@ describe('board-edit meets a builder run', () => {
     expect(s.log.events.find((e) => e.event === 'edit.applied')?.fields).toMatchObject({ kept: 'clock' });
 
     // Once the page has shown it, leaving it out takes it off the board.
-    await s.hub.waitFor(() => draftPinned(s).some((t: Tile) => t.widget === 'clock'), 5000, 'the clock in the draft');
+    await s.hub.waitFor(() => draftPinned(s).some((t: PinnedTile) => t.widget === 'clock'), 5000, 'the clock in the draft');
     await sleep(FAST_EDITS.seenMs + 200);
     const second = await layout(s, [tile('notes', 0, 0), tile('todo', 8, 0)]);
     expect(second.message).not.toContain('Kept');
@@ -313,6 +313,22 @@ describe('parseEdit and mergePinned', () => {
       { theme: { note: 'x'.repeat(20_000) } },
     ];
     for (const e of errors) expect(parseEdit(e), JSON.stringify(e).slice(0, 80)).toHaveProperty('error');
+  });
+
+  it("keep the phone's order on a tile, a folder and a tile in a folder; refuse one that is not a whole number from 0 to 200, and one on the page", () => {
+    const pinned = [{ ...tile('a', 0, 0), phone: 1 }, { folder: 'f', groupTitle: 'F', x: 4, y: 0, w: 4, h: 3, phone: 0, subTiles: [{ ...tile('b', 0, 0), phone: 200 }] }];
+    expect(parseEdit({ layout: { pinned } })).toEqual({ kind: 'layout', pinned });
+    expect(parseEdit({ layout: { pinned: [{ ...tile('a', 0, 0), phone: 201 }] } })).toEqual({ error: 'pinned[0] (a): "phone" must be a whole number from 0 to 200' });
+    expect(parseEdit({ layout: { pinned: [{ ...pinned[1], phone: -1 }] } })).toEqual({ error: 'pinned[0] (f): "phone" must be a whole number from 0 to 200' });
+    expect(parseEdit({ page: { pinned: [{ ...tile('a', 0, 0), phone: 0 }] } })).toEqual({ error: 'page.pinned[0] (a): a tile of the page has no "phone"' });
+  });
+
+  it('keep a tile\'s collapse on the board and in a folder; refuse one that is not true or false, and one on the page', () => {
+    const pinned = [{ ...tile('a', 0, 0), collapsed: true }, { folder: 'f', groupTitle: 'F', x: 4, y: 0, w: 4, h: 3, subTiles: [{ ...tile('b', 0, 0), phone: 0, collapsed: false }] }];
+    expect(parseEdit({ layout: { pinned } })).toEqual({ kind: 'layout', pinned });
+    expect(parseEdit({ layout: { pinned: [{ ...tile('a', 0, 0), collapsed: 'yes' }] } })).toEqual({ error: 'pinned[0] (a): "collapsed" must be true or false' });
+    expect(parseEdit({ layout: { pinned: [{ ...pinned[1], subTiles: [{ ...tile('b', 0, 0), collapsed: 1 }] }] } })).toEqual({ error: 'pinned[0].subTiles[0] (b): "collapsed" must be true or false' });
+    expect(parseEdit({ page: { pinned: [{ ...tile('a', 0, 0), collapsed: false }] } })).toEqual({ error: 'page.pinned[0] (a): a tile of the page has no "collapsed"' });
   });
 
   it('keep the page\'s tiles, the file\'s unseen ones moved down, and nothing the page left out', () => {

@@ -21,12 +21,11 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { AssistantGrantStore, ASSISTANT_TABLE_PATTERN, type HeldReport } from './assistant-grants.ts';
 import type { Env } from './auth.ts';
 import { isProtected, workspaceStatus, type HubContext, type ServerParts } from './context.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import { ASSISTANT_DB_PRIVILEGES, KEPT_NAME_PATTERN, KEPT_REF_PATTERN, WIDGET_NAME_PATTERN, type AssistantTableFacts, type KeptFileInfo, type KeptResponse } from './shared/types.ts';
 import type { DirectTrigger, TriggerHub } from './triggers.ts';
@@ -245,8 +244,8 @@ const verifySchema = z.strictObject({ refs: z.array(z.string().regex(KEPT_REF_PA
 export function registerTablesAndKeptRoutes(app: Hono<Env>, ctx: HubContext): void {
   const server = (): ServerParts => ctx.server!;
   const tablesAndKept = () => server().tablesAndKept;
-  const small = bodyLimit({ maxSize: 64 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large') });
-  const answerLimit = bodyLimit({ maxSize: ANSWER_MAX_BYTES, onError: (c) => apiError(c, 413, 'too_large', `an answer has at most ${ANSWER_MAX_BYTES} bytes`) });
+  const small = bodyMax(64 * 1024, 'the body is too large');
+  const answerLimit = bodyMax(ANSWER_MAX_BYTES, `an answer has at most ${ANSWER_MAX_BYTES} bytes`, 'too_large');
   const sessionOnly = (c: Context<Env>, what: string): Response | null => (c.get('auth') === 'session' ? null : apiError(c, 403, 'token_not_allowed', `only the person, on the page, ${what}`));
   const runnerOnly = (c: Context<Env>): Response | null => (c.get('auth') === 'token' ? null : apiError(c, 403, 'token_not_allowed', 'only the workspace runner answers here'));
   const tableParam = (c: Context<Env>): string | Response => {
@@ -278,7 +277,7 @@ export function registerTablesAndKeptRoutes(app: Hono<Env>, ctx: HubContext): vo
     if (limited) return limited;
     if (!isProtected(server(), user)) return apiError(c, 409, 'not_protected', 'this workspace does not run with separate users, so its assistant has no database role of its own');
     const facts = await tablesAndKept().facts(user, body.table);
-    if (facts === 'offline') return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; it is asked what the table is before the person is');
+    if (facts === 'offline') return workspaceOffline(c, 'the workspace is not connected; it is asked what the table is before the person is');
     if (facts === 'timeout') return apiError(c, 504, 'no_answer', 'the workspace did not say what the table is; try again');
     if ('error' in facts) {
       const none = facts.error.code === 'no_database' || facts.error.code === 'database_starting';
@@ -403,7 +402,7 @@ export function registerTablesAndKeptRoutes(app: Hono<Env>, ctx: HubContext): vo
     if (limited) return limited;
     if (!isProtected(server(), user)) return apiError(c, 409, 'not_protected', 'this workspace does not run with separate users');
     const answer = await askKept(user, (id) => ({ type: 'kept-remove', id, refs: body.refs }));
-    if (answer === 'offline') return apiError(c, 409, 'workspace_offline', 'your workspace is offline; start it to remove kept originals');
+    if (answer === 'offline') return workspaceOffline(c, 'your workspace is offline; start it to remove kept originals');
     if (answer === 'timeout') return apiError(c, 504, 'no_answer', 'the workspace did not answer in time');
     const done = keptRemovedSchema.safeParse(answer);
     if (!done.success) {
@@ -424,7 +423,7 @@ export function registerTablesAndKeptRoutes(app: Hono<Env>, ctx: HubContext): vo
     if (limited) return limited;
     await server().sleep.awake(user, 'database');
     const trigger = server().triggers.send(user, { type: 'kept-verify', ...(body.refs ? { refs: body.refs } : {}) });
-    if (!trigger) return apiError(c, 409, 'workspace_offline', 'your workspace is offline; start it to check the kept originals');
+    if (!trigger) return workspaceOffline(c, 'your workspace is offline; start it to check the kept originals');
     const settled = await server().triggers.settled(user, trigger.id);
     if (!settled || settled.timedOut) return apiError(c, 504, 'no_answer', 'the workspace did not answer in time');
     if (!settled.outcome.ok) return apiError(c, 409, 'not_started', settled.outcome.message || 'the check did not start');

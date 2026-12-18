@@ -3,7 +3,7 @@
 // readable only by the workspace user. It holds ids, never a message.
 
 import fs from 'node:fs';
-import path from 'node:path';
+import { writeFileAtomic } from './atomic.ts';
 import type { AgentName } from './agents/types.ts';
 
 const KEEP = 100;
@@ -89,9 +89,6 @@ export class SessionStore {
   }
 
   private save(data: StoreFile): void {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 });
-    fs.renameSync(tmp, this.file);
+    writeFileAtomic(this.file, `${JSON.stringify(data, null, 2)}\n`, { dirMode: 0o700 });
   }
 }

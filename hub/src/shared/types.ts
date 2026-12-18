@@ -3,21 +3,35 @@
 import type { ThemeTokens } from './theme.ts';
 import type { WidgetSetupStep } from './setup.ts';
 import type { JobAsk } from '@tilee/rules/job-ask';
+import type { RefreshWindow } from '@tilee/rules/refresh-window';
+import type { DeclaredSetting, SettingWords } from '@tilee/rules/project-settings';
+import { PROJECT_NAME_PATTERN, projectNameReserved } from '@tilee/rules/project-request';
+
+export type { RefreshWindow } from '@tilee/rules/refresh-window';
+
+// The board's model has its home in rules/board-rules.ts, which the runner applies too.
+import {
+  allPinnedWidgets,
+  BOARD_MAX_WIDGETS,
+  GRID_COLUMNS,
+  GROUP_TITLE_MAX,
+  isFolder,
+  overlaps,
+  PHONE_MAX,
+  WIDGET_NAME_PATTERN,
+  WIDGET_REF_PATTERN,
+  type PinnedEntry,
+  type PinnedFolder,
+  type PinnedTile,
+} from '@tilee/rules/board-rules';
+export { allPinnedWidgets, BOARD_MAX_WIDGETS, GRID_COLUMNS, GROUP_TITLE_MAX, isFolder, overlaps, PHONE_MAX, WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN };
+export type { PinnedEntry, PinnedFolder, PinnedTile };
 
 /**
  * Display name of the product, while APP_NAME sets none. The only place it is defined: the hub's
  * settings (config.ts) and the pages without a session, until they learn the setting, use it.
  */
 export const DEFAULT_APP_NAME = 'Tilee';
-
-/** Widget names: `widgets/<name>/` in the workspace. */
-export const WIDGET_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
-
-/**
- * A widget someone else shares, as it appears in board.json: `@<owner handle>/<widget name>`.
- * The handle follows the pattern of a user id (USER_ID_PATTERN).
- */
-export const WIDGET_REF_PATTERN = /^@([a-z0-9][a-z0-9_-]{0,39})\/([a-z0-9][a-z0-9-]{0,39})$/;
 
 export function parseWidgetRef(value: string): { owner: string; name: string } | null {
   const match = WIDGET_REF_PATTERN.exec(value);
@@ -117,13 +131,7 @@ export function embedHost(url: string): string | null {
   return EMBED_HOST_PATTERN.test(host) ? host : null;
 }
 
-export const GRID_COLUMNS = 12;
 export const GRID_ROW_HEIGHT = 88;
-/**
- * How many widgets a board may have, and so how many tiles an arrangement may
- * have: each widget at most once per zone.
- */
-export const BOARD_MAX_WIDGETS = 200;
 export const NOW_MAX_ENTRIES = 4;
 export const NOW_REASON_MAX = 80;
 
@@ -285,56 +293,149 @@ export function nowNoteOf(value: unknown, now: number): { text: string; until: s
   return { text: trimmed, until: new Date(end).toISOString() };
 }
 
-/** The longest name of a folder (`groupTitle`). */
-export const GROUP_TITLE_MAX = 60;
-
-/** A tile: on the board, in a folder (on the folder's own grid) and on the page alike. */
-export interface PinnedTile {
-  widget: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
+/**
+ * The order of entries in one column on a narrow screen (the board's, or a folder's own): those with
+ * `phone` by it, then the rest from the top, row by row, as the grid has them. A board nobody ordered
+ * on a phone has no `phone` at all and keeps the grid's order; a tile pinned since, without one, comes
+ * at the end. Two with the same number stand in the grid's order.
+ */
+export function phoneOrder<T extends { x: number; y: number; phone?: number }>(entries: readonly T[]): T[] {
+  const byPlace = (a: T, b: T) => a.y - b.y || a.x - b.x;
+  const numbered = entries.filter((e) => e.phone !== undefined).sort((a, b) => a.phone! - b.phone! || byPlace(a, b));
+  return [...numbered, ...entries.filter((e) => e.phone === undefined).sort(byPlace)];
 }
 
 /**
- * A folder: a named set of tiles that is one cover on the board. `folder` is its key, fixed for its
- * life, which names its address (`/folder/<key>`) and its chat; equal to a tile's name only when that
- * tile is in this folder. `groupTitle` is its name; without one, its cover tile's title stands in, and
- * without that its key. `cover` names one of its tiles, whose cover is the folder's; without it the
- * page makes the cover from the folder's tiles. A folder holds at least one tile, and no folder.
+ * The board's entries in the day's order (`BoardResponse.arranged`): those its keys name, in its
+ * order, then the entries it does not name (pinned since it was sent) in the person's own order
+ * (phoneOrder). A key of no entry is passed over. Folders are one entry each; their tiles stay as
+ * they are. Only for showing: the entries themselves are not changed.
  */
-export interface PinnedFolder {
-  folder: string;
-  groupTitle?: string;
-  cover?: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  subTiles: PinnedTile[];
+export function dayOrder<T extends PinnedEntry>(entries: readonly T[], order: readonly string[]): T[] {
+  const own = phoneOrder(entries);
+  const byKey = new Map<string, T>();
+  for (const entry of own) if (!byKey.has(entryKey(entry))) byKey.set(entryKey(entry), entry);
+  const first: T[] = [];
+  for (const key of order) {
+    const entry = byKey.get(key);
+    if (entry && !first.includes(entry)) first.push(entry);
+  }
+  return [...first, ...own.filter((entry) => !first.includes(entry))];
 }
 
-/** An entry of `pinned`: a tile or a folder. */
-export type PinnedEntry = PinnedTile | PinnedFolder;
+/**
+ * Where the entries of a wide grid are drawn while the board stands in the day's order: laid out anew
+ * from the top left in that order (dayOrder), each at its own size in the highest place its width fits,
+ * the leftmost at a tie (compactLayout's rule for what it puts below). Folders are one entry each. Only
+ * for drawing: the result is in the entries' own order with the places drawn, the entries are not
+ * changed, and an entry drawn where it is at its size is the same object. A collapsed tile (`collapsed`
+ * says which) is packed one row high and comes back with `h` 1, so that no room stays free for its
+ * page; stackedPlaces then draws it at its bar's height and pulls up what stands below it.
+ */
+export function dayPlaces<T extends PinnedEntry>(entries: readonly T[], order: readonly string[], collapsed: (entry: T) => boolean): T[] {
+  const { highest, put } = stackFromTop();
+  const drawn = new Map<T, { x: number; y: number; h: number }>();
+  for (const entry of dayOrder(entries, order)) {
+    const w = Math.min(Math.max(entry.w, 1), GRID_COLUMNS);
+    const h = collapsed(entry) ? 1 : Math.max(entry.h, 1);
+    const at = highest(w);
+    put(at.x, w, h, at.y);
+    drawn.set(entry, { ...at, h });
+  }
+  return entries.map((entry) => {
+    const at = drawn.get(entry)!;
+    if (at.x === entry.x && at.y === entry.y && at.h === Math.max(entry.h, 1)) return entry;
+    return { ...entry, x: at.x, y: at.y, ...(at.h !== Math.max(entry.h, 1) ? { h: at.h } : {}) };
+  });
+}
 
-export function isFolder(entry: PinnedEntry): entry is PinnedFolder {
-  return 'folder' in entry;
+/** `phone` of an entry as it is written: kept when it has one. */
+function phoneOf(entry: { phone?: number }): { phone?: number } {
+  return entry.phone !== undefined ? { phone: entry.phone } : {};
+}
+
+/** `collapsed` of a tile as it is written: kept when it has one. */
+export function collapsedOf(tile: { collapsed?: boolean }): { collapsed?: boolean } {
+  return tile.collapsed !== undefined ? { collapsed: tile.collapsed } : {};
+}
+
+/**
+ * A length on the wide grid in its own measures, which the page turns into pixels: so many rows
+ * (`--row`), gaps between rows (`--board-gap`) and bars (`--bar-row`, a collapsed tile's height).
+ */
+export interface GridLength {
+  rows: number;
+  gaps: number;
+  bars: number;
+}
+
+/** Where an entry of the wide grid is drawn while tiles are collapsed: its top is the largest of the lengths in `top`. */
+export interface StackedPlace {
+  top: GridLength[];
+  height: GridLength;
+}
+
+/**
+ * Where the entries of a wide grid are drawn while some tiles are collapsed (`collapsed` says which):
+ * every entry's top is where the entries above it end. A collapsed tile is as high as its bar, every
+ * other entry as high as its rows. An entry with nothing above it in a column asks there for the
+ * place its own row begins; below the entry right above it in a column (the lowest of those above
+ * that cover it) it asks for that entry's end, one gap, and a full row and gap for each row the person
+ * left between the two; its top is the lowest of what its columns ask. So a bar is followed one gap
+ * below by what stood under it, also beside an open tile; nothing overlaps, nothing is drawn lower
+ * than its own row, a gap a person left stays, and with nothing collapsed every entry is where its
+ * rows are. Columns and widths are the entries' own. The lowest of what the columns ask depends on
+ * what a row, a gap and a bar measure, so `top` holds every length that can be the lowest (none that
+ * is never larger than another in every measure); the page draws the largest. In the layout's order.
+ * Only for drawing: the entries are not changed. With `gaps` 'closed' (the day's order, which dayPlaces
+ * packed: no row there was left free by a person) an empty row asks for nothing, so every entry
+ * follows one gap below what ends lowest above it in its columns, or stands at the top.
+ */
+export function stackedPlaces<T extends { x: number; y: number; w: number; h: number }>(layout: readonly T[], collapsed: (entry: T) => boolean, gaps: 'kept' | 'closed' = 'kept'): StackedPlace[] {
+  const fromTop = layout.map((entry, index) => ({ entry, index })).sort((a, b) => a.entry.y - b.entry.y || a.entry.x - b.entry.x);
+  const result = new Array<StackedPlace>(layout.length);
+  /** The entries drawn so far, with where they end. */
+  const done: { entry: T; bottom: GridLength[] }[] = [];
+  for (const { entry, index } of fromTop) {
+    const asked: GridLength[] = [];
+    for (let column = entry.x; column < entry.x + entry.w; column++) {
+      let right: (typeof done)[number] | null = null;
+      for (const other of done) {
+        const was = other.entry;
+        if (column < was.x || column >= was.x + was.w || was.y + was.h > entry.y) continue;
+        if (!right || was.y + was.h > right.entry.y + right.entry.h) right = other;
+      }
+      if (!right) {
+        asked.push(gaps === 'kept' ? { rows: entry.y, gaps: entry.y, bars: 0 } : { rows: 0, gaps: 0, bars: 0 });
+        continue;
+      }
+      const between = gaps === 'kept' ? entry.y - (right.entry.y + right.entry.h) : 0;
+      for (const end of right.bottom) asked.push({ rows: end.rows + between, gaps: end.gaps + 1 + between, bars: end.bars });
+    }
+    const top = largest(asked.length > 0 ? asked : [{ rows: entry.y, gaps: entry.y, bars: 0 }]);
+    const h = Math.max(entry.h, 1);
+    const height = collapsed(entry) ? { rows: 0, gaps: 0, bars: 1 } : { rows: h, gaps: h - 1, bars: 0 };
+    result[index] = { top, height };
+    done.push({ entry, bottom: top.map((at) => ({ rows: at.rows + height.rows, gaps: at.gaps + height.gaps, bars: at.bars + height.bars })) });
+  }
+  return result;
+}
+
+/** The lengths of `lengths` that can be the largest: once each, without one that another equals or exceeds in every measure. */
+function largest(lengths: readonly GridLength[]): GridLength[] {
+  const covers = (a: GridLength, b: GridLength) => a.rows >= b.rows && a.gaps >= b.gaps && a.bars >= b.bars;
+  const kept: GridLength[] = [];
+  for (const length of lengths) {
+    if (kept.some((other) => covers(other, length))) continue;
+    for (let i = kept.length - 1; i >= 0; i--) if (covers(length, kept[i]!)) kept.splice(i, 1);
+    kept.push(length);
+  }
+  return kept;
 }
 
 /** What names an entry among the board's entries: a tile's widget, or `folder:<key>`. */
 export function entryKey(entry: PinnedEntry): string {
   return isFolder(entry) ? `folder:${entry.folder}` : entry.widget;
-}
-
-/** Every widget name or `@owner/name` reference on the board, the tiles of its folders included. */
-export function allPinnedWidgets(pinned: readonly PinnedEntry[]): string[] {
-  const out: string[] = [];
-  for (const entry of pinned) {
-    if (isFolder(entry)) for (const sub of entry.subTiles) out.push(sub.widget);
-    else out.push(entry.widget);
-  }
-  return out;
 }
 
 /** Whether `widget` is on the board, on its own or in a folder. */
@@ -370,11 +471,11 @@ export function folderTiles(folder: PinnedFolder): PinnedTile[] {
   return cover ? [cover, ...sorted.filter((t) => t !== cover)] : sorted;
 }
 
-/** An entry as it is written: a tile's five fields; a folder's key, name, cover, place and tiles. */
+/** An entry as it is written: a tile's five fields, its `phone` and `collapsed`; a folder's key, name, cover, place, `phone` and tiles. */
 export function normalizePinnedEntry(entry: PinnedEntry): PinnedEntry {
-  if (!isFolder(entry)) return { widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h };
+  if (!isFolder(entry)) return { widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h, ...phoneOf(entry), ...collapsedOf(entry) };
   const title = entry.groupTitle?.trim();
-  const subTiles = entry.subTiles.map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h }));
+  const subTiles = entry.subTiles.map((sub) => ({ widget: sub.widget, x: sub.x, y: sub.y, w: sub.w, h: sub.h, ...phoneOf(sub), ...collapsedOf(sub) }));
   const cover = entry.cover !== undefined && subTiles.some((t) => t.widget === entry.cover) ? entry.cover : undefined;
   return {
     folder: entry.folder,
@@ -384,6 +485,7 @@ export function normalizePinnedEntry(entry: PinnedEntry): PinnedEntry {
     y: entry.y,
     w: entry.w,
     h: entry.h,
+    ...phoneOf(entry),
     subTiles,
   };
 }
@@ -444,6 +546,15 @@ function stackFromTop() {
   const put = (x: number, w: number, h: number, y: number): void => {
     for (let column = x; column < x + w; column++) heights[column] = y + h;
   };
+  /** The highest place a tile `w` columns wide fits on top of what is there, the leftmost at a tie. */
+  const highest = (w: number): { x: number; y: number } => {
+    let best = { x: 0, y: Number.POSITIVE_INFINITY };
+    for (let x = 0; x + w <= GRID_COLUMNS; x++) {
+      const y = top(x, w);
+      if (y < best.y) best = { x, y };
+    }
+    return best;
+  };
   /** Where the tile goes, with its columns and height as the grid takes them, and it is put there. */
   const moveUp = (entry: { x: number; w: number; h: number }): { x: number; y: number; w: number; h: number } => {
     const x = Math.min(Math.max(entry.x, 0), GRID_COLUMNS - 1);
@@ -453,7 +564,7 @@ function stackFromTop() {
     put(x, w, h, y);
     return { x, y, w, h };
   };
-  return { top, put, moveUp };
+  return { highest, put, moveUp };
 }
 
 /**
@@ -486,7 +597,7 @@ export function compactLayout(
   extra: readonly { widget: string; w: number; h: number }[] = [],
   sorted = false,
 ): PinnedTile[] {
-  const { top, put, moveUp } = stackFromTop();
+  const { highest, put, moveUp } = stackFromTop();
   const place = (widget: string, x: number, w: number, h: number, y: number): PinnedTile => {
     put(x, w, h, y);
     return { widget, x, y, w, h };
@@ -497,17 +608,8 @@ export function compactLayout(
   for (const entry of kept) placed.push({ widget: entry.widget, ...moveUp(entry) });
   for (const item of extra) {
     const w = Math.min(Math.max(item.w, 1), GRID_COLUMNS);
-    const h = Math.max(item.h, 1);
-    let best = 0;
-    let bestY = Number.POSITIVE_INFINITY;
-    for (let x = 0; x + w <= GRID_COLUMNS; x++) {
-      const y = top(x, w);
-      if (y < bestY) {
-        bestY = y;
-        best = x;
-      }
-    }
-    placed.push(place(item.widget, best, w, h, bestY));
+    const { x, y } = highest(w);
+    placed.push(place(item.widget, x, w, Math.max(item.h, 1), y));
   }
   return placed;
 }
@@ -587,10 +689,11 @@ export interface WidgetManifest {
   dataVersion: number;
   /** `secrets`: the names the script gets; left out when it declares none. */
   /**
-   * `whileAsleep`: the script also runs while nobody looks, waking a sleeping workspace for it; left
-   * out when false.
+   * `whileAsleep`: outside its window the script also runs while nobody looks, waking a sleeping
+   * workspace for it; left out when false. `window`: hours of the day in which it runs at the window's
+   * own interval, also while the workspace would sleep (rules/refresh-window.ts).
    */
-  refresh?: { command: string; every: string; secrets?: string[]; whileAsleep?: true };
+  refresh?: { command: string; every: string; secrets?: string[]; whileAsleep?: true; window?: RefreshWindow };
   /** A script that connects a service, started only from the page. */
   connect?: WidgetConnect;
   /**
@@ -636,6 +739,40 @@ export interface WidgetManifest {
    * those problems (`problem.runs_at_database`, ...). Only the owner's own board gets it.
    */
   runsAt?: { connector: string; reaches: WidgetReach[]; refused?: true; refusedFor?: string[] };
+  /**
+   * The tile's words in English and in German, for a tile that holds both languages (one for the
+   * library or the gallery): `"en"` and `"de"` in its widget.json, each field left out where the
+   * tile's own stands for it. A viewer's manifest keeps `title` and `description` of them.
+   */
+  en?: ManifestWords;
+  de?: ManifestWords;
+}
+
+/** `"en"` or `"de"` of a widget.json: the title, description, connect button's title and set-up steps' titles in that language. */
+export interface ManifestWords {
+  title?: string;
+  description?: string;
+  connect?: string;
+  /** A title for a step of `setup`, by its id. */
+  steps?: Record<string, string>;
+}
+
+/**
+ * The name of a tile for a person who reads `lang`: its title in that language where its
+ * widget.json gives one, else its title. Wherever a tile is named to a person, it is named so.
+ */
+export function manifestTitle(manifest: Pick<WidgetManifest, 'title' | 'en' | 'de'>, lang: Language): string {
+  return manifest[lang]?.title ?? manifest.title;
+}
+
+/** The connect button's title for a person who reads `lang`, as manifestTitle: from `en`/`de` where given, else `connect.title`. */
+export function manifestConnect(manifest: Pick<WidgetManifest, 'connect' | 'en' | 'de'>, lang: Language): string | undefined {
+  return manifest.connect && (manifest[lang]?.connect ?? manifest.connect.title);
+}
+
+/** A set-up step's title for a person who reads `lang`, as manifestTitle: from `en`/`de`'s `steps` where given, else the step's own. */
+export function manifestStep(manifest: Pick<WidgetManifest, 'en' | 'de'>, step: { id: string; title: string }, lang: Language): string {
+  return manifest[lang]?.steps?.[step.id] ?? step.title;
 }
 
 /** A place in the home network a tile at a connector wants to reach; the person gives its address. */
@@ -655,14 +792,8 @@ export const MAX_REACHES = 8;
 /** At most this many characters of a place's label. */
 export const REACH_LABEL_MAX = 80;
 
-/** A project's name, which is also its schema's in the workspace's database. */
-const PROJECT_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
-export const PROJECT_COMMIT_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 /** The image's users for projects, and so the most projects a workspace holds. */
 export const PROJECT_SLOTS = 4;
-const PROJECT_RESERVED_NAMES: readonly string[] = ['public', 'board', 'information_schema'];
-/** A host of a project's list: a name (its last part with a letter), or `*.` and a name. */
-export const PROJECT_HOST_PATTERN = /^(\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 /** The most characters of a gallery's project's purpose, in each language (project.json `purpose`). */
 export const GALLERY_PROJECT_PURPOSE_MAX = 300;
 
@@ -671,7 +802,7 @@ export function projectNameProblem(name: unknown): string | null {
   if (typeof name !== 'string' || !PROJECT_NAME_PATTERN.test(name)) {
     return 'a project name is lower-case letters, digits and _, starting with a letter, at most 32 characters';
   }
-  if (PROJECT_RESERVED_NAMES.includes(name) || name.startsWith('pg_')) return `"${name}" is reserved and cannot be a project's name`;
+  if (projectNameReserved(name)) return `"${name}" is reserved and cannot be a project's name`;
   return null;
 }
 
@@ -725,6 +856,43 @@ interface ProjectStateView {
   env: 'python' | 'node' | null;
   /** The runner's own sentence about its state. */
   message: string | null;
+  /** What the page needs to know of its settings without reading them (their part opens with the GET). */
+  settings: ProjectSettingsSummary;
+}
+
+/**
+ * A project's settings in the list of projects: whether its contract declares any (`state` as in
+ * ProjectSettingsResponse), how many, the required ones without a value, and when the person first
+ * saved them. A tile's `settings` step is done when `missing` is empty and `savedAt` is set.
+ */
+export interface ProjectSettingsSummary {
+  state: ProjectSettingsResponse['state'];
+  count: number;
+  missing: string[];
+  savedAt: string | null;
+  /** What a builder's or an assistant's run proposes and waits for the person's press. */
+  proposals: ProjectSettingProposal[];
+}
+
+/**
+ * A value a builder's or an assistant's run proposed for one setting, waiting for the person: [Set]
+ * or [Not now]. `value` and `current` are as the environment has them (`""`: not set); `value` is an
+ * agent's text, possibly from a page it read, and is shown as text only.
+ */
+export interface ProjectSettingProposal {
+  id: string;
+  project: string;
+  /** How a person reads the project: its main package's name. */
+  projectTitle: string;
+  /** The setting's entry as the package declares it now. */
+  setting: DeclaredSetting;
+  value: string;
+  /** What the project's programs get for it now. */
+  current: string;
+  by: 'builder' | 'assistant';
+  /** The run that proposed it, under whose answer the card stands. */
+  run: string | null;
+  at: string;
 }
 
 /** A project as the page shows it. */
@@ -830,6 +998,54 @@ export interface ProjectsResponse {
   workspace: WorkspaceStatus;
 }
 
+/** How a project's setting got its value last: the person, a proposal the person set, or an update of the package that sent it back to its default. */
+export type ProjectSettingHow = 'person' | 'proposal:builder' | 'proposal:assistant' | 'reset';
+
+/** One setting of a project, as its package's contract declares it, with what programs get for it. */
+export interface ProjectSettingView extends DeclaredSetting {
+  /** No default: a program of the project does not start until the person sets it. */
+  required: boolean;
+  /** What a program gets, as the environment has it: `""` is not set. */
+  value: string;
+  /** Where it comes from: the person, the contract's default, or the account (a time zone, a language); null: required and not set. */
+  from: 'person' | 'default' | 'account' | null;
+  /** Its last change that was not the default from the start: when, how, and for `reset` the package and version that changed it. */
+  change: { how: ProjectSettingHow; at: string; package?: string } | null;
+}
+
+/** `GET /api/projects/:name/settings`, and the answer to a PUT. */
+export interface ProjectSettingsResponse {
+  project: string;
+  /**
+   * `declared`: its contract declares settings (the list may be empty); `none`: a package without a
+   * contract, or one that declares none; `refused`: its contract, or its settings, break the rules
+   * (`problem` says why), so none count; `not_read`: the workspace has not read it yet (after an add or
+   * an update); `repository`: a repository, whose contract is not read.
+   */
+  state: 'declared' | 'none' | 'refused' | 'not_read' | 'repository';
+  problem: string | null;
+  /** The main package and its version, such as `loanshelf 1.4.0`; null for a repository. */
+  package: string | null;
+  settings: ProjectSettingView[];
+  /** The required settings that have no value: the project's programs do not start. */
+  missing: string[];
+  /** The proposals that wait, in the order of the settings. */
+  proposals: ProjectSettingProposal[];
+  /** When the person first saved the settings; null while never. */
+  savedAt: string | null;
+  /** The account's time zone and language, which a `time_zone` and a `language` setting always get. */
+  account: { timeZone: string; language: Language };
+}
+
+/**
+ * `PUT /api/projects/:name/settings`: the values to set, by the setting's name; `null` sends one back
+ * to its default. Settings not named keep their values. All are checked first: one refused, none is
+ * kept (400 `invalid_settings`, with a sentence under each refused name in `error.fields`).
+ */
+export interface ProjectSettingsBody {
+  values: Record<string, string | number | boolean | string[] | null>;
+}
+
 /** `from` in a published widget's widget.json or a published site's site.json. */
 export interface PublishedFrom {
   source: string;
@@ -847,7 +1063,7 @@ export interface WidgetFrom {
   by: string;
   /** An idea of a gallery taken with the gallery's project of packages: that project's version. */
   project?: number;
-  /** A starter: the language it was rendered in. */
+  /** A starter taken while starters were taken in one language: that language. No take writes it now, and nothing reads it; it is accepted because people's files hold it. */
   lang?: Language;
   /** The hash of the files as they were taken (rules/taken.ts, takenHash). */
   hash?: string;
@@ -932,11 +1148,8 @@ export interface WorkspaceSecretsResponse {
 
 // --- the mailbox (server mode, MAILBOXES) ----------------------------------------------------
 
-/**
- * A server's name as a mailbox takes it: a host name with a letter in its last part, in lower case
- * (no address, no wildcard, no port: the port is 993 with TLS). The runner checks the same.
- */
-export const MAIL_SERVER_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+/** A server's name as a mailbox takes it (the page checks it before it sends). */
+export { MAIL_SERVER_PATTERN } from '@tilee/rules/mail';
 
 /** The mailbox as the hub keeps it: never the user name or the password. */
 export interface MailboxInfo {
@@ -1152,6 +1365,8 @@ export interface RefreshStatus {
   messageSaid?: Said;
   /** Declared secrets that were not set for the last run; left out when none. */
   missingSecrets?: string[];
+  /** When the script last ended its refresh window for the day (`bin/board window end`); left out when never. */
+  windowEnded?: string;
 }
 
 export interface WorkspaceStatus {
@@ -1242,6 +1457,60 @@ export interface WidgetInfo {
    * number (null for a starter, which has none). Left out otherwise.
    */
   update?: { to: number | null };
+  /**
+   * Server mode, the owner's own working board in a workspace: the tile has instructions for the
+   * assistant (`playbooks/<widget>.md`), followed or switched off (GET /api/playbooks has their text).
+   * Left out otherwise, and never on a board anybody else is shown.
+   */
+  playbook?: 'on' | 'off';
+}
+
+/**
+ * One tile's instructions for the assistant, its playbook (`playbooks/<widget>.md`), as
+ * GET /api/playbooks gives them to their owner's page and to nobody else.
+ */
+export interface PlaybookInfo {
+  widget: string;
+  /** The tile's title, or its name. */
+  title: string;
+  /** `on`: the assistant follows them; `off`: the person switched them off, and the hub keeps the text. */
+  state: 'on' | 'off';
+  /**
+   * The switch to `state` is under way: on its way to the workspace, or waiting for it to be online.
+   * While a switch off is under way, the assistant starts no run.
+   */
+  pending: boolean;
+  /** The text exactly as the assistant reads it; null when it breaks the form a playbook must have (rules/playbook.ts). */
+  text: string | null;
+  /** Its SHA-256: switching it on names it (PUT /api/playbooks/:widget). */
+  sha256: string;
+  /** When the person switched them off; null while they are on. */
+  offSince: string | null;
+  /** Switched off, and the builder wrote them again since: they stay off, this is the new text. */
+  rewritten: boolean;
+  /** They came with the tile, taken or updated from an idea of the product's gallery; null for the builder's own. */
+  taken: TakenPlaybook | null;
+}
+
+/** Where a tile's instructions for the assistant came from, and the person's word on them (PlaybookInfo). */
+export interface TakenPlaybook {
+  /** The idea's id, `gi_product_<name>`. */
+  entry: string;
+  /** The idea's version they came with. */
+  version: number;
+  /** When the person said yes to them; null while they said no and have not switched them on since. */
+  agreedAt: string | null;
+  /** The text is no longer the one the person agreed to: the builder changed it, and it is the person's own now. */
+  edited: boolean;
+  /** The hub switched them off by itself: the gallery no longer lists the idea, or an administrator hid it. */
+  stopped: 'dropped' | 'hidden' | null;
+  /** An administrator hides the idea, its project or its gallery now: they cannot be switched on. */
+  hidden: boolean;
+}
+
+/** `GET /api/playbooks`: every playbook of the owner's tiles, by the tiles' names. */
+export interface PlaybooksResponse {
+  playbooks: PlaybookInfo[];
 }
 
 /**
@@ -1313,6 +1582,80 @@ export interface BoardResponse {
   galleryProposals?: true;
   /** Server mode, while the person's Telegram is paired: the tiles whose lines also go to the phone (line-tells.ts). */
   phone?: PhoneState;
+  /**
+   * Server mode, on the owner's own working board only (a session's, never a view of others or the
+   * published one): the order the arranging routine sent for today, while its day is today in the
+   * account's time zone (arranged.ts). Entries it leaves out follow in the person's own order.
+   */
+  arranged?: ArrangedShown;
+}
+
+/** Today's order of the board as the owner's page gets it: the entries' keys, the routine's title then, and when. */
+export interface ArrangedShown {
+  order: string[];
+  routine: string;
+  at: string;
+}
+
+/** The most orders the arranging routine may send for one person in a day. */
+export const ARRANGE_WRITES_PER_DAY = 6;
+/** The most characters of a tile's description the summary of the board carries. */
+export const ARRANGE_DESCRIPTION_MAX = 160;
+
+/** A tile's or folder's state in the summary of the board that the arranging run reads, as far as the hub knows it. */
+export interface ArrangeTileState {
+  /** Data is stored for it (a folder: for one of its own tiles at least); left out for a shared tile, whose data is another person's. */
+  data?: boolean;
+  /** Its refresh script's last run: ok or failed, and when; left out without a refresh script or for a shared tile. */
+  refresh?: { ok: boolean | null; at: string | null };
+  /** A step of its set-up is not done. */
+  setupWaits?: true;
+}
+
+/**
+ * One top-level entry of the board in the summary (`GET /api/workspace/arrange`): its key (`<tile>`,
+ * `@owner/name`, `folder:<key>`), its title and the start of its description, its size, for a
+ * folder the titles of its tiles, what the hub knows of its state, its entry and lines in Today (the
+ * tile's own text, a shared tile's marked with its owner), and the person's `collapsed` choice.
+ * Never a tile's data.
+ */
+export interface ArrangeEntry extends ArrangeTileState {
+  key: string;
+  title: string;
+  description?: string;
+  size: { w: number; h: number };
+  /** A shared tile: its owner's name. */
+  owner?: string;
+  /** A folder: its tiles' titles, in the order a person reads them. */
+  tiles?: string[];
+  /** It waits for the person (a set-up that waits, a failed refresh): the hub puts it first. */
+  waits: boolean;
+  /** Its entry in Today, with who set it. */
+  today?: { reason: string; until: string; by: NowBy };
+  /** Its lines in Today that are not hidden, a shared tile's with its owner's name (as `bin/board now` has them). */
+  lines?: { text: string; from?: string; until: string; owner?: string }[];
+  /** The person's choice: true collapsed, false opened; left out when it follows its page. */
+  collapsed?: boolean;
+}
+
+/** `GET /api/workspace/arrange`: the summary of the person's board for the arranging run. */
+export interface ArrangeSummary {
+  /** Today's date in the account's time zone, and that zone. */
+  today: string;
+  timezone: string;
+  /** Every top-level entry, in the person's own order (phoneOrder). */
+  entries: ArrangeEntry[];
+  /** Today's order, if one was sent. */
+  arranged: ArrangedShown | null;
+  /** How many more orders may be sent today. */
+  writesLeft: number;
+}
+
+/** `PUT /api/workspace/runs/:run/arrange`: the order stored, and the entries that wait for the person, put first whatever was sent. */
+export interface ArrangeResponse {
+  arranged: ArrangedShown;
+  movedFirst: string[];
+  writesLeft: number;
 }
 
 /** A tile's lines on the phone: the tiles the person switched on, own (`name`) and shared (`@owner/name`). */
@@ -1335,6 +1678,18 @@ export type Language = (typeof LANGUAGES)[number];
 
 export function isLanguage(value: unknown): value is Language {
   return value === 'en' || value === 'de';
+}
+
+/** The page's locale in a tile frame's address (`locale=`): one of the page's languages, perhaps with its region. */
+export const FRAME_LOCALE_PATTERN = /^(en|de)(-[A-Za-z0-9]{1,8}){0,3}$/;
+
+/**
+ * The language a tile is served in, from its frame's `locale=`: the page's language; English for
+ * anything that is not one. Only the language: what the hub renders, versions and keeps compressed
+ * is one of two per document, whatever region the address names (the SDK reads the locale itself).
+ */
+export function frameLanguage(raw: string): Language {
+  return FRAME_LOCALE_PATTERN.test(raw) ? (raw.slice(0, 2) as Language) : 'en';
 }
 
 /** `GET /api/me`, and the answer to signing in, accepting an invite or setting a new password. */
@@ -2292,11 +2647,15 @@ export type TriggerType =
   | 'library-take'
   | 'library-update-check'
   | 'library-update'
+  // A tile's instructions for the assistant switched off or on by the person.
+  | 'playbook-set'
   // A source's publish, answered on its own path, never with a trigger result.
   | 'publish'
   // The person's yes to a project's request, and a project removed.
   | 'project-apply'
   | 'project-remove'
+  // A project's settings: the values the person set, for its programs.
+  | 'project-settings'
   // The person's tables for the assistant, a look at one table, and the kept originals.
   | 'db-assistant-grants'
   | 'db-assistant-table'
@@ -3244,6 +3603,31 @@ export interface ChatMessage {
    */
   offers?: OfferCard[];
   /**
+   * On a builder's answer: the tiles whose copy for others (`offers/<widget>/`) the run made or
+   * changed, at most three. The page shows under the answer the next step of each copy as it is now
+   * (GET /api/library/prepared/:widget), as the tile's Share dialog does.
+   */
+  prepared?: string[];
+  /**
+   * On a builder's answer: the tiles the run changed that were in this server's gallery then, at most
+   * three, but not those of `prepared`. The page asks GET /api/library/standing/:widget and, while the
+   * tile's copy is older than this answer, says that it changed since and offers to make a new copy.
+   */
+  changedOffered?: string[];
+  /**
+   * On a builder's answer: the tiles whose instructions for the assistant (`playbooks/<widget>.md`)
+   * the run wrote, changed or removed, at most three. The page says so under the answer, with a way
+   * to read them (GET /api/playbooks).
+   */
+  playbooks?: string[];
+  /**
+   * On an answer of a chat run that ended well: what the agent suggests the person would likely say
+   * next (`bin/board suggest`), at most three, each one line of at most 80 characters. The page
+   * shows them as buttons under the newest answer of its chat only, and a press sends exactly that
+   * text as the person's message.
+   */
+  next?: string[];
+  /**
    * Files and pictures the assistant or builder gave to the person (`file:<id>`
    * references resolved by GET /api/chat into viewer-sealed widget-origin addresses).
    */
@@ -3470,6 +3854,11 @@ export interface Routine {
   tell: ChannelName[];
   /** Channels a builder asked to tell its result on, waiting for the user's answer. */
   wantsTell: ChannelName[];
+  /**
+   * It arranges the person's board for the day (arranged.ts): its runs are told how, and may send the
+   * day's order. At most one routine of a person; only the user marks it, with a session.
+   */
+  arranges: boolean;
 }
 
 /** How long a routine that came due waits for its turn behind another routine's run before it is skipped. */
@@ -3615,6 +4004,8 @@ export interface RoutineInput {
   tell?: ChannelName[];
   /** From a builder: asks the user for channels. From a session: replaces the open question. */
   wantsTell?: ChannelName[];
+  /** Session only: it arranges the board each morning; true takes the mark from the user's other routines. */
+  arranges?: boolean;
 }
 
 /** On a widget in `GET /api/board`: the routine that keeps it current. */
@@ -3782,10 +4173,14 @@ export interface NoticeTile {
  */
 export type NoticeFacts =
   // Waiting for you.
-  | { kind: 'routine-proposed'; routine: RoutineRef; tile: NoticeTile | null }
+  /** `by`: the conversation of the run that proposed or changed it; null where that run is no longer known. */
+  | { kind: 'routine-proposed'; routine: RoutineRef; tile: NoticeTile | null; by: 'builder' | 'assistant' | null }
   | { kind: 'routine-wants'; routine: RoutineRef; tile: NoticeTile | null; writes: string[]; onEvent: boolean; tell: ChannelName[] }
   | { kind: 'job-request'; request: string; tile: NoticeTile; job: string }
-  | { kind: 'project-request'; request: string; name: string; change: 'add' | 'update' }
+  /** `title`: how a person reads the project, its main package's name for packages, else its name. */
+  | { kind: 'project-request'; request: string; name: string; title: string; change: 'add' | 'update' }
+  /** A run proposes a value for a project's setting: `setting` is its name, `label` the package's words for it, `projectTitle` the project's main package. */
+  | { kind: 'setting-proposal'; proposal: string; project: string; projectTitle: string; setting: string; label: SettingWords | null; by: 'builder' | 'assistant' }
   | { kind: 'table-grant'; table: string }
   | { kind: 'tile-run'; tile: NoticeTile; connector: string; state: 'waits' | 'changed' }
   | { kind: 'signin'; agent: AgentName; expiresAt: string; ended: boolean }
@@ -3810,6 +4205,8 @@ export type NoticeFacts =
   /** A send of the person's proposal failed: the gallery has version `has` of the idea already. `tile` is the entry's tile on the board, null when it is not there. */
   | { kind: 'proposal-failed'; proposal: string; title: string; has: number; tile: NoticeTile | null }
   | { kind: 'update'; tile: NoticeTile; to: number | null }
+  /** The hub switched off the instructions for the assistant that came with a taken tile: the gallery no longer lists its idea, or an administrator hid it. */
+  | { kind: 'playbook-stopped'; tile: NoticeTile; why: 'dropped' | 'hidden' }
   // The builder prepared a copy of the person's tile for others, which is not offered yet.
   | { kind: 'copy-ready'; tile: NoticeTile }
   | { kind: 'routine-told'; routine: RoutineRef; run: string; excerpt: string | null }
@@ -3873,6 +4270,8 @@ export type HubEvent =
   | { event: 'chat'; data: ChatEvent }
   /** The account's tile chats changed: one was opened or removed, or its Telegram topic came. */
   | { event: 'tile-chats'; data: Record<string, never> }
+  /** The tiles' instructions for the assistant changed: switched, under way, written or gone (GET /api/playbooks, and the board's tiles). */
+  | { event: 'playbooks'; data: Record<string, never> }
   | { event: 'now'; data: Record<string, never> }
   | { event: 'routines'; data: Record<string, never> }
   | { event: 'assets'; data: Record<string, never> }
@@ -3939,6 +4338,18 @@ export type WidgetToShellMessage =
   | { type: 'board:open-link'; url: string }
   /** A press on a free spot of the tile's cover: the board opens the tile, when a person pressed it. */
   | { type: 'board:open' }
+  /**
+   * Whether the tile's page says it has nothing to show (`is-empty` on its body): once after its first
+   * data was handled, then at every change. The board shows such a tile collapsed, unless the person chose.
+   */
+  | { type: 'board:empty'; empty: boolean }
+  /**
+   * Where on its cover the tile's page draws something, in the frame's CSS pixels (`0 ≤ top ≤ bottom ≤
+   * 4000`), and whether drawn content runs below the frame (`more`): the SDK's measure, sent at every
+   * change from a cover. On a phone the board shows only that band of the frame, whose size never
+   * depends on it; a page that lies shows less of itself, or blank parts of itself, nothing else.
+   */
+  | { type: 'board:extent'; top: number; bottom: number; more: boolean }
   /** One of the widget's named queries; `params` is null when they were not plain values. */
   | { type: 'board:query'; id: number | string; name: string; params: QueryParam[] | null }
   /**
@@ -4048,8 +4459,17 @@ export function isLibraryId(id: unknown): id is string {
   return typeof id === 'string' && (ENTRY_ID_PATTERN.test(id) || STARTER_ID_PATTERN.test(id) || GALLERY_IDEA_ID_PATTERN.test(id));
 }
 
-/** The files a prepared copy, an entry of this server and an idea of a gallery may have: the page, the manifest, the example and its scripts. */
-export const ENTRY_FILE_PATTERN = /^(?:index\.html|widget\.json|example\.json|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
+/**
+ * The files a prepared copy, an entry of this server and an idea of a gallery may have: the page, the
+ * manifest, the example, its scripts and its instructions for the assistant (PLAYBOOK_FILE).
+ */
+export const ENTRY_FILE_PATTERN = /^(?:index\.html|widget\.json|example\.json|playbook\.md|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
+/**
+ * A tile's instructions for the assistant, its playbook (`playbooks/<widget>.md` of a workspace), as a
+ * file of a prepared copy, an entry and an idea. It travels with them on the way to the product's
+ * gallery; no take and no update writes it.
+ */
+export const PLAYBOOK_FILE = 'playbook.md';
 /** The scripts of an entry of this server: refresh.*, connect.* and job.*. */
 export const ENTRY_SCRIPT_PATTERN = /^(?:refresh|connect|job)\.[a-z0-9]{1,8}$/;
 
@@ -4133,6 +4553,8 @@ export interface LibraryEntry {
   project?: EntryProjectView;
   /** The asker's tiles taken from it, by their record of their source; left out for none. */
   onBoard?: TakenTile[];
+  /** Its files hold instructions for the assistant (PLAYBOOK_FILE), which a take leaves out; left out for none. */
+  playbook?: true;
 }
 
 /** A tile of the asker's board taken from an entry, a starter or an idea, by its record. */
@@ -4191,10 +4613,16 @@ export interface LibraryFile {
 
 /** `GET /api/library/:id`: the entry with its files and its example, for reading before taking it. */
 export interface LibraryEntryFull extends LibraryEntry {
-  /** index.html, widget.json and the scripts, as a take writes them (a starter's in the asker's language). */
+  /** index.html, widget.json and the scripts, as a take writes them (a starter's the same for every taker, in both languages). */
   files: LibraryFile[];
   /** The example data the preview shows: a starter's with today's dates in the asker's time zone. */
   example: unknown;
+  /**
+   * An idea of the product's gallery that brings instructions for the assistant (`playbook`): their
+   * text exactly as the assistant would read it, and its SHA-256, which a take into a workspace names
+   * for the person's yes (TakeRequest `playbook`). Only in an answer to the page's session.
+   */
+  instructions?: { text: string; sha256: string };
 }
 
 /** `GET /api/library`: every entry; with `q`, the matching ones, best first, at most 24, and how they were found. */
@@ -4210,8 +4638,6 @@ export interface LibraryListResponse {
 const LIBRARY_FAULTS = [
   'not_allowed', 'too_large', 'too_large_total', 'not_text', 'link', 'secret_value',
   'owner_data', 'email', 'looks_like_key', 'missing', 'invalid_json', 'widget_json', 'embed', 'jobs', 'script_missing',
-  // An example with the set-up steps' key, which would mark them done for whoever takes it.
-  'example_setup',
   // Queries, a control character, or a copy too costly to check.
   'queries', 'control_characters', 'too_costly',
   // A tile that wraps a project of the workspace.
@@ -4223,6 +4649,8 @@ const LIBRARY_FAULTS = [
   'version',
   // A project of a gallery: its project.json, its lock.
   'project_json', 'lock',
+  // Instructions for the assistant that break the form of a playbook (rules/playbook.ts).
+  'playbook',
 ] as const;
 export type LibraryFault = (typeof LIBRARY_FAULTS)[number];
 
@@ -4299,6 +4727,8 @@ export interface CopyChanges {
   card: boolean;
   /** Its example data. */
   example: boolean;
+  /** Its instructions for the assistant (PLAYBOOK_FILE): added, changed or removed. */
+  playbook: boolean;
 }
 
 /**
@@ -4313,6 +4743,15 @@ export interface OwnEntryState {
   offeredAt: string;
   same: boolean;
   removed: boolean;
+}
+
+/**
+ * `GET /api/library/standing/:widget`: where the owner's tile stands in this server's gallery, cheaply
+ * (its copy is not judged): its entry, and when its copy was last uploaded (null: none prepared).
+ */
+export interface CopyStanding {
+  entry: OwnEntryState | null;
+  preparedAt: string | null;
 }
 
 /** `POST /api/library/:id/take`. 202 `{ "trigger" }`. */
@@ -4333,6 +4772,13 @@ export interface TakeRequest {
    * `digest` as the page showed it (EntryProjectView). Another one is 409 `changed`.
    */
   project?: string;
+  /**
+   * Required for an idea of the product's gallery with instructions for the assistant, taken into a
+   * workspace (LibraryEntryFull `instructions`): the SHA-256 of the text the page showed, the person's
+   * yes, or `no`; without it 409 `playbook_not_seen`, another SHA-256 409 `changed`. With `no` the tile
+   * is taken and its instructions are kept switched off. Every other source delivers none.
+   */
+  playbook?: string;
 }
 
 /**
@@ -4400,6 +4846,31 @@ export interface TileUpdate {
   /** What the yes names: the files of the version shown, and the tile's files as they were shown. */
   hash: string;
   base: string;
+  /**
+   * The instructions for the assistant of an idea of the product's gallery, when the update changes
+   * them or asks again; null otherwise (and for every other source, which delivers none).
+   */
+  playbook: TileUpdatePlaybook | null;
+}
+
+/** What an update does to the tile's instructions for the assistant (TileUpdate). */
+export interface TileUpdatePlaybook {
+  /** They come, change or go with this version; null when the text stays and only the project changes (`reask`). */
+  change: 'added' | 'changed' | 'removed' | null;
+  /** The text in force, or the one kept while they are off; null for none. */
+  before: string | null;
+  /** The new version's text; null when it has none. */
+  after: string | null;
+  /** The text in force (or kept) is not the one the person agreed to: the builder changed it, or wrote it. */
+  editedByBuilder: boolean;
+  /** The project's lock or hosts change while the text does not: they are asked about again. */
+  reask: boolean;
+  /** Whether the person's yes or no is asked: for `added`, `changed` and `reask` (TileUpdateRequest `playbook`). */
+  asked: boolean;
+  /** The SHA-256 of `after`, which the yes names; null when it has none. */
+  sha: string | null;
+  /** The SHA-256 of the file in force as shown, null for none: the update writes only while it is still that (TileUpdateRequest `playbookBase`). */
+  base: string | null;
 }
 
 /**
@@ -4412,6 +4883,10 @@ export interface TileUpdateRequest {
   base: string;
   script?: 'seen';
   project?: string;
+  /** When TileUpdatePlaybook `asked`: the SHA-256 of the text shown, the person's yes, or `no`, which takes the update and keeps them off. Else 409 `playbook_not_seen`. */
+  playbook?: string;
+  /** Whenever TileUpdate `playbook` is shown: its `base`. */
+  playbookBase?: string | null;
 }
 
 /**

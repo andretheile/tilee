@@ -83,7 +83,7 @@
   .error { color: var(--board-danger); font-size: var(--t-s); }
 
   body.read-only .add, body.read-only .pill { display: none; }
-  body.is-empty .top, body.is-empty .strip { display: none; }
+  body.blank .top, body.blank .strip { display: none; }
 
   /* The strip needs room; smaller tiles drop it first, then the list, then the second line. */
   @media (max-width: 329px), (max-height: 229px) { .strip { display: none; } }
@@ -98,8 +98,10 @@
   @media (max-height: 100px) {
     body { justify-content: center; }
     .top, .empty .pill { display: none; }
-    body:not(.is-empty) .tiny { display: block; }
+    body:not(.blank) .tiny { display: block; }
   }
+  /* A finger (manual/phone.md): the small round button keeps its look and takes 44 px around it. */
+  @media (pointer: coarse) { .add { position: relative; } .add::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; } }
 </style>
 </head>
 <body>
@@ -171,14 +173,14 @@
   // "renew now" never comes too late. The tile knows only what was typed in.
   // Now, above the board, says "Passport (Tom): start renewing now" from the day renewing should
   // start until the last valid day (board.setNow), for the three papers that run out first.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const KINDS = ['passport', 'id', 'car', 'health', 'card', 'other'];
   const $ = (id) => document.getElementById(id);
   const FIRST = 3;   // papers the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
-    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+    return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n });
   };
 
   // ------------------------------------------------------------ dates
@@ -263,11 +265,11 @@
 
   // ------------------------------------------------------------ showing it
   const asDate = (s) => new Date(`${s}T00:00:00Z`);
-  const fmt = (options) => new Intl.DateTimeFormat(T.locale, { ...options, timeZone: 'UTC' });
+  const fmt = (options) => new Intl.DateTimeFormat(board.locale, { ...options, timeZone: 'UTC' });
   const dateText = (s, monthOnly) => (monthOnly ? fmt({ month: 'short', year: 'numeric' }) : fmt({ day: 'numeric', month: 'short', year: 'numeric' })).format(asDate(s));
   /** "in 3 days", "in 5 months", "in 2 years": the unit that reads best for the distance. */
   function span(days) {
-    const rtf = new Intl.RelativeTimeFormat(T.locale, { numeric: 'auto' });
+    const rtf = new Intl.RelativeTimeFormat(board.locale, { numeric: 'auto' });
     const a = Math.abs(days);
     if (a < 45) return rtf.format(days, 'day');
     if (a < 550) return rtf.format(Math.round(days / 30.44), 'month');
@@ -373,7 +375,9 @@
     const rows = items.map((p) => ({ p, s: standing(p, day) }))
       .sort((a, b) => (a.s.expires || '9999').localeCompare(b.s.expires || '9999') || a.p.name.localeCompare(b.p.name));
     const empty = loaded && rows.length === 0;
-    document.body.classList.toggle('is-empty', empty);
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
     // The headline: what to do first. Expired before "renew now" before the next one to run out.
     const first = rows.find((r) => r.s.state === 'expired') || rows.find((r) => r.s.state === 'renew') || rows.find((r) => r.s.state === 'fine');
     $('headline').replaceChildren();

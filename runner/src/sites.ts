@@ -6,7 +6,7 @@
 // snapshot's problems do. A site of the latest commit that breaks a rule is not
 // published; its last good version stays, as for a snapshot.
 //
-// The rules are the hub's (hub/src/site-rules.ts); hub/test/sites.test.ts compares the two. The
+// The rules of a site's name, paths, kinds and bounds are the hub's too (rules/sites.ts). The
 // working folder is read through the repo's helper, which follows no link on the way.
 //
 // A site is read and sent only when it changed: otherwise every change under sites/ would read all
@@ -22,48 +22,32 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Git } from './git.ts';
 import { HubError, type HubClient } from './hub.ts';
-import { WIDGET_NAME } from './limits.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import type { RepoFiles } from './repo-files.ts';
 import type { Problem } from './snapshot.ts';
+import {
+  SITE_DEPTH_MAX,
+  SITE_FILE_MAX_BYTES,
+  SITE_MANIFEST,
+  SITE_MANIFEST_MAX_BYTES,
+  SITE_MAX_BYTES,
+  SITE_MAX_FILES,
+  SITE_NAME_PATTERN,
+  SITE_PATH_MAX,
+  SITE_TYPES,
+  SITES_MAX,
+  sitePathProblem,
+} from '@tilee/rules/sites';
 
 export const SITES_DIR = 'sites';
-export const SITE_MANIFEST = 'site.json';
-export const SITES_MAX = 5;
-export const SITE_FILE_MAX_BYTES = 1024 * 1024;
-export const SITE_MAX_BYTES = 16 * 1024 * 1024;
-export const SITE_MAX_FILES = 500;
-const SITE_PATH_MAX = 200;
-const SITE_DEPTH_MAX = 10;
-export const SITE_MANIFEST_MAX_BYTES = 16 * 1024;
 
-/** The endings of the kinds of file a site may have; the hub serves each with its type. */
-export const SITE_KINDS: readonly string[] = [
-  'html', 'htm', 'js', 'mjs', 'css', 'json', 'map', 'txt', 'csv', 'md',
-  'png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'ico', 'woff', 'woff2', 'webmanifest',
-];
-
-const SEGMENT = /^[A-Za-z0-9_~@+-][A-Za-z0-9._~@+-]{0,99}$/;
-
-type SitePathProblem = 'path' | 'dot' | 'kind';
-
-/** As the hub's sitePathProblem. */
-export function sitePathProblem(rel: string): SitePathProblem | null {
-  if (typeof rel !== 'string' || rel.length === 0 || rel.length > SITE_PATH_MAX) return 'path';
-  const parts = rel.split('/');
-  if (parts.length > SITE_DEPTH_MAX + 1) return 'path';
-  for (const part of parts) {
-    if (part.startsWith('.')) return 'dot';
-    if (!SEGMENT.test(part)) return 'path';
-  }
-  if (rel === SITE_MANIFEST) return 'path';
-  const leaf = parts.at(-1) ?? '';
-  const dot = leaf.lastIndexOf('.');
-  return dot > 0 && SITE_KINDS.includes(leaf.slice(dot + 1).toLowerCase()) ? null : 'kind';
-}
-
-/** As the hub's checkSiteManifest, as far as the runner needs it: the entry, or why there is none. */
+/**
+ * As the hub's checkSiteManifest (hub/src/site-rules.ts), as far as the runner needs it: the entry,
+ * or why there is none, in the runner's own words. One difference: the hub measures the title after
+ * it made each run of control characters one space, this measures it as it is, so a title of more
+ * than 80 characters with such runs is refused here and may pass at the hub.
+ */
 function siteManifestProblem(text: string): { entry: string } | { problem: string } {
   let raw: unknown;
   try {
@@ -121,7 +105,7 @@ export function siteFault(name: string, entries: readonly SiteEntry[], manifestS
     if (entry.kind === 'deep') return { file: at(entry.path), reason: `a site's files are at most ${SITE_DEPTH_MAX} folders deep` };
     const problem = sitePathProblem(entry.path);
     if (problem === 'dot') return { file: at(entry.path), reason: 'its name, or a folder on its way, starts with a dot, and a site has no such file' };
-    if (problem === 'kind') return { file: at(entry.path), reason: `a site has only ${SITE_KINDS.join(', ')} files` };
+    if (problem === 'kind') return { file: at(entry.path), reason: `a site has only ${Object.keys(SITE_TYPES).join(', ')} files` };
     if (problem === 'path') return { file: at(entry.path), reason: `a path of a site has letters, digits and . _ - ~ @ + only, at most ${SITE_PATH_MAX} characters` };
     if (entry.size > SITE_FILE_MAX_BYTES) return { file: at(entry.path), reason: `larger than 1 MB (${(entry.size / MB).toFixed(2)} MB)` };
     total += entry.size;
@@ -170,7 +154,7 @@ function sortedNames(names: Iterable<string>): string[] {
 function chooseSites(names: Iterable<string>, faults: SiteFault[]): string[] {
   const chosen: string[] = [];
   for (const name of sortedNames(names)) {
-    if (!WIDGET_NAME.test(name)) {
+    if (!SITE_NAME_PATTERN.test(name)) {
       faults.push({ file: `${SITES_DIR}/${name.slice(0, 60)}`, reason: 'not a site name: lowercase letters, digits and hyphens, at most 40 characters' });
       continue;
     }

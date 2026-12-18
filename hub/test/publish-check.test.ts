@@ -101,6 +101,9 @@ const WIDGETS: [string, Record<string, string>, boolean][] = [
   ['"people" other than true', widget({ ...base, people: 'on' }), false],
   ['"people" as a switch with its lists', widget({ ...base, people: { on: true, lists: ['family'] } }), false],
   ['a viewer field', widget({ ...base, viewer: 'name' }), false],
+  // Its title and description in each language.
+  ['a tile in both languages', widget({ ...base, en: { title: 'Balance' }, de: { title: 'Kontostand', description: 'Was übrig ist' } }), true],
+  ['a German title that turns text around', widget({ ...base, de: { title: `Konto${String.fromCharCode(0x202e)}` } }), false],
   ['no title', widget({ version: 1 }), false],
   ['a title over 80 characters', widget({ ...base, title: 'x'.repeat(81) }), false],
   ['a size of 13 columns', widget({ ...base, size: { w: 13, h: 3 } }), false],

@@ -65,13 +65,13 @@
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
   body.read-only .foot { display: none; }
-  body.is-empty .main, body.is-empty ul { display: none; }
-  body:not(.is-empty) .empty { display: none; }
+  body.blank .main, body.blank ul { display: none; }
+  body:not(.blank) .empty { display: none; }
 
   @media (min-width: 460px) { .weeks { display: inline; } }
   @media (max-height: 260px) { .bar { display: none; } }
   @media (max-height: 170px) {
-    ul, .more, .when, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
+    ul, .more, .when, .empty span, .empty svg, body:not(.blank) .foot { display: none; }
     .count { font-size: clamp(26px, 24vmin, 44px); }
   }
   @media (max-height: 100px) {
@@ -79,6 +79,14 @@
     .event, .foot { display: none !important; }
     .count { font-size: 24px; }
     .unit { font-size: var(--t-m); }
+  }
+  /* A finger (manual/phone.md): a row is at least 44 px high, its text a button of that height, and
+     the tick takes 44 px around it, clear of the text. */
+  @media (pointer: coarse) {
+    li { min-height: 44px; padding-top: 0; padding-bottom: 0; gap: 14px; }
+    .text { align-self: stretch; }
+    .check { position: relative; }
+    .check::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
   }
 </style>
 </head>
@@ -140,13 +148,13 @@
   // done is the next, and one not done whose date has passed is overdue.
   // Now, above the board, says "Due today: Travel insurance" on a milestone's day and "Overdue: …"
   // from the day after, until it is ticked (board.setNow), for the first three not done.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const $ = (id) => document.getElementById(id);
   const FIRST = 3;   // open milestones the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
-    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+    return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n });
   };
   const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -239,8 +247,8 @@
 
   // ------------------------------------------------------------ showing it
   const at = (s) => new Date(`${s}T00:00:00Z`);
-  const longDate = (s) => new Intl.DateTimeFormat(T.locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(at(s));
-  const shortDate = (s) => new Intl.DateTimeFormat(T.locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(at(s));
+  const longDate = (s) => new Intl.DateTimeFormat(board.locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(at(s));
+  const shortDate = (s) => new Intl.DateTimeFormat(board.locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(at(s));
 
   /** One milestone; its text opens it in the form, but on the cover (`cover`) it is only to read. */
   function rowFor(m, day, next, cover = false) {
@@ -277,7 +285,9 @@
     const s = current();
     document.body.classList.toggle('read-only', board.readOnly === true);
     const empty = loaded && !s.date;
-    document.body.classList.toggle('is-empty', empty);
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
     $('edit').textContent = s.date && daysLeft(s.date, day) >= 0 ? T.change : T.setDate;
     $('add').hidden = !s.date;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
@@ -294,7 +304,7 @@
     $('event').textContent = s.title || T.untitled;
     $('unit').replaceChildren();
     if (left > 0) {
-      $('count').textContent = new Intl.NumberFormat(T.locale).format(left);
+      $('count').textContent = new Intl.NumberFormat(board.locale).format(left);
       const weeks = document.createElement('span');
       weeks.className = 'weeks';
       const w = Math.floor(left / 7);
@@ -305,7 +315,7 @@
       $('count').textContent = T.todayBig;
       $('unit').append(s.time ? fill(T.atTime, { time: s.time }) : '');
     } else {
-      $('count').textContent = new Intl.NumberFormat(T.locale).format(-left);
+      $('count').textContent = new Intl.NumberFormat(board.locale).format(-left);
       $('unit').append(plural(T.daysAgo, -left));
     }
     const date = s.time ? fill(T.dateAndTime, { date: longDate(s.date), time: s.time }) : longDate(s.date);

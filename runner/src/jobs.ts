@@ -30,7 +30,7 @@ import { answer, plain, say, type Said, type Sentence } from './said.ts';
 import type { TriggerResult } from './hub.ts';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import path from 'node:path';
+import { writeFileAtomic } from './atomic.ts';
 import type { Spawner, ExecChild } from './exec.ts';
 import { plainSpawn } from './exec.ts';
 import type { Logger } from './log.ts';
@@ -39,6 +39,8 @@ import { askDays, askDigestPart, ASK_TODAY_SLACK_DAYS, checkAnswer, utcDay, type
 import type { JobSpec } from './manifest.ts';
 import { Outbox } from './outbox.ts';
 import { withoutTokens } from './process.ts';
+import { HUB_ID } from './limits.ts';
+import { layered } from './project-values.ts';
 import type { ScriptSecrets } from './scheduler.ts';
 import type { SecretRun } from './secrets.ts';
 
@@ -109,7 +111,6 @@ const LINE_MAX = 16 * 1024;
 const NOTE_MAX = 200;
 const MESSAGE_MAX = 500;
 const STDERR_KEEP = 4096;
-const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 
 /**
  * Where a job of a widget that names a project runs: as the project's user, with its environment,
@@ -118,7 +119,10 @@ const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
  */
 export interface ProjectPlace {
   spawn: Spawner;
+  /** The project's place, the last layer of the environment: the platform's values win over all. */
   env: Record<string, string>;
+  /** The project's settings, the first layer (project-values.ts): under the platform's and the secrets. */
+  settings?: Record<string, string>;
   secretsOutDir?: string | null;
   release: () => Promise<void>;
 }
@@ -144,7 +148,7 @@ interface JobsOptions {
    * with the project's environment, in the project's turn (null: not a project's job; `refused`: the
    * project is not there or busy). `release` gives the turn back, ending every process of that user.
    */
-  project?: (spec: JobSpec) => null | { refused: string } | ProjectPlace;
+  project?: (spec: JobSpec) => null | { refused: string | Sentence } | ProjectPlace;
   /** The job's own process id, which leads its session, once it runs, and when it has ended. */
   onStarted?: (pid: number, widget: string) => void;
   onEnded?: (pid: number | null, widget: string) => void;
@@ -256,7 +260,7 @@ export class Jobs {
       box.push({ done: true, ...said, ...(code ? { code } : {}) });
       return said;
     };
-    if (!ID.test(id)) return { ok: false, message: 'job-start needs a valid "id"' };
+    if (!HUB_ID.test(id)) return { ok: false, message: 'job-start needs a valid "id"' };
     if (typeof trigger.digest !== 'string') return { ok: false, message: 'job-start needs the "digest" of what the page showed' };
     if (this.stopped) return refuse(say('job.restarting'), 'stopping');
     if (this.current) return refuse(say('job.running_other', { widget: this.current.spec.widget, title: this.current.spec.title }), 'job_running');
@@ -369,7 +373,7 @@ export class Jobs {
     if (!this.opts.stateFile) return [];
     try {
       const parsed = JSON.parse(fs.readFileSync(this.opts.stateFile, 'utf8')) as { started?: unknown };
-      return Array.isArray(parsed.started) ? parsed.started.filter((j): j is { id: string; at: string } => !!j && typeof j.id === 'string' && ID.test(j.id)).slice(0, 50) : [];
+      return Array.isArray(parsed.started) ? parsed.started.filter((j): j is { id: string; at: string } => !!j && typeof j.id === 'string' && HUB_ID.test(j.id)).slice(0, 50) : [];
     } catch {
       return [];
     }
@@ -381,10 +385,7 @@ export class Jobs {
     const list = this.started().filter((j) => j.id !== id);
     if (started) list.push({ id, at: new Date().toISOString() });
     try {
-      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-      const tmp = `${file}.${process.pid}.tmp`;
-      fs.writeFileSync(tmp, `${JSON.stringify({ started: list })}\n`, { mode: 0o600 });
-      fs.renameSync(tmp, file);
+      writeFileAtomic(file, `${JSON.stringify({ started: list })}\n`, { dirMode: 0o700 });
     } catch (error) {
       this.opts.log.warn('job.state-not-kept', { file, error: errorText(error) });
     }
@@ -406,7 +407,8 @@ export class Jobs {
   private launch(r: Running): Promise<{ code: number | null; signal: NodeJS.Signals | null; error?: string }> {
     const spec = r.spec;
     return new Promise((resolve) => {
-      const env = withoutTokens({ ...this.opts.env(spec), ...(r.project?.env ?? {}), ...(r.secrets?.env ?? {}), BOARD_JOB: r.id });
+      // In three layers: the project's settings, then the platform's and the secrets, then the project's place.
+      const env = withoutTokens(layered(r.project?.settings ?? {}, { ...this.opts.env(spec), ...(r.secrets?.env ?? {}), BOARD_JOB: r.id }, r.project?.env ?? {}));
       // The person's answer, only for a job that asks; never through a shell or a command line.
       delete env.BOARD_JOB_INPUT;
       if (r.input !== null) env.BOARD_JOB_INPUT = r.input;

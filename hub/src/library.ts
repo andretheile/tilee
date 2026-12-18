@@ -16,15 +16,15 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 import { takenHash } from '@tilee/rules/taken';
+import { playbookSha } from '@tilee/rules/playbook';
 import { notSuspended } from './accounts.ts';
 import { randomBytes } from 'node:crypto';
 import {
   listStarters,
   loadIdeas,
   loadStarter,
-  renderStarter,
+  renderTolerant,
   starterExample,
-  starterWidgetJson,
   takeStarter,
   IDEAS_FILE,
   STARTERS_DIR,
@@ -41,6 +41,8 @@ import {
   ENTRY_FILE_PATTERN,
   GALLERY_IDEA_ID_PATTERN,
   isLibraryId,
+  PLAYBOOK_FILE,
+  PRODUCT_GALLERY,
   STARTER_ID_PATTERN,
   type EntryProjectPart,
   type GalleryIdea,
@@ -60,7 +62,10 @@ function newEntryId(): string {
 
 // --- the starters --------------------------------------------------------------------------------
 
-/** A starter as the hub keeps it: rendered for both languages. */
+/**
+ * A starter as the hub keeps it: what a take writes, the same for every taker (its page holds both
+ * languages, which the hub fills in the viewer's when it serves it), and its words in each language.
+ */
 export interface LoadedStarter {
   name: string;
   id: string;
@@ -68,7 +73,10 @@ export interface LoadedStarter {
   tags: string[];
   hasScript: boolean;
   contacts: string[];
-  text: Record<Language, { title: string; description: string; html: string; widgetJson: string; size: number }>;
+  /** The files a take writes: the page with its strings block, widget.json with en/de, the scripts. */
+  files: LibraryFile[];
+  /** Its words in a language, and its size with that language's example. */
+  text: Record<Language, { title: string; description: string; size: number }>;
   starter: Starter;
 }
 
@@ -92,17 +100,14 @@ export class Gallery {
     for (const name of listStarters({ dir })) {
       try {
         const starter = loadStarter(name, { dir });
+        const files = takeStarter(name, { starter, appName: this.appName }).files.map((f) => ({ path: f.path, content: f.content }));
+        const taken = files.reduce((n, f) => n + bytes(f.content), 0);
         const text = {} as LoadedStarter['text'];
         for (const lang of LANGS) {
-          const html = renderStarter(name, lang, { starter });
-          const widgetJson = `${JSON.stringify(starterWidgetJson(name, lang, { starter, appName: this.appName }), null, 2)}\n`;
-          const example = JSON.stringify(starter.examples[lang]);
           text[lang] = {
             title: starter.manifest[lang].title,
             description: starter.manifest[lang].description,
-            html,
-            widgetJson,
-            size: bytes(html) + bytes(widgetJson) + bytes(example) + starter.scripts.reduce((n, script) => n + bytes(script.text), 0),
+            size: taken + bytes(JSON.stringify(starter.examples[lang])),
           };
         }
         this.#starters.set(name, {
@@ -112,6 +117,7 @@ export class Gallery {
           tags: [...starter.manifest.tags],
           hasScript: starter.scripts.length > 0,
           contacts: contactsOf(starter.scripts.map((script) => script.text)),
+          files,
           text,
           starter,
         });
@@ -147,11 +153,15 @@ export class Gallery {
     return starterExample(starter.name, lang, { starter: starter.starter, ...(timeZone ? { timeZone } : {}) });
   }
 
-  /** What a take writes and the first data, in one language. */
-  take(starter: LoadedStarter, lang: Language, timeZone: string | null): { files: LibraryFile[]; data: unknown } {
-    const taken = takeStarter(starter.name, lang, { starter: starter.starter, appName: this.appName, ...(timeZone ? { timeZone } : {}) });
-    return { files: taken.files.map((f) => ({ path: f.path, content: f.content })), data: taken.data };
+  /** What a take writes, the same for every taker: its files, never data (a taken tile starts empty). */
+  take(starter: LoadedStarter): { files: LibraryFile[] } {
+    return { files: starter.files.map((f) => ({ ...f })) };
   }
+}
+
+/** A starter's page in a language, as the hub serves the page a take writes (its strings block filled). */
+export function starterPageIn(starter: LoadedStarter, lang: Language): string {
+  return renderTolerant(starter.files.find((f) => f.path === 'index.html')?.content ?? '', lang).html;
 }
 
 /** Today's dates need a real zone: an unknown one is UTC. */
@@ -192,6 +202,8 @@ export interface EntryRecord {
   offeredAt: string;
   /** The project of packages this version goes with, as the hub copied it at the offer; null for none. */
   project: EntryProjectPart | null;
+  /** Its files hold instructions for the assistant (playbook.md), which no take writes. */
+  hasPlaybook: boolean;
 }
 
 interface EntryRow {
@@ -216,10 +228,14 @@ interface EntryRow {
   offered_by: string;
   offered_at: string;
   project: string | null;
+  /** Not a column: whether its files hold playbook.md (HAS_PLAYBOOK). */
+  has_playbook: number;
 }
 
+/** Whether a version's files hold instructions for the assistant, read in SQL so that a list needs no files. */
+const HAS_PLAYBOOK = `EXISTS (SELECT 1 FROM json_each(v.files) WHERE json_extract(value, '$.path') = '${PLAYBOOK_FILE}') AS has_playbook`;
 const ENTRY_COLUMNS = `e.id, e.user_id, u.name AS owner_name, e.widget, e.version, e.created_at, e.removed_at, e.taken,
-  v.title, v.description, v.contacts, v.wants_secrets, v.has_script, v.size, v.shown, v.consent, v.offered_by, v.offered_at, v.project`;
+  v.title, v.description, v.contacts, v.wants_secrets, v.has_script, v.size, v.shown, v.consent, v.offered_by, v.offered_at, v.project, ${HAS_PLAYBOOK}`;
 const ENTRY_FROM = 'FROM library_entries e JOIN library_versions v ON v.entry_id = e.id AND v.version = e.version JOIN users u ON u.id = e.user_id';
 /** One entry with its files. */
 const ENTRY_SELECT = `SELECT ${ENTRY_COLUMNS}, v.files, v.example ${ENTRY_FROM}`;
@@ -273,6 +289,7 @@ function recordOf(row: EntryRow): EntryRecord {
     offeredBy: row.offered_by,
     offeredAt: row.offered_at,
     project: projectOf(row.project),
+    hasPlaybook: row.has_playbook === 1,
   };
 }
 
@@ -632,6 +649,7 @@ export function entryView(entry: EntryRecord, asker: string): LibraryEntry {
     widget: entry.widget,
     offeredAt: entry.offeredAt,
     ...(entry.project ? { project: entryProjectView(entry.project) } : {}),
+    ...(entry.hasPlaybook ? { playbook: true as const } : {}),
   };
 }
 
@@ -689,6 +707,7 @@ export function ideaView(idea: IdeaRecord, lang: Language, taken: number, settin
     offeredAt: null,
     gallery: { id: idea.gallery, host: setting?.host ?? null },
     ...(project ? { project: entryProjectView(galleryProjectOf(project, lang)) } : {}),
+    ...(idea.hasPlaybook ? { playbook: true as const } : {}),
   };
 }
 
@@ -712,9 +731,50 @@ export function noteTaken(server: Pick<ServerParts, 'library' | 'galleries'>, id
   else server.library.noteTaken(id, taker);
 }
 
-/** The files of an entry that a take writes: all but the example, which becomes the first data. */
+/**
+ * The instructions for the assistant a take or an update of an idea delivers, with their SHA-256: only
+ * an idea of the product's gallery's, which its maintainers reviewed; null for every other source.
+ */
+export function ideaPlaybook(idea: IdeaRecord | null): { text: string; sha256: string } | null {
+  if (!idea || idea.gallery !== PRODUCT_GALLERY) return null;
+  const file = idea.files.find((f) => f.path === PLAYBOOK_FILE);
+  return file ? { text: file.content, sha256: playbookSha(file.content) } : null;
+}
+
+/**
+ * An idea's files as a take or an update writes them: its widget.json with the words of its card
+ * (idea.json's `en` and `de`, the languages it has) as `en` and `de`, beside what the idea's own
+ * widget.json says there, so that its title follows the page's language as a starter's does.
+ */
+export function ideaFiles(idea: IdeaRecord): LibraryFile[] {
+  const card = idea.card;
+  return idea.files.map((file) => {
+    if (file.path !== 'widget.json' || !card) return file;
+    let raw: unknown;
+    try {
+      raw = JSON.parse(file.content);
+    } catch {
+      return file;
+    }
+    if (!isObject(raw)) return file;
+    const out: Record<string, unknown> = { ...raw };
+    for (const [lang, text] of [['en', card.en], ['de', card.de]] as const) {
+      if (!text) continue;
+      const own = isObject(raw[lang]) ? raw[lang] : {};
+      out[lang] = { ...own, title: text.title, ...(text.description.trim() ? { description: text.description } : {}) };
+    }
+    return { path: file.path, content: `${JSON.stringify(out, null, 2)}\n` };
+  });
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * The files of an entry that a take writes into the tile's folder: all but the example, which is for
+ * the gallery's preview only, and the instructions for the assistant, which never go there (ideaPlaybook).
+ */
 export function takenFiles(files: readonly LibraryFile[]): LibraryFile[] {
-  return files.filter((f) => f.path !== 'example.json' && ENTRY_FILE_PATTERN.test(f.path));
+  return files.filter((f) => f.path !== 'example.json' && f.path !== PLAYBOOK_FILE && ENTRY_FILE_PATTERN.test(f.path));
 }
 
 /** An entry with its files and example (`GET /api/library/:id`). */
@@ -731,13 +791,12 @@ export function parsedExample(text: string): unknown {
   }
 }
 
-/** Where a copy comes from, as `from` of its widget.json says it: the entry, its version, who offered it, and for a starter its language. */
+/** Where a copy comes from, as `from` of its widget.json says it: the entry, its version, who offered it. */
 export interface CopyFrom {
   entry: string;
   version: number;
   by: string;
   project?: number;
-  lang?: Language;
 }
 
 /**
@@ -762,7 +821,6 @@ export function widgetJsonWithFrom(text: string, from: CopyFrom & { hash?: strin
     version: from.version,
     by: from.by.slice(0, 120),
     ...(from.project !== undefined ? { project: from.project } : {}),
-    ...(from.lang !== undefined ? { lang: from.lang } : {}),
     ...(from.hash !== undefined ? { hash: from.hash } : {}),
   };
   return `${JSON.stringify(out, null, 2)}\n`;

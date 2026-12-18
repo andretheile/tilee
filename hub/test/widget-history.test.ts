@@ -45,7 +45,7 @@ const HISTORY = {
 };
 
 const files = boardFiles({
-  'widgets/todo/widget.json': JSON.stringify({ version: 1, title: 'Todo', dataVersion: 2 }),
+  'widgets/todo/widget.json': JSON.stringify({ version: 1, title: 'Todo', dataVersion: 2, de: { title: 'Aufgaben' } }),
   'widgets/weather/index.html': '<!doctype html><p>weather</p>',
   'widgets/weather/widget.json': JSON.stringify({ version: 1, title: 'Weather' }),
 });
@@ -81,6 +81,9 @@ describe('what the runner reports', () => {
     // A widget.json without dataVersion means 1.
     expect((await history('weather')).body).toMatchObject({ title: 'Weather', onBoard: true, dataVersion: 1 });
     expect((await history('notes')).body).toEqual({ widget: 'notes', title: 'My notes', onBoard: false, dataVersion: null, commits: HISTORY.widgets.notes });
+    // A tile on the board by its title in the account's language.
+    expect((await world.api('PUT', '/api/me', { as: 'alice', body: { language: 'de' } })).status).toBe(200);
+    expect((await history('todo')).body.title).toBe('Aufgaben');
   });
 
   it('a new report tells an open history to load again; the same report again does not', async () => {

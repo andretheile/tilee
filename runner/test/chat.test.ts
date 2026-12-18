@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PROMPT_PREFIX, commitSubject, mergeEvents } from '../src/chat.ts';
+import { PROMPT_PREFIX, commitSubject, foldersIn, mergeEvents, playbooksIn } from '../src/chat.ts';
 import { agentWorkspace, call, readPid, signIn, startAgentRunner } from './agents-helpers.ts';
 import { cleanupTmp, git, isAlive, until, write } from './helpers.ts';
 import { MockHub, type ChatRun, type RunEvent } from './mock-hub.ts';
@@ -121,6 +121,22 @@ describe('chat runs', () => {
     const run = await send(s, 'Just say hello');
     await ended(s, run);
     expect(endOf(s, run)).toMatchObject({ ok: true, commit: null });
+    expect(endOf(s, run).widgets).toBeUndefined();
+    expect(endOf(s, run).offers).toBeUndefined();
+  });
+
+  it('reports the widgets and the prepared copies whose folders its commits changed, its own commits and the runner\'s together', async () => {
+    const s = await setup();
+    // A commit of the agent's own in the run, then files it left for the runner to commit.
+    write(s.ws.dir, 'offers/notes/example.json', '{ "items": [] }\n');
+    write(s.ws.dir, 'widgets/gone/index.html', '<p>gone</p>\n');
+    git(s.ws.dir, s.ws.env, 'add', '--all');
+    git(s.ws.dir, s.ws.env, 'commit', '-q', '-m', 'Before the run');
+    fs.rmSync(path.join(s.ws.dir, 'widgets/gone'), { recursive: true });
+    const run = await send(s, 'Prepare notes for the gallery [fake:edit offers/notes/index.html] [fake:edit widgets/notes/index.html] [fake:edit board.json]');
+    await ended(s, run);
+    // A removed folder is not named: there is nothing of it left to show.
+    expect(endOf(s, run)).toMatchObject({ ok: true, widgets: ['notes'], offers: ['notes'] });
   });
 
   it('commits files the agent left uncommitted even when the run failed', async () => {
@@ -365,6 +381,18 @@ describe('chat runs', () => {
 });
 
 describe('chat helpers', () => {
+  it('the folders a run changed are the widget names under widgets/ or offers/, each once, sorted', () => {
+    const paths = ['widgets/b/index.html', 'widgets/a/widget.json', 'widgets/a/index.html', 'widgets/x', 'widgets/Not_A_Name/a', 'offers/a/example.json', 'board.json', 'widgetsx/c/a'];
+    expect(foldersIn(paths, 'widgets')).toEqual(['a', 'b']);
+    expect(foldersIn(paths, 'offers')).toEqual(['a']);
+    expect(foldersIn(Array.from({ length: 60 }, (_, i) => `widgets/w${String(i).padStart(2, '0')}/index.html`), 'widgets')).toHaveLength(50);
+  });
+
+  it('the tiles whose playbook a run changed are those of playbooks/<widget>.md, each once, sorted', () => {
+    const paths = ['playbooks/steps.md', 'playbooks/notes.md', 'playbooks/notes.md', 'playbooks/Not_A_Name.md', 'playbooks/notes.txt', 'playbooks/old/a.md', 'widgets/notes/index.html'];
+    expect(playbooksIn(paths)).toEqual(['notes', 'steps']);
+  });
+
   it('the commit message is the first non-empty line, cut to 72 characters', () => {
     expect(commitSubject('\n  Add a weather widget  \nwith details')).toBe('Add a weather widget');
     expect(commitSubject('x'.repeat(100))).toBe('x'.repeat(72));

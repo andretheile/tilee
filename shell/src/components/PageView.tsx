@@ -35,6 +35,7 @@ import { initials } from './people.ts';
 import { PlaceButton } from './Place.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
 import { settingsPath } from '../settings-place.ts';
+import { shownTitle } from '../tile-names.ts';
 
 /** The data of the page's widgets, as this visitor may read it. */
 class PageData implements DataSource {
@@ -431,7 +432,7 @@ export function PageView({ handle, client }: { handle: string; client: BoardClie
                     signedIn && visitor.board ? (
                       <PlaceButton
                         widgetRef={`@${page.owner.id}/${entry.widget}`}
-                        title={page.widgets[entry.widget]?.manifest.title ?? entry.widget}
+                        title={shownTitle(page.widgets[entry.widget]?.manifest) ?? entry.widget}
                         ownerName={page.owner.name}
                         size={page.widgets[entry.widget]?.manifest.size ?? { w: entry.w, h: entry.h }}
                         state={visitor}
@@ -591,7 +592,7 @@ function PageCell({ entry, order, widget, page, tokens, source, place }: CellPro
   const [fault, setFault] = useState<{ revision: string; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
   if (!widget) return null;
-  const title = widget.manifest.title;
+  const title = shownTitle(widget.manifest);
   const style = { '--x': entry.x + 1, '--y': entry.y + 1, '--w': entry.w, '--h': entry.h, '--order': order } as React.CSSProperties;
   const currentFault = fault?.revision === widget.revision ? fault.message : null;
   return (

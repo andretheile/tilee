@@ -7,6 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { errorMessage, readInside, realRoot, type ReadResult } from './files.ts';
 import { DEFAULT_THEME } from './shared/theme.ts';
+import { renderTolerant } from '../../gallery/render.mjs';
 import {
   WIDGET_NAME_PATTERN,
   type BoardFile,
@@ -16,6 +17,8 @@ import {
   type WidgetManifest,
 } from './shared/types.ts';
 import { capProblems, parseJson, validateBoard, validateManifest, validateTheme } from './validate.ts';
+import { windowsOverLimit } from '@tilee/rules/refresh-window';
+import { PLAYBOOK_LIMITS, playbookSha } from '@tilee/rules/playbook';
 
 export interface WidgetSnapshot {
   manifest: WidgetManifest;
@@ -29,7 +32,18 @@ export interface WorkspaceSnapshot {
   widgets: Record<string, WidgetSnapshot>;
   /** Every directory under widgets/ with a valid name, shown or not. */
   widgetDirs: string[];
+  /**
+   * The tiles' playbooks (`playbooks/<widget>.md`), by the tile, of the tiles in `widgetDirs`: only a
+   * draft has them, and only the owner is ever given their text (playbooks-api.ts).
+   */
+  playbooks: Record<string, PlaybookFile>;
   problems: Problem[];
+}
+
+/** A tile's playbook as the workspace has it: its text and that text's SHA-256. */
+interface PlaybookFile {
+  text: string;
+  sha256: string;
 }
 
 export function revisionOf(content: string): string {
@@ -42,6 +56,7 @@ export function emptySnapshot(problems: Problem[]): WorkspaceSnapshot {
     theme: { ...DEFAULT_THEME },
     widgets: {},
     widgetDirs: [],
+    playbooks: {},
     problems,
   };
 }
@@ -132,7 +147,18 @@ async function loadWorkspaceUnsafe(root: WorkspaceReader): Promise<WorkspaceSnap
 
   // A file may cause only so many problems, however many fields it was given.
   problems.push(...capProblems([...boardProblems, ...themeProblems, ...widgetProblems]));
-  return { board, theme, widgets, widgetDirs: dirs, problems };
+  return { board, theme, widgets, widgetDirs: dirs, playbooks: await loadPlaybooks(root, dirs), problems };
+}
+
+/** The playbooks of the tiles in `dirs`; one larger than a playbook may be is none. */
+async function loadPlaybooks(root: WorkspaceReader, dirs: readonly string[]): Promise<Record<string, PlaybookFile>> {
+  const playbooks: Record<string, PlaybookFile> = {};
+  for (const name of dirs) {
+    const file = await root.read(`playbooks/${name}.md`);
+    if (!file.ok || Buffer.byteLength(file.text, 'utf8') > PLAYBOOK_LIMITS.bytes) continue;
+    playbooks[name] = { text: file.text, sha256: playbookSha(file.text) };
+  }
+  return playbooks;
 }
 
 /** A file that could not be read, as a problem; by why, never by the words. */
@@ -160,6 +186,20 @@ async function loadThemeFrom(root: WorkspaceReader, problems: Problem[]): Promis
   }
   const raw = parseJson(file.text, 'theme.json', problems);
   return raw === undefined ? { ...DEFAULT_THEME } : validateTheme(raw, problems);
+}
+
+/**
+ * What of a page's strings block the hub cannot fill when it serves the page, in either language
+ * (gallery/render.mjs, renderTolerant): each place once, as a warning. None for a page without one.
+ */
+function stringsProblems(html: string, file: string): Problem[] {
+  const seen = new Map<string, Problem>();
+  for (const lang of ['en', 'de'] as const) {
+    for (const p of renderTolerant(html, lang).problems) {
+      if (!seen.has(p.message)) seen.set(p.message, { level: 'warning', file, message: p.message });
+    }
+  }
+  return [...seen.values()];
 }
 
 async function loadWidgets(
@@ -213,8 +253,16 @@ async function loadWidgets(
     }
     const html = await root.read(htmlPath);
     if (!html.ok) problems.push(fileProblem(htmlPath, html));
+    else problems.push(...stringsProblems(html.text, htmlPath));
 
     if (manifest && html.ok) widgets[name] = { manifest, revision: revisionOf(html.text) };
+  }
+  // The windows beyond the hours a workspace has for them are not used, and the runner leaves out
+  // the same (rules/refresh-window.ts). A tile that runs at a connector keeps no workspace awake.
+  const windows = Object.entries(widgets).flatMap(([name, w]) => (w.manifest.refresh?.window && !w.manifest.runsAt ? [{ name, window: w.manifest.refresh.window }] : []));
+  for (const [name, why] of windowsOverLimit(windows)) {
+    delete widgets[name]!.manifest.refresh!.window;
+    problems.push({ level: 'error', file: `widgets/${name}/widget.json`, message: why });
   }
   return { widgets, dirs };
 }

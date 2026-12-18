@@ -4,7 +4,7 @@
 // hub's keep-alive every 25 seconds) are passed on as such, so that the reader knows the connection
 // lives.
 
-export interface SseEvent {
+interface SseEvent {
   event: string;
   data: string;
 }

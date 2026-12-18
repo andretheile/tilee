@@ -14,7 +14,8 @@
 //     stored status and reported to PUT /api/connector/refresh-status.
 //   - Their secrets, in a store of the connector's own with its own key, reported (names and times)
 //     to PUT /api/connector/secrets; the page encrypts a value for that key.
-//   - bin/board: a script reads and writes its own tile's data and updates its declared secrets;
+//   - bin/board: a script reads and writes its own tile's data, updates its declared secrets and
+//     ends its refresh window;
 //     every other command gets a sentence (board-socket.ts, `connector`).
 //   - Triggers: refresh, secret-set, secret-delete and tiles.
 
@@ -40,7 +41,7 @@ import {
   type HomeUserName,
 } from './connector-tiles.ts';
 import type { Exec, ExecUser } from './exec.ts';
-import { HubError, TriggerStream, answerTrigger, takeTrigger, type HubClient, type RefreshState, type Trigger, type TriggerResult } from './hub.ts';
+import { HubError, TriggerStream, answerTrigger, languageOf, takeTrigger, timeZoneOf, type HubClient, type RefreshState, type Trigger, type TriggerResult } from './hub.ts';
 import { errorText, type Logger } from './log.ts';
 import { isProblem, readManifest, resolveRefresh, type RefreshEntry } from './manifest.ts';
 import { createLauncher, type Launch } from './process.ts';
@@ -48,7 +49,7 @@ import { RefreshScheduler } from './scheduler.ts';
 import { SecretStore } from './secrets.ts';
 import type { SseEvent } from './sse.ts';
 import { Coalescer } from './timing.ts';
-import { tileRunDigest } from './tile-runs.ts';
+import { tileRunDigest } from '@tilee/rules/tile-runs';
 
 /** The exit code that has the container start again with new rules (compose.connector.yaml). */
 export const RESTART_CODE = 75;
@@ -149,13 +150,16 @@ export class Connector {
       hub: opts.hub,
       workspaceToken: opts.hub.token,
       connector: true,
+      endWindow: (widget) => this.scheduler.endWindow(widget),
       log: opts.log,
     });
     this.sync = new Coalescer(() => this.syncTiles());
     this.statusUpload = new Coalescer(async () => {
       if (!this.stream.connected) return;
       try {
-        await this.opts.hub.request('PUT', '/api/connector/refresh-status', { widgets: this.scheduler.status() });
+        const answered = await this.opts.hub.request('PUT', '/api/connector/refresh-status', { widgets: this.scheduler.status() });
+        this.scheduler.setTimeZone(timeZoneOf(answered));
+        this.scheduler.setLanguage(languageOf(answered));
       } catch (error) {
         this.log.warn('upload.status-failed', { error: errorText(error) });
       }
@@ -285,6 +289,8 @@ export class Connector {
     try {
       const body = (await this.opts.hub.request('GET', '/api/connector/refresh-status')) as { widgets?: unknown } | null;
       const widgets = body?.widgets;
+      this.scheduler.setTimeZone(timeZoneOf(body));
+      this.scheduler.setLanguage(languageOf(body));
       this.scheduler.seed(widgets && typeof widgets === 'object' && !Array.isArray(widgets) ? (widgets as Record<string, RefreshState>) : {});
       this.seeded = true;
     } catch (error) {

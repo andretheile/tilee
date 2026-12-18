@@ -3,12 +3,11 @@
 // origin only (widget-server.ts), at an address only the owner's shell gets.
 
 import type { Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { BACKGROUND_MAX_BYTES, checkImage } from './assets.ts';
 import { AccountGone } from './account-stands.ts';
 import { authEnded, type Env } from './auth.ts';
 import { assetUrl, type HubContext, type ServerParts } from './context.ts';
-import { apiError } from './http.ts';
+import { apiError, bodyMax } from './http.ts';
 import type { AssetsResponse } from './shared/types.ts';
 
 export function registerAssetRoutes(app: Hono<Env>, ctx: HubContext): void {
@@ -27,10 +26,7 @@ export function registerAssetRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.put(
     '/api/assets/background',
-    bodyLimit({
-      maxSize: BACKGROUND_MAX_BYTES,
-      onError: (c) => apiError(c, 413, 'image_too_large', `the picture may have at most ${BACKGROUND_MAX_BYTES / 1024 / 1024} MB`),
-    }),
+    bodyMax(BACKGROUND_MAX_BYTES, `the picture may have at most ${BACKGROUND_MAX_BYTES / 1024 / 1024} MB`, 'image_too_large'),
     async (c) => {
       const bytes = new Uint8Array(await c.req.arrayBuffer());
       if (bytes.byteLength === 0) return apiError(c, 400, 'invalid_image', 'send the picture as the body');

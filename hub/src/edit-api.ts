@@ -7,11 +7,10 @@
 // is written into the repo as it is, so anything a file would only get a warning for is refused.
 
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { authEnded, type Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { applyHubLayout, applyHubPageLayout, applyHubTheme, isHubNativeBoard, removeFromHubBoard, type HubAnswer } from './hub-board.ts';
-import { apiError } from './http.ts';
+import { apiError, bodyMax, workspaceOffline } from './http.ts';
 import { sharedWidget } from './shares.ts';
 import { allPinnedWidgets, BOARD_MAX_WIDGETS, countTiles, hasPinnedWidget, isFolder, normalizePinnedEntry, parseWidgetRef, WIDGET_NAME_PATTERN, type PinnedEntry, type PinnedTile, type Problem } from './shared/types.ts';
 import { checkThemeBody, isPlainObject, validateBoard } from './validate.ts';
@@ -54,8 +53,7 @@ export function tooManyHubEdits(c: Context<Env>, ctx: HubContext, user: string):
 export function registerEditRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
-  const limit = bodyLimit({ maxSize: 64 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 64 KB') });
-  const offline = (c: Context) => apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+  const limit = bodyMax(64 * 1024, 'the body may have at most 64 KB');
 
   const json = async (c: Context): Promise<unknown> => {
     try {
@@ -119,7 +117,7 @@ export function registerEditRoutes(app: Hono<Env>, ctx: HubContext): void {
       return apiError(c, 409, 'runner_before_folders', RUNNER_BEFORE_FOLDERS);
     }
     const trigger = server.triggers.send(user, { type: 'board-edit', layout: { pinned } });
-    if (!trigger) return offline(c);
+    if (!trigger) return workspaceOffline(c);
     return c.json({ trigger: trigger.id }, 202);
   });
 
@@ -151,7 +149,7 @@ export function registerEditRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     await server.sleep.awake(user, 'edit');
     const trigger = server.triggers.send(user, { type: 'board-edit', page: nextPage === null ? null : { pinned: nextPage } });
-    if (!trigger) return offline(c);
+    if (!trigger) return workspaceOffline(c);
     return c.json({ trigger: trigger.id }, 202);
   };
 
@@ -167,7 +165,7 @@ export function registerEditRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     await server.sleep.awake(user, 'edit');
     const trigger = server.triggers.send(user, { type: 'board-edit', theme: check.theme });
-    if (!trigger) return offline(c);
+    if (!trigger) return workspaceOffline(c);
     return c.json({ trigger: trigger.id }, 202);
   });
 

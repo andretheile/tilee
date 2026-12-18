@@ -236,8 +236,10 @@ export const standInResults = (text: string): any[] => {
 export const script = (steps: unknown[]) => `Do the steps.\nSTAND-IN-SCRIPT: ${JSON.stringify(steps)}`;
 
 /**
- * The processes of `user` in a table of `ps -ww -eo user:12,pid,ppid,args`, without the exec services.
- * `-ww`: a command may run on a pseudo-terminal, where ps cuts every line to the terminal's width
- * (80 columns on the test machine), and the services' names with it.
+ * The processes of `user` in a table of `ps -ww -o user:12,pid,ppid,args -u <users>`, without the exec services
+ * and the ps itself. `-ww`: a command may run on a pseudo-terminal, where ps cuts every line to the terminal's width
+ * (80 columns on the test machine), and the services' names with it. `-u`: only the users a case is about, all of
+ * whose processes it lists; the whole table (the exec services of every user, two for each project and command
+ * user) would outgrow the 4000 characters the stand-in model keeps of an output.
  */
-export const processesOf = (table: string, user: string) => table.split('\n').filter((l) => l.trim().split(/\s+/)[0] === user && !l.includes('board-start') && !/\bps (-ww )?-eo\b/.test(l));
+export const processesOf = (table: string, user: string) => table.split('\n').filter((l) => l.trim().split(/\s+/)[0] === user && !l.includes('board-start') && !/\bps (-ww )?-e?o\b/.test(l));

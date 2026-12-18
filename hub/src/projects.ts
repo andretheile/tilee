@@ -19,9 +19,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { transaction } from './accounts.ts';
 import { packageKey, packageLock, type LockedPackage, type PackagesRequestBody, type ProjectRequestBody, type RepositoryRequestBody } from '@tilee/rules/project-request';
-import type { EntryProjectPart, EntryProjectView, PackageChanges, ProjectLicence, PackageVersion, ProjectRequestView, ProjectView, ProjectRecordForRunner } from './shared/types.ts';
+import type { EntryProjectPart, EntryProjectView, PackageChanges, ProjectLicence, PackageVersion, ProjectRequestView, ProjectSettingsSummary, ProjectView, ProjectRecordForRunner } from './shared/types.ts';
 import { PROJECT_SLOTS } from './shared/types.ts';
+import { commandDigestText, offeredContext, readCommands } from '@tilee/rules/project-commands';
+import { readSettings } from '@tilee/rules/project-settings';
 import type { TriggerHub } from './triggers.ts';
+import { packageWords, settingsReading, type ProjectSettingsStore } from './project-settings.ts';
 
 /** The newest answered requests an account keeps. */
 const ANSWERED_KEPT = 20;
@@ -44,6 +47,57 @@ interface StateReport {
   lock?: string | null;
   env: 'python' | 'node' | null;
   message: string | null;
+  /** Packages: what the runner read of the package's contract (projects-api.ts bounds it). */
+  contract?: ContractReport;
+}
+
+interface ContractReport {
+  lock: string;
+  found: boolean;
+  problem: string | null;
+  settings?: unknown;
+  settingsProblem: string | null;
+  commands?: unknown;
+  commandsProblem: string | null;
+}
+
+/** What the hub keeps of a contract's reading: its three columns, as text. */
+interface KeptReading {
+  contract: string;
+  settings: string | null;
+  commands: string | null;
+}
+
+/**
+ * The hub's second check of a reading: the declared settings and the offered commands read again
+ * with the shared rules, which a runner of a stranger's might not have applied; what they refuse is
+ * not kept, and the reading says why instead. Each offered command keeps its digest, the hub's own.
+ */
+function checkedReading(r: ContractReport): KeptReading {
+  let settings: string | null = null;
+  let settingsProblem = r.found && !r.problem ? r.settingsProblem : null;
+  if (r.found && !r.problem && r.settings !== undefined && r.settings !== null) {
+    const read = readSettings(r.settings);
+    if ('problem' in read) settingsProblem = `the workspace sent settings the rules refuse: ${read.problem}`.slice(0, MESSAGE_MAX);
+    else {
+      settings = JSON.stringify(read.settings);
+      settingsProblem = null;
+    }
+  }
+  let commands: string | null = null;
+  let commandsProblem = r.found && !r.problem ? r.commandsProblem : null;
+  if (r.found && !r.problem && r.commands !== undefined && r.commands !== null) {
+    const raw = r.commands as { scripts?: unknown; commands?: unknown; exit_codes?: unknown };
+    const read = typeof raw === 'object' && !Array.isArray(raw) ? readCommands({ commands: raw.commands }, raw.exit_codes, offeredContext(raw)) : { problem: 'the offer is not a table' };
+    if ('problem' in read) commandsProblem = `the workspace sent commands the rules refuse: ${read.problem}`.slice(0, MESSAGE_MAX);
+    else {
+      const offered = read.offered;
+      commands = JSON.stringify({ ...offered, commands: offered.commands.map((c) => ({ ...c, digest: createHash('sha256').update(commandDigestText(c), 'utf8').digest('hex') })) });
+      commandsProblem = null;
+    }
+  }
+  const contract = JSON.stringify({ lock: r.lock, found: r.found, problem: r.found ? r.problem : null, settingsProblem, commandsProblem });
+  return { contract, settings, commands };
 }
 
 interface RecordRow {
@@ -67,6 +121,9 @@ interface RecordRow {
   state_env: string | null;
   state_message: string | null;
   offered_by: string | null;
+  contract_json: string | null;
+  settings_json: string | null;
+  commands_offered_json: string | null;
 }
 
 interface RequestRow {
@@ -191,12 +248,14 @@ export class ProjectHub {
   readonly #publish: (user: string) => void;
   readonly #now: () => number;
   readonly #sent = new Map<string, number[]>();
+  readonly #settings: ProjectSettingsStore | null;
   #doneListener: DoneListener | null = null;
 
-  constructor(options: { db: DatabaseSync; triggers: TriggerHub; publish(user: string): void; now?: () => number }) {
+  constructor(options: { db: DatabaseSync; triggers: TriggerHub; publish(user: string): void; settings?: ProjectSettingsStore; now?: () => number }) {
     this.#db = options.db;
     this.#triggers = options.triggers;
     this.#publish = options.publish;
+    this.#settings = options.settings ?? null;
     this.#now = options.now ?? Date.now;
   }
 
@@ -241,6 +300,7 @@ export class ProjectHub {
         state: r.state as ProjectView['state'],
         env: r.state_env === 'python' || r.state_env === 'node' ? (r.state_env as 'python' | 'node') : null,
         message: r.state_message,
+        settings: this.#settingsSummary(user, r.name, r.source),
       };
       if (r.source === 'packages') {
         const packages = lockedPackages(r.lock);
@@ -274,6 +334,13 @@ export class ProjectHub {
     });
   }
 
+  /** Its settings as the list shows them: the page reads the settings themselves when it opens their part. */
+  #settingsSummary(user: string, name: string, source: string): ProjectSettingsSummary {
+    const view = source === 'packages' ? this.#settings?.view(user, name) : null;
+    if (!view) return { state: source === 'packages' ? 'not_read' : 'repository', count: 0, missing: [], savedAt: null, proposals: [] };
+    return { state: view.state, count: view.settings.length, missing: view.missing, savedAt: view.savedAt, proposals: view.proposals };
+  }
+
   /**
    * A project of the record, for an offer of a tile that names it: none, a repository's, or packages
    * with the part an entry would keep of it (a copy of the record now) and whether it is ready.
@@ -291,12 +358,30 @@ export class ProjectHub {
 
   /** The runner's report of each project's state; kept only for projects of the record. */
   report(user: string, projects: StateReport[]): void {
-    const sources = new Map(this.#records(user).map((r) => [r.name, r.source]));
+    const rows = new Map(this.#records(user).map((r) => [r.name, r]));
     let changed = false;
+    let valuesChanged = false;
     transaction(this.#db, () => {
       for (const p of projects) {
-        const source = sources.get(p.name);
-        if (!source) continue;
+        const row = rows.get(p.name);
+        if (!row) continue;
+        const source = row.source;
+        // What a package declares: kept for the lock of the record only, as the rules let it be.
+        if (source === 'packages' && p.contract && p.contract.lock === row.lock_sha256) {
+          const kept = checkedReading(p.contract);
+          if (kept.contract !== row.contract_json || kept.settings !== row.settings_json || kept.commands !== row.commands_offered_json) {
+            this.#db
+              .prepare('UPDATE workspace_projects SET contract_json = ?, settings_json = ?, commands_offered_json = ? WHERE user_id = ? AND name = ? AND lock_sha256 = ?')
+              .run(kept.contract, kept.settings, kept.commands, user, p.name, row.lock_sha256);
+            // The page's list says what is declared now (a tile's settings step follows it).
+            changed = true;
+            // The person's values follow what this version of the package declares (project-settings.ts).
+            if (this.#settings?.follow(user, p.name, settingsReading(kept.contract, kept.settings), packageWords(row.package, row.lock))) {
+              valuesChanged = true;
+              changed = true;
+            }
+          }
+        }
         // Each kind keeps what it has: a repository's commit, or the lock packages are built from.
         const commit = source === 'repository' ? p.commit : null;
         const lock = source === 'packages' ? (p.lock ?? null) : null;
@@ -310,6 +395,7 @@ export class ProjectHub {
         if (Number(result.changes) > 0) changed = true;
       }
     });
+    if (valuesChanged) this.#settings?.sendList(user);
     if (changed) this.#publish(user);
   }
 
@@ -620,8 +706,15 @@ export class ProjectHub {
             .run(user, row.name, String(body.package ?? ''), lock, row.lock_sha256, hosts, String(body.purpose ?? ''), now, take ? String(take.by ?? '').slice(0, 120) : null, take && typeof take.user === 'string' ? take.user : null);
         } else {
           this.#db
-            .prepare("UPDATE workspace_projects SET lock = ?, lock_sha256 = ?, hosts = ?, agreed_at = ? WHERE user_id = ? AND name = ? AND source = 'packages'")
-            .run(lock, row.lock_sha256, hosts, now, user, row.name);
+            .prepare(
+              // Another lock: what was read of the old one's contract goes (the runner reads the new one's).
+              `UPDATE workspace_projects SET lock = ?, lock_sha256 = ?, hosts = ?, agreed_at = ?,
+                 contract_json = CASE WHEN lock_sha256 IS ? THEN contract_json END,
+                 settings_json = CASE WHEN lock_sha256 IS ? THEN settings_json END,
+                 commands_offered_json = CASE WHEN lock_sha256 IS ? THEN commands_offered_json END
+               WHERE user_id = ? AND name = ? AND source = 'packages'`,
+            )
+            .run(lock, row.lock_sha256, hosts, now, row.lock_sha256, row.lock_sha256, row.lock_sha256, user, row.name);
         }
         return;
       }
@@ -654,8 +747,11 @@ export class ProjectHub {
 
   /** The person removes a project: gone from the record at once; the runner empties its folder. */
   remove(user: string, name: string): boolean {
+    // Its settings' values and proposals go with it (the tables refer to its record).
+    const hadValues = this.#settings?.hasValues(user, name) ?? false;
     const removed = this.#db.prepare('DELETE FROM workspace_projects WHERE user_id = ? AND name = ?').run(user, name);
     if (Number(removed.changes) === 0) return false;
+    if (hadValues) this.#settings?.listChanged(user);
     this.#db
       .prepare("UPDATE project_requests SET status = 'declined', answered_at = ?, message = 'The project was removed.' WHERE user_id = ? AND name = ? AND status = 'pending'")
       .run(this.#now(), user, name);
@@ -664,7 +760,12 @@ export class ProjectHub {
     return true;
   }
 
-  /** A change being carried out keeps the workspace busy. */
+  /** The page hears that something of the projects changed (their settings' values). */
+  changed(user: string): void {
+    this.#publish(user);
+  }
+
+    /** A change being carried out keeps the workspace busy. */
   applying(user: string): number {
     return (this.#db.prepare("SELECT COUNT(*) AS n FROM project_requests WHERE user_id = ? AND status = 'applying'").get(user) as { n: number }).n;
   }

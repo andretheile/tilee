@@ -2,6 +2,7 @@ import type { SourceStore } from './sources.ts';
 import type { PublishHub } from './publish.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import type { AccountStore } from './accounts.ts';
+import type { ArrangedBoards } from './arranged.ts';
 import type { AgentAccessStore } from './agent-access.ts';
 import type { CheckHub } from './checks.ts';
 import type { CodeHub } from './codes.ts';
@@ -39,6 +40,7 @@ import type { GalleryHub } from './galleries.ts';
 import type { GalleryProposals } from './gallery-proposals.ts';
 import type { BusyNowFile } from './busy.ts';
 import type { CopyJudge, TakeWaits } from './library-api.ts';
+import type { PlaybookStore } from './playbooks.ts';
 import type { EventBus } from './events.ts';
 import type { ConcurrencyLimit, FailureLimiter, OpenCounts, RateLimiter } from './limiter.ts';
 import type { RuntimeErrorLog } from './runtime-errors.ts';
@@ -65,6 +67,7 @@ import type { PairingNotices } from './pairing.ts';
 import type { RunnerUploads } from './runner-uploads.ts';
 import type { TileExports } from './export.ts';
 import type { ProjectHub } from './projects.ts';
+import type { ProjectSettingsStore } from './project-settings.ts';
 import type { NoticeStore } from './notices.ts';
 import type { TileLibraries } from './tile-libraries.ts';
 
@@ -128,6 +131,8 @@ export interface ServerParts {
   tileChats: TileChatStore;
   /** Routines and their scheduler. */
   routines: RoutineHub;
+  /** The board's order for a day, which the routine that arranges the board sent (arranged.ts). */
+  arranged: ArrangedBoards;
   /** A tile's lines on the phone: the switches, and the timer that sends them. */
   lineTells: LineTells;
   /** The users' background pictures. */
@@ -184,6 +189,8 @@ export interface ServerParts {
   proposals: GalleryProposals | null;
   /** Takes that wait for their runner's answer. */
   takes: TakeWaits;
+  /** The tiles' instructions for the assistant that the person switched off, and the switches under way. */
+  playbooks: PlaybookStore;
   /** Boards that live on the hub: each account's queue of edits, their limits, their history. */
   hubBoards: HubBoards;
   /** What only this process knows is in progress, written for `hub admin busy`. */
@@ -216,6 +223,8 @@ export interface ServerParts {
   tileExports: TileExports;
   /** External repository projects and owner-approved update proposals. */
   projects: ProjectHub;
+  /** The values of the projects' settings, the person's (project-settings.ts). */
+  projectSettings: ProjectSettingsStore;
   /** Accounts being deleted, from their mark on. Set once the hub's context exists. */
   deletions: AccountDeletions;
   /** What each account saw and dismissed of its notices, and their list (notices.ts). */

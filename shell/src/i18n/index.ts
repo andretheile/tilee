@@ -116,7 +116,7 @@ export function useLanguage(): Language {
  * The locale for Intl: the browser's own variant of the page's language when it has one (en-GB,
  * de-AT), so that an English page in a British browser writes dates the British way; else the language.
  */
-function locale(): string {
+export function locale(): string {
   const list = typeof navigator === 'undefined' ? [] : navigator.languages?.length ? navigator.languages : [navigator.language];
   return list.find((tag) => tag?.toLowerCase().split('-')[0] === current) ?? current;
 }

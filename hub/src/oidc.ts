@@ -35,19 +35,19 @@ import type { OidcProvider } from './oidc-settings.ts';
 import { safeEqual } from './secrets.ts';
 
 /** The algorithms an ID token may be signed with, whatever a provider offers besides. */
-export const ID_TOKEN_ALGORITHMS = ['RS256', 'PS256', 'ES256', 'EdDSA'] as const;
+const ID_TOKEN_ALGORITHMS = ['RS256', 'PS256', 'ES256', 'EdDSA'] as const;
 type IdTokenAlgorithm = (typeof ID_TOKEN_ALGORITHMS)[number];
 
 /** `exp`, `iat` and `nbf` are judged with this much leeway, in seconds. */
 export const CLOCK_LEEWAY_S = 60;
 /** The discovery document is kept this long, then fetched again at its next use. */
-export const DISCOVERY_KEEP_MS = 24 * 60 * 60_000;
+const DISCOVERY_KEEP_MS = 24 * 60 * 60_000;
 /** A discovery document that could not be fetched again is tried again at most this often. */
-export const DISCOVERY_RETRY_MS = 60_000;
+const DISCOVERY_RETRY_MS = 60_000;
 /** The JWKS is kept this long. */
-export const JWKS_KEEP_MS = 60 * 60_000;
+const JWKS_KEEP_MS = 60 * 60_000;
 /** An unknown `kid` fetches the JWKS again at most this often. */
-export const JWKS_REFETCH_MS = 60_000;
+const JWKS_REFETCH_MS = 60_000;
 
 export interface OidcRequestLimits {
   /** Every request to the provider ends after this long. */
@@ -56,7 +56,7 @@ export interface OidcRequestLimits {
   answerBytes: number;
 }
 
-export const OIDC_REQUEST_LIMITS: OidcRequestLimits = { requestMs: 10_000, answerBytes: 64 * 1024 };
+const OIDC_REQUEST_LIMITS: OidcRequestLimits = { requestMs: 10_000, answerBytes: 64 * 1024 };
 
 /** An ID token larger than this is none. */
 const MAX_ID_TOKEN_CHARS = 16 * 1024;

@@ -106,6 +106,9 @@
     width: 34px; height: 34px; fill: none; stroke: var(--board-accent);
     stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
   }
+  /* Opened, an empty tile says so in the upper third of its sheet, not in the middle of it. */
+  :root[data-view='open'] .t-empty { flex: none; margin: 15vh auto 0; max-width: 32em; gap: 8px; }
+  :root[data-view='open'] .t-empty svg { width: 48px; height: 48px; }
   /* A finger: 44 pixels to touch, and 16 pixels of text in a field, below which a phone zooms in. */
   @media (pointer: coarse) {
     .t-button, .t-field { min-height: 44px; }
@@ -136,6 +139,33 @@
   var shell = window.parent;
   var shellOrigin = config.shellOrigin;
   var root = document.documentElement;
+
+  /**
+   * The language of the page the tile is on (`en` or `de`), as the hub got it from the frame's
+   * address, and the page's locale for Intl, read here from that address (`locale=`, the pattern of
+   * shared/types.ts FRAME_LOCALE_PATTERN, in its canonical form; else the language). Fixed for the
+   * frame's life (the board loads its frames again when the person switches). A document opened
+   * without a language follows the browser: German if its language is, else English.
+   */
+  /** @type {{ lang: 'en' | 'de', locale: string }} */
+  var LANG = (function () {
+    /** @type {'en' | 'de'} */
+    var lang;
+    if (config.lang === 'en' || config.lang === 'de') lang = config.lang;
+    else lang = /^de\b/i.test(String((typeof navigator !== 'undefined' && navigator.language) || '')) ? 'de' : 'en';
+    /** @type {string} */
+    var locale = lang;
+    try {
+      var given = /[?&]locale=([^&#]*)/.exec(String(window.location.search || ''));
+      var tag = given ? decodeURIComponent(given[1] || '') : '';
+      if (/^(en|de)(-[A-Za-z0-9]{1,8}){0,3}$/.test(tag) && tag.slice(0, 2) === lang) locale = Intl.getCanonicalLocales(tag)[0] || lang;
+    } catch {
+      // A tag of the right shape that is no locale (such as `en-a`): the language alone.
+    }
+    return { lang: lang, locale: locale };
+  })();
+  // The page's language, unless the page says its own.
+  if (!root.getAttribute('lang')) root.setAttribute('lang', LANG.lang);
 
   /**
    * `updatedAt` is the version of `data` a board.update is based on; `by` and `byMe` say who changed
@@ -729,6 +759,12 @@
     get name() {
       return config.name;
     },
+    get lang() {
+      return LANG.lang;
+    },
+    get locale() {
+      return LANG.locale;
+    },
     get data() {
       return state.data;
     },
@@ -837,6 +873,8 @@
         waitingForInit.splice(0).forEach(function (resolve) {
           resolve();
         });
+        watchEmpty();
+        if (VIEW === 'cover') watchExtent();
         break;
       case 'board:people':
         if (state.initialized) receivePeople(message.people);
@@ -912,6 +950,236 @@
       }
     }
   });
+
+  /**
+   * Whether the page says it has nothing to show: `is-empty` on its body, which it sets where it draws
+   * its empty state. Told to the board once its first data was handled (after the listeners that ran
+   * on it, and what they started at once), then at every change; the board shows such a tile
+   * collapsed. Never measured: the same at every size.
+   */
+  function watchEmpty() {
+    /** @type {boolean | null} */
+    var said = null;
+    var tell = function () {
+      var empty = !!document.body && document.body.classList.contains('is-empty');
+      if (empty === said) return;
+      said = empty;
+      post({ type: 'board:empty', empty: empty });
+    };
+    setTimeout(function () {
+      tell();
+      if (document.body) new MutationObserver(tell).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    }, 0);
+  }
+
+  /** The most elements one measure of the cover looks at; past them the whole frame counts as drawn. */
+  var EXTENT_MOST_ELEMENTS = 3000;
+  /** At most four reports of the band a second; the last one wins. */
+  var EXTENT_GAP_MS = 250;
+  /** Elements that are drawn as themselves; the measure does not look into them. */
+  /** @type {Record<string, true>} */
+  var DRAWN = { img: true, svg: true, canvas: true, video: true, input: true, select: true, textarea: true, button: true, progress: true, meter: true, iframe: true, object: true, embed: true };
+
+  /**
+   * The alpha of a computed colour: 0 for transparent, else what its rgba() or `/ a` says, else 1.
+   * @param {string} color
+   */
+  function alphaOf(color) {
+    if (!color || color === 'transparent') return 0;
+    var slash = /\/\s*([\d.]+)(%?)\s*\)$/.exec(color);
+    if (slash) return parseFloat(slash[1] || '1') / (slash[2] ? 100 : 1);
+    var rgba = /^rgba\(([^)]*)\)$/.exec(color);
+    if (rgba) return parseFloat((rgba[1] || '').split(',')[3] || '1');
+    return 1;
+  }
+
+  /**
+   * Whether an element paints something of its own: a background, a border or a shadow.
+   * @param {CSSStyleDeclaration} style
+   */
+  function paints(style) {
+    if (style.backgroundImage !== 'none' || alphaOf(style.backgroundColor) > 0 || style.boxShadow !== 'none') return true;
+    var sides = ['Top', 'Right', 'Bottom', 'Left'];
+    for (var i = 0; i < sides.length; i++) {
+      var side = /** @type {Record<string, string>} */ (/** @type {unknown} */ (style));
+      if (parseFloat(side['border' + sides[i] + 'Width'] || '0') > 0 && side['border' + sides[i] + 'Style'] !== 'none' && side['border' + sides[i] + 'Style'] !== 'hidden' && alphaOf(side['border' + sides[i] + 'Color'] || '') > 0) return true;
+    }
+    return false;
+  }
+
+  /**
+   * The band of the cover in which something is drawn, in the frame's pixels, and whether drawn content
+   * runs below the frame outside a box of the page's own that scrolls (`more`): text, what is drawn as
+   * itself (images, controls, charts) and elements with a background, border or shadow of their own
+   * (not html or body), each clipped by the ancestors that clip it and capped at the frame. Hidden
+   * subtrees do not count. With `t-fill` on the body, or past EXTENT_MOST_ELEMENTS, the whole frame.
+   * Null while the frame has no height (a collapsed tile).
+   * @returns {{ top: number, bottom: number, more: boolean } | null}
+   */
+  function measureExtent() {
+    var height = window.innerHeight;
+    var width = window.innerWidth;
+    var body = document.body;
+    if (!body || !(height > 0)) return null;
+    if (body.classList.contains('t-fill')) return { top: 0, bottom: height, more: false };
+    var top = Infinity;
+    var bottom = -Infinity;
+    var more = false;
+    var count = 0;
+    var whole = false;
+    var range = document.createRange();
+    /**
+     * @param {{ left: number, top: number, right: number, bottom: number }} rect
+     * @param {{ left: number, top: number, right: number, bottom: number }} clip
+     * @param {boolean} scrolls
+     */
+    var add = function (rect, clip, scrolls) {
+      var l = Math.max(rect.left, clip.left, 0);
+      var r = Math.min(rect.right, clip.right, width);
+      var t = Math.max(rect.top, clip.top);
+      var b = Math.min(rect.bottom, clip.bottom);
+      if (r <= l || b <= t) return;
+      if (b > height + 0.5 && !scrolls) more = true;
+      t = Math.max(t, 0);
+      b = Math.min(b, height);
+      if (b <= t) return;
+      if (t < top) top = t;
+      if (b > bottom) bottom = b;
+    };
+    /**
+     * @param {Element} element
+     * @param {{ left: number, top: number, right: number, bottom: number }} clip
+     * @param {boolean} scrolls
+     * @param {boolean} shown
+     * @param {number} line its line height, in the frame's pixels
+     */
+    var walk = function (element, clip, scrolls, shown, line) {
+      for (var child = element.firstChild; child && !whole; child = child.nextSibling) {
+        if (child.nodeType === 3) {
+          if (!shown || !/\S/.test(/** @type {Text} */ (child).data)) continue;
+          range.selectNodeContents(child);
+          // A text's lines, as high as their line boxes: its glyphs and the room the line gives them.
+          var lines = range.getClientRects();
+          if (lines.length === 0) continue;
+          var first = lines[0];
+          var last = lines[lines.length - 1];
+          var span = range.getBoundingClientRect();
+          var above = first ? Math.max(0, (line - first.height) / 2) : 0;
+          var below = last ? Math.max(0, (line - last.height) / 2) : 0;
+          add({ left: span.left, right: span.right, top: span.top - above, bottom: span.bottom + below }, clip, scrolls);
+          continue;
+        }
+        if (child.nodeType !== 1) continue;
+        if (++count > EXTENT_MOST_ELEMENTS) {
+          whole = true;
+          return;
+        }
+        var node = /** @type {Element} */ (child);
+        var style = window.getComputedStyle(node);
+        if (style.display === 'none' || parseFloat(style.opacity) === 0 || style.getPropertyValue('content-visibility') === 'hidden') continue;
+        var visible = style.visibility === 'visible';
+        var rect = style.display === 'contents' ? null : node.getBoundingClientRect();
+        var drawn = DRAWN[node.localName] === true;
+        if (rect && visible && (drawn || paints(style))) add(rect, clip, scrolls);
+        if (drawn) continue;
+        var inner = clip;
+        var innerScrolls = scrolls;
+        if (rect && (style.overflowX !== 'visible' || style.overflowY !== 'visible')) {
+          inner = { left: Math.max(clip.left, rect.left), top: Math.max(clip.top, rect.top), right: Math.min(clip.right, rect.right), bottom: Math.min(clip.bottom, rect.bottom) };
+          if (/^(auto|scroll|overlay)$/.test(style.overflowY)) innerScrolls = true;
+        }
+        walk(node, inner, innerScrolls, visible, lineOf(style));
+      }
+    };
+    // Lengths of the page's styles are in its own pixels, which the board's font size zooms (the root's zoom).
+    var bodyStyle = window.getComputedStyle(body);
+    var zoom = (parseFloat(window.getComputedStyle(root).getPropertyValue('zoom')) || 1) * (parseFloat(bodyStyle.getPropertyValue('zoom')) || 1);
+    /** @param {CSSStyleDeclaration} style */
+    var lineOf = function (style) {
+      var size = parseFloat(style.lineHeight);
+      return (Number.isFinite(size) ? size : (parseFloat(style.fontSize) || 0) * 1.2) * zoom;
+    };
+    // The root and the body clip at the frame anyway (the base keeps the cover from scrolling): what
+    // runs past it is what `more` tells.
+    walk(body, { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity }, false, bodyStyle.visibility === 'visible', lineOf(bodyStyle));
+    if (whole) return { top: 0, bottom: height, more: false };
+    var padTop = (parseFloat(bodyStyle.paddingTop) || 0) * zoom;
+    var padBottom = (parseFloat(bodyStyle.paddingBottom) || 0) * zoom;
+    if (top === Infinity) return { top: 0, bottom: Math.min(height, Math.ceil(padTop + padBottom)), more: more };
+    return { top: Math.max(0, Math.floor(top - padTop)), bottom: Math.min(height, Math.ceil(bottom + padBottom)), more: more };
+  }
+
+  /**
+   * Tells the board where on the cover something is drawn (`board:extent`), so that on a phone it shows
+   * that band of the frame, whose own size never changes. After the first data was handled, when the
+   * fonts are there, and after every change that may move something: a size, the page's elements, a
+   * picture or a font that arrived. One measure an animation frame (or a tenth of a second where the
+   * browser draws no frames for this one), a report only when the band moved by a pixel or `more`
+   * changed, at most four a second. Nothing while the frame has no height.
+   */
+  function watchExtent() {
+    /** @type {{ top: number, bottom: number, more: boolean } | null} */
+    var said = null;
+    /** @type {{ top: number, bottom: number, more: boolean } | null} */
+    var waiting = null;
+    var sentAt = 0;
+    var sendTimer = 0;
+    var asked = false;
+    var frame = 0;
+    var fallback = 0;
+    var send = function () {
+      var wait = sentAt + EXTENT_GAP_MS - Date.now();
+      if (wait > 0) {
+        if (!sendTimer) {
+          sendTimer = window.setTimeout(function () {
+            sendTimer = 0;
+            send();
+          }, wait);
+        }
+        return;
+      }
+      if (!waiting) return;
+      said = waiting;
+      waiting = null;
+      sentAt = Date.now();
+      post({ type: 'board:extent', top: said.top, bottom: said.bottom, more: said.more });
+    };
+    var measure = function () {
+      if (!asked) return;
+      asked = false;
+      if (frame && window.cancelAnimationFrame) window.cancelAnimationFrame(frame);
+      window.clearTimeout(fallback);
+      var extent = measureExtent();
+      if (!extent) return;
+      var same = said !== null && Math.abs(extent.top - said.top) < 1 && Math.abs(extent.bottom - said.bottom) < 1 && extent.more === said.more;
+      waiting = same ? null : extent;
+      if (waiting) send();
+    };
+    var ask = function () {
+      if (asked) return;
+      asked = true;
+      frame = window.requestAnimationFrame ? window.requestAnimationFrame(measure) : 0;
+      fallback = window.setTimeout(measure, 100);
+    };
+    setTimeout(function () {
+      ask();
+      var body = document.body;
+      if (body) new MutationObserver(ask).observe(body, { subtree: true, childList: true, characterData: true, attributes: true });
+      if (typeof ResizeObserver === 'function') {
+        var sizes = new ResizeObserver(ask);
+        sizes.observe(root);
+        if (body) sizes.observe(body);
+      }
+      window.addEventListener('resize', ask);
+      // A picture that arrived; load does not bubble, so it is caught on its way down.
+      document.addEventListener('load', ask, true);
+      var fonts = document.fonts;
+      if (fonts) {
+        fonts.ready.then(ask, function () {});
+        fonts.addEventListener('loadingdone', ask);
+      }
+    }, 0);
+  }
 
   window.addEventListener('error', function (event) {
     var error = event.error;

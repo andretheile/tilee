@@ -40,6 +40,7 @@ import { EmbedClient, EmbedIndex } from './embed.ts';
 import { searchLimiter } from './embed-api.ts';
 import { Gallery, LibraryStore } from './library.ts';
 import { CopyJudge, librarySource, TakeWaits } from './library-api.ts';
+import { PlaybookStore } from './playbooks.ts';
 import { GalleryHub, type GalleryFetchOptions } from './galleries.ts';
 import type { HOST_LIMITS } from './gallery-host.ts';
 import { GalleryProposals } from './gallery-proposals.ts';
@@ -69,6 +70,7 @@ import { TablesAndKeptHub } from './tables-and-kept.ts';
 import { QueryHub } from './queries.ts';
 import { UsageStore } from './usage.ts';
 import { RoutineHub } from './routines.ts';
+import { ArrangedBoards } from './arranged.ts';
 import { RuntimeErrorLog } from './runtime-errors.ts';
 import { SecretReports } from './secret-reports.ts';
 import { MailboxStore } from './mailboxes.ts';
@@ -98,6 +100,7 @@ import { SourceStore } from './sources.ts';
 import { PublishHub } from './publish.ts';
 import { PUBLISH_SITE_BODY_MAX_BYTES } from './publish-api.ts';
 import { ProjectHub } from './projects.ts';
+import { ProjectSettingsStore } from './project-settings.ts';
 import { adminNoticesChanged, noticesChanged } from './notice-events.ts';
 import { NoticeStore } from './notices.ts';
 import { sharedWidget } from './shares.ts';
@@ -238,6 +241,8 @@ export const TOKEN_CHECK_MS = 2000;
 /** Sign-in attempts per client address in the window, and password hashes at once. */
 export const SIGN_IN_ATTEMPTS = 30;
 const SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
+/** How often the hub looks whether an idea that brought instructions for the assistant was hidden meanwhile. */
+const PLAYBOOK_SWEEP_MS = 30_000;
 export const PASSWORD_CHECKS = 2;
 
 function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions, store: DataStore, workers: HubWorkers): ServerParts {
@@ -311,13 +316,18 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         case 'sleep':
           parts.sleep.answered(user, outcome.ok, outcome.message, timedOut);
           return;
-        // A take stores the example as the copy's first data, then tells the page; an update tells it.
+        // A take and an update tell the page (a take writes no data).
         case 'library-take':
         case 'library-update':
           parts.takes.answered(user, outcome);
           return;
         // The update's dialog waits for this answer itself (library-api.ts).
         case 'library-update-check':
+          return;
+        // A switch of a tile's instructions for the assistant: settled by its answer, which the page hears too.
+        case 'playbook-set':
+          parts.playbooks.answered(user, outcome, record, timedOut);
+          bus.publish(user, { event: 'trigger', data: outcome });
           return;
         // The mailbox's paths wait for the answer and give it to the page; other pages hear that it changed.
         case 'mail-set':
@@ -339,8 +349,10 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       bus.publish(user, { event: 'workspace', data: workspaceStatus(parts, user) });
       // A workspace that went offline is a notice while it lasts.
       noticesChanged(bus, user);
-      // Waiting messages go out once the runner is back; a sign-in cannot go on without it.
+      // Waiting messages go out once the runner is back; a sign-in cannot go on without it. The
+      // switches off of instructions for the assistant that waited for it go first, and its runs wait for them.
       if (online) {
+        parts.playbooks.runnerBack(user);
         parts.chat.dispatch(user);
         // A channel's message that waited for the runner goes on.
         parts.channels.runnerBack(user);
@@ -379,6 +391,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
   const tileChats = new TileChatStore({ db, now: options.now, changed: (user) => bus.publish(user, { event: 'tile-chats', data: {} }) });
   /** The user's board, as far as this process holds it: where a tile's folder is. */
   const pinnedOf = (user: string) => parts.snapshots.current(user, 'draft')?.snapshot.board.pinned ?? [];
+  /** The tiles' playbooks the working board holds, as far as this process holds it. */
+  const playbooksOf = (user: string) => parts.snapshots.current(user, 'draft')?.snapshot.playbooks ?? {};
   const chat = new ChatHub({
     db,
     triggers,
@@ -395,6 +409,11 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       parts.channels.runEnded(user, run);
     },
     proposals: (user, run) => parts.routines.proposedBy(user, run).length,
+    // A builder's answer says when it changed a tile that is in this server's gallery.
+    offered: (user, widget) => {
+      const entry = parts.library.entryOf(user, widget);
+      return entry !== null && entry.removedAt === null;
+    },
     // A run its widget asked for also only while that is still allowed.
     routineAllowed: (user, routine, run) => parts.routines.mayStart(user, routine, run),
     // A routine runs only once allowed, so its level is what the user allowed.
@@ -403,7 +422,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     listedModels: (user, agent) => parts.agents.agent(user, agent)?.models ?? [],
     // While a check of an agent is going, the user's runs wait, and while the
     // workspace gets ready to sleep or its stop is under way.
-    held: (user) => parts.checks.going(user) !== null || parts.sleep.holds(user),
+    // And the assistant's runs while instructions for it that the person switched off are still in the workspace.
+    held: (user, mode) => parts.checks.going(user) !== null || parts.sleep.holds(user) || (mode === 'assistant' && parts.playbooks.holds(user)),
     // The hub's own check before a run starts: paused, or its time is up.
     unavailable: (user, agent) => access.unavailable(user, agent)?.message ?? null,
     // Every run is told the person's language, when they chose one.
@@ -426,10 +446,15 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       const row = tileChats.get(user, key);
       if (!row) return null;
       const pinned = pinnedOf(user);
+      // The playbooks the workspace has of the chat's widgets: the agent is told where they are.
+      const playbooks = (widgets: readonly string[]) => widgets.filter((w) => Object.hasOwn(playbooksOf(user), w));
       const folder = folderByKey(pinned, key);
-      if (folder) return { title: row.title, folder: true, widgets: folder.subTiles.map((sub) => sub.widget).filter((w) => !parseWidgetRef(w)), introduced: row.introducedSession };
+      if (folder) {
+        const widgets = folder.subTiles.map((sub) => sub.widget).filter((w) => !parseWidgetRef(w));
+        return { title: row.title, folder: true, widgets, playbooks: playbooks(widgets), introduced: row.introducedSession };
+      }
       // A tile no longer on the board is not named to the agent.
-      return { title: row.title, folder: false, widgets: hasPinnedWidget(pinned, key) ? [key] : null, introduced: row.introducedSession };
+      return { title: row.title, folder: false, widgets: hasPinnedWidget(pinned, key) ? [key] : null, playbooks: playbooks([key]), introduced: row.introducedSession };
     },
     tileChatIntroduced: (user, widget, session) => tileChats.introduced(user, widget, session),
     tileChatGone: (user, files) => {
@@ -461,6 +486,14 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       // Terms not accepted, a workspace that could not be made or waits to be removed: the administrators' group.
       adminNoticesChanged(adminBus);
     },
+  });
+  // The values of the projects' settings; a `time_zone` and a `language` setting are the account's
+  // (an account that never chose a language gets English, as its mails do).
+  const projectSettings = new ProjectSettingsStore({
+    db,
+    triggers,
+    account: (user) => ({ timeZone: parts.routines.timezone(user), language: accounts.language(user) ?? 'en' }),
+    now: options.now,
   });
   const parts: ServerParts = {
     db,
@@ -541,10 +574,13 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       },
       // A routine due while its workspace sleeps runs as always, after the wake.
       sleeping: (user) => parts.sleep.wakeIfAsleep(user, 'routine'),
+      // The day's order goes with the arranging routine's mark; the publish after it tells the page.
+      arrangeEnded: (user) => void parts.arranged.drop(user),
       now: options.now,
       tickMs: options.routineTickMs,
       log: options.log ?? ((line) => console.error(line)),
     }),
+    arranged: new ArrangedBoards({ store, timezone: (user) => accounts.timezone(user) ?? 'UTC', now: options.now }),
     // Made with the context, below.
     lineTells: null as unknown as LineTells,
     checks: new CheckHub({
@@ -688,6 +724,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
           noticesChanged(bus, user);
         }
         parts.embed?.libraryChanged();
+        // An idea the gallery no longer lists takes the instructions for the assistant it brought out of every workspace.
+        void parts.playbooks.sweep().catch((error: unknown) => log(`playbooks.sweep ${(error as Error).name}`));
       },
     }),
     proposals: config.galleryAccount
@@ -713,6 +751,19 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         })
       : null,
     takes: new TakeWaits({ changed: () => busyNow.changed() }),
+    playbooks: new PlaybookStore({
+      db,
+      triggers,
+      draft: async (user) => (await parts.snapshots.get(user, 'draft'))?.snapshot ?? null,
+      // The page reads them again, and its board, whose tiles' menus say which have them.
+      changed: (user) => bus.publish(user, { event: 'playbooks', data: {} }),
+      // The runs that waited for a switch off go now.
+      released: (user) => parts.chat.dispatch(user),
+      language: (user) => accounts.language(user) ?? 'en',
+      standing: (entry) => parts.galleries.store.standing(entry),
+      wake: (user) => void parts.sleep.awake(user, 'setting'),
+      now: options.now,
+    }),
     hubBoards: new HubBoards(config.dataDir, options.now),
     busyNow,
     judge: new CopyJudge(workers),
@@ -780,8 +831,10 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         bus.publish(user, { event: 'projects', data: {} });
         noticesChanged(bus, user);
       },
+      settings: projectSettings,
       now: options.now,
     }),
+    projectSettings,
     // Set in createHub, once the context it works on exists.
     deletions: null as unknown as AccountDeletions,
     notices: new NoticeStore(db, { tileRuns: tileRunInfos, sharedTile: sharedWidget, hubNative: isHubNativeBoard }, options.now),
@@ -858,13 +911,19 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       ...parts.publishes.inProgress().map((p) => ({ user: p.user, kind: 'publish' as const, what: `${p.kind} ${p.name}`, since: p.since })),
     ],
     checking: (user) => parts.checks.going(user) !== null,
-    whileAsleep: async (user) => {
+    refreshWakes: async (user) => {
       const draft = await parts.snapshots.get(user, 'draft');
-      const names = Object.entries(draft?.snapshot.widgets ?? {}).filter(([, w]) => w.manifest.refresh?.whileAsleep === true).map(([name]) => name);
-      if (names.length === 0) return { any: false, next: null };
-      const statuses = records.refreshStatus(user);
-      const times = names.map((name) => statuses[name]?.nextRun).filter((t): t is string => typeof t === 'string').map((t) => Date.parse(t)).filter((t) => Number.isFinite(t));
-      return { any: true, next: times.length > 0 ? Math.min(...times) : null };
+      // A tile that runs at a connector never wakes the workspace.
+      const here = Object.entries(draft?.snapshot.widgets ?? {}).filter(([, w]) => w.manifest.refresh && !w.manifest.runsAt);
+      const statuses = here.length > 0 ? records.refreshStatus(user) : {};
+      const time = (iso: string | null | undefined): number | null => (typeof iso === 'string' && Number.isFinite(Date.parse(iso)) ? Date.parse(iso) : null);
+      const asleep = here.filter(([, w]) => w.manifest.refresh!.whileAsleep === true).map(([name]) => name);
+      const times = asleep.map((name) => time(statuses[name]?.nextRun)).filter((t): t is number => t !== null);
+      return {
+        timeZone: parts.routines.timezone(user),
+        whileAsleep: { any: asleep.length > 0, next: times.length > 0 ? Math.min(...times) : null },
+        windows: here.flatMap(([name, w]) => (w.manifest.refresh!.window ? [{ widget: name, window: w.manifest.refresh!.window, endedAt: time(statuses[name]?.windowEnded) }] : [])),
+      };
     },
     awakeAgain: (user) => {
       chat.dispatch(user);
@@ -968,6 +1027,10 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       : {}),
   });
   server?.snapshots.whenStored((user, view, current) => libraries.stored(user, view, current.digest, tilePages(current)));
+  // What the working board holds settles the switches of the tiles' instructions for the assistant.
+  server?.snapshots.whenStored((user, view, current) => {
+    if (view === 'draft') server.playbooks.draftStored(user, current.snapshot);
+  });
   const context: HubContext = {
     config,
     store,
@@ -1160,6 +1223,13 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         void server.galleries.loadBuild();
         galleryRun = new AbortController();
         server.galleries.start(galleryRun.signal);
+        // An administrator hides an idea from another process (hub admin): the instructions for the
+        // assistant it brought are switched off within PLAYBOOK_SWEEP_MS, and at the start.
+        const sweep = () => void server.playbooks.sweep().catch((error: unknown) => (options.log ?? console.error)(`playbooks.sweep ${(error as Error).name}`));
+        sweep();
+        const timer = setInterval(sweep, PLAYBOOK_SWEEP_MS);
+        timer.unref();
+        galleryRun.signal.addEventListener('abort', () => clearInterval(timer), { once: true });
       }
 
       // The collector of a tile's libraries, and the round that tries again what failed for a while.

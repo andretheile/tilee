@@ -156,17 +156,23 @@ test(`a workspace with a signed-in agent, data in its database and a file sleeps
   // database until its first need; the builder makes it as its manual says (bin/board db create,
   // then its table), in a builder run whose commands run as `work`, and puts the file there too.
   await until('the database\'s supervisor to say that there is none yet', () => logged(W.container, 'db.absent') >= 1, 120_000);
+  // The repository's HEAD, as the runner reported it to the hub.
+  const headOf = async (p: Page) => ((await (await p.request.get(`${server.url}/api/history`)).json()) as { head: string | null }).head;
+  const headBefore = await headOf(page);
   const kept = await askBuilder(page, 'Keep a number and a file [fake:run /opt/board-e2e/keep.sh]');
   expect(kept).toContain("/opt/board-e2e/keep.sh: exit 0: The workspace's database is made and runs.");
   expect(kept).toContain('kept 42 and /files/kept.txt');
+  expect(kept).toContain('installed todo');
   expect(logged(W.container, 'db.first-setup')).toBe(1);
   const read = psql(W.container, 'quiet', 'select n from kept');
   expect(read.code, read.out).toBe(0);
   expect(read.stdout.trim()).toBe('42');
   expect(as(W.container, 'work', ['cat', '/files/kept.txt']).stdout.trim()).toBe('still here');
-  // The repository's HEAD, as the runner reported it to the hub.
-  const headOf = async (p: Page) => ((await (await p.request.get(`${server.url}/api/history`)).json()) as { head: string | null }).head;
-  const head = await headOf(page);
+  // The run put a tile on the board: its commit has reached the hub before the rounds compare with it.
+  const head = await until('the commit of the builder\'s run', async () => {
+    const now = await headOf(page);
+    return now && now !== headBefore ? now : undefined;
+  }, 60_000);
   expect(head).toMatch(/^[0-9a-f]{40}$/);
   const containerBefore = must(['inspect', '-f', '{{.Id}} {{.Image}}', W.container]).trim();
   await page.close();
@@ -201,7 +207,7 @@ test(`a workspace with a signed-in agent, data in its database and a file sleeps
     console.log(`round ${round}: from the page's opening to the runner's connection ${((Date.now() - opened) / 1000).toFixed(1)} s`);
     // The board was shown meanwhile, from what the hub holds: its tiles. (Not the chat: since the
     // builder's message above, the account's first, it no longer opens by itself.)
-    await expect(page.locator(pinned('welcome'))).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(pinned('todo'))).toBeVisible({ timeout: 30_000 });
 
     // Everything still there, and the login kept. The database is the one the builder made, started
     // with the workspace: nothing in a round needs it, and none is made anew.

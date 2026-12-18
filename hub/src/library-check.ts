@@ -10,9 +10,9 @@
 // within it is refused with a fault that says so. A fault is never waved through; the copy is
 // changed instead. The faults:
 //
-//   - a file that is not index.html, widget.json, example.json or a script widget.json names (at most
-//     one refresh.* and one connect.*, and one job.* for an entry that goes with a project of
-//     packages), a folder, a link, a file that is not text, one over 256 KB, or all of them over
+//   - a file that is not index.html, widget.json, example.json, playbook.md or a script widget.json
+//     names (at most one refresh.* and one connect.*, and one job.* for an entry that goes with a
+//     project of packages), a folder, a link, a file that is not text, one over 256 KB, or all of them over
 //     512 KB (the runner says so, and the hub checks the names and sizes again);
 //   - the value of one of the owner's secrets (the runner's, which redacted it before upload);
 //   - a string value of 12 or more characters from the owner's stored data of that widget, and an
@@ -24,9 +24,9 @@
 //     project, unless the caller vouches for the project (below); a title or a description with a
 //     control character or one that changes the direction of text; a script named by widget.json
 //     that is not in the copy; index.html, widget.json or example.json missing, or example.json not JSON;
-//   - an example.json with a top-level key `setup`: a take makes the example the tile's first data,
-//     and the set-up card reads its steps from that key, so the taker's card would show steps as done
-//     that nobody did.
+//   - a playbook.md (the tile's instructions for the assistant) that breaks the form of a playbook
+//     (rules/playbook.ts). It is searched for addresses, keys and the owner's data as every file is.
+//     It goes with the entry only on its way to the product's gallery: no take writes it.
 //
 // A tile that names a project (`"project"`) is an entry only when the project is, in the record of
 // the person who offers it, a project of packages that is ready: only the caller can know that, and
@@ -36,14 +36,18 @@
 // gallery instead, judged on its own (gallery-project.ts): the caller says whether the gallery has
 // one of that name that passed, and nothing of it goes with the copy.
 
+import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { createHash, randomBytes, randomFillSync } from 'node:crypto';
 import { say, type Sentence } from './said.ts';
 import { contactsOf } from '@tilee/rules/taken';
+import { emailOffsets, isTokenRun, KEY_SHAPES, LONG_RUN } from '@tilee/rules/private-text';
+import { playbookProblems } from '@tilee/rules/playbook';
 import type { ProjectStanding } from './projects.ts';
 import {
   ENTRY_FILE_PATTERN,
   ENTRY_SCRIPT_PATTERN,
   LIBRARY_LIMITS,
+  PLAYBOOK_FILE,
   type EntryProjectPart,
   type LibraryFault,
   type LibraryFile,
@@ -82,8 +86,6 @@ const FILE_NAME_MAX = 200;
 
 const bytes = (text: string): number => Buffer.byteLength(text, 'utf8');
 
-/** C0 and C1 controls, DEL, the line and paragraph separators and every character that changes the direction of text. */
-export const CONTROL_OR_BIDI = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
 const CONTROL_OR_BIDI_ALL = new RegExp(CONTROL_OR_BIDI.source, 'g');
 
 const NAMED_ESCAPES: Record<string, string> = { '\n': '\\n', '\r': '\\r', '\t': '\\t' };
@@ -117,7 +119,7 @@ function cleanName(file: string): string {
 
 /** What the hub reads of a copy without looking into its text (cheap, and enough for `shown`). */
 export interface ReadCopy {
-  /** The copy's files that may be in an entry, in a fixed order: index.html, widget.json, example.json, the scripts. */
+  /** The copy's files that may be in an entry, in a fixed order: index.html, widget.json, example.json, the scripts, playbook.md. */
   files: LibraryFile[];
   manifest: WidgetManifest | null;
   /** example.json, parsed; null when it is missing or not JSON. */
@@ -154,10 +156,12 @@ export type ProjectLookup = (name: string) => ProjectStanding | GalleryProjectSt
 export type JudgedCopy = ReadCopy;
 
 const ORDER = ['index.html', 'widget.json', 'example.json'];
+/** A file's place: the page, the manifest and the example first, then the scripts by name, the playbook last. */
+const rank = (path: string): number => (path === PLAYBOOK_FILE ? ORDER.length + 1 : ORDER.includes(path) ? ORDER.indexOf(path) : ORDER.length);
 function fileOrder(a: { path: string }, b: { path: string }): number {
-  const ra = ORDER.indexOf(a.path);
-  const rb = ORDER.indexOf(b.path);
-  if (ra !== rb) return (ra === -1 ? ORDER.length : ra) - (rb === -1 ? ORDER.length : rb);
+  const ra = rank(a.path);
+  const rb = rank(b.path);
+  if (ra !== rb) return ra - rb;
   return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
 }
 
@@ -306,11 +310,10 @@ export function readCopy(given: readonly LibraryFile[], runnerProblems: readonly
     const parsed = parseJson(exampleJson.content);
     if ('error' in parsed) problems.push(problem('example.json', parsed.line, 'invalid_json', say('library.problem.invalid_json', { error: parsed.error })));
     else example = parsed.value;
-    if (example !== null && typeof example === 'object' && !Array.isArray(example) && Object.hasOwn(example, 'setup')) {
-      const at = /"setup"\s*:/.exec(exampleJson.content);
-      problems.push(problem('example.json', at ? lineAt(exampleJson.content, at.index) : null, 'example_setup', say('library.problem.example_setup')));
-    }
   }
+  // The instructions for the assistant, in the form every playbook has.
+  const playbook = byName.get(PLAYBOOK_FILE);
+  if (playbook) for (const p of playbookProblems(playbook.content)) problems.push(problem(PLAYBOOK_FILE, p.line, 'playbook', say('library.problem.playbook', { problem: p.message })));
 
   const title = (manifest?.title ?? '').trim() || fallbackTitle;
   const description = manifest?.description?.trim() ?? '';
@@ -347,7 +350,7 @@ export function scanCopy(files: readonly LibraryFile[], ownerData: unknown, maxB
   });
   for (const t of texts) {
     const path = files[t.file]!.path;
-    for (const at of emailOffsets(t.text)) problems.push(problem(path, t.lineOf(at), 'email', say('library.problem.email')));
+    for (const at of emailOffsets(t.text, PROBLEMS_KEPT)) problems.push(problem(path, t.lineOf(at), 'email', say('library.problem.email')));
     for (const line of keyLines(t.text, path === 'index.html', t.lineOf)) problems.push(problem(path, line, 'looks_like_key', say('library.problem.looks_like_key')));
   }
   const found = searchOwnerData(texts.map((t) => t.lower), dataStrings(ownerData));
@@ -642,54 +645,8 @@ function entitiesAgain(text: string, units: Uint16Array, origin: Int32Array, len
 /** A data string as the text is compared: lower-cased code unit by code unit, the full-width @ as @. */
 const normalize = lowered;
 
-// --- an email address --------------------------------------------------------------------------
+// --- an email address, a key or a token: rules/private-text.ts ------------------------------------
 
-const LOCAL_CHAR = /[A-Za-z0-9._%+-]/;
-const DOMAIN_CHAR = /[A-Za-z0-9.-]/;
-/** A domain with a top level of letters; a package's version on a CDN (`chart.js@4.4.1`) has none. */
-const DOMAIN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}$/;
-
-/**
- * Where an email address starts in a (decoded) text: a local part, `@`, a domain with a top level of
- * letters, not followed by a `/` (`npm/x@1.2.3-beta.ab/dist`). Found from each `@` outwards, at most
- * 64 characters to the left and 253 to the right, so that a long run of letters cannot make it slow.
- */
-function emailOffsets(text: string): number[] {
-  const found: number[] = [];
-  for (let at = text.indexOf('@'); at !== -1 && found.length < PROBLEMS_KEPT; at = text.indexOf('@', at + 1)) {
-    let start = at;
-    while (start > 0 && at - start < 64 && LOCAL_CHAR.test(text[start - 1]!)) start--;
-    if (start === at) continue;
-    let end = at + 1;
-    while (end < text.length && end - at <= 253 && DOMAIN_CHAR.test(text[end]!)) end++;
-    let domain = text.slice(at + 1, end);
-    // A full stop at the end is the sentence's, not the domain's.
-    while (domain.endsWith('.') || domain.endsWith('-')) domain = domain.slice(0, -1);
-    const after = text[at + 1 + domain.length] ?? '';
-    if (!DOMAIN.test(domain) || after === '/') continue;
-    found.push(start);
-  }
-  return found;
-}
-
-// --- a key or a token --------------------------------------------------------------------------
-
-/** Shapes of keys and tokens that are not ordinary code. */
-const KEY_SHAPES: readonly RegExp[] = [
-  // The hub's own (rules/model-names.ts, looksPrivate): a typical key prefix.
-  /\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}/,
-  /\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}/,
-  /\bgh[pousr]_[A-Za-z0-9]{30,}/,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}/,
-  /\bxox[abposr]-[A-Za-z0-9-]{10,}/,
-  /\bAKIA[0-9A-Z]{16}\b/,
-  /\bAIza[0-9A-Za-z_-]{35}/,
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
-  /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}/,
-  /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/,
-];
-/** The hub's own (looksPrivate): a long run of letters and digits with both in it, such as a token. */
-const LONG_RUN = /[A-Za-z0-9_\-+=]{32,}/;
 /** A picture or a font as a `data:` address in base64 (a widget's page may hold them): no key, though it looks like a long run. */
 const DATA_PICTURE = /data:(?:image|font)\/[a-z0-9.+-]+(?:;[a-z0-9=.+-]+)*;base64,[A-Za-z0-9+/=]*/gi;
 /**
@@ -707,7 +664,7 @@ function keyLines(text: string, isPage: boolean, lineOf: (index: number) => numb
   if (isPage) masked = masked.replace(SCRIPT_TAG, (tag) => tag.replace(INTEGRITY, blank));
   const lines = new Set<number>();
   for (const shape of KEY_SHAPES) for (const line of linesWith(masked, shape, undefined, lineOf)) lines.add(line);
-  for (const line of linesWith(masked, LONG_RUN, (match) => /\d/.test(match[0]) && /[a-z]/i.test(match[0]), lineOf)) lines.add(line);
+  for (const line of linesWith(masked, LONG_RUN, (match) => isTokenRun(match[0]), lineOf)) lines.add(line);
   return [...lines].sort((a, b) => a - b);
 }
 

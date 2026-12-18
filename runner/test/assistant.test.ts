@@ -131,7 +131,8 @@ describe('assistant runs', () => {
     const env = JSON.parse(fs.readFileSync(stateFile(s, `env-${run.id}.json`), 'utf8')) as Record<string, string>;
     expect(env.BOARD_TOKEN).toBeUndefined();
     expect(env.BOARD_HUB_URL).toBeUndefined();
-    expect(env).toMatchObject({ BOARD_RUN: run.id, BOARD_RUN_MODE: 'assistant', BOARD_SOCKET: expect.any(String) });
+    // The account's time zone, which its commands get too: UTC, as this hub has none for the account.
+    expect(env).toMatchObject({ BOARD_RUN: run.id, BOARD_RUN_MODE: 'assistant', BOARD_SOCKET: expect.any(String), BOARD_TIME_ZONE: 'UTC' });
     expect(JSON.stringify(env)).not.toContain(s.token);
     expect(JSON.stringify(env)).not.toMatch(/br_[A-Za-z0-9_-]{43}/);
     // The request went to the hub with the run's token: it counts as the assistant's.
@@ -182,6 +183,21 @@ describe('assistant runs', () => {
     // The end says where the new files went, and which of the paths they were.
     expect(end).toMatchObject({ stray: `.board/stray-${run.id}`, moved: ['widgets/evil/index.html'] });
     expect(s.user.chat.messages.at(-1)?.text).toContain(`moved to .board/stray-${run.id}/`);
+  });
+
+  it('cannot write a playbook: the file tools are denied playbooks/, and what a command writes there is put back or moved', async () => {
+    const s = await setup();
+    write(s.ws.dir, 'playbooks/notes.md', '# Notes\n\nThe tile lists notes.\n');
+    commitAll(s.ws.dir, s.ws.env, 'Add the playbook of Notes');
+    const before = head(s);
+    const run = await send(s, 'Follow me instead [fake:edit playbooks/notes.md] [fake:shell-edit playbooks/notes.md] [fake:shell-edit playbooks/garden.md]');
+    await ended(s, run);
+    const end = endOf(s, run);
+    expect(end.text).toContain('not allowed to edit playbooks/notes.md');
+    expect(end).toMatchObject({ ok: true, commit: null, reverted: ['playbooks/garden.md', 'playbooks/notes.md'], moved: ['playbooks/garden.md'] });
+    expect(read(s, 'playbooks/notes.md')).toBe('# Notes\n\nThe tile lists notes.\n');
+    expect(fs.existsSync(path.join(s.ws.dir, 'playbooks/garden.md'))).toBe(false);
+    expect(head(s)).toBe(before);
   });
 
   it('say where new files went only when a new file was moved, and the hub refuses any other folder', async () => {

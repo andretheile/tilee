@@ -10,19 +10,15 @@
 // kind) and sent as it is made, as a download no browser shows and nobody keeps.
 
 import type { Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { authEnded, type Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
+import { EXPORT_FILES_MAX_BYTES, EXPORT_HEADER_MAX_BYTES, EXPORT_LEFT_MAX, exportPathProblem } from '@tilee/rules/export-names';
 import {
-  EXPORT_FILES_MAX_BYTES,
-  EXPORT_HEADER_MAX_BYTES,
-  EXPORT_LEFT_MAX,
   EXPORT_MAX_BYTES,
   exportDay,
   exportName,
   exportSendMs,
-  exportPathProblem,
   exportReadme,
   parseExportUpload,
   tilesWithScripts,
@@ -32,7 +28,7 @@ import {
   type UnreachableReason,
 } from './export.ts';
 import { isHubNativeBoard } from './hub-board.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax } from './http.ts';
 import { RUNNER_ARRIVING_RETRY_MS } from './runner-uploads.ts';
 import { dosDay, zipEnd, type ZipEntry, type ZipPart } from './zip.ts';
 
@@ -67,7 +63,7 @@ export function registerExportRoutes(app: Hono<Env>, ctx: HubContext): void {
   const server: ServerParts = ctx.server;
   const exports = server.tileExports;
 
-  app.post('/api/me/export', bodyLimit({ maxSize: 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is {} or { "from": "hub" }') }), async (c) => {
+  app.post('/api/me/export', bodyMax(1024, 'the body is {} or { "from": "hub" }'), async (c) => {
     // auth.ts lets nothing but a session reach this path; said again here, where it matters.
     if (c.get('auth') !== 'session') return apiError(c, 403, 'token_not_allowed', 'only the person, signed in on the page, downloads their tiles');
     const body = await readBody(c, exportSchema);

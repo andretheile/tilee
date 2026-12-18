@@ -15,12 +15,11 @@
 // carries any part of a value or of the encrypted bytes: the error messages are fixed.
 
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { checkEncryptedCode, publicKeySchema, type CodeLimit } from './agents-api.ts';
 import type { Env } from './auth.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
 import {
   isSecretName,
   MAX_SECRETS,
@@ -113,10 +112,6 @@ export function secretsRefusal(c: Context, server: ServerParts, user: string): R
   );
 }
 
-function workspaceOffline(c: Context): Response {
-  return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
-}
-
 export function registerSecretRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
@@ -137,7 +132,7 @@ export function registerSecretRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.put(
     '/api/workspace/secrets',
-    bodyLimit({ maxSize: 64 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the report may have at most 64 KB') }),
+    bodyMax(64 * 1024, 'the report may have at most 64 KB'),
     async (c) => {
       const body = await readBody(c, reportSchema);
       if (body instanceof Response) return body;
@@ -198,7 +193,7 @@ export function registerSecretRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.put(
     '/api/secrets/:name',
-    bodyLimit({ maxSize: SECRET_BODY_MAX, onError: (c) => apiError(c, 413, SECRET_LIMIT.tooLarge, SECRET_LIMIT.message) }),
+    bodyMax(SECRET_BODY_MAX, SECRET_LIMIT.message, SECRET_LIMIT.tooLarge),
     async (c) => {
       const name = nameParam(c);
       if (typeof name !== 'string') return name;

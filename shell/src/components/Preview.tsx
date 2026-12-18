@@ -14,7 +14,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { createPortal } from 'react-dom';
 import type { ShellToWidgetMessage, ThemeTokens } from '@tilee/hub/shared';
 import { guardFrame, ownWidgetVerdict, takeKeyboard } from '../focus-guard.ts';
-import { t } from '../i18n/index.ts';
+import { frameAddress } from '../frame-address.ts';
+import { t, useLanguage } from '../i18n/index.ts';
 import { previewAnswerer, type PreviewAnswerer } from '../preview.ts';
 import { CheckIcon, KeyboardIcon, TryIcon } from './icons.tsx';
 
@@ -98,7 +99,12 @@ function subscribeTried(listener: () => void): () => void {
   return () => triedListeners.delete(listener);
 }
 
-export function PreviewFrame({ url, name, example, title, tokens, onStale, tryIn, small = false }: Props) {
+/** A preview's frame; it loads again when the page's language changes, as the tile is told it when it loads (frameAddress). */
+export function PreviewFrame(props: Props) {
+  return <PreviewDocument key={useLanguage()} {...props} />;
+}
+
+function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, small = false }: Props) {
   const ref = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const key = useId();
@@ -107,7 +113,7 @@ export function PreviewFrame({ url, name, example, title, tokens, onStale, tryIn
   tryingRef.current = trying;
   // Fixed for the frame's life: a new address is a new frame (the caller keys it). A preview shows the
   // tile as it rests on a board: its cover (the tile base reads the view from the address).
-  const [src] = useState(`${url}#view=cover`);
+  const [src] = useState(() => frameAddress(url, 'cover'));
   /** Dropped: it navigated away (a second load), or it took the keyboard by itself. */
   const [stopped, setStopped] = useState<'navigated' | 'keyboard' | null>(null);
   const [shown, setShown] = useState(0);

@@ -20,6 +20,7 @@ import { TileSheet } from './TileSheet.tsx';
 import { closeSheet, isFullSearch, openTile, setSheetFull } from '../sheet.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPath } from '../settings-place.ts';
+import { shownTitle } from '../tile-names.ts';
 
 const LISTS_PER_USER = 20;
 
@@ -111,7 +112,7 @@ export function SharedView({ board, tokens, state, client, sheet }: SharedProps 
   const title = t('Shared with me');
   const opened = sheet ? state.shared?.widgets.find((w) => w.owner.id === sheet.owner && w.name === sheet.name) : undefined;
   useEffect(() => {
-    document.title = (opened ? [opened.manifest.title, `${opened.owner.name} (@${opened.owner.id})`, board.appName] : [title, board.appName]).join(' · ');
+    document.title = (opened ? [shownTitle(opened.manifest), `${opened.owner.name} (@${opened.owner.id})`, board.appName] : [title, board.appName]).join(' · ');
   }, [title, opened, board.appName]);
   const sheetTitleId = useId();
   const closeTile = useCallback(() => closeSheet('/shared'), []);
@@ -149,7 +150,7 @@ export function SharedView({ board, tokens, state, client, sheet }: SharedProps 
               <SharedTile
                 dataKey={opened.ref}
                 name={opened.name}
-                title={opened.manifest.title}
+                title={shownTitle(opened.manifest)}
                 owner={opened.owner}
                 revision={opened.revision}
                 url={opened.url}
@@ -222,7 +223,7 @@ export function SharedView({ board, tokens, state, client, sheet }: SharedProps 
                     <SharedTile
                       dataKey={widget.ref}
                       name={widget.name}
-                      title={widget.manifest.title}
+                      title={shownTitle(widget.manifest)}
                       owner={widget.owner}
                       revision={widget.revision}
                       url={widget.url}
@@ -231,7 +232,7 @@ export function SharedView({ board, tokens, state, client, sheet }: SharedProps 
                       zone="shared"
                       onOpen={() => openTile(widget.ref, 'shared')}
                       embed={widget.manifest.kind === 'embed' && widget.manifest.embed ? { url: widget.url, host: new URL(widget.url).host, allowed: true } : undefined}
-                      place={<PlaceButton widgetRef={widget.ref} title={widget.manifest.title} ownerName={widget.owner.name} size={widget.manifest.size} state={state} client={client} />}
+                      place={<PlaceButton widgetRef={widget.ref} title={shownTitle(widget.manifest)} ownerName={widget.owner.name} size={widget.manifest.size} state={state} client={client} />}
                       access={widget.access}
                       viewer={board.user}
                       write={widget.access === 'edit' ? (data, base) => client.putData(widget.ref, data, base) : undefined}
@@ -378,7 +379,7 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
   useEffect(() => clear(), [handle, renaming, clear]);
   const widgets = Object.entries(shares?.widgets ?? {})
     .filter(([, audience]) => audience.lists.some((l) => l.id === list.id))
-    .map(([name]) => board.widgets[name]?.manifest.title ?? name);
+    .map(([name]) => shownTitle(board.widgets[name]?.manifest) ?? name);
   const count = list.members.length;
 
   return (
@@ -576,7 +577,7 @@ function ShareLog({ log, board }: { log: ClientState['shareLog']; board: BoardRe
                 <CheckIcon size={12} />
               </span>
               <span className="log-text">
-                <span className="log-widget">{board.widgets[entry.widget]?.manifest.title ?? entry.widget}</span>
+                <span className="log-widget">{shownTitle(board.widgets[entry.widget]?.manifest) ?? entry.widget}</span>
                 {/* The hub's sentence in the page's language; an entry stored without a code, in English as stored. */}
                 <span className="log-change">{saidText(entry.change, entry.changeSaid)}</span>
               </span>

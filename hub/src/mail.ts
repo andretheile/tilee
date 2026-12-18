@@ -44,6 +44,7 @@ import { addressRef, type Address } from './addresses.ts';
 import { adminMail, codeMail, noticeMail, toldMail, type NoticeKind } from './mail-texts.ts';
 import type { Language } from './shared/types.ts';
 import { buildMessage, checkRelay, sendMessage, SMTP_TIMEOUT_MS, SmtpError, type SmtpReply, type SmtpSettings, type SmtpTls } from './smtp.ts';
+import { writeFileAtomic } from './files.ts';
 
 /** Mail is set up: MAIL_FROM, SMTP_HOST, SMTP_USER and SMTP_PASSWORD_FILE are all set. */
 export interface MailSettings {
@@ -688,9 +689,7 @@ export class MailHub {
     const file = this.#options.statusFile;
     if (!file || this.#ended) return;
     try {
-      const temp = `${file}.${process.pid}.tmp`;
-      fs.writeFileSync(temp, `${JSON.stringify(this.status(), null, 2)}\n`, { mode: 0o600 });
-      fs.renameSync(temp, file);
+      writeFileAtomic(file, `${JSON.stringify(this.status(), null, 2)}\n`, { mode: 0o600 });
     } catch (error) {
       this.#log(`mail.status not written: ${(error as NodeJS.ErrnoException).code ?? 'error'}`);
     }

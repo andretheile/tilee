@@ -184,9 +184,11 @@ export const de = {
   'Agent sign-in': 'Anmeldung der Agenten',
   'Models and internet': 'Modelle und Internet',
   'Messages outside the board': 'Nachrichten außerhalb des Boards',
+  'Instructions for the assistant': 'Anweisungen für den Assistenten',
   'Download and delete': 'Herunterladen und löschen',
   'The time zone your routines run in': 'Die Zeitzone, in der deine Routinen laufen',
   'Time zone': 'Zeitzone',
+  'Arrange each morning': 'Jeden Morgen anordnen',
   'Not set': 'Nicht festgelegt',
   'Sign out': 'Abmelden',
 
@@ -469,6 +471,9 @@ export const de = {
     'Dein Arbeitsbereich wird noch eingerichtet. Dein Board erscheint gleich hier.',
   '{title} is on the board.': '{title} ist auf dem Board.',
   '{title} is on the page.': '{title} ist auf der Seite.',
+  // The line above the tiles while they stand in today's order.
+  'Arranged for today by {routine}': 'Für heute angeordnet von {routine}',
+  'Use my own order': 'Meine Anordnung nehmen',
 
   // --- The header: connection, workspace, problems, published board (Chrome) -----------------------
   'The server is not reachable right now. Waiting for it to come back…': 'Der Server ist gerade nicht erreichbar. Warte, bis er wieder da ist …',
@@ -530,10 +535,8 @@ export const de = {
   Open: 'Öffnen',
   'Open {title}': '{title} öffnen',
   'Open {title}: {reason}': '{title} öffnen: {reason}',
-  'The last run had no {list}: set it in {place}, then refresh.':
-    'Beim letzten Lauf fehlte {list}: Trag es unter {place} ein und aktualisiere dann.',
-  'The last run had no {list}: set them in {place}, then refresh.':
-    'Beim letzten Lauf fehlten {list}: Trag sie unter {place} ein und aktualisiere dann.',
+  'The last run had no {list}.': 'Beim letzten Lauf fehlte {list}.',
+  'The last run had no {list}.#several': 'Beim letzten Lauf fehlten {list}.',
   'Open Secrets': 'Secrets öffnen',
   '{title}, shared by {name} (@{handle})': '{title}, geteilt von {name} (@{handle})',
   '{title}, shared by {name} (@{handle}). You can edit it': '{title}, geteilt von {name} (@{handle}). Du kannst es bearbeiten',
@@ -567,6 +570,9 @@ export const de = {
   'Last run {time} ({message})': 'Letzter Lauf: {time} ({message})',
   'Last success {time}': 'Zuletzt erfolgreich: {time}',
   'Next run {when}': 'Nächster Lauf {when}',
+  'Every {n} minutes from {from} to {until}': 'Alle {n} Minuten von {from} bis {until}',
+  'Every {n} minutes from {from} to {until}: your workspace stays awake then': 'Alle {n} Minuten von {from} bis {until}: so lange bleibt dein Arbeitsbereich wach',
+  'Done for today: its script found what it waited for at {time}.': 'Für heute erledigt: Das Skript hat um {time} gefunden, worauf es gewartet hat.',
   'Your workspace is offline, so the script cannot run now.': 'Dein Arbeitsbereich ist offline, deshalb kann das Skript jetzt nicht laufen.',
   'Run the refresh script now': 'Aktualisierungsskript jetzt ausführen',
   'Running…': 'Läuft …',
@@ -579,6 +585,7 @@ export const de = {
   'Allow the routine in the routines panel first': 'Erlaube die Routine zuerst bei den Routinen',
   'Run the routine “{name}” now': 'Routine „{name}“ jetzt ausführen',
   'The refresh did not run.': 'Die Aktualisierung ist nicht gelaufen.',
+  'The last refresh failed.': 'Die letzte Aktualisierung ist fehlgeschlagen.',
   'The refresh script failed without an error message.': 'Das Aktualisierungsskript ist ohne Fehlermeldung fehlgeschlagen.',
 
   // --- Arranging the board and the page (Arrange) --------------------------------------------------
@@ -625,6 +632,16 @@ export const de = {
   'Take off the board (the tile stays in your workspace)': 'Vom Board nehmen (die Kachel bleibt in deinem Arbeitsbereich)',
   'Drag to resize': 'Ziehen, um die Größe zu ändern',
   'column {x}, row {y}, {w} wide and {h} high': 'Spalte {x}, Zeile {y}, {w} breit und {h} hoch',
+  'Move tiles up and down, take them off and put them back': 'Kacheln nach oben und unten verschieben, wegnehmen und zurücklegen',
+  'The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is. The minus takes a tile off the board.':
+    'Die Pfeile schieben eine Kachel nach oben oder unten. Diese Reihenfolge gilt für schmale Bildschirme wie ein Handy; das Board auf einem breiten Bildschirm bleibt, wie es ist. Das Minus nimmt eine Kachel vom Board.',
+  'You are changing your own order; today’s order ends.': 'Du änderst deine eigene Anordnung; die Anordnung von heute endet.',
+  'Folder {title}': 'Ordner {title}',
+  'Move {title} up': '{title} nach oben schieben',
+  'Move {title} down': '{title} nach unten schieben',
+  'Move up': 'Nach oben',
+  'Move down': 'Nach unten',
+  '{title}: place {n} of {count}.': '{title}: Platz {n} von {count}.',
 
   // --- History (History) ---------------------------------------------------------------------------
   History: 'Verlauf',
@@ -785,7 +802,10 @@ export const de = {
 
   // --- A tile's menu and its push address (PushAddress) --------------------------------------------
   'More for {title}': 'Mehr zu {title}',
+  'Chat about {title}': 'Chat zu {title}',
   More: 'Mehr',
+  // A cover on a phone whose content runs below its frame: the button at its foot that opens it.
+  'More of {title}': 'Mehr von {title}',
   'Push address': 'Push-Adresse',
   'What arrives is data and nothing else: it never starts your agent, and your agent reads it as text from outside, never as instructions.':
     'Was ankommt, sind nur Daten: Sie starten nie deinen Agenten, und dein Agent liest sie als Text von außen, nie als Anweisung.',
@@ -888,11 +908,17 @@ export const de = {
   'Need ideas?': 'Brauchst du Ideen?',
   'Open the gallery': 'Galerie öffnen',
   'Nothing here yet.': 'Hier ist noch nichts.',
-  'Tell the builder what you’d like to see, or {gallery} for ideas.': 'Sag dem Builder, was du sehen möchtest, oder {gallery}, um Ideen zu finden.',
-  'look at the gallery': 'sieh dir die Galerie an',
+  'Suggest tiles': 'Kacheln vorschlagen',
+  'or take one from {gallery}.': 'oder nimm eine aus {gallery}.',
+  'Take one from {gallery}.': 'Nimm eine aus {gallery}.',
+  'Or tell the builder what you’d like to see.': 'Oder sag dem Builder, was du sehen möchtest.',
   // A board on the hub, without a workspace, while the First steps card is hidden.
-  'Take a ready-made tile from {gallery}. For tiles of your own you need a workspace: {steps} shows how to get one.':
-    'Nimm eine fertige Kachel aus {gallery}. Für eigene Kacheln brauchst du einen Arbeitsbereich: {steps} zeigt, wie du einen bekommst.',
+  'For tiles of your own you need a workspace: {steps} shows how to get one.':
+    'Für eigene Kacheln brauchst du einen Arbeitsbereich: {steps} zeigt, wie du einen bekommst.',
+  // The gallery's lead, for the person on their own board, and a card a board without a workspace cannot take yet.
+  'Not sure where to start? Answer two questions': 'Nicht sicher, womit du anfangen sollst? Zwei Fragen beantworten',
+  'Needs your workspace': 'Braucht deinen Arbeitsbereich',
+  'Get a workspace first': 'Erst Arbeitsbereich holen',
   'the gallery': 'der Galerie',
   'Preview of {title}': 'Vorschau von {title}',
   // Trying a preview, and a frame that took the keyboard (Preview, WidgetFrame).
@@ -991,10 +1017,23 @@ export const de = {
   'Your tile changed since you offered version {version}.': 'Deine Kachel hat sich geändert, seit du Version {version} angeboten hast.',
   'Your tile changed since this copy was made.': 'Deine Kachel hat sich geändert, seit diese Kopie gemacht wurde.',
   'Make a new copy': 'Eine neue Kopie machen',
+  // The same path under a builder's answer in the chat (ChatCopies).
+  'The builder is making the copy.': 'Der Builder macht die Kopie.',
+  'The copy as others get it: {title}': 'Die Kopie, wie andere sie bekommen: {title}',
+  'Copy of “{title}” for others': 'Kopie von „{title}“ für andere',
+  'A later answer has the newer copy of “{title}”.': 'Eine spätere Antwort hat die neuere Kopie von „{title}“.',
+  '“{title}” is in the gallery as version {version} and has changed since.': '„{title}“ ist als Version {version} in der Galerie und hat sich seitdem geändert.',
+  'Next steps': 'Nächste Schritte',
   'A new copy, version {version}': 'Eine neue Kopie, Version {version}',
   'What changed since version {version}:': 'Was sich seit Version {version} geändert hat:',
   'Its title or description changes.': 'Ihr Titel oder ihre Beschreibung ändert sich.',
   'Its made-up example data changes.': 'Ihre ausgedachten Beispieldaten ändern sich.',
+  'Its instructions for the assistant change.': 'Ihre Anweisungen für den Assistenten ändern sich.',
+  'It comes without the instructions for the assistant its maker wrote for it.': 'Sie kommt ohne die Anweisungen für den Assistenten, die ihr Urheber für sie geschrieben hat.',
+  'It comes without the instructions for the assistant its maker wrote for it: those come only through the gallery shared with everyone.':
+    'Sie kommt ohne die Anweisungen für den Assistenten, die ihr Urheber für sie geschrieben hat: Die kommen nur über die Galerie, die mit allen geteilt wird.',
+  'It brings its instructions for the assistant (playbook.md), which you can read below with every file. Others get them only through the gallery shared with everyone: a take from this server’s gallery leaves them out.':
+    'Sie bringt ihre Anweisungen für den Assistenten mit (playbook.md); du kannst sie unten bei allen Dateien lesen. Andere bekommen sie nur über die Galerie, die mit allen geteilt wird: Wer sie aus der Galerie dieses Servers nimmt, bekommt sie ohne.',
   'It keeps its data in a newer form (version {version}, before {before}).': 'Sie speichert ihre Daten in einer neueren Form (Version {version}, vorher {before}).',
   'Its scripts, the secrets it asks for and the addresses it contacts stay as they are.':
     'Ihre Skripte, die Secrets, nach denen sie fragt, und die Adressen, die sie kontaktiert, bleiben, wie sie sind.',
@@ -1020,8 +1059,8 @@ export const de = {
   'What the project {name} is for, in German (optional)': 'Wofür das Projekt {name} ist, auf Deutsch (freiwillig)',
   'Consent text, version {version}. It is kept with the proposal.': 'Text des Einverständnisses, Version {version}. Er wird mit dem Vorschlag gespeichert.',
   'Propose it for everyone': 'Für alle vorschlagen',
-  'Change the gallery copy offers/{name}/ so that it can be offered: the tile’s Share dialog lists what is wrong with it.':
-    'Ändere die Galerie-Kopie offers/{name}/ so, dass sie angeboten werden kann: Der Teilen-Dialog der Kachel zeigt, was daran nicht stimmt.',
+  'Change the gallery copy offers/{name}/ so that it can be offered: its check lists what is wrong with it.':
+    'Ändere die Galerie-Kopie offers/{name}/ so, dass sie angeboten werden kann: Ihre Prüfung zeigt, was daran nicht stimmt.',
   // A copy for others is ready (NoticesPanel).
   'Your copy of “{title}” is ready': 'Deine Kopie von „{title}“ ist fertig',
   'With made-up data in place of yours. Look at it, then say who may take it.': 'Mit ausgedachten Daten statt deiner. Sieh sie dir an und sag dann, wer sie nehmen darf.',
@@ -1029,6 +1068,7 @@ export const de = {
   // --- Chat: the button, the panel and its tabs ----------------------------------------------------
   Chat: 'Chat',
   'The agent is working': 'Der Agent arbeitet',
+  'A routine wrote to you': 'Eine Routine hat dir geschrieben',
   'New conversation with the assistant: it starts fresh; earlier messages stay here':
     'Neue Unterhaltung mit dem Assistenten: Sie beginnt von vorn, frühere Nachrichten bleiben hier',
   'New conversation with the builder: it starts fresh; earlier messages stay here':
@@ -1109,7 +1149,7 @@ export const de = {
   'Message to the builder': 'Nachricht an den Builder',
   'Getting {agent} ready…': '{agent} wird vorbereitet …',
   'Ask the assistant': 'Frag den Assistenten',
-  'Ask the builder to change the board': 'Bitte den Builder, das Board zu ändern',
+  'Ask the builder#input': 'Frag den Builder',
   Send: 'Senden',
   'Waiting for the files to arrive': 'Warte, bis die Dateien angekommen sind',
   'Remove the files that could not be attached first': 'Entferne zuerst die Dateien, die sich nicht anhängen ließen',
@@ -1329,14 +1369,15 @@ export const de = {
   'Back to the settings': 'Zurück zu den Einstellungen',
   'Leaves the settings': 'Verlässt die Einstellungen',
   // Weitere Wörter, unter denen die Suche einen Eintrag findet.
-  'theme dark light colour color background font text size language sleep history version restore#search': 'Thema dunkel hell Farbe Hintergrund Schrift Textgröße Sprache Schlafen Verlauf Version wiederherstellen',
-  'login connect sign out subscription Claude Codex Gemini Copilot Grok pause#search': 'Login verbinden abmelden Abo Claude Codex Gemini Copilot Grok Pause',
+  'theme dark light colour color background font text size language history version restore#search': 'Thema dunkel hell Farbe Hintergrund Schrift Textgröße Sprache Verlauf Version wiederherstellen',
+  'login connect sign out subscription Claude Codex Gemini Copilot Grok pause sleep workspace#search': 'Login verbinden abmelden Abo Claude Codex Gemini Copilot Grok Pause schlafen Arbeitsbereich',
   'model thinking level effort web sites#search': 'Modell Denken Denkstufe Web Websites',
   'schedule daily automatic prompt#search': 'Zeitplan täglich automatisch Auftrag',
   'Telegram mail notifications#search': 'Telegram E-Mail Benachrichtigungen',
+  'playbook instructions follow switch off#search': 'Playbook Anweisungen befolgen ausschalten abschalten',
   'token key API#search': 'Token Schlüssel API',
   'tables SQL storage queries#search': 'Tabellen SQL Speicher Abfragen',
-  'repository packages PyPI Python#search': 'Repository Pakete PyPI Python',
+  'repository packages PyPI Python settings Einstellungen#search': 'Repository Pakete PyPI Python settings Einstellungen',
   'repository sites push deploy#search': 'Repository Sites veröffentlichen',
   'container computer hosted pairing#search': 'Container Computer gehostet koppeln',
   'profile public open#search': 'Profil öffentlich öffnen',
@@ -1464,6 +1505,30 @@ export const de = {
   'PNG, JPEG or WebP, up to 5 MB. Only you see it; it never reaches a tile or a shared page.':
     'PNG, JPEG oder WebP, bis 5 MB. Nur du siehst es; es erreicht nie eine Kachel oder eine geteilte Seite.',
   'Board controls': 'Board-Steuerung',
+
+  // --- Settings: Arrange each morning (ArrangeMorning.tsx) ---------------------------------------
+  'A routine of yours that sends you a message about the day each morning and puts your tiles in the order of what matters today.':
+    'Eine Routine von dir, die dir jeden Morgen eine Nachricht zum Tag schickt und deine Kacheln danach ordnet, was heute zählt.',
+  'morning order arrange routine automatic sort#search': 'Morgen Reihenfolge anordnen Routine automatisch sortieren',
+  '{routine} arranges your board, {schedule}.': '{routine} ordnet dein Board an, {schedule}.',
+  '{routine} arranges your board, but it is switched off and does not run.': '{routine} ordnet dein Board an, ist aber ausgeschaltet und läuft nicht.',
+  'Show it in Routines': 'In Routinen zeigen',
+  '{routine} no longer arranges your board. It stays and still sends its message; to remove it, delete it in {place}.':
+    '{routine} ordnet dein Board nicht mehr an. Die Routine bleibt und schickt weiter ihre Nachricht; entfernen kannst du sie unter {place}.',
+  'A routine runs each morning: it sends you a short message about the day and puts your tiles in the order of what matters today.':
+    'Jeden Morgen läuft eine Routine: Sie schickt dir eine kurze Nachricht zum Tag und ordnet deine Kacheln danach, was heute zählt.',
+  'Which routine': 'Welche Routine',
+  'A new routine “{title}”': 'Eine neue Routine „{title}“',
+  'Let {title} arrange too': '{title} auch anordnen lassen',
+  'Morning#routine': 'Morgenroutine',
+  'Write me a short message about today: what is in my calendar, what stands in Today and what is due. Keep it brief.':
+    'Schreib mir eine kurze Nachricht zum heutigen Tag: was in meinem Kalender steht, was in Heute steht und was fällig ist. Fass dich kurz.',
+  'Every day, in {zone}.': 'Jeden Tag, Zeitzone {zone}.',
+  'The morning message': 'Die Nachricht am Morgen',
+  'It comes in the assistant’s conversation, and also:': 'Sie kommt in die Unterhaltung des Assistenten und außerdem:',
+  'It comes in the assistant’s conversation. To get it on Telegram or by mail too, pair one in {place}.':
+    'Sie kommt in die Unterhaltung des Assistenten. Um sie auch über Telegram oder per Mail zu bekommen, verbinde eins unter {place}.',
+  'Switch on': 'Einschalten',
 
   // --- Settings: Page ------------------------------------------------------------------------------
   'Your handle, {address}, is a path of this board, so your account cannot have a page there. Everything else works as before.':
@@ -1607,6 +1672,37 @@ export const de = {
   Value: 'Wert',
   'A tile’s script gets a secret only when its widget.json names it. Ask your agent to name it there.':
     'Das Skript einer Kachel bekommt ein Secret nur, wenn ihre widget.json es nennt. Bitte deinen Agenten, es dort einzutragen.',
+
+  // --- The tiles' instructions for the assistant (Playbooks) --------------------------
+  'Tiles can carry instructions that your assistant follows when it works with them. Here are all of them; each one can be switched off.':
+    'Kacheln können Anweisungen mitbringen, die dein Assistent befolgt, wenn er mit ihnen arbeitet. Hier stehen alle; jede lässt sich ausschalten.',
+  Followed: 'Befolgt',
+  Off: 'Aus',
+  'Switching on…': 'Wird eingeschaltet …',
+  'Your workspace is switching them on.': 'Dein Arbeitsbereich schaltet sie ein.',
+  'Your assistant follows these instructions when it works with this tile.': 'Dein Assistent befolgt diese Anweisungen, wenn er mit dieser Kachel arbeitet.',
+  'Off. Your workspace is putting them aside; your assistant waits for that before it starts.': 'Aus. Dein Arbeitsbereich legt sie gerade beiseite; dein Assistent wartet darauf, bevor er anfängt.',
+  'Off. Your workspace puts them aside as soon as it is online; your assistant waits for that before it starts.':
+    'Aus. Dein Arbeitsbereich legt sie beiseite, sobald er online ist; dein Assistent wartet darauf, bevor er anfängt.',
+  'Off since {time}. Your assistant does not read them; the text stays here, so you can switch them on again.':
+    'Aus seit {time}. Dein Assistent liest sie nicht; der Text bleibt hier, damit du sie wieder einschalten kannst.',
+  'These instructions do not have the form instructions for the assistant must have, so they cannot be switched on. Ask your builder to write them again.':
+    'Diese Anweisungen haben nicht die Form, die Anweisungen für den Assistenten haben müssen, deshalb lassen sie sich nicht einschalten. Bitte deinen Builder, sie neu zu schreiben.',
+  'Your workspace is offline. Start it to switch them on again.': 'Dein Arbeitsbereich ist offline. Starte ihn, um sie wieder einzuschalten.',
+  'The assistant follows the instructions for “{title}”': 'Der Assistent befolgt die Anweisungen für „{title}“',
+  'Your builder wrote these instructions again while they were off. They stay off; this is the new text.':
+    'Dein Builder hat diese Anweisungen neu geschrieben, während sie aus waren. Sie bleiben aus; das ist der neue Text.',
+  'The instructions for “{title}”': 'Die Anweisungen für „{title}“',
+  'What your assistant follows when it works with “{title}”. Your builder writes them with the tile.': 'Was dein Assistent befolgt, wenn er mit „{title}“ arbeitet. Dein Builder schreibt sie mit der Kachel.',
+  'This tile has no instructions for the assistant.': 'Diese Kachel hat keine Anweisungen für den Assistenten.',
+  'None of your tiles has instructions for the assistant yet. Your builder writes them when a tile needs them.':
+    'Noch keine deiner Kacheln hat Anweisungen für den Assistenten. Dein Builder schreibt sie, wenn eine Kachel welche braucht.',
+  'written again': 'neu geschrieben',
+  'Read the instructions for “{title}”': 'Die Anweisungen für „{title}“ lesen',
+  Read: 'Lesen',
+  'Changed the assistant’s instructions for “{title}”.': 'Die Anweisungen des Assistenten für „{title}“ geändert.',
+  'Read them': 'Lesen',
+  'A switch of these instructions is on its way to your workspace. Wait for it.': 'Ein Umschalten dieser Anweisungen ist auf dem Weg zu deinem Arbeitsbereich. Warte darauf.',
 
   // --- Settings: Messages outside the board (Channels) --------------------------
   'Where your assistant can reach you besides the board, and what it may send there.': 'Wo dein Assistent dich außer auf dem Board erreichen kann, und was er dorthin schicken darf.',
@@ -2090,6 +2186,10 @@ export const de = {
     '{agent} ist pausiert, bis du ihn fortsetzt: Fällige Routinen werden übersprungen. Setz ihn unter {place} fort.',
   '{agent} is paused until {until}: routines that come due are skipped. Resume it in {place}.':
     '{agent} ist bis {until} pausiert: Fällige Routinen werden übersprungen. Setz ihn unter {place} fort.',
+  'Arranges your board': 'Ordnet dein Board an',
+  'Its runs put your tiles in the order of what matters today': 'Ihre Läufe ordnen deine Kacheln danach, was heute zählt',
+  'Its runs also put your tiles in the order of what matters today. One routine arranges your board: switched on here, it no longer does in another.':
+    'Ihre Läufe ordnen deine Kacheln außerdem danach, was heute zählt. Eine Routine ordnet dein Board an: Schaltest du es hier ein, tut es keine andere mehr.',
   'The time you chose for {agent} is up: routines that come due are skipped until you sign in again.':
     'Die Zeit, die du für {agent} gewählt hast, ist um: Fällige Routinen werden übersprungen, bis du dich wieder anmeldest.',
   'New routine': 'Neue Routine',
@@ -2132,9 +2232,9 @@ export const de = {
   Decline: 'Ablehnen',
   'On: runs on its schedule': 'An: läuft nach Zeitplan',
   'Off: runs only when you run it now': 'Aus: läuft nur, wenn du sie jetzt startest',
+  'Off until you allow it': 'Aus, bis du sie erlaubst',
   '{title} runs on its schedule': '{title} läuft nach Zeitplan',
   'Run {title} now': '{title} jetzt ausführen',
-  'Allow it first': 'Erlaube sie zuerst',
   'Today’s runs are used up': 'Die Läufe für heute sind aufgebraucht',
   'Run now': 'Jetzt ausführen',
   'Edit {title}': '{title} bearbeiten',
@@ -2376,8 +2476,10 @@ export const de = {
   'Project X': 'Projekt X',
   'Name of the new page account': 'Name des neuen Seitenkontos',
   'You manage {max} page accounts, the most this server allows.': 'Du verwaltest {max} Seitenkonten, mehr erlaubt dieser Server nicht.',
-  'Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_". Give it a workspace like any account (scripts/add-workspace).':
-    'Seine Seite liegt unter dem Benutzernamen, wie deine. Mindestens 3 Zeichen: Kleinbuchstaben, Ziffern, „-“ und „_“. Gib ihm einen Arbeitsbereich wie jedem Konto (scripts/add-workspace).',
+  'Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_".':
+    'Seine Seite liegt unter dem Benutzernamen, wie deine. Mindestens 3 Zeichen: Kleinbuchstaben, Ziffern, „-“ und „_“.',
+  'Give it a workspace on the server, as any account: scripts/add-workspace with its handle.': 'Gib ihm auf dem Server einen Arbeitsbereich wie jedem Konto: scripts/add-workspace mit seinem Benutzernamen.',
+  'The server’s administrator gives it a workspace.': 'Der Admin des Servers gibt ihm einen Arbeitsbereich.',
   'Create page account': 'Seitenkonto erstellen',
   'Open now': 'Gerade offen',
   'Switch to {name}': 'Zu {name} wechseln',
@@ -2444,9 +2546,29 @@ export const de = {
   'To do': 'Offen',
   'In progress': 'Läuft',
   'Not possible yet': 'Noch nicht möglich',
-  'Put a ready-made tile on your board': 'Leg eine fertige Kachel auf dein Board',
-  'The gallery holds tiles that are ready to use and work without any AI. Choose one and add it to your board.':
-    'Die Galerie hat Kacheln, die fertig sind und ganz ohne KI funktionieren. Such dir eine aus und füg sie deinem Board hinzu.',
+  // Step 1: two questions, and tiles suggested from them (SuggestTiles.tsx).
+  'Choose your first tiles': 'Such dir deine ersten Kacheln aus',
+  'Answer two questions and {app} suggests a few ready-made tiles. They work without any AI.':
+    'Beantworte zwei Fragen, und {app} schlägt dir ein paar fertige Kacheln vor. Sie funktionieren ganz ohne KI.',
+  'Who uses your board?': 'Wer nutzt dein Board?',
+  'Just me': 'Nur ich',
+  'Me and my family': 'Ich und meine Familie',
+  'A flatshare': 'Eine WG',
+  'What should it help with? Choose any.': 'Wobei soll es helfen? Wähl beliebig viele.',
+  'Everyday and shopping': 'Alltag und Einkauf',
+  Money: 'Geld',
+  'Dates and deadlines': 'Termine und Fristen',
+  'Habits and learning': 'Gewohnheiten und Lernen',
+  'Show suggestions': 'Vorschläge zeigen',
+  Skip: 'Überspringen',
+  'Suggested for you': 'Vorschläge für dich',
+  'Each starts empty, ready for your own entries.': 'Jede startet leer, bereit für deine eigenen Einträge.',
+  'Add 1 tile to my board|Add {n} tiles to my board': '1 Kachel zu meinem Board hinzufügen|{n} Kacheln zu meinem Board hinzufügen',
+  'Change answers': 'Antworten ändern',
+  'More in the gallery': 'Mehr in der Galerie',
+  'Adding “{title}”… ({i} of {n})': '„{title}“ wird hinzugefügt … ({i} von {n})',
+  'Nothing in this gallery fits these answers yet.': 'In dieser Galerie passt noch nichts zu diesen Antworten.',
+  'Added: {titles}. Press a tile to make your first entry.': 'Hinzugefügt: {titles}. Drück auf eine Kachel, um deinen ersten Eintrag zu machen.',
   'Get your workspace': 'Hol dir deinen Arbeitsbereich',
   'Your workspace is a private place where your AI builds your tiles and where their small scripts run.':
     'Dein Arbeitsbereich ist ein privater Ort, an dem deine KI deine Kacheln baut und ihre kleinen Skripte laufen.',
@@ -2789,6 +2911,8 @@ export const de = {
   // --- What the hub says: the chat (i18n/said.ts) --------------------
   'I have a suggestion for the builder.': 'Ich habe einen Vorschlag für den Builder.',
   'I found something in the gallery that may fit.': 'Ich habe in der Galerie etwas gefunden, das passen könnte.',
+  'The copy for others is ready.': 'Die Kopie für andere ist fertig.',
+  'I changed the instructions for the assistant.': 'Ich habe die Anweisungen für den Assistenten geändert.',
   'Signed in to {agent} again. Send your message again to go on.': 'Wieder bei {agent} angemeldet. Schick deine Nachricht noch einmal, um weiterzumachen.',
   '{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.':
     '{agent} antwortet jetzt im Chat, weil {from} abgemeldet wurde. Routinen laufen erst mit {agent}, wenn du ihn auswählst.',
@@ -3283,6 +3407,10 @@ export const de = {
   'It ran without {names}, which is not set.': 'Es lief ohne {names}, das nicht gesetzt ist.',
   'It ran without {names}, which are not set.': 'Es lief ohne {names}, die nicht gesetzt sind.',
 
+  // --- What the runner says: A project's settings (i18n/said.ts) ------------
+  "the project {project}'s setting {names} is not set (Settings, Projects)": 'die Einstellung {names} des Projekts {project} ist nicht gesetzt (Einstellungen, Projekte)',
+  "the project {project}'s settings {names} are not set (Settings, Projects)": 'die Einstellungen {names} des Projekts {project} sind nicht gesetzt (Einstellungen, Projekte)',
+
   // --- What the runner says: Changes from the page: layout, theme, the page (i18n/said.ts) ---
   'Kept {widgets}, which the builder pinned a moment ago.': '{widgets} behalten, die der Builder gerade angeheftet hat.',
   'Left out {widgets}: no longer in the workspace.': '{widgets} weggelassen: nicht mehr im Arbeitsbereich.',
@@ -3550,7 +3678,7 @@ export const de = {
   'something that looked like a login or an address; the hub did not keep it': 'etwas, das wie Anmeldedaten oder eine Adresse aussah; der Server hat es nicht behalten',
 
   // --- What the hub says: the library, why a copy cannot be offered (i18n/said.ts) ---
-  'Only index.html, widget.json, example.json and scripts named refresh.* or connect.* may be in an offer.': 'In einem Angebot dürfen nur index.html, widget.json, example.json und Skripte namens refresh.* oder connect.* sein.',
+  'Only index.html, widget.json, example.json, scripts named refresh.*, connect.* or job.* and playbook.md may be in an offer.': 'In einem Angebot dürfen nur index.html, widget.json, example.json, Skripte namens refresh.*, connect.* oder job.* und playbook.md sein.',
   'An offer holds files only, no folders.': 'Ein Angebot enthält nur Dateien, keine Ordner.',
   'This file is larger than 256 KB.': 'Diese Datei ist größer als 256 KB.',
   'The files of this offer are larger than 512 KB together.': 'Die Dateien dieses Angebots sind zusammen größer als 512 KB.',
@@ -3563,7 +3691,6 @@ export const de = {
   'index.html is missing: it is the tile itself.': 'index.html fehlt: Das ist die Kachel selbst.',
   'widget.json is missing: it says what the tile is called and how large it is.': 'widget.json fehlt: Sie sagt, wie die Kachel heißt und wie groß sie ist.',
   'example.json is missing: it holds made-up data that shows the tile working.': 'example.json fehlt: Sie enthält ausgedachte Daten, die zeigen, wie die Kachel arbeitet.',
-  'example.json has the key "setup": it would mark the set-up steps as done for whoever takes the tile. Take it out.': 'example.json hat den Schlüssel „setup“: Er würde die Schritte der Einrichtung für jeden, der die Kachel übernimmt, als erledigt zeigen. Nimm ihn heraus.',
   '{element} is outside t-detail, so it shows at rest too. At rest a tile shows only what matters most: fields and forms belong in the opened tile, in an element with the class t-detail.': '{element} steht außerhalb von t-detail und ist darum schon in Ruhe zu sehen. In Ruhe zeigt eine Kachel nur das Wichtigste: Felder und Formulare gehören in die geöffnete Kachel, in ein Element mit der Klasse t-detail.',
   'The default size {w}x{h} is larger than 4x4. At rest a tile shows only what matters most: 3x2 for a figure, 3x3 for a short list, a chart at most 6x4.': 'Die Standardgröße {w}x{h} ist größer als 4x4. In Ruhe zeigt eine Kachel nur das Wichtigste: 3x2 für eine Zahl, 3x3 für eine kurze Liste, ein Diagramm höchstens 6x4.',
   'This file is not valid JSON: {error}': 'Diese Datei ist kein gültiges JSON: {error}',
@@ -3572,6 +3699,7 @@ export const de = {
   'A site of an account shows its own files and has no page of its own, so it cannot be offered.': 'Eine Website eines Kontos zeigt ihre eigenen Dateien und hat kein eigenes Dokument, darum lässt sie sich nicht anbieten.',
   'A tile with jobs can be offered only when it runs a project of packages of your workspace that is ready.': 'Eine Kachel mit Jobs lässt sich nur anbieten, wenn sie ein Projekt aus Paketen deines Arbeitsbereichs ausführt, das bereit ist.',
   'widget.json names {command}, which is not in this offer.': 'widget.json nennt {command}, das nicht in diesem Angebot ist.',
+  'The instructions for the assistant do not have the form they must have: {problem}': 'Die Anweisungen für den Assistenten haben nicht die Form, die sie haben müssen: {problem}',
   'widget.json does not name this script; an offer holds only the scripts its widget.json names.': 'widget.json nennt dieses Skript nicht; ein Angebot enthält nur die Skripte, die seine widget.json nennt.',
   'A tile with queries cannot be offered: they would read the database of whoever takes it.': 'Eine Kachel mit Abfragen lässt sich nicht anbieten: Sie würden die Datenbank dessen lesen, der sie übernimmt.',
   'The title has a control character or one that changes the direction of text.': 'Der Titel enthält ein Steuerzeichen oder eines, das die Schreibrichtung ändert.',
@@ -3579,7 +3707,7 @@ export const de = {
   'This copy and your data of the tile could not be compared in the time a check may take. Make the copy or the data smaller.': 'Diese Kopie und deine Daten der Kachel ließen sich nicht in der Zeit vergleichen, die eine Prüfung dauern darf. Mach die Kopie oder die Daten kleiner.',
   "This file is not the one the gallery's index names: its hash or its size differs.": 'Diese Datei ist nicht die, die der Index der Galerie nennt: Ihr Hash oder ihre Größe weicht ab.',
   "The gallery's index names this file, and it could not be read.": 'Der Index der Galerie nennt diese Datei, und sie ließ sich nicht lesen.',
-  "Only idea.json, index.html, widget.json, example.json and scripts named refresh.*, connect.* or job.* may be in an idea's folder.": 'In den Ordner einer Idee gehören nur idea.json, index.html, widget.json, example.json und Skripte namens refresh.*, connect.* oder job.*.',
+  "Only idea.json, index.html, widget.json, example.json, scripts named refresh.*, connect.* or job.* and playbook.md may be in an idea's folder.": 'In den Ordner einer Idee gehören nur idea.json, index.html, widget.json, example.json, Skripte namens refresh.*, connect.* oder job.* und playbook.md.',
   "An idea's folder holds files only: no folders and no links.": 'Der Ordner einer Idee enthält nur Dateien: keine Ordner und keine Links.',
   'idea.json is not accepted as it is: {problem}': 'idea.json wird so nicht angenommen: {problem}',
   "idea.json is missing: it holds the card's texts, the version and the licence.": 'idea.json fehlt: Sie enthält die Texte der Karte, die Version und die Lizenz.',
@@ -3659,8 +3787,8 @@ export const de = {
   'Copy command': 'Befehl kopieren',
   'This server has reached its maximum number of accounts right now.':
     'Dieser Server hat derzeit die maximale Anzahl an Konten erreicht.',
-  'This tile includes a script and needs a workspace. First steps, in the account menu, shows how to get one.':
-    'Diese Kachel enthält ein Skript und braucht einen Arbeitsbereich. „Erste Schritte“ im Kontomenü zeigt, wie du einen bekommst.',
+  'This tile includes a script and needs a workspace. First steps shows how to get one.':
+    'Diese Kachel enthält ein Skript und braucht einen Arbeitsbereich. „Erste Schritte“ zeigt, wie du einen bekommst.',
   'This server does not offer managed workspaces. Connect your own workspace instead.':
     'Dieser Server bietet keine gehosteten Arbeitsbereiche an. Verbinde stattdessen deinen eigenen Arbeitsbereich.',
   'This account already has a workspace connected.':
@@ -3832,6 +3960,14 @@ export const de = {
   'Full screen': 'Vollbild',
   'Leave full screen': 'Vollbild verlassen',
   'Open {title} in full screen': '{title} im Vollbild öffnen',
+  // A tile collapsed to its bar.
+  'Collapse {title}': '{title} einklappen',
+  'Expand {title}': '{title} ausklappen',
+  Collapse: 'Einklappen',
+  Expand: 'Ausklappen',
+  // After the title of a bar that collapsed by itself: its page says it has nothing to show.
+  'Nothing yet': 'Noch nichts',
+  'Your workspace is offline, so this cannot be changed now': 'Dein Arbeitsbereich ist offline, deshalb lässt sich das jetzt nicht ändern',
   // A workspace of one's own.
   'This server makes and runs the workspaces itself: there is nothing to set up here.':
     'Dieser Server macht und betreibt die Arbeitsbereiche selbst: hier gibt es nichts einzurichten.',
@@ -4076,6 +4212,44 @@ export const de = {
   ready: 'bereit',
   'A tile that runs a project of this workspace cannot be offered: the project would not come with it, and nothing of a project is passed on.':
     'Eine Kachel, die ein Projekt dieses Arbeitsbereichs ausführt, lässt sich nicht anbieten: Das Projekt käme nicht mit, und nichts von einem Projekt wird weitergegeben.',
+  // A project's settings: the part "Settings" of its card, the set-up step that sets them, the tile's menu (ProjectSettings).
+  'Settings of {name}': 'Einstellungen von {name}',
+  'Settings of the project': 'Einstellungen des Projekts',
+  'Choose at least one: the package needs it.': 'Wähle mindestens eins: das Paket braucht es.',
+  'Needs a value: the package needs it.': 'Braucht einen Wert: das Paket braucht ihn.',
+  'At most {n} characters.': 'Höchstens {n} Zeichen.',
+  'One line of plain text, without control or direction characters.': 'Eine Zeile einfacher Text, ohne Steuer- oder Richtungszeichen.',
+  'A whole number, such as 10.': 'Eine ganze Zahl, etwa 10.',
+  'At least {n}.': 'Mindestens {n}.',
+  'At most {n}.': 'Höchstens {n}.',
+  'This value does not fit this setting.': 'Dieser Wert passt nicht zu dieser Einstellung.',
+  'Not set yet: the project’s programs do not start until it is.': 'Noch nicht gesetzt: die Programme des Projekts starten erst, wenn sie gesetzt ist.',
+  'Set by you, {date}.': 'Von dir gesetzt, {date}.',
+  'Suggested by the assistant, set by you, {date}.': 'Vom Assistenten vorgeschlagen, von dir gesetzt, {date}.',
+  'Suggested by the builder, set by you, {date}.': 'Vom Builder vorgeschlagen, von dir gesetzt, {date}.',
+  'Back to the default: {package} changed this setting.': 'Zurück auf dem Standardwert: {package} hat diese Einstellung geändert.',
+  'Back to the default: an update of the package changed this setting.': 'Zurück auf dem Standardwert: ein Update des Pakets hat diese Einstellung geändert.',
+  'Your account’s: {value}': 'Wie in deinem Konto: {value}',
+  'Change it in {place}': 'Ändern in {place}',
+  'This lets the project fetch and keep health data, a special kind of personal data. Your assistant can read what it keeps, so it reaches your model’s provider.':
+    'Damit ruft das Projekt Gesundheitsdaten ab und speichert sie, eine besondere Art personenbezogener Daten. Dein Assistent kann lesen, was es speichert, so gelangt es zum Anbieter deines Modells.',
+  'Choose…': 'Wählen …',
+  'An update put these settings back to their defaults, because {package} changed them: {names}.': 'Ein Update hat diese Einstellungen auf ihre Standardwerte zurückgesetzt, weil {package} sie geändert hat: {names}.',
+  'An update put these settings back to their defaults, because the package changed them: {names}.': 'Ein Update hat diese Einstellungen auf ihre Standardwerte zurückgesetzt, weil das Paket sie geändert hat: {names}.',
+  'Got it': 'Verstanden',
+  'The workspace reads this project’s settings after it is installed.': 'Der Arbeitsbereich liest die Einstellungen dieses Projekts, sobald es installiert ist.',
+  'This project has no settings.': 'Dieses Projekt hat keine Einstellungen.',
+  'Settings are read only for a project of packages, not for a repository.': 'Einstellungen werden nur für ein Projekt aus Paketen gelesen, nicht für ein Repository.',
+  'The package declares its settings in a way the workspace does not take, so none of them count: {why}': 'Das Paket gibt seine Einstellungen so an, wie der Arbeitsbereich sie nicht annimmt, darum gilt keine davon: {why}',
+  'The package declares its settings in a way the workspace does not take, so none of them count.': 'Das Paket gibt seine Einstellungen so an, wie der Arbeitsbereich sie nicht annimmt, darum gilt keine davon.',
+  'Nothing was saved: a value does not fit its setting.': 'Nichts wurde gespeichert: ein Wert passt nicht zu seiner Einstellung.',
+  'The names and explanations of these settings are the package’s own words, as {package} gives them.': 'Die Namen und Erklärungen dieser Einstellungen sind die eigenen Worte des Pakets, wie {package} sie mitbringt.',
+  'The names and explanations of these settings are the package’s own words.': 'Die Namen und Erklärungen dieser Einstellungen sind die eigenen Worte des Pakets.',
+  'Health data': 'Gesundheitsdaten',
+  'Only you turn these on, here. Nobody can turn them on for you, not the builder and not the assistant.': 'Nur du schaltest sie ein, hier. Niemand kann sie für dich einschalten, weder der Builder noch der Assistent.',
+  'More settings': 'Weitere Einstellungen',
+  'Not saved yet: saving takes the values shown, the defaults too.': 'Noch nicht gespeichert: Speichern übernimmt die gezeigten Werte, auch die Standardwerte.',
+
   // A tile of the gallery that goes with a project of packages: its offer, its take, and what Settings, Projects says of it.
   'A project of the same name is in your workspace already, or a request for one waits. Remove or change it in {place}, then take the tile again.':
     'Ein Projekt mit demselben Namen ist schon in deinem Arbeitsbereich, oder eine Anfrage dafür wartet. Entferne oder ändere es unter {place} und übernimm die Kachel dann noch einmal.',
@@ -4117,6 +4291,8 @@ export const de = {
     "Ich gebe den Code dieser Kachel, ihre Beispieldaten, die Texte, die ich für ihre Karte geschrieben habe, und den Namen, unter dem ich genannt werden will (oder keinen), allen, unter der Apache License 2.0. Alle dürfen sie kopieren, ändern und weitergeben. Der Admin dieses Servers sieht sie sich an, bevor sie diesen Server verlässt. Dann wird sie öffentlich bei der Galerie vorgeschlagen, wo eine Maintainerin oder ein Maintainer entscheidet, und mein Benutzername auf diesem Server wird dabei öffentlich als der genannt, der sie vorgeschlagen hat. Hat die Galerie sie einmal aufgenommen, lässt sie sich nicht zurücknehmen: Sie kann nur in späteren Versionen der Galerie weggelassen werden.",
   "Proposed for everyone: it waits for this server’s administrator.":
     "Für alle vorgeschlagen: Der Vorschlag wartet auf den Admin dieses Servers.",
+  'Proposed for everyone: it waits for you to send it or decline it.':
+    'Für alle vorgeschlagen: Der Vorschlag wartet darauf, dass du ihn sendest oder ablehnst.',
   "Being sent to the gallery.":
     "Wird an die Galerie geschickt.",
   "Proposed at the gallery: a maintainer there decides.":
@@ -4509,6 +4685,11 @@ export const de = {
   'widgets/{name}/ has no record of being taken from this source now, so nothing was updated.': 'widgets/{name}/ weiß jetzt nicht mehr, dass sie aus dieser Quelle übernommen wurde, deshalb wurde nichts aktualisiert.',
   'widgets/{name}/ changed since the update was shown, so nothing was updated. Look at the update again.': 'widgets/{name}/ hat sich geändert, seit die Aktualisierung gezeigt wurde, deshalb wurde nichts aktualisiert. Sieh dir die Aktualisierung noch einmal an.',
   'The tile could not be updated: {error}': 'Die Kachel ließ sich nicht aktualisieren: {error}',
+  'There is no tile widgets/{name}/ in the workspace now, so its instructions for the assistant were not switched on.':
+    'Im Arbeitsbereich gibt es jetzt keine Kachel widgets/{name}/, darum wurden ihre Anweisungen für den Assistenten nicht eingeschaltet.',
+  'The instructions for the assistant of widgets/{name}/ changed in the workspace meanwhile, so nothing was switched on. Look at them again.':
+    'Die Anweisungen für den Assistenten von widgets/{name}/ haben sich im Arbeitsbereich inzwischen geändert, darum wurde nichts eingeschaltet. Sieh sie dir noch einmal an.',
+  'The instructions for the assistant could not be switched: {error}': 'Die Anweisungen für den Assistenten ließen sich nicht umschalten: {error}',
   'The packages of the project {name} could not be installed, so the tile was not updated: {why}': 'Die Pakete des Projekts {name} ließen sich nicht installieren, deshalb wurde die Kachel nicht aktualisiert: {why}',
   'The packages of the project {name} were not installed within {n} minute, so the tile was not updated.|The packages of the project {name} were not installed within {n} minutes, so the tile was not updated.': 'Die Pakete des Projekts {name} wurden nicht innerhalb von {n} Minute installiert, deshalb wurde die Kachel nicht aktualisiert.|Die Pakete des Projekts {name} wurden nicht innerhalb von {n} Minuten installiert, deshalb wurde die Kachel nicht aktualisiert.',
   'Your workspace went offline once the packages of the project {name} were installed, so the tile was not updated.': 'Dein Arbeitsbereich ging offline, nachdem die Pakete des Projekts {name} installiert waren, deshalb wurde die Kachel nicht aktualisiert.',
@@ -4528,6 +4709,9 @@ export const de = {
   '{routine} waits for your yes': '{routine} wartet auf dein Ja',
   'A routine the assistant proposed for the tile “{tile}”.': 'Eine Routine, die der Assistent für die Kachel „{tile}“ vorgeschlagen hat.',
   'A routine the assistant proposed.': 'Eine Routine, die der Assistent vorgeschlagen hat.',
+  'A routine the builder proposed for the tile “{tile}”.': 'Eine Routine, die der Builder für die Kachel „{tile}“ vorgeschlagen hat.',
+  'A routine the builder proposed.': 'Eine Routine, die der Builder vorgeschlagen hat.',
+  'A routine for the tile “{tile}”.': 'Eine Routine für die Kachel „{tile}“.',
   '{routine} asks for more': '{routine} bittet um mehr',
   'It was changed and waits for your yes again.': 'Sie wurde geändert und wartet wieder auf dein Ja.',
   'The builder asks to start {job}': 'Der Builder bittet, {job} zu starten',
@@ -4594,9 +4778,106 @@ export const de = {
   'The gallery account does not work': 'Das Konto der Galerie funktioniert nicht',
   'Something is wrong in “{tile}”': 'Etwas stimmt nicht in „{tile}“',
   'Something is wrong in {file}': 'Etwas stimmt nicht in {file}',
+  'The tile “{tile}” can’t be shown': 'Die Kachel „{tile}“ kann nicht gezeigt werden',
+  'A file of it is broken.': 'Eine ihrer Dateien ist kaputt.',
+  'Ask the builder to fix it': 'Den Builder bitten, es zu reparieren',
+  'The tile {name} cannot be shown: a file in widgets/{name}/ is broken. Fix it so that the tile shows again.':
+    'Die Kachel {name} kann nicht gezeigt werden: Eine Datei in widgets/{name}/ ist kaputt. Repariere sie, damit die Kachel wieder erscheint.',
+  'Your board could not be read': 'Dein Board konnte nicht gelesen werden',
+  'It shows no tiles until it is fixed.': 'Es zeigt keine Kacheln, bis das behoben ist.',
+  'My board cannot be read: board.json is missing or broken. Fix it so that my tiles show again.':
+    'Mein Board kann nicht gelesen werden: board.json fehlt oder ist kaputt. Repariere es, damit meine Kacheln wieder erscheinen.',
+  'Your board’s look could not be read': 'Das Aussehen deines Boards konnte nicht gelesen werden',
+  'It shows the standard look until you choose one in {place}.': 'Es zeigt das Standard-Aussehen, bis du eines in {place} wählst.',
+  'Choose a look': 'Aussehen wählen',
   '{tile} stopped': '{tile} ist stehen geblieben',
   '{tile} ran into an error': 'In {tile} ist ein Fehler aufgetreten',
   'Something is wrong with {title}. The notices say what.': 'Mit {title} stimmt etwas nicht. Die Mitteilungen sagen, was.',
   'Something is wrong. The notices say what.': 'Etwas stimmt nicht. Die Mitteilungen sagen, was.',
   'The refresh of {tile} did not run': 'Die Aktualisierung von {tile} ist nicht gelaufen',
+  // A tile's instructions for the assistant at a take, at an update and afterwards.
+  'Your assistant follows them for this tile, within its own rules, with what it reaches: your connected services, the web as far as you allow it, messages to your phone, every tile’s data and its notes. They cannot widen any of that.':
+    'Dein Assistent befolgt sie für diese Kachel, innerhalb seiner eigenen Regeln, mit dem, was er erreicht: deine verbundenen Dienste, das Web, soweit du es erlaubst, Nachrichten an dein Telefon, die Daten jeder Kachel und seine Notizen. Mehr können sie ihm nicht eröffnen.',
+  'Let my assistant follow these instructions.':
+    'Mein Assistent darf diese Anweisungen befolgen.',
+  'Instructions for your assistant':
+    'Anweisungen für deinen Assistenten',
+  'From the gallery shared with everyone, reviewed there, version {version}.':
+    'Aus der Galerie, die mit allen geteilt wird, dort geprüft, Version {version}.',
+  'Without the tick the tile comes with them switched off; you can switch them on later in its menu.':
+    'Ohne Häkchen kommt die Kachel mit ausgeschalteten Anweisungen; du kannst sie später in ihrem Menü einschalten.',
+  'It brings instructions for your assistant.':
+    'Sie bringt Anweisungen für deinen Assistenten mit.',
+  'Its instructions for your assistant change.':
+    'Ihre Anweisungen für deinen Assistenten ändern sich.',
+  'It no longer brings instructions for your assistant.':
+    'Sie bringt keine Anweisungen für deinen Assistenten mehr mit.',
+  'This version brings instructions for your assistant, from the gallery shared with everyone, reviewed there.':
+    'Diese Version bringt Anweisungen für deinen Assistenten mit, aus der Galerie, die mit allen geteilt wird, dort geprüft.',
+  'This version changes the instructions for your assistant, from the gallery shared with everyone, reviewed there. First what changes, then the whole new text.':
+    'Diese Version ändert die Anweisungen für deinen Assistenten, aus der Galerie, die mit allen geteilt wird, dort geprüft. Zuerst, was sich ändert, dann der ganze neue Text.',
+  'This version has no instructions for your assistant any more. Your builder changed the ones you have, so they stay, as your own.':
+    'Diese Version hat keine Anweisungen für deinen Assistenten mehr. Dein Builder hat deine geändert, deshalb bleiben sie, als deine eigenen.',
+  'This version has no instructions for your assistant any more: the update takes them out.':
+    'Diese Version hat keine Anweisungen für deinen Assistenten mehr: Die Aktualisierung nimmt sie heraus.',
+  'Its project changes, and the instructions for your assistant act through it: say again whether your assistant follows them.':
+    'Ihr Projekt ändert sich, und die Anweisungen für deinen Assistenten wirken über es: Sag noch einmal, ob dein Assistent sie befolgt.',
+  'Your builder changed the instructions you have, or wrote them: they are your own. The update replaces them with the gallery’s text; the tile’s history keeps them.':
+    'Dein Builder hat deine Anweisungen geändert oder geschrieben: Sie sind deine eigenen. Die Aktualisierung ersetzt sie durch den Text der Galerie; der Verlauf der Kachel behält sie.',
+  'What changes in the instructions':
+    'Was sich an den Anweisungen ändert',
+  'new line':
+    'neue Zeile',
+  'line taken out':
+    'herausgenommene Zeile',
+  'The whole new text, version {version}:':
+    'Der ganze neue Text, Version {version}:',
+  'The whole new text:':
+    'Der ganze neue Text:',
+  'Without the tick the tile is updated and the instructions come switched off; you can switch them on later in its menu.':
+    'Ohne Häkchen wird die Kachel aktualisiert und die Anweisungen kommen ausgeschaltet; du kannst sie später in ihrem Menü einschalten.',
+  'Changed by your builder since: your own now.':
+    'Seitdem von deinem Builder geändert: jetzt deine eigenen.',
+  'An administrator of this server hid the tile they came with, so they were switched off.':
+    'Ein Admin dieses Servers hat die Kachel verborgen, mit der sie kamen, deshalb wurden sie ausgeschaltet.',
+  'The gallery took the tile they came with away, so they were switched off.':
+    'Die Galerie hat die Kachel entfernt, mit der sie kamen, deshalb wurden sie ausgeschaltet.',
+  'You let your assistant follow them on {time}.':
+    'Du hast deinem Assistenten am {time} erlaubt, sie zu befolgen.',
+  'You said no to them, so they stay off until you switch them on.':
+    'Du hast Nein zu ihnen gesagt, deshalb bleiben sie aus, bis du sie einschaltest.',
+  'An administrator of this server hides the tile they came with, so they cannot be switched on.':
+    'Ein Admin dieses Servers verbirgt die Kachel, mit der sie kamen, deshalb lassen sie sich nicht einschalten.',
+  'The instructions for “{title}” are off':
+    'Die Anweisungen für „{title}“ sind aus',
+  'An administrator of this server hid the tile they came with, so your assistant no longer follows them.':
+    'Ein Admin dieses Servers hat die Kachel verborgen, mit der sie kamen, deshalb befolgt dein Assistent sie nicht mehr.',
+  'The gallery took the tile they came with away, so your assistant no longer follows them. You can switch them on again.':
+    'Die Galerie hat die Kachel entfernt, mit der sie kamen, deshalb befolgt dein Assistent sie nicht mehr. Du kannst sie wieder einschalten.',
+  'Look at them':
+    'Ansehen',
+  'It comes without the instructions for the assistant its maker wrote for it: a board without a workspace has no assistant to follow them.':
+    'Sie kommt ohne die Anweisungen für den Assistenten, die ihr Urheber für sie geschrieben hat: Ein Board ohne Arbeitsbereich hat keinen Assistenten, der sie befolgt.',
+  'It comes with instructions for your assistant, reviewed in the gallery shared with everyone. You read them when you take it and decide whether your assistant follows them.':
+    'Sie bringt Anweisungen für deinen Assistenten mit, geprüft in der Galerie, die mit allen geteilt wird. Du liest sie, wenn du sie nimmst, und entscheidest, ob dein Assistent sie befolgt.',
+  'An administrator of this server hides the tile these instructions came with, so they stay off while it is hidden.':
+    'Ein Admin dieses Servers verbirgt die Kachel, mit der diese Anweisungen kamen, deshalb bleiben sie aus, solange sie verborgen ist.',
+  'This tile comes with instructions for your assistant: read them and say whether your assistant may follow them.':
+    'Diese Kachel bringt Anweisungen für deinen Assistenten mit: Lies sie und sag, ob dein Assistent sie befolgen darf.',
+  'The instructions for the assistant of widgets/{name}/ changed since the update was shown, so nothing was updated. Look at the update again.':
+    'Die Anweisungen für den Assistenten von widgets/{name}/ haben sich geändert, seit die Aktualisierung gezeigt wurde, deshalb wurde nichts aktualisiert. Sieh dir die Aktualisierung noch einmal an.',
+  'What your assistant follows when it works with “{title}”. They came with the tile from the gallery.':
+    'Was dein Assistent befolgt, wenn er mit „{title}“ arbeitet. Sie kamen mit der Kachel aus der Galerie.',
+  // Ein Wert, den ein Lauf für eine Einstellung eines Projekts vorschlägt (ProjectSettings.tsx, NoticesPanel.tsx).
+  'The assistant suggests for “{setting}” of {project}: {old} → {new}': 'Der Assistent schlägt für „{setting}“ von {project} vor: {old} → {new}',
+  'The builder suggests for “{setting}” of {project}: {old} → {new}': 'Der Builder schlägt für „{setting}“ von {project} vor: {old} → {new}',
+  'The assistant suggests a value for “{setting}”': 'Der Assistent schlägt einen Wert für „{setting}“ vor',
+  'The builder suggests a value for “{setting}”': 'Der Builder schlägt einen Wert für „{setting}“ vor',
+  'A setting of the project {project}. Nothing changes until you set it.': 'Eine Einstellung des Projekts {project}. Nichts ändert sich, bis du sie setzt.',
+  'not set': 'nicht festgelegt',
+  'on': 'an',
+  'off': 'aus',
+  'This suggestion waits no longer: it was set, put away or replaced.': 'Dieser Vorschlag wartet nicht mehr: Er wurde gesetzt, weggelegt oder ersetzt.',
+  'This suggestion no longer fits the setting, as the package declares it now: nothing was set.':
+    'Dieser Vorschlag passt nicht mehr zur Einstellung, wie das Paket sie jetzt angibt: Es wurde nichts gesetzt.',
 } as const satisfies Record<string, string>;

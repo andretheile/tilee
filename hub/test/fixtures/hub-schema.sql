@@ -1,4 +1,4 @@
--- user_version 59
+-- user_version 64
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -247,7 +247,17 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 
 -- index sqlite_autoindex_people_switches_1 on people_switches
 
+-- index sqlite_autoindex_playbook_consents_1 on playbook_consents
+
 -- index sqlite_autoindex_project_requests_1 on project_requests
+
+-- index sqlite_autoindex_project_setting_proposals_1 on project_setting_proposals
+
+-- index sqlite_autoindex_project_setting_proposals_2 on project_setting_proposals
+
+-- index sqlite_autoindex_project_settings_1 on project_settings
+
+-- index sqlite_autoindex_project_settings_versions_1 on project_settings_versions
 
 -- index sqlite_autoindex_provisioners_1 on provisioners
 
@@ -284,6 +294,8 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_separate_users_1 on separate_users
 
 -- index sqlite_autoindex_sessions_1 on sessions
+
+-- index sqlite_autoindex_taken_playbooks_1 on taken_playbooks
 
 -- index sqlite_autoindex_tile_chats_1 on tile_chats
 
@@ -328,6 +340,9 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_workspace_tokens_2 on workspace_tokens
 
 -- index sqlite_autoindex_workspace_usage_1 on workspace_usage
+
+-- index taken_playbooks_by_entry on taken_playbooks
+CREATE INDEX taken_playbooks_by_entry ON taken_playbooks (entry);
 
 -- index tile_chats_by_thread on tile_chats
 CREATE UNIQUE INDEX tile_chats_by_thread ON tile_chats (user_id, telegram_thread_id) WHERE telegram_thread_id IS NOT NULL;
@@ -1095,6 +1110,18 @@ CREATE TABLE people_switches (
     PRIMARY KEY (owner_id, widget)
   ) STRICT;
 
+-- table playbook_consents on playbook_consents
+CREATE TABLE playbook_consents (
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget     TEXT NOT NULL,
+    sha256     TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    decided_at TEXT NOT NULL,
+    pending    INTEGER NOT NULL CHECK (pending IN (0, 1)),
+    rewritten  INTEGER NOT NULL DEFAULT 0 CHECK (rewritten IN (0, 1)),
+    PRIMARY KEY (user_id, widget)
+  ) STRICT;
+
 -- table project_requests on project_requests
 CREATE TABLE project_requests (
     id               TEXT PRIMARY KEY,
@@ -1114,6 +1141,41 @@ CREATE TABLE project_requests (
     CHECK (CASE source
       WHEN 'repository' THEN commit_id IS NOT NULL AND lock_sha256 IS NULL AND from_lock_sha256 IS NULL
       ELSE lock_sha256 IS NOT NULL AND commit_id IS NULL AND from_commit IS NULL END)
+  ) STRICT;
+
+-- table project_setting_proposals on project_setting_proposals
+CREATE TABLE project_setting_proposals (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL,
+    project     TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    value       TEXT NOT NULL,
+    by_whom     TEXT NOT NULL CHECK (by_whom IN ('builder', 'assistant')),
+    run         TEXT,
+    proposed_at TEXT NOT NULL,
+    UNIQUE (user_id, project, name),
+    FOREIGN KEY (user_id, project) REFERENCES workspace_projects (user_id, name) ON DELETE CASCADE
+  ) STRICT;
+
+-- table project_settings on project_settings
+CREATE TABLE project_settings (
+    user_id   TEXT NOT NULL,
+    project   TEXT NOT NULL,
+    name      TEXT NOT NULL,
+    value     TEXT,
+    declared  TEXT NOT NULL,
+    how       TEXT NOT NULL CHECK (how IN ('person', 'proposal:builder', 'proposal:assistant', 'reset')),
+    set_at    TEXT NOT NULL,
+    reset_for TEXT,
+    PRIMARY KEY (user_id, project, name),
+    FOREIGN KEY (user_id, project) REFERENCES workspace_projects (user_id, name) ON DELETE CASCADE,
+    CHECK ((how = 'reset') = (value IS NULL))
+  ) STRICT;
+
+-- table project_settings_versions on project_settings_versions
+CREATE TABLE project_settings_versions (
+    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    version INTEGER NOT NULL
   ) STRICT;
 
 -- table provisioners on provisioners
@@ -1232,7 +1294,7 @@ CREATE TABLE routines (
     waiting_since  TEXT,
     tell           TEXT NOT NULL DEFAULT '[]',
     wants_tell     TEXT NOT NULL DEFAULT '[]'
-  ) STRICT;
+  , arranges INTEGER NOT NULL DEFAULT 0 CHECK (arranges IN (0, 1))) STRICT;
 
 -- table run_tokens on run_tokens
 CREATE TABLE run_tokens (
@@ -1276,6 +1338,20 @@ CREATE TABLE share_log (
 
 -- table sqlite_sequence on sqlite_sequence
 CREATE TABLE sqlite_sequence(name,seq);
+
+-- table taken_playbooks on taken_playbooks
+CREATE TABLE taken_playbooks (
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget     TEXT NOT NULL,
+    entry      TEXT NOT NULL,
+    version    INTEGER NOT NULL,
+    sha256     TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    agreed_at  TEXT,
+    stopped    TEXT CHECK (stopped IN ('dropped', 'hidden')),
+    stopped_at TEXT,
+    PRIMARY KEY (user_id, widget)
+  ) STRICT;
 
 -- table telegram_inbox on telegram_inbox
 CREATE TABLE telegram_inbox (
@@ -1494,7 +1570,7 @@ CREATE TABLE workspace_projects (
     state_lock    TEXT,
     state_env     TEXT,
     state_message TEXT,
-    state_at      INTEGER, offered_by TEXT, offered_by_id TEXT,
+    state_at      INTEGER, offered_by TEXT, offered_by_id TEXT, contract_json TEXT, settings_json TEXT, commands_offered_json TEXT, settings_saved_at TEXT,
     PRIMARY KEY (user_id, name),
     CHECK (CASE source
       WHEN 'repository' THEN url IS NOT NULL AND commit_id IS NOT NULL AND package IS NULL AND lock IS NULL AND lock_sha256 IS NULL AND state_lock IS NULL

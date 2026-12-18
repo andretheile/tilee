@@ -3,18 +3,19 @@
 // Every route acts for c.get('user'). `by` comes from how the request was authenticated, never from
 // the request.
 
+import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Env } from './auth.ts';
 import type { HubContext } from './context.ts';
 import { connectorMayData } from './connectors-api.ts';
 import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import { boardNowLines } from './now.ts';
 import { audienceViewers, sharedWidget } from './shares.ts';
 import {
+  manifestTitle,
   allPinnedWidgets,
   NOW_LINE_TEXT_MAX,
   NOW_MAX_ENTRIES,
@@ -38,7 +39,7 @@ const LINES_CLOCK_GRACE_MS = 24 * 3600_000;
 export const TILE_LINES_PER_MINUTE = 30;
 
 /** A tile's own lines (a script's) changed: its owner and everyone it is shared with hear `now`. */
-export function tileLinesChanged(ctx: HubContext, owner: string, widget: string): void {
+function tileLinesChanged(ctx: HubContext, owner: string, widget: string): void {
   // Who has it switched on for the phone looks at its lines again.
   ctx.server?.lineTells.tileSaid(owner, widget);
   ctx.bus.publish(owner, { event: 'now', data: {} });
@@ -70,7 +71,7 @@ const nowSchema = z.object({
             .string({ error: 'reason must be a string' })
             .trim()
             .max(NOW_REASON_MAX, { error: `reason may have at most ${NOW_REASON_MAX} characters` })
-            .refine((s) => !/[\u0000-\u001f\u007f]/.test(s), { error: 'reason may not contain control characters' })
+            .refine((s) => !ASCII_CONTROL.test(s), { error: 'reason may not contain control characters' })
             .optional(),
           until: z.iso.datetime({
             offset: true,
@@ -132,18 +133,20 @@ export async function todayOf(ctx: HubContext, user: string): Promise<{ lines: N
   const { board, widgets, problems } = await ctx.boards.load(user, 'draft');
   const shown: Record<string, unknown> = { ...widgets };
   const tiles = new Map<string, TodayTile>();
+  // Named in the account's language: what the phone is told, and what a run reads.
+  const lang = ctx.server?.accounts.language(user) ?? 'en';
   for (const widget of allPinnedWidgets(board.pinned)) {
     const ref = parseWidgetRef(widget);
     if (!ref) {
       const own = widgets[widget];
-      if (own) tiles.set(widget, { title: own.manifest.title });
+      if (own) tiles.set(widget, { title: manifestTitle(own.manifest, lang) });
       continue;
     }
     if (ref.owner === user) continue;
     const target = await sharedWidget(ctx, user, ref.owner, ref.name);
     if (!target) continue;
     shown[widget] = target;
-    tiles.set(widget, { title: target.manifest.title, owner: target.owner.name });
+    tiles.set(widget, { title: manifestTitle(target.manifest, lang), owner: target.owner.name });
   }
   const lines = boardNowLines(ctx, user, board.pinned, shown, false).map((line) => {
     const owner = tiles.get(line.widget)?.owner;
@@ -170,7 +173,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
   };
   app.put(
     '/api/now-note',
-    bodyLimit({ maxSize: 4 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 4 KB') }),
+    bodyMax(4 * 1024, 'the body may have at most 4 KB'),
     async (c) => {
       const by = assistantRun(c);
       if (!by) return apiError(c, 403, 'assistant_only', "the note at the top of Today is the assistant's: a run of the assistant writes it (bin/board now note)");
@@ -195,7 +198,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.put(
     '/api/now',
-    bodyLimit({ maxSize: 16 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 16 KB') }),
+    bodyMax(16 * 1024, 'the body may have at most 16 KB'),
     async (c) => {
       const body = await readBody(c, nowSchema);
       if (body instanceof Response) return body;
@@ -237,7 +240,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!(await ctx.boards.widgetExists(user, widget))) return apiError(c, 404, 'unknown_widget', `there is no widget "${widget}" in the workspace (widgets/${widget}/)`);
     return widget;
   };
-  const small = bodyLimit({ maxSize: 4 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 4 KB') });
+  const small = bodyMax(4 * 1024, 'the body may have at most 4 KB');
   const widgetField = z.string({ error: 'widget is the tile whose lines these are' }).max(100);
 
   app.put('/api/now-lines', small, async (c) => {

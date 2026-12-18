@@ -31,19 +31,21 @@
 // - The log names the command, its outcome and counts; never an address, a subject, a sender, a
 //   body, a folder's name or anything of the connection but the server's name.
 
-import { randomBytes } from 'node:crypto';
+import { ASCII_CONTROL } from '@tilee/rules/text';
 import dns from 'node:dns/promises';
 import fs from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
+import { moveAside, writeFileAtomic } from './atomic.ts';
 import { fileURLToPath } from 'node:url';
-import type { Peer, Placement, SocketAnswer } from './board-socket.ts';
+import { jsonAnswer, type Peer, type Placement, type SocketAnswer } from './board-socket.ts';
 import { plainSpawn, pythonCommand, type ExecChild, type Spawner, type UserIds } from './exec.ts';
 import type { TriggerResult } from './hub.ts';
 import { errorText, type Logger } from './log.ts';
 import { CodeError, MAIL_INFO, type EncryptedCode } from './login-crypto.ts';
 import { closedRanges, publicAddress } from './project-proxy.ts';
 import { answer, say, type Sentence } from './said.ts';
+import { MAIL_SERVER_PATTERN, MAILBOX_CIPHERTEXT_MAX_BYTES } from '@tilee/rules/mail';
 
 /** The image's mail helper, which the service of `imap` starts by this path and no other. */
 export const IMAGE_MAIL_HELPER = '/opt/board/runner/exec/board-mail';
@@ -51,15 +53,15 @@ export const IMAGE_MAIL_HELPER = '/opt/board/runner/exec/board-mail';
 const TREE_MAIL_HELPER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'exec', 'board-mail');
 export const MAIL_PORT = 993;
 
-/** A server's name: a host name with a letter in its last part (no address, no wildcard). */
-const SERVER_NAME = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const USER_MAX = 320;
 const PASSWORD_MAX_BYTES = 1024;
-/** The encrypted user name and password with their JSON and the tag. */
-const MAIL_CIPHERTEXT_MAX = 4096;
-/** Control characters, and the marks that turn the direction of text or hide characters. */
+/**
+ * Control characters, and the marks that turn the direction of text or hide characters, left out of
+ * what the mail helper gives. Not one of rules/text.ts's classes: it keeps a tab and a line feed (a
+ * mail's text has lines), and also lets the line and paragraph separators (U+2028, U+2029), U+00AD
+ * and U+180E through, which HIDDEN_IN_NAME leaves out; why those pass is not known.
+ */
 const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f؜​-‏‪-‮⁠-⁩﻿]/g;
-const CONTROL = /[\u0000-\u001f\u007f]/;
 
 /** The bounds of a call. */
 export interface MailBounds {
@@ -83,8 +85,6 @@ const FIELD_CHARS = 300;
 const TEXT_CHARS = 20_000;
 const ATTACHMENTS_MAX = 20;
 const FOLDERS_MAX = 200;
-/** What a request of bin/board may be. */
-export const MAIL_REQUEST_MAX = 8 * 1024;
 const FOLDER = /^[\x20-\x7e]{1,200}$/;
 const MAIL_ID = /^[0-9]{1,10}-[0-9]{1,10}$/;
 const DAY = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/;
@@ -247,7 +247,7 @@ export function mailQuestion(body: string): { op: Op; fields: Record<string, unk
     fields.limit = q.limit;
   }
   if (op === 'search') {
-    if (typeof q.words !== 'string' || !q.words.trim() || q.words.length > 200 || CONTROL.test(q.words) || q.words.replace(HIDDEN, '') !== q.words) return { error: 'the words are one line of at most 200 characters' };
+    if (typeof q.words !== 'string' || !q.words.trim() || q.words.length > 200 || ASCII_CONTROL.test(q.words) || q.words.replace(HIDDEN, '') !== q.words) return { error: 'the words are one line of at most 200 characters' };
     fields.words = q.words.trim();
   }
   if (op === 'read') {
@@ -367,12 +367,11 @@ export class Mail {
     try {
       const parsed = JSON.parse(text) as MailFile;
       const c = parsed?.connection;
-      if (parsed?.version !== 1 || !c || typeof c.server !== 'string' || !SERVER_NAME.test(c.server) || typeof c.user !== 'string' || typeof c.password !== 'string' || typeof c.setAt !== 'string') throw new Error('not a mail file');
+      if (parsed?.version !== 1 || !c || typeof c.server !== 'string' || !MAIL_SERVER_PATTERN.test(c.server) || typeof c.user !== 'string' || typeof c.password !== 'string' || typeof c.setAt !== 'string') throw new Error('not a mail file');
       this.connection = { server: c.server, user: c.user, password: c.password, setAt: c.setAt, refusedAt: typeof c.refusedAt === 'string' ? c.refusedAt : null };
       this.opts.log.info('mail.loaded', { server: c.server });
     } catch {
-      const aside = `${this.opts.file}.unreadable-${Date.now()}`;
-      await fs.rename(this.opts.file, aside).catch(() => {});
+      const aside = moveAside(this.opts.file);
       this.opts.log.error('mail.unreadable', { movedTo: aside, reason: 'not the expected shape; the person connects the mailbox again' });
     }
   }
@@ -396,22 +395,7 @@ export class Mail {
       this.opts.onChange?.();
       return;
     }
-    const dir = path.dirname(this.opts.file);
-    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-    const tmp = path.join(dir, `.mail-${randomBytes(6).toString('hex')}.tmp`);
-    let handle: fs.FileHandle | undefined;
-    try {
-      handle = await fs.open(tmp, 'wx', 0o600);
-      await handle.writeFile(`${JSON.stringify({ version: 1, connection: next } satisfies MailFile)}\n`);
-      await handle.sync();
-      await handle.close();
-      handle = undefined;
-      await fs.rename(tmp, this.opts.file);
-    } catch (error) {
-      await handle?.close().catch(() => {});
-      await fs.rm(tmp, { force: true });
-      throw error;
-    }
+    writeFileAtomic(this.opts.file, `${JSON.stringify({ version: 1, connection: next } satisfies MailFile)}\n`, { dirMode: 0o700, fsync: true });
     this.connection = next;
     this.opts.onChange?.();
   }
@@ -423,18 +407,18 @@ export class Mail {
    */
   set(server: unknown, encrypted: EncryptedCode): Promise<TriggerResult> {
     return this.serialized(async () => {
-      if (typeof server !== 'string' || !SERVER_NAME.test(server)) return answer(false, say('mail.server_name'));
+      if (typeof server !== 'string' || !MAIL_SERVER_PATTERN.test(server)) return answer(false, say('mail.server_name'));
       let parsed: unknown;
       try {
-        parsed = JSON.parse(this.opts.open(MAIL_INFO, server, encrypted, MAIL_CIPHERTEXT_MAX));
+        parsed = JSON.parse(this.opts.open(MAIL_INFO, server, encrypted, MAILBOX_CIPHERTEXT_MAX_BYTES));
       } catch (error) {
         if (error instanceof CodeError) return answer(false, say('mail.not_decrypted'));
         if (error instanceof SyntaxError) return answer(false, say('mail.not_a_connection'));
         throw error;
       }
       const { user, password } = (parsed && typeof parsed === 'object' ? parsed : {}) as { user?: unknown; password?: unknown };
-      if (typeof user !== 'string' || !user.trim() || user.length > USER_MAX || CONTROL.test(user)) return answer(false, say('mail.user_name'));
-      if (typeof password !== 'string' || !password || Buffer.byteLength(password) > PASSWORD_MAX_BYTES || CONTROL.test(password)) return answer(false, say('mail.password'));
+      if (typeof user !== 'string' || !user.trim() || user.length > USER_MAX || ASCII_CONTROL.test(user)) return answer(false, say('mail.user_name'));
+      if (typeof password !== 'string' || !password || Buffer.byteLength(password) > PASSWORD_MAX_BYTES || ASCII_CONTROL.test(password)) return answer(false, say('mail.password'));
       // The wait of "Test" goes on: set, test, set, test reaches the provider once a minute at most.
       await this.persist({ server, user: user.trim(), password, setAt: new Date(this.now()).toISOString(), refusedAt: null });
       this.opts.log.info('mail.set', { server });
@@ -482,7 +466,7 @@ export class Mail {
     const mail = view
       ? { connected: true, server: view.server, setAt: view.setAt, refused: view.refused, here: refusal ? { may: false, why: refusal.message } : { may: true } }
       : { connected: false, here: refusal ? { may: false, why: refusal.message } : { may: true } };
-    return json(200, { mail });
+    return jsonAnswer(200, { mail });
   }
 
   private refusalFor(peer: Peer, placement: Exclude<Placement, { kind: 'refused' }>): Refusal | null {
@@ -532,7 +516,7 @@ export class Mail {
     }
     const n = Array.isArray(cleaned.messages) ? cleaned.messages.length : Array.isArray(cleaned.folders) ? cleaned.folders.length : 1;
     this.opts.log.info('mail.call', { run, op: question.op, outcome: 'ok', count: n, found: typeof cleaned.found === 'number' ? cleaned.found : undefined, ms });
-    return json(200, { ok: true, op: question.op, ...cleaned });
+    return jsonAnswer(200, { ok: true, op: question.op, ...cleaned });
   }
 
   /** The server's address, looked up once and checked; or why it is not reached. */
@@ -643,10 +627,6 @@ export class Mail {
   }
 }
 
-function json(status: number, body: unknown): SocketAnswer {
-  return { status, contentType: 'application/json', body: Buffer.from(JSON.stringify(body)) };
-}
-
 function error(status: number, code: string, message: string): SocketAnswer {
-  return json(status, { error: { code, message } });
+  return jsonAnswer(status, { error: { code, message } });
 }

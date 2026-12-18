@@ -427,7 +427,7 @@ describe('what stays on this server with the account', () => {
   async function aliceWithTheRest() {
     const { dir } = await aliceOnA();
     const snapshots = new SnapshotStore(dir);
-    const checked = await checkSnapshotUpload(new TextEncoder().encode(JSON.stringify({ commit: 'abc1234', files: boardFiles({ 'widgets/todo/index.html': '<p>only-in-the-view-0451</p>' }) })));
+    const checked = await checkSnapshotUpload(new TextEncoder().encode(JSON.stringify({ commit: 'abc1234', files: boardFiles({ 'widgets/todo/index.html': '<p>only-in-the-view-0451</p>' }) })), 'published');
     if (!checked.ok) throw new Error(checked.message);
     await snapshots.put('alice', 'published', checked.upload);
     const id = 'f'.repeat(24);
@@ -447,6 +447,9 @@ describe('what stays on this server with the account', () => {
       ).run(`tally0451==1.0.0 --hash=sha256:${'a'.repeat(64)}\n`, '3'.repeat(64), '3'.repeat(64));
       db.prepare("INSERT INTO project_requests (id, user_id, kind, name, source, commit_id, body, status, requested_at) VALUES ('req0451', 'alice', 'add', 'other0451', 'repository', ?, '{}', 'pending', 0)").run('2'.repeat(40));
       db.prepare("INSERT INTO project_requests (id, user_id, kind, name, source, lock_sha256, from_lock_sha256, body, status, requested_at) VALUES ('req0452', 'alice', 'update', 'tally0451', 'packages', ?, ?, '{}', 'pending', 0)").run('4'.repeat(64), '3'.repeat(64));
+      // A value the person set for a setting of the project of packages, and one an update sent back to its default.
+      db.prepare("INSERT INTO project_settings (user_id, project, name, value, declared, how, set_at) VALUES ('alice', 'tally0451', 'TALLY_NAME', 'value-0451', '{}', 'person', '2026-12-01T10:00:00.000Z')").run();
+      db.prepare("INSERT INTO project_settings (user_id, project, name, value, declared, how, set_at, reset_for) VALUES ('alice', 'tally0451', 'TALLY_SPORTS', NULL, '{}', 'reset', '2026-12-01T10:00:00.000Z', 'tally0451 1.0.0')").run();
     } finally {
       db.close();
     }
@@ -465,11 +468,11 @@ describe('what stays on this server with the account', () => {
     const { dir } = await aliceWithTheRest();
     const r = admin(dir, ['export-account', 'alice', '--with-tokens', '--with-logins']);
     expect(r.code, r.err).toBe(0);
-    for (const word of ['only-in-the-view-0451', 'route-0451', 'bytes-of-a-given-picture', 'entry-0451', 'credential-0451', 'Laptop 0451', 'pk_0451', 'coach0451', 'api0451', 'purpose-0451', 'other0451', 'tally0451', 'pypi0451', 'counts-0451', 'Offerer 0451', '3'.repeat(64), '4'.repeat(64)]) {
+    for (const word of ['only-in-the-view-0451', 'route-0451', 'bytes-of-a-given-picture', 'entry-0451', 'credential-0451', 'Laptop 0451', 'pk_0451', 'coach0451', 'api0451', 'purpose-0451', 'other0451', 'tally0451', 'pypi0451', 'counts-0451', 'Offerer 0451', '3'.repeat(64), '4'.repeat(64), 'value-0451', 'TALLY_NAME']) {
       expect(r.out, word).not.toContain(word);
     }
-    expect(JSON.parse(r.err.split('\n').find((l) => l.startsWith('{"summary"'))!).summary.kept).toEqual({ givenFiles: 1, tilePeople: 1, projects: 2 });
-    expect(JSON.parse(admin(dir, ['archive-target', 'alice']).out).kept).toEqual({ givenFiles: 1, tilePeople: 1, projects: 2 });
+    expect(JSON.parse(r.err.split('\n').find((l) => l.startsWith('{"summary"'))!).summary.kept).toEqual({ givenFiles: 1, tilePeople: 1, projects: 2, projectSettings: 1 });
+    expect(JSON.parse(admin(dir, ['archive-target', 'alice']).out).kept).toEqual({ givenFiles: 1, tilePeople: 1, projects: 2, projectSettings: 1 });
   });
 
   it('a restore here keeps them where they were, and the view still passes the store\'s checked read; passkeys are never touched', async () => {
@@ -492,6 +495,11 @@ describe('what stays on this server with the account', () => {
       { id: 'req0451', source: 'repository' },
       { id: 'req0452', source: 'packages' },
     ]);
+    // The values of its settings stay with it, as they were.
+    expect(rows(dir, "SELECT name, value, how FROM project_settings WHERE user_id = 'alice' ORDER BY name")).toEqual([
+      { name: 'TALLY_NAME', value: 'value-0451', how: 'person' },
+      { name: 'TALLY_SPORTS', value: null, how: 'reset' },
+    ]);
     const view = await new SnapshotStore(dir).get('alice', 'published');
     expect(view?.html.get('todo')).toBe('<p>only-in-the-view-0451</p>');
   });
@@ -513,7 +521,7 @@ describe('what stays on this server with the account', () => {
     expect(rows(dir, "SELECT id FROM given_files WHERE user_id = 'alice'")).toEqual([{ id: 'e'.repeat(24) }]);
     for (const table of ['people_switches', 'people_answers', 'widget_origins']) expect(rows(dir, `SELECT 1 FROM ${table} WHERE owner_id = 'alice'`), table).toEqual([]);
     // The projects of the replaced workspace go with it; the person adds them again.
-    for (const table of ['workspace_projects', 'project_requests']) expect(rows(dir, `SELECT 1 FROM ${table} WHERE user_id = 'alice'`), table).toEqual([]);
+    for (const table of ['workspace_projects', 'project_requests', 'project_settings']) expect(rows(dir, `SELECT 1 FROM ${table} WHERE user_id = 'alice'`), table).toEqual([]);
     expect(rows(dir, "SELECT id FROM passkeys WHERE user_id = 'alice'")).toEqual([{ id: 'pk_0451aaaaaaaaaaaa' }]);
   });
 });

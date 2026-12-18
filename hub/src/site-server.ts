@@ -32,7 +32,7 @@ import { RateLimiter } from './limiter.ts';
 import { VIA_PAGE, type Visitor } from './sharing.ts';
 import { BOARD_VIEWS, SITE_FRAME_SANDBOX, SITE_PAGE_SANDBOX, type BoardView, type Problem, type SiteInfo, type WidgetManifest } from './shared/types.ts';
 import { SiteHosts, type SiteHost } from './site-hosts.ts';
-import { SITE_NAME_PATTERN, sitePathProblem } from './site-rules.ts';
+import { SITE_NAME_PATTERN, sitePathProblem } from '@tilee/rules/sites';
 import { SiteStore, type SiteIndex } from './sites.ts';
 import { problemOf, say } from './said.ts';
 import { revisionOf, type WorkspaceSnapshot } from './workspace.ts';

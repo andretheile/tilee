@@ -27,16 +27,39 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ExecUser, Spawner } from './exec.ts';
-import { HubError } from './hub.ts';
+import { writeFileAtomic } from './atomic.ts';
+import { jsonAnswer, type RunPlace, type SocketAnswer } from './board-socket.ts';
+import { plainSpawn, type ExecUser, type Spawner } from './exec.ts';
+import { HubError, type Trigger, type TriggerResult } from './hub.ts';
+import type { ProjectPlace } from './jobs.ts';
+import { HUB_ID, WIDGET_NAME } from './limits.ts';
+import type { JobSpec, ScriptSpec } from './manifest.ts';
+import type { Launch, ScriptHandle } from './process.ts';
+import type { RepoFiles } from './repo-files.ts';
+import { say, type Sentence } from './said.ts';
+import type { Waiting } from './scheduler.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
-import { ProjectProxy, HOST_PATTERN, MAX_HOSTS, type SlotPass } from './project-proxy.ts';
-import { LOCK_SHA256, PROJECT_REQUEST_MAX_BYTES, fitProjectRequest, packageKey, packageLock, projectRequestProblem, type LockedPackage, type ProjectRequestBody } from '@tilee/rules/project-request';
+import { ProjectProxy, MAX_HOSTS, type SlotPass } from './project-proxy.ts';
+import {
+  LOCK_SHA256,
+  PROJECT_COMMIT_PATTERN,
+  PROJECT_HOST_PATTERN,
+  PROJECT_NAME_PATTERN,
+  PROJECT_REQUEST_MAX_BYTES,
+  fitProjectRequest,
+  packageKey,
+  packageLock,
+  projectNameReserved,
+  projectRequestProblem,
+  type LockedPackage,
+  type ProjectRequestBody,
+} from '@tilee/rules/project-request';
 import { secretNameProblem } from './secrets.ts';
+import { commandsText, readContract, reportedReading, settingsText, storedReading, type ContractReading } from './project-contract.ts';
+import { EMPTY_COPY, layered, missingSentence, readValues, settingsLayer, valueSources, type AccountValues, type ValuesCopy } from './project-values.ts';
+import type { DeclaredSetting } from '@tilee/rules/project-settings';
 
-const PROJECT_NAME = /^[a-z][a-z0-9_]{0,31}$/;
-const PROJECT_COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 /**
  * The image's users for projects, and so the most projects a workspace holds. Each is a
  * user, an exec service that runs all the time, a rule of the packet filter and a port of the proxy;
@@ -49,15 +72,14 @@ export const PROJECTS_ROOT = '/var/lib/board/projects';
 const PROJECT_HELPER = '/opt/board/runner/exec/board-project';
 /**
  * Per project a folder of the runner's own (the image makes the root,
- * the runner's, mode 0755) that holds one link per command the project declares, and nothing else:
- * the one folder of the project on an assistant's search path.
+ * the runner's, mode 0755) that holds one small script per command the project declares, and
+ * nothing else: the one folder of the project on an assistant's search path.
  */
 const PROJECT_COMMANDS_ROOT = '/var/lib/board/project-commands';
 /** Names that are never a project's command: the image's own programs and the environment's. */
 const RESERVED_COMMAND = /^(python|pip|node|nodejs|npm|npx|yarn|pnpm|corepack|git|board|sh|bash|dash|zsh|env|sudo|su|activate|deactivate)([0-9._-].*)?$/i;
 const SYSTEM_DIRS = ['/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin'];
 const COMMAND_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const PROJECT_RESERVED: readonly string[] = ['public', 'board', 'information_schema'];
 /** A build suggestion passed on is the assistant's text, never the person's message. */
 const SUGGESTION_PREFIX = 'Suggested by the assistant:';
 const PURPOSE_MAX = 300;
@@ -76,7 +98,7 @@ const TURN_WAIT_MS = 120_000;
  */
 const HELPER_LIMIT_MS: Readonly<Record<string, number>> = {
   resolve: 300_000, fetch: 300_000, install: 330_000, env: 1_000_000, packages: 1_000_000, inspect: 120_000, compare: 180_000, diff: 180_000,
-  clear: 150_000, 'drop-stage': 150_000, du: 90_000, lock: 60_000, state: 40_000, head: 40_000, prepare: 60_000,
+  clear: 150_000, 'drop-stage': 150_000, du: 90_000, lock: 60_000, state: 40_000, head: 40_000, prepare: 60_000, contract: 40_000,
 };
 /** After a project's service went, when the record is followed again. */
 const SERVICE_RECHECK_MS = 5_000;
@@ -87,10 +109,10 @@ type SlotUser = `project${number}`;
 const slotUser = (slot: number): SlotUser => `project${slot}` as SlotUser;
 
 export function projectNameProblem(name: unknown): string | null {
-  if (typeof name !== 'string' || !PROJECT_NAME.test(name)) {
+  if (typeof name !== 'string' || !PROJECT_NAME_PATTERN.test(name)) {
     return 'a project name is lower-case letters, digits and _, starting with a letter, at most 32 characters (it is also the name of its schema)';
   }
-  if (PROJECT_RESERVED.includes(name) || name.startsWith('pg_')) return `"${name}" is reserved and cannot be a project's name`;
+  if (projectNameReserved(name)) return `"${name}" is reserved and cannot be a project's name`;
   return null;
 }
 
@@ -119,7 +141,7 @@ export function parseRepoAddress(raw: unknown): RepoAddress | { error: string } 
   }
   if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443') || u.search || u.hash) return bad;
   const host = u.hostname.toLowerCase();
-  if (!HOST_PATTERN.test(host) || host.startsWith('*.') || /^[0-9.]+$/.test(host)) return { error: 'a repository is named by its host name, not an address' };
+  if (!PROJECT_HOST_PATTERN.test(host) || host.startsWith('*.') || /^[0-9.]+$/.test(host)) return { error: 'a repository is named by its host name, not an address' };
   const p = u.pathname.replace(/\/+$/, '');
   if (!/^\/[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)+$/.test(p) || p.split('/').some((s) => s === '.' || s === '..')) {
     return { error: 'the path of the address is /<owner>/<repository>, of letters, digits and . _ ~ -' };
@@ -160,7 +182,7 @@ export function checkHosts(raw: unknown): { hosts: string[] } | { error: string 
   const hosts: string[] = [];
   for (const h of raw) {
     const host = typeof h === 'string' ? h.trim().toLowerCase() : '';
-    if (!HOST_PATTERN.test(host)) return { error: `"${String(h).slice(0, 60)}" is not a host name (such as api.example.com, or *.example.com for it and every name below it)` };
+    if (!PROJECT_HOST_PATTERN.test(host)) return { error: `"${String(h).slice(0, 60)}" is not a host name (such as api.example.com, or *.example.com for it and every name below it)` };
     if (!hosts.includes(host)) hosts.push(host);
   }
   if (hosts.length > MAX_HOSTS) return { error: `at most ${MAX_HOSTS} hosts` };
@@ -215,7 +237,7 @@ function checkedLock(lock: unknown, sha: unknown, main: unknown): { packages: Lo
 /** Whether this runner can follow a project of the record; a record it cannot read is as if it were not there. */
 function readableRecord(p: ProjectRecord): boolean {
   if (!p || typeof p !== 'object' || projectNameProblem(p.name)) return false;
-  if (p.source === 'repository') return PROJECT_COMMIT.test(p.commit) && !('error' in parseRepoAddress(p.url));
+  if (p.source === 'repository') return PROJECT_COMMIT_PATTERN.test(p.commit) && !('error' in parseRepoAddress(p.url));
   if (p.source === 'packages') return !('error' in checkedLock(p.lock, p.lockSha256, p.package));
   return false;
 }
@@ -231,6 +253,8 @@ interface ProjectStatus {
   env: 'python' | 'node' | null;
   /** The runner's own sentence; never a remote server's words. */
   message: string | null;
+  /** Packages: what the runner read of the package's contract, for the lock in force (project-contract.ts). */
+  contract?: Record<string, unknown>;
 }
 
 interface ProjectsHub {
@@ -256,6 +280,10 @@ interface ProjectManagerOptions {
   baseEnv: NodeJS.ProcessEnv;
   /** The runner's own file of which slot holds which project (in its state folder, the runner's alone). */
   stateFile: string;
+  /** The runner's copy of the person's values of the projects' settings (beside stateFile when not given). */
+  settingsFile?: string;
+  /** The account's time zone and language, which a `time_zone` and a `language` setting get. */
+  account?: () => AccountValues;
   hub: ProjectsHub;
   /** A secret's value, for a fetch the person agreed to. */
   getSecret: (name: string) => string | null;
@@ -265,6 +293,8 @@ interface ProjectManagerOptions {
   declaredSecrets: () => Promise<Set<string>>;
   /** The project's schema, made by the database's own user. */
   createSchema: (name: string) => Promise<void>;
+  /** The slot (its users project<n> and projcmd<n>) bound to that project's schema, or to none; never fails. */
+  bindSlot?: (slot: number, schema: string | null) => Promise<void>;
   /** The workspace's copy of the record (projects.json), written by the runner. */
   writeRecordFile: (text: string) => Promise<void>;
   /** Whether the workspace has that copy (a workspace that never had a project gets none); none without it. */
@@ -275,6 +305,8 @@ interface ProjectManagerOptions {
   ports?: readonly number[];
   /** The folder of a slot's commands (PROJECT_COMMANDS_ROOT/project<n>). */
   commandsDir?: (slot: number) => string;
+  /** The temporary folder of an assistant run, which its commands' user writes; null: the one they are given. */
+  commandsTmp?: string | null;
   /** Whether the image has a program of this name (tests give their own). */
   imageHas?: (name: string) => boolean;
   /** Tests only: how long a call of the helper may take, whatever its op (HELPER_LIMIT_MS otherwise). */
@@ -297,6 +329,8 @@ interface SlotState {
   env: 'python' | 'node' | null;
   /** The project's own commands that are on an assistant's search path. */
   commands?: ProjectCommand[];
+  /** Packages: what the runner read of the package's contract, and for which lock. */
+  contract?: ContractReading;
 }
 
 interface Turn {
@@ -325,6 +359,8 @@ export class ProjectManager {
   private unreadable = new Set<string>();
   private slots = new Map<string, SlotState>();
   private states = new Map<string, ProjectStatus>();
+  /** The hub's list of the person's values, as the runner keeps it (project-values.ts). */
+  private values: ValuesCopy = EMPTY_COPY;
   private readonly turns = new Map<number, Turn>();
   private readonly passes = new Map<number, { hosts: Set<string>; budget: { left: number } | null }>();
   /** The last size of each project's folder. */
@@ -355,6 +391,7 @@ export class ProjectManager {
 
   async start(): Promise<void> {
     this.loadSlots();
+    this.loadValues();
     await this.proxy.start();
   }
 
@@ -396,18 +433,88 @@ export class ProjectManager {
         const commands = Array.isArray((s as { commands?: unknown }).commands)
           ? ((s as { commands: unknown[] }).commands.filter((c): c is ProjectCommand => !!c && typeof c === 'object' && typeof (c as ProjectCommand).name === 'string' && COMMAND_NAME.test((c as ProjectCommand).name) && typeof (c as ProjectCommand).path === 'string' && commandPathOk((c as ProjectCommand).path)))
           : [];
-        this.slots.set(name, { slot, env: s?.env === 'python' || s?.env === 'node' ? s.env : null, ...(commands.length ? { commands } : {}) });
+        // A reading this version's rules refuse is read again from the package.
+        const contract = storedReading((s as { contract?: unknown }).contract);
+        this.slots.set(name, { slot, env: s?.env === 'python' || s?.env === 'node' ? s.env : null, ...(commands.length ? { commands } : {}), ...(contract ? { contract } : {}) });
       }
     } catch {
       // none yet, or unreadable: the record is followed from scratch
     }
   }
 
+  // ---------------------------------------------------------------- the person's values (the runner's copy)
+
+  private get valuesFile(): string {
+    return this.opts.settingsFile ?? path.join(path.dirname(this.opts.stateFile), 'projects-settings.json');
+  }
+
+  private loadValues(): void {
+    try {
+      this.values = readValues(JSON.parse(fs.readFileSync(this.valuesFile, 'utf8'))) ?? EMPTY_COPY;
+    } catch {
+      // none yet, or unreadable: the hub's list comes at the next connection
+    }
+  }
+
+  private saveValues(): void {
+    writeFileAtomic(this.valuesFile, `${JSON.stringify(this.values, null, 2)}\n`);
+  }
+
+  /**
+   * The trigger `project-settings`: the hub's whole list of the person's values, kept as the runner's
+   * copy (the latest on the stream is the hub's word, also one with a lower version after a restore of
+   * the hub). The log names the projects and how many values, never a value.
+   */
+  setValues(raw: unknown): { ok: boolean; message: string } {
+    const list = readValues(raw);
+    if (!list) {
+      this.opts.log.warn('projects.settings-refused', { reason: 'not a list of values the runner takes' });
+      return { ok: false, message: 'project-settings needs a "version" and "projects" with values within their bounds' };
+    }
+    const same = JSON.stringify(list) === JSON.stringify(this.values);
+    this.values = list;
+    if (!same) this.saveValues();
+    this.opts.log.info('projects.settings', { version: list.version, projects: Object.keys(list.projects).join(',') || undefined, values: Object.values(list.projects).reduce((n, v) => n + Object.keys(v).length, 0) });
+    return { ok: true, message: '' };
+  }
+
+  /** A project that left the record leaves the copy of its values. */
+  private forgetValues(keep: (name: string) => boolean): void {
+    const gone = Object.keys(this.values.projects).filter((name) => !keep(name));
+    if (gone.length === 0) return;
+    const projects = { ...this.values.projects };
+    for (const name of gone) delete projects[name];
+    this.values = { ...this.values, projects };
+    this.saveValues();
+  }
+
+  private account(): AccountValues {
+    return this.opts.account?.() ?? { timeZone: 'UTC', language: 'en' };
+  }
+
+  /**
+   * The first layer of a refresh, connect or job script of a widget that names the project: its
+   * settings (project-values.ts), without a name the script declares as a secret (`leaveOut`) or one
+   * the platform's own environment has. Empty for a project whose contract was not read yet, has none
+   * or was refused: it runs as before.
+   */
+  settingsEnv(name: string, leaveOut: readonly string[] = []): Record<string, string> {
+    const declared = this.readingOf(name)?.settings;
+    if (!declared) return {};
+    const base = this.opts.baseEnv;
+    const layer = settingsLayer(declared, this.values.projects[name], this.account(), (n) => leaveOut.includes(n) || base[n] !== undefined);
+    if (layer.unfit.length) this.opts.log.warn('projects.settings-unfit', { project: name, settings: layer.unfit.join(',') });
+    return layer.env;
+  }
+
+  /** The required settings of the project that have no value: its programs are not started. */
+  settingsMissing(name: string): DeclaredSetting[] {
+    const declared = this.readingOf(name)?.settings;
+    return declared ? settingsLayer(declared, this.values.projects[name], this.account()).missing : [];
+  }
+
   private saveSlots(): void {
-    const tmp = `${this.opts.stateFile}.tmp-${process.pid}`;
-    fs.mkdirSync(path.dirname(this.opts.stateFile), { recursive: true });
-    fs.writeFileSync(tmp, `${JSON.stringify({ version: 1, slots: Object.fromEntries(this.slots) }, null, 2)}\n`, { mode: 0o600 });
-    fs.renameSync(tmp, this.opts.stateFile);
+    writeFileAtomic(this.opts.stateFile, `${JSON.stringify({ version: 1, slots: Object.fromEntries(this.slots) }, null, 2)}\n`);
   }
 
   private freeSlot(): number | null {
@@ -614,12 +721,14 @@ export class ProjectManager {
         if (this.record.has(name) || this.unreadable.has(name)) continue;
         await this.clearSlot(name, s.slot).catch((error: unknown) => this.opts.log.warn('projects.clear-failed', { project: name, error: errorText(error) }));
       }
+      this.forgetValues((name) => this.record.has(name) || this.unreadable.has(name));
       for (const name of this.unreadable) {
         this.opts.log.warn('projects.record-unreadable', { project: name });
         const was = this.states.get(name);
         this.states.set(name, { name, state: 'failed', commit: was?.commit ?? null, lock: was?.lock ?? null, env: this.slots.get(name)?.env ?? null, message: UNREADABLE });
       }
       for (const p of this.record.values()) await this.ensure(p);
+      await this.bindAllSlots();
       this.synced = true;
       await this.writeRecordFile();
       this.opts.onChange?.();
@@ -650,8 +759,9 @@ export class ProjectManager {
       // while the workspace was away) is emptied before this one is set up.
       if (found.ok && (p.source === 'packages' ? typeof found.commit === 'string' : typeof found.lock === 'string')) {
         if (s.commands) delete s.commands;
+        delete s.contract;
         s.env = null;
-        this.writeCommands(s);
+        this.writeCommands(null, s);
         this.saveSlots();
         await this.step(slot, [], 0, () => this.must(slot, 'clear', {}));
         found = { ok: true, commit: null, lock: null, env: null };
@@ -662,7 +772,7 @@ export class ProjectManager {
     if (p.source === 'packages') return this.ensurePackages(p, s, found);
     const at = found.ok && typeof found.commit === 'string' ? found.commit : null;
     if (at === p.commit && (s.env === null || (found.ok && found.env === s.env))) {
-      this.writeCommands(s);
+      this.writeCommands(p, s);
       return this.setState(p.name, 'ready', at, null, s.env);
     }
     try {
@@ -670,7 +780,7 @@ export class ProjectManager {
         this.setState(p.name, 'fetching', at, null, s.env);
         await this.fetchInstall(s.slot, p.url, p.commit, p.fetchSecret);
       }
-      await this.opts.createSchema(p.name).catch((error: unknown) => this.opts.log.warn('projects.schema-failed', { project: p.name, error: errorText(error) }));
+      await this.schema(p.name);
       if (s.env) {
         this.setState(p.name, 'building', p.commit, null, s.env);
         const built = await this.envStep(s.slot, p);
@@ -694,14 +804,16 @@ export class ProjectManager {
         s.env = 'python';
         this.saveSlots();
       }
-      this.writeCommands(s);
+      this.writeCommands(p, s);
+      // An environment built before the runner read contracts: its contract is read now.
+      if (s.contract?.lock !== p.lockSha256) await this.readContractOf(p, s);
       return this.setPackagesState(p.name, 'ready', at, null);
     }
     this.setPackagesState(p.name, 'building', at, null);
     try {
       const built = await this.packagesStep(s.slot, p);
       if (!built.ok) return this.setPackagesState(p.name, 'failed', at, `its environment could not be built again: ${built.error}`);
-      await this.opts.createSchema(p.name).catch((error: unknown) => this.opts.log.warn('projects.schema-failed', { project: p.name, error: errorText(error) }));
+      await this.schema(p.name);
       this.setPackagesState(p.name, 'ready', p.lockSha256, null);
     } catch (error) {
       this.setPackagesState(p.name, 'failed', at, refusalText(error));
@@ -722,11 +834,31 @@ export class ProjectManager {
     });
   }
 
+  /** The project's schema made (or put right), and the slot that holds it bound to it. */
+  private async schema(name: string): Promise<void> {
+    await this.opts.createSchema(name).catch((error: unknown) => this.opts.log.warn('projects.schema-failed', { project: name, error: errorText(error) }));
+    const slot = this.slots.get(name)?.slot;
+    if (slot !== undefined) await this.bindSlot(slot);
+  }
+
+  /** The slot bound to the schema of the project it holds now, or to none. */
+  private bindSlot(slot: number): Promise<void> {
+    return this.opts.bindSlot?.(slot, this.nameOf(slot)) ?? Promise.resolve();
+  }
+
+  /**
+   * Every slot bound as the record says: when the database becomes ready (it keeps its bindings over
+   * its starts; this puts right one that changed while it was away), and when the record was followed.
+   */
+  async bindAllSlots(): Promise<void> {
+    for (let slot = 1; slot <= PROJECT_SLOTS; slot++) await this.bindSlot(slot);
+  }
+
   private async clearSlot(name: string, slot: number): Promise<void> {
     const s = this.slots.get(name);
     if (s?.commands) {
       delete s.commands;
-      this.writeCommands(s);
+      this.writeCommands(null, s);
     }
     await this.step(slot, [], 0, async () => {
       const cleared = await this.must(slot, 'clear', {});
@@ -735,6 +867,7 @@ export class ProjectManager {
     this.slots.delete(name);
     this.states.delete(name);
     this.saveSlots();
+    await this.bindSlot(slot);
   }
 
   private setState(name: string, state: ProjectState, commit: string | null, message: string | null, env: 'python' | 'node' | null = this.slots.get(name)?.env ?? null): void {
@@ -792,7 +925,83 @@ export class ProjectManager {
 
   /** What the hub is told of each project (PUT /api/workspace/projects/state). */
   status(): ProjectStatus[] {
-    return [...this.record.keys(), ...this.unreadable].sort().map((name) => this.states.get(name) ?? { name, state: 'missing', commit: null, env: null, message: null });
+    return [...this.record.keys(), ...this.unreadable].sort().map((name) => {
+      const st = this.states.get(name) ?? { name, state: 'missing' as const, commit: null, env: null, message: null };
+      const reading = this.readingOf(name);
+      return reading ? { ...st, contract: reportedReading(reading) } : st;
+    });
+  }
+
+  // ---------------------------------------------------------------- the package's contract
+
+  /** What was read of a project of packages' contract, for the lock of the record; null otherwise. */
+  private readingOf(name: string): ContractReading | null {
+    const p = this.record.get(name);
+    const c = this.slots.get(name)?.contract;
+    return p?.source === 'packages' && !this.unreadable.has(name) && c?.lock === p.lockSha256 ? c : null;
+  }
+
+  /**
+   * The contract of an environment in force, read by the helper as the project's user (op contract),
+   * only while nothing of the project runs; when something does, it is read at the next look.
+   */
+  private async readContractOf(p: PackagesRecord, s: SlotState): Promise<void> {
+    const slot = s.slot;
+    const answer = await this.tryStep(slot, () => this.helper(slot, 'contract', { package: p.package, sha256: p.lockSha256 })).catch(() => null);
+    if (!answer) return;
+    if (!answer.ok) {
+      this.opts.log.warn('projects.contract-unread', { project: p.name, code: answer.code });
+      return;
+    }
+    s.contract = readContract(p.lockSha256, answer.contract, scriptNames(answer.scripts));
+    this.logReading(p.name, s.contract);
+    this.saveSlots();
+    this.opts.onChange?.();
+  }
+
+  /** The log names what was found, never a text of the contract's. */
+  private logReading(name: string, r: ContractReading): void {
+    this.opts.log.info('projects.contract', {
+      project: name,
+      found: r.found,
+      read: r.found && !r.problem,
+      settings: r.settings?.optional.length ?? null,
+      settingsRefused: r.settingsProblem !== null,
+      commands: r.commands?.commands.length ?? null,
+      commandsRefused: r.commandsProblem !== null,
+    });
+  }
+
+  /** The reading of a project, read now when it is not yet (and the project is ready); or why there is none. */
+  private async readingFor(name: string): Promise<{ error: string } | { reading: ContractReading | null; absence: 'repository' | 'not_read' | null; what: string }> {
+    if (!this.synced) await this.sync();
+    const p = this.record.get(name);
+    const s = this.slots.get(name);
+    if (this.unreadable.has(name)) return { error: `${name}: ${UNREADABLE}` };
+    if (!p || !s) return { error: `there is no project ${name}` };
+    if (p.source !== 'packages') return { reading: null, absence: 'repository', what: p.url };
+    const what = `${p.package} ${mainVersion(p)}`;
+    if (!this.readingOf(name) && this.states.get(name)?.state === 'ready') await this.serial(() => this.readContractOf(p, s));
+    const reading = this.readingOf(name);
+    return { reading, absence: reading ? null : 'not_read', what };
+  }
+
+  /** `bin/board project settings <name>`: the settings its contract declares. */
+  async settingsShown(name: string): Promise<{ ok: true; text: string; names: string[] } | { ok: false; error: string }> {
+    const got = await this.readingFor(name);
+    if ('error' in got) return { ok: false, error: got.error };
+    const declared = got.reading?.settings;
+    const sources = declared ? valueSources(declared, this.values.projects[name], this.account()) : null;
+    // The declared names alone, for bin/board check's note on a script that sets one itself.
+    const names = declared ? declared.optional.map((s) => s.env) : [];
+    return { ok: true, text: settingsText(name, got.what, got.reading, got.absence ? { kind: got.absence } : null, sources), names };
+  }
+
+  /** `bin/board project commands <name>`: the commands its contract offers the assistant. */
+  async commandsShown(name: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+    const got = await this.readingFor(name);
+    if ('error' in got) return { ok: false, error: got.error };
+    return { ok: true, text: commandsText(name, got.what, got.reading, got.absence ? { kind: got.absence } : null) };
   }
 
   private async writeRecordFile(): Promise<void> {
@@ -862,7 +1071,7 @@ export class ProjectManager {
       if (fetchSecret) {
         // Nothing goes to the host with the secret before the person agreed to exactly
         // that; so the commit is named in full, and what it holds is shown once it is fetched.
-        if (!PROJECT_COMMIT.test(ref)) return { ok: false, error: 'a repository read with a secret is added at a full commit (the 40 hex digits), not a tag: the person agrees to that commit before anything is fetched with the secret' };
+        if (!PROJECT_COMMIT_PATTERN.test(ref)) return { ok: false, error: 'a repository read with a secret is added at a full commit (the 40 hex digits), not a tag: the person agrees to that commit before anything is fetched with the secret' };
         commit = ref;
         how = 'commit';
       } else {
@@ -1050,7 +1259,7 @@ export class ProjectManager {
         await this.must(s.slot, 'prepare', {});
         try {
           const args = this.gitArgs(s.slot, p.url, p.fetchSecret);
-          const commitOf = async (ref: string) => (PROJECT_COMMIT.test(ref) ? ref : String((await this.must(s.slot, 'resolve', { ...args, ref })).commit));
+          const commitOf = async (ref: string) => (PROJECT_COMMIT_PATTERN.test(ref) ? ref : String((await this.must(s.slot, 'resolve', { ...args, ref })).commit));
           const toCommit = await commitOf(to);
           const fromCommit = await commitOf(from);
           await this.must(s.slot, 'fetch', { ...args, commit: toCommit, depth: 1, also: [fromCommit] });
@@ -1158,7 +1367,10 @@ export class ProjectManager {
       s.env = 'python';
       if (taken.length) s.commands = taken;
       else delete s.commands;
-      this.writeCommands(s);
+      // What the new environment's package declares, read by the helper before the swap.
+      s.contract = readContract(p.lockSha256, answer.contract, scriptNames(answer.scripts));
+      this.logReading(p.name, s.contract);
+      this.writeCommands(p, s);
       this.saveSlots();
     }
     return { ok: true, commands: taken.map((c) => c.name), refused, log };
@@ -1171,7 +1383,7 @@ export class ProjectManager {
     if (!built.ok) {
       if (s?.commands) {
         delete s.commands;
-        this.writeCommands(s);
+        this.writeCommands(null, s);
         this.saveSlots();
       }
       return built;
@@ -1186,7 +1398,7 @@ export class ProjectManager {
     if (s) {
       if (taken.length) s.commands = taken;
       else delete s.commands;
-      this.writeCommands(s);
+      this.writeCommands(p, s);
       this.saveSlots();
     }
     return { ok: true, kind: built.kind, lockFile: built.lockFile, commands: taken.map((c) => c.name), refused, log: built.log };
@@ -1201,13 +1413,34 @@ export class ProjectManager {
     return null;
   }
 
-  /** The slot's folder of commands, as the slot's state says: one link per command, nothing else. */
-  private writeCommands(s: SlotState): void {
+  /**
+   * The slot's folder of commands, as the slot's state says: one script per command, nothing else
+   * (none without a record). Each starts its command, as the assistant's command user, with what the
+   * project gives every program of its own (ownEnv), its schema alone on the database's search path
+   * and the assistant's temporary folder; never the project's home, its proxy or a secret. The
+   * rest of the run's environment (the time zone among it) and the arguments pass through
+   * unchanged, and the command's exit code and output are the script's.
+   */
+  private writeCommands(p: ProjectRecord | null, s: SlotState): void {
     const dir = this.opts.commandsDir ? this.opts.commandsDir(s.slot) : path.join(PROJECT_COMMANDS_ROOT, `project${s.slot}`);
     try {
       fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
       for (const entry of fs.readdirSync(dir)) fs.rmSync(path.join(dir, entry), { force: true, recursive: true });
-      for (const c of s.commands ?? []) fs.symlinkSync(path.join(this.opts.slotDir(s.slot), c.path), path.join(dir, c.name));
+      if (!p) return;
+      const own = this.ownEnv(p, s.slot);
+      const lines = [
+        '#!/bin/sh',
+        `# A command of the project ${p.name} as an assistant run starts it, written by the runner.`,
+        ...Object.entries(own.vars).map(([key, value]) => `export ${key}=${shellQuoted(value)}`),
+        `export PATH=${shellQuoted(own.bins.join(':'))}"\${PATH:+:\$PATH}"`,
+        `export PGOPTIONS="\${PGOPTIONS:+\$PGOPTIONS }"${shellQuoted(searchPathOption(p.name))}`,
+        ...(this.opts.commandsTmp ? [`export TMPDIR=${shellQuoted(this.opts.commandsTmp)}`] : []),
+      ];
+      for (const c of s.commands ?? []) {
+        const file = path.join(dir, c.name);
+        fs.writeFileSync(file, `${[...lines, `exec ${shellQuoted(path.join(this.opts.slotDir(s.slot), c.path))} "$@"`].join('\n')}\n`, { mode: 0o755 });
+        fs.chmodSync(file, 0o755);
+      }
     } catch (error) {
       this.opts.log.warn('projects.commands-failed', { slot: s.slot, error: errorText(error) });
     }
@@ -1266,7 +1499,7 @@ export class ProjectManager {
     return this.serial(async () => {
       if (this.unreadable.has(t.name)) return { ok: false, message: `${t.name}: ${UNREADABLE}` };
       const address = parseRepoAddress(t.url);
-      if ('error' in address || projectNameProblem(t.name) || !PROJECT_COMMIT.test(t.commit)) return { ok: false, message: 'the request is not one this runner can carry out' };
+      if ('error' in address || projectNameProblem(t.name) || !PROJECT_COMMIT_PATTERN.test(t.commit)) return { ok: false, message: 'the request is not one this runner can carry out' };
       const hosts = checkHosts(t.hosts);
       if ('error' in hosts) return { ok: false, message: hosts.error };
       const record: RepositoryRecord = { source: 'repository', name: t.name, url: address.url, commit: t.commit, hosts: hosts.hosts, fetchSecret: t.fetchSecret, purpose: t.purpose };
@@ -1294,7 +1527,7 @@ export class ProjectManager {
           await this.fetchInstall(s.slot, record.url, record.commit, record.fetchSecret);
         }
         this.record.set(t.name, record);
-        await this.opts.createSchema(t.name).catch((error: unknown) => this.opts.log.warn('projects.schema-failed', { project: t.name, error: errorText(error) }));
+        await this.schema(t.name);
         let message = '';
         if (s.env && (!was || was.commit !== t.commit)) {
           this.setState(t.name, 'building', t.commit, null);
@@ -1362,7 +1595,7 @@ export class ProjectManager {
         if (!built.ok) throw new Refusal(`${built.error}${built.log ? `${FROM_BUILD_SHORT} "${lastLine(built.log)}"` : ''}`);
       }
       this.record.set(t.name, record);
-      await this.opts.createSchema(t.name).catch((error: unknown) => this.opts.log.warn('projects.schema-failed', { project: t.name, error: errorText(error) }));
+      await this.schema(t.name);
       this.setPackagesState(t.name, 'ready', t.lockSha256, null);
       await this.writeRecordFile();
       this.opts.log.info('projects.applied', { project: t.name, kind: t.kind, lock: t.lockSha256.slice(0, 12), hosts: record.hosts.length });
@@ -1397,6 +1630,7 @@ export class ProjectManager {
       const s = this.slots.get(name);
       this.record.delete(name);
       this.unreadable.delete(name);
+      this.forgetValues((n) => n !== name);
       // The person's word stands at once: the copy leaves it out, no script of it starts again. A
       // folder that cannot be emptied yet (its user's processes could not all be ended) is emptied
       // at the next follow of the record.
@@ -1430,18 +1664,36 @@ export class ProjectManager {
   }
 
   /**
-   * What a refresh, job or connect script of a widget that names the project gets: its
-   * folder, its environment first on the path, its schema first on the database's search path, and
-   * the proxy as its way out. Never a fetch secret.
+   * What the project gives every program of its own, wherever it runs (a widget's script, the
+   * assistant's run of one of its commands): its names, its environment, and the folders whose
+   * programs come first on the path; nothing that reaches the network, nothing of its user's.
+   */
+  private ownEnv(p: ProjectRecord, slot: number): { vars: Record<string, string>; bins: string[] } {
+    const dir = this.opts.slotDir(slot);
+    const env = path.join(dir, 'env');
+    const vars = { PROJECT_NAME: p.name, PROJECT_ENV: env, PROJECT_SCHEMA: p.name };
+    // Packages have no checkout: their environment, and nothing else of the project, on the paths.
+    if (p.source === 'packages') return { vars, bins: [path.join(env, 'bin')] };
+    const repo = path.join(dir, 'repo');
+    return { vars: { ...vars, PROJECT_DIR: repo, PYTHONPATH: repo }, bins: [path.join(env, 'bin'), path.join(repo, 'node_modules', '.bin'), path.join(repo, 'bin')] };
+  }
+
+  /**
+   * What a refresh, job or connect script of a widget that names the project gets: what the project
+   * gives its programs (ownEnv), its schema alone on the database's search path, its own home and
+   * temporary folder, and the proxy as its way out. Never a fetch secret.
    */
   envFor(name: string, base: NodeJS.ProcessEnv): Record<string, string> {
     const s = this.slots.get(name);
-    if (!s) return {};
+    const p = this.record.get(name);
+    if (!s || !p) return {};
     const dir = this.opts.slotDir(s.slot);
-    const env = path.join(dir, 'env');
+    const own = this.ownEnv(p, s.slot);
     const proxy = this.proxy.url(s.slot);
-    const way = {
-      PGOPTIONS: `${base.PGOPTIONS ? `${base.PGOPTIONS} ` : ''}-c search_path=${name},public`,
+    return {
+      ...own.vars,
+      PATH: [...own.bins, base.PATH ?? '/usr/local/bin:/usr/bin:/bin'].join(path.delimiter),
+      PGOPTIONS: `${base.PGOPTIONS ? `${base.PGOPTIONS} ` : ''}${searchPathOption(name)}`,
       HOME: path.join(dir, 'home'),
       TMPDIR: path.join(dir, 'tmp'),
       HTTPS_PROXY: proxy,
@@ -1452,21 +1704,6 @@ export class ProjectManager {
       no_proxy: '',
       NODE_USE_ENV_PROXY: '1',
       ...(this.opts.ca ? { SSL_CERT_FILE: this.opts.ca, NODE_EXTRA_CA_CERTS: this.opts.ca, REQUESTS_CA_BUNDLE: this.opts.ca } : {}),
-    };
-    // Packages have no checkout: their environment, and nothing else of the project, on the paths.
-    if (this.record.get(name)?.source === 'packages') {
-      return { PROJECT_NAME: name, PROJECT_ENV: env, PROJECT_SCHEMA: name, PATH: [path.join(env, 'bin'), base.PATH ?? '/usr/local/bin:/usr/bin:/bin'].join(path.delimiter), ...way };
-    }
-    const repo = path.join(dir, 'repo');
-    const bins = [path.join(env, 'bin'), path.join(repo, 'node_modules', '.bin'), path.join(repo, 'bin')];
-    return {
-      PROJECT_NAME: name,
-      PROJECT_DIR: repo,
-      PROJECT_ENV: env,
-      PROJECT_SCHEMA: name,
-      PATH: [...bins, base.PATH ?? '/usr/local/bin:/usr/bin:/bin'].join(path.delimiter),
-      PYTHONPATH: repo,
-      ...way,
     };
   }
 
@@ -1586,6 +1823,16 @@ function marked(text: string): string {
   return text.split('\n').map((line) => `| ${line}`).join('\n');
 }
 
+/** The database's option that puts the project's schema on the search path, alone: its runs reach nothing else. */
+function searchPathOption(name: string): string {
+  return `-c search_path=${name}`;
+}
+
+/** A value as one word of sh, in single quotes. */
+function shellQuoted(value: string): string {
+  return `'${value.replaceAll("'", `'\\''`)}'`;
+}
+
 /** A command's place inside its slot: the environment's bin, or the checkout, and nowhere above. */
 function commandPathOk(p: string): boolean {
   const n = path.posix.normalize(p);
@@ -1634,6 +1881,11 @@ function projectNameFrom(packageName: string): string {
   return projectNameProblem(name) === null ? name : 'project';
 }
 
+/** The main package's console scripts as the helper names them. */
+function scriptNames(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((c): c is string => typeof c === 'string' && COMMAND_NAME.test(c)).slice(0, 20) : [];
+}
+
 function lockedPackages(p: PackagesRecord): LockedPackage[] {
   const read = packageLock(p.lock);
   return 'error' in read ? [] : read.packages;
@@ -1642,4 +1894,202 @@ function lockedPackages(p: PackagesRecord): LockedPackage[] {
 /** The main package's version in a lock. */
 function mainVersion(p: PackagesRecord): string {
   return lockedPackages(p).find((x) => packageKey(x.name) === packageKey(p.package))?.version ?? '';
+}
+
+// ------------------------------------------------------------ the runner's side of projects
+
+export interface RunnerProjectsOptions {
+  projects: ProjectManager;
+  /** Why this runner keeps no projects (it runs without the projects' users), or null. */
+  refused: string | null;
+  /** The folder of a slot's BOARD_SECRETS_OUT files, or null (a private folder per run). */
+  outDir: (slot: number) => string | null;
+  /** How a program starts as a project's user. */
+  spawner: (user: ExecUser) => Spawner;
+  /** The environment of refresh scripts, which a project's programs start from. */
+  scriptEnv: NodeJS.ProcessEnv;
+  log: Logger;
+  /** The person's own message of a builder run, never a suggestion passed on. */
+  builderPrompt: (run: string) => string;
+}
+
+/**
+ * What the runner does with projects for widgets and runs: where a widget's script, job or connect
+ * script that names a project runs, `bin/board project` and the trigger `project-apply`.
+ */
+export class RunnerProjects {
+  private readonly o: RunnerProjectsOptions;
+
+  constructor(o: RunnerProjectsOptions) {
+    this.o = o;
+  }
+
+  /**
+   * Where a script or job of a widget that names `project` runs: as the project's
+   * user, with its environment, in its turn (taken here; `release` gives it back and ends every
+   * process of that user). A sentence when it cannot run now.
+   */
+  place(project: string, kind: 'script' | 'job', secrets: readonly string[]): { refused: string } | (ProjectPlace & { user: ExecUser | null; secretsOutDir: string | null; settings: Record<string, string> }) {
+    if (this.o.refused) return { refused: this.o.refused };
+    const projects = this.o.projects;
+    const place = projects.scriptPlace(project);
+    if ('refused' in place) return place;
+    const release = projects.takeTurn(project, kind);
+    if (!release) return { refused: `the project ${project} is busy (its job runs, or the runner fetches or builds it); it runs again at its next turn` };
+    return {
+      spawn: place.user ? this.o.spawner(place.user) : plainSpawn,
+      env: projects.envFor(project, this.o.scriptEnv),
+      // Its settings, never under a name the script declares as a secret.
+      settings: projects.settingsEnv(project, secrets),
+      user: place.user,
+      secretsOutDir: this.o.outDir(place.slot),
+      release,
+    };
+  }
+
+  /**
+   * Why a program of a widget that names `project` waits for the person: a required setting of the
+   * project has no value (the log names the settings, never a value); null when none is missing.
+   */
+  settingsWait(project: string): Waiting | null {
+    if (this.o.refused) return null;
+    const missing = this.o.projects.settingsMissing(project);
+    if (missing.length === 0) return null;
+    this.o.log.info('projects.settings-missing', { project, settings: missing.map((s) => s.env).join(',') });
+    return { waits: missingSentence(project, missing), why: 'a required setting of its project is not set' };
+  }
+
+  /**
+   * The folder of the BOARD_SECRETS_OUT of a refresh script of a widget that names `project`,
+   * made before the script takes the project's turn (launch checks that it is still the
+   * project's); null for a private folder of the runner's.
+   */
+  secretsOutDir(project: string): string | null {
+    if (this.o.refused) return null;
+    const place = this.o.projects.scriptPlace(project);
+    return 'refused' in place ? null : this.o.outDir(place.slot);
+  }
+
+  /** A project's refresh script, which waits in the turn of scripts like every other. */
+  launch(spec: ScriptSpec, env: Record<string, string>, launch: Launch): ScriptHandle {
+    const place = this.place(spec.project!, 'script', spec.secrets);
+    const refused = (error: string): ScriptHandle => ({ done: Promise.resolve({ code: null, signal: null, stderr: '', error }), started: Promise.resolve(null), kill: () => {} });
+    if ('refused' in place) return refused(place.refused);
+    // Its BOARD_SECRETS_OUT was made before it took the turn: in the folder of the slot the project
+    // had then. Only a file in its user's own folder is one the script can write and no other user can.
+    const out = env.BOARD_SECRETS_OUT;
+    if (out && place.secretsOutDir && path.dirname(out) !== place.secretsOutDir) {
+      void place.release();
+      return refused(`the project ${spec.project} changed its place while its script was prepared; it runs again at its next turn`);
+    }
+    let inner: ScriptHandle;
+    try {
+      // In three layers: its settings, then the secrets and the platform's own, then the project's place.
+      inner = launch({ ...spec, ...(place.user ? { user: place.user } : {}) }, layered(place.settings, env, place.env) as Record<string, string>);
+    } catch (error) {
+      void place.release();
+      throw error;
+    }
+    // The script's end is its program's. The end of every process of the
+    // project's user follows it and holds the project's turn, never the scheduler's slot.
+    void inner.done.then(() => place.release(), () => place.release());
+    return { done: inner.done, started: inner.started, kill: () => inner.kill() };
+  }
+
+  job(spec: JobSpec): null | { refused: string | Sentence } | ProjectPlace {
+    if (!spec.project) return null;
+    // A required setting without a value: not started, as a refresh script is not.
+    const waiting = this.settingsWait(spec.project);
+    if (waiting) return { refused: say('refresh.not_started', { reason: waiting.waits }) };
+    return this.place(spec.project, 'job', spec.secrets);
+  }
+
+  /** `bin/board project` on the runner's socket. */
+  async action(run: RunPlace, method: string, pathname: string, body: unknown): Promise<SocketAnswer> {
+    const projects = this.o.projects;
+    const refusedBy = this.o.refused;
+    const refused = (message: string) => jsonAnswer(400, { error: { code: 'project_refused', message } });
+    if (method === 'GET' && pathname === '/runner/projects') {
+      return jsonAnswer(200, { projects: projects.list(), slots: PROJECT_SLOTS, ...(refusedBy ? { refused: refusedBy } : {}) });
+    }
+    if (refusedBy) return refused(refusedBy);
+    // What a package's contract declares and offers: any run may read it, as it may list.
+    const shown = /^\/runner\/projects\/([a-z][a-z0-9_]{0,31})\/(settings|commands)$/.exec(pathname);
+    if (method === 'GET' && shown) {
+      const result = shown[2] === 'settings' ? await projects.settingsShown(shown[1]!) : await projects.commandsShown(shown[1]!);
+      return result.ok ? jsonAnswer(200, { text: result.text, ...('names' in result ? { names: result.names } : {}) }) : refused(result.error);
+    }
+    const obj = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+    if (method === 'POST' && pathname === '/runner/projects/add') {
+      // The person's own message of this builder run, never a suggestion passed on.
+      const result = await projects.requestAdd(this.o.builderPrompt(run.run), obj);
+      return result.ok ? jsonAnswer(202, { text: result.text }) : refused(result.error);
+    }
+    const match = /^\/runner\/projects\/([a-z][a-z0-9_]{0,31})\/(env|update|diff)$/.exec(pathname);
+    if (method === 'POST' && match) {
+      const result = match[2] === 'env' ? await projects.buildEnv(match[1]!) : match[2] === 'diff' ? await projects.diff(match[1]!, obj) : await projects.requestUpdate(match[1]!, obj);
+      return result.ok ? jsonAnswer(match[2] === 'update' ? 202 : 200, { text: result.text }) : refused(result.error);
+    }
+    return jsonAnswer(404, { error: { code: 'not_found', message: `no such project path: ${method} ${pathname.slice(0, 80)}` } });
+  }
+
+  /** A project's service went; that project fails for now. */
+  serviceGone(user: string): void {
+    const slot = Number(/^project(\d+)$/.exec(user)?.[1]);
+    if (Number.isInteger(slot)) this.o.projects.serviceGone(slot);
+  }
+
+  /** The trigger `project-apply`: the person said yes to a request; its answer goes on its own path. */
+  async apply(trigger: Trigger): Promise<TriggerResult> {
+    if (!HUB_ID.test(trigger.id)) return { ok: false, message: 'a trigger needs a valid "id"' };
+    const t = trigger as unknown as Record<string, unknown>;
+    const common = {
+      id: trigger.id,
+      kind: t.kind === 'update' ? ('update' as const) : ('add' as const),
+      name: String(t.name ?? ''),
+      hosts: Array.isArray(t.hosts) ? (t.hosts as string[]) : [],
+      purpose: typeof t.purpose === 'string' ? t.purpose : '',
+    };
+    const secret = t.fetchSecret && typeof t.fetchSecret === 'object' ? (t.fetchSecret as Record<string, unknown>) : null;
+    // The hub's row says which kind it is; a row of neither is not carried out.
+    const apply: ApplyTrigger | null =
+      t.source === 'packages'
+        ? { ...common, source: 'packages', package: String(t.package ?? ''), lock: String(t.lock ?? ''), lockSha256: String(t.lockSha256 ?? ''), fromLockSha256: typeof t.fromLockSha256 === 'string' ? t.fromLockSha256 : null }
+        : t.source === 'repository'
+          ? {
+              ...common,
+              source: 'repository',
+              url: String(t.url ?? ''),
+              commit: String(t.commit ?? ''),
+              fromCommit: typeof t.fromCommit === 'string' ? t.fromCommit : null,
+              fetchSecret: secret ? { name: String(secret.name), host: String(secret.host) } : null,
+            }
+          : null;
+    const result = this.o.refused
+      ? { ok: false, message: this.o.refused }
+      : apply
+        ? await this.o.projects.apply(apply)
+        : { ok: false, message: 'the request is not one this runner can carry out' };
+    await this.o.projects.answer(trigger.id, result);
+    return { ok: result.ok, message: result.message.slice(0, 300) };
+  }
+}
+
+/** The secrets any widget declares (its refresh, connect and jobs), read as work. */
+export async function declaredSecrets(files: RepoFiles): Promise<Set<string>> {
+  const out = new Set<string>();
+  const widgets = await files.list('widgets').catch(() => []);
+  const names = widgets.filter((w) => w.type === 'dir' && WIDGET_NAME.test(w.name)).map((w) => w.name);
+  const read = await files.batch(names.map((n) => ({ op: 'read', path: `widgets/${n}/widget.json` })));
+  for (const r of read) {
+    if (!r?.ok || r.type !== 'file') continue;
+    try {
+      const m = JSON.parse(Buffer.from(String(r.data), 'base64').toString('utf8')) as Record<string, any>;
+      const lists = [m?.refresh?.secrets, m?.connect?.secrets, ...Object.values(m?.jobs && typeof m.jobs === 'object' ? m.jobs : {}).map((j: any) => j?.secrets)];
+      for (const list of lists) if (Array.isArray(list)) for (const n of list) if (typeof n === 'string') out.add(n);
+    } catch {
+      // not JSON: declares nothing
+    }
+  }
+  return out;
 }

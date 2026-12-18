@@ -1,6 +1,5 @@
 {
   "en": {
-    "locale": "en-GB",
     "calendars": "Calendars",
     "todayOn": "Today · {date}",
     "tomorrowOn": "Tomorrow · {date}",
@@ -48,7 +47,6 @@
     "next": "Coming up"
   },
   "de": {
-    "locale": "de-DE",
     "calendars": "Kalender",
     "todayOn": "Heute · {date}",
     "tomorrowOn": "Morgen · {date}",

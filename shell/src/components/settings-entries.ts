@@ -8,6 +8,7 @@ import { t } from '../i18n/index.ts';
 import { entryName, isLeaving, offersAccountSettings, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
 import {
   AgentIcon,
+  ArrangeIcon,
   ClockIcon,
   DatabaseIcon,
   FileIcon,
@@ -25,6 +26,7 @@ import {
   PushIcon,
   SendIcon,
   SparkIcon,
+  TermsIcon,
   UserIcon,
   UsersIcon,
 } from './icons.tsx';
@@ -56,13 +58,20 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     heading: 'board',
     icon: PaletteIcon,
     lead: () => t('How your board looks, and every saved version of it. Changes show at once and are saved to your board.'),
-    words: () => t('theme dark light colour color background font text size language sleep history version restore#search'),
+    words: () => t('theme dark light colour color background font text size language history version restore#search'),
+  },
+  // The board that arranges itself each morning: a routine of the person's, marked to arrange it.
+  arrange: {
+    heading: 'board',
+    icon: ArrangeIcon,
+    lead: () => t('A routine of yours that sends you a message about the day each morning and puts your tiles in the order of what matters today.'),
+    words: () => t('morning order arrange routine automatic sort#search'),
   },
   agents: {
     heading: 'agent',
     icon: AgentIcon,
     lead: () => t("The coding agents in your workspace. Each one signs in with your own account, on its vendor's own site: this board never sees your password or your login."),
-    words: () => t('login connect sign out subscription Claude Codex Gemini Copilot Grok pause#search'),
+    words: () => t('login connect sign out subscription Claude Codex Gemini Copilot Grok pause sleep workspace#search'),
   },
   agent: {
     heading: 'agent',
@@ -88,6 +97,13 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     lead: () => t('Where your assistant can reach you besides the board, and what it may send there.'),
     words: () => t('Telegram mail notifications#search'),
   },
+  // The tiles' instructions for the assistant (playbooks), each followed or switched off.
+  playbooks: {
+    heading: 'agent',
+    icon: TermsIcon,
+    lead: () => t('Tiles can carry instructions that your assistant follows when it works with them. Here are all of them; each one can be switched off.'),
+    words: () => t('playbook instructions follow switch off#search'),
+  },
   secrets: {
     heading: 'data',
     icon: KeyIcon,
@@ -112,7 +128,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     heading: 'data',
     icon: FileIcon,
     lead: () => t('Repositories and packages your workspace runs, at the commits and locks you agreed to, and what waits for your answer.'),
-    words: () => t('repository packages PyPI Python#search'),
+    words: () => t('repository packages PyPI Python settings Einstellungen#search'),
   },
   // Sources that publish into the account from outside.
   sources: {
@@ -225,10 +241,12 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
 /** The entries in the list's order, heading by heading. */
 const ENTRY_ORDER: readonly SettingsEntry[] = [
   'look',
+  'arrange',
   'agents',
   'agent',
   'routines',
   'channels',
+  'playbooks',
   'secrets',
   'mailbox',
   'database',
@@ -273,10 +291,13 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
   const page = state.board?.pages === true;
   const shown: Record<SettingsEntry, boolean> = {
     look: true,
+    arrange: true,
     agents: true,
     agent: true,
     routines: true,
     channels: true,
+    // A board on the hub has no assistant, and so no instructions for one.
+    playbooks: server,
     secrets: true,
     // Where the server offers it, for an account whose workspace is a container; the person's own, not
     // while acting for a page account, whose workspace every manager's assistant reads.

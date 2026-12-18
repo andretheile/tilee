@@ -218,6 +218,12 @@ function lastText(run: JobRun, now: number): string {
 }
 
 /** Whether the person's tile has jobs, for its menu's "Jobs". */
+/** Whether a job of the tile runs now: its strip shows under the tile's bar (JobStrip). */
+export function useJobRunning(client: BoardClient, widget: string): boolean {
+  const jobs = useJobs(client);
+  return jobs?.jobs.some((j) => j.widget === widget && j.run?.state === 'running') ?? false;
+}
+
 export function useHasJobs(client: BoardClient, widget: string): boolean {
   const jobs = useJobs(client);
   return jobs?.jobs.some((j) => j.widget === widget) ?? false;

@@ -8,11 +8,15 @@
 // lock and what an update changes, as the hub read them from the lock itself. Everything from the
 // runner is shown as text.
 
-import { useEffect, useState } from 'react';
-import type { ProjectLicence, PackagesRequestView, ProjectRequestView, ProjectView, RepositoryRequestView } from '@tilee/hub/shared';
+import { useEffect, useRef, useState } from 'react';
+import { projectTitle, type ProjectLicence, type PackagesRequestView, type ProjectRequestView, type ProjectView, type RepositoryRequestView } from '@tilee/hub/shared';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { FromPyPI, Hosts, MainPackage, PackagesList, Reach } from './ProjectParts.tsx';
+import { ProjectSettingsForm, SettingProposals } from './ProjectSettings.tsx';
+
+/** A project or a request about one as a person reads it: by its main package, a repository by its name. */
+const titleOf = (p: ProjectView | ProjectRequestView) => projectTitle(p.name, p.source === 'packages' ? p.package : null);
 
 const mb = (bytes: number) => (bytes / 1048576).toFixed(bytes < 10 * 1048576 ? 1 : 0);
 
@@ -155,7 +159,7 @@ function RequestCard({ r, busy, onApprove, onDecline }: { r: ProjectRequestView;
   return (
     <div className="project-update-card" data-status={r.status} data-replaced={r.replaced && r.status === 'pending' ? '' : undefined}>
       <div className="project-update-header">
-        <strong>{r.kind === 'add' ? t('Add the project {name}', { name: r.name }) : t('Change the project {name}', { name: r.name })}</strong>
+        <strong>{r.kind === 'add' ? t('Add the project {name}', { name: titleOf(r) }) : t('Change the project {name}', { name: titleOf(r) })}</strong>
       </div>
       {r.replaced && r.status === 'pending' && <p className="form-error">{t('This request took the place of one that waited before: read it again before you answer.')}</p>}
       {r.source === 'packages' ? <PackagesRequest r={r} /> : <RepositoryRequest r={r} />}
@@ -195,15 +199,29 @@ const STATE: Record<ProjectView['state'], () => string> = {
   missing: () => t('not in the workspace yet'),
 };
 
-export function ProjectsSettings({ state, client }: { state: ClientState; client: BoardClient }) {
+/**
+ * `project`: the card to show first, from a tile's menu ("Settings of the project"): its part
+ * "Settings" comes into view and takes the focus once the list is there.
+ */
+export function ProjectsSettings({ state, client, project = null }: { state: ClientState; client: BoardClient; project?: string | null }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const shown = useRef<string | null>(null);
 
   useEffect(() => {
     void client.loadProjects();
   }, [client]);
 
   const data = state.projects;
+  const listed = Boolean(project && data?.projects.some((p) => p.name === project));
+  useEffect(() => {
+    if (!project || !listed || shown.current === project) return;
+    shown.current = project;
+    const heading = ref.current?.querySelector<HTMLElement>(`[data-project="${CSS.escape(project)}"] .project-settings-title`);
+    heading?.scrollIntoView({ block: 'start' });
+    heading?.focus({ preventScroll: true });
+  }, [project, listed]);
   const projects = data?.projects ?? [];
   const requests = data?.requests ?? [];
   const open = requests.filter((r) => r.status === 'pending' || r.status === 'applying');
@@ -222,7 +240,7 @@ export function ProjectsSettings({ state, client }: { state: ClientState; client
   };
 
   return (
-    <div className="settings-body projects-settings">
+    <div className="settings-body projects-settings" ref={ref}>
       <p className="field-hint">
         {t('A project is a program your workspace runs, from a repository or as packages from PyPI, such as your own sync or someone’s open-source tool, wrapped in tiles. Each runs as a user of its own and reaches only the hosts listed here. Nothing is added or changed without your yes here; at most {n} projects.', { n: String(data?.slots ?? 4) })}
       </p>
@@ -256,9 +274,9 @@ export function ProjectsSettings({ state, client }: { state: ClientState; client
         ) : (
           <ul className="project-list">
             {projects.map((p) => (
-              <li key={p.name} className="project-item">
+              <li key={p.name} className="project-item" data-project={p.name}>
                 <div className="project-item-head">
-                  <strong>{p.name}</strong> <span className="badge">{STATE[p.state]()}</span>
+                  <strong>{titleOf(p)}</strong> <span className="badge">{STATE[p.state]()}</span>
                   {p.env && <span className="badge">{p.env}</span>}
                 </div>
                 {p.source === 'packages' ? (
@@ -283,13 +301,20 @@ export function ProjectsSettings({ state, client }: { state: ClientState; client
                     {p.source === 'packages' && p.offeredBy !== null ? t('What {name} says it is for: {purpose}', { name: p.offeredBy, purpose: p.purpose }) : t('What the builder says it is for: {purpose}', { purpose: p.purpose })}
                   </p>
                 )}
+                <section className="project-settings" aria-label={t('Settings of {name}', { name: titleOf(p) })} data-testid="project-settings">
+                  <h4 className="project-settings-title" tabIndex={-1}>
+                    {t('Settings')}
+                  </h4>
+                  <SettingProposals proposals={p.settings.proposals} client={client} />
+                  <ProjectSettingsForm project={p.name} client={client} summary={p.settings} place="card" handle={state.board?.user ?? ''} />
+                </section>
                 <div className="project-actions">
                   <button
                     type="button"
                     className="button button-small"
                     disabled={busyId === p.name}
                     onClick={() => {
-                      if (window.confirm(t('Remove the project {name}? Its folder in the workspace is emptied; its tiles stop working until it is added again.', { name: p.name }))) void act(p.name, () => client.removeProject(p.name));
+                      if (window.confirm(t('Remove the project {name}? Its folder in the workspace is emptied; its tiles stop working until it is added again.', { name: titleOf(p) }))) void act(p.name, () => client.removeProject(p.name));
                     }}
                   >
                     {t('Remove')}

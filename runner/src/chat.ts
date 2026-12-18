@@ -37,6 +37,8 @@ import type { HubClient, RunEvent, TriggerResult } from './hub.ts';
 import type { Logger } from './log.ts';
 import { modelNameProblem, modelNameText } from '@tilee/rules/model-names';
 import { errorText } from './log.ts';
+import { HUB_ID, WIDGET_NAME } from './limits.ts';
+import { playbookOf } from '@tilee/rules/snapshot';
 import { Outbox } from './outbox.ts';
 import { failure, redactSaid, say, type Said, type Sentence } from './said.ts';
 import type { SessionStore } from './sessions.ts';
@@ -88,7 +90,6 @@ export const PROTECTED_PATHS = ['widgets/', 'offers/', 'playbooks/', 'projects.j
 const COMMIT_SUBJECT_MAX = 72;
 /** The most of AGENTS.md that goes to a CLI with `passesManual`. */
 const MANUAL_MAX = 128 * 1024;
-const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 const RUN_TOKEN = /^br_[A-Za-z0-9_-]{43}$/;
 const PROMPT_MAX = 32_000;
 // A model name, by the rule the hub keeps it by (rules/model-names.ts, the hub's too).
@@ -96,6 +97,31 @@ const PROMPT_MAX = 32_000;
 // argument after the CLI's own model switch.
 /** A thinking level, a plain word such as `high`; the CLI decides which it accepts. */
 const EFFORT_LEVEL = /^[a-z][a-z0-9_-]{0,31}$/;
+
+/** The folders a builder run's commits changed and left in place: widgets, and prepared copies; and the tiles whose playbook they changed. */
+interface RunFolders {
+  widgets: string[];
+  offers: string[];
+  playbooks: string[];
+}
+/** At most this many folders of each kind go with a run's end. */
+const RUN_FOLDERS_MAX = 50;
+
+/** The names of the folders under `top/` that the paths are in, those that are widget names, sorted. */
+export function foldersIn(paths: readonly string[], top: 'widgets' | 'offers'): string[] {
+  const names = new Set<string>();
+  for (const p of paths) {
+    const [first, name, rest] = p.split('/', 3);
+    if (first === top && name && rest !== undefined && WIDGET_NAME.test(name)) names.add(name);
+  }
+  return [...names].sort().slice(0, RUN_FOLDERS_MAX);
+}
+
+/** The tiles whose playbook, `playbooks/<widget>.md`, is among the paths: written, changed or removed. */
+export function playbooksIn(paths: readonly string[]): string[] {
+  const names = new Set(paths.map(playbookOf).filter((name): name is string => name !== null));
+  return [...names].sort().slice(0, RUN_FOLDERS_MAX);
+}
 
 type RunMode = 'assistant' | 'builder';
 type RunOrigin = 'chat' | 'routine';
@@ -141,8 +167,10 @@ interface ChatOptions {
   timings: ChatTimings;
   /** A run ended and may have moved HEAD. */
   afterRun: () => void;
-  /** Installed project CLI bin dirs added to assistant PATH (read-only). */
+  /** The folders of the projects' own commands, appended to an assistant run's search path. */
   assistantPathDirs?: () => string[];
+  /** The account's time zone (an IANA name), which every run and its commands get as BOARD_TIME_ZONE. */
+  timeZone?: () => string;
   /** A run of this agent said it has no login and was stopped for it. */
   needsSignIn?: (agent: AgentName) => void;
   /**
@@ -442,12 +470,12 @@ export class Chat {
     const { run, agent, prompt, conversation, newConversation } = trigger;
     const mode = trigger.mode;
     const origin = trigger.origin ?? 'chat';
-    if (typeof run !== 'string' || !ID.test(run)) return { ok: false, message: 'agent-run needs a valid "run"' };
+    if (typeof run !== 'string' || !HUB_ID.test(run)) return { ok: false, message: 'agent-run needs a valid "run"' };
     if (!isAgentName(agent)) return { ok: false, message: `unknown agent "${String(agent)}"` };
     // A message may carry files and no text; then the files are the message.
     const withFiles = Array.isArray(trigger.attachments) && trigger.attachments.length > 0;
     if (typeof prompt !== 'string' || (!prompt.trim() && !withFiles) || prompt.length > PROMPT_MAX) return { ok: false, message: 'agent-run needs a "prompt"' };
-    if (typeof conversation !== 'string' || !ID.test(conversation)) return { ok: false, message: 'agent-run needs a valid "conversation"' };
+    if (typeof conversation !== 'string' || !HUB_ID.test(conversation)) return { ok: false, message: 'agent-run needs a valid "conversation"' };
     if (mode !== 'assistant' && mode !== 'builder') return { ok: false, message: mode === undefined ? 'agent-run needs a "mode"' : `unknown mode "${String(mode).slice(0, 40)}"` };
     if (origin !== 'chat' && origin !== 'routine') return { ok: false, message: `unknown origin "${String(origin).slice(0, 40)}"` };
     if (origin === 'routine' && mode !== 'assistant') return { ok: false, message: 'a routine runs as the assistant' };
@@ -466,7 +494,7 @@ export class Chat {
     // A routine's prompt always starts with the hub's own line, never with a command.
     const raw = trigger.raw === true && origin === 'chat';
     const r = origin === 'routine' && trigger.routine && typeof trigger.routine === 'object' ? (trigger.routine as Record<string, unknown>).id : null;
-    const routine = typeof r === 'string' && ID.test(r) ? r : null;
+    const routine = typeof r === 'string' && HUB_ID.test(r) ? r : null;
     const attachments = attachmentsOf(trigger);
     if ('error' in attachments) return { ok: false, message: `agent-run: ${attachments.error}` };
     const current: Current = {
@@ -540,7 +568,7 @@ export class Chat {
    */
   refuse(trigger: AgentRunTrigger, error: RunError): TriggerResult {
     const { run, agent } = trigger;
-    if (typeof run !== 'string' || !ID.test(run)) return { ok: false, message: 'agent-run needs a valid "run"' };
+    if (typeof run !== 'string' || !HUB_ID.test(run)) return { ok: false, message: 'agent-run needs a valid "run"' };
     if (this.recent.includes(run)) return { ok: false, message: 'this run was already carried out' };
     this.remember(run);
     this.opts.log.info('run.refused', { run, agent: isAgentName(agent) ? agent : undefined, reason: error.kind });
@@ -612,10 +640,12 @@ export class Chat {
    * The agent's environment: no token at all, and no hub address; bin/board reaches the
    * hub through the runner's socket, which knows the run by its processes. Both kinds learn their
    * run id and kind, which `bin/board suggest-build` needs, and in a container the kind's temporary
-   * folder, which the CLI and its command user share.
+   * folder, which the CLI and its command user share, and the account's time zone.
    */
   private envFor(current: Current, given: { level: string; sites: readonly string[] } | null = null): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = { ...this.opts.env, BOARD_RUN: current.run, BOARD_RUN_MODE: current.mode };
+    const zone = this.opts.timeZone?.();
+    if (zone) env.BOARD_TIME_ZONE = zone;
     const workspaceToken = this.opts.env.BOARD_TOKEN;
     if (workspaceToken) for (const [key, value] of Object.entries(env)) if (value === workspaceToken) delete env[key];
     delete env.BOARD_TOKEN;
@@ -640,9 +670,10 @@ export class Chat {
       // places for bash comes before the search path.
       env.COPILOT_BASH_PATH = `${shim}/bash`;
     }
-    // Installed projects' CLI commands are on the assistant's PATH (read-only),
-    // and named in BOARD_PROJECT_PATH, which /etc/profile.d/board-projects.sh appends again in a
-    // login shell (a CLI's commands run as `bash -l -c`, and /etc/profile sets PATH anew).
+    // The folders of the projects' own commands (one small script per command, which gives it its
+    // project's schema and names) are on an assistant run's PATH, and named in BOARD_PROJECT_PATH,
+    // which /etc/profile.d/board-projects.sh appends again in a login shell (a CLI's commands run as
+    // `bash -l -c`, and /etc/profile sets PATH anew).
     delete env.BOARD_PROJECT_PATH;
     if (current.mode === 'assistant' && this.opts.assistantPathDirs) {
       const extra = this.opts.assistantPathDirs();
@@ -799,7 +830,7 @@ export class Chat {
     try {
       await this.checking; // an assistant run that just ended finishes its check first
       const headBefore = await this.opts.git.head().catch(() => null);
-      await this.runAgent(current, text, conversation, fresh, async (result) => ({ commit: await this.commitAfter(text, headBefore, current.run), result }));
+      await this.runAgent(current, text, conversation, fresh, async (result) => ({ ...(await this.commitAfter(text, headBefore, current.run)), result }));
     } finally {
       this.writers -= 1;
       this.epoch += 1;
@@ -863,7 +894,7 @@ export class Chat {
     text: string,
     conversation: string,
     fresh: boolean,
-    after: (result: ParsedResult) => Promise<{ commit: string | null; result: ParsedResult; reverted?: string[]; stray?: string | null; moved?: string[] }>,
+    after: (result: ParsedResult) => Promise<{ commit: string | null; result: ParsedResult; reverted?: string[]; stray?: string | null; moved?: string[]; folders?: RunFolders }>,
   ): Promise<void> {
     const { log, sessions, timings, dir } = this.opts;
     const adapter = this.opts.adapters[current.agent];
@@ -1001,6 +1032,9 @@ export class Chat {
       ...(end.reverted?.length ? { reverted: end.reverted } : {}),
       ...(end.stray ? { stray: end.stray } : {}),
       ...(end.stray && end.moved?.length ? { moved: end.moved } : {}),
+      ...(end.folders?.widgets.length ? { widgets: end.folders.widgets } : {}),
+      ...(end.folders?.offers.length ? { offers: end.folders.offers } : {}),
+      ...(end.folders?.playbooks.length ? { playbooks: end.folders.playbooks } : {}),
       ...(outcome.model ? { model: outcome.model } : {}),
       ...(effortIgnored ? { effortIgnored: true as const } : {}),
       ...(modelAs ? { modelAs } : {}),
@@ -1166,8 +1200,13 @@ export class Chat {
     }
   }
 
-  /** Commits what a builder run left uncommitted; returns HEAD when the run changed it. */
-  private commitAfter(text: string, headBefore: string | null, run: string): Promise<string | null> {
+  /**
+   * Commits what a builder run left uncommitted; returns HEAD when the run changed it, with the
+   * widgets and prepared copies whose folders its commits changed (the hub puts the next step of a
+   * copy, and the hint for a tile that changed since it was offered, under the answer), and the tiles
+   * whose playbook they changed (the hub says so under the answer, for the person to read).
+   */
+  private commitAfter(text: string, headBefore: string | null, run: string): Promise<{ commit: string | null; folders?: RunFolders }> {
     const { git, log } = this.opts;
     return this.opts.withGitLock(async () => {
       try {
@@ -1176,7 +1215,13 @@ export class Chat {
         log.warn('run.commit-failed', { run, error: errorText(error) });
       }
       const head = await git.head().catch(() => null);
-      return head && head !== headBefore ? head : null;
+      if (!head || head === headBefore) return { commit: null };
+      if (!headBefore) return { commit: head };
+      const paths = await git.changedPaths(headBefore, head).catch((error: unknown) => {
+        log.warn('run.changes-unknown', { run, error: errorText(error) });
+        return [];
+      });
+      return { commit: head, folders: { widgets: foldersIn(paths, 'widgets'), offers: foldersIn(paths, 'offers'), playbooks: playbooksIn(paths) } };
     });
   }
 }

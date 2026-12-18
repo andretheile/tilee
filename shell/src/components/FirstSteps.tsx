@@ -1,13 +1,15 @@
 // Server mode: the First steps card at the top of a person's own board. It looks like a tile, but the
 // page draws it: it is not in board.json, not handed to a workspace, not shared and not on a page. It
-// leads through four steps: a ready-made tile, a workspace, the AI, and the first tile of one's own. It
+// leads through four steps: the first tiles (two questions and tiles suggested from them,
+// SuggestTiles.tsx), a workspace, the AI, and the first tile of one's own. It
 // shows the step that is next, with its sentence and its button, and how far along that is ("Step 2 of
 // 4"); the help says how the board works. Each step's state comes from what the page already knows of
 // the account.
 //
 // It shows by itself while the account is not past the first steps and the person has not hidden it;
 // "Hide" is kept in this browser for the account (first-steps.ts), and the account menu's "First steps"
-// shows it again. An account is past them once its board has a tile, its workspace is ready and the
+// shows it again. The first step is done once the board has a tile, or once the person skipped it
+// (kept in this browser, first-steps.ts). An account is past them once that step is done, its workspace is ready and the
 // person has written to the builder (to the assistant, where an administrator switched the builder
 // off), whether or not an AI is connected now (the chat says what to do about a sign-in that ended). The browser keeps that too, so that the page asks nothing more for it.
 //
@@ -17,10 +19,12 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AGENT_NAMES, type AgentName, type BoardResponse, type WorkspaceSetup } from '@tilee/hub/shared';
 import { errorSentence, type BoardClient, type ClientState, type FirstStepsPart } from '../client.ts';
-import { firstStepsMark, keepFirstStepsMark, type FirstStepsMark } from '../first-steps.ts';
+import { firstStepsMark, firstTilesSkipped, keepFirstStepsMark, keepFirstTilesSkipped, type FirstStepsMark } from '../first-steps.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { HELP_PATH } from './Foot.tsx';
+import { SuggestTiles } from './SuggestTiles.tsx';
+import { joinAnd } from './Tile.tsx';
 import { SpinnerIcon } from './icons.tsx';
 import { Step, type StepState } from './Steps.tsx';
 import { WorkspaceStrip } from './Welcome.tsx';
@@ -46,14 +50,14 @@ type WorkspaceStep =
   | { kind: 'own-only' | 'none' | 'loading' };
 
 interface Steps {
-  /** The board has a tile. */
+  /** The first step is done: the board has a tile, or the person skipped it in this browser. */
   tile: boolean;
   workspace: WorkspaceStep;
   /** The agent the workspace reports as installed and signed in; null without one, undefined while not known. */
   agent: AgentName | null | undefined;
   /** The person has written to the builder; undefined while not known. */
   asked: boolean | undefined;
-  /** Past the first steps: a tile, a ready workspace and a message to the builder, with or without a connected AI. */
+  /** Past the first steps: the first step done, a ready workspace and a message to the builder, with or without a connected AI. */
   past: boolean;
   /** Every step is done, the AI's too. */
   done: boolean;
@@ -106,8 +110,8 @@ function firstConversation(state: ClientState): 'builder' | 'assistant' {
 }
 
 /** The state of every step, from what the page knows of the account. */
-function firstSteps(board: BoardResponse, state: ClientState): Steps {
-  const tile = board.board.now.length + board.board.pinned.length > 0;
+function firstSteps(board: BoardResponse, state: ClientState, skipped: boolean): Steps {
+  const tile = skipped || board.board.now.length + board.board.pinned.length > 0;
   const workspace = workspaceStep(board, state);
   const ready = workspace.kind === 'ready';
   const agents = state.agents;
@@ -137,9 +141,15 @@ interface UseFirstStepsOptions {
 export interface FirstStepsCard {
   steps: Steps;
   shown: boolean;
-  /** What to put the focus on, once the card shows: its heading or the workspace's step. */
+  /** What to put the focus on, once the card shows: its heading or the workspace's step; `tiles` also shows the first step when it is done. */
   focus: { part: FirstStepsPart; n: number } | null;
   hide: () => void;
+  /** The person skipped the first step in this browser: an empty board says how to come back to it. */
+  skipped: boolean;
+  /** The person skipped the first step: kept in this browser, and the card goes on to the next. */
+  skip: () => void;
+  /** The first step is over for this load (tiles added, or skipped): the card no longer holds it. */
+  leaveTiles: () => void;
 }
 
 /** Whether the card shows, what it knows, and what the board asks of it. */
@@ -151,7 +161,8 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
   // Shown by itself in this load: it stays, also once its last step is done.
   const [shownOnce, setShownOnce] = useState(false);
   const [focus, setFocus] = useState<{ part: FirstStepsPart; n: number } | null>(null);
-  const steps = firstSteps(board, state);
+  const [skipped, setSkipped] = useState(() => (handle ? firstTilesSkipped(handle) : false));
+  const steps = firstSteps(board, state, skipped);
   const wanted = eligible && (mark === null || opened);
   const shown = eligible && (opened || shownOnce || (mark === null && steps.known && !steps.past));
 
@@ -202,7 +213,14 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
     document.querySelector<HTMLElement>('.account-button')?.focus();
   }, [handle]);
 
-  return { steps, shown, focus, hide };
+  const leaveTiles = useCallback(() => setFocus((now) => (now?.part === 'tiles' ? null : now)), []);
+  const skip = useCallback(() => {
+    if (handle) keepFirstTilesSkipped(handle);
+    setSkipped(true);
+    leaveTiles();
+  }, [handle, leaveTiles]);
+
+  return { steps, shown, focus, hide, skipped, skip, leaveTiles };
 }
 
 interface FirstStepsProps {
@@ -224,6 +242,10 @@ export function FirstSteps({ board, state, client, card, onAgents, onWorkspaceSe
   const workspaceRef = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The person is choosing their first tiles: the card holds that step until they added or skipped.
+  const [choosing, setChoosing] = useState(false);
+  // The tiles added in this load, said above the next step.
+  const [added, setAdded] = useState<string[] | null>(null);
 
   // Asked for: the heading, or the workspace's step, takes the focus, which brings it into view.
   useEffect(() => {
@@ -232,8 +254,10 @@ export function FirstSteps({ board, state, client, card, onAgents, onWorkspaceSe
   }, [focus]);
 
   const ws = steps.workspace;
+  // The first step, held while the person chooses or brought back to choose: open again, whatever was skipped or taken before.
+  const holdTiles = choosing || focus?.part === 'tiles';
   const states: StepState[] = [
-    steps.tile ? 'done' : 'open',
+    steps.tile && !holdTiles ? 'done' : 'open',
     ws.kind === 'ready' ? 'done' : beingMade(ws) || ws.kind === 'waiting' ? 'going' : ws.kind === 'none' || ws.kind === 'making' ? 'blocked' : 'open',
     steps.agent ? 'done' : ws.kind !== 'ready' ? 'blocked' : 'open',
     steps.asked ? 'done' : !steps.agent ? 'blocked' : 'open',
@@ -243,10 +267,15 @@ export function FirstSteps({ board, state, client, card, onAgents, onWorkspaceSe
   // The step the card shows: the workspace's when it was asked for and is not done; else one on its
   // way (the workspace being made says so here); else the next; else the first not done, with what it
   // waits for.
-  const current =
-    focus?.part === 'workspace' && states[1] !== 'done'
+  const current = holdTiles
+    ? 0
+    : focus?.part === 'workspace' && states[1] !== 'done'
       ? 1
       : [states.indexOf('going'), next, states.findIndex((s) => s !== 'done')].find((i) => i >= 0) ?? -1;
+  const tilesOver = () => {
+    setChoosing(false);
+    card.leaveTiles();
+  };
 
   const requestWorkspace = async () => {
     setBusy(true);
@@ -284,6 +313,11 @@ export function FirstSteps({ board, state, client, card, onAgents, onWorkspaceSe
         </button>
       </div>
       <div className="first-steps-body">
+        {added && current !== 0 && (
+          <p className="first-steps-lead" role="status" data-testid="first-tiles-added">
+            {t('Added: {titles}. Press a tile to make your first entry.', { titles: joinAnd(added) })}
+          </p>
+        )}
         {current < 0 ? (
           <p className="first-steps-lead" role="status">
             {t('Everything is set up.')}
@@ -291,13 +325,21 @@ export function FirstSteps({ board, state, client, card, onAgents, onWorkspaceSe
         ) : (
           <ol className="first-steps-list" aria-label={t('Steps')} start={current + 1}>
             {current === 0 && (
-              <Step n={1} state={states[0]!} next={next === 0} title={t('Put a ready-made tile on your board')}>
-                <p>{t('The gallery holds tiles that are ready to use and work without any AI. Choose one and add it to your board.')}</p>
-                <div className="first-step-actions">
-                  <a className={button(0)} href="/gallery" onClick={linkTo('/gallery')}>
-                    {t('Open the gallery')}
-                  </a>
-                </div>
+              <Step n={1} state={states[0]!} next={next === 0} title={t('Choose your first tiles')}>
+                <SuggestTiles
+                  client={client}
+                  app={app}
+                  workspaceReady={ws.kind === 'ready'}
+                  onChoosing={() => setChoosing(true)}
+                  onSkip={() => {
+                    setChoosing(false);
+                    card.skip();
+                  }}
+                  onAdded={(titles) => {
+                    setAdded(titles);
+                    tilesOver();
+                  }}
+                />
               </Step>
             )}
 

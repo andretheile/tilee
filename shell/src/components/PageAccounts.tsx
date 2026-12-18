@@ -134,7 +134,10 @@ export function PageAccountsPanel({ state, client }: { state: ClientState; clien
           <p className="field-hint">
             {full
               ? t('You manage {max} page accounts, the most this server allows.', { max: data?.max ?? 0 })
-              : t('Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_". Give it a workspace like any account (scripts/add-workspace).')}
+              : // Its workspace is made on the server by hand: the command is an administrator's to run.
+                `${t('Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_".')} ${
+                  state.admin ? t('Give it a workspace on the server, as any account: scripts/add-workspace with its handle.') : t('The server’s administrator gives it a workspace.')
+                }`}
           </p>
           <button type="submit" className="button button-primary" disabled={!canCreate || busy !== null}>
             {busy === 'create' ? <SpinnerIcon size={13} /> : <PlusIcon size={13} />}

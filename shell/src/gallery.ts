@@ -3,7 +3,7 @@
 // search, what a card says about an entry's script and secrets, and what of an entry the step of a
 // take shows.
 
-import { ENTRY_SCRIPT_PATTERN, type EntryProjectView, type GalleryIdea, type LibraryEntry, type LibraryFile, type ProposalState, type ProposalView } from '@tilee/hub/shared';
+import { ENTRY_SCRIPT_PATTERN, PRODUCT_GALLERY, type EntryProjectView, type GalleryIdea, type LibraryEntry, type LibraryFile, type ProposalState, type ProposalView } from '@tilee/hub/shared';
 import { t } from './i18n/index.ts';
 
 /** At most this many previews are live at once; the others show their title on a plain tile. */
@@ -96,11 +96,11 @@ export function galleryProjectConsentText(project: Pick<EntryProjectView, 'name'
   );
 }
 
-/** Where a proposal for everyone stands, in one sentence for its person and the administrators. */
-export function proposalStateText(state: ProposalState): string {
+/** Where a proposal for everyone stands, in one sentence for its person and the administrators; `deciding`: the reader is an administrator, who decides a waiting one. */
+export function proposalStateText(state: ProposalState, deciding: boolean): string {
   switch (state) {
     case 'waiting':
-      return t('Proposed for everyone: it waits for this server’s administrator.');
+      return deciding ? t('Proposed for everyone: it waits for you to send it or decline it.') : t('Proposed for everyone: it waits for this server’s administrator.');
     case 'sending':
       return t('Being sent to the gallery.');
     case 'sent':
@@ -160,6 +160,24 @@ export function needsScriptStep(entry: Pick<LibraryEntry, 'hasScript' | 'starter
   return entry.hasScript && needsTakeStep(entry);
 }
 
+/**
+ * What an entry or an idea with instructions for the assistant (its playbook.md) says of them: an idea
+ * of the gallery shared with everyone brings them with the person's yes at the take, unless the board
+ * lives on the hub; any other take leaves them out, and an entry of this server's gallery passes them
+ * on only through the gallery shared with everyone. Null for one without.
+ */
+export function playbookSentence(entry: Pick<LibraryEntry, 'playbook' | 'gallery'>, onHub: boolean): string | null {
+  if (!entry.playbook) return null;
+  if (entry.gallery?.id === PRODUCT_GALLERY) {
+    return onHub
+      ? t('It comes without the instructions for the assistant its maker wrote for it: a board without a workspace has no assistant to follow them.')
+      : t('It comes with instructions for your assistant, reviewed in the gallery shared with everyone. You read them when you take it and decide whether your assistant follows them.');
+  }
+  return entry.gallery
+    ? t('It comes without the instructions for the assistant its maker wrote for it.')
+    : t('It comes without the instructions for the assistant its maker wrote for it: those come only through the gallery shared with everyone.');
+}
+
 /** The page of an entry, as the step offers to read it. */
 export function pageFile(files: readonly LibraryFile[]): LibraryFile | undefined {
   return files.find((f) => f.path === 'index.html');
@@ -203,7 +221,7 @@ export function prepareRequest(name: string): string {
 
 /** And to change a copy that cannot be offered as it is. */
 export function fixRequest(name: string): string {
-  return t('Change the gallery copy offers/{name}/ so that it can be offered: the tile’s Share dialog lists what is wrong with it.', { name });
+  return t('Change the gallery copy offers/{name}/ so that it can be offered: its check lists what is wrong with it.', { name });
 }
 
 /** "Start from this" in the gallery, into the builder's input: the copy by its name. */

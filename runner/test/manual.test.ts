@@ -102,6 +102,15 @@ describe('the manuals of the workspace template', () => {
     }
   });
 
+  it('bin/board new writes the page AGENTS.md shows, which says it is empty the way a tile a script fills does', () => {
+    const page = /```html\n(<!doctype html>[\s\S]*?<\/html>\n)```/.exec(agentsText)?.[1];
+    expect(page, 'the page in AGENTS.md').toBeDefined();
+    expect(boardText).toContain(`const STARTER_HTML = \`${page}\`;`);
+    expect(page).toContain("document.body.classList.toggle('is-empty', !data)");
+    expect(page).toContain('class="t-empty"');
+    expect(page).toContain('Intl.NumberFormat(board.locale)');
+  });
+
   it('manual/ is among the folders an agent never edits, the assistant\'s file tools may not write it, and ASSISTANT.md does not send the assistant there', () => {
     const row = agentsText.split('\n').find((line) => line.startsWith('|') && line.includes('`manual/`'));
     expect(row, 'a row of the table names manual/').toBeDefined();

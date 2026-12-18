@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { plainSpawn, pythonCommand, type Spawner } from './exec.ts';
 import { HubError, HubUnreachable } from './hub.ts';
 import type { Logger } from './log.ts';
+import { HUB_ID } from './limits.ts';
 import { errorText } from './log.ts';
 import { formatBytes } from './usage.ts';
 
@@ -48,7 +49,6 @@ export interface Attachment {
   type: string;
 }
 
-const UPLOAD_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 
 /**
  * The trigger's `attachments`: none, or a list of at most 5 `{ id, name, size, type }`. Anything
@@ -63,7 +63,7 @@ export function attachmentsOf(trigger: Record<string, unknown>): Attachment[] | 
   for (const item of list) {
     if (!item || typeof item !== 'object') return { error: shape };
     const { id, name, size, type } = item as Record<string, unknown>;
-    if (typeof id !== 'string' || !UPLOAD_ID.test(id)) return { error: `${shape}: an "id" is not valid` };
+    if (typeof id !== 'string' || !HUB_ID.test(id)) return { error: `${shape}: an "id" is not valid` };
     if (typeof name !== 'string' || name.length > 1000) return { error: `${shape}: a "name" is not a string of at most 1,000 characters` };
     if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) return { error: `${shape}: a "size" is not a whole number of bytes` };
     if (type !== undefined && type !== null && (typeof type !== 'string' || type.length > 1000)) return { error: `${shape}: a "type" is not a string` };

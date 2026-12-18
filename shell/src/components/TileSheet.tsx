@@ -9,32 +9,13 @@
 // brings its normal size back first, and closes it at the next.
 
 import { useLayoutEffect, useRef } from 'react';
+import { focusByPage } from '../focus.ts';
 
 /** The tile's title on the page under the sheet, where the focus goes when nothing else opened it. */
 function titleOf(name: string): HTMLElement | null {
   const tile = `.tile[data-widget="${CSS.escape(name)}"]:not([data-zone="full"]) .tile-title-button`;
   const line = `.today :is([data-now-line="${CSS.escape(name)}"], [data-now-said="${CSS.escape(name)}"]) .today-line-open`;
   return document.querySelector<HTMLElement>(tile) ?? document.querySelector<HTMLElement>(line);
-}
-
-// Whether the person's last act on the page was a key. The focus that goes back to the tile's title
-// when the sheet closes shows its ring only then: after a press beside the sheet or the browser's
-// Back, the browser would show the ring as well, as a frame around the title that nobody asked for.
-let lastActWasKey = false;
-document.addEventListener('keydown', () => (lastActWasKey = true), true);
-document.addEventListener('pointerdown', () => (lastActWasKey = false), true);
-
-/** The focus without its ring (styles.css), until the element loses it or the person uses a key. */
-function focusQuietly(element: HTMLElement) {
-  const loud = () => {
-    element.removeAttribute('data-quiet-focus');
-    element.removeEventListener('blur', loud);
-    document.removeEventListener('keydown', loud, true);
-  };
-  element.setAttribute('data-quiet-focus', '');
-  element.addEventListener('blur', loud);
-  document.addEventListener('keydown', loud, true);
-  element.focus();
 }
 
 /** Where the sheet is the whole screen anyway (styles.css): a phone. */
@@ -73,8 +54,7 @@ export function TileSheet({
       // Opened by a press in the tile's frame, the frame had the keyboard: it goes to the tile's title,
       // never back into a frame by itself (the board would stop the tile for it, focus-guard.ts).
       const back = opener?.isConnected && !(opener instanceof HTMLIFrameElement) ? opener : titleOf(name);
-      if (back && lastActWasKey) back.focus();
-      else if (back) focusQuietly(back);
+      if (back) focusByPage(back);
     };
   }, [name]);
   return (

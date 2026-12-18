@@ -13,23 +13,17 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import * as runnerExport from '../../runner/src/export.ts';
 import { Git } from '../../runner/src/git.ts';
 import { containsValue } from '../../runner/src/secrets.ts';
+import { EXPORT_FILE_MAX_BYTES, EXPORT_FILES_MAX, EXPORT_FILES_MAX_BYTES, EXPORT_HEADER_MAX_BYTES, exportPathProblem } from '@tilee/rules/export-names';
 import {
-  EXPORT_FILE_MAX_BYTES,
-  EXPORT_FILES_MAX,
-  EXPORT_FILES_MAX_BYTES,
-  EXPORT_HEADER_MAX_BYTES,
-  EXPORT_LEFT_MAX,
   EXPORT_MIN_RATE,
-  EXPORT_PATH_MAX,
   EXPORT_TOTAL_RATE,
   EXPORTS_PER_HOUR,
-  exportPathProblem,
   exportUploadBody,
   unpackableNames,
 } from '../src/export.ts';
 import { createHub } from '../src/hub.ts';
 import { uploadTimeout } from '../src/http.ts';
-import { runTokenMay } from '../src/auth.ts';
+import { runTokenMay } from '@tilee/rules/run-paths';
 import { boardCameToHub } from '../src/hub-board.ts';
 import { readZip } from '../src/zip.ts';
 import { freePort, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
@@ -773,14 +767,8 @@ describe('the runner’s answer on its way, and the hub stopping', () => {
   });
 });
 
-describe('one rule in two places', () => {
-  it('the runner takes the names the hub takes, with the same bounds', () => {
-    expect(runnerExport.EXPORT_FILES_MAX).toBe(EXPORT_FILES_MAX);
-    expect(runnerExport.EXPORT_FILE_MAX_BYTES).toBe(EXPORT_FILE_MAX_BYTES);
-    expect(runnerExport.EXPORT_FILES_MAX_BYTES).toBe(EXPORT_FILES_MAX_BYTES);
-    expect(runnerExport.EXPORT_HEADER_MAX_BYTES).toBe(EXPORT_HEADER_MAX_BYTES);
-    expect(runnerExport.EXPORT_LEFT_MAX).toBe(EXPORT_LEFT_MAX);
-    expect(runnerExport.EXPORT_PATH_MAX).toBe(EXPORT_PATH_MAX);
+describe('the names of the archive', () => {
+  it('are the board files and the files of a tile\'s folder with a plain name', () => {
     const names = [
       'board.json', 'theme.json', 'page.json', 'AGENTS.md', '.env', 'widgets/a', 'widgets/a/', 'widgets/A/x', 'widgets/a/b', 'widgets/a/b/c/d.txt',
       'widgets/a/.env', 'widgets/a/b/.git/config', 'widgets/a/..', 'widgets/a/../b', '/widgets/a/b', 'widgets//a/b', 'widgets/a//b',
@@ -789,7 +777,6 @@ describe('one rule in two places', () => {
       `widgets/a/${'x'.repeat(100)}`, `widgets/a/${'x'.repeat(101)}`, `widgets/a/${Array.from({ length: 10 }, () => 'd').join('/')}/f`, `widgets/a/${Array.from({ length: 11 }, () => 'd').join('/')}/f`,
       `widgets/a/${'y/'.repeat(140)}z`, 'widgets/a/b c d.txt', 'widgets/a/b-c_d~e@f+g.txt',
     ];
-    for (const name of names) expect(runnerExport.exportPathProblem(name), JSON.stringify(name)).toBe(exportPathProblem(name));
     expect(names.filter((n) => exportPathProblem(n) === null)).toEqual([
       'board.json', 'theme.json', 'widgets/a/b', 'widgets/a/b/c/d.txt', 'widgets/a/Straße.md', 'widgets/a/日本.txt', 'widgets/a/emoji-😀.txt',
       `widgets/a/${'x'.repeat(100)}`, `widgets/a/${Array.from({ length: 10 }, () => 'd').join('/')}/f`, 'widgets/a/b c d.txt', 'widgets/a/b-c_d~e@f+g.txt',

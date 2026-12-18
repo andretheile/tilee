@@ -298,7 +298,7 @@ describe('boards on the hub', () => {
     expect(hub.metrics.render()).toContain('tilee_hub_boards_kept 0');
     server.accounts.acceptInvite(server.accounts.createInvite(null), { id: 'carol', name: 'Carol', password: 'not used here' });
     server.accounts.moveWorkspace('carol', 'hub');
-    await seedHubBoard(hub.context, 'carol', 'en', null);
+    await seedHubBoard(hub.context, 'carol', 'en');
     const text = hub.metrics.render();
     expect(text).toContain('tilee_hub_boards_kept 1');
     expect(Number(/^tilee_hub_boards_kept_chars (\d+)$/m.exec(text)?.[1])).toBeGreaterThan(100);

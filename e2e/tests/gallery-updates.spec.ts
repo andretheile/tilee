@@ -88,8 +88,9 @@ async function taken(viewer: Person, entry: string): Promise<void> {
   const took = await api(viewer.page, viewer.origin, 'POST', `/api/library/${entry}/take`, { version: 1, place: true });
   expect(took.status).toBe(202);
   await expect.poll(() => viewer.runner.head?.message).toBe('Add widgets/tally/ from the library');
-  // The take's answer came back: the example is the tile's first data.
-  await expect.poll(async () => (await api(viewer.page, viewer.origin, 'GET', '/api/data/tally')).body?.data ?? null).toEqual({ count: 7 });
+  // The take's answer came back; the tile starts without data (the example is the gallery's preview only).
+  await expect.poll(() => viewer.runner.answered.find((a) => a.id === took.body.trigger)?.ok).toBe(true);
+  expect((await api(viewer.page, viewer.origin, 'GET', '/api/data/tally')).body?.data ?? null).toBeNull();
 }
 
 const card = (page: Page, id: string) => page.locator(`article.gallery-card[data-entry="${id}"]`);

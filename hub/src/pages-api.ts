@@ -10,15 +10,15 @@
 // (auth.ts). A session acts for a page account only while its person manages it; the routes that
 // manage page accounts and switch into one act for that person (`actor`), never for the account.
 
+import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { handleProblemMessage, normalizeHandle, NOT_OWNER_MESSAGE, PAGE_ACCOUNTS_PER_DAY } from './accounts.ts';
 import { displayNameSchema } from './account-api.ts';
 import { clientKey, sessionCookie, type Env } from './auth.ts';
 import { pageUrl, type HubContext, type PageSignal, type ServerParts } from './context.ts';
 import { effectiveMaxAccounts } from './config.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax } from './http.ts';
 import { PAGE_ABOUT_MAX } from './pages.ts';
 import { PUBLIC_STREAMS_PER_CLIENT, PUBLIC_STREAMS_PER_LINK } from './public-api.ts';
 import { audienceViewers, dataBody, notifyShared, pageChanged, pageFor, sharedWidget } from './shares.ts';
@@ -52,7 +52,7 @@ const pageSettingsSchema = z.strictObject(
       .string({ error: 'about must be a string' })
       .transform((s) => s.trim())
       .refine((s) => [...s].length <= PAGE_ABOUT_MAX, { error: `about may have at most ${PAGE_ABOUT_MAX} characters` })
-      .refine((s) => !/[\u0000-\u001f\u007f]/.test(s), { error: 'about may not contain control characters or line breaks' })
+      .refine((s) => !ASCII_CONTROL.test(s), { error: 'about may not contain control characters or line breaks' })
       .optional(),
     indexing: z.boolean({ error: 'indexing must be true or false' }).optional(),
     background: z.boolean({ error: 'background must be true or false' }).optional(),
@@ -104,7 +104,7 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
   const { accounts, pages, sharing } = server;
-  const limit = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large') });
+  const limit = bodyMax(MAX_BODY_BYTES, 'the body is too large');
 
   /** `:handle` of a page, normalised. '' for anything that cannot be a handle. */
   const handleParam = (c: Context<Env>): string => {

@@ -21,6 +21,7 @@
 // it, so that the tile shows what was chosen. A builder's request may propose an answer, which the
 // request keeps; the person can change it before they start.
 
+import { oneLine } from '@tilee/rules/text';
 import { say, storedSaid, type Sentence } from './said.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -134,7 +135,7 @@ function reportedJob(message: string | undefined, said: Said | null | undefined)
 
 const cut = (text: string | undefined, max: number): string | null => {
   if (text === undefined) return null;
-  const clean = [...text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()].slice(0, max).join('');
+  const clean = oneLine(text, max);
   return clean || null;
 };
 

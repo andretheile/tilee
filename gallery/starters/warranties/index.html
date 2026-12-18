@@ -71,20 +71,22 @@
   .error { color: var(--board-danger); font-size: var(--t-s); }
 
   body.read-only .add { display: none; }
-  body.is-empty .top, body.is-empty .hint { display: none; }
+  body.blank .top, body.blank .hint { display: none; }
 
   @media (max-height: 260px) { .hint { display: none; } }
   @media (max-height: 170px) {
-    .lists, #first, .more, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
+    .lists, #first, .more, .empty span, .empty svg, body:not(.blank) .foot { display: none; }
     .sub { white-space: normal; }
   }
   @media (max-height: 100px) {
     body { justify-content: center; padding-left: 12px; padding-right: 12px; }
     .top, .foot { display: none; }
-    body:not(.is-empty) .tiny { display: flex; gap: 6px; }
+    body:not(.blank) .tiny { display: flex; gap: 6px; }
     .tiny .chip { margin-left: 0; padding: 0 6px; }
   }
   @media (max-width: 260px) { .shop { display: none; } }
+  /* A finger (manual/phone.md): what it presses is at least 44 px high. */
+  @media (pointer: coarse) { button.row, .fold { min-height: 44px; align-content: center; } }
 </style>
 </head>
 <body>
@@ -154,7 +156,7 @@
   // period may also start at delivery, and the tile says so.
   // Now, above the board, says "Headphones: 4 days left to send back" on each of the last 5 days to
   // return it, "… last day" on the last (board.setNow), for the returns that close first.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const SOON_DAYS = 30;      // a warranty that ends within this many days is marked
   const URGENT_DAYS = 3;     // a return window that closes within this many days is marked strongly
   const $ = (id) => document.getElementById(id);
@@ -162,7 +164,7 @@
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
-    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+    return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n });
   };
 
   // ------------------------------------------------------------ dates
@@ -206,7 +208,7 @@
   }
 
   const cents = (price) => (typeof price === 'number' && price > 0 ? Math.round(price * 100) : 0);
-  const money = (c, whole) => new Intl.NumberFormat(T.locale, { style: 'currency', currency: 'EUR', minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(c / 100);
+  const money = (c, whole) => new Intl.NumberFormat(board.locale, { style: 'currency', currency: 'EUR', minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(c / 100);
 
   // ------------------------------------------------------------ data
   let items = [];
@@ -226,10 +228,10 @@
   }
 
   // ------------------------------------------------------------ showing it
-  const fmt = (options) => new Intl.DateTimeFormat(T.locale, { ...options, timeZone: 'UTC' });
+  const fmt = (options) => new Intl.DateTimeFormat(board.locale, { ...options, timeZone: 'UTC' });
   const shortDate = (s) => fmt({ weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${s}T00:00:00Z`));
   const longDate = (s) => fmt({ day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${s}T00:00:00Z`));
-  const relative = (days) => new Intl.RelativeTimeFormat(T.locale, { numeric: 'auto' }).format(days, 'day');
+  const relative = (days) => new Intl.RelativeTimeFormat(board.locale, { numeric: 'auto' }).format(days, 'day');
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -288,7 +290,9 @@
     const warranties = rows.filter((r) => r.s.state === 'warranty').sort(by('until'));
     const expired = rows.filter((r) => r.s.state === 'expired' || r.s.state === 'nodate').sort(by('until')).reverse();
     const empty = loaded && rows.length === 0;
-    document.body.classList.toggle('is-empty', empty);
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
 
     $('headline').textContent = returns.length ? plural(T.returnsOpen, returns.length) : warranties.length ? plural(T.underWarranty, warranties.length) : rows.length ? T.nothingOpen : '';
     $('sub').replaceChildren();
@@ -352,7 +356,7 @@
     for (const { item, s } of returns) {
       for (let n = Math.min(LAST_DAYS - 1, toDays(s.returnBy) - toDays(day)); n >= 0; n--) {
         const [one, other = one] = T.nowDaysLeft.split('|');
-        const text = n === 0 ? T.nowLastDay : new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other;
+        const text = n === 0 ? T.nowLastDay : new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other;
         const on = addDays(s.returnBy, -n);
         lines.push({ text: plainLine(fill(text, { name: item.name, n })), from: localDay(on), until: localDay(on, 1) });
       }

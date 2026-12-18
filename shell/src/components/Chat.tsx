@@ -2,7 +2,7 @@
 // user's data and never changes widgets; the builder changes the board. Under the assistant's tab, a
 // row of chips: the board's own assistant chat and the chats of tiles, each with its own history and
 // agent session (one queue for all of them); a tile chat is opened from a list of the board's tiles
-// and removed after one question. A drawer beside the board on wide screens, a sheet from the bottom
+// and removed after one question. A drawer over the board on wide screens, a sheet from the bottom
 // on phones. Each conversation has its own running state and input, and a dot when something
 // happened in it while another one was shown. An assistant's answer can carry a
 // suggestion for the builder, with a button that passes it on. The panel shows the answer as it is
@@ -32,6 +32,7 @@ import {
   type ChatMode,
   type Conversation,
   type JobRequest,
+  type ProjectSettingProposal,
   type Routine,
   type ThemeTokens,
   type TileChat,
@@ -49,7 +50,10 @@ import { settingsOfPath } from '../settings-place.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
 import { RoutineProposal } from './Routines.tsx';
 import { JobRequestCard } from './Jobs.tsx';
+import { SettingProposalCard } from './ProjectSettings.tsx';
 import { OfferCards } from './OfferCards.tsx';
+import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
+import { PlaybooksChanged } from './Playbooks.tsx';
 import {
   AgentIcon,
   AlertIcon,
@@ -73,6 +77,7 @@ import {
   WarningIcon,
   WrenchIcon,
 } from './icons.tsx';
+import { shownTitle } from '../tile-names.ts';
 
 const TEXT_MAX = 8000;
 
@@ -105,17 +110,114 @@ const TILE_TAB = {
   },
 };
 
-function ChatButton({ ref, open, running, onToggle }: { ref?: React.Ref<HTMLButtonElement>; open: boolean; running: boolean; onToggle: () => void }) {
+/**
+ * The dock's button, shown only while the chat is closed (the open panel has its own close). Its dot:
+ * while a run goes, or while a routine's report waits unread (client.ts, chatReports).
+ */
+function ChatButton({ ref, running, report, onOpen }: { ref?: React.Ref<HTMLButtonElement>; running: boolean; report: boolean; onOpen: () => void }) {
   const shortcut = chatShortcutLabel();
   return (
-    <button ref={ref} type="button" className="button chat-button" aria-label={t('Chat')} aria-expanded={open} aria-controls="chat-panel" onClick={onToggle}>
+    <button ref={ref} type="button" className="button chat-button" aria-label={t('Chat')} onClick={onOpen}>
       <ChatIcon size={14} />
       <span>{t('Chat')}</span>
       {/* i18n-ignore: the shortcut's badge, on Apple systems only (shortcut.ts), hidden from screen readers. */}
       {shortcut && <kbd className="chat-button-kbd" aria-hidden="true">{shortcut}</kbd>}
-      {running && <span className="chat-button-dot" aria-label={t('The agent is working')} />}
+      {running ? (
+        <span className="chat-button-dot" aria-label={t('The agent is working')} />
+      ) : (
+        report && <span className="chat-button-dot" data-report="" aria-label={t('A routine wrote to you')} />
+      )}
     </button>
   );
+}
+
+/** Tiles on the board under the pointer (a mouse or a pen) or holding the focus. */
+const TILE = '.tile';
+
+/**
+ * At rest the dock does not hide what the person points at or works in: while the pointer (not a
+ * finger) or the focus is in a tile on the board that the dock lies over, the dock gives way
+ * (`data-give-way` on its wrap; the keyboard guard's label marks the dock itself, float-clear.ts). As
+ * there it fades and keeps its area, so that a press aimed at Chat is never the tile's; the pointer
+ * coming onto it, or leaving the tile, and the focus leaving the tile bring it back. In an opened
+ * tile's sheet it stays: there it opens that tile's chat.
+ */
+function useDockGivesWay(el: HTMLDivElement | null): void {
+  useEffect(() => {
+    if (!el || el.closest('.tile-sheet')) return;
+    let pointed: Element | null = null;
+    // The pointer on the dock: it shows, whatever has the focus.
+    let onDock = false;
+    let frame = 0;
+    const decide = () => {
+      frame = 0;
+      const dock = el.firstElementChild;
+      const focused = document.activeElement?.closest(TILE) ?? null;
+      const box = dock?.getBoundingClientRect();
+      const under = (tile: Element | null) => {
+        if (!tile || !box || !tile.isConnected || tile.closest('.tile-sheet')) return false;
+        const r = tile.getBoundingClientRect();
+        return r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top;
+      };
+      if (!onDock && (under(pointed) || under(focused))) el.dataset.giveWay = '';
+      else delete el.dataset.giveWay;
+    };
+    const later = () => {
+      if (!frame) frame = window.requestAnimationFrame(decide);
+    };
+    const over = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return;
+      onDock = event.target instanceof Node && el.contains(event.target);
+      pointed = event.target instanceof Element ? event.target.closest(TILE) : null;
+      later();
+    };
+    // The pointer left the page (into the browser's own parts).
+    const left = (event: PointerEvent) => {
+      if (event.relatedTarget === null && event.pointerType !== 'touch') {
+        pointed = null;
+        onDock = false;
+        later();
+      }
+    };
+    document.addEventListener('pointerover', over, true);
+    document.addEventListener('pointerout', left, true);
+    document.addEventListener('focusin', later, true);
+    document.addEventListener('focusout', later, true);
+    // The focus going into a tile's frame, or out of it, is the window's blur and focus.
+    window.addEventListener('blur', later);
+    window.addEventListener('focus', later);
+    window.addEventListener('scroll', later, { capture: true, passive: true });
+    window.addEventListener('resize', later);
+    return () => {
+      document.removeEventListener('pointerover', over, true);
+      document.removeEventListener('pointerout', left, true);
+      document.removeEventListener('focusin', later, true);
+      document.removeEventListener('focusout', later, true);
+      window.removeEventListener('blur', later);
+      window.removeEventListener('focus', later);
+      window.removeEventListener('scroll', later, { capture: true });
+      window.removeEventListener('resize', later);
+      window.cancelAnimationFrame(frame);
+      delete el.dataset.giveWay;
+    };
+  }, [el]);
+}
+
+/**
+ * Opens the chat about a tile, or a folder by its key, from its menu: the chat the list in the chat's
+ * head opens (client.chatAbout). None once the account has the most tile chats and this one is not
+ * among them, as the list then is not there.
+ */
+export function chatAboutRun(client: BoardClient, key: string, title: string): (() => void) | undefined {
+  const chats = client.getState().tileChats;
+  if (chats && !chats.some((c) => c.widget === key) && chats.length >= TILE_CHATS_MAX) return undefined;
+  return () => void client.chatAbout(key, title);
+}
+
+/** The entry "Chat about {title}" of a folder page's menu, or null where the folder cannot have a chat. */
+export function chatAboutEntry(client: BoardClient, key: string, title: string): { key: string; label: string; icon: React.ReactNode; onSelect: () => void } | null {
+  const run = chatAboutRun(client, key, title);
+  return run ? { key: 'chat-about', label: t('Chat about {title}', { title }), icon: <ChatIcon size={14} />, onSelect: run } : null;
 }
 
 /** The marker of the history entry pushed while the chat is the whole screen (a phone). */
@@ -227,13 +329,38 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
       show();
     }
   };
-  // Cmd+K on Apple systems, never while typing (shortcut.ts).
+  // Cmd+K on Apple systems, never while typing (shortcut.ts); also while the dock is not shown.
   useChatShortcut(server, toggle);
+  // A tile's or a folder's menu asked for its chat (client.chatAbout): it opens, on that chat. Only an
+  // ask made while this page is there.
+  const asked = state.chatAsked;
+  const askedBefore = useRef(asked);
+  useEffect(() => {
+    if (asked === askedBefore.current) return;
+    askedBefore.current = asked;
+    if (server) show();
+  }, [asked, server, show]);
+  // The client learns whether the chat is open: a routine's report it shows is read (client.ts).
+  useEffect(() => {
+    if (!server) return;
+    client.noteChatShown(open);
+    return () => client.noteChatShown(false);
+  }, [client, server, open]);
 
-  const dock = server ? (
-    <div className="board-dock-wrap">
+  // The dock's place: on the page, or in an opened tile's sheet, where it is drawn anew.
+  const [wrap, setWrap] = useState<HTMLDivElement | null>(null);
+  useDockGivesWay(wrap);
+  const docked = server && !open;
+  // While the chat is open the dock is not there: the panel has its own close.
+  const dock = docked ? (
+    <div ref={setWrap} className="board-dock-wrap">
       <nav className="board-dock" data-floats="" aria-label={t('Board controls')}>
-        <ChatButton ref={button} open={open} running={Object.values(state.chats).some((c) => Boolean(c?.run))} onToggle={toggle} />
+        <ChatButton
+          ref={button}
+          running={Object.values(state.chats).some((c) => Boolean(c?.run))}
+          report={Object.keys(state.chatReports).length > 0}
+          onOpen={toggle}
+        />
       </nav>
     </div>
   ) : null;
@@ -525,7 +652,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
           const { label, icon: Icon } = TABS[conversation];
           const selected = conversation === mode;
           const running = ofMode(conversation).some((c) => Boolean(state.chats[c]?.run));
-          const unseen = ofMode(conversation).some((c) => c !== tab && Boolean(state.chatUnseen[c]));
+          const unseen = ofMode(conversation).some((c) => c !== tab && (Boolean(state.chatUnseen[c]) || state.chatReports[c] !== undefined));
           return (
             <button
               key={conversation}
@@ -600,7 +727,7 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
   // The question belongs to the tile chat it was asked for.
   useEffect(() => setAsking(false), [tab]);
   const open = new Set(tileChats.map((c) => c.widget));
-  const titleOf = (widget: string) => board.widgets[widget]?.manifest.title || widget;
+  const titleOf = (widget: string) => shownTitle(board.widgets[widget]?.manifest) || widget;
   // The board's own tiles and its folders in their order, a folder by its name: a tile in a folder
   // talks in the folder's chat, and a tile of someone else is not one.
   const addable: { widget: string; title: string }[] = [];
@@ -637,7 +764,7 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
             <SpinnerIcon size={10} />
           </span>
         )}
-        {!selected && state.chatUnseen[conversation] && <span className="chat-tab-dot" aria-label={t('new')} />}
+        {!selected && (state.chatUnseen[conversation] || state.chatReports[conversation] !== undefined) && <span className="chat-tab-dot" aria-label={t('new')} />}
       </button>
     );
   };
@@ -710,9 +837,9 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
           </button>
         </div>
       )}
-      {error && (
+      {(error ?? state.chatAboutError) && (
         <p className="form-error" role="alert">
-          {error}
+          {error ?? state.chatAboutError}
         </p>
       )}
     </div>
@@ -760,6 +887,11 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   const failedFiles = files.some((f) => f.state === 'failed');
   const readyFiles = files.filter((f) => f.state === 'ready' && f.id);
   const atBottom = useRef(true);
+  // What a run proposes for a project's setting stands under its answer: the list of projects carries it.
+  const projectsLoaded = state.projects !== null;
+  useEffect(() => {
+    if (board.mode === 'server' && !projectsLoaded) void client.loadProjects();
+  }, [board.mode, projectsLoaded, client]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // A message that waits for the server, or for the workspace after a restart (reach.ts).
@@ -868,6 +1000,32 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
     const log = logRef.current;
     if (log && atBottom.current) log.scrollTop = log.scrollHeight;
   }, [chat?.messages.length, run?.text, run?.activity.length, run?.id]);
+  // What comes after the message that brought it (a routine's card, a proposal, the offers with their
+  // previews) grows the conversation later: while the person is at its end, the end follows, so that the
+  // new card stands whole above the composer, its buttons included. Scrolled up, nothing moves.
+  useEffect(() => {
+    const log = logRef.current;
+    if (!log) return;
+    const follow = () => {
+      if (atBottom.current) log.scrollTop = log.scrollHeight;
+    };
+    const sizes = new ResizeObserver(follow);
+    const watch = () => {
+      sizes.disconnect();
+      sizes.observe(log);
+      for (const child of log.children) sizes.observe(child);
+    };
+    const added = new MutationObserver(() => {
+      watch();
+      follow();
+    });
+    watch();
+    added.observe(log, { childList: true });
+    return () => {
+      sizes.disconnect();
+      added.disconnect();
+    };
+  }, []);
 
   // What the input holds right now, and the message that is on its way to the hub. The user may go
   // on typing while a message is on its way: what they write then is theirs and never cleared, and
@@ -986,6 +1144,11 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
         { label: t('Another agent…'), run: onAgents },
       ]
     : null;
+  // What a run proposes for a project's setting, under the answer of the run that proposed it.
+  const settingProposals = new Map<string, ProjectSettingProposal[]>();
+  for (const project of state.projects?.projects ?? []) {
+    for (const p of project.settings.proposals) if (p.run) settingProposals.set(p.run, [...(settingProposals.get(p.run) ?? []), p]);
+  }
   // A builder's requests to start a job, under the answer of the run that asked.
   const requests = new Map<string, JobRequest[]>();
   for (const request of state.jobs?.requests ?? []) requests.set(request.run, [...(requests.get(request.run) ?? []), request]);
@@ -996,7 +1159,29 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   const requestOf = new Map<string, string>();
   for (const message of chat?.messages ?? []) if (message.run && message.role === 'user' && !requestOf.has(message.run)) requestOf.set(message.run, message.text);
   const lastOffers = chat?.messages.filter((m) => m.offers && m.offers.length > 0).at(-1)?.id ?? null;
-  const titleOf = (name: string) => board.widgets[name]?.manifest.title ?? name;
+  // A tile's copy for others: the latest answer that made one has its path, and the latest that
+  // changed a tile in the gallery has the hint.
+  const lastCopy = new Map<string, string>();
+  const lastChange = new Map<string, string>();
+  for (const message of chat?.messages ?? []) {
+    if (message.role !== 'agent') continue;
+    for (const name of message.prepared ?? []) lastCopy.set(name, message.id);
+    for (const name of message.changedOffered ?? []) lastChange.set(name, message.id);
+  }
+  // The agent's next steps stand under the newest answer only, while nothing newer was said there
+  // (a notice is not said) and no message is on its way or running.
+  const newest = chat?.messages.filter((m) => m.role !== 'notice').at(-1);
+  const nextUnder = newest?.role === 'agent' && newest.next && newest.next.length > 0 && !run && !state.outbox[conversation] ? newest.id : null;
+  const sendNext = async (text: string) => {
+    setError(null);
+    try {
+      await client.sendMessage(text, conversation);
+      atBottom.current = true;
+    } catch (failure) {
+      if (!(failure instanceof UnreachableError)) setError(sendErrorText(failure, named));
+    }
+  };
+  const titleOf = (name: string) => shownTitle(board.widgets[name]?.manifest) ?? name;
 
   return (
     <div
@@ -1112,6 +1297,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
             const last = message.run !== null && lastOfRun.get(message.run) === message.id;
             const proposed = last && message.run ? proposals.get(message.run) : undefined;
             const asked = last && message.run ? requests.get(message.run) : undefined;
+            const suggested = last && message.run ? settingProposals.get(message.run) : undefined;
             return (
               <Fragment key={message.id}>
                 <Message
@@ -1143,6 +1329,13 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     ))}
                   </div>
                 )}
+                {suggested && (
+                  <div className="chat-proposals" data-run={message.run}>
+                    {suggested.map((proposal) => (
+                      <SettingProposalCard key={proposal.id} proposal={proposal} client={client} place="chat" />
+                    ))}
+                  </div>
+                )}
                 {message.offers && message.offers.length > 0 && message.role === 'agent' && !state.noBuilder && (
                   <OfferCards
                     run={message.run ?? message.id}
@@ -1153,6 +1346,26 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     live={message.id === lastOffers}
                     libraryStamp={state.libraryStamp}
                   />
+                )}
+                {message.role === 'agent' && message.playbooks && message.playbooks.length > 0 && <PlaybooksChanged names={message.playbooks} titleOf={titleOf} client={client} />}
+                {message.role === 'agent' && !state.noBuilder && (message.prepared ?? []).map((name) => (
+                  <ChatCopy key={name} name={name} title={titleOf(name)} client={client} state={state} tokens={tokens} latest={lastCopy.get(name) === message.id} />
+                ))}
+                {message.role === 'agent' && ((!state.noBuilder && (message.changedOffered ?? []).some((name) => lastChange.get(name) === message.id)) || message.id === nextUnder) && (
+                  // The next steps: the page's own first, then the agent's suggestions, one look.
+                  <div className="chat-next" role="group" aria-label={t('Next steps')} data-run={message.run}>
+                    {!state.noBuilder &&
+                      (message.changedOffered ?? [])
+                        .filter((name) => lastChange.get(name) === message.id)
+                        .map((name) => <ChangedHint key={name} name={name} title={titleOf(name)} at={message.at} client={client} state={state} />)}
+                    {message.id === nextUnder &&
+                      message.next?.map((text) => (
+                        // Exactly this text goes as the person's message: shown as text, never as markup.
+                        <button key={text} type="button" className="chat-suggest" data-testid="next-step" disabled={blocked} onClick={() => void sendNext(text)}>
+                          {text}
+                        </button>
+                      ))}
+                  </div>
                 )}
               </Fragment>
             );
@@ -1391,7 +1604,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     ? t('Ask about {title}', { title: tileTitle })
                     : mode === 'assistant'
                     ? t('Ask the assistant')
-                    : t('Ask the builder to change the board')
+                    : t('Ask the builder#input')
             }
             rows={1}
             maxLength={TEXT_MAX}

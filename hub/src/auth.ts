@@ -13,7 +13,8 @@
 // tiles. A run token (`br_`)
 // belongs to one run, of the builder, the assistant or a routine, and
 // works only while that run is running. What a run token may do, by its kind of run, is decided
-// here and nowhere else: runTokenMay says which methods and paths, runTokenMayWriteShared whether it
+// here and nowhere else: runTokenMay (rules/run-paths.ts, which the runner's socket applies too) says
+// which methods and paths, runTokenMayWriteShared whether it
 // may write the data of its user's own widget that is shared. What every token may do with a routine (a
 // proposal, never an approval) is the routines' rule, the same for both kinds of token.
 
@@ -27,6 +28,7 @@ import { addressKey, resolveClientAddress } from './proxies.ts';
 import { RUN_TOKEN_PREFIX } from './chat.ts';
 import { CONNECTOR_TOKEN_PREFIX } from './connectors.ts';
 import { hashSecret } from './secrets.ts';
+import { runTokenMay } from '@tilee/rules/run-paths';
 import type { ChatMode, RunOrigin } from './shared/types.ts';
 
 /** The session cookie on plain http, for local use. */
@@ -250,78 +252,6 @@ export function sourceTokenGuard(refuse: (c: Context, message: string) => Respon
 }
 
 /**
- * The methods and paths a run token may use, by the kind of run; every other request with it is
- * refused with 403 `token_not_allowed`, the paths that need no sign-in included (boardTokenGuard
- * refuses those before anything else). A path listed
- * here still needs `accessFor` to let a token in, so a path that is a session's stays one until it is
- * opened there.
- *
- * `kind` is the run's conversation, or `routine` for a routine's run, which may what an assistant's
- * run may except the data of a widget another user shares.
- *
- * Every run (builder, assistant, routine):
- *   GET, HEAD, PUT  /api/data/:widget          its user's own widgets; a shared one see runTokenMayWriteShared
- *   GET, HEAD       /api/check
- *   GET, HEAD       /api/workspace/shares
- *   GET, HEAD       /api/workspace/shared-with-me
- *   GET, HEAD, PUT  /api/now
- *   DELETE          /api/now/:widget            a name, or a reference @owner/name
- *   GET, HEAD, POST /api/routines               what a token creates is a proposal
- *   PATCH, DELETE   /api/routines/:id
- * An assistant or routine run only:
- *   PUT, DELETE     /api/now-note                         the assistant's note at the top of Today
- *   POST            /api/workspace/runs/:run/suggestion   its own run (chat-api.ts)
- *   POST            /api/workspace/runs/:run/tell         its own run, to the person's channels
- * An assistant's run in a chat only (no routine's):
- *   GET, HEAD, PUT  /api/shared/:owner/:widget/data       a widget another user shares with its
- *                                                         user; writing needs the share's `edit`
- * A builder run only:
- *   POST            /api/workspace/refresh/:widget
- *   GET, HEAD       /api/workspace/secrets      the names, never values
- *   POST            /api/library/check          the check of a prepared copy
- *   GET, HEAD       /api/library, /api/library/:id   the widget library
- *   POST            /api/workspace/runs/:run/offers  its own run's offer cards
- *   POST            /api/workspace/jobs/requests      asks the user to start a job
- *   POST            /api/widgets/search         the user's own widgets and the library's entries that fit a request
- *
- * Never, for any run: the runner's own paths (snapshots, history, refresh status, agents, agent
- * access, the trigger stream and its answers, sign-in and connect steps, run events, the report of
- * the secrets), and nothing that needs a session: no run sets or deletes a secret, starts a connect
- * script, or makes or reads a push address.
- */
-export function runTokenMay(kind: RunKind, method: string, pathname: string): boolean {
-  const read = method === 'GET' || method === 'HEAD';
-  const mode: ChatMode = kind === 'routine' ? 'assistant' : kind;
-  if (/^\/api\/data\/[^/]+$/.test(pathname)) return read || method === 'PUT';
-  if (pathname === '/api/check' || pathname === '/api/workspace/shares' || pathname === '/api/workspace/shared-with-me') return read;
-  // Every run reads the assistant's tables; only a builder's run asks for one.
-  if (pathname === '/api/db/assistant-grants') return read || (mode === 'builder' && method === 'POST');
-  if (pathname === '/api/now') return read || method === 'PUT';
-  if (pathname.startsWith('/api/now/')) return method === 'DELETE';
-  if (pathname === '/api/now-note') return mode === 'assistant' && (method === 'PUT' || method === 'DELETE');
-  if (pathname === '/api/routines') return read || method === 'POST';
-  if (/^\/api\/routines\/[^/]+$/.test(pathname)) return method === 'PATCH' || method === 'DELETE';
-  if (/^\/api\/workspace\/runs\/[^/]+\/suggestion$/.test(pathname)) return mode === 'assistant' && method === 'POST';
-  // What an assistant's run sends to the person's channels on purpose.
-  if (/^\/api\/workspace\/runs\/[^/]+\/tell$/.test(pathname)) return mode === 'assistant' && method === 'POST';
-  // What was given to the person, listed and removed by a run (`bin/board file list` and `remove`);
-  // giving is the runner's own (its socket, the workspace token).
-  if (pathname === '/api/workspace/files') return read;
-  if (/^\/api\/workspace\/files\/[^/]+$/.test(pathname)) return method === 'DELETE';
-  if (SHARED_DATA_PATH.test(pathname)) return kind === 'assistant' && (read || method === 'PUT');
-  if (mode !== 'builder') return false;
-  if (/^\/api\/workspace\/refresh\/[^/]+$/.test(pathname)) return method === 'POST';
-  if (pathname === '/api/workspace/secrets') return read;
-  if (pathname === '/api/library/check') return method === 'POST';
-  if (pathname === '/api/library' || /^\/api\/library\/[^/]+$/.test(pathname)) return read;
-  if (/^\/api\/workspace\/runs\/[^/]+\/offers$/.test(pathname)) return method === 'POST';
-  // A builder asks the user to start a job; that starts nothing.
-  if (pathname === '/api/workspace/jobs/requests') return method === 'POST';
-  if (pathname === '/api/widgets/search') return method === 'POST';
-  return false;
-}
-
-/**
  * The methods and paths a connector's token may use; every other request with it is refused with 403
  * `token_not_allowed`. The data route lets it read and write only the tiles that run at that
  * connector with the person's yes to their current files (connectors-api.ts, connectorMayData).
@@ -375,11 +305,11 @@ export function runTokenMayWriteShared(run: RunInfo, routine: { approved: boolea
 /** What the 403 for a request outside runTokenMay says, for the kind of run. */
 const RUN_TOKEN_SCOPE: Record<RunKind, string> = {
   assistant:
-    "an assistant's run token in a chat may read what the workspace may read, write the data of the user's own widgets, shared ones included, read and write the data of a widget another user shares with the user (writing only when it is shared to edit), read and write the Now zone and routines, send its run's build suggestion, tell the person something through the channels they chose, and list and remove the files given to the person; nothing else",
+    "an assistant's run token in a chat may read what the workspace may read, write the data of the user's own widgets, shared ones included, read and write the data of a widget another user shares with the user (writing only when it is shared to edit), read and write the Now zone and routines, send its run's build suggestion, tell the person something through the channels they chose, propose a value for a project's setting, read the summary of the board, and list and remove the files given to the person; nothing else",
   routine:
-    "a routine's run token may do what an assistant's may in a chat, except that it writes the user's shared widgets only where the user let the routine write them, and never reads or writes a widget another user shares (/api/shared is not for it); nothing else",
+    "a routine's run token may do what an assistant's may in a chat, except that it writes the user's shared widgets only where the user let the routine write them, and never reads or writes a widget another user shares (/api/shared is not for it); the routine the user chose to arrange the board also sends the day's order; nothing else",
   builder:
-    "a builder's run token may read what the workspace may read, write the data of the user's own widgets, shared ones included, read and write the Now zone and routines, list and remove the files given to the person, ask for a refresh, read the names of secrets, search the user's own widgets and the library, read the library, check a prepared copy and offer entries under its answer; it never offers, takes or withdraws, and never reads or writes a widget another user shares; the runner's own paths and a session's are not for it",
+    "a builder's run token may read what the workspace may read, write the data of the user's own widgets, shared ones included, read and write the Now zone and routines, list and remove the files given to the person, propose a value for a project's setting, ask for a refresh, read the names of secrets, search the user's own widgets and the library, read the library, check a prepared copy and offer entries under its answer; it never offers, takes or withdraws, and never reads or writes a widget another user shares; the runner's own paths and a session's are not for it",
 };
 
 const STATE_CHANGING = (method: string) => !['GET', 'HEAD', 'OPTIONS'].includes(method);

@@ -11,16 +11,17 @@
 // tile, is the page's part: the page passes a tile's wish on only right after a press on that tile's
 // own frame (WidgetFrame.tsx). The hub cannot see a press; it sees the session.
 
+import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { authEnded, type Env } from './auth.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import { keyMarks, namedPeople, notifyPeople, peopleState, tilePeople, yesFingerprint } from './people.ts';
 import {
+  manifestTitle,
   MARK_CLEAR_KEYS_MAX,
   MARK_KEY_MAX_LENGTH,
   MARK_KEYS_MAX,
@@ -35,13 +36,12 @@ import {
 } from './shared/types.ts';
 
 const MAX_BODY_BYTES = 4 * 1024;
-const CONTROL = /[\u0000-\u001f\u007f]/;
 
 /** A key the tile chose, 1 to 120 characters, without control characters. */
 const keySchema = z
   .string({ error: 'key is the text the tile chose for what is marked, such as a to-do’s id' })
   .refine((key) => key.length > 0 && [...key].length <= MARK_KEY_MAX_LENGTH, { error: `key has 1 to ${MARK_KEY_MAX_LENGTH} characters` })
-  .refine((key) => !CONTROL.test(key), { error: 'key may not contain control characters' });
+  .refine((key) => !ASCII_CONTROL.test(key), { error: 'key may not contain control characters' });
 
 const answerSchema = z.strictObject({
   answer: z.enum(PEOPLE_ANSWERS as [PeopleAnswer, ...PeopleAnswer[]], { error: 'answer is "yes" (show my name) or "no" (without my name)' }),
@@ -57,7 +57,7 @@ export function registerPeopleRoutes(app: Hono<Env>, ctx: HubContext): void {
   const server: ServerParts = ctx.server;
   // The marks' limit per person, sets and clears together; each hub process counts its own, as every limiter of the hub does.
   const rate = new RateLimiter(MARKS_PER_MINUTE, 60_000, Date.now, 100_000);
-  const limit = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large') });
+  const limit = bodyMax(MAX_BODY_BYTES, 'the body is too large');
 
   const notFound = (c: Context) => apiError(c, 404, 'not_found', 'this tile does not know its people, or you are not one of them');
 
@@ -182,11 +182,13 @@ export function registerPeopleRoutes(app: Hono<Env>, ctx: HubContext): void {
   app.get('/api/me/people', async (c) => {
     const person = c.get('user');
     const answers: PeopleAnswersResponse['answers'] = [];
+    const lang = server.accounts.language(person) ?? 'en';
     for (const row of server.people.answersOf(person)) {
       const owner = server.accounts.user(row.owner);
       // What a suspended account shares is shown to nobody, its tiles' answers too.
       if (!owner || server.accounts.suspended(row.owner)) continue;
-      const title = (await server.snapshots.get(row.owner, 'published'))?.snapshot.widgets[row.widget]?.manifest.title ?? row.widget;
+      const manifest = (await server.snapshots.get(row.owner, 'published'))?.snapshot.widgets[row.widget]?.manifest;
+      const title = manifest ? manifestTitle(manifest, lang) : row.widget;
       // The person's own marks there, to see what was marked in their name and to clear it.
       const marks = server.people.marks(row.owner, row.widget, undefined, person).map((m) => ({ key: m.key, value: JSON.parse(m.value) as unknown, at: m.at }));
       answers.push({ owner: { id: owner.id, name: owner.name }, widget: row.widget, title, answer: row.answer, at: row.at, marks });

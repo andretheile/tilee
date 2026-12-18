@@ -17,6 +17,7 @@
     }
   },
   "setup": [
+    { "id": "settings", "title": "Choose your settings for Example", "does": "settings" },
     { "id": "email", "title": "Enter your e-mail address for Example", "does": "secret:EXAMPLE_EMAIL" },
     { "id": "password", "title": "Enter your password for Example", "does": "secret:EXAMPLE_PASSWORD" },
     { "id": "signin", "title": "Sign in to Example", "does": "connect" },

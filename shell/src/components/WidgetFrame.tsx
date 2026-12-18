@@ -3,8 +3,9 @@ import { MARK_FRAME_BURST, MARK_FRAME_GAP_MS, MARK_FRAME_WINDOW_MS, nowLinesOf, 
 import { ChangedError, HubError, type DataEntry, type DataSource } from '../client.ts';
 import { cameInByItself, guardFrame, ownWidgetVerdict, pressedToUse, takeKeyboard, type Evidence, type Verdict } from '../focus-guard.ts';
 import { useLabelClear } from '../float-clear.ts';
+import { frameAddress } from '../frame-address.ts';
 import { openWidgetLink, pressedOn, registerFrame } from '../frames.ts';
-import { t } from '../i18n/index.ts';
+import { t, useLanguage } from '../i18n/index.ts';
 import { KeyboardIcon } from './icons.tsx';
 
 export type TileView = 'cover' | 'open';
@@ -17,8 +18,8 @@ interface FrameProps {
   url: string;
   /**
    * The view the tile is shown in: `cover` at rest among other tiles, `open` when it is the one tile
-   * shown. Told in the address (`#view=`), which the tile base reads before the first paint. Fixed
-   * for the frame's life.
+   * shown. Told in the address (`#view=`, frameAddress), which the tile base reads before the first
+   * paint. Fixed for the frame's life.
    */
   view: TileView;
   title: string;
@@ -64,6 +65,20 @@ interface FrameProps {
    * in use: a tile cannot open itself.
    */
   onOpen?: () => void;
+  /** What the tile's page says of itself: whether it has nothing to show (`board:empty`), for its collapse. */
+  onEmpty?: (empty: boolean) => void;
+  /**
+   * Where its cover draws something (`board:extent`), for the band a phone shows: only from a frame
+   * that was answered, in its cover view.
+   */
+  onExtent?: (extent: FrameExtent) => void;
+}
+
+/** The band of a cover in which something is drawn, in the frame's pixels, and whether more runs below it. */
+export interface FrameExtent {
+  top: number;
+  bottom: number;
+  more: boolean;
 }
 
 // What the shell tells a widget's code is for its developer, the agent, and stays English; what the
@@ -132,8 +147,10 @@ function stateOf(entry: DataEntry, viewer: string | null | undefined): WidgetDat
 export function WidgetFrame(props: FrameProps) {
   const [stopped, setStopped] = useState(false);
   const [shown, setShown] = useState(0);
+  // The tile is told the page's language when it loads (frameAddress): a switch loads it again.
+  const language = useLanguage();
   if (stopped) return <FrameStopped onShowAgain={() => (setStopped(false), setShown((n) => n + 1))} />;
-  return <WidgetDocument key={shown} {...props} onTookKeyboard={() => setStopped(true)} />;
+  return <WidgetDocument key={`${shown}:${language}`} {...props} onTookKeyboard={() => setStopped(true)} />;
 }
 
 /** In place of a frame that took the keyboard by itself: one line, and the person's way to bring it back. */
@@ -219,6 +236,8 @@ function WidgetDocument({
   foreign = false,
   people = false,
   onOpen,
+  onEmpty,
+  onExtent,
   onTookKeyboard,
 }: FrameProps & { onTookKeyboard: () => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
@@ -228,10 +247,10 @@ function WidgetDocument({
   const decideRef = useRef(use.decide);
   // The address is fixed for this frame's life. In server mode the board is fetched again for fresh
   // signed URLs; a new src would reload the widget (and count as navigating away).
-  const [src] = useState(`${url}#view=${view}`);
+  const [src] = useState(() => frameAddress(url, view));
   const [coverView] = useState(view === 'cover');
   const tokensRef = useRef(tokens);
-  const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onOpen, inUse: use.open });
+  const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onOpen, onEmpty, onExtent, inUse: use.open });
   // Fixed for the frame's life, like the address: a widget never becomes writable after it started.
   const [readOnly] = useState(write === null);
   const [needsGesture] = useState(writesNeedGesture);
@@ -246,7 +265,7 @@ function WidgetDocument({
   const loads = useRef(0);
 
   useEffect(() => {
-    callbacks.current = { onFault, onRuntimeError, write, viewer, onOpen, inUse: use.open };
+    callbacks.current = { onFault, onRuntimeError, write, viewer, onOpen, onEmpty, onExtent, inUse: use.open };
   });
 
   // The keyboard only after the person's own action in or towards this frame.
@@ -478,6 +497,14 @@ function WidgetDocument({
           if (coverView && open && frameElement && pressedOn(frameElement) && frameElement.matches(':hover') && (!isForeign || inUse)) open();
           break;
         }
+        case 'board:empty':
+          // Only from a frame that was answered: its page drew its data.
+          if (initialized.current) callbacks.current.onEmpty?.(message.empty);
+          break;
+        case 'board:extent':
+          // Only from a frame that was answered, and only of its cover: the band it drew there.
+          if (initialized.current && coverView) callbacks.current.onExtent?.({ top: message.top, bottom: message.bottom, more: message.more });
+          break;
       }
     });
     const unsubscribe = source.subscribeData(dataKey, (entry) => {

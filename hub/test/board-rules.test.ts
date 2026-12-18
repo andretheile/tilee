@@ -11,9 +11,16 @@ import { candidate as runnerCandidate, entryShapeProblem as runnerShape, parseTa
 import { WIDGET_NAME } from '../../runner/src/limits.ts';
 
 describe('one text for the hub and the runner', () => {
-  it('rules/ imports nothing, so that its files run as they are in the hub\'s image and in a workspace\'s', () => {
-    for (const name of ['board-rules', 'job-ask', 'model-names', 'project-request']) {
-      expect(fs.readFileSync(new URL(`../../rules/${name}.ts`, import.meta.url), 'utf8')).not.toMatch(/^import /m);
+  it('rules/ imports only its own files and Node\'s modules, so that its files run as they are in the hub\'s image and in a workspace\'s', () => {
+    const folder = new URL('../../rules/', import.meta.url);
+    const files = fs.readdirSync(folder).filter((name) => name.endsWith('.ts'));
+    expect(files).toContain('board-rules.ts');
+    for (const name of files) {
+      const text = fs.readFileSync(new URL(name, folder), 'utf8');
+      for (const [, from] of text.matchAll(/^(?:import|export)\b[^;]*?\bfrom\s+'([^']+)'/gm)) {
+        expect(from, `${name} imports ${from}`).toMatch(/^(?:\.\/[a-z-]+\.ts|node:[a-z/_]+)$/);
+      }
+      expect(text, `${name} imports at run time`).not.toMatch(/\bimport\(|\brequire\(/);
     }
   });
 
@@ -25,10 +32,10 @@ describe('one text for the hub and the runner', () => {
     expect(runnerShape).toBe(rules.entryShapeProblem);
   });
 
-  it('its widget names and grid columns are the shared types\' on both sides', () => {
-    expect(rules.RULES_WIDGET_NAME.source).toBe(WIDGET_NAME_PATTERN.source);
-    expect(rules.RULES_WIDGET_NAME.source).toBe(WIDGET_NAME.source);
-    expect(rules.RULES_GRID_COLUMNS).toBe(GRID_COLUMNS);
+  it('the shared types and the runner take the board\'s names and sizes from it', () => {
+    expect(WIDGET_NAME_PATTERN).toBe(rules.WIDGET_NAME_PATTERN);
+    expect(WIDGET_NAME).toBe(rules.WIDGET_NAME_PATTERN);
+    expect(GRID_COLUMNS).toBe(rules.GRID_COLUMNS);
   });
 });
 

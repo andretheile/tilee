@@ -72,14 +72,14 @@
   .error { color: var(--board-danger); font-size: var(--t-s); }
 
   body.read-only .add { display: none; }
-  body.is-empty .top, body.is-empty .hint { display: none; }
+  body.blank .top, body.blank .hint { display: none; }
 
   /* Smaller tiles drop the secondary parts first. */
   @media (max-height: 260px) { .hint { display: none; } }
   @media (max-height: 200px) { .summary { display: none; } }
   @media (max-height: 170px) {
-    ul, .more, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
-    body:not(.is-empty) .next { display: flex; }
+    ul, .more, .empty span, .empty svg, body:not(.blank) .foot { display: none; }
+    body:not(.blank) .next { display: flex; }
   }
   @media (max-height: 100px) {
     body { justify-content: center; gap: 2px; }
@@ -166,7 +166,7 @@
   // The tile only calculates from what was typed in, and says so.
   // Now, above the board, says "Mobile phone: last day to cancel is Fri 11 Dec" from 14 days before
   // that day, and "… today" on the day (board.setNow), for the dates that come first.
-  const T =/*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T =/*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const SOON_DAYS = 30;      // marked: a cancel-by date within this many days
   const URGENT_DAYS = 7;     // marked more strongly
   const RENEW_CHOICES = [{ n: 1, unit: 'months' }, { n: 12, unit: 'months' }, { n: 24, unit: 'months' }];
@@ -176,7 +176,7 @@
   // "one|other" strings: the form for n, by the language's plural rules.
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
-    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+    return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n });
   };
 
   // ------------------------------------------------------------ dates
@@ -234,7 +234,7 @@
   /** What a contract costs a month, rounded to the cent; the total is the sum of these, so it adds up. */
   const monthlyCents = (price, per) => Math.round((price * 100) / (DIVISOR[per] || 1));
   const yearlyCents = (price, per) => Math.round((price * 100 * 12) / (DIVISOR[per] || 1));
-  const money = (cents, whole) => new Intl.NumberFormat(T.locale, { style: 'currency', currency: 'EUR', minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(cents / 100);
+  const money = (cents, whole) => new Intl.NumberFormat(board.locale, { style: 'currency', currency: 'EUR', minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(cents / 100);
 
   // ------------------------------------------------------------ data
   const ORDER = { deadline: 0, anytime: 1, ending: 2, nodate: 3, ended: 4 };
@@ -256,10 +256,10 @@
   }
 
   // ------------------------------------------------------------ showing it
-  const dateFmt = () => new Intl.DateTimeFormat(T.locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-  const longDate = (s) => new Intl.DateTimeFormat(T.locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
+  const dateFmt = () => new Intl.DateTimeFormat(board.locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const longDate = (s) => new Intl.DateTimeFormat(board.locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
   const shortDate = (s) => dateFmt().format(new Date(`${s}T00:00:00Z`));
-  const relative = (days) => new Intl.RelativeTimeFormat(T.locale, { numeric: 'auto' }).format(days, 'day');
+  const relative = (days) => new Intl.RelativeTimeFormat(board.locale, { numeric: 'auto' }).format(days, 'day');
   const UNIT_WORDS = { days: T.unitDay, weeks: T.unitWeek, months: T.unitMonth };   // "{n} day|{n} days"
   const period = (p) => plural(UNIT_WORDS[p.unit] || T.unitDay, Number(p.n) || 0);
 
@@ -339,7 +339,9 @@
     const yearly = running.reduce((sum, r) => sum + yearlyCents(priceOf(r.c), r.c.per), 0);
     const soon = rows.filter((r) => r.s.state === 'deadline' && toDays(r.s.cancelBy) - toDays(day) <= SOON_DAYS);
     const empty = loaded && rows.length === 0;
-    document.body.classList.toggle('is-empty', empty);
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
     $('total').textContent = loaded ? money(monthly) : '–';
     $('summary').replaceChildren();
     if (rows.length) {

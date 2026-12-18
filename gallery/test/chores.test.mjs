@@ -243,7 +243,7 @@ describe('the chores starter with its people', () => {
   const ties = async (board) => Object.fromEntries((await board.stored()).people.map((p) => [p.id, p.is ?? null]));
 
   it('says in its widget.json that it is made to know its people', () => {
-    assert.equal(starterWidgetJson('chores', 'en').people, true);
+    assert.equal(starterWidgetJson('chores').people, true);
   });
 
   it('ties a name to one of its people and unties it, one person to one name, and says "Your turn" to them', async (t) => {

@@ -121,6 +121,25 @@ describe('the meters starter on a board', () => {
     }
   });
 
+  it('opened, the chart is 160 to 320 px high whatever the frame (40 % of its height between); the cover\'s fills what is left', async (t) => {
+    const data = starterExample('meters', 'en', { today: TODAY, now: NOW });
+    const board = await openBoard({
+      tall: { html: renderStarter('meters', 'en'), data, width: 390, height: 1400 },
+      phone: { html: renderStarter('meters', 'en'), data, width: 390, height: 600 },
+      cover: { html: renderStarter('meters', 'en'), data, view: 'cover', width: 390, height: 600 },
+    });
+    if (!board) return t.skip('no Chromium');
+    const chart = (name) => board.frame(name).evaluate(() => Math.round(document.getElementById('chart').getBoundingClientRect().height));
+    try {
+      assert.equal(await chart('tall'), 320);
+      assert.equal(await chart('phone'), 240);
+      assert.ok((await chart('cover')) > 320, `the cover's chart fills: ${await chart('cover')} px`);
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
   it('switches meters with the arrow keys and adds a reading with the keyboard alone', async (t) => {
     const data = starterExample('meters', 'en', { today: TODAY, now: NOW });
     const board = await openBoard({ w: { html: renderStarter('meters', 'en'), data, width: 488, height: 400 } });

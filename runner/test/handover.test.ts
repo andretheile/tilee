@@ -2,13 +2,15 @@
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { AGENT_NAMES } from '../src/agents/types.ts';
 import { Git } from '../src/git.ts';
 import { HANDOVER_MESSAGE } from '../src/handover.ts';
 import { HubClient, HubError } from '../src/hub.ts';
 import { INITIAL_MESSAGE, prepareWorkspace } from '../src/init.ts';
-import { FAKE_CLI_DIR } from './agents-helpers.ts';
+import { FAKE_CLI_DIR, fakeState, signIn } from './agents-helpers.ts';
 import { RUNNER_DIR, TEMPLATE_DIR, cleanupTmp, commitAll, git, gitEnv, initRepo, memoryLogger, tmpDir, write, writeWorkspace } from './helpers.ts';
 import { MockHub } from './mock-hub.ts';
 import { UNSEPARATED_FOR_TESTS } from '../src/app.ts';
@@ -270,4 +272,48 @@ describe('the runner process', () => {
     expect(fs.existsSync(path.join(dir, 'board.json'))).toBe(false);
     expect(hub.user('ann').snapshots.draft).toBeUndefined();
   }, 30_000);
+
+  it('while it waits for a hub it cannot reach, an end of a sign-in that passed while it was off signs the agent out, and nothing else starts', async () => {
+    const port = await new Promise<number>((resolve, reject) => {
+      const server = net.createServer().on('error', reject);
+      server.listen(0, '127.0.0.1', () => {
+        const { port } = server.address() as net.AddressInfo;
+        server.close(() => resolve(port));
+      });
+    });
+    const template = tmpDir('template-');
+    writeWorkspace(template);
+    const dir = path.join(tmpDir('ws-'), 'workspace');
+    const home = tmpDir('home-');
+    signIn(home, 'claude');
+    // The record of the last start: Claude Code for 4 hours, whose end passed a minute ago.
+    const ended = new Date(Date.now() - 60_000).toISOString();
+    const record = path.join(home, '.board', 'agent-access.json');
+    fs.mkdirSync(path.dirname(record), { recursive: true, mode: 0o700 });
+    const agents: Record<string, unknown> = Object.fromEntries(AGENT_NAMES.map((a) => [a, { unknown: 'no-record' }]));
+    agents.claude = { staySignedIn: 4, signedInUntil: ended, endByRunner: false, paused: false, pausedUntil: null, signedOutFor: null };
+    fs.writeFileSync(record, JSON.stringify({ version: 1, agents }), { mode: 0o600 });
+    const env = { ...gitEnv(home, { PATH: `${FAKE_CLI_DIR}:${path.dirname(process.execPath)}:${process.env.PATH ?? ''}` }), BOARD_HUB_URL: `http://127.0.0.1:${port}`, BOARD_TOKEN: `bw_${'a'.repeat(43)}`, WORKSPACE_DIR: dir, BOARD_TEMPLATE_DIR: template, [UNSEPARATED_FOR_TESTS]: '1' };
+    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    child.stdout.setEncoding('utf8').on('data', (c: string) => (stdout += c));
+    const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)));
+    cleanups.push(() => {
+      if (child.exitCode === null) child.kill('SIGKILL');
+    });
+    const logouts = path.join(fakeState(home), 'logouts.log');
+    const until = Date.now() + 20_000;
+    while (!stdout.includes('access.signed-out') && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+    expect(stdout).toContain('handover.fetch-failed');
+    expect(stdout).toContain('access.signed-out');
+    expect(fs.readFileSync(logouts, 'utf8')).toBe('claude\n');
+    expect(fs.existsSync(path.join(fakeState(home), 'claude.json'))).toBe(false);
+    // The record follows the log's line: waited for, not read at once.
+    await expect.poll(() => JSON.parse(fs.readFileSync(record, 'utf8')).agents.claude, { timeout: 10_000 }).toMatchObject({ staySignedIn: 4, signedInUntil: null, signedOutFor: ended });
+    // The workspace waits for the hub: nothing of it is written, and nothing else of the runner started.
+    expect(fs.existsSync(path.join(dir, 'board.json'))).toBe(false);
+    expect(stdout).not.toContain('runner.start');
+    child.kill('SIGTERM');
+    expect(await exited).toBe(0);
+  }, 40_000);
 });

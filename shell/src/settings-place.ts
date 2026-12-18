@@ -7,10 +7,12 @@ import { t } from './i18n/index.ts';
 
 export type SettingsEntry =
   | 'look'
+  | 'arrange'
   | 'agents'
   | 'agent'
   | 'routines'
   | 'channels'
+  | 'playbooks'
   | 'secrets'
   | 'mailbox'
   | 'database'
@@ -53,10 +55,12 @@ export function offersAccountSettings(state: NameState): boolean {
 /** Each entry's name in the list, and the title over it on the right. */
 const NAMES: Record<SettingsEntry, (state: NameState | null) => string> = {
   look: () => t('Look'),
+  arrange: () => t('Arrange each morning'),
   agents: () => t('Agent sign-in'),
   agent: () => t('Models and internet'),
   routines: () => t('Routines'),
   channels: () => t('Messages outside the board'),
+  playbooks: () => t('Instructions for the assistant'),
   secrets: () => t('Secrets'),
   mailbox: () => t('Mailbox'),
   database: () => t('Database'),
@@ -82,10 +86,12 @@ const NAMES: Record<SettingsEntry, (state: NameState | null) => string> = {
 /** The address of each entry the window shows: `/settings/<this>`. */
 const SLUGS: Record<ShownEntry, string> = {
   look: 'look',
+  arrange: 'arrange-each-morning',
   agents: 'agent-sign-in',
   agent: 'models-and-internet',
   routines: 'routines',
   channels: 'messages',
+  playbooks: 'instructions-for-the-assistant',
   secrets: 'secrets',
   mailbox: 'mailbox',
   database: 'database',

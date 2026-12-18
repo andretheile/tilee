@@ -129,6 +129,11 @@ test('a workspace with a database, a file, a repository with history and a signe
   expect(ensured.code, ensured.out).toBe(0);
   await until('the database', () => psql(A, 'work', 'create table if not exists kept (n int); delete from kept; insert into kept values (42), (43)').code === 0, 300_000, 2_000);
   expect(as(A, 'work', ['sh', '-c', 'mkdir -p /files/garmin && echo still here > /files/garmin/kept.txt']).code).toBe(0);
+  // A project's schema, its owner role's, with rows the project wrote as its slot's user.
+  expect(as(A, 'db', ['/opt/board/runner/exec/board-db', 'schema', 'logbook']).code).toBe(0);
+  expect(psql(A, 'db', "select board.bind_slot(1, 'logbook')::jsonb ->> 'bound'").stdout.trim()).toBe('true');
+  const project = psql(A, 'project1', "set search_path = logbook; create table logbook.entries (n int); insert into logbook.entries values (7), (8); create function logbook.total() returns bigint language sql as 'select sum(n) from entries'");
+  expect(project.code, project.out).toBe(0);
   const committed = as(A, 'work', ['git', '-C', '/workspace', '-c', 'user.name=Arc', '-c', 'user.email=arc@example.invalid', 'commit', '--allow-empty', '-m', 'Before the archive']);
   expect(committed.code, committed.out).toBe(0);
   const history = as(A, 'work', ['git', '-C', '/workspace', 'log', '--format=%H %s']).stdout.trim();
@@ -165,6 +170,11 @@ test('a workspace with a database, a file, a repository with history and a signe
     return r.code === 0 && r.stdout.trim() === '42,43';
   }, 300_000, 2_000);
   expect(as(B, 'work', ['cat', '/files/garmin/kept.txt']).stdout.trim()).toBe('still here');
+  // The project's schema came back as the project's: everything in it its owner role's, its function
+  // running with the project's rights and finding names in its schema, readable by the tiles' queries.
+  expect(psql(B, 'quiet', 'select logbook.total() || \' \' || (select count(*) from logbook.entries)').stdout.trim()).toBe('15 2');
+  expect(psql(B, 'db', "select nspowner::regrole || ' ' || (select string_agg(distinct relowner::regrole::text, ',') from pg_class where relnamespace = n.oid) || ' ' || (select string_agg(proowner::regrole || ' ' || prosecdef || ' ' || array_to_string(proconfig, ';'), ',') from pg_proc where pronamespace = n.oid) from pg_namespace n where nspname = 'logbook'").stdout.trim())
+    .toBe('proj_logbook proj_logbook proj_logbook true search_path=logbook, pg_temp');
   expect(as(B, 'work', ['git', '-C', '/workspace', 'log', '--format=%H %s']).stdout.trim()).toBe(history);
   expect(as(B, 'claude', ['cat', '/home/claude/.claude/.credentials.json']).stdout).toBe(login.stdout);
   await until('claude signed in on the imported workspace, by its runner\'s report', () => signedIn(to), 120_000);
@@ -347,8 +357,8 @@ test('a dump whose refresh sorts gigabytes into temporary files is refused by Po
       "create table a(x int check (public.quiet())); insert into a values (1); " +
       "create table n(v int); insert into n values (1); create materialized view big as select repeat('x', 1000) as t from generate_series(1, (select v from n)) order by random(); update n set v = 3000000;",
     'drop materialized view big; drop table n; drop table a; drop function quiet();', '150m');
-  // The limit restore-database gave the role backup, from what the bound leaves beside the database ...
-  const limited = r.out.match(/Temporary files of the restore are limited to (\d+) kB \(temp_file_limit of the role backup: what the bound of (\d+) bytes leaves beside the database's (\d+), less a sixteenth;/);
+  // The limit restore-database gave the roles backup and restore, from what the bound leaves beside the database ...
+  const limited = r.out.match(/Temporary files of the restore are limited to (\d+) kB \(temp_file_limit of the roles backup and restore: what the bound of (\d+) bytes leaves beside the database's (\d+), less a sixteenth;/);
   expect(limited, r.out).not.toBeNull();
   const [kb, bound, before] = [Number(limited![1]), Number(limited![2]), Number(limited![3])];
   expect(before + kb * 1024).toBeLessThanOrEqual(bound);

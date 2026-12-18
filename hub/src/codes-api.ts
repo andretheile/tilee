@@ -14,7 +14,6 @@
 
 import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono, MiddlewareHandler } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { checkActorPassword } from './account-api.ts';
 import { handleProblemMessage, normalizeHandle, peopleLeft, personLimitMet, type UserRecord } from './accounts.ts';
@@ -25,7 +24,7 @@ import { CHALLENGE_TTL_MS, sessionSecret, type Challenge, type CodeHub, type Res
 import { accountLimits, accountsLeftShown, effectiveMaxSignupsPerDay, effectiveWorkspaceMode, invitedMode, type HubConfig } from './config.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { boardCameToHub, seedHubBoard } from './hub-board.ts';
-import { apiError } from './http.ts';
+import { apiError, bodyMax } from './http.ts';
 import { passwordNotice } from './mail-texts.ts';
 import { OPERATOR_TEXT_SPECS } from './operator-texts.ts';
 import { isTrustedProxy } from './proxies.ts';
@@ -153,7 +152,7 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
   const fromProxy = fromProxyOnly(config);
   for (const path of ['/api/codes', '/api/codes/*', '/api/signup', '/api/signup/*', '/api/password-reset', '/api/me/address', '/api/me/address/*']) app.use(path, fromProxy);
 
-  const limit = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large') });
+  const limit = bodyMax(MAX_BODY_BYTES, 'the body is too large');
   const retryAfter = (c: Context, ms: number) => c.header('Retry-After', String(Math.max(1, Math.ceil(ms / 1000))));
   const codesOff = (c: Context) => apiError(c, 409, 'codes_off', 'this server sends no mail, so no code can be sent (mail is not set up)');
   // One refusal for either limit; its message names the one met.
@@ -490,8 +489,8 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       }
       if (provenAddress) server.codes?.countOpenSignup(client, address);
       // seedHubBoard never throws; a first board that cannot be made
-      // costs the person nothing but its tile, and the account and its session stay.
-      await seedHubBoard(ctx, result.user.id, chosenLang, timezone);
+      // costs the person nothing, and the account and its session stay.
+      await seedHubBoard(ctx, result.user.id, chosenLang);
       return made(result.user);
     }
 
@@ -536,7 +535,7 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       }
     }
     server.invitations.changed();
-    if (mode === 'hub') await seedHubBoard(ctx, result.user.id, chosenLang, timezone);
+    if (mode === 'hub') await seedHubBoard(ctx, result.user.id, chosenLang);
     else provisioning?.queued(result.user.id);
     return made(result.user);
   });

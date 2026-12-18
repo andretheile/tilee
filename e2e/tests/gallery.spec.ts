@@ -193,8 +193,9 @@ test('the gallery is reached from an empty board and from the empty builder chat
     await page.goto('/');
     const empty = page.locator('.empty');
     await expect(empty.locator('.empty-title')).toHaveText(say(lang, 'Nothing here yet.'));
-    await expect(empty.locator('.empty-text')).toHaveText(say(lang, 'Tell the builder what you’d like to see, or {gallery} for ideas.', { gallery: say(lang, 'look at the gallery') }));
-    await empty.getByRole('link', { name: say(lang, 'look at the gallery') }).click();
+    await expect(empty.getByRole('button', { name: say(lang, 'Suggest tiles') })).toBeVisible();
+    await expect(empty.locator('.empty-text')).toHaveText([say(lang, 'or take one from {gallery}.', { gallery: say(lang, 'the gallery') }), say(lang, 'Or tell the builder what you’d like to see.')]);
+    await empty.getByRole('link', { name: say(lang, 'the gallery') }).click();
     await expect(page).toHaveURL(/\/gallery$/);
     await page.getByRole('link', { name: 'Empty board' }).click();
     await expect(page).toHaveURL(/\/$/);
@@ -272,7 +273,7 @@ test('Add to my board takes it into the first free name and says "Added. Open my
   await expect.poll(() => viewer.runner.head?.message).toBe('Add widgets/weather-2/ from the library');
   await weather.getByRole('link', { name: 'Open my board' }).click();
   await expect(page).toHaveURL(/\/$/);
-  // The board has the widget called weather already: the copy is weather-2, on the board with its example.
+  // The board has the widget called weather already: the copy is weather-2, on the board without data.
   await expect(page.locator(pinned('weather-2'))).toBeVisible();
 
   // Start from this: taken, then the builder's chat with "Change <name>: ", the name the take gave
@@ -352,7 +353,9 @@ for (const lang of ['en', 'de'] as const) {
     const trigger = await viewer.runner.waitForTrigger('library-take');
     expect(trigger).toMatchObject({ entry: tally, name: 'tally' });
     await expect(card(page, tally).locator('.gallery-added')).toContainText(say(lang, 'Added.'));
-    await expect.poll(async () => (await api(page, viewer.origin, 'GET', '/api/data/tally')).body?.data ?? null).toEqual({ count: 7 });
+    // The example is the card's preview only: the copy starts without data.
+    await expect.poll(() => viewer.runner.answered.find((a) => a.id === trigger.id)?.ok).toBe(true);
+    expect((await api(page, viewer.origin, 'GET', '/api/data/tally')).body?.data ?? null).toBeNull();
   });
 }
 
@@ -432,6 +435,47 @@ test('the step of another person\'s entry with the keyboard alone and on a phone
   await expect(take).toBeFocused();
   await page.keyboard.press('Enter');
   expect(await viewer.runner.waitForTrigger('library-take')).toMatchObject({ entry: note });
+});
+
+test('a copy with instructions for the assistant shows them to its owner before the offer; a take says it comes without them and writes none', async ({ world }) => {
+  const PLAYBOOK = '# Echo\n\nThe tile shows one greeting. Answer with it, and say when it was set.\n';
+  const owner = await person(world, 'gallery-playbook-owner-', 'en', { name: 'Ottilie Owner', viewport: { width: 390, height: 844 }, touch: true });
+  expect(await owner.runner.prepareOffer('echo', { ...NOTE_FILES, 'playbook.md': PLAYBOOK })).toBe(200);
+  await owner.page.goto('/');
+  await owner.page.locator(pinned('echo')).getByRole('button', { name: 'More for Echo' }).click();
+  await owner.page.getByRole('menuitem', { name: 'Share' }).click();
+  const dialog = owner.page.getByRole('dialog', { name: 'Share “Echo”' });
+  const copies = dialog.getByTestId('share-copies');
+  await expect(copies.getByTestId('copy-playbook')).toHaveText(
+    'It brings its instructions for the assistant (playbook.md), which you can read below with every file. Others get them only through the gallery shared with everyone: a take from this server’s gallery leaves them out.',
+  );
+  // Last of the files, with a label a person understands, and read as plain text.
+  const files = copies.getByTestId('copy-files');
+  await files.locator('summary').first().click();
+  await expect(files.locator('details.code-file summary code')).toHaveText(['index.html', 'widget.json', 'example.json', 'playbook.md']);
+  const file = files.locator('details[data-file="playbook.md"]');
+  await expect(file.locator('.code-file-label')).toHaveText('Instructions for the assistant');
+  await file.locator('summary').click();
+  await expect(file.locator('pre')).toHaveText(PLAYBOOK);
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await copies.getByTestId('server-consent').getByRole('checkbox').check();
+  await copies.getByRole('button', { name: 'Offer it here' }).click();
+  await expect(dialog.locator('.copy-stage[data-stage="server"]')).toHaveAttribute('data-state', 'done');
+  const entry = ((await api(owner.page, owner.origin, 'GET', '/api/library?lang=en')).body.entries as { id: string; widget: string; mine: boolean }[]).find((e) => e.mine && e.widget === 'echo')!.id;
+
+  const viewer = await person(world, 'gallery-playbook-viewer-', 'de', { viewport: { width: 390, height: 844 }, touch: true });
+  const page = viewer.page;
+  await page.goto('/gallery');
+  const without = say('de', 'It comes without the instructions for the assistant its maker wrote for it: those come only through the gallery shared with everyone.');
+  await expect(card(page, entry).getByTestId('gallery-playbook')).toHaveText(without);
+  await card(page, entry).getByRole('button', { name: say('de', 'Add to my board') }).click();
+  const step = page.locator('dialog.take-dialog');
+  await expect(step.getByTestId('take-playbook')).toHaveText(without);
+  await step.getByRole('button', { name: say('de', 'Add to my board') }).click();
+  const trigger = await viewer.runner.waitForTrigger('library-take');
+  expect(trigger.files?.map((f) => f.path)).toEqual(['index.html', 'widget.json']);
+  await expect.poll(() => viewer.runner.head?.message).toMatch(/^Add widgets\/echo(?:-\d+)?\/ from the library$/);
+  expect(Object.keys(viewer.runner.head!.files).filter((p) => p.startsWith('playbooks/'))).toEqual([]);
 });
 
 test("an offer card under a builder's answer takes another person's entry without a script through the same step", async ({ world }) => {
@@ -874,7 +918,7 @@ test('a preview frame keeps a widget frame\'s sandbox, and one that loads a seco
   const frame = card(page, again).locator('iframe');
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms');
   await expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
-  expect(await frame.getAttribute('src')).toMatch(/\/l\/[A-Za-z0-9_-]+\/#view=cover$/);
+  expect(await frame.getAttribute('src')).toMatch(/\/l\/[A-Za-z0-9_-]+\/\?locale=en(-[A-Za-z0-9]+)*#view=cover$/);
   await expect(card(page, again).frameLocator('iframe').locator('#v')).toHaveText('{"n":1}');
   await card(page, again).getByRole('button', { name: 'Try it: Again' }).click();
   await card(page, again).frameLocator('iframe').locator('#again').click();

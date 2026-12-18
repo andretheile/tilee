@@ -14,13 +14,14 @@
 // a host is a public name (never an address or a name only a private network has), and its purpose
 // is judged as an idea's texts are (bounds, no hidden character, no address, nothing like a key).
 
+import { codePoints } from '@tilee/rules/text';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { scanCopy } from './library-check.ts';
 import { say, type Sentence } from './said.ts';
-import { hiddenCharacterIn, packageKey, packageLock, PACKAGE_LOCK_MAX_BYTES, type LockedPackage } from '@tilee/rules/project-request';
-import { GALLERY_PROJECT_PURPOSE_MAX, PROJECT_HOST_PATTERN, projectNameProblem, type EntryProjectPart, type LibraryFault, type LibraryProblem } from './shared/types.ts';
+import { hiddenCharacterIn, packageKey, packageLock, PACKAGE_LOCK_MAX_BYTES, PROJECT_HOST_PATTERN, type LockedPackage } from '@tilee/rules/project-request';
+import { GALLERY_PROJECT_PURPOSE_MAX, projectNameProblem, type EntryProjectPart, type LibraryFault, type LibraryProblem } from './shared/types.ts';
 import type { IdeaFile, IndexFile } from './gallery-idea.ts';
 
 /** The folder of a gallery that holds its projects, one folder each. */
@@ -94,7 +95,6 @@ const isObject = (value: unknown): value is Record<string, unknown> => value !==
 const isInteger = (value: unknown, min: number, max: number): value is number => Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
 const HEX64 = /^[0-9a-f]{64}$/;
 const sha256 = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex');
-const codePoints = (text: string): number => [...text].length;
 
 /** A file of a project by its path in the gallery: projects/<name>/<file>. */
 export const projectPath = (name: string, file: string): string => `${PROJECTS_DIR}/${name}/${file}`;

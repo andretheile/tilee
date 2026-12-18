@@ -33,7 +33,7 @@ export const SAYING_FILES = [
   'runner/src/restore.ts', 'runner/src/widget-history.ts', 'runner/src/scheduler.ts', 'runner/src/board-edit.ts', 'runner/src/jobs.ts', 'runner/src/usage.ts',
   'runner/src/internet.ts', 'runner/src/runner.ts',
   // Why a copy cannot be offered, and what a take says.
-  'hub/src/library-check.ts', 'hub/src/library-api.ts', 'runner/src/take.ts', 'runner/src/offers.ts',
+  'hub/src/library-check.ts', 'hub/src/library-api.ts', 'hub/src/library-take.ts', 'hub/src/library-update.ts', 'runner/src/take.ts', 'runner/src/offers.ts',
 ] as const;
 
 export interface Found {

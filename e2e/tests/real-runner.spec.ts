@@ -198,29 +198,31 @@ test('the real runner: a widget\'s history from git, the restore of one widget, 
   try {
     await page.goto('/');
     await workspaceOffline(page, false, 30_000);
-    await expect.poll(async () => (await versions(page, 'welcome')).length, { timeout: 30_000 }).toBe(1);
+    // The board starts empty; an agent adds the template's two reference tiles.
+    await addExamples(ws, agentGit);
+    await expect.poll(async () => (await versions(page, 'todo')).length, { timeout: 30_000 }).toBe(1);
     const initial = agentGit('rev-parse', 'HEAD');
 
-    // An agent changes the welcome widget and commits; then the runner reports its second version.
-    const welcome = path.join(ws.dir, 'widgets/welcome/index.html');
-    fs.writeFileSync(welcome, '<!doctype html><p>Changed by the agent</p>');
-    agentGit('commit', '-qam', 'Change the welcome text');
-    await expect.poll(async () => (await versions(page, 'welcome')).map((c) => c.message), { timeout: 30_000 }).toEqual(['Change the welcome text', 'Initial board']);
+    // An agent changes the to-do widget and commits; then the runner reports its second version.
+    const todo = path.join(ws.dir, 'widgets/todo/index.html');
+    fs.writeFileSync(todo, '<!doctype html><p>Changed by the agent</p>');
+    agentGit('commit', '-qam', 'Change the to-do list');
+    await expect.poll(async () => (await versions(page, 'todo')).map((c) => c.message), { timeout: 30_000 }).toEqual(['Change the to-do list', ADDED]);
 
     // From the tile's menu: the older version, restored after asking.
-    await page.locator(`[data-zone="pinned"][data-widget="welcome"]`).getByRole('button', { name: 'More for Welcome' }).click();
+    await page.locator(`[data-zone="pinned"][data-widget="todo"]`).getByRole('button', { name: 'More for Todo' }).click();
     await page.getByRole('menuitem', { name: 'History' }).click();
-    const dialog = page.getByRole('dialog', { name: 'History of “Welcome”' });
-    await expect(dialog.locator('.commit-message')).toHaveText(['Change the welcome text', 'Initial board']);
+    const dialog = page.getByRole('dialog', { name: 'History of “Todo”' });
+    await expect(dialog.locator('.commit-message')).toHaveText(['Change the to-do list', ADDED]);
     const oldest = dialog.locator(`[data-sha="${initial}"]`);
     await oldest.hover();
     await oldest.getByRole('button', { name: /^Restore the version from/ }).click();
     await oldest.getByRole('button', { name: 'Restore this version' }).click();
-    await expect(dialog.locator('[data-current] .commit-message')).toHaveText(new RegExp(`^Restore Welcome from .+ \\(${initial.slice(0, 7)}\\)$`), { timeout: 30_000 });
+    await expect(dialog.locator('[data-current] .commit-message')).toHaveText(new RegExp(`^Restore Todo from .+ \\(${initial.slice(0, 7)}\\)$`), { timeout: 30_000 });
     // One commit, in which only that folder changed, back to the first version.
-    expect(agentGit('log', '-1', '--format=%s')).toMatch(/^Restore Welcome from /);
-    expect(agentGit('diff', '--name-only', 'HEAD~1', 'HEAD')).toBe('widgets/welcome/index.html');
-    expect(agentGit('diff', initial, 'HEAD', '--', 'widgets/welcome')).toBe('');
+    expect(agentGit('log', '-1', '--format=%s')).toMatch(/^Restore Todo from /);
+    expect(agentGit('diff', '--name-only', 'HEAD~1', 'HEAD')).toBe('widgets/todo/index.html');
+    expect(agentGit('diff', initial, 'HEAD', '--', 'widgets/todo')).toBe('');
     expect(agentGit('status', '--porcelain')).toBe('');
     await dialog.getByRole('button', { name: 'Done' }).click();
 
@@ -239,7 +241,7 @@ test('the real runner: a widget\'s history from git, the restore of one widget, 
     expect(agentGit('diff', `${removal}~1`, 'HEAD', '--', 'widgets/weather')).toBe('');
     expect(fs.statSync(path.join(ws.dir, 'widgets/weather/refresh.mjs')).mode & 0o111).not.toBe(0);
     const placed = (JSON.parse(fs.readFileSync(path.join(ws.dir, 'board.json'), 'utf8')) as { pinned: { widget: string }[] }).pinned.find((t) => t.widget === 'weather');
-    expect(placed).toEqual({ widget: 'weather', x: 4, y: 0, w: 4, h: 3 });
+    expect(placed).toEqual({ widget: 'weather', x: 3, y: 0, w: 4, h: 3 });
   } finally {
     await test.info().attach('runner.log', { body: ws.log, contentType: 'text/plain' });
     if (process.env.E2E_RUNNER_LOG) fs.writeFileSync(process.env.E2E_RUNNER_LOG, ws.log);
@@ -284,6 +286,7 @@ test('the real runner gives the files of its newest commit for the download of o
   try {
     await page.goto('/');
     await workspaceOffline(page, false, 30_000);
+    await addExamples(ws, agentGit);
     // An agent adds a helper beside the weather's script, and a file with a name that starts with a dot.
     fs.writeFileSync(path.join(ws.dir, 'widgets/weather/helper.mjs'), 'export const helper = 1;\n');
     fs.writeFileSync(path.join(ws.dir, 'widgets/weather/.env'), 'NOT=exported\n');
@@ -312,6 +315,25 @@ test('the real runner gives the files of its newest commit for the download of o
     await context.close();
   }
 });
+
+/** The commit in which an agent puts the template's reference tiles on the board. */
+const ADDED = 'Add the to-do list and the weather';
+
+/**
+ * What a builder does with the template's reference tiles (examples/todo and examples/weather):
+ * copies them as widgets of the board, pins them and commits. The template's board starts empty.
+ */
+async function addExamples(ws: Workspace, agentGit: (...args: string[]) => string): Promise<void> {
+  // The runner may report the workspace before it has made its first commit.
+  await expect.poll(() => fs.existsSync(path.join(ws.dir, 'examples', 'todo', 'widget.json')) && fs.existsSync(path.join(ws.dir, 'board.json')), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => { try { return agentGit('log', '-1', '--format=%s'); } catch { return ''; } }, { timeout: 30_000 }).not.toBe('');
+  for (const name of ['todo', 'weather']) fs.cpSync(path.join(ws.dir, 'examples', name), path.join(ws.dir, 'widgets', name), { recursive: true });
+  const board = JSON.parse(fs.readFileSync(path.join(ws.dir, 'board.json'), 'utf8')) as Record<string, unknown>;
+  const pinned = [{ widget: 'todo', x: 0, y: 0, w: 3, h: 3 }, { widget: 'weather', x: 3, y: 0, w: 4, h: 3 }];
+  fs.writeFileSync(path.join(ws.dir, 'board.json'), `${JSON.stringify({ ...board, pinned }, null, 2)}\n`);
+  agentGit('add', '-A');
+  agentGit('commit', '-qm', ADDED);
+}
 
 interface Workspace {
   home: string;

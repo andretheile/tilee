@@ -27,6 +27,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { moveAside, writeFileAtomic } from './atomic.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { CodeError, EcdhKey, SECRET_INFO, type EncryptedCode, type PublicJwk } from './login-crypto.ts';
@@ -266,8 +267,7 @@ export class SecretStore {
       this.secrets = next;
       this.log.info('secrets.loaded', { count: next.size });
     } catch {
-      const aside = `${this.file}.unreadable-${Date.now()}`;
-      await fs.rename(this.file, aside).catch(() => {});
+      const aside = moveAside(this.file);
       this.log.error('secrets.unreadable', { file: this.file, movedTo: aside, reason: 'not valid JSON in the expected shape; the secrets have to be entered again' });
     }
   }
@@ -389,23 +389,8 @@ export class SecretStore {
 
   /** Writes the file in one step: a new file of mode 0600 next to it, renamed over it. */
   private async persist(next: Map<string, StoredSecret>): Promise<void> {
-    const dir = path.dirname(this.file);
-    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
     const body: StoreFile = { version: 1, secrets: Object.fromEntries([...next].sort(([a], [b]) => (a < b ? -1 : 1))) };
-    const tmp = path.join(dir, `.secrets-${randomBytes(6).toString('hex')}.tmp`);
-    let handle: fs.FileHandle | undefined;
-    try {
-      handle = await fs.open(tmp, 'wx', 0o600);
-      await handle.writeFile(`${JSON.stringify(body, null, 2)}\n`);
-      await handle.sync();
-      await handle.close();
-      handle = undefined;
-      await fs.rename(tmp, this.file);
-    } catch (error) {
-      await handle?.close().catch(() => {});
-      await fs.rm(tmp, { force: true });
-      throw error;
-    }
+    writeFileAtomic(this.file, `${JSON.stringify(body, null, 2)}\n`, { dirMode: 0o700, fsync: true });
     this.secrets = next;
   }
 

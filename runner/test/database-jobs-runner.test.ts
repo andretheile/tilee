@@ -54,6 +54,8 @@ async function setup(opts: { limit?: number; fetch?: FetchLike; prepare?: (dir: 
   await hub.listen();
   cleanups.push(() => hub.close());
   const token = hub.issueToken('ann');
+  // The account's time zone, which the runner learns from the hub and gives every script and job.
+  hub.user('ann').timezone = 'Europe/Berlin';
   const ws = agentWorkspace();
   fs.mkdirSync(path.join(ws.dir, 'bin'), { recursive: true });
   fs.copyFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', '..', 'workspace-template', 'bin', 'board'), path.join(ws.dir, 'bin', 'board'));
@@ -117,7 +119,7 @@ if (process.argv[2] === 'slow') {
   setInterval(() => {}, 1000);
 } else {
   fs.writeFileSync(process.env.BOARD_FILES + '/part.bin', Buffer.alloc(6 * 1024 * 1024, 1));
-  say({ done: true, message: 'over before: ' + usage.over });
+  say({ done: true, message: 'over before: ' + usage.over + ', in ' + process.env.BOARD_TIME_ZONE });
 }
 `;
     const { hub, user, cookie, log } = await setup({
@@ -153,7 +155,7 @@ if (process.argv[2] === 'slow') {
     const start = await startJob('backfill');
     expect(start.status).toBe(202);
     await until(() => user.jobs.get(start.json.id)?.state !== 'running', 15_000);
-    expect(user.jobs.get(start.json.id)).toMatchObject({ state: 'done', message: 'over before: false' });
+    expect(user.jobs.get(start.json.id)).toMatchObject({ state: 'done', message: 'over before: false, in Europe/Berlin' });
     expect(log.has('job.end')).toBe(true);
     // It wrote 6 MB into the file space: the walk after it finds the workspace over, reported at once.
     await until(() => user.usage?.over === true, 10_000);
@@ -280,7 +282,7 @@ if (process.argv[2] === 'slow') {
       prepare: (dir) => {
         for (const [name, files] of [['writer', true], ['reader', false]] as const) {
           write(dir, `widgets/${name}/index.html`, '<!doctype html><p>x</p>');
-          write(dir, `widgets/${name}/refresh.mjs`, `#!${process.execPath}\nimport { execFileSync } from 'node:child_process';\nexecFileSync(process.execPath, ['../../bin/board', 'data', 'set', '${name}', '-'], { input: JSON.stringify({ usage: process.env.BOARD_USAGE, over: process.env.BOARD_OVER_ALLOWANCE ?? null }) });\n`, 0o755);
+          write(dir, `widgets/${name}/refresh.mjs`, `#!${process.execPath}\nimport { execFileSync } from 'node:child_process';\nexecFileSync(process.execPath, ['../../bin/board', 'data', 'set', '${name}', '-'], { input: JSON.stringify({ usage: process.env.BOARD_USAGE, over: process.env.BOARD_OVER_ALLOWANCE ?? null, zone: process.env.BOARD_TIME_ZONE }) });\n`, 0o755);
           write(dir, `widgets/${name}/widget.json`, JSON.stringify({ version: 1, title: name, refresh: { command: './refresh.mjs', every: '1h', files } }));
         }
       },
@@ -290,7 +292,7 @@ if (process.argv[2] === 'slow') {
     await until(() => user.refresh?.writer?.lastRun, 30_000);
     expect(user.refresh!.writer).toMatchObject({ ok: false, message: expect.stringContaining('Not started: The workspace is over its allowance') });
     expect(user.data.get('writer')).toBeUndefined();
-    expect(user.data.get('reader')!.data).toMatchObject({ over: '1', usage: expect.stringContaining('"over":true') });
+    expect(user.data.get('reader')!.data).toMatchObject({ over: '1', usage: expect.stringContaining('"over":true'), zone: 'Europe/Berlin' });
   });
 
 
@@ -309,7 +311,8 @@ if (process.argv[2] === 'slow') {
     expect((await ask(builder.token, { widget: 'importer', job: 'nothing' })).status).toBe(404);
     const refused = await ask(assistant.token, { widget: 'importer', job: 'backfill' });
     expect(refused.status).toBe(403);
-    expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('builder_only');
+    // The hub refuses an assistant's run at its guard (rules/run-paths.ts), before the route's own 'builder_only'.
+    expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('token_not_allowed');
     expect(user.jobRequests).toEqual([expect.objectContaining({ run: builder.run, widget: 'importer', job: 'backfill' })]);
     expect(user.jobs.size).toBe(0);
   });

@@ -28,7 +28,7 @@ afterEach(async () => {
 afterAll(removeTempDirs);
 
 async function made(files: Record<string, string>, commit = 'abc1234'): Promise<CheckedUpload> {
-  const checked = await checkSnapshotUpload(new TextEncoder().encode(JSON.stringify({ commit, files })));
+  const checked = await checkSnapshotUpload(new TextEncoder().encode(JSON.stringify({ commit, files })), 'draft');
   if (!checked.ok) throw new Error(checked.message);
   return checked.upload;
 }
@@ -736,7 +736,10 @@ describe('an edit of a board on the hub, with views kept by their content', () =
     const w = await createWorld({ routineTickMs: 0 });
     w.addUser('alice');
     w.hub.context.server!.accounts.moveWorkspace('alice', 'hub');
-    await seedHubBoard(w.hub.context, 'alice', 'en', null);
+    await seedHubBoard(w.hub.context, 'alice', 'en');
+    // A new board has no tile: the person takes the gallery's to-do list.
+    const version = (await w.api('GET', '/api/library/st_todo?lang=en', { as: 'alice' })).body.version;
+    expect((await w.api('POST', '/api/library/st_todo/take?lang=en', { as: 'alice', body: { version } })).status).toBe(202);
     return w;
   }
   const viewFile = (w: World, view: string, rel: string) => path.join(w.dataDir, 'users', 'alice', 'snapshots', view, ...rel.split('/'));

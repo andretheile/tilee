@@ -92,6 +92,44 @@ describe('widget documents', () => {
   });
 });
 
+describe("the page's language", () => {
+  /** The SDK's config in a served document. */
+  const configOf = (html: string) => JSON.parse(/\}\)\((\{.*\})\);\s*<\/script>/.exec(html)![1]!) as Record<string, unknown>;
+  const STRINGS = '<script type="application/json" data-board-strings>{"en":{"hello":"Hello","n":"one & two"},"de":{"hello":"Hallo","n":"eins & zwei"}}</script>';
+  const BILINGUAL = `<!doctype html><html><head></head><body><h1 title="{{t.n}}">{{t.hello}}</h1><p>{{t.missing}}</p><script>const T = /*STRINGS*/{};</script>${STRINGS}</body></html>`;
+
+  it("tells the SDK the language of the frame's address and nothing of its region, English for anything else, and nothing without one", async () => {
+    const at = await (await get('/w/local/todo/?locale=de-AT')).text();
+    expect(configOf(at)).toMatchObject({ lang: 'de' });
+    expect(configOf(at)).not.toHaveProperty('locale');
+    // A region changes nothing of the document.
+    expect(await (await get('/w/local/todo/?locale=de-CH')).text()).toBe(at);
+    expect(configOf(await (await get('/w/local/todo/?locale=en-gb')).text())).toMatchObject({ lang: 'en' });
+    for (const odd of ['fr', 'de_DE', 'de-', 'x', '<b>', 'de-AT-1-2-3-4']) expect(configOf(await (await get(`/w/local/todo/?locale=${encodeURIComponent(odd)}`)).text()), odd).toMatchObject({ lang: 'en' });
+    expect(configOf(await (await get('/w/local/todo/')).text())).not.toHaveProperty('lang');
+  });
+
+  it("fills a page's strings in the viewer's language and takes its block out; an unknown key stays", async () => {
+    await fs.writeFile(path.join(workspace, 'widgets/notes/index.html'), BILINGUAL);
+    const de = await (await get('/w/local/notes/?locale=de-CH')).text();
+    expect(de).toContain('<h1 title="eins &amp; zwei">Hallo</h1>');
+    expect(de).toContain('const T = {"hello":"Hallo","n":"eins \\u0026 zwei"};');
+    expect(de).toContain('<p>{{t.missing}}</p>');
+    expect(de).not.toContain('data-board-strings');
+    const en = await (await get('/w/local/notes/?locale=en')).text();
+    expect(en).toContain('<h1 title="one &amp; two">Hello</h1>');
+    // Without a language in the address: English.
+    expect(await (await get('/w/local/notes/')).text()).toContain('>Hello</h1>');
+  });
+
+  it('serves a page without a strings block as it is, apart from the config', async () => {
+    const page = '<!doctype html><html><head></head><body><p>{{t.hello}} /*STRINGS*/{}</p></body></html>';
+    await fs.writeFile(path.join(workspace, 'widgets/notes/index.html'), page);
+    const served = await (await get('/w/local/notes/?locale=de')).text();
+    expect(served.replace(/<script data-board-sdk>[\s\S]*?<\/script>/, '')).toBe(page);
+  });
+});
+
 describe('injectSdk', () => {
   const tag = '<script data-board-sdk></script>';
 

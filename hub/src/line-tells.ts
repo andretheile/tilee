@@ -24,10 +24,10 @@ import { LATE_MS } from './channels.ts';
 import type { HubContext } from './context.ts';
 import { todayOf, type TodayTile } from './now-api.ts';
 import type { Language, NowLine, PhoneState } from './shared/types.ts';
-import { localDate } from './timezones.ts';
+import { localDate } from '@tilee/rules/wall-clock';
 
 /** Lines sent to the phone in a day: per tile and person, and per person over all tiles. */
-export const LINE_TELL_LIMITS = { perTile: 10, perPerson: 20 } as const;
+const LINE_TELL_LIMITS = { perTile: 10, perPerson: 20 } as const;
 const TICK_MS = 20_000;
 /** Rows looked at in one tick; the rest are due at the next. */
 const DUE_PER_TICK = 200;

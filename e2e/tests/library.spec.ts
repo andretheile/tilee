@@ -1,7 +1,7 @@
 // The library and the gallery end to end, step A: the real hub, the fake
 // runner of e2e/support (which takes and uploads prepared copies as the real runner does) and a
 // browser, through the hub's API, since the page's gallery is step B. A starter is taken into the
-// first free name with its tile, its commit and its example as first data; a prepared copy is offered
+// first free name with its tile and its commit, and without data; a prepared copy is offered
 // and another account takes it after the script step; a preview document shows the example it is
 // given in a frame of the page, at the widget origin, and nothing else.
 
@@ -18,7 +18,7 @@ async function api(page: Page, method: string, path: string, data?: unknown): Pr
   return { status: res.status(), body: text ? JSON.parse(text) : null };
 }
 
-test('a starter is taken: the first free name, its tile, its commit, and its example as the first data', async ({ world }) => {
+test('a starter is taken: the first free name, its tile, its commit, and no data (its example is the preview\'s only)', async ({ world }) => {
   const { runner, page } = await world.user('taker');
   await runner.connect();
   await page.goto('/');
@@ -30,9 +30,9 @@ test('a starter is taken: the first free name, its tile, its commit, and its exa
   await expect.poll(() => runner.answered.find((a) => a.id === trigger.id)?.ok).toBe(true);
   expect(runner.head?.message).toBe('Add widgets/weather-2/ from the library');
   expect(Object.keys(runner.head!.files).filter((p) => p.startsWith('widgets/weather-2/')).sort()).toEqual(['widgets/weather-2/index.html', 'widgets/weather-2/refresh.mjs', 'widgets/weather-2/widget.json']);
-  await expect.poll(async () => (await api(page, 'GET', '/api/data/weather-2')).body?.data ?? null).not.toBeNull();
+  expect((await api(page, 'GET', '/api/data/weather-2')).body?.data ?? null).toBeNull();
   const board = await api(page, 'GET', '/api/board');
-  expect(board.body.widgets['weather-2'].manifest.from).toEqual({ entry: 'st_weather', version: 1, by: expect.any(String), hash: expect.stringMatching(/^[0-9a-f]{64}$/), lang: 'en' });
+  expect(board.body.widgets['weather-2'].manifest.from).toEqual({ entry: 'st_weather', version: 1, by: expect.any(String), hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
   expect(board.body.board.pinned.map((t: { widget: string }) => t.widget)).toContain('weather-2');
 });
 
@@ -53,9 +53,11 @@ test('a prepared copy is offered; another account takes it after seeing its scri
   const entry = await api(taker.page, 'GET', `/api/library/${made.body.id}`);
   expect(entry.body).toMatchObject({ title: 'Tally', mine: false, hasScript: true, contacts: ['api.example.org'], example: { count: 7 } });
   expect((await api(taker.page, 'POST', `/api/library/${made.body.id}/take`, { version: entry.body.version })).body.error.code).toBe('script_not_seen');
-  expect((await api(taker.page, 'POST', `/api/library/${made.body.id}/take`, { script: 'seen', version: entry.body.version })).status).toBe(202);
+  const took = await api(taker.page, 'POST', `/api/library/${made.body.id}/take`, { script: 'seen', version: entry.body.version });
+  expect(took.status).toBe(202);
   await expect.poll(() => taker.runner.head?.message).toBe('Add widgets/tally/ from the library');
-  await expect.poll(async () => (await api(taker.page, 'GET', '/api/data/tally')).body?.data ?? null).toEqual({ count: 7 });
+  await expect.poll(() => taker.runner.answered.find((a) => a.id === took.body.trigger)?.ok).toBe(true);
+  expect((await api(taker.page, 'GET', '/api/data/tally')).body?.data ?? null).toBeNull();
 
   // The preview: a frame of the page, at the widget origin, given the example as the page will give it.
   const shownText = await taker.page.evaluate(async (url) => {

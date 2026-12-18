@@ -160,11 +160,11 @@ describe('a take that waits holds nothing large, and an account has one at a tim
     expect(second.body.error.code).toBe('take_pending');
     const waits = world.hub.context.server!.takes.waiting('bob');
     expect(waits).toEqual([{ user: 'bob', entry: made.id, version: 1, lang: 'en' }]);
-    // The example is read when the answer comes.
+    // The answer ends the wait and writes no data: an example is for the gallery's preview only.
     const [trigger] = takeTriggers(runner);
     expect((await world.api('POST', `/api/workspace/triggers/${trigger!.id}/result`, { token: 'bob', body: { ok: true, widget: 'tally' } })).status).toBe(200);
-    await waitFor(() => (world.hub.context.store.get('bob', 'tally') ? true : undefined));
-    expect(JSON.parse(world.hub.context.store.get('bob', 'tally')!.json)).toHaveLength(80_001);
+    await waitFor(() => (world.hub.context.server!.takes.waiting('bob').length === 0 ? true : undefined));
+    expect(world.hub.context.store.get('bob', 'tally')).toBeFalsy();
     // Once answered, the next take may go.
     expect((await take()).status).toBe(202);
   });

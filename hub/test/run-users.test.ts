@@ -7,7 +7,7 @@
 // The refusals come first.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { runTokenMay } from '../src/auth.ts';
+import { runTokenMay } from '@tilee/rules/run-paths';
 import { hashSecret } from '../src/secrets.ts';
 import type { ChatResponse, PostMessageResponse, Routine } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';

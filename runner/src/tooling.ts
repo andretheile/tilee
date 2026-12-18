@@ -2,9 +2,9 @@
 // the agents' manuals) live in the user's repository, so a new image does not reach a workspace
 // that was created earlier. On every start the runner brings each one up to date when it differs
 // from the image's version and nobody changed it since it was written; a file someone changed is
-// left alone and named in the log. Widgets, board.json and theme.json are never touched: a newer
-// template widget (such as widgets/todo) reaches only workspaces made after it; an existing
-// workspace's copy changes only when its user asks their builder.
+// left alone and named in the log. Widgets, board.json and theme.json are never touched: the
+// template has no widgets (a new board starts empty), and a workspace's own widget changes only when
+// its user asks their builder.
 //
 // "Nobody changed it" means its content is the version the runner wrote (recorded in
 // .board/tooling.json). Updated files are committed as one commit of their own, so the history
@@ -28,6 +28,9 @@ import { errorText } from './log.ts';
 export const TOOLING_FILES = [
   'bin/board', 'AGENTS.md', 'ASSISTANT.md', 'CLAUDE.md',
   'examples/connect/widget.json', 'examples/connect/connect.mjs', 'examples/connect/refresh.mjs',
+  // The reference tiles AGENTS.md points to: an interactive one, and one a refresh script fills with a chart.
+  'examples/todo/widget.json', 'examples/todo/index.html',
+  'examples/weather/widget.json', 'examples/weather/index.html', 'examples/weather/refresh.mjs',
   'manual/storage.md', 'manual/jobs.md', 'manual/python.md',
   // Searching the library, reading an entry, the offer cards, preparing an offer.
   'manual/library.md',
@@ -45,10 +48,16 @@ export const TOOLING_FILES = [
   'manual/look.md',
   // A tile at rest and opened: its cover, its detail, its sizes and its line.
   'manual/cover.md',
+  // A tile on a phone: its frames there, charts drawn for their box, a finger, fields at 16 px.
+  'manual/phone.md',
   // Projects that exist as repositories (its pointer is in bin/board's `project`).
   'manual/projects.md',
   // A tile around a project's package from PyPI: its manual and its scaffold.
   'manual/package-tiles.md',
+  // A tile from a spreadsheet the user attached.
+  'manual/spreadsheets.md',
+  // A tile's playbook: how the assistant works with it.
+  'manual/playbooks.md',
   'examples/package-tile/widget.json', 'examples/package-tile/index.html', 'examples/package-tile/refresh.py',
   'examples/package-tile/connect.py', 'examples/package-tile/job.py',
 ] as const;

@@ -32,7 +32,7 @@ import {
 } from '../src/connector-tiles.ts';
 import { plainExec } from '../src/exec.ts';
 import { HubClient } from '../src/hub.ts';
-import { tileRunDigest, type TileRunFile } from '../src/tile-runs.ts';
+import { tileRunDigest, type TileRunFile } from '@tilee/rules/tile-runs';
 import { pageEncryptSecret } from './agents-helpers.ts';
 import { cleanupTmp, memoryLogger, RUNNER_DIR, TEMPLATE_DIR, tmpDir } from './helpers.ts';
 

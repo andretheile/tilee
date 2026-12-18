@@ -162,7 +162,7 @@ export class OidcFlows {
 }
 
 /** A pending identity waits this long for its account. */
-export const PENDING_IDENTITY_MS = 15 * 60_000;
+const PENDING_IDENTITY_MS = 15 * 60_000;
 
 /** An identity no account has, as its cookie carries it until the account is made. */
 export interface PendingIdentity {
@@ -238,7 +238,7 @@ export class PendingIdentities {
 }
 
 /** A confirmation lets one request pass within this long. */
-export const CONFIRMATION_MS = 5 * 60_000;
+const CONFIRMATION_MS = 5 * 60_000;
 /** At most this many sessions are marked at once; a new mark pushes out the oldest. */
 const MAX_CONFIRMATIONS = 10_000;
 
@@ -379,7 +379,7 @@ const OIDC_EXCHANGES = 8;
  *
  * Adding an identity in a session asks for the password, under the password's own limits.
  */
-export class OidcLimits {
+class OidcLimits {
   readonly starts = new RateLimiter(OIDC_TRIES, OIDC_WINDOW_MS, Date.now, 10_000);
   readonly callbacks = new RateLimiter(OIDC_TRIES, OIDC_WINDOW_MS, Date.now, 10_000);
   readonly exchanges = new ConcurrencyLimit(OIDC_EXCHANGES);

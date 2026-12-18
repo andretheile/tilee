@@ -18,20 +18,17 @@
 // here carries any part of the sealed bytes, and the hub logs nothing of a mailbox at all.
 
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { checkEncryptedCode, type CodeLimit } from './agents-api.ts';
 import type { Env } from './auth.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
 import { secretsRefusal } from './secrets-api.ts';
-import { MAIL_SERVER_PATTERN, type MailboxAnswer, type MailboxResponse } from './shared/types.ts';
+import { MAIL_SERVER_PATTERN, MAILBOX_CIPHERTEXT_MAX_BYTES } from '@tilee/rules/mail';
+import type { MailboxAnswer, MailboxResponse } from './shared/types.ts';
 import type { TriggerRecord } from './triggers.ts';
 
-/** The sealed user name and password: what the runner opens at most (runner/src/mail.ts), with the tag. */
-export const MAILBOX_CIPHERTEXT_MAX_BYTES = 4096;
-
-export const MAILBOX_LIMIT: CodeLimit = {
+const MAILBOX_LIMIT: CodeLimit = {
   maxBytes: MAILBOX_CIPHERTEXT_MAX_BYTES,
   tooLarge: 'mailbox_too_large',
   invalid: 'invalid_mailbox',
@@ -39,7 +36,7 @@ export const MAILBOX_LIMIT: CodeLimit = {
 };
 
 /** The whole request: the server's name, the sealed bytes in base64url, the page's key and the iv. */
-export const MAILBOX_BODY_MAX = 8 * 1024;
+const MAILBOX_BODY_MAX = 8 * 1024;
 
 const reportSchema = z.strictObject(
   {
@@ -77,7 +74,7 @@ export function registerMailboxRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   /** Sends `trigger` and answers with the runner's word, or says the workspace is not there. */
   const relay = async (c: Context<Env>, user: string, record: TriggerRecord | null): Promise<Response> => {
-    if (!record) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+    if (!record) return workspaceOffline(c);
     const settled = server.triggers.settled(user, record.id);
     const outcome = settled ? (await settled).outcome : null;
     const body: MailboxAnswer = outcome
@@ -113,7 +110,7 @@ export function registerMailboxRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.put(
     '/api/mailbox',
-    bodyLimit({ maxSize: MAILBOX_BODY_MAX, onError: (c) => apiError(c, 413, MAILBOX_LIMIT.tooLarge, MAILBOX_LIMIT.message) }),
+    bodyMax(MAILBOX_BODY_MAX, MAILBOX_LIMIT.message, MAILBOX_LIMIT.tooLarge),
     async (c) => {
       let raw: unknown;
       try {
@@ -151,7 +148,7 @@ export function registerMailboxRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   // The runner: what it holds. The hub's row follows it, also a refusal at an agent's use (the page
   // then asks for the password anew) and, after a new workspace token, the new runner's file or none.
-  app.put('/api/workspace/mailbox', bodyLimit({ maxSize: 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 1 KB') }), async (c) => {
+  app.put('/api/workspace/mailbox', bodyMax(1024, 'the body may have at most 1 KB'), async (c) => {
     const body = await readBody(c, reportSchema);
     if (body instanceof Response) return body;
     const user = c.get('user');

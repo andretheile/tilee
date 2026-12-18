@@ -20,6 +20,7 @@ import { navigate, useApplyTheme, usePath, useThemeTokens } from './hooks.ts';
 import { holdReload } from './page-build.ts';
 import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from './sheet.ts';
 import { t, useLanguage } from './i18n/index.ts';
+import { shownTitle } from './tile-names.ts';
 
 const client = new BoardClient();
 /** The look while a board loads: the standard look in the system's light or dark. */
@@ -111,11 +112,11 @@ function BoardApp({ path }: { path: string }) {
   }, [welcome, state.onboarding, path, invite, reset]);
   useEffect(() => {
     if (!board || sharingPage) return;
-    const widgetTitle = sheet ? board.widgets[sheet]?.manifest.title ?? sheet : null;
+    const widgetTitle = sheet ? shownTitle(board.widgets[sheet]?.manifest) ?? sheet : null;
     // A folder's page, and a tile opened over it: the folder's name after the tile's.
     const key = folderOfPath(path)?.key;
     const folder = key ? folderByKey(board.board.pinned, key) : null;
-    const folderTitle = folder ? folderName(folder, (name) => board.widgets[name]?.manifest.title) : null;
+    const folderTitle = folder ? folderName(folder, (name) => shownTitle(board.widgets[name]?.manifest)) : null;
     document.title = [widgetTitle, folderTitle, boardTitle(board.board.title), board.appName].filter(Boolean).join(' · ');
   }, [board, sheet, sharingPage, path]);
 

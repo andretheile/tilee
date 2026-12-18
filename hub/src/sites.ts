@@ -20,19 +20,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
 import { USER_ID_PATTERN } from './config.ts';
-import { isNotFound } from './files.ts';
+import { isNotFound, swapDir } from './files.ts';
 import { randomSecret } from './secrets.ts';
 import { BOARD_VIEWS, type BoardView } from './shared/types.ts';
-import {
-  checkSiteFiles,
-  SITE_MANIFEST_MAX_BYTES,
-  SITE_MAX_FILES,
-  SITE_NAME_PATTERN,
-  SITES_MAX,
-  siteFileType,
-  sitePathProblem,
-  type SiteManifest,
-} from './site-rules.ts';
+import { SITE_MANIFEST_MAX_BYTES, SITE_MAX_FILES, SITE_NAME_PATTERN, SITES_MAX, siteFileType, sitePathProblem } from '@tilee/rules/sites';
+import { checkSiteFiles, type SiteManifest } from './site-rules.ts';
 
 /** The header line of an upload is at most this long. */
 export const SITE_HEADER_MAX_BYTES = 256 * 1024;
@@ -358,22 +350,7 @@ export class SiteStore {
         await fs.rm(path.join(this.#dataDir, 'users', user), { recursive: true, force: true });
         throw new AccountGone(user);
       }
-      const target = path.join(base, name);
-      const old = path.join(base, `.old-${name}-${randomSecret().slice(0, 10)}`);
-      let moved = false;
-      try {
-        fsSync.renameSync(target, old);
-        moved = true;
-      } catch (error) {
-        if (!isNotFound(error)) throw error;
-      }
-      try {
-        fsSync.renameSync(incoming, target);
-      } catch (error) {
-        if (moved) fsSync.renameSync(old, target);
-        throw error;
-      }
-      if (moved) await fs.rm(old, { recursive: true, force: true });
+      await swapDir(incoming, path.join(base, name), path.join(base, `.old-${name}-${randomSecret().slice(0, 10)}`));
       return index;
     } catch (error) {
       await fs.rm(incoming, { recursive: true, force: true });

@@ -5,22 +5,29 @@
 //
 // One text that the hub and the runner both import (the workspace package @tilee/rules);
 // hub/test/board-rules.test.ts holds the runner's use of it together. It imports nothing, so that
-// Node runs it as it is in the hub's image and in a workspace's; Buffer is Node's.
+// Node runs it as it is in the hub's image and in a workspace's. The page reads the board's model
+// from it too (through hub/src/shared), so it uses nothing that only Node has.
 
-/** A widget's name. */
-export const RULES_WIDGET_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
-/** A reference to another account's widget on a board. */
-const RULES_WIDGET_REF = /^@[a-z0-9][a-z0-9_-]{0,39}\/[a-z0-9][a-z0-9-]{0,39}$/;
-export const RULES_GRID_COLUMNS = 12;
-/** The last row a tile of an edit may reach, as the runner checks an edit. */
-const RULES_MAX_ROW = 10_000;
+/** A widget's name: `widgets/<name>/` in the workspace. */
+export const WIDGET_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /**
- * A board's tiles, the tiles of its folders included: a board.json that holds more is
- * not laid out, and what reads one here counts them before it looks at any.
+ * A widget someone else shares, as it appears in board.json: `@<owner handle>/<widget name>`.
+ * The handle follows the pattern of a user id (USER_ID_PATTERN).
  */
-export const RULES_MAX_TILES = 200;
-/** A folder's name, its `groupTitle`. */
-export const RULES_GROUP_TITLE_MAX = 60;
+export const WIDGET_REF_PATTERN = /^@([a-z0-9][a-z0-9_-]{0,39})\/([a-z0-9][a-z0-9-]{0,39})$/;
+export const GRID_COLUMNS = 12;
+/** The last row a tile of an edit may reach, as the runner checks an edit. */
+export const MAX_ROW = 10_000;
+/**
+ * How many widgets a board may have, the tiles of its folders included, and so how many tiles an
+ * arrangement may have: a board.json that holds more is not laid out, and what reads one here counts
+ * them before it looks at any.
+ */
+export const BOARD_MAX_WIDGETS = 200;
+/** The longest name of a folder (`groupTitle`). */
+export const GROUP_TITLE_MAX = 60;
+/** The highest place an entry may have in its column on a phone (`phone`): a column holds at most as many entries as a board tiles. */
+export const PHONE_MAX = BOARD_MAX_WIDGETS;
 /** How far down a new tile's free spot is looked for. */
 const PLACE_ROWS = 100_000;
 
@@ -29,26 +36,44 @@ type Json = Record<string, unknown>;
 export const isJsonObject = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isPrimitive = (v: unknown) => v === null || ['string', 'number', 'boolean'].includes(typeof v);
 const isInt = (v: unknown): v is number => Number.isInteger(v);
+/** A text's size in UTF-8 bytes, as Node's Buffer.byteLength counts it (a lone surrogate as the 3 bytes of U+FFFD). */
+const utf8Bytes = (text: string): number => new TextEncoder().encode(text).byteLength;
+/** An entry's place in its column on a phone, as it is kept: a whole number from 0 to PHONE_MAX, or none. */
+export const phoneField = (v: unknown): { phone?: number } => (isInt(v) && v >= 0 && v <= PHONE_MAX ? { phone: v } : {});
+/** A tile's collapse, as it is kept: true (the user collapsed it) or false (the user opened it), or none (by itself). */
+export const collapsedField = (v: unknown): { collapsed?: boolean } => (typeof v === 'boolean' ? { collapsed: v } : {});
 
 /** An own property, also for a key such as "__proto__" that JSON.parse can produce. */
 function setOwn(target: Json, key: string, value: unknown): void {
   Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
 }
 
-/** A tile: five fields, on the board's grid or on a folder's own. */
-export interface Tile {
+/** A tile: on the board, in a folder (on the folder's own grid) and on the page alike. */
+export interface PinnedTile {
   widget: string;
   x: number;
   y: number;
   w: number;
   h: number;
+  /** Its place in the column on a phone, on the board and in a folder (phoneOrder); never on the page. */
+  phone?: number;
+  /**
+   * On the board and in a folder, never on the page: true, the person collapsed it to its bar, also
+   * while it has something to show; false, the person opened it, also while its page says it is empty;
+   * none, it is collapsed exactly while its page says it is empty (`body.is-empty`).
+   */
+  collapsed?: boolean;
 }
 
 /**
- * A folder of `pinned`: a named set of tiles that is one cover on the board. `folder` is its key (the
- * pattern of a widget's name), which names its address and its chat; `cover` names one of its tiles.
+ * A folder: a named set of tiles that is one cover on the board. `folder` is its key (the pattern of
+ * a widget's name), fixed for its life, which names its address (`/folder/<key>`) and its chat; equal
+ * to a tile's name only when that tile is in this folder. `groupTitle` is its name; without one, its
+ * cover tile's title stands in, and without that its key. `cover` names one of its tiles, whose cover
+ * is the folder's; without it the page makes the cover from the folder's tiles. A folder holds at
+ * least one tile, and no folder.
  */
-export interface Folder {
+export interface PinnedFolder {
   folder: string;
   groupTitle?: string;
   cover?: string;
@@ -56,21 +81,23 @@ export interface Folder {
   y: number;
   w: number;
   h: number;
-  subTiles: Tile[];
+  /** Its place in the board's column on a phone (phoneOrder). */
+  phone?: number;
+  subTiles: PinnedTile[];
 }
 
 /** An entry of `pinned`: a tile or a folder. */
-export type Entry = Tile | Folder;
+export type PinnedEntry = PinnedTile | PinnedFolder;
 
-export function isFolderEntry(entry: Entry): entry is Folder {
+export function isFolder(entry: PinnedEntry): entry is PinnedFolder {
   return 'folder' in entry;
 }
 
-/** Every widget a list of entries names, the tiles of its folders too. */
-export function allTileWidgets(entries: readonly Entry[]): string[] {
+/** Every widget name or `@owner/name` reference a list of entries names, the tiles of its folders included. */
+export function allPinnedWidgets(entries: readonly PinnedEntry[]): string[] {
   const out: string[] = [];
   for (const entry of entries) {
-    if (isFolderEntry(entry)) for (const sub of entry.subTiles) out.push(sub.widget);
+    if (isFolder(entry)) for (const sub of entry.subTiles) out.push(sub.widget);
     else out.push(entry.widget);
   }
   return out;
@@ -79,12 +106,12 @@ export function allTileWidgets(entries: readonly Entry[]): string[] {
 /**
  * How many tiles a `pinned` list of a file holds, every list of a folder's tiles included, valid or
  * not (a folder itself is no tile): what is counted before any tile is looked at. It stops as soon as the count
- * is over `RULES_MAX_TILES`, so it takes at most that many steps.
+ * is over `BOARD_MAX_WIDGETS`, so it takes at most that many steps.
  */
 export function countFileTiles(pinned: readonly unknown[]): number {
   let count = pinned.length;
   for (const entry of pinned) {
-    if (count > RULES_MAX_TILES) break;
+    if (count > BOARD_MAX_WIDGETS) break;
     // A folder is no tile of its own: its tiles count in its place.
     if (isJsonObject(entry) && Array.isArray(entry.subTiles)) count += entry.subTiles.length - (entry.folder !== undefined ? 1 : 0);
   }
@@ -168,55 +195,57 @@ export interface Merged {
  * is kept with its name and those of its tiles that the page cannot have shown either and does not
  * name; a tile just put into a folder that the page has joins that folder's tiles. Each kept tile
  * passes the checks of a tile and is moved down, on its folder's own grid, below the tiles it would
- * overlap. A file over `RULES_MAX_TILES` tiles, counted first, gives nothing: such a board is not laid
- * out, so the page cannot have shown any of it.
+ * overlap. A file over `BOARD_MAX_WIDGETS` tiles, counted first, gives nothing: such a board is not laid
+ * out, so the page cannot have shown any of it. Every entry, a folder's tiles too, keeps its place on
+ * a phone (`phone`) when it has a whole number there, and every tile its collapse (`collapsed`) when it
+ * is true or false; an entry no longer pinned takes its own with it.
  */
-export function mergePinned(fromFile: unknown, page: readonly Entry[], unseen: (widget: string) => boolean, exists: (widget: string) => boolean): Merged {
+export function mergePinned(fromFile: unknown, page: readonly PinnedEntry[], unseen: (widget: string) => boolean, exists: (widget: string) => boolean): Merged {
   const kept: string[] = [];
   const dropped: string[] = [];
-  const placed: Entry[] = [];
+  const placed: PinnedEntry[] = [];
   const present = (widget: string): boolean => {
     if (widget.startsWith('@') || exists(widget)) return true;
     dropped.push(widget);
     return false;
   };
   for (const entry of page) {
-    if (!isFolderEntry(entry)) {
-      if (present(entry.widget)) placed.push({ widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h });
+    if (!isFolder(entry)) {
+      if (present(entry.widget)) placed.push({ widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h, ...phoneField(entry.phone), ...collapsedField(entry.collapsed) });
       continue;
     }
-    const subs = entry.subTiles.filter((sub) => present(sub.widget)).map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h }));
+    const subs = entry.subTiles.filter((sub) => present(sub.widget)).map(({ widget, x, y, w, h, phone, collapsed }) => ({ widget, x, y, w, h, ...phoneField(phone), ...collapsedField(collapsed) }));
     if (subs.length > 0) placed.push(folderOf(entry, subs));
   }
   const pinned: unknown[] = [...placed];
   const fromPage = placed.length;
-  const named = new Set(allTileWidgets(page));
-  const folders = new Set(page.filter(isFolderEntry).map((f) => f.folder));
+  const named = new Set(allPinnedWidgets(page));
+  const folders = new Set(page.filter(isFolder).map((f) => f.folder));
   /** The file's tiles of folder `entry` that the page cannot have shown and does not name, onto `onto`. */
-  const keepSubTiles = (entry: Json, onto: Tile[]): Tile[] => {
+  const keepSubTiles = (entry: Json, onto: PinnedTile[]): PinnedTile[] => {
     const out = [...onto];
     for (const sub of Array.isArray(entry.subTiles) ? entry.subTiles : []) {
-      if (!isJsonObject(sub) || typeof sub.widget !== 'string' || !(RULES_WIDGET_NAME.test(sub.widget) || RULES_WIDGET_REF.test(sub.widget))) continue;
+      if (!isJsonObject(sub) || typeof sub.widget !== 'string' || !(WIDGET_NAME_PATTERN.test(sub.widget) || WIDGET_REF_PATTERN.test(sub.widget))) continue;
       if (named.has(sub.widget) || !unseen(sub.widget)) continue;
       const { x, y, w, h } = sub;
-      if (!isInt(x) || !isInt(y) || !isInt(w) || !isInt(h) || x < 0 || y < 0 || w < 1 || h < 1 || x + w > RULES_GRID_COLUMNS || y + h > RULES_MAX_ROW) continue;
-      const tile: Tile = { widget: sub.widget, x, y, w, h };
-      while (out.some((t) => overlaps(t, tile)) && tile.y < RULES_MAX_ROW) tile.y += 1;
+      if (!isInt(x) || !isInt(y) || !isInt(w) || !isInt(h) || x < 0 || y < 0 || w < 1 || h < 1 || x + w > GRID_COLUMNS || y + h > MAX_ROW) continue;
+      const tile: PinnedTile = { widget: sub.widget, x, y, w, h, ...phoneField(sub.phone), ...collapsedField(sub.collapsed) };
+      while (out.some((t) => overlaps(t, tile)) && tile.y < MAX_ROW) tile.y += 1;
       named.add(sub.widget);
       kept.push(sub.widget);
       out.push(tile);
     }
     return out;
   };
-  const file = Array.isArray(fromFile) && countFileTiles(fromFile) <= RULES_MAX_TILES ? fromFile : [];
+  const file = Array.isArray(fromFile) && countFileTiles(fromFile) <= BOARD_MAX_WIDGETS ? fromFile : [];
   for (const entry of file) {
     if (!isJsonObject(entry)) continue;
     if (entry.folder !== undefined) {
-      if (typeof entry.folder !== 'string' || !RULES_WIDGET_NAME.test(entry.folder)) continue;
+      if (typeof entry.folder !== 'string' || !WIDGET_NAME_PATTERN.test(entry.folder)) continue;
       const key = entry.folder;
-      const index = placed.slice(0, fromPage).findIndex((e) => isFolderEntry(e) && e.folder === key);
+      const index = placed.slice(0, fromPage).findIndex((e) => isFolder(e) && e.folder === key);
       const ours = placed[index];
-      if (ours && isFolderEntry(ours)) {
+      if (ours && isFolder(ours)) {
         // A folder the page has: something may have put a tile into it a moment ago.
         placed[index] = folderOf(ours, keepSubTiles(entry, ours.subTiles));
         pinned[index] = placed[index];
@@ -224,12 +253,12 @@ export function mergePinned(fromFile: unknown, page: readonly Entry[], unseen: (
       }
       if (folders.has(key)) continue;
       const { x, y, w, h } = entry;
-      if (!isInt(x) || !isInt(y) || !isInt(w) || !isInt(h) || x < 0 || y < 0 || w < 1 || h < 1 || x + w > RULES_GRID_COLUMNS || y + h > RULES_MAX_ROW) continue;
+      if (!isInt(x) || !isInt(y) || !isInt(w) || !isInt(h) || x < 0 || y < 0 || w < 1 || h < 1 || x + w > GRID_COLUMNS || y + h > MAX_ROW) continue;
       const subs = keepSubTiles(entry, []);
       if (subs.length === 0) continue;
       folders.add(key);
-      const folder = folderOf({ folder: key, groupTitle: typeof entry.groupTitle === 'string' ? entry.groupTitle.trim() : undefined, cover: typeof entry.cover === 'string' ? entry.cover : undefined, x, y, w, h, subTiles: [] }, subs);
-      while (placed.some((t) => overlaps(t, folder)) && folder.y < RULES_MAX_ROW) folder.y += 1;
+      const folder = folderOf({ folder: key, groupTitle: typeof entry.groupTitle === 'string' ? entry.groupTitle.trim() : undefined, cover: typeof entry.cover === 'string' ? entry.cover : undefined, x, y, w, h, ...phoneField(entry.phone), subTiles: [] }, subs);
+      while (placed.some((t) => overlaps(t, folder)) && folder.y < MAX_ROW) folder.y += 1;
       placed.push(folder);
       pinned.push(folder);
       continue;
@@ -242,8 +271,8 @@ export function mergePinned(fromFile: unknown, page: readonly Entry[], unseen: (
       pinned.push(entry); // the builder's own entry, as it wrote it; bin/board check reports it
       continue;
     }
-    const tile: Tile = { widget: entry.widget, x: x as number, y: y as number, w: w as number, h: h as number };
-    while (placed.some((t) => overlaps(t, tile)) && tile.y < RULES_MAX_ROW) tile.y += 1;
+    const tile: PinnedTile = { widget: entry.widget, x: x as number, y: y as number, w: w as number, h: h as number, ...phoneField(entry.phone), ...collapsedField(entry.collapsed) };
+    while (placed.some((t) => overlaps(t, tile)) && tile.y < MAX_ROW) tile.y += 1;
     placed.push(tile);
     pinned.push(tile);
   }
@@ -252,19 +281,20 @@ export function mergePinned(fromFile: unknown, page: readonly Entry[], unseen: (
 
 /**
  * A folder as it is written: its key, its name when it is one the hub reads, its cover when that is
- * one of `subTiles`, its place, and `subTiles`.
+ * one of `subTiles`, its place, its place on a phone, and `subTiles`.
  */
-function folderOf(folder: Folder, subTiles: Tile[]): Folder {
+function folderOf(folder: PinnedFolder, subTiles: PinnedTile[]): PinnedFolder {
   const title = folder.groupTitle?.trim();
   const cover = folder.cover !== undefined && subTiles.some((t) => t.widget === folder.cover) ? folder.cover : undefined;
   return {
     folder: folder.folder,
-    ...(title && title.length <= RULES_GROUP_TITLE_MAX ? { groupTitle: title } : {}),
+    ...(title && title.length <= GROUP_TITLE_MAX ? { groupTitle: title } : {}),
     ...(cover !== undefined ? { cover } : {}),
     x: folder.x,
     y: folder.y,
     w: folder.w,
     h: folder.h,
+    ...phoneField(folder.phone),
     subTiles,
   };
 }
@@ -322,7 +352,7 @@ export function foldersFromTopics(text: string): string | null {
       for (const k of ['x', 'y', 'w', 'h', ...rest]) if (k in entry) setOwn(out, k, entry[k]);
       return out;
     }
-    const w = isInt(entry.w) ? Math.min(Math.max(entry.w, 6), RULES_GRID_COLUMNS) : 6;
+    const w = isInt(entry.w) ? Math.min(Math.max(entry.w, 6), GRID_COLUMNS) : 6;
     const h = isInt(entry.h) && entry.h >= 1 ? entry.h : 3;
     const moved = subs.map((sub) => {
       if (!isJsonObject(sub) || !isInt(sub.y)) return sub;
@@ -374,13 +404,13 @@ export function boardWithPage(board: Json, pinned: unknown[] | null): Json {
  * board.json with `name`'s tile taken off the board and the page (a widget removed from a board on
  * the hub); null when the file is no board to change, the same text when it named none.
  * A tile of a folder is taken out of its folder; a folder left without a tile goes, and a cover tile
- * takes `cover` with it. A board over `RULES_MAX_TILES` tiles, counted first, is no board to change.
+ * takes `cover` with it. A board over `BOARD_MAX_WIDGETS` tiles, counted first, is no board to change.
  */
 export function withoutTile(text: string, name: string): string | null {
   const parsed = parseBoardText(text);
   if (!parsed.ok) return null;
   const board = parsed.board;
-  if (Array.isArray(board.pinned) && countFileTiles(board.pinned) > RULES_MAX_TILES) return null;
+  if (Array.isArray(board.pinned) && countFileTiles(board.pinned) > BOARD_MAX_WIDGETS) return null;
   const named = (t: unknown) => isJsonObject(t) && t.widget === name;
   let changed = false;
   const out: Json = {};
@@ -421,10 +451,10 @@ export function withoutTile(text: string, name: string): string | null {
 /** The first free spot, row by row from the top, beside the whole tiles of `pinned`, for a tile of this size (2 to 12 wide, 1 to 48 high). */
 function freeSpot(pinned: readonly unknown[], size: { w: number; h: number }): { x: number; y: number; w: number; h: number } | null {
   const tiles = pinned.filter((t): t is { x: number; y: number; w: number; h: number } => isJsonObject(t) && ['x', 'y', 'w', 'h'].every((k) => isInt(t[k])));
-  const w = Math.min(Math.max(size.w, 2), RULES_GRID_COLUMNS);
+  const w = Math.min(Math.max(size.w, 2), GRID_COLUMNS);
   const h = Math.min(Math.max(size.h, 1), 48);
   for (let y = 0; y < PLACE_ROWS; y++) {
-    for (let x = 0; x + w <= RULES_GRID_COLUMNS; x++) {
+    for (let x = 0; x + w <= GRID_COLUMNS; x++) {
       const tile = { x, y, w, h };
       if (!tiles.some((t) => overlaps(t, tile))) return tile;
     }
@@ -450,7 +480,7 @@ export function withTile(text: string, name: string, size: { w: number; h: numbe
   const pinned = record.pinned === undefined ? [] : record.pinned;
   if (!Array.isArray(pinned)) return null;
   // Counted before any tile is looked at: a board over the limit is not laid out, and is no board to add to.
-  if (countFileTiles(pinned) > RULES_MAX_TILES) return null;
+  if (countFileTiles(pinned) > BOARD_MAX_WIDGETS) return null;
   // A widget is on the board once, as a tile or in a folder: one named twice leaves the board without tiles.
   if (namesWidget(pinned, name)) return 'pinned';
   const spot = freeSpot(pinned, { w: size?.w ?? 4, h: size?.h ?? 3 });
@@ -475,7 +505,7 @@ export function candidate(base: string, n: number): string | null {
   if (n === 1) return base;
   const suffix = `-${n}`;
   const name = `${base.slice(0, 40 - suffix.length).replace(/-+$/, '')}${suffix}`;
-  return RULES_WIDGET_NAME.test(name) ? name : null;
+  return WIDGET_NAME_PATTERN.test(name) ? name : null;
 }
 
 // ---------------------------------------------------------------- what a take may bring
@@ -579,7 +609,7 @@ export function takeFilesProblem(files: ReadonlyArray<{ path: string; content: s
     if (!TAKE_FILE.test(file.path)) return `"${file.path.slice(0, 80)}" is not a file a taken widget may have (index.html, widget.json, refresh.*, connect.* or job.*)`;
     if (seen.has(file.path)) return `${file.path} is there twice`;
     seen.add(file.path);
-    const size = Buffer.byteLength(file.content);
+    const size = utf8Bytes(file.content);
     if (size > TAKE_FILE_MAX_BYTES) return `${file.path} is larger than 256 KB`;
     total += size;
   }
@@ -602,7 +632,7 @@ export const HANDOVER_MESSAGE = 'The board as it was on the hub';
 export function isHandoverPath(rel: string): boolean {
   if (rel === 'board.json' || rel === 'theme.json') return true;
   const parts = rel.split('/');
-  return parts.length === 3 && parts[0] === 'widgets' && RULES_WIDGET_NAME.test(parts[1] ?? '') && (parts[2] === 'index.html' || parts[2] === 'widget.json');
+  return parts.length === 3 && parts[0] === 'widgets' && WIDGET_NAME_PATTERN.test(parts[1] ?? '') && (parts[2] === 'index.html' || parts[2] === 'widget.json');
 }
 
 /**
@@ -621,8 +651,8 @@ export function takenTileProblem(indexHtml: string | undefined, widgetJson: stri
   }
   const shape = manifestShapeProblem(manifest);
   if (shape) return shape;
-  const html = Buffer.byteLength(indexHtml);
-  const json = Buffer.byteLength(widgetJson);
+  const html = utf8Bytes(indexHtml);
+  const json = utf8Bytes(widgetJson);
   if (html > TAKE_FILE_MAX_BYTES) return 'index.html is larger than 256 KB';
   if (json > TAKE_FILE_MAX_BYTES) return 'widget.json is larger than 256 KB';
   if (html + json > TAKE_TOTAL_MAX_BYTES) return 'the files are larger than 512 KB together';

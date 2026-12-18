@@ -24,7 +24,7 @@
 import { DatabaseSync, StatementSync, type DatabaseSyncOptions, type PrepareOptions } from 'node:sqlite';
 
 /** How many statements a connection keeps by default: more than the hub's SQL texts that run often. */
-export const MAX_STATEMENTS = 1000;
+const MAX_STATEMENTS = 1000;
 
 /** The methods after which a statement is no longer the same for every caller. */
 const OWN_AFTER = Object.getOwnPropertyNames(StatementSync.prototype).filter((name) => name === 'iterate' || name.startsWith('set'));

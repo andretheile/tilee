@@ -31,8 +31,8 @@
 //     `bin/board suggest-build` needs the run id for its path.
 //   - A run token is made when the run starts (its trigger is sent) and ends with the run. The hub
 //     keeps only its hash. What a run token may do is in runTokenAllows() below. Every
-//     run gets one, builder runs too, and what it may do depends on the kind of run (the same list
-//     as runTokenMay in hub/src/auth.ts); a path outside it answers 403 token_not_allowed.
+//     run gets one, builder runs too, and what it may do depends on the kind of run (the hub's own
+//     list, runTokenMay in rules/run-paths.ts); a path outside it answers 403 token_not_allowed.
 //   - An `end` event of an assistant run may carry "reverted": at most 50 paths of at most 300
 //     characters. The hub adds a notice message that names them. Also
 //     "stray", the folder its new files went to (`.board/stray-<run id>[-n]`, anything else is
@@ -242,9 +242,10 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { isModelName } from '../../rules/model-names.ts';
 import { askDigestPart, readAsk } from '../../rules/job-ask.ts';
-import { tileRunDigest } from '../src/tile-runs.ts';
+import { runTokenMay } from '../../rules/run-paths.ts';
+import { tileRunDigest } from '../../rules/tile-runs.ts';
+import { isSnapshotPath, playbookOf, SNAPSHOT_MAX_BYTES, SNAPSHOT_MAX_FILE_BYTES } from '../../rules/snapshot.ts';
 
-export const ALLOWED_PATH = /^(board\.json|theme\.json|widgets\/[a-z0-9][a-z0-9-]{0,39}\/(index\.html|widget\.json))$/;
 const WIDGET_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const TOKEN_FORMAT = /^bw_[A-Za-z0-9_-]{43}$/;
 const MB = 1024 * 1024;
@@ -271,6 +272,8 @@ export interface RefreshState {
   message: string;
   /** Declared secrets that were not set for the last run; left out when none. */
   missingSecrets?: string[];
+  /** When the script last ended its refresh window; left out when never. */
+  windowEnded?: string;
 }
 
 export interface Trigger {
@@ -314,6 +317,8 @@ export interface LibraryEntry {
   offeredAt: string | null;
   /** An idea of a gallery the hub follows, by the gallery's id and host. */
   gallery?: { id: string; host: string | null };
+  /** Its files hold instructions for the assistant, which a take leaves out. */
+  playbook?: true;
 }
 
 /** An entry with what `GET /api/library/:id` adds. */
@@ -333,7 +338,7 @@ export interface PreparedUpload {
 }
 
 const OFFER_PROBLEM_REASONS = ['not_allowed', 'too_large', 'too_large_total', 'not_text', 'link', 'secret_value'];
-const OFFER_FILE = /^(?:index\.html|widget\.json|example\.json|(?:refresh|connect)\.[a-z0-9]{1,8})$/;
+const OFFER_FILE = /^(?:index\.html|widget\.json|example\.json|playbook\.md|(?:refresh|connect)\.[a-z0-9]{1,8})$/;
 
 export interface HubEvent {
   type: 'board' | 'widget' | 'history' | 'agents' | 'login' | 'chat' | 'now' | 'routines' | 'models' | 'secrets' | 'connect' | 'jobs' | 'storage';
@@ -509,7 +514,7 @@ export type RunEvent =
   | { type: 'activity'; label: string }
   | {
       type: 'end'; ok: boolean; text: string; error: { kind: ErrorKind; message: string } | null; commit: string | null; reverted?: string[]; stray?: string; moved?: string[];
-      model?: string; effortIgnored?: true; modelAs?: string;
+      model?: string; effortIgnored?: true; modelAs?: string; widgets?: string[]; offers?: string[];
     };
 
 export type RunKind = 'builder' | 'assistant' | 'routine';
@@ -551,6 +556,8 @@ export interface ChatMessage {
   routine?: RoutineRef;
   /** A build suggestion attached to an assistant's answer. */
   suggestion?: { request: string };
+  /** The next steps of the answer's run (bin/board suggest). */
+  next?: string[];
   /** The model that answered, as the runner reported it. */
   model?: string;
   /** The files the message carries. */
@@ -595,6 +602,8 @@ export interface ChatState {
   partial: Map<string, string>;
   /** The build suggestion of a run. */
   suggestions: Map<string, string>;
+  /** The next steps a run suggests (bin/board suggest). */
+  next: Map<string, string[]>;
   /** What a routine run gets as its prompt, and whether the routine is quiet. */
   routineRuns: Map<string, { prompt: string; quiet: boolean }>;
   idleTimers: Map<string, ReturnType<typeof setTimeout>>;
@@ -720,6 +729,8 @@ export interface UserState {
   /** Routine runs started per day in the user's time zone. */
   routineDay: { date: string; count: number };
   timezone: string | null;
+  /** The account's language as the hub sends it beside the time zone (BOARD_LANGUAGE); null: not sent. */
+  language?: string | null;
   /** Open `GET /api/events` streams of the user's sessions. */
   sessionStreams: Set<http.ServerResponse>;
   /** The history, also each widget's own, and the widgets a commit removed. */
@@ -747,6 +758,14 @@ export interface UserState {
   /** What bin/board tell sent, and the channels the user switched on for it (none: 409 no_channel). */
   tells: string[];
   tellChannels: Array<'telegram' | 'mail'>;
+  /**
+   * The board that arranges itself: what GET /api/workspace/arrange answers (null: 404), every order a
+   * run sent on PUT /api/workspace/runs/:run/arrange, and what the mock answers to it (null: the order
+   * stored as sent, nothing moved, 5 left).
+   */
+  arrangeSummary: unknown;
+  arrangeOrders: unknown[];
+  arrangeAnswer: { status: number; body: unknown } | null;
   /** The queries waiting for their answer, and every answer that arrived. */
   dbPending: Map<string, { rows: number; resolve: (answer: unknown) => void }>;
   dbAnswers: Array<{ id: string; answer: unknown }>;
@@ -862,12 +881,12 @@ function newUser(id: string): UserState {
     pending: new Map(), outcomes: [], events: [], uploads: [], mailboxReports: 0, chatUploads: new Map(), given: new Map(), connections: 0, agentReports: 0, assumedSignedIn: new Set(), activeAgent: null, logins: new Map(), loginStarts: [],
     chat: {
       messages: [], runs: new Map(), conversations: { assistant: newConversationState(), builder: newConversationState() },
-      events: new Map(), partial: new Map(), suggestions: new Map(), routineRuns: new Map(), idleTimers: new Map(),
+      events: new Map(), partial: new Map(), suggestions: new Map(), next: new Map(), routineRuns: new Map(), idleTimers: new Map(),
     },
     now: [], tileLines: new Map(), todayLines: [], nowNote: null, routines: [], routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
     unprotectedReports: 0, secretsUnprotected: false, checks: new Map(), separation: {},
     internet: { assistant: 'search', routine: 'off', sites: [] },
-    jobs: new Map(), jobRequests: [], routineRunAsks: [], tells: [], tellChannels: [], dbPending: new Map(), dbAnswers: [], assistantReports: [],
+    jobs: new Map(), jobRequests: [], routineRunAsks: [], tells: [], tellChannels: [], arrangeSummary: null, arrangeOrders: [], arrangeAnswer: null, dbPending: new Map(), dbAnswers: [], assistantReports: [],
     projects: { record: [], requests: [], state: [] },
     offers: new Map(), offerUploads: [], tileRuns: new Map(), tileRunUploads: [], sites: { draft: new Map(), published: new Map() }, offerChecks: [], offerCheckProject: null, offerCards: new Map(), publishes: new Map(), publishDone: [], exports: new Map(),
     models: Object.fromEntries(AGENTS.map((a) => [a, noSettings()])),
@@ -1477,6 +1496,22 @@ export class MockHub {
       return this.json(res, answer.status, answer.body);
     }
 
+    // ---- the board that arranges itself: the summary for an assistant's run, and the order (which the
+    // real hub takes only from the arranging routine's run; the mock answers with arrangeAnswer).
+    if (path === '/api/workspace/arrange' && method === 'GET') {
+      if (who.via !== 'run') throw new ApiError(403, 'run_token_required', 'the summary of the board is for a run of the assistant, with its run token');
+      if (user.arrangeSummary === null) throw new ApiError(404, 'not_found', 'no summary in the mock');
+      return this.json(res, 200, user.arrangeSummary);
+    }
+    if (/^\/api\/workspace\/runs\/[^/]+\/arrange$/.test(path) && method === 'PUT') {
+      if (who.via !== 'run') throw new ApiError(403, 'run_token_required', 'bin/board arrange --order is for a run of the assistant, with its run token');
+      const sent = (await this.body(req, 32 * 1024)) as { order?: unknown };
+      user.arrangeOrders.push(sent);
+      const order = Array.isArray(sent.order) ? sent.order : [];
+      const answer = user.arrangeAnswer ?? { status: 200, body: { arranged: { order, routine: 'Morning', at: new Date().toISOString() }, movedFirst: [], writesLeft: 5 } };
+      return this.json(res, answer.status, answer.body);
+    }
+
     // ---- what an assistant's run tells the user through their channels.
     const tell = /^\/api\/workspace\/runs\/[^/]+\/tell$/.exec(path);
     if (tell && method === 'POST') {
@@ -1582,15 +1617,15 @@ export class MockHub {
       const widgets = new Set<string>();
       let total = 0;
       for (const [p, text] of Object.entries(files)) {
-        if (!ALLOWED_PATH.test(p)) throw new ApiError(400, 'invalid_path', `Path not allowed: ${p}`);
+        if (!isSnapshotPath(p) && !(kind === 'draft' && playbookOf(p) !== null)) throw new ApiError(400, 'invalid_path', `Path not allowed: ${p}`);
         if (typeof text !== 'string') throw new ApiError(400, 'invalid_body', `File ${p} must be a string`);
         const size = Buffer.byteLength(text);
-        if (size > MB) throw new ApiError(413, 'too_large', `${p} is larger than 1 MB`);
+        if (size > SNAPSHOT_MAX_FILE_BYTES) throw new ApiError(413, 'too_large', `${p} is larger than 1 MB`);
         total += size;
         if (p.startsWith('widgets/')) widgets.add(p.split('/')[1] ?? '');
       }
       if (widgets.size > 200) throw new ApiError(413, 'too_large', 'More than 200 widgets');
-      if (total > 8 * MB) throw new ApiError(413, 'too_large', 'Snapshot is larger than 8 MB');
+      if (total > SNAPSHOT_MAX_BYTES) throw new ApiError(413, 'too_large', 'Snapshot is larger than 8 MB');
       const previous = user.snapshots[kind];
       const next: Snapshot = { commit: body.commit, files: files as Record<string, string>, at: new Date().toISOString() };
       user.snapshots[kind] = next;
@@ -1652,7 +1687,7 @@ export class MockHub {
 
     // ---- refresh status, refresh on request
     // What the hub kept of the last report, for a runner that starts again.
-    if (path === '/api/workspace/refresh-status' && method === 'GET') return this.json(res, 200, { widgets: user.refresh ?? {} });
+    if (path === '/api/workspace/refresh-status' && method === 'GET') return this.json(res, 200, { widgets: user.refresh ?? {}, ...(user.timezone ? { timezone: user.timezone } : {}), ...(user.language ? { language: user.language } : {}) });
     if (path === '/api/workspace/refresh-status' && method === 'PUT') {
       const body = (await this.body(req)) as { widgets?: unknown };
       const widgets = body?.widgets;
@@ -1661,13 +1696,13 @@ export class MockHub {
         const okTime = (v: unknown) => v === null || isIso(v);
         const missing = s?.missingSecrets;
         const okMissing = missing === undefined || (Array.isArray(missing) && missing.length <= 50 && missing.every(isSecretName));
-        if (!WIDGET_NAME.test(name) || !s || (s.ok !== null && typeof s.ok !== 'boolean') || !okTime(s.lastRun) || !okTime(s.lastSuccess) || !okTime(s.nextRun) || typeof s.message !== 'string' || s.message.length > 500 || !okMissing) {
+        if (!WIDGET_NAME.test(name) || !s || (s.ok !== null && typeof s.ok !== 'boolean') || !okTime(s.lastRun) || !okTime(s.lastSuccess) || !okTime(s.nextRun) || typeof s.message !== 'string' || s.message.length > 500 || !okMissing || (s.windowEnded !== undefined && !isIso(s.windowEnded))) {
           throw new ApiError(400, 'invalid_body', `Invalid refresh status for "${name}"`);
         }
       }
       user.refresh = { ...user.refresh, ...(widgets as Record<string, RefreshState>) }; // merged widget by widget
       user.uploads.push('status');
-      return this.json(res, 200, { ok: true });
+      return this.json(res, 200, { ok: true, ...(user.timezone ? { timezone: user.timezone } : {}), ...(user.language ? { language: user.language } : {}) });
     }
     if ((m = /^\/api\/workspace\/refresh\/([^/]+)$/.exec(path)) && method === 'POST') {
       const widget = m[1] ?? '';
@@ -2075,6 +2110,8 @@ export class MockHub {
     const extra: Partial<ChatMessage> = {};
     if (run.routine) extra.routine = run.routine;
     if (suggestion) extra.suggestion = { request: suggestion };
+    const next = user.chat.next.get(run.id);
+    if (next && end.ok && run.origin === 'chat') extra.next = next;
     if (end.model) extra.model = end.model;
     // A quiet routine with nothing to tell leaves no message.
     // A quiet routine's failure shows only in the routines panel.
@@ -2277,7 +2314,8 @@ export class MockHub {
       return true;
     }
     if (path === '/api/workspace/projects/state' && method === 'PUT') {
-      const body = (await this.body(req, 16 * 1024)) as { projects?: unknown[] };
+      // With each project's contract, as the hub takes it (projects-api.ts).
+      const body = (await this.body(req, 512 * 1024)) as { projects?: unknown[] };
       // As the hub: a state is kept only for a project of the record.
       const named = new Set(user.projects.record.map((p) => p.name));
       user.projects.state = Array.isArray(body.projects) ? body.projects.filter((p) => named.has(String((p as { name?: unknown })?.name))) : [];
@@ -3048,40 +3086,14 @@ export class MockHub {
   // ------------------------------------------------------------ run tokens, Now and routines
 
   /**
-   * What a run's token may do, by the kind of run (runTokenMay in
-   * hub/src/auth.ts); everything else is 403. A builder's may do what an assistant's may except a
-   * build suggestion, and also ask for a refresh, read the names of secrets and use the library.
+   * What a run's token may do: the hub's list (runTokenMay, rules/run-paths.ts), and, standing in for
+   * the hub's routes, a run's own paths (suggestion, next, tell, arrange) only for that run.
    */
   private runTokenAllows(method: string, path: string, run: string, user: UserState): boolean {
-    const mode = user.chat.runs.get(run)?.mode === 'builder' ? 'builder' : 'assistant';
-    const read = method === 'GET' || method === 'HEAD';
-    // A widget another user shares: an assistant's run in a chat only, never a routine's.
-    if (/^\/api\/shared\/[^/]+\/[^/]+\/data$/.test(path)) return mode === 'assistant' && !this.isRoutineRun(user, run) && (read || method === 'PUT');
-    if (/^\/api\/data\/[^/]+$/.test(path)) return read || method === 'PUT'; // a shared widget: checked at the write
-    if (path === '/api/check' || path === '/api/workspace/shares' || path === '/api/workspace/shared-with-me') return read;
-    if (path === '/api/now') return read || method === 'PUT';
-    if (/^\/api\/now\/[^/]+$/.test(path)) return method === 'DELETE';
-    if (path === '/api/now-note') return mode === 'assistant' && (method === 'PUT' || method === 'DELETE');
-    if (path === '/api/routines') return read || method === 'POST';
-    if (/^\/api\/routines\/[^/]+$/.test(path)) return method === 'PATCH' || method === 'DELETE';
-    const m = /^\/api\/workspace\/runs\/([^/]+)\/suggestion$/.exec(path);
-    if (m) return mode === 'assistant' && method === 'POST' && decodeURIComponent(m[1] ?? '') === run;
-    // bin/board tell, an assistant's run for its own run.
-    const told = /^\/api\/workspace\/runs\/([^/]+)\/tell$/.exec(path);
-    if (told) return mode === 'assistant' && method === 'POST' && decodeURIComponent(told[1] ?? '') === run;
-    // A builder asks the user to start a job; it starts nothing (the path refuses others).
-    if (path === '/api/workspace/jobs/requests') return method === 'POST';
-    // bin/board file list and remove.
-    if (path === '/api/workspace/files') return read;
-    if (/^\/api\/workspace\/files\/[^/]+$/.test(path)) return method === 'DELETE';
-    if (mode !== 'builder') return false;
-    if (/^\/api\/workspace\/refresh\/[^/]+$/.test(path)) return method === 'POST';
-    if (path === '/api/workspace/secrets') return read;
-    if (path === '/api/library/check') return method === 'POST';
-    if (path === '/api/library' || /^\/api\/library\/[^/]+$/.test(path)) return read;
-    if (/^\/api\/workspace\/runs\/[^/]+\/offers$/.test(path)) return method === 'POST';
-    if (path === '/api/widgets/search') return method === 'POST';
-    return false;
+    const kind = this.isRoutineRun(user, run) ? 'routine' : user.chat.runs.get(run)?.mode === 'builder' ? 'builder' : 'assistant';
+    if (!runTokenMay(kind, method, path)) return false;
+    const own = /^\/api\/workspace\/runs\/([^/]+)\/(?:suggestion|next|tell|arrange)$/.exec(path);
+    return !own || decodeURIComponent(own[1] ?? '') === run;
   }
 
   private hasAudience(user: UserState, widget: string): boolean {
@@ -3101,6 +3113,19 @@ export class MockHub {
       if (typeof request !== 'string' || !request.trim() || request.length > 2000) throw new ApiError(400, 'invalid_request', '"request" is 1 to 2,000 characters');
       user.chat.suggestions.set(run.id, request.trim()); // one per run: a second replaces the first
       this.json(res, 200, { ok: true });
+      return true;
+    }
+
+    // ---- the next steps under a run's answer (bin/board suggest), with the run's own token; a routine's are not shown
+    if ((m = /^\/api\/workspace\/runs\/([^/]+)\/next$/.exec(path)) && method === 'POST') {
+      const run = user.chat.runs.get(decodeURIComponent(m[1] ?? ''));
+      if (!run) throw new ApiError(404, 'unknown_run', 'No such run');
+      if (run.status !== 'running') throw new ApiError(409, 'run_ended', 'This run has ended');
+      const { texts } = (await this.body(req, 4096)) as { texts?: unknown };
+      if (!Array.isArray(texts) || texts.length < 1 || texts.length > 3 || !texts.every((t) => typeof t === 'string' && t.length > 0 && [...t].length <= 80)) throw new ApiError(400, 'invalid_suggestion', 'one to three texts of at most 80 characters');
+      if (run.origin === 'routine') return (this.json(res, 200, { shown: false, reason: 'routine' }), true);
+      user.chat.next.set(run.id, texts as string[]); // a second replaces the first
+      this.json(res, 200, { shown: true });
       return true;
     }
 

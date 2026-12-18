@@ -19,6 +19,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadOrCreateSecret } from './secrets.ts';
+import { writeFileAtomic } from './files.ts';
 
 export const SERVER_ID_PATTERN = /^[0-9a-f]{32}$/;
 /** The longest a hold lasts without being renewed. */
@@ -155,9 +156,7 @@ export function holdWorkspace(
       why: why.slice(0, 20),
       owner,
     };
-    const tmp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, `${JSON.stringify(hold)}\n`, { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    writeFileAtomic(file, `${JSON.stringify(hold)}\n`, { mode: 0o600 });
     return { ok: true as const, hold };
   });
 }

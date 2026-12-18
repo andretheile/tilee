@@ -24,11 +24,6 @@ import os from 'node:os';
 import type { Duplex } from 'node:stream';
 import type { Logger } from './log.ts';
 
-/**
- * A host of a project's list: a name, or `*.` and a name for that name and every name below it. Its
- * last part has a letter: an address (127.0.0.1) is no host name.
- */
-export const HOST_PATTERN = /^(\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 export const MAX_HOSTS = 20;
 
 /** Whether `host` (a name, lower case) is on `list`. */

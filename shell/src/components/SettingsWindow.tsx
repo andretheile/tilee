@@ -6,11 +6,13 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { loadPage, type BoardClient, type ClientState } from '../client.ts';
+import { focusByPage } from '../focus.ts';
 import { navigate } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { entryName, isLeaving, offersAccountSettings, settingsPath, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
 import { StorageNote, TimezonePanel, useStorage, zoneLabel } from './Account.tsx';
 import { AgentsPanel } from './Agents.tsx';
+import { ArrangeMorningEntry } from './ArrangeMorning.tsx';
 import { ChannelsSettings } from './Channels.tsx';
 import { DatabaseSettings } from './Database.tsx';
 import { AccountSettings } from './DeleteAccount.tsx';
@@ -21,6 +23,7 @@ import { NewAccountsSettings } from './NewAccounts.tsx';
 import { AddressPanel } from './Mail.tsx';
 import { PageAccountsPanel } from './PageAccounts.tsx';
 import { PasskeysSettings } from './Passkeys.tsx';
+import { PlaybooksSettings } from './Playbooks.tsx';
 import { SignInsSettings } from './SignIns.tsx';
 import { PeopleSettings } from './People.tsx';
 import { ProjectsSettings } from './Projects.tsx';
@@ -69,6 +72,9 @@ function modified(event: React.MouseEvent): boolean {
   return event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 }
 
+/** A part of an entry to show first: the internet levels of Models and internet, or a project's card under Projects. */
+export type SettingsFocus = 'internet' | { project: string } | null;
+
 interface SettingsWindowProps {
   state: ClientState;
   client: BoardClient;
@@ -76,8 +82,8 @@ interface SettingsWindowProps {
   user: string;
   /** The entry the address names, or null for none in particular. */
   asked: ShownEntry | null;
-  /** A part of an entry to show first: the internet levels of Models and internet. */
-  focus: 'internet' | null;
+  /** A part of an entry to show first: the internet levels of Models and internet, a project's card under Projects. */
+  focus: SettingsFocus;
   /** Changes the address to another entry, or to none (the list, at a phone's width). */
   onChoose: (entry: ShownEntry | null) => void;
   onClose: () => void;
@@ -120,9 +126,8 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
   const found = offered.filter((each) => entryMatches(each, words, state));
   const tabStop = roving !== null && found.includes(roving) ? roving : entry !== null && found.includes(entry) ? entry : (found[0] ?? null);
 
-  const focusEntry = (each: SettingsEntry | null) => {
-    if (each) navRef.current?.querySelector<HTMLElement>(`[data-entry="${each}"]`)?.focus();
-  };
+  const entryOf = (each: SettingsEntry | null) => (each ? navRef.current?.querySelector<HTMLElement>(`[data-entry="${each}"]`) : null);
+  const focusEntry = (each: SettingsEntry | null) => entryOf(each)?.focus();
 
   // The focus on opening: the list's entry, or the content where the list is not shown; for an entry
   // the address names, once the list has it.
@@ -133,7 +138,11 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
     if (focused.current || waiting) return;
     focused.current = true;
     if (view === 'entry' && phone) contentRef.current?.focus();
-    else focusEntry(tabStop);
+    else {
+      // The page chose it: its ring only for a person who came by a key.
+      const shown = entryOf(tabStop);
+      if (shown) focusByPage(shown);
+    }
   });
   useEffect(() => {
     const next = focusNext.current;
@@ -296,6 +305,7 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
                 client={client}
                 focus={focus}
                 onModels={() => choose('agent', false)}
+                onRoutines={() => choose('routines', false)}
                 onFirstSteps={onFirstSteps}
                 onTitle={setOverride}
               />
@@ -361,25 +371,31 @@ interface EntryContentProps {
   entry: ShownEntry;
   state: ClientState;
   client: BoardClient;
-  focus: 'internet' | null;
+  focus: SettingsFocus;
   onModels: () => void;
+  /** Opens Routines, from "Arrange each morning". */
+  onRoutines: () => void;
   onFirstSteps: () => void;
   onTitle: (title: string | null) => void;
 }
 
 /** The whole content of an entry, on the right. */
-function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onTitle }: EntryContentProps) {
+function EntryContent({ entry, state, client, focus, onModels, onRoutines, onFirstSteps, onTitle }: EntryContentProps) {
   switch (entry) {
     case 'look':
       return <LookEntry state={state} client={client} />;
+    case 'arrange':
+      return <ArrangeMorningEntry state={state} client={client} onRoutines={onRoutines} />;
     case 'agents':
       return <AgentsPanel state={state} client={client} onModels={onModels} onFirstSteps={onFirstSteps} />;
     case 'agent':
-      return <AgentSettings state={state} client={client} focus={focus} />;
+      return <AgentSettings state={state} client={client} focus={focus === 'internet' ? 'internet' : null} />;
     case 'routines':
       return <RoutinesPanel state={state} client={client} onTitle={onTitle} />;
     case 'channels':
       return <ChannelsSettings state={state} client={client} />;
+    case 'playbooks':
+      return <PlaybooksSettings state={state} client={client} />;
     case 'secrets':
       return <SecretsSettings state={state} client={client} />;
     case 'mailbox':
@@ -387,7 +403,7 @@ function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onT
     case 'database':
       return <DatabaseSettings state={state} client={client} />;
     case 'projects':
-      return <ProjectsSettings state={state} client={client} />;
+      return <ProjectsSettings state={state} client={client} project={focus !== null && typeof focus === 'object' ? focus.project : null} />;
     case 'sources':
       return <SourcesSettings state={state} client={client} />;
     case 'workspace':

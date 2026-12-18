@@ -9,7 +9,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Git } from '../src/git.ts';
 import { HubError, type HubClient } from '../src/hub.ts';
-import { buildSite, commitSites, draftSites, SITE_FILE_MAX_BYTES, siteBody, siteFault, SiteUploads, SitesWatcher, type SiteEntry } from '../src/sites.ts';
+import { SITE_FILE_MAX_BYTES } from '@tilee/rules/sites';
+import { buildSite, commitSites, draftSites, siteBody, siteFault, SiteUploads, SitesWatcher, type SiteEntry } from '../src/sites.ts';
 import { buildDraft } from '../src/snapshot.ts';
 import { publishSite } from '../src/site-publish.ts';
 import { cleanupTmp, commitAll, git as gitIn, gitEnv, initRepo, memoryLogger, runBoard, TEMPLATE_DIR, tmpDir, until, write, writeWorkspace } from './helpers.ts';
@@ -389,7 +390,8 @@ describe('bin/board and sites', () => {
     fs.rmSync(path.join(dir, 'sites/simulator/.env.json'));
     fs.symlinkSync('/etc/hostname', path.join(dir, 'sites/simulator/host.txt'));
     expect(await check()).toMatch(/sites\/simulator\/host\.txt +it is a symbolic link/);
-    fs.rmSync(path.join(dir, 'sites/simulator/host.txt'));
+    // unlink, not rm: where the link's target does not exist, Node 25's rmSync leaves the link.
+    fs.unlinkSync(path.join(dir, 'sites/simulator/host.txt'));
     fs.writeFileSync(path.join(dir, 'sites/simulator/big.js'), Buffer.alloc(SITE_FILE_MAX_BYTES + 1));
     expect(await check()).toMatch(/sites\/simulator\/big\.js +larger than 1 MB/);
     fs.rmSync(path.join(dir, 'sites/simulator/big.js'));

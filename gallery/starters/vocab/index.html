@@ -59,7 +59,7 @@
   @media (max-height: 260px) { .boxes { display: none; } }
   @media (max-height: 120px) { .rest .line { display: none; } }
   @media (max-height: 170px) {
-    body:not(.is-empty) .foot, .empty span, .empty svg, .top .link { display: none; }
+    body:not(.blank) .foot, .empty span, .empty svg, .top .link { display: none; }
     .rest { gap: 8px; }
     .card { padding: 4px; }
   }
@@ -131,13 +131,13 @@
   // due today, so it comes again in the same session after the others.
   // Now, above the board, says "12 cards due today" on each of the next three days that has cards
   // due (board.setNow), counted as if nothing were learned before.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const INTERVALS = [1, 2, 4, 8, 16];   // days until a card in box 1 … 5 is due again
   const $ = (id) => document.getElementById(id);
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
-    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+    return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n });
   };
 
   // ------------------------------------------------------------ dates and boxes
@@ -283,7 +283,9 @@
     const list = cards();
     document.body.classList.toggle('read-only', board.readOnly === true);
     const empty = loaded && list.length === 0;
-    document.body.classList.toggle('is-empty', empty);
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
     $('empty').hidden = !empty;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
     const current = session && !session.finished ? list.find((c) => c.id === session.current) : null;
@@ -304,7 +306,7 @@
     parts.push(plural(T.cardsInAll, list.length));
     if (!due.length && later.length) {
       const first = later[0];
-      parts.unshift(fill(T.nextDue, { n: later.filter((d) => d === first).length, when: new Intl.RelativeTimeFormat(T.locale, { numeric: 'auto' }).format(toDays(first) - toDays(day), 'day') }));
+      parts.unshift(fill(T.nextDue, { n: later.filter((d) => d === first).length, when: new Intl.RelativeTimeFormat(board.locale, { numeric: 'auto' }).format(toDays(first) - toDays(day), 'day') }));
     }
     $('deck').textContent = parts.join(' · ');
     $('start').hidden = !due.length;

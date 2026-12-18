@@ -34,7 +34,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   registration_closed: () => t('Invitations are switched off on this server: no new account can be made now.'),
   no_places_left: () => t('This server has no place left for a new workspace.'),
   accounts_full: () => t('This server has reached its maximum number of accounts right now.'),
-  needs_workspace: () => t('This tile includes a script and needs a workspace. First steps, in the account menu, shows how to get one.'),
+  needs_workspace: () => t('This tile includes a script and needs a workspace. First steps shows how to get one.'),
   // A board that lives on the hub.
   entry_refused: () => t('This tile holds something no board can take from the library, so it cannot be taken.'),
   workspace_board: () => t("This board is your workspace's: its builder removes a tile's widget. Take the tile off the board instead."),
@@ -214,6 +214,12 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   not_prepared: () => t('Nothing is prepared for the gallery yet: the builder makes the copy first.'),
   consent_outdated: () => t('The text of the consent changed. Read it again before you offer.'),
   changed: () => t('This changed since it was shown. Look at it again.'),
+  // A tile's instructions for the assistant.
+  no_playbook: () => t('This tile has no instructions for the assistant.'),
+  playbook_broken: () => t('These instructions do not have the form instructions for the assistant must have, so they cannot be switched on. Ask your builder to write them again.'),
+  playbook_busy: () => t('A switch of these instructions is on its way to your workspace. Wait for it.'),
+  playbook_hidden: () => t('An administrator of this server hides the tile these instructions came with, so they stay off while it is hidden.'),
+  playbook_not_seen: () => t('This tile comes with instructions for your assistant: read them and say whether your assistant may follow them.'),
   not_offerable: () => t('The copy cannot be offered as it is: the builder has to change it first.'),
   entry_removed: () => t('An administrator removed this entry from the gallery. Withdraw it first; a later offer is then a new entry.'),
   too_many_entries: () => t('You have as many entries in the gallery as an account may have. Withdraw one first.'),

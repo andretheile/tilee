@@ -4,8 +4,7 @@
 // hubs and pages, for the agents and for logs, and beside it `xSaid`, the code with its values, from
 // which the page makes its own sentence in its language (shell/src/i18n/said.ts). The hub's own
 // sentences are hub/src/said.ts's; hub/test/said.test.ts checks that the page knows every code of
-// both, with the same English. This file is the hub's sentenceOf again, because the runner is built
-// apart from the hub.
+// both, with the same English. Both make a sentence with rules/said-engine.ts.
 //
 // How to add a sentence: give it a code under the heading of its part (a new part gets a heading of
 // its own), make it with `say(code, values)`, and add the page's sentence for the code, with its
@@ -13,13 +12,9 @@
 // (a vendor's error, a script's output), or a sentence (`say(...)`); never a piece of an English
 // sentence: a sentence with two forms gets two codes.
 
-/** A sentence as a code and its named values. */
-export interface Said {
-  code: string;
-  values?: Record<string, SaidValue>;
-}
+import { sentenceOf, type Said, type SayValue, type Sentence } from '@tilee/rules/said-engine';
 
-type SaidValue = string | number | Said;
+export { plain, sentences, type Said, type SayValue, type Sentence } from '@tilee/rules/said-engine';
 
 /**
  * The runner's sentences for a person: code → its English, with `{name}` for a value, and
@@ -226,6 +221,12 @@ export const RUNNER_SAID = {
   'update.no_source': 'widgets/{name}/ has no record of being taken from this source now, so nothing was updated.',
   'update.changed': 'widgets/{name}/ changed since the update was shown, so nothing was updated. Look at the update again.',
   'update.failed': 'The tile could not be updated: {error}',
+  'update.playbook_changed': 'The instructions for the assistant of widgets/{name}/ changed since the update was shown, so nothing was updated. Look at the update again.',
+
+  // --- Switching a tile's instructions for the assistant off and on ----------------------------------
+  'playbook.no_tile': 'There is no tile widgets/{name}/ in the workspace now, so its instructions for the assistant were not switched on.',
+  'playbook.changed': 'The instructions for the assistant of widgets/{name}/ changed in the workspace meanwhile, so nothing was switched on. Look at them again.',
+  'playbook.failed': 'The instructions for the assistant could not be switched: {error}',
 
   // --- A refresh script ------------------------------------------------------------------------------
   'refresh.time_limit': 'stopped after the {n} s time limit',
@@ -235,6 +236,10 @@ export const RUNNER_SAID = {
   'refresh.not_started': 'Not started: {reason}',
   'refresh.missing_one': 'It ran without {names}, which is not set.',
   'refresh.missing_many': 'It ran without {names}, which are not set.',
+
+  // --- A project's settings ---------------------------------------------------------------------------
+  'project.setting_missing_one': "the project {project}'s setting {names} is not set (Settings, Projects)",
+  'project.setting_missing_many': "the project {project}'s settings {names} are not set (Settings, Projects)",
 
   // --- Changes from the page: layout, theme, the page ------------------------------------------------
   'edit.kept': 'Kept {widgets}, which the builder pinned a moment ago.',
@@ -395,69 +400,9 @@ export const RUNNER_SAID = {
 
 export type RunnerCode = keyof typeof RUNNER_SAID;
 
-/** A sentence for a person: its English text, and its code with its values; `said` is null when a part of it has none. */
-export interface Sentence {
-  text: string;
-  said: Said | null;
-}
-
-/** A value for `say`: a text or a number as it is, or a sentence of its own. */
-export type SayValue = string | number | Sentence;
-
-const PLACE = /\{([a-zA-Z][a-zA-Z0-9]*)\}/g;
-const plural = new Intl.PluralRules('en');
-
-/**
- * `template` with its values in their places, and its code with the values: the English text and
- * the said of one sentence. A sentence among the values gives its text to the English and its said
- * to the said; one without a said leaves the whole sentence without one, so that the page shows it
- * in English rather than half translated.
- */
-export function sentenceOf(template: string, code: string, values: Record<string, SayValue> = {}): Sentence {
-  let form = template;
-  // Two forms only in a sentence with a number: a `|` elsewhere is text (`/web off|search|sites|open`).
-  if (template.includes('|') && template.includes('{n}')) {
-    const [one = '', other = one] = template.split('|');
-    form = typeof values.n === 'number' && plural.select(values.n) === 'one' ? one : other;
-  }
-  const text = form.replace(PLACE, (whole, name: string) => {
-    const value = values[name];
-    return value === undefined ? whole : typeof value === 'object' ? value.text : String(value);
-  });
-  const said: Record<string, SaidValue> = {};
-  for (const [name, value] of Object.entries(values)) {
-    if (typeof value !== 'object') said[name] = value;
-    else if (value.said) said[name] = value.said;
-    else return { text, said: null };
-  }
-  return { text, said: Object.keys(said).length > 0 ? { code, values: said } : { code } };
-}
-
 /** One of the runner's sentences for a person. */
 export function say(code: RunnerCode, values: Record<string, SayValue> = {}): Sentence {
   return sentenceOf(RUNNER_SAID[code], code, values);
-}
-
-/** A text no code covers, as a sentence: shown as it is. */
-export function plain(text: string): Sentence {
-  return { text, said: null };
-}
-
-const JOIN_NAMES = ['a', 'b', 'c', 'd', 'e', 'f'] as const;
-
-/**
- * Sentences one after another, joined by a space, each keeping its own code: the code `sentences`
- * of the hub's table (hub/src/said.ts), which the page knows; at most six.
- */
-export function sentences(...parts: Sentence[]): Sentence {
-  const list = parts.filter((p) => p.text);
-  if (list.length === 1) return list[0]!;
-  if (list.length > JOIN_NAMES.length) return plain(list.map((p) => p.text).join(' '));
-  return sentenceOf(
-    JOIN_NAMES.slice(0, list.length).map((n) => `{${n}}`).join(' '),
-    'sentences',
-    Object.fromEntries(list.map((p, i) => [JOIN_NAMES[i]!, p])),
-  );
 }
 
 /** `said` with `redact` applied to every text among its values (a value may be a secret). */

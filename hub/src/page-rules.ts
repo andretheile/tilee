@@ -21,6 +21,8 @@
 // one that cannot go back over the text. It counts its steps against a budget; one that runs out
 // says so instead of finishing.
 
+import { CONTROL_OR_BIDI } from '@tilee/rules/text';
+
 /** Why a page breaks the rules for all pages or for shared pages, each with a sentence of its own (hub/src/said.ts, `gallery.problem.page.*`). */
 type PageFault = 'connects' | 'storage' | 'code' | 'remote' | 'script_source' | 'navigates' | 'imports' | 'unpinned' | 'unhashed';
 
@@ -98,7 +100,7 @@ function lineFinder(text: string): (index: number) => number {
 }
 
 /** Control characters and those that change the direction of text, left out of a host as a fault names it. */
-const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+const HIDDEN = new RegExp(CONTROL_OR_BIDI, 'g');
 
 const shownHost = (src: string): string => {
   const host = /^(?:[a-z][a-z0-9+.-]*:)?\/\/([^/?#\s]{1,200})/i.exec(src)?.[1] ?? src;

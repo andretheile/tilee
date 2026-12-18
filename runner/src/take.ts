@@ -1,7 +1,7 @@
 // Taking an entry of the library: the trigger `library-take`. The hub sends the entry's files; the
 // runner needs no copy of the gallery. The runner takes the trigger as it takes everything from
 // outside: it checks every part of it before anything is written, takes only the files an entry may
-// hold (but example.json, whose content the hub stores as the widget's first data itself), each
+// hold (never example.json, which is the gallery's preview only: a take writes no data), each
 // within its limit, and puts them into `widgets/<name>/` for a name that is free, never over or into
 // an existing folder.
 //
@@ -17,9 +17,17 @@
 // it as packages at the lock the trigger names (the hub set it up first, on the person's yes); only
 // then may it have jobs. The files are exactly index.html, widget.json and the scripts widget.json
 // names, at most one refresh.*, one connect.* and one job.*, as the hub counts them.
+//
+// A take of an idea of the product's gallery may bring the tile's instructions for the assistant: the
+// hub sends them only on the person's yes on the page to their SHA-256. The runner writes them as
+// `playbooks/<name>.md` in the take's own commit, only when the text has a playbook's form
+// (rules/playbook.ts) and its SHA-256 is the one in the trigger. A name is free only when
+// `playbooks/<name>.md` is absent too, so that no taken tile ever finds instructions it did not bring.
 
+import { playbookProblems, playbookSha } from '@tilee/rules/playbook';
 import type { Git } from './git.ts';
-import { MAX_FILE_BYTES, WIDGET_NAME } from './limits.ts';
+import { WIDGET_NAME } from './limits.ts';
+import { SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';
 import { takenHash, tileFacts, type TakenFile, type TileFacts } from '@tilee/rules/taken';
 import { candidate, entryShapeProblem, manifestSize, TAKE_FILE, TAKE_FILE_MAX_BYTES, TAKE_MAX_FILES, TAKE_MAX_TRIES, TAKE_TOTAL_MAX_BYTES, withTile } from '@tilee/rules/board-rules';
 import { say, type Said, type Sentence } from './said.ts';
@@ -44,6 +52,14 @@ export interface TakeRequest {
   avoid: ReadonlySet<string>;
   files: Array<{ path: string; content: string }>;
   place: boolean;
+  /** The instructions for the assistant the person said yes to, written as playbooks/<name>.md; null for none. */
+  playbook: PlaybookText | null;
+}
+
+/** A playbook's text and its SHA-256, both checked (playbookOf). */
+interface PlaybookText {
+  text: string;
+  sha256: string;
 }
 
 interface TakeResult {
@@ -83,7 +99,18 @@ export function parseTake(trigger: Record<string, unknown>, packagesAt: (name: s
   if (project !== null && 'error' in project) return project;
   const files = takeFilesOf(trigger, 'library-take', project, packagesAt);
   if ('error' in files) return files;
-  return { entry: trigger.entry, project, version, title: cleanTitle(trigger.title, name), name, avoid, files, place: trigger.place !== false };
+  const playbook = trigger.playbook === undefined || trigger.playbook === null ? null : playbookOf(trigger.playbook, 'library-take');
+  if (playbook !== null && 'error' in playbook) return playbook;
+  return { entry: trigger.entry, project, version, title: cleanTitle(trigger.title, name), name, avoid, files, place: trigger.place !== false, playbook };
+}
+
+/** A trigger's playbook, `{ text, sha256 }`: only a text in a playbook's form whose SHA-256 is the one named. */
+function playbookOf(value: unknown, type: string): PlaybookText | { error: string } {
+  if (!isObj(value) || typeof value.text !== 'string' || typeof value.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(value.sha256)) return { error: `${type} needs "playbook" to be { "text", "sha256" }` };
+  if (playbookSha(value.text) !== value.sha256) return { error: `${type}: "playbook.sha256" is not the SHA-256 of its text` };
+  const problem = playbookProblems(value.text)[0];
+  if (problem) return { error: `${type}: the playbook is no playbook (${problem.message})` };
+  return { text: value.text, sha256: value.sha256 };
 }
 
 /** The trigger's project, `{ name, lockSha256 }` or nothing; null for nothing. */
@@ -167,17 +194,21 @@ export async function takeEntry(git: Git, take: TakeRequest): Promise<TakeResult
     const root = await readTree(git, headTree);
     const widgetsEntry = root.find((r) => r.name === 'widgets' && r.type === 'tree');
     const widgets = widgetsEntry ? await readTree(git, widgetsEntry.oid) : [];
-    const inHead = new Set(widgets.map((r) => r.name));
+    const playbooksEntry = root.find((r) => r.name === 'playbooks' && r.type === 'tree');
+    const playbooks = playbooksEntry ? await readTree(git, playbooksEntry.oid) : [];
+    const inHead = new Set([...widgets.map((r) => r.name), ...playbooks.map((r) => r.name.replace(/\.md$/, ''))]);
 
-    // A free name: not one the hub keeps data or history for, not in HEAD, nothing in the folder.
+    // A free name: not one the hub keeps data or history for, not in HEAD, nothing in the folder, and
+    // no playbook of that name either.
     const names: string[] = [];
     for (let n = 1; n <= TAKE_MAX_TRIES; n++) {
       const name = candidate(take.name, n);
       if (name && !names.includes(name)) names.push(name);
     }
     const open = names.filter((name) => !take.avoid.has(name) && !inHead.has(name));
-    const stats = open.length ? await git.files.batch(open.map((name) => ({ op: 'stat', path: `widgets/${name}` }))) : [];
-    const name = open.find((_, i) => stats[i]?.ok === true && stats[i]?.type === 'missing');
+    const stats = open.length ? await git.files.batch(open.flatMap((name) => [{ op: 'stat' as const, path: `widgets/${name}` }, { op: 'stat' as const, path: `playbooks/${name}.md` }])) : [];
+    const missing = (i: number) => stats[i]?.ok === true && stats[i]?.type === 'missing';
+    const name = open.find((_, i) => missing(2 * i) && missing(2 * i + 1));
     if (!name) return result(false, say('take.no_name', { name: take.name }));
 
     // The folder, from objects: refresh.*, connect.* and job.* executable, everything else not.
@@ -190,9 +221,10 @@ export async function takeEntry(git: Git, take: TakeRequest): Promise<TakeResult
     const folder = await mktree(git, records);
     const widgetsTree = await mktree(git, [...widgets.filter((r) => r.name !== name), { mode: '040000', type: 'tree', oid: folder, name }]);
 
-    const rootRecords = root.filter((r) => r.name !== 'widgets').concat({ mode: '040000', type: 'tree', oid: widgetsTree, name: 'widgets' });
+    let rootRecords = root.filter((r) => r.name !== 'widgets').concat({ mode: '040000', type: 'tree', oid: widgetsTree, name: 'widgets' });
+    if (take.playbook) rootRecords = await withPlaybook(git, rootRecords, playbooks, name, take.playbook.text);
     const placed = take.place ? await placeTile(git, root, rootRecords, name, sizeOf(take.files)) : { records: rootRecords, unplaced: false, later: false };
-    const message = `Add widgets/${name}/ from the library`; // said-ignore: a commit message
+    const message = take.playbook ? `Add widgets/${name}/ and playbooks/${name}.md from the library` : `Add widgets/${name}/ from the library`; // said-ignore: a commit message
     const commit = await commitTree(git, head, placed.records, message, 'library');
     let unplaced = placed.unplaced;
     if (placed.later && !(await placeLater(git, name, sizeOf(take.files)))) unplaced = true;
@@ -204,6 +236,16 @@ export async function takeEntry(git: Git, take: TakeRequest): Promise<TakeResult
   }
 }
 
+/**
+ * The root's records with `playbooks/<name>.md` as `text`, or without it for null; `playbooks` is the
+ * folder's records in HEAD. Every other playbook stays as it is.
+ */
+async function withPlaybook(git: Git, root: readonly TreeRecord[], playbooks: readonly TreeRecord[], name: string, text: string | null): Promise<TreeRecord[]> {
+  const rest = playbooks.filter((r) => r.name !== `${name}.md`);
+  const records = text === null ? rest : [...rest, { mode: '100644', type: 'blob', oid: (await git.text(['hash-object', '-w', '--stdin'], text)).trim(), name: `${name}.md` }];
+  const others = root.filter((r) => r.name !== 'playbooks');
+  return records.length ? [...others, { mode: '040000', type: 'tree', oid: await mktree(git, records), name: 'playbooks' }] : others;
+}
 
 /**
  * The tile of a new widget (a take, and a source's first publish of a widget or a site): in the
@@ -259,6 +301,9 @@ export async function commitTree(git: Git, head: string, records: readonly TreeR
 // one commit and nothing else: every other file of the folder stays, and so do the tile's name, its
 // place on the board, its data, secrets, shares and chat, which are not in the folder. It writes only
 // while the record names the same source and the taken files are still the ones the person saw.
+// An update of an idea of the product's gallery may write or take out the tile's playbook in the same
+// commit (the hub sends it only on the person's yes, or takes it out on their no): only while
+// `playbooks/<widget>.md` is still the file the dialog showed (`playbookBase`), as for the tile's files.
 
 export interface UpdateRequest {
   widget: string;
@@ -268,6 +313,9 @@ export interface UpdateRequest {
   base: string;
   project: TakeRequest['project'];
   files: TakeRequest['files'];
+  /** The playbook: written, taken out (null), or left as it is (undefined); `playbookBase` the SHA-256 of the file shown, null for none. */
+  playbook?: PlaybookText | null;
+  playbookBase?: string | null;
 }
 
 export interface CheckResult {
@@ -295,7 +343,13 @@ export function parseUpdate(trigger: Record<string, unknown>, packagesAt: (name:
   if (project !== null && 'error' in project) return project;
   const files = takeFilesOf(trigger, 'library-update', project, packagesAt);
   if ('error' in files) return files;
-  return { widget: head.widget, entry: head.entry, version, base: trigger.base, project, files };
+  const out: UpdateRequest = { widget: head.widget, entry: head.entry, version, base: trigger.base, project, files };
+  if (trigger.playbook === undefined) return out;
+  const base = trigger.playbookBase;
+  if (base !== null && (typeof base !== 'string' || !/^[0-9a-f]{64}$/.test(base))) return { error: 'library-update with "playbook" needs "playbookBase": the SHA-256 of the playbook shown, or null' };
+  const playbook = trigger.playbook === null ? null : playbookOf(trigger.playbook, 'library-update');
+  if (playbook !== null && 'error' in playbook) return playbook;
+  return { ...out, playbook, playbookBase: base };
 }
 
 /** The source a widget.json's record names, with its hash; null when it has no record. */
@@ -317,7 +371,7 @@ export async function checkTile(git: Git, check: { widget: string; entry: string
   const files: TakenFile[] = [];
   for (const entry of entries) {
     if (entry.type !== 'file' || !TAKE_FILE.test(entry.name)) continue;
-    const data = await git.files.readFile(`${folder}/${entry.name}`, MAX_FILE_BYTES);
+    const data = await git.files.readFile(`${folder}/${entry.name}`, SNAPSHOT_MAX_FILE_BYTES);
     if (data) files.push({ path: entry.name, content: data.toString('utf8') });
   }
   const record = recordIn(files.find((f) => f.path === 'widget.json')?.content);
@@ -347,6 +401,15 @@ export async function updateEntry(git: Git, update: UpdateRequest): Promise<Take
     const record = recordIn(now.find((f) => f.path === 'widget.json')?.content);
     if (!record || record.entry !== update.entry) return result(false, say('update.no_source', { name: update.widget }));
     if (takenHash(now) !== update.base) return result(false, say('update.changed', { name: update.widget }));
+    // The playbook it writes or takes out must still be the file the dialog showed.
+    const playbooksEntry = root.find((r) => r.name === 'playbooks' && r.type === 'tree');
+    const playbooks = playbooksEntry ? await readTree(git, playbooksEntry.oid) : [];
+    if (update.playbook !== undefined) {
+      const there = playbooks.find((r) => r.name === `${update.widget}.md`);
+      const text = there ? (await git.readBlobs([there.oid])).get(there.oid)?.toString('utf8') : undefined;
+      const sha = there ? (there.type === 'blob' && text !== undefined ? playbookSha(text) : 'other') : null;
+      if (sha !== update.playbookBase) return result(false, say('update.playbook_changed', { name: update.widget }));
+    }
 
     // The folder: what the take did not write stays; the taken files are the new ones.
     const records = folder.filter((r) => !(r.type === 'blob' && TAKE_FILE.test(r.name)));
@@ -357,7 +420,8 @@ export async function updateEntry(git: Git, update: UpdateRequest): Promise<Take
     }
     const folderTree = await mktree(git, records);
     const widgetsTree = await mktree(git, [...widgets.filter((r) => r.name !== update.widget), { mode: '040000', type: 'tree', oid: folderTree, name: update.widget }]);
-    const rootRecords = root.filter((r) => r.name !== 'widgets').concat({ mode: '040000', type: 'tree', oid: widgetsTree, name: 'widgets' });
+    let rootRecords = root.filter((r) => r.name !== 'widgets').concat({ mode: '040000', type: 'tree', oid: widgetsTree, name: 'widgets' });
+    if (update.playbook !== undefined) rootRecords = await withPlaybook(git, rootRecords, playbooks, update.widget, update.playbook?.text ?? null);
     const message = `Update widgets/${update.widget}/ from the library to version ${update.version}`; // said-ignore: a commit message
     const commit = await commitTree(git, head, rootRecords, message, 'library');
     return { ok: true, message: '', widget: update.widget, commit };

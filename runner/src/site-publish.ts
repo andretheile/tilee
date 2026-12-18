@@ -14,7 +14,8 @@ import type { Git } from './git.ts';
 import { WIDGET_NAME } from './limits.ts';
 import { folderChanged, siteTileName } from './publish.ts';
 import { commitTree, placeLater, placeTile } from './take.ts';
-import { buildSite, SITE_MANIFEST, SITE_MANIFEST_MAX_BYTES, siteFault, SITES_DIR, SITES_MAX, type SiteEntry } from './sites.ts';
+import { SITE_MANIFEST, SITE_MANIFEST_MAX_BYTES, SITES_MAX } from '@tilee/rules/sites';
+import { buildSite, siteFault, SITES_DIR, type SiteEntry } from './sites.ts';
 
 interface SitePublish {
   name: string;

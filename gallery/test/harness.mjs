@@ -4,7 +4,7 @@
 // around the frames is a stand-in for the shell: it answers board:ready with board:init, keeps the
 // data and its version, refuses a write whose base is not the stored version (409 `changed`, as
 // the hub does), delivers every stored value to every frame of that widget, and records every
-// write, every error a frame reports, the lines each frame says for Now and every request that
+// write, every error a frame reports, the lines each frame says for Now, what it says of being empty, and every request that
 // tried to leave. It does not check for
 // a gesture before a write, as the shell does for someone else's widget: Playwright's
 // own calls into a page count as one. The tests check something stronger: a starter that is only
@@ -78,7 +78,7 @@ window.fakeShell = (() => {
   const frames = new Map();    // name -> { el, cfg, answered }
   const widgets = new Map();   // widget -> { data, updatedAt, by, version }
   // unanswered: writes taken in whose answer is not posted yet (held ones are not taken in).
-  const log = { writes: [], errors: [], links: [], refused: 0, stored: 0, unanswered: 0, marks: [], now: [] };
+  const log = { writes: [], errors: [], links: [], refused: 0, stored: 0, unanswered: 0, marks: [], now: [], empty: [] };
   let hold = false;
   const queue = [];
   const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -203,6 +203,10 @@ window.fakeShell = (() => {
       case 'board:open-link':
         log.links.push({ frame: f.cfg.name, url: m.url });
         break;
+      // Whether the page says it has nothing to show (is-empty on its body), for its collapse.
+      case 'board:empty':
+        log.empty.push({ frame: f.cfg.name, empty: m.empty });
+        break;
       // The tile's lines for Now, as it sent them (the tests check them as the page does).
       case 'board:now':
         log.now.push({ frame: f.cfg.name, lines: clone(m.lines) });
@@ -243,9 +247,9 @@ function shellPage(extraHead = '', body = '') {
   return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0}body{background:#7a7a7a}</style>${extraHead}</head><body>${body}<script>${FAKE_SHELL}</script></body></html>`;
 }
 
-/** The page as the hub serves it: the tiles' origin in place of a code host's, the SDK first, configured for this frame's widget. */
-export function served(html, { widget, mode = 'light', theme = {} }) {
-  const tag = sdkScriptTag({ name: widget, shellOrigin: SHELL_ORIGIN, theme: themeSet(mode, theme) });
+/** The page as the hub serves it: the tiles' origin in place of a code host's, the SDK first, configured for this frame's widget and the page's language. */
+export function served(html, { widget, mode = 'light', theme = {}, lang }) {
+  const tag = sdkScriptTag({ name: widget, shellOrigin: SHELL_ORIGIN, theme: themeSet(mode, theme), ...(lang ? { lang } : {}) });
   return injectSdk(replaceHosts(html, WIDGET_ORIGIN, 'hub'), tag);
 }
 
@@ -280,7 +284,9 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
   });
   page.on('pageerror', (error) => consoleErrors.push(error.message));
   const docs = new Map();
-  for (const [name, f] of Object.entries(frames)) docs.set(name, served(f.html, { widget: f.widget ?? 'starter', mode: f.mode ?? 'light', theme: f.theme }));
+  // The page's language and locale, as the board gives them to a frame (board.lang, board.locale): the browser's.
+  const lang = /^de\b/i.test(locale) ? 'de' : 'en';
+  for (const [name, f] of Object.entries(frames)) docs.set(name, served(f.html, { widget: f.widget ?? 'starter', mode: f.mode ?? 'light', theme: f.theme, lang }));
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === SHELL_ORIGIN && url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: shellPage(head, body) });
@@ -302,7 +308,7 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
       widget: f.widget ?? 'starter',
       // The view the board tells it (the tile base reads it from the address): the opened tile unless a
       // test asks for the cover, or for none (null).
-      url: `${WIDGET_ORIGIN}/w/${name}/${f.view === null ? '' : `#view=${f.view ?? 'open'}`}`,
+      url: `${WIDGET_ORIGIN}/w/${name}/?locale=${encodeURIComponent(locale)}${f.view === null ? '' : `#view=${f.view ?? 'open'}`}`,
       width: f.width ?? 400,
       height: f.height ?? 300,
       theme: tokens(f.mode ?? 'light', f.theme),

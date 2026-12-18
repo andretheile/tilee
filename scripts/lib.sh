@@ -125,11 +125,17 @@ prepare_volumes() {
 # A dump of a workspace's database, through its own server, to standard output, in
 # pg_dump's custom format, which scripts/restore-database puts back. Taken as
 # backup, a role that acts as the workspace's own board_rw and that only the Unix user db may log in
-# as, never as db (the server's own role); and only what the workspace made: the schema public and
-# the large objects, without the schema board, its guard and the extensions, which the workspace's
-# own set-up makes. Needs the container running and set_names first.
+# as, never as db (the server's own role); and only what the workspace made: the schema public, the
+# projects' schemas (each schema under a project's name, which board-db names) and the large objects, without the
+# schema board, its guard and the extensions, which the workspace's own set-up makes. Needs the
+# container running and set_names first.
 dump_database() {
-  docker exec --user db "$CONTAINER" pg_dump --username=backup --dbname=board --schema=public --large-objects --format=custom --compress=6
+  local names name schemas=(--schema=public)
+  names="$(docker exec --user db "$CONTAINER" /usr/bin/python3 -I /opt/board/runner/exec/board-db schemas)" || return 1
+  while IFS= read -r name; do
+    if [[ -n "$name" ]]; then schemas+=("--schema=$name"); fi
+  done <<<"$names"
+  docker exec --user db "$CONTAINER" pg_dump --username=backup --dbname=board "${schemas[@]}" --large-objects --format=custom --compress=6
 }
 
 # ---------------------------------------------------------------- a workspace as one archive

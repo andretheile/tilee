@@ -1,5 +1,5 @@
 // A board that lives on the hub, in the browser: an account opened on a hub
-// that is open to anyone gets its board at once, edited by the hub itself. Removing a tile from the
+// that is open to anyone gets its board at once, empty, edited by the hub itself. Removing a tile from the
 // tray of arrange mode, its history without a workspace, and "Bring back"; what the
 // Workspace tab says while a hand-over waits and after it ended.
 
@@ -39,13 +39,25 @@ async function opened(context: BrowserContext, mail: MailHub, handle: string): P
   }
 }
 
+/** The person takes the gallery's to-do list onto their board, as the gallery's "Add to my board" does: its tile, no data. */
+async function takeTodo(context: BrowserContext, mail: MailHub): Promise<void> {
+  const url = mail.server.url;
+  const entry = (await (await context.request.get(`${url}/api/library/st_todo?lang=en`)).json()) as { version: number };
+  const taken = await context.request.post(`${url}/api/library/st_todo/take?lang=en`, { data: { version: entry.version, place: true }, headers: { origin: url } });
+  expect(taken.status()).toBe(202);
+}
+
 test('a tile is removed from a board on the hub, and brought back from its history', async ({ browser, mail }) => {
   const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
   const handle = uniqueHandle('hb');
   await opened(context, mail, handle);
   const page = await context.newPage();
+  // The first board, there at once and without a workspace: empty, until the person takes a tile.
+  const first = (await (await context.request.get(`${mail.server.url}/api/board`)).json()) as { widgets: Record<string, unknown>; board: { pinned: unknown[] } };
+  expect(first.widgets).toEqual({});
+  expect(first.board.pinned).toEqual([]);
+  await takeTodo(context, mail);
   await page.goto('/');
-  // The first board: the gallery's to-do list, there at once and without a workspace.
   await expect(page.locator('.tile[data-widget="todo"] iframe')).toBeVisible();
 
   // Off the board first, then removed from the tray, which asks.
@@ -64,7 +76,7 @@ test('a tile is removed from a board on the hub, and brought back from its histo
 
   // The history without a workspace: the hub's own states, and "Bring back" is on.
   const panel = await boardHistory(page);
-  // Newest first: the removal; the first board last (the arrangement may have gone before the removal, or with Done after it, changing nothing).
+  // Newest first: the removal; the empty first board last, before the take (the arrangement may have gone before the removal, or with Done after it, changing nothing).
   await expect(panel.locator('.commit-message').first()).toHaveText('Remove widgets/todo/');
   await expect(panel.locator('.commit-message').last()).toHaveText('Initial board');
   await expect(panel.getByText(/Restoring needs it running/)).toHaveCount(0);
@@ -81,6 +93,7 @@ test('a tile that needs a workspace says so on a board on the hub, and the Works
   const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
   const handle = uniqueHandle('hn');
   await opened(context, mail, handle);
+  await takeTodo(context, mail);
   const url = mail.server.url;
   const post = async (method: 'POST' | 'DELETE', path: string, data: unknown) => context.request.fetch(`${url}${path}`, { method, data, headers: { origin: url } });
   // A workspace of one's own takes the board over and puts a tile with a refresh script on it; then
@@ -117,6 +130,7 @@ test('the Workspace tab says why a hand-over waits, and what the workspace did n
   const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
   const handle = uniqueHandle('hw');
   await opened(context, mail, handle);
+  await takeTodo(context, mail);
   const url = mail.server.url;
   const made = await context.request.fetch(`${url}/api/me/workspace/token`, { method: 'POST', data: { password: PASSWORD }, headers: { origin: url } });
   expect(made.status()).toBe(201);
@@ -148,4 +162,27 @@ test('the Workspace tab says why a hand-over waits, and what the workspace did n
   const kept = (await (await context.request.get(`${url}${href}`)).json()) as { files: { path: string; text: string }[] };
   expect(kept.files[0]!.text).toBe(handed.files['widgets/todo/index.html']);
   await context.close();
+});
+
+test('on a board on the hub, a gallery card with a script says it needs a workspace before the press, and leads to the way to one', async ({ browser, mail }) => {
+  const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
+  try {
+    await opened(context, mail, uniqueHandle('hg'));
+    const page = await context.newPage();
+    await page.goto('/gallery');
+    const weather = page.locator('article.gallery-card[data-entry="st_weather"]');
+    await expect(weather.getByTestId('gallery-needs-workspace')).toHaveText('Needs your workspace');
+    await expect(weather.getByRole('button', { name: 'Add to my board' })).toHaveCount(0);
+    await expect(weather.getByRole('button', { name: 'Start from this' })).toHaveCount(0);
+    // A starter without a script is taken as before.
+    const todo = page.locator('article.gallery-card[data-entry="st_todo"]');
+    await expect(todo.getByTestId('gallery-needs-workspace')).toHaveCount(0);
+    await expect(todo.getByRole('button', { name: 'Add to my board' })).toBeVisible();
+    await weather.getByRole('button', { name: 'Get a workspace first' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    const card = page.getByRole('region', { name: 'First steps' });
+    await expect(card.getByRole('heading', { name: 'Get your workspace' })).toBeFocused();
+  } finally {
+    await context.close();
+  }
 });

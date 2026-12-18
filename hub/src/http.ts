@@ -1,7 +1,8 @@
 // Small helpers shared by the API route files.
 
 import type { Sentence } from './said.ts';
-import type { Context } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { z } from 'zod';
 import type { ChangedResponse } from './shared/types.ts';
@@ -9,6 +10,19 @@ import type { ChangedResponse } from './shared/types.ts';
 /** Errors are `{ "error": { "code", "message" } }`. */
 export function apiError(c: Context, status: ContentfulStatusCode, code: string, message: string): Response {
   return c.json({ error: { code, message } }, status);
+}
+
+/**
+ * A route's limit on its body: a larger one is answered 413 with `code` and `message`, which say
+ * what the route's own limit is (in bytes unless the route says otherwise).
+ */
+export function bodyMax(maxSize: number, message = `the body may have at most ${maxSize} bytes`, code = 'payload_too_large'): MiddlewareHandler {
+  return bodyLimit({ maxSize, onError: (c) => apiError(c, 413, code, message) });
+}
+
+/** 409 `workspace_offline`: what needs the workspace finds it not connected (a route may say more of what waits for it). */
+export function workspaceOffline(c: Context, message = 'the workspace is not connected; start it and try again'): Response {
+  return apiError(c, 409, 'workspace_offline', message);
 }
 
 /**

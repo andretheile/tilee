@@ -2,8 +2,8 @@
 // draft and published, history and restore, refresh, and isolation between users. A fake runner
 // (support/fake-runner.ts) plays the workspace.
 
-import { boardFiles, createAccount, expect, frame, PASSWORD, pinned, test, uniqueHandle } from '../support/server.ts';
-import { boardHistory, chooseInMenu, menuEntry, noticeOf, openNotices, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
+import { apiCall, boardFiles, createAccount, expect, frame, PASSWORD, pinned, test, uniqueHandle } from '../support/server.ts';
+import { boardHistory, chooseInMenu, menuEntry, noticeOf, openNotices, openSetting, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 
 test('an invite leads to an account, its first visit and a board served from an uploaded snapshot', async ({ page, server, world }) => {
   const handle = uniqueHandle('ann');
@@ -37,7 +37,7 @@ test('an invite leads to an account, its first visit and a board served from an 
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 1');
   // Widget frames come from the widget origin, with a signed address for this user and view.
   const src = await page.locator(`${pinned('echo')} iframe`).getAttribute('src');
-  expect(src).toMatch(new RegExp(`^${server.widgetOrigin}/w/${handle}/echo/\\?v=draft&t=\\d+\\.[A-Za-z0-9_-]{43}#view=cover$`));
+  expect(src).toMatch(new RegExp(`^${server.widgetOrigin}/w/${handle}/echo/\\?v=draft&t=\\d+\\.[A-Za-z0-9_-]{43}&locale=en(-[A-Za-z0-9]+)*#view=cover$`));
 
   // The invite worked once.
   const again = await page.context().browser()!.newPage();
@@ -141,7 +141,13 @@ test('a tile shows its refresh status, and the owner can refresh it', async ({ w
   await page.goto('/');
   const tile = page.locator(pinned('weather'));
   await expect(tile.locator('.tile-refresh')).toHaveText('Refresh failed');
-  await expect(tile.locator('.tile-refresh-error')).toContainText('TypeError: fetch failed');
+  // One strip in the page's words; the script's own words are in the tile's menu, under how current it is.
+  await expect(tile.locator('.tile-refresh-error')).toHaveText('The last refresh failed.Details');
+  await expect(tile).not.toContainText('TypeError');
+  const words = page.getByRole('menu', { name: 'More for Weather' }).getByTestId('tile-note');
+  await tile.getByRole('button', { name: 'More for Weather' }).click();
+  await expect(words).toHaveText(['Refresh failed', 'TypeError: fetch failed\n    at refresh.mjs:12:5']);
+  await page.keyboard.press('Escape');
   // Tiles without a refresh script show nothing of this.
   await expect(page.locator(`${pinned('echo')} .tile-refresh`)).toHaveCount(0);
 
@@ -330,4 +336,60 @@ test('a new password signs the user out of a board left open elsewhere, without 
   await expect(frame(device, 'version').locator('#version')).toHaveText('version 1');
   await expect(device.locator('.conn')).toHaveAttribute('data-connection', 'live');
   await expect(page.getByRole('button', { name: `Account: ${handle}` })).toBeVisible();
+});
+
+// After its event stream was down, the page loads again what an event would have loaded meanwhile:
+// here the page settings and the models' internet levels, each open in a page of its own.
+test('views open while the event stream was down show what changed meanwhile once it is back', async ({ world, server }) => {
+  const { page, runner } = await world.user('rsy');
+  await runner.connect();
+  const context = page.context();
+  // The pages keep their event streams, so that the test can drop a live one as a lost network would.
+  await context.addInitScript(() => {
+    const Native = window.EventSource;
+    const streams: EventSource[] = [];
+    (window as unknown as { dropEvents: () => void }).dropEvents = () => {
+      for (const stream of streams.splice(0)) {
+        stream.close();
+        stream.dispatchEvent(new Event('error'));
+      }
+    };
+    window.EventSource = class extends Native {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        streams.push(this);
+      }
+    };
+  });
+  let cut = false;
+  await context.route('**/api/events', (route) => (cut ? route.abort('internetdisconnected') : route.continue()));
+
+  await page.goto('/');
+  await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
+  await openSetting(page, 'Page settings');
+  const show = page.getByRole('dialog', { name: 'Page settings' }).getByRole('checkbox', { name: 'Show my page' });
+  await expect(show).not.toBeChecked();
+  const other = await context.newPage();
+  await other.goto('/');
+  await expect(other.locator('.conn')).toHaveAttribute('data-connection', 'live');
+  await openSetting(other, 'Look');
+  await openSetting(other, 'Models and internet');
+  const assistant = other.locator('dialog.settings-dialog').getByTestId('internet-settings').getByRole('radiogroup', { name: 'Internet for Assistant' });
+  await expect(assistant.getByRole('radio', { name: /^Search\s*default/ })).toBeChecked();
+
+  // Both streams drop, and while they are down the page is switched on and the assistant's internet off.
+  cut = true;
+  for (const p of [page, other]) {
+    await p.evaluate(() => (window as unknown as { dropEvents: () => void }).dropEvents());
+    await expect(p.locator('.conn')).not.toHaveAttribute('data-connection', 'live');
+  }
+  expect(await apiCall(page, server, 'PUT', '/api/me/page', { enabled: true })).toBe(200);
+  expect(await apiCall(page, server, 'PUT', '/api/agents/models', { internet: { assistant: 'off' } })).toBe(200);
+  await expect(show).not.toBeChecked();
+
+  // The streams come back: both views show what changed.
+  cut = false;
+  for (const p of [page, other]) await expect(p.locator('.conn')).toHaveAttribute('data-connection', 'live', { timeout: 15_000 });
+  await expect(show).toBeChecked();
+  await expect(assistant.getByRole('radio', { name: /^Off/ })).toBeChecked();
 });

@@ -18,7 +18,7 @@
 import type { Context, Hono } from 'hono';
 import type { Env } from './auth.ts';
 import { isProtected, type HubContext, type ServerParts } from './context.ts';
-import { apiError } from './http.ts';
+import { apiError, workspaceOffline } from './http.ts';
 import type { UploadResponse, UploadsResponse } from './shared/types.ts';
 import { cleanUploadName, cleanUploadType, UPLOAD_MAX_BYTES, UPLOADS_PER_MESSAGE, UPLOADS_WAITING_MAX_BYTES } from './uploads.ts';
 
@@ -43,7 +43,7 @@ export function refuseUpload(c: Context, reason: NonNullable<UploadsResponse['re
     case 'over_allowance':
       return apiError(c, 409, 'over_allowance', 'your workspace is over its allowance for files and the database; make room before you attach files');
     case 'workspace_offline':
-      return apiError(c, 409, 'workspace_offline', 'your workspace is offline; files can be attached once it is running again');
+      return workspaceOffline(c, 'your workspace is offline; files can be attached once it is running again');
   }
 }
 

@@ -83,7 +83,7 @@ describe('the record of a take', () => {
     expect(takenHash(tile.map((f) => (f.path === 'index.html' ? { ...f, content: `${f.content} ` } : f)))).not.toBe(takenHash(tile));
   });
 
-  it('a take writes the source, its version and the files\' hash into widget.json; a starter its language too', async () => {
+  it('a take writes the source, its version and the files\' hash into widget.json; a starter\'s take is the same for every taker, in both languages', async () => {
     await setUp();
     const made = await offer('alice', 'tally', files());
     const runner = await world.runner('bob');
@@ -92,9 +92,14 @@ describe('the record of a take', () => {
     expect(from).toMatchObject({ entry: made.id, version: 1, by: 'Alice Example' });
     expect(from.hash).toBe(takenHash(taken));
     expect(from.lang).toBeUndefined();
+    const english = await take(runner, 'st_todo', 1, 'todo');
     expect((await world.api('PUT', '/api/me', { as: 'bob', body: { language: 'de' } })).status).toBe(200);
-    const starter = await take(runner, 'st_todo', 1, 'todo');
-    expect(JSON.parse(starter.find((f) => f.path === 'widget.json')!.content).from).toMatchObject({ entry: 'st_todo', lang: 'de', hash: takenHash(starter) });
+    const starter = await take(runner, 'st_todo', 1, 'todo3');
+    const manifest = JSON.parse(starter.find((f) => f.path === 'widget.json')!.content);
+    expect(manifest.from).toEqual({ entry: 'st_todo', version: 1, by: 'Tilee', hash: takenHash(starter) });
+    expect(manifest).toMatchObject({ title: 'To-do', en: { title: 'To-do' }, de: { title: 'Aufgaben' } });
+    expect(starter.find((f) => f.path === 'index.html')!.content).toContain('data-board-strings');
+    expect(starter).toEqual(english);
   });
 });
 
@@ -254,10 +259,39 @@ describe('the yes', () => {
     const tile = older.map((f) => (f.path === 'widget.json' ? { ...f, content: `${JSON.stringify(manifest, null, 2)}\n` } : f));
     await place('todo', tile);
     expect((await world.api<{ widgets: Record<string, any> }>('GET', '/api/board', { as: 'bob' })).body.widgets.todo.update).toEqual({ to: null });
+    // The dialog names the tile in the account's language.
+    expect((await world.api('PUT', '/api/me', { as: 'bob', body: { language: 'de' } })).status).toBe(200);
     const shown = await preview(runner, 'todo', tile);
-    expect(shown.body).toMatchObject({ kind: 'starter', from: null, to: null, page: true, edited: false, scriptFiles: [] });
+    expect(shown.body).toMatchObject({ kind: 'starter', title: 'Aufgaben', from: null, to: null, page: true, edited: false, scriptFiles: [] });
     const after = runner.events.length;
     expect((await world.api('POST', '/api/library/updates/todo', { as: 'bob', body: { hash: shown.body.hash, base: shown.body.base } })).status).toBe(202);
     expect(await triggerOf(runner, 'library-update', after)).toMatchObject({ widget: 'todo', entry: 'st_todo', version: 1 });
+  });
+
+  it('a starter taken in one language before (its record with "lang") is offered the take of now, which holds both', async () => {
+    await setUp();
+    const runner = await world.runner('bob');
+    const taken = await take(runner, 'st_todo', 1, 'todo');
+    // As a take of before wrote it: the page in German, without a strings block, and the language in the record.
+    const page = taken.find((f) => f.path === 'index.html')!.content.replace(/<script type="application\/json" data-board-strings>[\s\S]*?<\/script>\n/, '');
+    const before = taken.map((f) => (f.path === 'index.html' ? { ...f, content: page.replaceAll('{{t.newTask}}', 'Neue Aufgabe') } : f));
+    const manifest = JSON.parse(before.find((f) => f.path === 'widget.json')!.content);
+    delete manifest.en;
+    delete manifest.de;
+    manifest.title = 'Aufgaben';
+    manifest.from = { entry: 'st_todo', version: 1, by: 'Tilee', lang: 'de', hash: '' };
+    const tile = before.map((f) => (f.path === 'widget.json' ? { ...f, content: `${JSON.stringify(manifest, null, 2)}\n` } : f));
+    manifest.from.hash = takenHash(tile);
+    const recorded = tile.map((f) => (f.path === 'widget.json' ? { ...f, content: `${JSON.stringify(manifest, null, 2)}\n` } : f));
+    await place('todo', recorded);
+    expect((await world.api<{ widgets: Record<string, any> }>('GET', '/api/board', { as: 'bob' })).body.widgets.todo.update).toEqual({ to: null });
+    const shown = await preview(runner, 'todo', recorded);
+    expect(shown.body).toMatchObject({ kind: 'starter', from: null, to: null, page: true, edited: false, scriptFiles: [] });
+    const after = runner.events.length;
+    expect((await world.api('POST', '/api/library/updates/todo', { as: 'bob', body: { hash: shown.body.hash, base: shown.body.base } })).status).toBe(202);
+    const update = await triggerOf(runner, 'library-update', after);
+    const written = JSON.parse((update.files as File[]).find((f) => f.path === 'widget.json')!.content);
+    expect(written.from).toEqual({ entry: 'st_todo', version: 1, by: 'Tilee', hash: takenHash(update.files as File[]) });
+    expect(written.de.title).toBe('Aufgaben');
   });
 });

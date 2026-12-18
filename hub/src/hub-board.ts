@@ -22,12 +22,12 @@ import { errorScope, workspaceStatus } from './context.ts';
 import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
 import { HANDOVER_TRIES, HandoverState, sameText, type Left, type LeftFile, type NotHeld } from './handover-state.ts';
 import { HubHistory, REVISION_ID_PATTERN, textHash, type HubRevision } from './hub-history.ts';
-import { noteTaken, zoneOrNull } from './library.ts';
+import { noteTaken } from './library.ts';
 import { RateLimiter } from './limiter.ts';
 import { megabytes } from './runner-uploads.ts';
 import { say, sentences, type Sentence } from './said.ts';
 import { noteTake } from './people.ts';
-import { afterPublishedUpload, dataChanged } from './shares.ts';
+import { afterPublishedUpload } from './shares.ts';
 import { SNAPSHOT_RECORD, storedBytes, type CheckedUpload, type LoadedSnapshot, type SnapshotStore, type UploadCheck } from './snapshots.ts';
 import {
   BOARD_MAX_WIDGETS,
@@ -57,8 +57,6 @@ import {
   withTile,
   FOLDERS_MESSAGE,
   foldersFromTopics,
-  type Entry,
-  type Tile,
 } from '@tilee/rules/board-rules';
 import { DEFAULT_THEME } from './shared/theme.ts';
 import { diffSnapshots } from './watcher.ts';
@@ -239,6 +237,8 @@ export function readSnapshotFiles(snapshots: SnapshotStore, userId: string, view
  */
 async function readBoardFiles(server: ServerParts, user: string, view: BoardView, other?: Readonly<Record<string, string>>): Promise<{ files: Record<string, string>; lost: string[] }> {
   const { files, damaged } = await server.snapshots.readChecked(user, view);
+  // The playbooks a workspace's draft had are no board's: a board on the hub has no assistant.
+  for (const rel of Object.keys(files)) if (rel.startsWith('playbooks/')) delete files[rel];
   const lost: string[] = [];
   for (const { path: rel, sha256 } of damaged) {
     if (sha256 === null) {
@@ -477,7 +477,8 @@ async function runEdit(ctx: HubContext, user: string, plan: (views: Views, lang:
     const id = randomBytes(20).toString('hex');
     const check = async (files: Record<string, string>): Promise<CheckedUpload | Refusal> => {
       const body = new TextEncoder().encode(JSON.stringify({ commit: id, files }));
-      const checked = await ctx.workers.run<UploadCheck>('snapshot', { body }, transferOf(body));
+      // A board on the hub has no assistant: it holds no playbook in either view.
+      const checked = await ctx.workers.run<UploadCheck>('snapshot', { body, view: 'published' }, transferOf(body));
       return checked.ok ? checked.upload : { status: checked.status, code: checked.code, message: checked.message };
     };
     const forPublished = await check(published);
@@ -586,7 +587,7 @@ export function applyHubLayout(ctx: HubContext, userId: string, pinned: PinnedEn
         const parsed = parseBoardText(current);
         if (!parsed.ok) return unreadable(parsed);
         const dirs = widgetDirsOf(files);
-        const merged = mergePinned(parsed.board.pinned, pinned as Entry[], (w) => ctx.server!.hubBoards.unseen(userId, w), (w) => dirs.has(w));
+        const merged = mergePinned(parsed.board.pinned, pinned, (w) => ctx.server!.hubBoards.unseen(userId, w), (w) => dirs.has(w));
         const next = formatJson(boardWithLayout(parsed.board, merged.pinned));
         // Same content, perhaps in another format: left as it is.
         if (current === null || next !== formatJson(parsed.board)) setFile(files, 'board.json', next);
@@ -612,7 +613,7 @@ export function applyHubPageLayout(ctx: HubContext, userId: string, page: Pinned
         const parsed = parseBoardText(current);
         if (!parsed.ok) return unreadable(parsed);
         const dirs = widgetDirsOf(files);
-        const merged = page === null ? null : mergePinned([], page as Tile[], () => false, (w) => dirs.has(w));
+        const merged = page === null ? null : mergePinned([], page, () => false, (w) => dirs.has(w));
         const next = formatJson(boardWithPage(parsed.board, merged ? merged.pinned : null));
         if (current === null || next !== formatJson(parsed.board)) setFile(files, 'board.json', next);
         return { files, notes: merged?.dropped.length ? [say('hubboard.left_out', { widgets: quoted(merged.dropped) })] : [] };
@@ -648,52 +649,24 @@ export function applyHubTheme(ctx: HubContext, userId: string, theme: ThemeFile,
 // ---------------------------------------------------------------- the first board
 
 /**
- * The board a new account whose board lives on the hub starts with: an empty one in its language and
- * the gallery's `todo`, when the administrator has not hidden it, with its example as its first data.
- * The caller goes on whatever happens here: an account without it gets an empty board at its first edit.
+ * The board a new account whose board lives on the hub starts with: an empty one in its language, with
+ * no tile. The caller goes on whatever happens here: an account without it gets an empty board at its first edit.
  */
-export async function seedHubBoard(ctx: HubContext, userId: string, lang: Language, timeZone: string | null): Promise<void> {
+export async function seedHubBoard(ctx: HubContext, userId: string, lang: Language): Promise<void> {
   // Whoever made the account goes on; the failure is logged.
-  await makeFirstBoard(ctx, userId, lang, timeZone).catch((error: Error) => {
+  await makeFirstBoard(ctx, userId, lang).catch((error: Error) => {
     console.error(`hubboard.seed-failed ${userId}: ${error.name} ${String(error.message).slice(0, 200)}`);
   });
 }
 
-async function makeFirstBoard(ctx: HubContext, userId: string, lang: Language, timeZone: string | null): Promise<void> {
-  const server = ctx.server;
-  if (!server) return;
-  const starter = server.library.visibleStarter('st_todo');
-  const taken = starter && !starter.hasScript ? server.library.gallery.take(starter, lang, zoneOrNull(timeZone)) : null;
-  const answer = await runEdit(ctx, userId, () => ({
+async function makeFirstBoard(ctx: HubContext, userId: string, lang: Language): Promise<void> {
+  if (!ctx.server) return;
+  await runEdit(ctx, userId, () => ({
     outcome: { type: 'board-edit', edit: 'layout' },
     message: 'Initial board',
     author: ctx.config.appName,
-    before: () => {
-      if (taken) noteTake(ctx, userId, 'todo', 'st_todo');
-    },
-    after: async () => {
-      if (!taken) return;
-      const html = taken.files.find((f) => f.path === 'index.html')?.content;
-      const manifest = taken.files.find((f) => f.path === 'widget.json')?.content;
-      if (html !== undefined && manifest !== undefined) await server.hubBoards.history.noteTaken(userId, 'todo', { entry: 'st_todo', html, manifest });
-    },
-    build: () => {
-      const files = defaultBoard(lang);
-      if (taken) {
-        for (const file of taken.files) if (file.path === 'index.html' || file.path === 'widget.json') setFile(files, `widgets/todo/${file.path}`, file.content);
-        const placed = withTile(files['board.json']!, 'todo', manifestSize(files['widgets/todo/widget.json']));
-        if (typeof placed === 'string') setFile(files, 'board.json', placed);
-      }
-      return { files };
-    },
+    build: () => ({ files: defaultBoard(lang) }),
   }));
-  if (answer.kind === 'done' && answer.revision && taken && taken.data !== null && taken.data !== undefined) {
-    try {
-      ctx.store.write(userId, 'todo', JSON.stringify(taken.data), { allowed: () => true, base: null });
-    } catch {
-      // Non-fatal: the tile opens with its own empty state.
-    }
-  }
 }
 
 // ---------------------------------------------------------------- a take, on the hub
@@ -705,7 +678,6 @@ interface HubTakeOptions {
   /** index.html and widget.json, checked before (library-api.ts). */
   files: LibraryFile[];
   place: boolean;
-  example: unknown;
   title: string;
   may?: () => boolean;
 }
@@ -755,14 +727,6 @@ export async function takeIntoHubBoard(ctx: HubContext, userId: string, options:
     },
     options.may,
   );
-  if (answer.kind === 'done' && answer.revision && options.example !== null && options.example !== undefined) {
-    try {
-      const written = ctx.store.write(userId, chosen, JSON.stringify(options.example), { allowed: () => true, base: null });
-      if (written.ok) await dataChanged(ctx, userId, chosen, options.example, written.updatedAt, null);
-    } catch {
-      // Non-fatal: the tile opens cleanly even if its example is not written.
-    }
-  }
   if (answer.kind === 'done' && answer.revision) noteTaken(server, options.entry, userId);
   return answer;
 }
@@ -836,6 +800,7 @@ function versionsOf(revisions: readonly HubRevision[], name: string): WidgetVers
 export async function hubBoardHistory(ctx: HubContext, user: string): Promise<HistoryResponse> {
   const server = ctx.server!;
   const revisions = await server.hubBoards.history.list(user);
+  const lang = server.accounts.language(user) ?? 'en';
   const removedWidgets: Record<string, RemovedWidget> = {};
   const newest = revisions[0];
   const names = new Set(revisions.flatMap((r) => Object.keys(r.files).map((rel) => /^widgets\/([^/]+)\//.exec(rel)?.[1] ?? '').filter(Boolean)));
@@ -846,7 +811,7 @@ export async function hubBoardHistory(ctx: HubContext, user: string): Promise<Hi
     const last = versions.find((v) => !v.gone);
     if (!removal?.gone || !last) continue;
     const manifest = await manifestOf(server, user, last.revision, name);
-    Object.defineProperty(removedWidgets, name, { value: { removed: removal.revision.id, title: titleOf(manifest, name) }, enumerable: true, writable: true, configurable: true });
+    Object.defineProperty(removedWidgets, name, { value: { removed: removal.revision.id, title: titleOf(manifest, name, lang) }, enumerable: true, writable: true, configurable: true });
   }
   return {
     head: newest?.id ?? null,
@@ -868,7 +833,13 @@ async function manifestOf(server: ServerParts, user: string, revision: HubRevisi
   }
 }
 
-const titleOf = (manifest: Record<string, unknown> | null, name: string) => (typeof manifest?.title === 'string' && manifest.title.trim() ? manifest.title.slice(0, 120) : name);
+/** A kept widget.json's title in `lang` (its `en`/`de`, as manifestTitle), else its own, else the name; it was never checked, so each is read with care. */
+const titleOf = (manifest: Record<string, unknown> | null, name: string, lang: Language) => {
+  const words = manifest?.[lang];
+  const own = words && typeof words === 'object' && !Array.isArray(words) ? (words as Record<string, unknown>).title : undefined;
+  const title = typeof own === 'string' && own.trim() ? own : manifest?.title;
+  return typeof title === 'string' && title.trim() ? title.slice(0, 120) : name;
+};
 const dataVersionOf = (manifest: Record<string, unknown> | null) =>
   manifest === null ? null : Number.isInteger(manifest.dataVersion) && (manifest.dataVersion as number) >= 1 ? (manifest.dataVersion as number) : 1;
 
@@ -878,11 +849,12 @@ export async function hubWidgetHistory(ctx: HubContext, user: string, name: stri
   const revisions = await server.hubBoards.history.list(user);
   const versions = versionsOf(revisions, name);
   if (versions.length === 0) return null;
+  const lang = server.accounts.language(user) ?? 'en';
   const commits: WidgetHistoryCommit[] = [];
   let title: string | null = null;
   for (const v of versions) {
     const manifest = v.gone ? null : await manifestOf(server, user, v.revision, name);
-    if (title === null && manifest) title = titleOf(manifest, name);
+    if (title === null && manifest) title = titleOf(manifest, name, lang);
     commits.push({ sha: v.revision.id, message: v.revision.message, at: v.revision.at, author: v.revision.author, dataVersion: dataVersionOf(manifest) });
   }
   const removed = versions[0]!.gone;
@@ -1205,7 +1177,7 @@ async function cameToHub(ctx: HubContext, user: string, handedOver: boolean): Pr
     if (published && draft?.digest !== published.digest) {
       const { files } = await readBoardFiles(server, user, 'published');
       const body = new TextEncoder().encode(JSON.stringify({ commit: published.commit, files }));
-      const checked = await ctx.workers.run<UploadCheck>('snapshot', { body }, transferOf(body));
+      const checked = await ctx.workers.run<UploadCheck>('snapshot', { body, view: 'published' }, transferOf(body));
       if (checked.ok) {
         const dr = await server.snapshots.put(user, 'draft', checked.upload, { linkFrom: { view: 'published', paths: new Set(Object.keys(files)) } });
         await afterViewPut(ctx, user, 'draft', dr.previous, dr.current, published);
@@ -1226,7 +1198,7 @@ async function cameToHub(ctx: HubContext, user: string, handedOver: boolean): Pr
   const files = published ? (await readBoardFiles(server, user, 'published')).files : defaultBoard(lang);
   const id = randomBytes(20).toString('hex');
   const body = new TextEncoder().encode(JSON.stringify({ commit: id, files }));
-  const checked = await ctx.workers.run<UploadCheck>('snapshot', { body }, transferOf(body));
+  const checked = await ctx.workers.run<UploadCheck>('snapshot', { body, view: 'published' }, transferOf(body));
   if (!checked.ok) {
     // What the view holds is no board the hub can write: logged, and tried again at the next edit or start.
     console.error(`hubboard.came-to-hub ${user}: ${checked.code}`);

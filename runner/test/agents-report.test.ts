@@ -69,6 +69,14 @@ describe('agents report', () => {
     expect(s.user.agentReports).toBe(reports + 1);
   });
 
+  it('goes up again, unchanged, when the hub asks for a sync', async () => {
+    const s = await setup();
+    const reports = s.user.agentReports;
+    const outcome = await s.hub.sendTrigger('ann', { type: 'sync' }).outcome;
+    expect(outcome).toMatchObject({ ok: true });
+    expect(s.user.agentReports).toBe(reports + 1);
+  });
+
   it('logout runs the CLI\'s own sign-out and sends a fresh report', async () => {
     const s = await setup({}, (home) => {
       signIn(home, 'claude');

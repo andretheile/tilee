@@ -35,10 +35,12 @@ import { channelsOf } from './routines.ts';
 import { storedSaid } from './said.ts';
 import type { SharedTarget } from './shares.ts';
 import { newerVersions, recordOf } from './tile-updates.ts';
+import { readSettings, type SettingWords } from '@tilee/rules/project-settings';
 import {
   AGENT_NAMES,
   folderName,
   folderOf,
+  manifestTitle,
   NOTICE_GROUPS,
   NOTICE_NEW_DAYS,
   NOTICE_PAGE_KEEP,
@@ -52,9 +54,14 @@ import {
   type RoutineLastRun,
   type Said,
   type WidgetManifest,
+  type Language,
 } from './shared/types.ts';
+import { projectTitle } from './shared/names.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A tile's title in the language `lang` gives, where there is a tile. */
+const titleIn = (manifest: WidgetManifest | undefined, lang: () => Language): string | undefined => manifest && manifestTitle(manifest, lang());
 const NEW_MS = NOTICE_NEW_DAYS * DAY_MS;
 const SIGNIN_MS = NOTICE_SIGNIN_DAYS * DAY_MS;
 /** A job that failed is a problem this long, as its tile showed it, unless a newer run or putting it away ends it first. */
@@ -90,7 +97,7 @@ export type DismissResult = 'ok' | 'unknown' | 'fixed';
 const PAGE_PREFIX = 'page:';
 
 /** An entry before what the account saw and dismissed is applied to it. */
-export type NoticeEntry = NoticeFacts & { key: string; group: NoticeGroup; at: string | null };
+type NoticeEntry = NoticeFacts & { key: string; group: NoticeGroup; at: string | null };
 type Entry = NoticeEntry;
 
 interface SeenRow {
@@ -106,6 +113,26 @@ function strings(raw: string | null): string[] {
     return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
   } catch {
     return [];
+  }
+}
+
+/** The main package a request about packages names, as its body has it; null where it has none. */
+function requestPackage(body: string): string | null {
+  try {
+    const pkg = (JSON.parse(body) as { package?: unknown }).package;
+    return typeof pkg === 'string' ? pkg : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The package's words for a setting's name, from the declared list the hub keeps; null without. */
+function settingLabel(json: string | null, name: string): SettingWords | null {
+  try {
+    const read = readSettings(JSON.parse(json ?? 'null'));
+    return 'problem' in read ? null : (read.settings.optional.find((s) => s.env === name)?.label ?? null);
+  } catch {
+    return null;
   }
 }
 
@@ -271,17 +298,26 @@ export class NoticeStore {
     const user = server.accounts.user(account);
     if (!user) return out;
     const draft = (await server.snapshots.get(account, 'draft'))?.snapshot.widgets ?? {};
-    const tile = (widget: string): NoticeTile => ({ widget, title: draft[widget]?.manifest.title ?? null });
+    // Tiles are named in the language of the person asking, looked up once a tile is named.
+    let known: Language | undefined;
+    const lang = (): Language => (known ??= server.accounts.language(person) ?? 'en');
+    const tile = (widget: string): NoticeTile => ({ widget, title: titleIn(draft[widget]?.manifest, lang) ?? null });
 
     // --- the routines: waiting for a yes or for more, a run that failed or was skipped, a result that tells.
     const routines = this.#db
-      .prepare('SELECT id, title, widget, enabled, approved, orphaned, wants_writes, wants_on_event, on_event, tell, wants_tell, last_run FROM routines WHERE user_id = ? ORDER BY rowid')
+      .prepare(
+        `SELECT r.id, r.title, r.widget, r.enabled, r.approved, r.orphaned, r.wants_writes, r.wants_on_event, r.on_event, r.tell, r.wants_tell, r.last_run,
+           (SELECT c.conversation FROM chat_runs c WHERE c.user_id = r.user_id AND c.id = r.proposed_run) AS proposed_in
+         FROM routines r WHERE r.user_id = ? ORDER BY r.rowid`,
+      )
       .all(account) as unknown as RoutineRow[];
     for (const row of routines) {
       const routine = { id: row.id, title: row.title };
       const routineTile = row.widget ? tile(row.widget) : null;
       if (row.approved !== 1) {
-        add('waiting', `routine:${row.id}`, null, { kind: 'routine-proposed', routine, tile: routineTile });
+        // Who proposed it: the builder's conversation, else the assistant's (a tile chat is the assistant's too).
+        const by = row.proposed_in === null ? null : row.proposed_in === 'builder' ? 'builder' : 'assistant';
+        add('waiting', `routine:${row.id}`, null, { kind: 'routine-proposed', routine, tile: routineTile, by });
         continue;
       }
       const tell = channelsOf(row.wants_tell).filter((name) => !channelsOf(row.tell).includes(name));
@@ -345,10 +381,29 @@ export class NoticeStore {
 
     // --- projects of packages and tables the assistant asks for.
     const projects = this.#db
-      .prepare("SELECT id, kind, name, requested_at FROM project_requests WHERE user_id = ? AND status = 'pending' AND requested_at >= ? ORDER BY requested_at DESC LIMIT ?")
-      .all(account, now - PENDING_DAYS * DAY_MS, PER_KIND) as { id: string; kind: 'add' | 'update'; name: string; requested_at: number }[];
+      .prepare("SELECT id, kind, name, source, body, requested_at FROM project_requests WHERE user_id = ? AND status = 'pending' AND requested_at >= ? ORDER BY requested_at DESC LIMIT ?")
+      .all(account, now - PENDING_DAYS * DAY_MS, PER_KIND) as { id: string; kind: 'add' | 'update'; name: string; source: string; body: string; requested_at: number }[];
     for (const row of projects) {
-      add('waiting', `project-request:${row.id}`, new Date(row.requested_at).toISOString(), { kind: 'project-request', request: row.id, name: row.name, change: row.kind });
+      const title = row.source === 'packages' ? projectTitle(row.name, requestPackage(row.body)) : row.name;
+      add('waiting', `project-request:${row.id}`, new Date(row.requested_at).toISOString(), { kind: 'project-request', request: row.id, name: row.name, title, change: row.kind });
+    }
+    // A value a run proposes for a project's setting, while it waits (one per setting at most).
+    const proposals = this.#db
+      .prepare(
+        `SELECT q.id, q.project, q.name, q.by_whom, q.proposed_at, p.settings_json, p.package FROM project_setting_proposals q
+         JOIN workspace_projects p ON p.user_id = q.user_id AND p.name = q.project WHERE q.user_id = ? ORDER BY q.proposed_at DESC LIMIT ?`,
+      )
+      .all(account, PER_KIND) as { id: string; project: string; name: string; by_whom: 'builder' | 'assistant'; proposed_at: string; settings_json: string | null; package: string | null }[];
+    for (const row of proposals) {
+      add('waiting', `setting-proposal:${row.id}`, row.proposed_at, {
+        kind: 'setting-proposal',
+        proposal: row.id,
+        project: row.project,
+        projectTitle: projectTitle(row.project, row.package),
+        setting: row.name,
+        label: settingLabel(row.settings_json, row.name),
+        by: row.by_whom,
+      });
     }
     const grants = this.#db
       .prepare("SELECT table_name, requested_at FROM assistant_db_grants WHERE user_id = ? AND wants IS NOT NULL AND wants <> '[]' ORDER BY table_name LIMIT ?")
@@ -374,6 +429,12 @@ export class NoticeStore {
         add('new', `update:${widget}:${record.id}:${version}`, null, { kind: 'update', tile: tile(widget), to: newer.to });
       }
     }
+
+    // Instructions for the assistant that came with a taken tile and that the hub switched off by itself.
+    const stopped = this.#db
+      .prepare('SELECT widget, stopped, stopped_at FROM taken_playbooks WHERE user_id = ? AND stopped IS NOT NULL AND stopped_at > ? ORDER BY stopped_at DESC LIMIT ?')
+      .all(account, newSince, PER_KIND) as { widget: string; stopped: 'dropped' | 'hidden'; stopped_at: string }[];
+    for (const row of stopped) if (draft[row.widget]) add('new', `playbook-stopped:${row.widget}:${row.stopped_at}`, row.stopped_at, { kind: 'playbook-stopped', tile: tile(row.widget), why: row.stopped });
 
     // A copy of one of the account's tiles that the builder prepared for others and that was not offered
     // since: once per copy (its hash), so that the person can close the Share dialog while the builder works.
@@ -417,7 +478,7 @@ export class NoticeStore {
     }
 
     // --- shared with the account, and lists it was put on.
-    await this.#shares(ctx, account, user.createdAt, newSince, add);
+    await this.#shares(ctx, account, user.createdAt, newSince, add, lang);
     const lists = this.#db
       .prepare(
         `SELECT l.id, l.name, o.id AS owner_id, o.name AS owner_name, m.added_at FROM list_members m
@@ -473,7 +534,7 @@ export class NoticeStore {
    * it was shared, for an account that existed then). A way in without a time (a share from before
    * shares kept one) makes it no news; one that the account cannot see (sharedWidget) is none.
    */
-  async #shares(ctx: HubContext, account: string, createdAt: string, since: string, add: (group: NoticeGroup, key: string, at: string | null, facts: NoticeFacts) => void): Promise<void> {
+  async #shares(ctx: HubContext, account: string, createdAt: string, since: string, add: (group: NoticeGroup, key: string, at: string | null, facts: NoticeFacts) => void, lang: () => Language): Promise<void> {
     const ways = new Map<string, { owner: string; widget: string; at: string | null }>();
     const way = (owner: string, widget: string, at: string | null) => {
       const key = `${owner}/${widget}`;
@@ -506,18 +567,18 @@ export class NoticeStore {
       const [first] = go.tiles;
       if (!first) continue;
       if (go.tiles.length === 1) {
-        add('new', `share:${go.owner}/${first.widget}`, go.at, { kind: 'share', ref: first.target.ref, owner: first.target.owner, tile: { widget: first.widget, title: first.target.manifest.title } });
+        add('new', `share:${go.owner}/${first.widget}`, go.at, { kind: 'share', ref: first.target.ref, owner: first.target.owner, tile: { widget: first.widget, title: manifestTitle(first.target.manifest, lang()) } });
         continue;
       }
       // The owner's folder that holds them all, by its name, as the start of the receiver's own.
       const published = (await ctx.server?.snapshots.get(go.owner, 'published'))?.snapshot;
       const folders = new Set(go.tiles.map((tile) => (published ? folderOf(published.board.pinned, tile.widget) : null)));
       const [folder] = folders;
-      const name = folders.size === 1 && folder && published ? folderName(folder, (widget) => published.widgets[widget]?.manifest.title) : null;
+      const name = folders.size === 1 && folder && published ? folderName(folder, (widget) => titleIn(published.widgets[widget]?.manifest, lang)) : null;
       add('new', `shares:${key}`, go.at, {
         kind: 'shares',
         owner: first.target.owner,
-        tiles: go.tiles.map((tile) => ({ ref: tile.target.ref, widget: tile.widget, title: tile.target.manifest.title })),
+        tiles: go.tiles.map((tile) => ({ ref: tile.target.ref, widget: tile.widget, title: manifestTitle(tile.target.manifest, lang()) })),
         folder: name,
       });
     }
@@ -570,6 +631,8 @@ interface RoutineRow {
   tell: string;
   wants_tell: string;
   last_run: string | null;
+  /** The conversation of the run that proposed or changed it, while that run is kept. */
+  proposed_in: string | null;
 }
 
 /** New entries, problems and the mail-address nudge can be dismissed; what waits for an answer and the administrator's entries cannot. */

@@ -242,6 +242,71 @@ test('the keyboard: Enter opens the panel with the focus in it, Tab reaches ever
   await expect(panel).toHaveCount(0);
 });
 
+/** A board with trouble: no theme.json, a folder named after its cover tile Extra, whose file has a field no tile has, and a tile Owes whose widget.json is no JSON. */
+function troubled(): Files {
+  const base = boardFiles(1);
+  const board = JSON.parse(base['board.json']!) as { pinned: unknown[] };
+  board.pinned = [
+    ...board.pinned,
+    { folder: 'extra', cover: 'extra', x: 6, y: 2, w: 4, h: 2, subTiles: [{ widget: 'extra', x: 0, y: 0, w: 4, h: 2 }, { widget: 'owes', x: 4, y: 0, w: 4, h: 2 }] },
+  ];
+  const { 'theme.json': _theme, ...rest } = base;
+  return {
+    ...rest,
+    'board.json': JSON.stringify(board),
+    'widgets/extra/index.html': '<p>extra</p>',
+    'widgets/extra/widget.json': JSON.stringify({ version: 1, title: 'Extra', size: { w: 4, h: 2 }, colour: 'blue' }),
+    'widgets/owes/index.html': '<p>owes</p>',
+    'widgets/owes/widget.json': '{ "version": 1, "title": "Owes" "size": { "w": 4, "h": 2 } }',
+  };
+}
+
+test('problems in a person\'s words: a tile that cannot be shown with the one thing to do, the look and the board that could not be read, a tile whose folder has its name said once; no file and no parser\'s words', async ({ world, server }) => {
+  const { page, runner } = await claudeReady(world, 'wrd', { files: troubled });
+  await expect(bell(page)).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
+  let panel = await openNotices(page);
+  const problems = panel.locator('section[data-group="problems"]');
+  // The tile that cannot be shown, with its folder's name; one sentence, one thing to do.
+  const broken = problems.locator('.notice').filter({ hasText: 'can’t be shown' });
+  await expect(broken.locator('.notice-title')).toHaveText('The tile “Extra · owes” can’t be shown');
+  await expect(broken.locator('.notice-sentence')).toHaveText('A file of it is broken.');
+  await expect(broken.locator('.notice-action')).toHaveText('Ask the builder to fix it');
+  // The look: what the person sees, and where to choose one.
+  const look = problems.locator('.notice').filter({ hasText: 'look could not be read' });
+  await expect(look.locator('.notice-title')).toHaveText('Your board’s look could not be read');
+  await expect(look.locator('.notice-sentence')).toHaveText('It shows the standard look until you choose one in Settings, Look.');
+  await expect(look.locator('.notice-action')).toHaveText('Choose a look');
+  // The folder Extra takes its cover tile's name: the tile is named once.
+  await expect(problems.locator('.notice-title').filter({ hasText: 'Extra' })).toHaveText(['Something is wrong in “Extra”', 'The tile “Extra · owes” can’t be shown']);
+  await expect(panel).not.toContainText('Extra · Extra');
+  await expect(panel).not.toContainText('widget.json');
+  await expect(panel).not.toContainText('theme.json');
+  await expect(panel).not.toContainText('JSON');
+
+  // "Ask the builder to fix it": the builder's chat, the request in its input, nothing sent.
+  await broken.getByRole('button', { name: 'Ask the builder to fix it' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByLabel('Message to the builder')).toHaveValue('The tile owes cannot be shown: a file in widgets/owes/ is broken. Fix it so that the tile shows again.');
+
+  // In German.
+  expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
+  await page.goto('/');
+  panel = await openNotices(page);
+  await expect(panel.locator('.notice-title').filter({ hasText: 'owes' })).toHaveText(G('The tile “{tile}” can’t be shown', { tile: 'Extra · owes' }));
+  await expect(panel.getByRole('button', { name: G('Ask the builder to fix it') })).toBeVisible();
+  await expect(panel.getByText(G('It shows the standard look until you choose one in {place}.', { place: 'Einstellungen, Aussehen' }))).toBeVisible();
+  expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'en' })).toBe(200);
+
+  // The board's own file broken: what the person sees, and the builder to fix it.
+  await runner.edit({ ...troubled(), 'board.json': '{ "version": 1, "pinned": [' });
+  await page.goto('/');
+  panel = await openNotices(page);
+  const board = panel.locator('.notice').filter({ hasText: 'Your board could not be read' });
+  await expect(board.locator('.notice-sentence')).toHaveText('It shows no tiles until it is fixed.', { timeout: 10_000 });
+  await expect(board.locator('.notice-action')).toHaveText('Ask the builder to fix it');
+  await expect(panel).not.toContainText('board.json');
+});
+
 test('on a phone the panel is the whole screen with a way back, its entries as high as a finger, and nothing scrolls sideways', async ({ world, server }) => {
   const phone = { width: 390, height: 844 };
   const { page, runner } = await world.user('pho', { name: 'Ada Example', viewport: phone, touch: true });

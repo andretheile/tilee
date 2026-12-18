@@ -13,6 +13,7 @@
 // the person decides): `bin/board check` says of a published widget and site that it belongs to its
 // source, and that a change made in the workspace is overwritten by its next publish.
 
+import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { WIDGET_NAME } from './limits.ts';
 import type { Git } from './git.ts';
 import { entryShapeProblem, candidate, commitTree, placeLater, placeTile, readTree, type TreeRecord } from './take.ts';
@@ -105,7 +106,7 @@ export function parsePublishedWidget(body: Buffer, publish: PublishTrigger): { f
 /** One line of at most `max` characters without control characters or what turns text around, or null. */
 function plainText(value: unknown, max: number, empty = false): string | null {
   if (typeof value !== 'string') return null;
-  if (/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(value)) return null;
+  if (CONTROL_OR_BIDI.test(value)) return null;
   const text = value.trim();
   if ((!empty && !text) || text.length > max) return null;
   return text;
@@ -113,11 +114,12 @@ function plainText(value: unknown, max: number, empty = false): string | null {
 
 /**
  * A published widget's manifest has `version` 1, `title`, `description`, `size`,
- * `dataVersion`, `people` (true or left out) and `from`, each as the hub checks
- * it, and nothing else; given back without `from`.
+ * `dataVersion`, `people` (true or left out), `en` and `de` (its title and description in each
+ * language, each left out where its own stands) and `from`, each as the hub checks it, and nothing
+ * else; given back without `from`.
  */
 function publishedWidgetManifest(manifest: Record<string, unknown>): { manifest: Record<string, unknown> } | { error: string } {
-  const unknown = Object.keys(manifest).find((k) => !['version', 'title', 'description', 'size', 'dataVersion', 'people', 'from'].includes(k));
+  const unknown = Object.keys(manifest).find((k) => !['version', 'title', 'description', 'size', 'dataVersion', 'people', 'en', 'de', 'from'].includes(k));
   if (unknown !== undefined) return { error: `widget.json has "${unknown.replace(/[^A-Za-z0-9_$-]+/g, ' ').slice(0, 40)}", which a published widget does not have` };
   const int = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
   if (manifest.version !== undefined && manifest.version !== 1) return { error: 'widget.json: version must be 1' };
@@ -138,6 +140,24 @@ function publishedWidgetManifest(manifest: Record<string, unknown>): { manifest:
   // The word that the tile is made to know its people; never a switch.
   if (manifest.people !== undefined && manifest.people !== true) return { error: 'widget.json: people must be true or left out' };
   if (manifest.people === true) out.people = true;
+  for (const lang of ['en', 'de'] as const) {
+    const words = manifest[lang];
+    if (words === undefined) continue;
+    const fault = { error: `widget.json: ${lang} must be { "title", "description" }, one line of 1 to 80 characters and one of at most 500` };
+    if (!isObj(words) || Object.keys(words).some((k) => k !== 'title' && k !== 'description')) return fault;
+    const kept: Record<string, string> = {};
+    if (words.title !== undefined) {
+      const title = plainText(words.title, 80);
+      if (title === null) return fault;
+      kept.title = title;
+    }
+    if (words.description !== undefined) {
+      const description = plainText(words.description, 500);
+      if (description === null) return fault;
+      kept.description = description;
+    }
+    out[lang] = kept;
+  }
   return { manifest: out };
 }
 

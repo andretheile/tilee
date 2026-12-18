@@ -1475,6 +1475,108 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE gallery_proposals ADD COLUMN replaced_by TEXT;
   `,
+  // 60: a tile's instructions for the assistant that the person switched off (playbooks.ts): one row
+  // per person and tile, with the text they read and its SHA-256, so that they can read it while it is
+  // off and switch exactly that on again; `pending` is 1 while the workspace still holds the file (the
+  // switch is on its way, or waits for the workspace), and the assistant starts no run meanwhile;
+  // `rewritten` is 1 once the builder wrote the file again while it was off. A tile's instructions
+  // that are on have no row. The row goes with its tile and with the account (ON DELETE CASCADE).
+  `
+  CREATE TABLE playbook_consents (
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget     TEXT NOT NULL,
+    sha256     TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    decided_at TEXT NOT NULL,
+    pending    INTEGER NOT NULL CHECK (pending IN (0, 1)),
+    rewritten  INTEGER NOT NULL DEFAULT 0 CHECK (rewritten IN (0, 1)),
+    PRIMARY KEY (user_id, widget)
+  ) STRICT;
+  `,
+  // 61: a tile's instructions for the assistant that came with a take or an update of an idea of the
+  // product's gallery (playbooks.ts): one row per person and tile, with the idea and its version they
+  // came from, the text the person was shown and its SHA-256, and when the person said yes to it (NULL
+  // while they said no and have not switched it on since). Whether it is followed stays as step 60
+  // keeps it: a row there is a playbook that is off. `stopped` says why the hub switched it off by
+  // itself ('dropped': the gallery no longer lists the idea; 'hidden': an administrator hid it), at
+  // `stopped_at`; NULL otherwise. The row goes with its tile and with the account.
+  `
+  CREATE TABLE taken_playbooks (
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget     TEXT NOT NULL,
+    entry      TEXT NOT NULL,
+    version    INTEGER NOT NULL,
+    sha256     TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    agreed_at  TEXT,
+    stopped    TEXT CHECK (stopped IN ('dropped', 'hidden')),
+    stopped_at TEXT,
+    PRIMARY KEY (user_id, widget)
+  ) STRICT;
+  CREATE INDEX taken_playbooks_by_entry ON taken_playbooks (entry);
+  `,
+  // 62: what a project of packages' contract declares, as the runner read it from the installed
+  // package and the hub checked it again with the same rules (rules/project-settings.ts,
+  // rules/project-commands.ts). contract_json: the reading itself, for the lock it was read from
+  // ({ lock, found, problem, settingsProblem, commandsProblem }); settings_json: the
+  // declared [settings] in the rules' form, NULL when none are declared or they were refused;
+  // commands_offered_json: the [assistant] commands the package offers, each with its digest, and
+  // what its exit codes mean, NULL when none. All NULL until a runner reports a reading, for a
+  // repository, and again when the record moves to another lock.
+  `
+  ALTER TABLE workspace_projects ADD COLUMN contract_json TEXT;
+  ALTER TABLE workspace_projects ADD COLUMN settings_json TEXT;
+  ALTER TABLE workspace_projects ADD COLUMN commands_offered_json TEXT;
+  `,
+  // 63: a project's settings, the values (project-settings.ts). project_settings: what the person set
+  // for each setting its package's contract declares (value, as the environment gets it), the entry as
+  // it was declared then (declared, JSON: a consent switch whose entry changed starts off again), how
+  // and when (how: 'person', a proposal the person set, or 'reset' with value NULL when an update of
+  // the package sent it back to its default, reset_for naming that package and version). A setting
+  // without a row has its default. project_setting_proposals: what a builder's or an assistant's run
+  // suggests for one setting, at most one waiting per setting (made here; nothing proposes yet).
+  // Both go with their project, and with it with the account. project_settings_versions: the version
+  // of the list the runner is sent, up with every change. workspace_projects.settings_saved_at: when
+  // the person first saved the settings, NULL while never.
+  `
+  CREATE TABLE project_settings (
+    user_id   TEXT NOT NULL,
+    project   TEXT NOT NULL,
+    name      TEXT NOT NULL,
+    value     TEXT,
+    declared  TEXT NOT NULL,
+    how       TEXT NOT NULL CHECK (how IN ('person', 'proposal:builder', 'proposal:assistant', 'reset')),
+    set_at    TEXT NOT NULL,
+    reset_for TEXT,
+    PRIMARY KEY (user_id, project, name),
+    FOREIGN KEY (user_id, project) REFERENCES workspace_projects (user_id, name) ON DELETE CASCADE,
+    CHECK ((how = 'reset') = (value IS NULL))
+  ) STRICT;
+  CREATE TABLE project_setting_proposals (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL,
+    project     TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    value       TEXT NOT NULL,
+    by_whom     TEXT NOT NULL CHECK (by_whom IN ('builder', 'assistant')),
+    run         TEXT,
+    proposed_at TEXT NOT NULL,
+    UNIQUE (user_id, project, name),
+    FOREIGN KEY (user_id, project) REFERENCES workspace_projects (user_id, name) ON DELETE CASCADE
+  ) STRICT;
+  CREATE TABLE project_settings_versions (
+    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    version INTEGER NOT NULL
+  ) STRICT;
+  ALTER TABLE workspace_projects ADD COLUMN settings_saved_at TEXT;
+  `,
+  // 64: the routine that arranges its person's board each morning (arranged.ts). routines.arranges: 1
+  // for at most one routine of a person, which only a session marks (routines-api.ts); marking one takes
+  // the mark off the others. 0 for every other, every one until now. The day's order it makes is kept in
+  // the person's data.sqlite, not here.
+  `
+  ALTER TABLE routines ADD COLUMN arranges INTEGER NOT NULL DEFAULT 0 CHECK (arranges IN (0, 1));
+  `,
 ];
 
 /** The schema version this code works with. */

@@ -6,9 +6,13 @@
 // The page draws the card; the tile's page never does. What the tile brings is shown as text only: a
 // step's title, as the hub checked it and cut here again. Which steps are done comes from the tile's
 // data, read as data from outside (setupDone); a secret's step is done also once the workspace says
-// the secret is set, or, for a tile whose script runs at the person's connector, the connector. A step's button starts exactly what the tile's "Connect", the job's "Start" in
-// the Jobs list, or the secret's field in the settings start, through their own code, with their
-// checks, and only on the person's click.
+// the secret is set, or, for a tile whose script runs at the person's connector, the connector. A
+// step that does `settings` is done only as the hub knows it, never by the tile's data: every
+// required setting of the tile's project has a value and the person saved them once (the list of
+// projects says so); a new required setting after an update opens it again. A step's button starts
+// exactly what the tile's "Connect", the job's "Start" in the Jobs list, or the secret's field in the
+// settings start, through their own code, with their checks, and only on the person's click; the
+// settings' step shows the same form as the project's card under Settings, Projects.
 //
 // "Show the tile" shows the tile's page before every step is done (kept in this browser), and "Set-up"
 // in the tile's menu brings the card back while a step is open. A tile too small for the list shows
@@ -18,15 +22,18 @@
 // code calls a widget.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { setupAction, setupDone, SETUP_TITLE_MAX, type ProjectView, type TileRunInfo, type WidgetManifest, type WidgetSetupStep } from '@tilee/hub/shared';
+import { settingsStepDone, setupAction, setupDone, SETUP_TITLE_MAX, type ProjectView, type TileRunInfo, type WidgetManifest, type WidgetSetupStep } from '@tilee/hub/shared';
 import type { BoardClient } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { keepTilePageChosen, tilePageChosen } from '../tile-setup.ts';
 import { CloseIcon, PlayIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
 import { JobAskField, JobDefinitionView, jobErrorText, jobsBlocked, JobStrip, useJobAnswer, useJobs } from './Jobs.tsx';
+import { ProjectSettingsForm } from './ProjectSettings.tsx';
 import { connectorSecretsNotice, secretsNotice, ValueForm, valueNote } from './Secrets.tsx';
 import { Step, type StepState } from './Steps.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
+import { bodyRoom } from '../fit.ts';
+import { shownStep, shownTitle } from '../tile-names.ts';
 
 /** Below this width or height of the tile's body, the card is one line and its steps open in a dialog. */
 const COMPACT_WIDTH = 260;
@@ -46,6 +53,8 @@ export interface TileSetup {
   asked: number;
   showTile: () => void;
   showCard: () => void;
+  /** The account's handle, for what this browser keeps. */
+  handle: string;
 }
 
 interface UseTileSetupOptions {
@@ -58,10 +67,12 @@ interface UseTileSetupOptions {
   handle: string;
   /** Its script runs at the person's connector: its secrets are the connector's. */
   runsAt?: TileRunInfo;
+  /** The project the widget names: a `settings` step is its settings. */
+  project?: string;
 }
 
 /** Whether a tile shows its set-up card, and what it knows of its steps; null for a tile without steps. */
-export function useTileSetup({ client, name, steps, handle, runsAt }: UseTileSetupOptions): TileSetup | null {
+export function useTileSetup({ client, name, steps, handle, runsAt, project }: UseTileSetupOptions): TileSetup | null {
   const has = Boolean(steps && steps.length > 0);
   const [data, setData] = useState<{ value: unknown } | null>(null);
   const [chosen, setChosen] = useState(() => (has ? tilePageChosen(handle, name) : false));
@@ -70,6 +81,8 @@ export function useTileSetup({ client, name, steps, handle, runsAt }: UseTileSet
   const secrets = useSyncExternalStore(client.subscribe, () => client.getState().secrets);
   const connectors = useSyncExternalStore(client.subscribe, () => client.getState().connectors);
   const atConnector = runsAt !== undefined;
+  const settingsStep = has && Boolean(project) && steps!.some((s) => setupAction(s.does)?.kind === 'settings');
+  const projectView = useProject(client, settingsStep ? project : undefined);
 
   // The tile's data, as its frame gets it: read once, and followed.
   useEffect(() => {
@@ -116,15 +129,17 @@ export function useTileSetup({ client, name, steps, handle, runsAt }: UseTileSet
   const done = new Set(
     steps!
       .filter((s) => {
-        if (fromData.has(s.id)) return true;
         const action = setupAction(s.does);
+        // The hub's word alone: a tile's data never says a project's settings are set.
+        if (action?.kind === 'settings') return settingsStepDone(projectView?.settings);
+        if (fromData.has(s.id)) return true;
         return action?.kind === 'secret' && set.has(action.name);
       })
       .map((s) => s.id),
   );
-  const known = data !== null;
+  const known = data !== null && (!settingsStep || projectView !== undefined);
   const open = known && steps!.some((s) => !done.has(s.id));
-  return { steps: steps!, done, known, open, card: open && !chosen, asked, showTile, showCard };
+  return { steps: steps!, done, known, open, card: open && !chosen, asked, showTile, showCard, handle };
 }
 
 /** A text the tile brings, as text and never longer than a step's title may be. */
@@ -158,7 +173,7 @@ export function TileSetupCard({ setup, name, manifest, client, online, onProject
   useLayoutEffect(() => {
     const element = ref.current?.parentElement;
     if (!element || typeof ResizeObserver === 'undefined') return;
-    const measure = () => setCompact(element.clientWidth < COMPACT_WIDTH || element.clientHeight < COMPACT_HEIGHT);
+    const measure = () => setCompact(element.clientWidth < COMPACT_WIDTH || bodyRoom(element) < COMPACT_HEIGHT);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -195,7 +210,7 @@ export function TileSetupCard({ setup, name, manifest, client, online, onProject
           {t('Show the steps')}
         </button>
         {dialog && (
-          <SetupDialog title={manifest.title} onClose={() => setDialog(false)}>
+          <SetupDialog title={shownTitle(manifest)} onClose={() => setDialog(false)}>
             {/* What a job of the tile is doing, as the tile shows it above its body. */}
             {manifest.jobs && <JobStrip widget={name} client={client} />}
             {body(3)}
@@ -290,10 +305,10 @@ function SetupBody({ setup, name, manifest, client, online, level, onProjects, o
             state={states[i]!}
             next={i === next}
             level={(level + 1) as 4 | 5}
-            title={bounded(step.title)}
+            title={bounded(shownStep(manifest, step))}
             reason={states[i] === 'blocked' ? (i === first ? t('Possible once the program for this tile is ready.') : t('Possible once the step before is done.')) : null}
           >
-            {i === next && <StepAction step={step} name={name} manifest={manifest} client={client} online={online} onConnect={onConnect} runsAt={runsAt} />}
+            {i === next && <StepAction step={step} name={name} manifest={manifest} client={client} online={online} onConnect={onConnect} runsAt={runsAt} handle={setup.handle} />}
           </Step>
         ))}
       </ol>
@@ -302,7 +317,7 @@ function SetupBody({ setup, name, manifest, client, online, level, onProjects, o
 }
 
 /** The project the tile names, as the page knows it; undefined while not known, null when the workspace has none of that name. */
-function useProject(client: BoardClient, name: string | undefined): ProjectView | null | undefined {
+export function useProject(client: BoardClient, name: string | undefined): ProjectView | null | undefined {
   const projects = useSyncExternalStore(client.subscribe, () => client.getState().projects);
   useEffect(() => {
     if (name && !client.getState().projects) void client.loadProjects();
@@ -333,7 +348,7 @@ function ProjectLine({ name, project, onProjects }: { name: string; project: Pro
         {state === 'fetching' || state === 'building' ? <SpinnerIcon size={11} /> : null} {text}
       </p>
       {trouble && onProjects && (
-        <button type="button" className="button button-small" onClick={onProjects}>
+        <button type="button" className="button button-small" onClick={() => onProjects()}>
           {t('Open the projects in the settings')}
         </button>
       )}
@@ -349,10 +364,11 @@ interface StepActionProps {
   online: boolean;
   onConnect: () => void;
   runsAt?: TileRunInfo;
+  handle: string;
 }
 
-/** The button of the next step: the tile's own connect script, job or secret, and nothing else. */
-function StepAction({ step, name, manifest, client, online, onConnect, runsAt }: StepActionProps) {
+/** The button of the next step: the tile's own connect script, job, secret or its project's settings, and nothing else. */
+function StepAction({ step, name, manifest, client, online, onConnect, runsAt, handle }: StepActionProps) {
   const action = setupAction(step.does);
   if (action?.kind === 'connect' && manifest.connect) {
     return (
@@ -374,6 +390,7 @@ function StepAction({ step, name, manifest, client, online, onConnect, runsAt }:
     );
   }
   if (action?.kind === 'job' && manifest.jobs?.[action.job]) return <JobAction job={action.job} name={name} client={client} online={online} />;
+  if (action?.kind === 'settings' && manifest.project) return <SettingsAction project={manifest.project} client={client} handle={handle} />;
   if (action?.kind === 'secret') {
     return runsAt ? <ConnectorSecretAction secret={action.name} client={client} runsAt={runsAt} /> : <SecretAction secret={action.name} client={client} online={online} />;
   }
@@ -429,6 +446,14 @@ function JobAction({ job, name, client, online }: { job: string; name: string; c
       )}
     </>
   );
+}
+
+/** The project's settings, the form of its card under Settings, Projects: the required ones first. */
+function SettingsAction({ project, client, handle }: { project: string; client: BoardClient; handle: string }) {
+  const view = useProject(client, project);
+  if (view === undefined) return <p className="share-hint">{t('Loading…')}</p>;
+  if (view === null) return <p className="first-step-reason">{t('The program for this tile is not in your workspace yet.')}</p>;
+  return <ProjectSettingsForm project={project} client={client} summary={view.settings} place="setup" handle={handle} />;
 }
 
 /** A secret's field, as the settings have it: the same form, and the same word on where the value goes. */

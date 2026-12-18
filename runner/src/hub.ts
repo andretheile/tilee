@@ -59,6 +59,33 @@ export interface RefreshState {
   messageSaid?: Said;
   /** Declared secrets that were not set for the last run; left out when none. */
   missingSecrets?: string[];
+  /** When the script last ended its refresh window (`bin/board window end`); left out when never, or without a window. */
+  windowEnded?: string;
+}
+
+/** What the hub keeps of the scripts' last runs, and the account's time zone, in which their windows are, and its language. */
+export interface RefreshSeed {
+  widgets: Record<string, RefreshState>;
+  timeZone: string | null;
+  language: string | null;
+}
+
+/** The account's time zone and language, as the hub answers a report of the scripts' runs. */
+export interface AccountWords {
+  timeZone: string | null;
+  language: string | null;
+}
+
+/** The account's language in a hub's answer about the refresh status (`en`, `de`), or null. */
+export function languageOf(body: unknown): string | null {
+  const language = body && typeof body === 'object' ? (body as { language?: unknown }).language : undefined;
+  return typeof language === 'string' && /^[a-z]{2}(?:-[A-Za-z0-9]{1,8})?$/.test(language) ? language : null;
+}
+
+/** The account's time zone in a hub's answer about the refresh status, or null. */
+export function timeZoneOf(body: unknown): string | null {
+  const zone = body && typeof body === 'object' ? (body as { timezone?: unknown }).timezone : undefined;
+  return typeof zone === 'string' && zone.length <= 64 ? zone : null;
 }
 
 /** `messageSaid`: the code of the runner's sentence; none for text no code covers. */
@@ -110,6 +137,14 @@ export type RunEvent =
       text: string;
       error: { kind: ErrorKind; message: string; messageSaid?: Said } | null;
       commit: string | null;
+      /**
+       * Builder runs only: the widgets whose folder (`widgets/<name>/`) and the prepared copies whose
+       * folder (`offers/<name>/`) the run's commits changed and left in place; left out when none.
+       */
+      widgets?: string[];
+      offers?: string[];
+      /** Builder runs only: the tiles whose playbook (`playbooks/<name>.md`) the run's commits changed; left out when none. */
+      playbooks?: string[];
       /** Assistant runs only: the files the runner put back after the run; left out when none. */
       reverted?: string[];
       /** The folder the run's new files were moved to (`.board/stray-<run>[-n]`); left out when none was. */
@@ -377,15 +412,17 @@ export class HubClient {
     return this.request('PUT', '/api/workspace/history', body, 60_000);
   }
 
-  putRefreshStatus(widgets: Record<string, RefreshState>): Promise<unknown> {
-    return this.request('PUT', '/api/workspace/refresh-status', { widgets });
+  /** The report; the hub answers with the account's time zone and language, which may have changed since. */
+  async putRefreshStatus(widgets: Record<string, RefreshState>): Promise<AccountWords> {
+    const body = await this.request('PUT', '/api/workspace/refresh-status', { widgets });
+    return { timeZone: timeZoneOf(body), language: languageOf(body) };
   }
 
   /** What the hub kept of the last report, to start the schedules from (scheduler.ts, seed). */
-  async getRefreshStatus(): Promise<Record<string, RefreshState>> {
+  async getRefreshStatus(): Promise<RefreshSeed> {
     const body = (await this.request('GET', '/api/workspace/refresh-status')) as { widgets?: unknown } | null;
     const widgets = body?.widgets;
-    return widgets && typeof widgets === 'object' && !Array.isArray(widgets) ? (widgets as Record<string, RefreshState>) : {};
+    return { widgets: widgets && typeof widgets === 'object' && !Array.isArray(widgets) ? (widgets as Record<string, RefreshState>) : {}, timeZone: timeZoneOf(body), language: languageOf(body) };
   }
 
   postTriggerResult(id: string, result: TriggerResult): Promise<unknown> {
@@ -516,23 +553,31 @@ export function takeTrigger(
 }
 
 /**
- * Posts a trigger's result. The hub counts a trigger as failed after 60 s, so a few quick retries
- * are all that is useful: four tries, none after a refusal or once `stopped`.
+ * Posts an answer the hub waits for (`<what>`: its log lines are `<what>-rejected` and
+ * `<what>-failed`): `tries` tries with `waitMs` between them, none after a refusal or once `stopped`.
  */
-export async function answerTrigger(post: () => Promise<unknown>, o: { id: string; log: Logger; retryMinMs: number; stopped: () => boolean }): Promise<void> {
-  for (let attempt = 0; attempt < 4 && !o.stopped(); attempt++) {
+export async function postAnswer(post: () => Promise<unknown>, o: { what: string; fields: Record<string, unknown>; log: Logger; tries: number; waitMs: (attempt: number) => number; stopped: () => boolean }): Promise<void> {
+  for (let attempt = 0; attempt < o.tries && !o.stopped(); attempt++) {
     try {
       await post();
       return;
     } catch (error) {
       if (error instanceof HubError && !error.retryable) {
-        o.log.warn('trigger.answer-rejected', { id: o.id, error: errorText(error) });
+        o.log.warn(`${o.what}-rejected`, { ...o.fields, error: errorText(error) });
         return;
       }
-      if (attempt === 3) o.log.warn('trigger.answer-failed', { id: o.id, error: errorText(error) });
-      else await new Promise((r) => setTimeout(r, backoffDelay(attempt, o.retryMinMs, 8000)));
+      if (attempt === o.tries - 1) o.log.warn(`${o.what}-failed`, { ...o.fields, error: errorText(error) });
+      else await new Promise((r) => setTimeout(r, o.waitMs(attempt)));
     }
   }
+}
+
+/**
+ * Posts a trigger's result. The hub counts a trigger as failed after 60 s, so a few quick retries
+ * are all that is useful: four tries, none after a refusal or once `stopped`.
+ */
+export function answerTrigger(post: () => Promise<unknown>, o: { id: string; log: Logger; retryMinMs: number; stopped: () => boolean }): Promise<void> {
+  return postAnswer(post, { what: 'trigger.answer', fields: { id: o.id }, log: o.log, tries: 4, waitMs: (attempt) => backoffDelay(attempt, o.retryMinMs, 8000), stopped: o.stopped });
 }
 
 interface TriggerStreamOptions {

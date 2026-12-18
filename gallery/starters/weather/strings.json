@@ -1,6 +1,5 @@
 {
   "en": {
-    "locale": "en-GB",
     "chartLabel": "Temperature and chance of rain, next 24 hours",
     "noForecast": "No forecast yet",
     "afterRefresh": "It appears after the first refresh.",
@@ -28,7 +27,6 @@
     "wmo95": "Thunderstorm", "wmo96": "Thunderstorm with hail", "wmo99": "Thunderstorm with hail"
   },
   "de": {
-    "locale": "de-DE",
     "chartLabel": "Temperatur und Regenwahrscheinlichkeit, nächste 24 Stunden",
     "noForecast": "Noch keine Vorhersage",
     "afterRefresh": "Sie erscheint nach der ersten Aktualisierung.",

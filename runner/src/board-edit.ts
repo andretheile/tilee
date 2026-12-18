@@ -38,12 +38,11 @@ import { answer, say, sentences, type Sentence } from './said.ts';
 import path from 'node:path';
 import type { Git } from './git.ts';
 import type { TriggerResult } from './hub.ts';
-import { WIDGET_NAME } from './limits.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { sleep } from './timing.ts';
 import { groupWritable } from './tooling.ts';
-import { allTileWidgets, boardWithLayout, boardWithPage, formatJson, isJsonObject, mergePinned, overlaps, parseBoardText, RULES_GRID_COLUMNS, RULES_GROUP_TITLE_MAX, RULES_MAX_TILES, type Entry, type Folder, type Merged, type Tile } from '@tilee/rules/board-rules';
+import { allPinnedWidgets, BOARD_MAX_WIDGETS, boardWithLayout, boardWithPage, formatJson, GRID_COLUMNS, GROUP_TITLE_MAX, isJsonObject, MAX_ROW, mergePinned, overlaps, parseBoardText, PHONE_MAX, WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN, type Merged, type PinnedEntry, type PinnedFolder, type PinnedTile } from '@tilee/rules/board-rules';
 
 type EditKind = 'layout' | 'theme' | 'page' | 'projects';
 const KINDS: readonly EditKind[] = ['layout', 'page', 'theme', 'projects'];
@@ -57,9 +56,6 @@ export function commitMessage(kinds: readonly EditKind[]): string {
   return kinds.includes('layout') && kinds.includes('page') ? BOTH_ARRANGEMENTS : EDIT_MESSAGE[kinds[0] ?? 'layout'];
 }
 
-// The rules' RULES_WIDGET_REF and RULES_MAX_ROW, which board-rules.ts keeps to itself.
-const REF = /^@[a-z0-9][a-z0-9_-]{0,39}\/[a-z0-9][a-z0-9-]{0,39}$/;
-const MAX_ROW = 10_000;
 const THEME_MAX_BYTES = 16 * 1024;
 const LITERAL = { GIT_LITERAL_PATHSPECS: '1' };
 /** How long the trigger's answer waits for the draft upload. */
@@ -67,10 +63,10 @@ const UPLOAD_WAIT_MS = 10_000;
 
 // A tile, a folder and the names they hold: the rules the hub reads a layout
 // by too, board-rules.ts.
-export type { Entry, Tile } from '@tilee/rules/board-rules';
+export type { PinnedEntry, PinnedTile } from '@tilee/rules/board-rules';
 
 /** A page edit with `pinned` null takes the page's own arrangement away: the page follows the board's order again. */
-type Edit = { kind: 'layout'; pinned: Entry[] } | { kind: 'page'; pinned: Tile[] | null } | { kind: 'theme'; theme: Record<string, unknown> };
+type Edit = { kind: 'layout'; pinned: PinnedEntry[] } | { kind: 'page'; pinned: PinnedTile[] | null } | { kind: 'theme'; theme: Record<string, unknown> };
 
 export interface EditTimings {
   /** An edit within this long after the previous one of its kind joins its commit. */
@@ -108,7 +104,7 @@ export function parseEdit(trigger: Json): Edit | { error: string } {
     if (page === null) return { kind: 'page', pinned: null };
     if (!isObj(page) || !Array.isArray(page.pinned)) return { error: '"page" must be { "pinned": [...] } or null' };
     const pinned = parseTiles(page.pinned, 'page.pinned', false);
-    return 'error' in pinned ? pinned : { kind: 'page', pinned: pinned.filter((e): e is Tile => !('folder' in e)) };
+    return 'error' in pinned ? pinned : { kind: 'page', pinned: pinned.filter((e): e is PinnedTile => !('folder' in e)) };
   }
   const layout = trigger.layout;
   if (!isObj(layout) || !Array.isArray(layout.pinned)) return { error: '"layout" must be { "pinned": [...] }' };
@@ -121,11 +117,11 @@ export function parseEdit(trigger: Json): Edit | { error: string } {
  * overlaps, each widget once; on the board also folders, whose tiles are on a grid of their own with
  * the same rules and hold no folder.
  */
-function parseTiles(list: unknown[], what: string, allowFolders: boolean): Entry[] | { error: string } {
-  if (list.length > RULES_MAX_TILES) return { error: `"${what}" has more than ${RULES_MAX_TILES} tiles` };
+function parseTiles(list: unknown[], what: string, allowFolders: boolean): PinnedEntry[] | { error: string } {
+  if (list.length > BOARD_MAX_WIDGETS) return { error: `"${what}" has more than ${BOARD_MAX_WIDGETS} tiles` };
   // A folder's tiles count with the tiles, valid or not, before any is looked at.
-  if (allowFolders && list.reduce<number>((n, raw) => n + (isObj(raw) && Array.isArray(raw.subTiles) ? raw.subTiles.length : 0), list.length) > RULES_MAX_TILES) {
-    return { error: `"${what}" has more than ${RULES_MAX_TILES} tiles including the tiles of folders` };
+  if (allowFolders && list.reduce<number>((n, raw) => n + (isObj(raw) && Array.isArray(raw.subTiles) ? raw.subTiles.length : 0), list.length) > BOARD_MAX_WIDGETS) {
+    return { error: `"${what}" has more than ${BOARD_MAX_WIDGETS} tiles including the tiles of folders` };
   }
   const names = new Set<string>();
   const keys = new Set<string>();
@@ -133,34 +129,52 @@ function parseTiles(list: unknown[], what: string, allowFolders: boolean): Entry
   const placeOf = (raw: Json, at: string): { x: number; y: number; w: number; h: number } | { error: string } => {
     const { x, y, w, h } = raw;
     if (!isInt(x) || !isInt(y) || !isInt(w) || !isInt(h)) return { error: `${at}: x, y, w and h must be integers` };
-    if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > RULES_GRID_COLUMNS || y + h > MAX_ROW) return { error: `${at} is outside the grid` };
+    if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > GRID_COLUMNS || y + h > MAX_ROW) return { error: `${at} is outside the grid` };
     return { x, y, w, h };
   };
+  /** An entry's place in its column on a phone (the board's and a folder's tiles, never the page's), or why it is none. */
+  const phoneOf = (raw: Json, at: string): { phone?: number } | { error: string } => {
+    if (raw.phone === undefined) return {};
+    if (!allowFolders) return { error: `${at}: a tile of the page has no "phone"` };
+    if (!isInt(raw.phone) || raw.phone < 0 || raw.phone > PHONE_MAX) return { error: `${at}: "phone" must be a whole number from 0 to ${PHONE_MAX}` };
+    return { phone: raw.phone };
+  };
+  /** A tile's collapse (the board's and a folder's tiles, never the page's), or why it is none. */
+  const collapsedOf = (raw: Json, at: string): { collapsed?: boolean } | { error: string } => {
+    if (raw.collapsed === undefined) return {};
+    if (!allowFolders) return { error: `${at}: a tile of the page has no "collapsed"` };
+    if (typeof raw.collapsed !== 'boolean') return { error: `${at}: "collapsed" must be true or false` };
+    return { collapsed: raw.collapsed };
+  };
   /** One tile, checked against the tiles of its grid. */
-  const tileOf = (raw: unknown, at: string, grid: readonly { x: number; y: number; w: number; h: number; widget?: string; folder?: string }[]): Tile | { error: string } => {
-    if (!isObj(raw) || typeof raw.widget !== 'string' || !(WIDGET_NAME.test(raw.widget) || REF.test(raw.widget))) return { error: `${at} needs a widget name or @owner/name` };
+  const tileOf = (raw: unknown, at: string, grid: readonly { x: number; y: number; w: number; h: number; widget?: string; folder?: string }[]): PinnedTile | { error: string } => {
+    if (!isObj(raw) || typeof raw.widget !== 'string' || !(WIDGET_NAME_PATTERN.test(raw.widget) || WIDGET_REF_PATTERN.test(raw.widget))) return { error: `${at} needs a widget name or @owner/name` };
     const widget = raw.widget;
     if (raw.subTiles !== undefined || raw.folder !== undefined) return { error: `${at} (${widget}): a tile has no "subTiles" or "folder"; a folder is { "folder", "groupTitle", "cover", x, y, w, h, "subTiles" }` };
     const place = placeOf(raw, `${at} (${widget})`);
     if ('error' in place) return place;
-    const tile: Tile = { widget, ...place };
+    const phone = phoneOf(raw, `${at} (${widget})`);
+    if ('error' in phone) return phone;
+    const collapsed = collapsedOf(raw, `${at} (${widget})`);
+    if ('error' in collapsed) return collapsed;
+    const tile: PinnedTile = { widget, ...place, ...phone, ...collapsed };
     if (names.has(widget)) return { error: `${at}: "${widget}" is pinned twice` };
     const other = grid.find((t) => overlaps(t, tile));
     if (other) return { error: `${at}: "${widget}" overlaps "${other.widget ?? other.folder}"` };
     names.add(widget);
     return tile;
   };
-  const pinned: Entry[] = [];
+  const pinned: PinnedEntry[] = [];
   for (const [i, raw] of list.entries()) {
     const at = `${what}[${i}]`;
     if (!allowFolders || !isObj(raw) || raw.folder === undefined) {
-      const tile = tileOf(raw, at, pinned as Tile[]);
+      const tile = tileOf(raw, at, pinned as PinnedTile[]);
       if ('error' in tile) return tile;
       pinned.push(tile);
       continue;
     }
     const key = raw.folder;
-    if (typeof key !== 'string' || !WIDGET_NAME.test(key)) return { error: `${at}: "folder" must be a folder's key, the pattern of a widget's name` };
+    if (typeof key !== 'string' || !WIDGET_NAME_PATTERN.test(key)) return { error: `${at}: "folder" must be a folder's key, the pattern of a widget's name` };
     if (raw.widget !== undefined) return { error: `${at} (${key}): an entry is a tile or a folder, never both` };
     if (keys.has(key)) return { error: `${at}: the folder "${key}" is there twice` };
     const place = placeOf(raw, `${at} (${key})`);
@@ -168,16 +182,18 @@ function parseTiles(list: unknown[], what: string, allowFolders: boolean): Entry
     const clash = pinned.find((t) => overlaps(t, place));
     if (clash) return { error: `${at}: the folder "${key}" overlaps "${'folder' in clash ? clash.folder : clash.widget}"` };
     if (!Array.isArray(raw.subTiles) || raw.subTiles.length === 0) return { error: `${at} (${key}): a folder holds its tiles in "subTiles", at least one` };
-    const subTiles: Tile[] = [];
+    const subTiles: PinnedTile[] = [];
     for (const [j, subRaw] of raw.subTiles.entries()) {
       const sub = tileOf(subRaw, `${at}.subTiles[${j}]`, subTiles);
       if ('error' in sub) return sub;
       subTiles.push(sub);
     }
-    const folder: Folder = { folder: key, ...place, subTiles };
+    const phone = phoneOf(raw, `${at} (${key})`);
+    if ('error' in phone) return phone;
+    const folder: PinnedFolder = { folder: key, ...place, ...phone, subTiles };
     if (raw.groupTitle !== undefined) {
-      if (typeof raw.groupTitle !== 'string' || raw.groupTitle.trim().length === 0 || raw.groupTitle.trim().length > RULES_GROUP_TITLE_MAX) {
-        return { error: `${at} (${key}): groupTitle must be 1 to ${RULES_GROUP_TITLE_MAX} characters` };
+      if (typeof raw.groupTitle !== 'string' || raw.groupTitle.trim().length === 0 || raw.groupTitle.trim().length > GROUP_TITLE_MAX) {
+        return { error: `${at} (${key}): groupTitle must be 1 to ${GROUP_TITLE_MAX} characters` };
       }
       folder.groupTitle = raw.groupTitle.trim();
     }
@@ -186,7 +202,7 @@ function parseTiles(list: unknown[], what: string, allowFolders: boolean): Entry
       folder.cover = raw.cover;
     }
     keys.add(key);
-    pinned.push({ folder: folder.folder, ...(folder.groupTitle ? { groupTitle: folder.groupTitle } : {}), ...(folder.cover ? { cover: folder.cover } : {}), ...place, subTiles });
+    pinned.push({ folder: folder.folder, ...(folder.groupTitle ? { groupTitle: folder.groupTitle } : {}), ...(folder.cover ? { cover: folder.cover } : {}), ...place, ...phone, subTiles });
   }
   // A folder's key is a tile's name only when that tile is in the folder.
   for (const entry of pinned) {
@@ -322,7 +338,7 @@ export class BoardEditor {
     const outcome = await this.opts.withGitLock(async (): Promise<{ error: Sentence } | { changed: boolean; merged: Merged | null }> => {
       // Read and written as work, through no link.
       // The file and every tile's folder (top-level and sub-tiles) in one start of the helper.
-      const local = edit.kind === 'theme' ? [] : [...new Set(allTileWidgets(edit.pinned ?? []).filter((w) => !w.startsWith('@')))];
+      const local = edit.kind === 'theme' ? [] : [...new Set(allPinnedWidgets(edit.pinned ?? []).filter((w) => !w.startsWith('@')))];
       const [head, ...stats] = await git.files.batch([{ op: 'read', path: rel }, ...local.map((w) => ({ op: 'stat', path: path.posix.join('widgets', w) }))]);
       if (!head?.ok) return { error: say('edit.cannot_read', { file: rel, error: String(head?.message ?? 'no answer') }) };
       const found: { type: string; data?: Buffer; mode?: number } = head.type === 'file' ? { type: 'file', data: Buffer.from(String(head.data ?? ''), 'base64'), mode: Number(head.mode) } : { type: String(head.type) };
@@ -373,7 +389,7 @@ export class BoardEditor {
       log.warn('edit.refused', { kind: edit.kind, reason: outcome.error.text });
       return answer(false, outcome.error);
     }
-    if (edit.kind === 'layout') for (const name of allTileWidgets(edit.pinned)) this.seen.set(name, 0);
+    if (edit.kind === 'layout') for (const name of allPinnedWidgets(edit.pinned)) this.seen.set(name, 0);
     const tiles = edit.kind === 'theme' ? undefined : (edit.pinned?.length ?? 0);
     // What the page is told besides, each with its code.
     const notes: Sentence[] = [];

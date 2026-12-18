@@ -5,10 +5,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { commitMessage, parseEdit, type Tile } from '../src/board-edit.ts';
+import { commitMessage, parseEdit, type PinnedTile } from '../src/board-edit.ts';
 import { buildDraft } from '../src/snapshot.ts';
 import { agentWorkspace, call, startAgentRunner } from './agents-helpers.ts';
-import { TEMPLATE_DIR, cleanupTmp, commitAll, git, memoryLogger, runBoard, tmpDir, write } from './helpers.ts';
+import { cleanupTmp, commitAll, git, memoryLogger, runBoard, templateWithTiles, tmpDir, write } from './helpers.ts';
 import { MockHub } from './mock-hub.ts';
 
 const cleanups: Array<() => unknown> = [];
@@ -17,7 +17,7 @@ afterEach(async () => {
 });
 afterAll(cleanupTmp);
 
-const tile = (widget: string, x: number, y: number, w = 4, h = 3): Tile => ({ widget, x, y, w, h });
+const tile = (widget: string, x: number, y: number, w = 4, h = 3): PinnedTile => ({ widget, x, y, w, h });
 
 async function setup() {
   const hub = new MockHub({ routineTickMs: 0 });
@@ -146,7 +146,7 @@ afterAll(async () => {
 
 function cliWorkspace() {
   const dir = tmpDir('cli-page-embeds-');
-  fs.cpSync(TEMPLATE_DIR, dir, { recursive: true });
+  templateWithTiles(dir);
   return dir;
 }
 const offline = (dir: string, args: string[]) => runBoard(dir, args, { BOARD_HUB_URL: 'http://127.0.0.1:9' });

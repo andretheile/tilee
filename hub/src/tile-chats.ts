@@ -11,6 +11,7 @@
 // A tile chat stays when its tile or folder leaves the board (the tile may come back from the
 // history); a tile or folder of the same name that comes back continues it.
 
+import { CONTROL_OR_INVISIBLE } from '@tilee/rules/text';
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { notSuspended } from './accounts.ts';
@@ -41,6 +42,8 @@ interface StoredRow {
   introduced_session: string | null;
 }
 
+const INVISIBLE_RUNS = new RegExp(`${CONTROL_OR_INVISIBLE.source}+`, 'g');
+
 const COLUMNS = 'widget, id, title, created_at, telegram_thread_id, topic_after, introduced_session';
 
 function rowOf(r: StoredRow): TileChatRow {
@@ -50,7 +53,7 @@ function rowOf(r: StoredRow): TileChatRow {
 /** A tile chat's title: one line without control characters, at most TILE_CHAT_TITLE_MAX characters; `fallback` when nothing is left. */
 export function cleanTileChatTitle(raw: string, fallback: string): string {
   const cleaned = raw
-    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ')
+    .replace(INVISIBLE_RUNS, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   const text = [...cleaned].slice(0, TILE_CHAT_TITLE_MAX).join('').trim();

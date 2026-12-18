@@ -1,6 +1,5 @@
 {
   "en": {
-    "locale": "en-GB",
     "habits": "Habits",
     "doneToday": "done today",
     "stillOpen": "Still to do: {names}",
@@ -34,7 +33,6 @@
     "more": "+ {n} more"
   },
   "de": {
-    "locale": "de-DE",
     "habits": "Gewohnheiten",
     "doneToday": "heute erledigt",
     "stillOpen": "Noch offen: {names}",

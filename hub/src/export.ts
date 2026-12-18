@@ -13,12 +13,13 @@
 //   checked before anything of it is used, the hub keeps it in memory only, and what the person gets
 //   is always an archive the hub wrote itself, of files under names the hub took.
 //
-// runner/src/export.ts has the runner's copy of the names' rule and the bounds; hub/test/export.test.ts
-// holds the two together.
+// The names' rule and the bounds the runner sends by are rules/export-names.ts, which the runner
+// applies too.
 
+import { HIDDEN_IN_NAME } from '@tilee/rules/text';
 import { randomUUID } from 'node:crypto';
 import { RateLimiter } from './limiter.ts';
-import { WIDGET_NAME_PATTERN } from './shared/types.ts';
+import { EXPORT_FILE_MAX_BYTES, EXPORT_FILES_MAX, EXPORT_FILES_MAX_BYTES, EXPORT_HEADER_MAX_BYTES, EXPORT_LEFT_MAX, exportPathProblem } from '@tilee/rules/export-names';
 
 /**
  * A few an hour for one person, all the accounts the person acts for together, counted once the
@@ -75,17 +76,6 @@ const EXPORT_BOUNDS: Readonly<ExportBounds> = {
   heldBytes: EXPORT_HELD_BYTES,
 };
 
-/** What a runner may send of a board's files: at most 2,000 files, 5 MB a file, 32 MB in all. */
-export const EXPORT_FILES_MAX = 2000;
-export const EXPORT_FILE_MAX_BYTES = 5 * 1024 * 1024;
-export const EXPORT_FILES_MAX_BYTES = 32 * 1024 * 1024;
-/** The first line of the runner's body, which names the files: at most 256 KB, read on the main loop. */
-export const EXPORT_HEADER_MAX_BYTES = 256 * 1024;
-/** The files a runner names as left out, at most; how many more there were is a number. */
-export const EXPORT_LEFT_MAX = 200;
-/** A path inside the archive's top folder: at most 300 characters, 10 folders below a tile's own. */
-export const EXPORT_PATH_MAX = 300;
-const EXPORT_DEPTH_MAX = 10;
 /** Everything an archive is made of, the data included; beyond it the hub refuses before it reads. */
 export const EXPORT_MAX_BYTES = 1024 * 1024 * 1024;
 
@@ -95,34 +85,6 @@ type ExportLeftWhy = (typeof EXPORT_LEFT_WHY)[number] | 'damaged' | 'device';
 
 /** Why the workspace's files could not be had (409 `workspace_unreachable`). */
 export type UnreachableReason = 'offline' | 'timeout' | 'failed';
-
-/**
- * One part of a name in a tile's folder: 1 to 100 characters, none of them a control character, one
- * that changes the direction of text or shows nothing, or one that a file system of Windows or macOS
- * takes otherwise (`/ \ : * ? " < > |`).
- */
-const PART = /^[^\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff/\\:*?"<>|]{1,100}$/u;
-
-/**
- * Why `rel` cannot be a file of the archive, or null when it can: exactly `board.json`, `theme.json`,
- * or `widgets/<name>/<path>` with a widget's name and a path of at most 10 folders whose
- * every part PART takes and none starts with a dot (`.env`, `.git`), starts or ends with a space, or
- * ends with a dot. The whole is at most 300 characters. Never absolute, never `..`, never `\`.
- */
-export function exportPathProblem(rel: string): string | null {
-  if (typeof rel !== 'string' || rel.length === 0 || rel.length > EXPORT_PATH_MAX) return 'a path of 1 to 300 characters';
-  if (rel === 'board.json' || rel === 'theme.json') return null;
-  const parts = rel.split('/');
-  if (parts[0] !== 'widgets' || parts.length < 3) return 'board.json, theme.json or a file in widgets/<name>/';
-  if (!WIDGET_NAME_PATTERN.test(parts[1] ?? '')) return 'a tile’s folder named as a widget is';
-  if (parts.length > EXPORT_DEPTH_MAX + 3) return 'at most 10 folders inside a tile’s folder';
-  for (const part of parts.slice(2)) {
-    if (!PART.test(part)) return 'letters, digits and the usual marks, without control characters or / \\ : * ? " < > |';
-    if (part.startsWith('.')) return 'no name that starts with a dot';
-    if (part.startsWith(' ') || part.endsWith(' ') || part.endsWith('.')) return 'no name that starts or ends with a space or ends with a dot';
-  }
-  return null;
-}
 
 /**
  * A part of a name that Windows keeps for a device, with any extension and in any case (`CON`,
@@ -195,7 +157,7 @@ type UploadParse = { ok: true; answer: RunnerExport } | { ok: false; status: 400
 
 const SHA = /^[0-9a-f]{4,64}$/;
 /** What shows nothing, or changes the direction of text, in a name the README repeats. */
-const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/gu;
+const HIDDEN = new RegExp(HIDDEN_IN_NAME, 'gu');
 
 /** A name or a message of the runner's as the README and the page may show it: one line, visible letters, at most `max` characters. */
 function shownText(text: string, max: number): string {

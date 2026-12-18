@@ -1,6 +1,5 @@
 {
   "en": {
-    "locale": "en-GB",
     "returnHeading": "Can still go back",
     "warrantyHeading": "Under warranty",
     "returnsOpen": "1 return window open|{n} return windows open",
@@ -48,7 +47,6 @@
     "nowLastDay": "{name}: last day to send back"
   },
   "de": {
-    "locale": "de-DE",
     "returnHeading": "Kann noch zurück",
     "warrantyHeading": "Garantie läuft",
     "returnsOpen": "1 Rückgabe noch möglich|{n} Rückgaben noch möglich",

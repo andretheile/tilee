@@ -1,11 +1,12 @@
 {
   "en": {
-    "locale": "en-GB",
     "placeholder": "Add an item, e.g. 2 oat milk",
     "newItem": "New item",
     "listLabel": "Shopping list",
     "emptyTitle": "The list is empty",
     "emptyText": "Type what you need; it sorts itself by aisle.",
+    "freshTitle": "Nothing on the list yet",
+    "freshText": "Open it and type what you need; it sorts itself by aisle.",
     "emptyReadOnly": "Nothing on the list.",
     "toGet": "1 thing to get|{n} things to get",
     "allInBasket": "Everything's in the basket",
@@ -39,12 +40,13 @@
     "wordsHousehold": "toilet roll, toilet paper, loo roll, kitchen roll, tissues, washing-up, washing up, dishwasher, washing powder, laundry, detergent, fabric softener, bin bags, sponge, toothpaste, toothbrush, shampoo, conditioner, shower gel, soap, deodorant, razor, nappies, batteries, light bulb, foil, cling film, baking paper, bleach, cleaner, plasters"
   },
   "de": {
-    "locale": "de-DE",
     "placeholder": "Was fehlt? z. B. 2 Hafermilch",
     "newItem": "Neuer Eintrag",
     "listLabel": "Einkaufsliste",
     "emptyTitle": "Die Liste ist leer",
     "emptyText": "Schreib auf, was fehlt; sie sortiert sich nach Regalen.",
+    "freshTitle": "Noch nichts auf der Liste",
+    "freshText": "Öffne sie und schreib auf, was fehlt; sie sortiert sich nach Regalen.",
     "emptyReadOnly": "Nichts auf der Liste.",
     "toGet": "1 Sache fehlt noch|{n} Sachen fehlen noch",
     "allInBasket": "Alles im Korb",

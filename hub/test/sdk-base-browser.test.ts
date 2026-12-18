@@ -112,6 +112,29 @@ describe('the view a tile is shown in', () => {
       await frame.page().close();
     }
   });
+
+  it('shows an opened empty tile\'s empty state in the upper third, not in the middle; the cover keeps it centred', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const empty =
+      '<!doctype html><html><head><meta charset="utf-8"><style>html, body { height: 100%; margin: 0; } body { display: flex; flex-direction: column; }</style></head>' +
+      '<body><div class="t-empty"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg><strong>No birthdays yet</strong><span>Add the first one.</span></div><p id="ready" hidden></p></body></html>';
+    /** Where the empty state stands in the 300 pixels high frame: its top, its middle, and its icon's width. */
+    const where = (frame: Frame) =>
+      frame.evaluate('(() => { const box = document.querySelector(".t-empty").getBoundingClientRect(); return [box.top, box.top + box.height / 2, document.querySelector(".t-empty svg").getBoundingClientRect().width]; })()') as Promise<number[]>;
+    const open = await tile(empty, 'open');
+    const [top, middle, icon] = await where(open);
+    // 15vh of the frame's 300 pixels, and its middle in the upper third.
+    expect(top).toBeCloseTo(45, 0);
+    expect(middle).toBeLessThan(100);
+    expect(icon).toBe(48);
+    expect((await computed(open, [['.t-empty', 'max-width']]))[0]).toBe('416px');
+    await open.page().close();
+    const cover = await tile(empty, 'cover');
+    const [, coverMiddle, coverIcon] = await where(cover);
+    expect(Math.abs(coverMiddle! - 150)).toBeLessThan(15);
+    expect(coverIcon).toBe(34);
+    await cover.page().close();
+  });
 });
 
 describe('a press on a cover', () => {
@@ -166,5 +189,189 @@ describe('a press on a cover', () => {
     await page.waitForTimeout(80);
     expect(await page.evaluate('window.said')).not.toContain('board:open');
     await page.close();
+  });
+});
+
+describe('a page that says it has nothing to show', () => {
+  // The board's page answers the tile's hello when asked to (`answer`), sends it new data (`send`) and
+  // keeps every message it gets (`said`).
+  const board = (theme: unknown) =>
+    '<!doctype html><iframe id="tile" src="' +
+    `${TILES}/w/plain#view=cover` +
+    '" sandbox="allow-scripts allow-forms" width="400" height="300"></iframe><script>' +
+    'window.said = []; let tile = null;' +
+    'window.addEventListener("message", (event) => { tile = event.source; window.said.push(event.data); });' +
+    `window.answer = (data) => tile.postMessage({ type: "board:init", name: "plain", theme: ${JSON.stringify(theme)}, readOnly: false, data, updatedAt: "t1", by: null, byMe: false }, "*");` +
+    'let version = 1; window.send = (data) => tile.postMessage({ type: "board:data", data, updatedAt: "t" + ++version, by: null, byMe: false }, "*");' +
+    '</script>';
+  // A list that sets is-empty where it draws its empty state, as the starters do.
+  const list =
+    '<!doctype html><html><head><meta charset="utf-8"></head><body><p id="ready"></p><script>' +
+    'board.onData((data) => { const items = (data && data.items) || []; document.body.classList.toggle("is-empty", items.length === 0); });' +
+    '</script></body></html>';
+
+  async function framed(html: string) {
+    const page = await browser!.newPage();
+    await page.route(`${BOARD}/`, (route) => route.fulfill({ contentType: 'text/html', body: board(tokens.light) }));
+    await page.route(`${TILES}/w/plain`, (route) =>
+      route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': widgetCsp(BOARD, TILES) }, body: injectSdk(html, sdkScriptTag({ name: 'plain', shellOrigin: BOARD, theme: tokens })) }),
+    );
+    await page.goto(`${BOARD}/`);
+    await page.waitForFunction('window.said.some((m) => m && m.type === "board:ready")');
+    const empties = async () => ((await page.evaluate('window.said')) as { type: string; empty?: boolean }[]).filter((m) => m.type === 'board:empty').map((m) => m.empty);
+    return { page, empties };
+  }
+
+  it('tells the board once its first data was handled, then at every change and only then, at any size', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const { page, empties } = await framed(list);
+    // Nothing before its data: the class the page has before is no report.
+    await page.waitForTimeout(150);
+    expect(await empties()).toEqual([]);
+    await page.evaluate('window.answer(null)');
+    await expect.poll(empties).toEqual([true]);
+    await page.evaluate('window.send({ items: ["milk"] })');
+    await expect.poll(empties).toEqual([true, false]);
+    // The same again, another class, another size: nothing to tell.
+    await page.evaluate('window.send({ items: ["milk", "bread"] })');
+    await page.frames()[1]!.evaluate('document.body.classList.add("read-only")');
+    await page.evaluate('document.getElementById("tile").height = "30"');
+    await page.waitForTimeout(150);
+    expect(await empties()).toEqual([true, false]);
+    await page.evaluate('window.send({ items: [] })');
+    await expect.poll(empties).toEqual([true, false, true]);
+    await page.close();
+  });
+
+  it('a page that never sets it says once that it is not empty', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const { page, empties } = await framed('<!doctype html><html><head><meta charset="utf-8"></head><body><p id="ready">12</p></body></html>');
+    await page.evaluate('window.answer(null)');
+    await expect.poll(empties).toEqual([false]);
+    await page.waitForTimeout(150);
+    expect(await empties()).toEqual([false]);
+    await page.close();
+  });
+});
+
+describe('the band a cover draws in', () => {
+  // A board's page with the tile's frame at 400 by 300, answering its hello at once, keeping what it says.
+  const board =
+    '<!doctype html><iframe id="tile" src="' +
+    `${TILES}/w/plain#view=cover` +
+    '" sandbox="allow-scripts allow-forms" width="400" height="300"></iframe><script>' +
+    'window.said = [];' +
+    'window.addEventListener("message", (event) => { window.said.push(event.data); if (event.data && event.data.type === "board:ready") event.source.postMessage({ type: "board:init", name: "plain", theme: window.theme, readOnly: false, data: null, updatedAt: null, by: null, byMe: false }, "*"); });' +
+    '</script>';
+  /** A cover whose body has no margin and a padding of 10 pixels, with `css` and `body` of its own. */
+  const cover = (css: string, body: string, rootStyle = '') =>
+    `<!doctype html><html${rootStyle}><head><meta charset="utf-8"><style>html, body { margin: 0; height: 100%; } body { box-sizing: border-box; padding: 10px; } ${css}</style></head><body>${body}</body></html>`;
+
+  async function framed(html: string, theme: unknown = tokens.light, routes?: (page: import('@playwright/test').Page) => Promise<void>) {
+    const page = await browser!.newPage();
+    await page.route(`${BOARD}/`, (route) => route.fulfill({ contentType: 'text/html', body: board.replace('<script>', `<script>window.theme = ${JSON.stringify(theme)};`) }));
+    await page.route(`${TILES}/w/plain`, (route) =>
+      route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': widgetCsp(BOARD, TILES) }, body: injectSdk(html, sdkScriptTag({ name: 'plain', shellOrigin: BOARD, theme: tokens })) }),
+    );
+    if (routes) await routes(page);
+    await page.goto(`${BOARD}/`);
+    const extents = async () => ((await page.evaluate('window.said')) as { type: string; top: number; bottom: number; more: boolean }[]).filter((m) => m.type === 'board:extent');
+    const last = async () => {
+      const said = (await extents()).at(-1);
+      return said ? { top: said.top, bottom: said.bottom, more: said.more } : null;
+    };
+    const frame = () => page.frames().find((f) => f.url().startsWith(`${TILES}/w/plain`))!;
+    return { page, extents, last, frame };
+  }
+
+  it('is the text and what is drawn, with the body\'s padding, and nothing of a hidden subtree', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const { page, last } = await framed(
+      cover(
+        'p { margin: 0; height: 20px; background: #ddd; } .gone { display: none; } .unseen { visibility: hidden; } .clear { opacity: 0; }',
+        '<p></p><p></p><div class="gone"><p>a</p><p>b</p><p>c</p></div><p class="unseen">x</p><p class="clear">y</p><div style="height: 200px"></div>',
+      ),
+    );
+    // The two painted lines: 10..50, and the padding above and below. An empty box, a hidden or clear line count for nothing.
+    await expect.poll(last).toEqual({ top: 0, bottom: 60, more: false });
+    await page.close();
+    // Text without a box of its own counts as far as its lines go (50..80 with a line height of 30), wherever its box ends.
+    const text = await framed(cover('p { margin: 40px 0 0; height: 200px; font-size: 20px; line-height: 30px; }', '<p id="t">Words</p>'));
+    await expect.poll(text.last).not.toBeNull();
+    const band = (await text.last())!;
+    expect(Math.abs(band.top - 40)).toBeLessThanOrEqual(1);
+    expect(Math.abs(band.bottom - 90)).toBeLessThanOrEqual(1);
+    await text.page.close();
+  });
+
+  it('moves with a centred figure, and grows when a picture arrives late', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const html = cover('body { display: flex; flex-direction: column; justify-content: center; } .n { height: 50px; margin: 0; background: #ddd; }', '<p class="n"></p><img id="late" alt="" style="display: block; align-self: flex-start">');
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { page, last, frame } = await framed(html, tokens.light, async (p) => {
+      await p.route(`${TILES}/f/late.svg`, async (route) => {
+        await held;
+        await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"></svg>' });
+      });
+    });
+    // The figure alone, in the middle of the 300 pixels: 125..175, with the padding.
+    await expect.poll(last).toEqual({ top: 115, bottom: 185, more: false });
+    await frame().evaluate(`document.getElementById("late").src = "${TILES}/f/late.svg"`);
+    // Asked for, not there yet: nothing changed.
+    await frame().page().waitForTimeout(400);
+    expect(await last()).toEqual({ top: 115, bottom: 185, more: false });
+    release();
+    // Figure and picture: 110 high in the middle, 95..205.
+    await expect.poll(last).toEqual({ top: 85, bottom: 215, more: false });
+    await page.close();
+  });
+
+  it('is the whole frame for a chart that fills it, a list that scrolls in its room, t-fill and a page past 3,000 elements', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const chart = await framed(cover('body { display: flex; flex-direction: column; } h1 { margin: 0; height: 20px; background: #ddd; } canvas { flex: 1; min-height: 0; width: 100%; }', '<h1></h1><canvas></canvas>'));
+    await expect.poll(chart.last).toEqual({ top: 0, bottom: 300, more: false });
+    await chart.page.close();
+    // A list longer than its box, which scrolls: its own cut, so not more.
+    const rows = Array.from({ length: 30 }, (_, i) => `<li>row ${i}</li>`).join('');
+    const list = await framed(cover('body { display: flex; flex-direction: column; } ul { flex: 1; min-height: 0; overflow-y: auto; margin: 0; } li { height: 20px; background: #ddd; }', `<ul>${rows}</ul>`));
+    await expect.poll(list.last).toEqual({ top: 0, bottom: 300, more: false });
+    await list.page.close();
+    const fill = await framed(cover('', '<p style="margin: 0">One line</p>').replace('<body>', '<body class="t-fill">'));
+    await expect.poll(fill.last).toEqual({ top: 0, bottom: 300, more: false });
+    await fill.page.close();
+    const many = await framed(cover('i { display: block; height: 0; }', '<p style="margin: 0; height: 20px; background: #ddd"></p>' + '<i></i>'.repeat(3100)));
+    await expect.poll(many.last).toEqual({ top: 0, bottom: 300, more: false });
+    await many.page.close();
+  });
+
+  it('says more where drawn content runs below the frame, and follows a change of the page', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const rows = Array.from({ length: 20 }, (_, i) => `<li>row ${i}</li>`).join('');
+    const { page, last, extents, frame } = await framed(cover('ul { margin: 0; padding: 0; list-style: none; } li { height: 20px; background: #ddd; }', `<ul id="list">${rows}</ul>`));
+    await expect.poll(last).toEqual({ top: 0, bottom: 300, more: true });
+    await frame().evaluate('document.querySelectorAll("li").forEach((li, i) => i >= 3 && li.remove())');
+    await expect.poll(last).toEqual({ top: 0, bottom: 80, more: false });
+    // The same again: nothing more to say.
+    const count = (await extents()).length;
+    await frame().evaluate('document.getElementById("list").setAttribute("data-x", "1")');
+    await page.waitForTimeout(400);
+    expect((await extents()).length).toBe(count);
+    await page.close();
+  });
+
+  it('agrees with the frame\'s pixels under the board\'s font size (the root\'s zoom), and says nothing of an opened tile', async (ctx) => {
+    if (!browser) return ctx.skip();
+    // zoom 1.5: the 20 pixels of a line are 30, the padding 15.
+    const { page, last } = await framed(cover('p { margin: 0; height: 20px; background: #ddd; }', '<p></p>'), { ...tokens.light, zoom: 1.5 });
+    await expect.poll(last).toEqual({ top: 0, bottom: 60, more: false });
+    await page.close();
+    const open = await framed(cover('p { margin: 0; height: 20px; background: #ddd; }', '<p></p>'), tokens.light, async (p) => {
+      await p.route(`${BOARD}/`, (route) => route.fulfill({ contentType: 'text/html', body: board.replace('#view=cover', '#view=open').replace('<script>', `<script>window.theme = ${JSON.stringify(tokens.light)};`) }));
+    });
+    await expect.poll(async () => ((await open.page.evaluate('window.said')) as { type: string }[]).some((m) => m.type === 'board:empty')).toBe(true);
+    await open.page.waitForTimeout(400);
+    expect(await open.extents()).toEqual([]);
+    await open.page.close();
   });
 });

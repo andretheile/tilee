@@ -21,6 +21,8 @@
   .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .chart { position: relative; flex: 1; min-height: 0; }
+  /* Opened, the curve keeps a sensible height and the days take the rest (manual/phone.md). */
+  :root[data-view='open'] .chart { flex: none; height: clamp(160px, 40vh, 320px); }
   .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .area { fill: var(--board-accent); fill-opacity: 0.14; }
   .line { fill: none; stroke: var(--board-accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
@@ -64,8 +66,9 @@
   .icon .bolt { fill: var(--board-accent); }
 
   .empty .icon { width: 40px; height: 40px; }
-  body.is-empty > :not(.empty) { display: none; }
-  body:not(.is-empty) > .empty { display: none; }
+  /* "blank": no forecast to draw (none yet, or one it cannot read); only then the empty state shows. */
+  body.blank > :not(.empty) { display: none; }
+  body:not(.blank) > .empty { display: none; }
 
   @media (max-height: 300px) { .days { display: none; } }
   @media (max-height: 160px) { .chart { display: none; } body { justify-content: center; } }
@@ -73,7 +76,7 @@
   @media (max-width: 300px) { .side { display: none; } }
 </style>
 </head>
-<body class="is-empty">
+<body class="t-fill blank">
 <section class="current">
   <svg class="icon" id="icon" viewBox="0 0 24 24" aria-hidden="true"></svg>
   <div class="temp" id="temp"></div>
@@ -104,7 +107,7 @@
   //   "hourly": [ { "time": ISO time, "temperature", "precipitationProbability", "code" } ],  // next 48 h
   //   "daily":  [ { "date": "YYYY-MM-DD", "code", "max", "min", "precipitationProbability", "precipitation" } ] }
   // "code" is a WMO weather code as returned by Open-Meteo.
-  const LOCALE = 'en-GB';   // the labels are English, so dates and times are too
+  const LOCALE = board.locale;   // dates and times in the page's locale
   const MIN_RANGE = 8;       // degrees: keeps small changes from looking dramatic
   const $ = (id) => document.getElementById(id);
   const NS = 'http://www.w3.org/2000/svg';
@@ -150,6 +153,7 @@
   }
 
   let data = null;
+  let loaded = false;   // never empty while it loads
   let tz;
   const deg = (t) => (typeof t === 'number' ? `${Math.round(t)}°` : '–');
   const fmt = (options) => {
@@ -164,7 +168,10 @@
 
   function render() {
     const ok = valid(data);
-    document.body.classList.toggle('is-empty', !ok);
+    document.body.classList.toggle('blank', !ok);
+    // Its script fills it: empty, and on the board a bar, while nothing has come yet; a forecast it
+    // cannot read is a fault, which says so and is not empty.
+    document.body.classList.toggle('is-empty', loaded && data === null);
     if (!ok) {
       $('empty-icon').innerHTML = icon('partly');
       $('empty-title').textContent = data == null ? 'No forecast yet' : 'Cannot read this forecast';
@@ -190,7 +197,7 @@
     const age = Date.now() - Date.parse(data.fetchedAt);
     if (age > 3 * 3600e3) meta.unshift(`Updated ${Math.round(age / 3600e3)} h ago`);
     $('meta').textContent = meta.join(' · ');
-    $('place').title = data.fetchedAt ? `Updated ${new Date(data.fetchedAt).toLocaleString()}` : '';
+    $('place').title = data.fetchedAt ? `Updated ${new Date(data.fetchedAt).toLocaleString(LOCALE)}` : '';
 
     drawDays();                 // first: the chart takes the height the day strip leaves
     drawChart(hours.slice(0, 25));
@@ -336,7 +343,7 @@
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(render);
   });
-  board.onData((value) => { data = value; render(); });
+  board.onData((value) => { data = value; loaded = true; render(); });
   setInterval(render, 10 * 60 * 1000);   // move "Now" forward even when no new data arrives
 </script>
 </body>

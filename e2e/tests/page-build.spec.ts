@@ -149,7 +149,7 @@ test('a page that is old reloads by itself when its tab comes back into view, un
     await expect(input).toHaveValue('Half a thought');
 
     // The chat closed with its text kept: still waiting.
-    await page.getByRole('button', { name: 'Chat', exact: true }).click();
+    await page.getByRole('button', { name: 'Close the chat' }).click();
     await expect(input).toHaveCount(0);
     await hideAndShow(page);
     await page.waitForTimeout(500);

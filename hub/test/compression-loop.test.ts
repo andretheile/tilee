@@ -13,7 +13,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { CompressedBodies, LOOP_COMPRESS_MAX_BYTES, SUPPORTED_ENCODINGS, type ContentEncoding } from '../src/compress.ts';
 import { createHub, type Hub } from '../src/hub.ts';
 import type { BoardResponse } from '../src/shared/types.ts';
-import { SNAPSHOT_MAX_FILE_BYTES } from '../src/snapshots.ts';
+import { SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';
 import { DOCUMENT_REQUESTS_PER_MINUTE, type WidgetApp } from '../src/widget-server.ts';
 import { boardFiles, cookiesFrom, freePort, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
 
@@ -165,7 +165,7 @@ describe('a widget document of 1 MB', () => {
 
 describe('what is kept', () => {
   it('a small document is compressed on the loop once per version and encoding; its address serving another version drops the old one', async () => {
-    const { url, upload } = await ownerWithWidget(`<!doctype html><p>${'version one. '.repeat(400)}</p>`);
+    const { url, upload } = await ownerWithWidget(`<!doctype html><p>${'version one. '.repeat(100)}</p>`);
     const bodies = bodiesOf(hub!);
     for (let i = 0; i < 3; i++) {
       const res = await hub!.widgetApp.request(url, { headers: { 'accept-encoding': 'br' } });
@@ -174,14 +174,37 @@ describe('what is kept', () => {
     }
     expect(bodies.stats()).toMatchObject({ onLoop: 1, hits: 2, entries: 1 });
     const first = bodies.stats().bytes;
-    // Longer, and with the tile base (some 43 KB) still under what the loop compresses itself.
-    const next = await upload(`<!doctype html><p>${'the second version, longer. '.repeat(500)}</p>`);
+    // Longer, and with the tile base (some 42 KB) still under what the loop compresses itself.
+    const next = await upload(`<!doctype html><p>${'the second version, longer. '.repeat(100)}</p>`);
     const res = await hub!.widgetApp.request(next, { headers: { 'accept-encoding': 'br' } });
     expect(decode(new Uint8Array(await res.arrayBuffer()), res.headers.get('content-encoding'))).toContain('the second version');
     const now = bodies.stats();
     expect(now).toMatchObject({ onLoop: 2, entries: 1 });
     expect(now.bytes).not.toBe(first);
     expect(now.largestOnLoop).toBeLessThanOrEqual(LOOP_COMPRESS_MAX_BYTES);
+  });
+
+  it("a document in two languages is two versions at two addresses: each one's ETag is answered 304, and neither drops the other", async () => {
+    const strings = '<script type="application/json" data-board-strings>{"en":{"hi":"Hello"},"de":{"hi":"Hallo"}}</script>';
+    const { url } = await ownerWithWidget(`<!doctype html><p>{{t.hi}} ${'words. '.repeat(100)}</p>${strings}`);
+    const bodies = bodiesOf(hub!);
+    const ask = (locale: string, etag?: string) =>
+      hub!.widgetApp.request(`${url}&locale=${locale}`, { headers: { 'accept-encoding': 'br', ...(etag ? { 'if-none-match': etag } : {}) } });
+    const de = await ask('de-DE');
+    const en = await ask('en-GB');
+    expect(decode(new Uint8Array(await de.arrayBuffer()), 'br')).toContain('<p>Hallo ');
+    expect(decode(new Uint8Array(await en.arrayBuffer()), 'br')).toContain('<p>Hello ');
+    expect(de.headers.get('etag')).not.toBe(en.headers.get('etag'));
+    expect((await ask('de-DE', de.headers.get('etag')!)).status).toBe(304);
+    expect((await ask('en-GB', de.headers.get('etag')!)).status).toBe(200);
+    expect(bodies.stats()).toMatchObject({ entries: 2, addresses: 2 });
+    // A region is no version of its own: another German locale is the same document, its ETag
+    // answered 304, and nothing more is kept, however many regions are asked for.
+    const ch = await ask('de-CH');
+    expect(ch.headers.get('etag')).toBe(de.headers.get('etag'));
+    expect((await ask('de-LI', de.headers.get('etag')!)).status).toBe(304);
+    for (const region of ['AA', 'BB', 'CC', 'DD']) expect((await ask(`de-${region}`)).status).toBe(200);
+    expect(bodies.stats()).toMatchObject({ entries: 2, addresses: 2, onLoop: 2 });
   });
 
   it('is bounded in bytes and in addresses; a version shared by two addresses stays while one serves it', () => {

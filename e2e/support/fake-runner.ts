@@ -31,12 +31,13 @@
 import { createHash, createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto';
 import { openSealed, readTriggers } from './triggers.ts';
 import { takenHash, tileFacts, type TileFacts } from '../../rules/taken.ts';
+import { TAKE_FILE, WIDGET_NAME_PATTERN, type PinnedTile } from '../../rules/board-rules.ts';
+import { isSnapshotPath, playbookOf } from '../../rules/snapshot.ts';
 
 export type Files = Record<string, string>;
 
 /** An entry of board.json's `pinned`: a tile (`widget`), or a folder of tiles (`folder` and `subTiles`). */
-export type PinnedTile = { widget: string; x: number; y: number; w: number; h: number };
-export type PinnedEntry = { widget?: string; folder?: string; groupTitle?: string; cover?: string; x: number; y: number; w: number; h: number; subTiles?: PinnedTile[] };
+export type PinnedEntry = { widget?: string; folder?: string; groupTitle?: string; cover?: string; x: number; y: number; w: number; h: number; phone?: number; collapsed?: boolean; subTiles?: PinnedTile[] };
 
 interface FakeCommit {
   sha: string;
@@ -86,7 +87,20 @@ export interface Trigger {
     | 'db-assistant-grants'
     | 'db-assistant-table'
     // The board's files for the person's download.
-    | 'export';
+    | 'export'
+    // A tile's instructions for the assistant, switched off or on again.
+    | 'playbook-set';
+  /** `playbook-set`: on or off, and for on the text and its SHA-256. */
+  on?: boolean;
+  /**
+   * `library-take`: the idea's instructions for the assistant with the person's yes, written as
+   * `playbooks/<name>.md`; `library-update`: the same, or null to take the file out, only while it
+   * is still `playbookBase` (its SHA-256, null for none).
+   */
+  playbook?: { text: string; sha256: string } | null;
+  playbookBase?: string | null;
+  text?: string;
+  sha256?: string;
   /**
    * `library-take`: the entry or starter, its version and title, the
    * name the copy should get (the runner takes the first free one, skipping `avoid`), its files
@@ -213,6 +227,9 @@ type RunEvent =
       error: { kind: string; message: string; messageSaid?: Said } | null;
       commit: string | null;
       reverted?: string[];
+      /** A builder run: the widgets and the prepared copies whose folders its commits changed. */
+      widgets?: string[];
+      offers?: string[];
       /** The model that answered, and a thinking level the CLI refused. */
       model?: string;
       effortIgnored?: true;
@@ -326,12 +343,6 @@ export interface FakeRunnerOptions {
    */
   refuseSleep?: string;
 }
-
-/** The files a take writes: the page, the manifest and the scripts. */
-const TAKE_FILE = /^(?:index\.html|widget\.json|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
-const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
-/** What a snapshot may hold. */
-const SNAPSHOT_PATH = /^(?:board\.json|theme\.json|widgets\/[a-z0-9][a-z0-9-]{0,39}\/(?:index\.html|widget\.json))$/;
 
 let counter = 0;
 
@@ -806,7 +817,9 @@ export class FakeRunner {
 
   async uploadSnapshot(kind: 'draft' | 'published', files: Files, commit = this.head?.sha ?? null): Promise<void> {
     // As the real runner: only the paths of a snapshot, never a script of a widget.
-    const uploaded = Object.fromEntries(Object.entries(files).filter(([p]) => SNAPSHOT_PATH.test(p)));
+    const uploaded = Object.fromEntries(
+      Object.entries(files).filter(([p]) => isSnapshotPath(p) || (kind === 'draft' && playbookOf(p) !== null && files[`widgets/${playbookOf(p)}/widget.json`] !== undefined)),
+    );
     await this.#call('PUT', `/api/workspace/snapshot/${kind}`, { commit, files: uploaded });
   }
 
@@ -969,6 +982,31 @@ export class FakeRunner {
   }
 
   /**
+   * A tile's instructions for the assistant, as the real runner switches them (runner/src/playbooks.ts):
+   * off (`text` null) takes them out of the working folder and, where committed, in a commit of their
+   * own; on writes the text the hub kept and commits it.
+   */
+  async setPlaybook(widget: string, text: string | null): Promise<{ ok: boolean; message: string }> {
+    const path = `playbooks/${widget}.md`;
+    const files = { ...(this.head?.files ?? {}) };
+    const draft = { ...this.draft };
+    delete draft[path];
+    if (text !== null) draft[path] = text;
+    if (text === null && files[path] === undefined) {
+      this.draft = draft;
+      await this.syncAll();
+      return { ok: true, message: '' };
+    }
+    delete files[path];
+    if (text !== null) files[path] = text;
+    const message = `${text === null ? 'Switch off' : 'Switch on'} the assistant's instructions for widgets/${widget}/`;
+    this.commits.unshift({ sha: shaFor('playbook'), message, at: new Date().toISOString(), author: 'runner', files });
+    this.draft = draft;
+    await this.syncAll();
+    return { ok: true, message };
+  }
+
+  /**
    * As the real runner does it: the pinned list into board.json (keeping every
    * other field), or the theme as theme.json; the draft goes up at once, and the change is committed.
    */
@@ -1004,15 +1042,15 @@ export class FakeRunner {
    * As the real runner does it: the trigger's files (only the page, the manifest and the scripts, not example.json,
    * each at most 256 KB) into `widgets/<name>/` for the first free name (the trigger's, then -2, -3,
    * skipping `avoid` and every name of the working folder and the latest commit), the tile in the
-   * first free spot with `place`, one commit "Add widgets/<name>/ from the library". The example is the hub's
-   * to store. Answers with the name it chose; a malformed trigger writes nothing.
+   * first free spot with `place`, one commit "Add widgets/<name>/ from the library". No data: a taken tile
+   * starts empty. Answers with the name it chose; a malformed trigger writes nothing.
    */
   async takeEntry(trigger: Trigger): Promise<{ ok: boolean; message?: string; messageSaid?: Said; widget?: string }> {
     const files = Array.isArray(trigger.files) ? trigger.files : [];
     const paths = files.map((f) => f.path);
     if (
       !trigger.name ||
-      !NAME.test(trigger.name) ||
+      !WIDGET_NAME_PATTERN.test(trigger.name) ||
       files.length === 0 ||
       !paths.every((p) => TAKE_FILE.test(p)) ||
       new Set(paths).size !== paths.length ||
@@ -1054,7 +1092,18 @@ export class FakeRunner {
     for (let n = 1; n <= 50 && !name; n++) {
       const suffix = n === 1 ? '' : `-${n}`;
       const candidate = `${trigger.name.slice(0, 40 - suffix.length).replace(/-+$/, '')}${suffix}`;
-      if (NAME.test(candidate) && !taken.has(candidate)) name = candidate;
+      if (WIDGET_NAME_PATTERN.test(candidate) && !taken.has(candidate)) name = candidate;
+    }
+    if (name && trigger.playbook) {
+      // A name is free only while its playbook's file is too.
+      for (let n = 1; n <= 50; n++) {
+        const suffix = n === 1 ? '' : `-${n}`;
+        const candidate = `${trigger.name.slice(0, 40 - suffix.length).replace(/-+$/, '')}${suffix}`;
+        if (WIDGET_NAME_PATTERN.test(candidate) && !taken.has(candidate) && this.draft[`playbooks/${candidate}.md`] === undefined && this.head?.files[`playbooks/${candidate}.md`] === undefined) {
+          name = candidate;
+          break;
+        }
+      }
     }
     if (!name) return { ok: false, message: `There is no free name for ${trigger.name}: widgets/${trigger.name}/ and the next 49 names are taken.`, messageSaid: { code: 'take.no_name', values: { name: trigger.name } } };
     const next: Files = { ...this.draft };
@@ -1073,8 +1122,9 @@ export class FakeRunner {
       }
       next['board.json'] = JSON.stringify(board, null, 2);
     }
+    if (trigger.playbook) next[`playbooks/${name}.md`] = trigger.playbook.text;
     // By the folder, never by the title another account wrote.
-    await this.commit(`Add widgets/${name}/ from the library`, next, new Date().toISOString(), 'runner');
+    await this.commit(trigger.playbook ? `Add widgets/${name}/ and playbooks/${name}.md from the library` : `Add widgets/${name}/ from the library`, next, new Date().toISOString(), 'runner');
     return { ok: true, message: '', widget: name };
   }
 
@@ -1119,6 +1169,16 @@ export class FakeRunner {
     const next: Files = {};
     for (const [p, content] of Object.entries(this.draft)) if (!(p.startsWith(`widgets/${widget}/`) && TAKE_FILE.test(p.slice(`widgets/${widget}/`.length)))) next[p] = content;
     for (const f of incoming) next[`widgets/${widget}/${f.path}`] = f.content;
+    if (trigger.playbook !== undefined) {
+      const path = `playbooks/${widget}.md`;
+      const current = this.head?.files[path];
+      const sha = current === undefined ? null : createHash('sha256').update(current).digest('hex');
+      if (sha !== (trigger.playbookBase ?? null)) {
+        return { ok: false, message: `The instructions for the assistant of widgets/${widget}/ changed since the update was shown, so nothing was updated. Look at the update again.`, messageSaid: { code: 'update.playbook_changed', values: { name: widget } } };
+      }
+      delete next[path];
+      if (trigger.playbook) next[path] = trigger.playbook.text;
+    }
     await this.commit(`Update widgets/${widget}/ from the library to version ${String(trigger.version)}`, next, new Date().toISOString(), 'runner');
     this.updates.push({ widget, version: Number(trigger.version) });
     return { ok: true, message: '', widget };
@@ -1248,7 +1308,7 @@ export class FakeRunner {
       this.published.push({ id, kind: String(kind), name: String(name), ok: body.ok === true, ...(typeof body.code === 'string' ? { code: body.code } : {}) });
       await this.#call('POST', `/api/workspace/publish/${id}/done`, body).catch(() => {});
     };
-    if (!name || !NAME.test(name) || !source || typeof version !== 'string' || (kind !== 'widget' && kind !== 'site')) return;
+    if (!name || !WIDGET_NAME_PATTERN.test(name) || !source || typeof version !== 'string' || (kind !== 'widget' && kind !== 'site')) return;
     const res = await fetch(`${this.hubUrl}/api/workspace/publish/${id}`, { headers: { authorization: `Bearer ${this.token}` } });
     if (!res.ok) return;
     const body = Buffer.from(await res.arrayBuffer());
@@ -1436,6 +1496,8 @@ export class FakeRunner {
         result = this.checkUpdate(trigger);
       } else if (trigger.type === 'library-update') {
         result = await this.updateEntry(trigger);
+      } else if (trigger.type === 'playbook-set' && trigger.widget) {
+        result = await this.setPlaybook(trigger.widget, trigger.on === true ? (trigger.text ?? '') : null);
       } else if (trigger.type === 'sleep') {
         // Ready to sleep (the real runner ends its schedules and uploads first), or not now.
         result = this.#options.refuseSleep ? { ok: false, message: this.#options.refuseSleep } : { ok: true };

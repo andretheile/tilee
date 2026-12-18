@@ -376,6 +376,10 @@
  * it, also on a short screen. It never lies over "Press to use" on another account's tile: that label
  * moves up while it shows, and where its tile has no room, the dock fades while the pointer is not on
  * it; it keeps taking the pointer, so that a press in its area is never a tile's (float-clear.ts).
+ * At rest it gives way in the same way to a tile it lies over while the pointer or the focus is in
+ * that tile, and shows again when the pointer comes onto it (Chat.tsx). It is not there while the chat is open, whose
+ * panel has its own close, nor, with "Back to the top", while the board is arranged, where it would lie
+ * over the arrows of the tile under it.
  */
 .page[data-has-dock] {
   padding-bottom: calc(max(var(--pad), env(safe-area-inset-bottom)) + 84px);
@@ -395,13 +399,10 @@
   justify-content: center;
   padding: 0 12px;
   pointer-events: none;
-  transition: padding-right 260ms var(--ease-spring);
 }
 
-@media (min-width: 1180px) {
-  .page[data-chat-open] .board-dock-wrap {
-    padding-right: 444px;
-  }
+.page:has(main[data-arranging]) :is(.board-dock-wrap, .to-top) {
+  display: none;
 }
 
 .board-dock {
@@ -425,6 +426,11 @@
 
 /* Giving way, the dock fades but keeps its area: a press there is the dock's, never a tile's. */
 .board-dock[data-give-way] {
+  opacity: 0;
+}
+
+/* Giving way to the tile the person is in (Chat.tsx), the same: it fades and keeps its area. */
+.board-dock-wrap[data-give-way] .board-dock {
   opacity: 0;
 }
 
@@ -452,12 +458,6 @@
 
 .board-dock .chat-button:hover {
   background: color-mix(in srgb, var(--board-accent) 88%, var(--board-fg));
-}
-
-.board-dock .chat-button[aria-expanded='true'] {
-  background: var(--board-fg);
-  color: var(--board-surface);
-  border-color: transparent;
 }
 
 .chat-button-kbd {

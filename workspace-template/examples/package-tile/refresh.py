@@ -42,8 +42,8 @@ SESSION_SECRET = 'EXAMPLE_SESSION'
 # [database] env, and [disk] data_dir_env: the folder for files that are no secret.
 DATABASE_ENV = 'EXAMPLE_DATABASE_URL'
 DATA_DIR_ENV = 'EXAMPLE_DATA_DIR'
-# [settings] optional: fixed values for the variables you set; the rest keep the package's defaults.
-EXTRA_ENV = {'EXAMPLE_NO_DOTENV': '1', 'EXAMPLE_TZ': 'UTC'}  # EXAMPLE_TZ: the user's zone, which you ask for
+# [settings]: nothing here. The workspace gives every script of the tile the project's settings under
+# the contract's names (the person's values, the account's zone and language, the .env switch at 1).
 # [database] migrate, and [commands].
 MIGRATE = ['example', 'db', 'migrate', '--json']
 LOGIN_START = ['example', 'login', '--json']
@@ -174,9 +174,9 @@ def unpack(value, folder):
 
 class Run:
     """
-    The program's environment for one run: the sign-in's folder, the database's address, the fixed
-    settings, and (not for the sign-in) the tile's folder in the file space. At its end the sign-in's
-    files are kept, unless it is the sign-in's own run (connect.py keeps them itself) or `signed_out`.
+    The program's environment for one run: the script's own (the project's settings with it), the
+    sign-in's folder, the database's address, and (not for the sign-in) the tile's folder in the file
+    space. At its end the sign-in's files are kept, unless it is the sign-in's own run (connect.py keeps them itself) or `signed_out`.
     """
 
     def __init__(self, signin=False):
@@ -186,7 +186,7 @@ class Run:
         self.private = Path(tempfile.mkdtemp(prefix='run-'))  # mode 0700, in the project's own TMPDIR
         self.tokens = self.private / 'tokens'
         self.tokens.mkdir(mode=0o700)
-        self.env = {**os.environ, **EXTRA_ENV}
+        self.env = dict(os.environ)
         self.before = '' if signin else self.env.get(SESSION_SECRET, '')
         for name in [SESSION_SECRET, *SIGNIN_ENV]:
             self.env.pop(name, None)
@@ -240,11 +240,12 @@ class Run:
 
 
 def database_address():
-    """The workspace's database, as a libpq address, with the project's schema first on its search path."""
+    """The workspace's database, as a libpq address, with the project's schema alone on its search path: the
+    project reaches nothing else of the database, not the schema public."""
     host = os.environ.get('PGHOST', '/run/board/db').replace('/', '%2F')
     database = os.environ.get('PGDATABASE', 'board')
     schema = os.environ.get('PROJECT_SCHEMA', 'public')
-    return f'postgresql:///{database}?host={host}&options=-csearch_path%3D{schema}%2Cpublic'
+    return f'postgresql:///{database}?host={host}&options=-csearch_path%3D{schema}'
 
 
 def files_folder():

@@ -33,6 +33,7 @@
 // pages shared between entries by their hash. What an account's snapshots keep on disk counts toward
 // UPLOADS_LIMIT_MB, each view by its own files' sizes (runner-uploads.ts).
 
+import { oneLine } from '@tilee/rules/text';
 import { createHash } from 'node:crypto';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
@@ -40,16 +41,16 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
 import { USER_ID_PATTERN } from './config.ts';
-import { isInside, isNotFound, readInside, realRoot } from './files.ts';
+import { isInside, isNotFound, readInside, realRoot, swapDir } from './files.ts';
 import { problemOf, say } from './said.ts';
 import { randomSecret } from './secrets.ts';
-import { BOARD_MAX_WIDGETS, BOARD_VIEWS, WIDGET_NAME_PATTERN, type BoardView, type Problem } from './shared/types.ts';
+import { BOARD_MAX_WIDGETS, BOARD_VIEWS, type BoardView, type Problem } from './shared/types.ts';
 import { isPlainObject } from './validate.ts';
+import { PLAYBOOK_LIMITS } from '@tilee/rules/playbook';
+import { isSnapshotPath, playbookOf, SNAPSHOT_MAX_BYTES, SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';
 import { emptySnapshot, loadWorkspaceFrom, memoryReader, type WorkspaceReader, type WorkspaceSnapshot } from './workspace.ts';
 
 const SNAPSHOT_MAX_WIDGETS = BOARD_MAX_WIDGETS;
-export const SNAPSHOT_MAX_FILE_BYTES = 1024 * 1024;
-export const SNAPSHOT_MAX_BYTES = 8 * 1024 * 1024;
 /** SNAPSHOT_CACHE_MB's default: what the loaded snapshots may hold in memory. */
 const DEFAULT_SNAPSHOT_CACHE_BYTES = 128 * 1024 * 1024;
 /** The collector runs this long after the hub started, and then every hour. */
@@ -68,6 +69,7 @@ const HEX_PREFIX_PATTERN = /^[0-9a-f]{2}$/;
 export const SNAPSHOT_RECORD = '.snapshot.json';
 /** In a view whose upload wrote files the account did not have: the collector shares them. */
 const UNSHARED_FILE = '.unshared';
+/** A widget's files in the order #load gives them back. */
 const WIDGET_FILES = ['index.html', 'widget.json'] as const;
 /** What a cache entry costs besides what its snapshot holds; a file's recorded hash and size besides. */
 const ENTRY_BYTES = 1024;
@@ -88,7 +90,6 @@ function checkUploadedProblems(value: unknown): ProblemsCheck {
   if (value === undefined || value === null) return { ok: true, problems: [] };
   if (!Array.isArray(value)) return { ok: false, message: 'problems must be an array of { "level", "file", "message" }' };
   if (value.length > SNAPSHOT_MAX_PROBLEMS) return { ok: false, message: `problems may have at most ${SNAPSHOT_MAX_PROBLEMS} entries` };
-  const clean = (text: string, max: number) => [...text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()].slice(0, max).join('');
   const problems: Problem[] = [];
   for (const [index, item] of value.entries()) {
     const entry = item as { level?: unknown; file?: unknown; message?: unknown } | null;
@@ -101,9 +102,9 @@ function checkUploadedProblems(value: unknown): ProblemsCheck {
     ) {
       return { ok: false, message: `problems[${index}] must be { "level": "error" or "warning", "file": "...", "message": "..." }` };
     }
-    const message = clean(entry.message, UPLOADED_MESSAGE_MAX);
+    const message = oneLine(entry.message, UPLOADED_MESSAGE_MAX);
     if (!message) return { ok: false, message: `problems[${index}].message must not be empty` };
-    problems.push({ level: entry.level, file: clean(entry.file, UPLOADED_FILE_MAX) || '.', message });
+    problems.push({ level: entry.level, file: oneLine(entry.file, UPLOADED_FILE_MAX) || '.', message });
   }
   return { ok: true, problems };
 }
@@ -118,39 +119,42 @@ function sha256Of(bytes: Uint8Array): string {
 }
 
 /**
- * Classifies an upload path. Allowed are exactly `board.json`, `theme.json`,
- * `widgets/<name>/index.html` and `widgets/<name>/widget.json`, with the widget name pattern
- * (WIDGET_NAME_PATTERN). Returns the widget name, '' for the two board files, or null for anything else.
+ * Classifies an upload path: one of a snapshot's files (isSnapshotPath), and in a draft the tiles'
+ * playbooks, `playbooks/<name>.md`. Returns the widget name, '' for the two board files, or null for
+ * anything else.
  */
-function snapshotPathWidget(rel: string): string | null {
+function snapshotPathWidget(rel: string, view: BoardView): string | null {
   if (rel === 'board.json' || rel === 'theme.json') return '';
-  const parts = rel.split('/');
-  if (parts.length !== 3 || parts[0] !== 'widgets') return null;
-  const [, name = '', file = ''] = parts;
-  if (!WIDGET_NAME_PATTERN.test(name)) return null;
-  return (WIDGET_FILES as readonly string[]).includes(file) ? name : null;
+  if (view === 'draft' && playbookOf(rel) !== null) return playbookOf(rel);
+  return isSnapshotPath(rel) ? rel.split('/')[1]! : null;
 }
 
 type FilesCheck = { ok: true } | { ok: false; status: 400 | 413; code: string; message: string };
 
-/** Paths and limits of an upload. */
-export function checkSnapshotFiles(files: Readonly<Record<string, string>>): FilesCheck {
+/**
+ * Paths and limits of an upload of `view`. A playbook goes only into a draft, at most
+ * PLAYBOOK_LIMITS.bytes, and counts as its tile: a published view never holds one.
+ */
+export function checkSnapshotFiles(files: Readonly<Record<string, string>>, view: BoardView): FilesCheck {
   const widgets = new Set<string>();
   let total = 0;
   for (const [rel, text] of Object.entries(files)) {
-    const widget = snapshotPathWidget(rel);
+    const widget = snapshotPathWidget(rel, view);
     if (widget === null) {
       return {
         ok: false,
         status: 400,
         code: 'invalid_path',
-        message: `"${rel.slice(0, 200)}" may not be uploaded: allowed are board.json, theme.json, widgets/<name>/index.html and widgets/<name>/widget.json`,
+        message: `"${rel.slice(0, 200)}" may not be uploaded: allowed are board.json, theme.json, widgets/<name>/index.html and widgets/<name>/widget.json${view === 'draft' ? ', and playbooks/<name>.md' : ' (a playbook only in a draft)'}`,
       };
     }
     if (widget) widgets.add(widget);
     const bytes = Buffer.byteLength(text, 'utf8');
     if (bytes > SNAPSHOT_MAX_FILE_BYTES) {
       return { ok: false, status: 413, code: 'file_too_large', message: `${rel} is ${bytes} bytes; a file may have at most 1 MB` };
+    }
+    if (playbookOf(rel) !== null && bytes > PLAYBOOK_LIMITS.bytes) {
+      return { ok: false, status: 413, code: 'file_too_large', message: `${rel} is ${bytes} bytes; a playbook may have at most ${PLAYBOOK_LIMITS.bytes}` };
     }
     total += bytes;
   }
@@ -163,10 +167,14 @@ export function checkSnapshotFiles(files: Readonly<Record<string, string>>): Fil
   return { ok: true };
 }
 
-/** Identifies a snapshot's content; equal digests mean equal files. */
+/**
+ * Identifies a snapshot's board; equal digests mean equal files. The playbooks are left out: only a
+ * draft has them, so they are never what makes it differ from what is published.
+ */
 function snapshotDigest(files: Readonly<Record<string, string>>): string {
   const hash = createHash('sha256');
   for (const rel of Object.keys(files).sort()) {
+    if (playbookOf(rel) !== null) continue;
     hash.update(`${rel}\u0000${Buffer.byteLength(files[rel] ?? '', 'utf8')}\u0000`);
     hash.update(files[rel] ?? '', 'utf8');
   }
@@ -234,7 +242,7 @@ export type UploadCheck = { ok: true; upload: CheckedUpload } | { ok: false; sta
  * be read, before anything is stored. Its time grows with the upload, so the hub runs it in a
  * worker (worker.ts); every answer is the one the route gave when it did this itself.
  */
-export async function checkSnapshotUpload(body: Uint8Array): Promise<UploadCheck> {
+export async function checkSnapshotUpload(body: Uint8Array, view: BoardView): Promise<UploadCheck> {
   let raw: unknown;
   try {
     // As Request.json() reads a body: UTF-8, a byte order mark dropped.
@@ -255,7 +263,7 @@ export async function checkSnapshotUpload(body: Uint8Array): Promise<UploadCheck
     // As the file reads back once stored: UTF-8 has no lone surrogates.
     Object.defineProperty(files, rel, { value: wellFormed(text), enumerable: true, writable: true, configurable: true });
   }
-  const check = checkSnapshotFiles(files);
+  const check = checkSnapshotFiles(files, view);
   if (!check.ok) return check;
   const uploaded = checkUploadedProblems(raw.problems);
   if (!uploaded.ok) return { ok: false, status: 400, code: 'invalid_body', message: uploaded.message };
@@ -289,19 +297,19 @@ function checkNotTaken(value: unknown): { ok: true; list: { path: string; reason
   const list: { path: string; reason: string }[] = [];
   for (const [i, item] of value.entries()) {
     const entry = item as { path?: unknown; reason?: unknown } | null;
-    if (!entry || typeof entry.path !== 'string' || snapshotPathWidget(entry.path) === null || typeof entry.reason !== 'string') {
+    if (!entry || typeof entry.path !== 'string' || snapshotPathWidget(entry.path, 'published') === null || typeof entry.reason !== 'string') {
       return { ok: false, message: `notTaken[${i}] must be { "path": a snapshot's path, "reason": "..." }` };
     }
-    const reason = [...entry.reason.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()].slice(0, 300).join('') || 'not taken';
+    const reason = oneLine(entry.reason, 300) || 'not taken';
     list.push({ path: entry.path, reason });
   }
   return { ok: true, list };
 }
 
-/** The files a stored snapshot is made of, as #load reads them back: the board's two and those of its widget folders. */
+/** The files a stored snapshot is made of, as #load reads them back: the board's two and those of its widget folders, their playbooks too. */
 function storedFiles(files: Readonly<Record<string, string>>, dirs: readonly string[]): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const rel of ['board.json', 'theme.json', ...dirs.flatMap((name) => WIDGET_FILES.map((leaf) => `widgets/${name}/${leaf}`))]) {
+  for (const rel of ['board.json', 'theme.json', ...dirs.flatMap((name) => [...WIDGET_FILES.map((leaf) => `widgets/${name}/${leaf}`), `playbooks/${name}.md`])]) {
     if (Object.hasOwn(files, rel)) out[rel] = files[rel]!;
   }
   return out;
@@ -485,10 +493,11 @@ async function linkOrFalse(existing: string, name: string): Promise<boolean> {
 function parseRecorded(value: unknown): Map<string, StoredFile> | null {
   if (!isPlainObject(value)) return null;
   const entries = Object.entries(value);
-  if (entries.length > 2 + 2 * SNAPSHOT_MAX_WIDGETS) return null;
+  if (entries.length > 2 + 3 * SNAPSHOT_MAX_WIDGETS) return null;
   const files = new Map<string, StoredFile>();
   for (const [rel, item] of entries) {
-    if (snapshotPathWidget(rel) === null || !isPlainObject(item)) return null;
+    // A draft's record names its playbooks too.
+    if (snapshotPathWidget(rel, 'draft') === null || !isPlainObject(item)) return null;
     const { sha256, bytes } = item;
     if (typeof sha256 !== 'string' || !BLOB_HASH_PATTERN.test(sha256)) return null;
     if (typeof bytes !== 'number' || !Number.isSafeInteger(bytes) || bytes < 0 || bytes > SNAPSHOT_MAX_FILE_BYTES) return null;
@@ -994,26 +1003,12 @@ export class SnapshotStore {
     }
     // Swap the directories. Both renames run in the same synchronous step, and requests are
     // answered from memory until the new snapshot is loaded, so the gap is never visible.
-    const target = path.join(base, view);
-    const old = path.join(base, `.old-${view}-${randomSecret().slice(0, 10)}`);
-    let moved = false;
     try {
-      fsSync.renameSync(target, old);
-      moved = true;
+      await swapDir(incoming, path.join(base, view), path.join(base, `.old-${view}-${randomSecret().slice(0, 10)}`));
     } catch (error) {
-      if (!isNotFound(error)) {
-        await fs.rm(incoming, { recursive: true, force: true });
-        throw error;
-      }
-    }
-    try {
-      fsSync.renameSync(incoming, target);
-    } catch (error) {
-      if (moved) fsSync.renameSync(old, target);
       await fs.rm(incoming, { recursive: true, force: true });
       throw error;
     }
-    if (moved) await fs.rm(old, { recursive: true, force: true });
   }
 
   /**

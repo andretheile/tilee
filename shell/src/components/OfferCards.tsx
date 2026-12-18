@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine, type LibraryEntryFull, type OfferCard, type ThemeTokens } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
-import { changeRequest } from '../gallery.ts';
+import { changeRequest, playbookSentence } from '../gallery.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { CheckIcon, KeyIcon, PlugIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
 import { PreviewFrame } from './Preview.tsx';
@@ -258,7 +258,7 @@ function ReadyCard({
       </p>
       {/* The builder's sentence, as text. */}
       <p className="chat-offer-sentence">{sentence}</p>
-      {(entry.contacts.length > 0 || entry.wantsSecrets.length > 0) && (
+      {(entry.contacts.length > 0 || entry.wantsSecrets.length > 0 || entry.playbook) && (
         <ul className="gallery-facts">
           {entry.hasScript && entry.contacts.length > 0 && (
             <li>
@@ -270,6 +270,7 @@ function ReadyCard({
               <KeyIcon size={11} /> {t('Needs {name}', { name })}
             </li>
           ))}
+          {entry.playbook && <li data-testid="offer-playbook">{playbookSentence(entry, client.getState().workspaceMode === 'hub')}</li>}
         </ul>
       )}
       {state.phase === 'done' ? (

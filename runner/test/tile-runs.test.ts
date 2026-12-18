@@ -1,7 +1,7 @@
 // A tile whose widget.json names a connector in `runsAt`: its refresh script never runs in the
 // workspace, and its files at the latest commit go to the hub for the person's yes and the
 // connector: all of the tile's folder but index.html, whole or not at all, never with a secret's
-// value; the digest is the hub's (the shared test vector).
+// value; the digest is rules/tile-runs.ts's (the test vector).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +11,8 @@ import { HubClient } from '../src/hub.ts';
 import { readRefreshEntries } from '../src/manifest.ts';
 import { createLauncher } from '../src/process.ts';
 import { Runner } from '../src/runner.ts';
-import { buildTileRuns, tileRunDigest } from '../src/tile-runs.ts';
+import { tileRunDigest } from '@tilee/rules/tile-runs';
+import { buildTileRuns } from '../src/tile-runs.ts';
 import { cleanupTmp, commitAll, gitEnv, initRepo, memoryLogger, runBoard, tmpDir, write, writeWorkspace } from './helpers.ts';
 import { MockHub } from './mock-hub.ts';
 
@@ -38,7 +39,7 @@ function repo() {
 }
 
 describe('the digest', () => {
-  it('is the shared test vector\'s, as the hub computes it', () => {
+  it('is the test vector\'s (rules/tile-runs.ts, which the hub applies too)', () => {
     const vector = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'docs', 'test-vectors', 'tile-run.json'), 'utf8')) as { files: { path: string; exec: boolean; content: string }[]; digest: string };
     expect(tileRunDigest(vector.files.map((f) => ({ path: f.path, exec: f.exec, bytes: Buffer.from(f.content, 'base64') })))).toBe(vector.digest);
   });

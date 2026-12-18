@@ -81,19 +81,25 @@
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
   body.read-only .add, body.read-only .settle { display: none; }
-  body.is-empty .head, body.is-empty .sub, body.is-empty .scroll { display: none; }
-  body.is-empty .add.quiet { font-weight: 600; color: var(--board-fg); }   /* the first step when nobody is there */
+  body.blank .head, body.blank .sub, body.blank .scroll { display: none; }
+  body.blank .add.quiet { font-weight: 600; color: var(--board-fg); }   /* the first step when nobody is there */
 
   /* Smaller tiles: first the expenses, then the balances, then everything but the next payment. */
-  @media (max-height: 300px) { #expenses-part, body:not(.is-empty) .add.quiet { display: none; } }
+  @media (max-height: 300px) { #expenses-part, body:not(.blank) .add.quiet { display: none; } }
   @media (max-height: 200px) { #balances-part, .sub, .by { display: none; } }
-  @media (max-height: 170px) { body:not(.is-empty) .foot, .empty span, .empty svg, h3 { display: none; } }
+  @media (max-height: 170px) { body:not(.blank) .foot, .empty span, .empty svg, h3 { display: none; } }
   @media (max-height: 100px) {
     body { justify-content: center; gap: 2px; }
-    body:not(.is-empty) .head, .scroll, .foot { display: none; }
-    body:not(.is-empty) .tiny { display: block; }
+    body:not(.blank) .head, .scroll, .foot { display: none; }
+    body:not(.blank) .tiny { display: block; }
   }
   @media (max-width: 260px) { .settle, .bar { display: none; } .bal { grid-template-columns: minmax(0, 1fr) auto; } }
+  /* A finger (manual/phone.md): a row is at least 44 px high, and "Settled" takes 44 px around it. */
+  @media (pointer: coarse) {
+    .transfer { min-height: 44px; padding-top: 0; padding-bottom: 0; }
+    .settle { position: relative; }
+    .settle::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
+  }
 </style>
 </head>
 <body>
@@ -159,13 +165,13 @@
   // paid gets the rest back from the others. A settlement is money from `from` to `to`. Settling
   // up takes the person who owes most and the person who gets most, has the one pay the other as
   // much as fits, and repeats: never more payments than people minus one.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const $ = (id) => document.getElementById(id);
   const FIRST = 3;   // payments the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
-    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+    return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n });
   };
   const today = () => new Date().toLocaleDateString('en-CA');   // the viewer's local date
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -254,8 +260,8 @@
   const removeFrom = (key, id) => (p) => ({ ...p, [key]: p[key].filter((x) => x.id !== id) });
 
   // ------------------------------------------------------------ showing it
-  const money = (c, sign) => new Intl.NumberFormat(T.locale, { style: 'currency', currency: 'EUR', signDisplay: sign ? 'exceptZero' : 'auto' }).format(c / 100);
-  const shortDate = (s) => new Intl.DateTimeFormat(T.locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
+  const money = (c, sign) => new Intl.NumberFormat(board.locale, { style: 'currency', currency: 'EUR', signDisplay: sign ? 'exceptZero' : 'auto' }).format(c / 100);
+  const shortDate = (s) => new Intl.DateTimeFormat(board.locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -319,7 +325,9 @@
     const balance = balances(state);
     const transfers = settleUp(balance);
     const empty = loaded && people.length === 0;
-    document.body.classList.toggle('is-empty', empty);
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
     $('empty').hidden = !empty;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
 

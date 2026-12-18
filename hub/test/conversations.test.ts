@@ -391,3 +391,65 @@ describe('build suggestions', () => {
     expect((await suggest('run_someotherrun123', token, 'x')).status).toBe(404);
   });
 });
+
+describe('next steps under an answer (bin/board suggest)', () => {
+  async function running(conversation?: string): Promise<{ run: string; token: string }> {
+    const count = runTriggers().length + 1;
+    const { run } = (await send('Shall we add a chart?', conversation)).body;
+    const trigger = await nextRun(count);
+    return { run: run.id, token: trigger.runToken };
+  }
+  const suggest = (run: string, token: string, texts: unknown) => withRun('POST', `/api/workspace/runs/${run}/next`, token, { texts });
+  const end = (run: string, event: Record<string, unknown> = {}) =>
+    world.api('POST', `/api/workspace/runs/${run}/events`, { token: 'alice', body: { events: [{ type: 'end', ok: true, text: 'Shall I add a chart?', ...event }] } });
+  const lastAnswer = async (conversation?: string) => (await chat(conversation)).messages.filter((m) => m.role === 'agent').at(-1)!;
+
+  it('the builder and the assistant each put up to three under the answer of a run that ended well; a second call replaces the first', async () => {
+    for (const conversation of ['builder', undefined]) {
+      const { run, token } = await running(conversation);
+      expect((await suggest(run, token, ['Yes'])).body).toEqual({ shown: true });
+      expect((await suggest(run, token, ['Yes, add the chart', 'No, keep it as it is'])).body).toEqual({ shown: true });
+      expect((await end(run)).status).toBe(200);
+      expect(await lastAnswer(conversation)).toMatchObject({ text: 'Shall I add a chart?', next: ['Yes, add the chart', 'No, keep it as it is'] });
+    }
+    // A run that failed or was stopped shows none.
+    const { run, token } = await running('builder');
+    expect((await suggest(run, token, ['Try again'])).status).toBe(200);
+    expect((await end(run, { ok: false, text: 'It broke.', error: { kind: 'crash', message: 'x' } })).status).toBe(200);
+    expect((await lastAnswer('builder')).next).toBeUndefined();
+    // Over: no more.
+    expect((await suggest(run, token, ['Again'])).status).toBe(401);
+  });
+
+  it('refuses what is not one line of plain text of at most 80 characters, more than three, and the same twice', async () => {
+    const { run, token } = await running();
+    for (const texts of [[], ['a', 'b', 'c', 'd'], [''], [' Yes'], ['x'.repeat(81)], ['Yes\nno'], ['Yes ‮esrever'], ['Yes ⁦x'], ['Yes', 'Yes'], 'Yes', [1]]) {
+      const res = await suggest(run, token, texts);
+      expect(res.status, JSON.stringify(texts)).toBe(400);
+    }
+    expect((await suggest(run, token, ['\u{1F600}'.repeat(80)])).body).toEqual({ shown: true });
+    // Its own run only, with its run token.
+    expect((await suggest('run_someotherrun123', token, ['Yes'])).status).toBe(404);
+    expect((await world.api('POST', `/api/workspace/runs/${run}/next`, { token: 'alice', body: { texts: ['Yes'] } })).status).toBe(403);
+    expect((await world.api('POST', `/api/workspace/runs/${run}/next`, { as: 'alice', body: { texts: ['Yes'] } })).status).toBe(403);
+    expect((await end(run)).status).toBe(200);
+  });
+
+  it('says where nobody can press them: a routine\'s run, and an answer that goes back to a channel', async () => {
+    const made = await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look.', schedule: { kind: 'daily', times: ['07:00'] } } });
+    const before = runTriggers().length;
+    const started = await world.api('POST', `/api/routines/${made.body.id}/run`, { as: 'alice' });
+    const routine = await nextRun(before + 1);
+    expect(routine.run).toBe(started.body.run.id);
+    expect((await suggest(routine.run, routine.runToken, ['Show me more'])).body).toEqual({ shown: false, reason: 'routine' });
+    expect((await end(routine.run, { text: 'The day ahead.' })).status).toBe(200);
+
+    const count = runTriggers().length + 1;
+    const posted = world.hub.context.server!.chat.post('alice', 'assistant', 'What is on today?', 'claude', null, [], 'telegram');
+    const trigger = await nextRun(count);
+    expect(trigger.run).toBe(posted.run.id);
+    expect((await suggest(posted.run.id, trigger.runToken, ['Show me tomorrow'])).body).toEqual({ shown: false, reason: 'channel', channel: 'telegram' });
+    expect((await end(posted.run.id, { text: 'A dentist at 10.' })).status).toBe(200);
+    expect((await lastAnswer()).next).toBeUndefined();
+  });
+});

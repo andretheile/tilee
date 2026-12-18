@@ -11,11 +11,13 @@
 // tools/publish/check.mjs is the same check for the other side, one file without dependencies; a test
 // (hub/test/publish-check.test.ts) holds the two to the same answers.
 
+import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import fs from 'node:fs';
-import { CONTROL_OR_BIDI, lineAt, scanCopy } from './library-check.ts';
+import { lineAt, scanCopy } from './library-check.ts';
 import { MAX_DATA_BYTES } from './http.ts';
 import { PUBLISH_VERSION_PATTERN, type LibraryFile, type Problem, type WidgetManifest } from './shared/types.ts';
-import { checkSiteFiles, SITE_MANIFEST_MAX_BYTES, SITE_MAX_FILES } from './site-rules.ts';
+import { SITE_MANIFEST_MAX_BYTES, SITE_MAX_FILES } from '@tilee/rules/sites';
+import { checkSiteFiles } from './site-rules.ts';
 import { isPlainObject, validateManifest } from './validate.ts';
 
 /** A file of a widget is at most 1 MB (1,048,576 bytes of UTF-8). */
@@ -119,9 +121,9 @@ export function manifestFaults(text: string): PublishProblem[] {
   if (raw.refresh !== undefined || raw.connect !== undefined) out.push(fault('widget.json', null, 'script'));
   if (raw.from !== undefined) out.push(fault('widget.json', null, 'from'));
   if (raw.project !== undefined) out.push(fault('widget.json', null, 'project'));
-  if ((typeof raw.title === 'string' && CONTROL_OR_BIDI.test(raw.title)) || (typeof raw.description === 'string' && CONTROL_OR_BIDI.test(raw.description))) {
-    out.push(fault('widget.json', null, 'control_characters'));
-  }
+  // The title and description, in each language too.
+  const texts = [raw, raw.en, raw.de].flatMap((o) => (isPlainObject(o) ? [o.title, o.description] : []));
+  if (texts.some((text) => typeof text === 'string' && CONTROL_OR_BIDI.test(text))) out.push(fault('widget.json', null, 'control_characters'));
   return out;
 }
 
@@ -203,6 +205,12 @@ function publishedManifest(manifest: WidgetManifest, source: string, version: st
   // The manifest's word that the tile is made to know its people travels;
   // the owner's switch never does (it is kept with the share, never in a file).
   if (manifest.people === true) out.people = true;
+  // Its title and description in each language; what a set-up says has no place in a published widget.
+  for (const lang of ['en', 'de'] as const) {
+    const words = manifest[lang];
+    if (words?.title === undefined && words?.description === undefined) continue;
+    out[lang] = { ...(words.title !== undefined ? { title: words.title } : {}), ...(words.description !== undefined ? { description: words.description } : {}) };
+  }
   out.from = { source, version };
   return out;
 }

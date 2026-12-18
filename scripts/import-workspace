@@ -261,11 +261,13 @@ m_server="$(json_value "$stage/check.json" manifest.server)"
 
 # The database: read by this server's pg_restore, and its size unpacked, in a container.
 db_bytes=0
+db_projects=""
 if [[ -f "$stage/x/database.dump" ]]; then
   archive_tool_box 512m "$STEP_SECONDS" --read-only --tmpfs /tmp --cap-drop ALL --user "$owner" --mount "type=bind,source=$stage/x,target=/parts,readonly" -- \
     measure-dump --dump /parts/database.dump --max "$allowance" >"$stage/dump.json" 2>"$stage/err" \
     || die "the archive's database is refused; nothing was changed: $(sed 's/^archive-tool: //' "$stage/err" | tail -n 3 | terminal_safe)"
   db_bytes="$(json_value "$stage/dump.json" bytes)"
+  db_projects="$(json_value "$stage/dump.json" schemas | python3 -I -c 'import json, sys; print(", ".join(json.load(sys.stdin) or []))')"
 fi
 repo_bytes="$(json_value "$stage/check.json" measured.repo.bytes)"
 home_bytes="$(json_value "$stage/check.json" measured.home.bytes)"
@@ -299,6 +301,7 @@ else echo "  from:      another server (id $m_server; this one is $this_server)"
 echo "  account:   $m_handle, made $(json_value "$stage/check.json" manifest.accountCreatedAt)"
 echo "  made:      $(json_value "$stage/check.json" manifest.createdAt)$([[ "$(json_value "$stage/check.json" manifest.live)" == true ]] && echo ", while the workspace ran (--live)")"
 echo "  unpacked:  repo $(human_bytes "$repo_bytes"), home $([[ "$home_bytes" == 0 ]] && echo none || human_bytes "$home_bytes"), file space $(human_bytes "$files_bytes"), database $(human_bytes "$db_bytes")"
+if [[ -n "$db_projects" ]]; then echo "  projects:  the data of $db_projects, in the database (each project's schema)"; fi
 echo "  holds:"
 json_lines "$stage/check.json" manifest.contents "    "
 if [[ -n "$(json_lines "$stage/check.json" manifest.missing)" ]]; then
@@ -328,16 +331,29 @@ if [[ "$restore" == true ]]; then
 else
   echo "This is no restore, but a move or a copy ($(json_value "$stage/plan.json" notRestore)): what names other people or opens the account to others does not come along."
 fi
+# A project's data comes back with the database; the project itself is the account's on this
+# server. Nothing is refused for it: a schema without its project is data of the workspace's, which
+# a project added under that name finds again.
+if [[ -n "$db_projects" ]]; then
+  if [[ "$restore" == true ]]; then
+    echo "The projects' data ($db_projects) comes back in the database; each project the account still has finds it, rebuilds its environment and needs its sign-in again."
+  else
+    echo "The projects' data ($db_projects) comes back in the database, the projects do not: a project added again under the same name finds its data, builds its environment and needs its sign-in again."
+  fi
+fi
 # What stays with the account on this server and is in no archive.
 kept_given="$(json_value "$stage/target.json" kept.givenFiles)"
 kept_people="$(json_value "$stage/target.json" kept.tilePeople)"
 kept_projects="$(json_value "$stage/target.json" kept.projects)"
+kept_settings="$(json_value "$stage/target.json" kept.projectSettings)"
 if [[ "${kept_given:-0}" != 0 || "${kept_people:-0}" != 0 || "${kept_projects:-0}" != 0 ]]; then
   kept_what=""
   if [[ "${kept_given:-0}" != 0 ]]; then kept_what="$kept_given file(s) and picture(s) its workspace gave"; fi
   if [[ "${kept_people:-0}" != 0 ]]; then kept_what="${kept_what:+$kept_what and }the people of $kept_people tile(s)"; fi
   # The person's yes to each project (a restore fetches each again at its commit).
   if [[ "${kept_projects:-0}" != 0 ]]; then kept_what="${kept_what:+$kept_what and }$kept_projects project(s) it runs"; fi
+  # The values the person set for those projects' settings go and stay with them.
+  if [[ "${kept_settings:-0}" != 0 ]]; then kept_what="${kept_what:+$kept_what and }$kept_settings value(s) of their settings"; fi
   if [[ "$restore" == true ]]; then echo "Kept as they are, with the account (no archive holds them): $kept_what."
   else echo "Removed with what the import replaces, since they belong to the workspace it replaces: $kept_what of \"$target\"."; fi
 fi

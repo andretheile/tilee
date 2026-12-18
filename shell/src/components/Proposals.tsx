@@ -135,7 +135,7 @@ export function ProposalsSettings({ state, client }: { state: ClientState; clien
                   {proposal.handle ? t('by {handle}, {when}', { handle: proposal.handle, when: relativeTime(proposal.madeAt, now) }) : t('by a deleted account, {when}', { when: relativeTime(proposal.madeAt, now) })}
                 </span>
                 <span className="inv-sub">
-                  {proposalStateText(proposal.state)}
+                  {proposalStateText(proposal.state, true)}
                   {proposal.checkFailedAt && ` ${t('The gallery has not answered since {when}.', { when: fullTime(proposal.checkFailedAt) })}`}
                 </span>
               </span>
@@ -201,7 +201,7 @@ function ProposalOpened({ id, state, client, onBack, onChanged }: { id: string; 
               {full.handle ? t('tiles/{name}/, version {version}, proposed by {handle} {when}.', { name: full.name, version: full.version, handle: full.handle, when: fullTime(full.madeAt) }) : t('tiles/{name}/, version {version}, proposed by an account deleted since, {when}.', { name: full.name, version: full.version, when: fullTime(full.madeAt) })}
             </p>
             <p role="status" data-testid="proposal-state" data-state={full.state}>
-              {proposalStateText(full.state)}
+              {proposalStateText(full.state, true)}
               {full.replaces !== null && ` ${t('It replaces version {version} at the gallery.', { version: full.replaces })}`}
             </p>
             {full.project && (

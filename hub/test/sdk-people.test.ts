@@ -41,7 +41,7 @@ function page() {
   };
   const doc = {
     readyState: 'complete',
-    documentElement: { style: { setProperty: () => {}, removeProperty: () => {}, colorScheme: '' } },
+    documentElement: { getAttribute: () => null, setAttribute: () => {}, style: { setProperty: () => {}, removeProperty: () => {}, colorScheme: '' } },
     addEventListener: () => {},
     createElement: () => ({ setAttribute: () => {}, textContent: '' }),
     head: { firstChild: null, insertBefore: () => {} },

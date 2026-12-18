@@ -15,15 +15,14 @@
 // account. The request is kept nowhere and logged nowhere.
 
 import type { Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { MAX_MATCHES, ruleFor, type EmbedIndex } from './embed.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import type { Language } from '../../gallery/render.mjs';
-import type { LibraryEntry, SearchMatch, SearchResponse } from './shared/types.ts';
+import { manifestTitle, type LibraryEntry, type SearchMatch, type SearchResponse } from './shared/types.ts';
 import type { WidgetSnapshot } from './workspace.ts';
 
 /** Searches per account and minute, both paths together. */
@@ -71,7 +70,7 @@ export function registerEmbedRoutes(app: Hono<Env>, ctx: HubContext, finder: Lib
   const server = ctx.server;
   if (!server) return;
 
-  app.post('/api/widgets/search', bodyLimit({ maxSize: 8 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 8 KB') }), async (c) => {
+  app.post('/api/widgets/search', bodyMax(8 * 1024, 'the body may have at most 8 KB'), async (c) => {
     // A workspace token passes the sign-in check for its own paths only; this one is the asker's.
     if (c.get('auth') === 'token') return apiError(c, 403, 'token_not_allowed', 'a workspace token may not search: only a person, and the builder in a run, may');
     const user = c.get('user');
@@ -86,7 +85,9 @@ export function registerEmbedRoutes(app: Hono<Env>, ctx: HubContext, finder: Lib
     const session = c.get('auth') === 'session' ? c.get('session') : undefined;
     const show: Show = (view) => finder.preview(view, user, lang, session);
     const answer = (await byMeaning(server.embed, user, body.q, widgets, (ids) => finder.some(user, lang, ids), show)) ?? byWords(body.q, widgets, finder.all(user, lang), show);
-    return c.json(answer satisfies SearchResponse);
+    // An own tile by its title in the language of the one searching.
+    const matches = answer.matches.map((m) => (m.kind === 'own' && widgets[m.widget] ? { ...m, title: manifestTitle(widgets[m.widget]!.manifest, lang) } : m));
+    return c.json({ ...answer, matches } satisfies SearchResponse);
   });
 }
 
@@ -232,7 +233,8 @@ function byWords(q: string, widgets: Record<string, WidgetSnapshot>, found: read
   if (words.length === 0) return { by: 'words', matches: [] };
   const candidates: Candidate[] = [];
   for (const [name, widget] of Object.entries(widgets)) {
-    const head = `${name} ${widget.manifest.title}`.toLowerCase();
+    // Found by its title in either language, as a starter is.
+    const head = `${name} ${widget.manifest.title} ${widget.manifest.en?.title ?? ''} ${widget.manifest.de?.title ?? ''}`.toLowerCase();
     const all = `${head} ${widget.manifest.description ?? ''}`.toLowerCase();
     if (!words.every((w) => all.includes(w))) continue;
     // Words in the name or the title count before words only in the description.

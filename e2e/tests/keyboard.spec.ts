@@ -835,3 +835,44 @@ test('Settings opened at an entry by its address: that entry is the chosen one a
     await expect(tab).toBeFocused();
   }
 });
+
+/** Whether an element shows a focus ring: an outline drawn around it. */
+const ring = (el: Locator) => el.evaluate((node) => ((s) => s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0)(getComputedStyle(node)));
+
+test('what the page focuses by itself shows no ring (an opened tile\'s sheet, a folder\'s name, the settings\' entry opened by its address); a button reached by Tab shows it', async ({ world }) => {
+  const files = () => {
+    const base = boardFiles(1);
+    const board = JSON.parse(base['board.json']!) as { pinned: object[] };
+    board.pinned = [
+      { folder: 'plan', groupTitle: 'Plan', x: 0, y: 0, w: 4, h: 3, subTiles: [{ widget: 'echo', x: 0, y: 0, w: 4, h: 2 }, { widget: 'version', x: 4, y: 0, w: 4, h: 2 }] },
+      { widget: 'weather', x: 4, y: 0, w: 4, h: 2 },
+    ];
+    return { ...base, 'board.json': JSON.stringify(board) };
+  };
+  const { page } = await person(world, 'kbd-ring-', { files });
+  // A tile opened by its address: the sheet has the focus, without a ring.
+  await page.goto('/widget/weather');
+  const sheet = page.locator('dialog.tile-sheet');
+  await expect(sheet).toBeFocused();
+  expect(await ring(sheet), 'no ring around the sheet').toBe(false);
+  // The keyboard's Tab: the ring on the button it reaches.
+  await page.keyboard.press('Tab');
+  const focused = page.locator(':focus');
+  await expect(focused).toHaveJSProperty('tagName', 'BUTTON');
+  expect(await ring(focused), 'the ring on a button reached by Tab').toBe(true);
+  await page.keyboard.press('Escape');
+  // A folder's page opened by its address: its name has the focus, without a ring.
+  await page.goto('/folder/plan');
+  const name = page.locator('.board-title');
+  await expect(name).toBeFocused();
+  expect(await ring(name), 'no ring around the folder\'s name').toBe(false);
+  // The settings opened at an entry by its address: the entry has the focus without a ring, until a key.
+  await page.goto('/settings/secrets');
+  const entry = page.getByRole('dialog').locator('nav.settings-nav').getByRole('link', { name: 'Secrets', exact: true });
+  await expect(entry).toBeFocused();
+  expect(await ring(entry), 'no ring on the entry the address chose').toBe(false);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(entry).toBeFocused();
+  expect(await ring(entry), 'the ring once the keyboard is used').toBe(true);
+});

@@ -1,8 +1,95 @@
+import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { sdkScriptTag, sdkSource } from '../src/sdk.ts';
+import { createScanner, LanguageVariant, SyntaxKind } from 'typescript/unstable/ast';
+import { sdkScriptTag, sdkSource, withoutCommentLines } from '../src/sdk.ts';
 import { themeBase, themeTokenSet, DEFAULT_THEME } from '../src/shared/theme.ts';
 
+/**
+ * The tokens of `text` that are not comments, as TypeScript's scanner reads them: kind and text. A
+ * `/` after something that ends a value is a division, anywhere else it starts a regular expression;
+ * a `}` that closes a template's `${` goes on with the template. The comments go to `comments`.
+ */
+function tokens(text: string, comments: Array<[number, number]> = []): string[] {
+  const scanner = createScanner(false, LanguageVariant.Standard, text);
+  const out: string[] = [];
+  const templates: number[] = [];
+  let braces = 0;
+  let previous: SyntaxKind | undefined;
+  const endsValue = new Set([
+    SyntaxKind.Identifier, SyntaxKind.NumericLiteral, SyntaxKind.StringLiteral, SyntaxKind.CloseParenToken,
+    SyntaxKind.CloseBracketToken, SyntaxKind.RegularExpressionLiteral, SyntaxKind.NoSubstitutionTemplateLiteral,
+    SyntaxKind.TemplateTail, SyntaxKind.ThisKeyword, SyntaxKind.NullKeyword, SyntaxKind.TrueKeyword, SyntaxKind.FalseKeyword,
+  ]);
+  for (;;) {
+    let kind = scanner.scan();
+    if (kind === SyntaxKind.EndOfFile) break;
+    if (kind === SyntaxKind.WhitespaceTrivia || kind === SyntaxKind.NewLineTrivia) continue;
+    if (kind === SyntaxKind.SingleLineCommentTrivia || kind === SyntaxKind.MultiLineCommentTrivia) {
+      comments.push([scanner.getTokenStart(), scanner.getTokenEnd()]);
+      continue;
+    }
+    if ((kind === SyntaxKind.SlashToken || kind === SyntaxKind.SlashEqualsToken) && (previous === undefined || !endsValue.has(previous))) {
+      kind = scanner.reScanSlashToken();
+    } else if (kind === SyntaxKind.CloseBraceToken && templates.length > 0 && templates.at(-1) === braces) {
+      kind = scanner.reScanTemplateToken(false);
+      if (kind === SyntaxKind.TemplateTail) templates.pop();
+    } else if (kind === SyntaxKind.OpenBraceToken) braces++;
+    else if (kind === SyntaxKind.CloseBraceToken) braces--;
+    if (kind === SyntaxKind.TemplateHead) templates.push(braces);
+    if (kind === SyntaxKind.Unknown || scanner.isUnterminated()) throw new Error(`cannot read ${scanner.getTokenText()} at ${scanner.getTokenStart()}`);
+    out.push(`${kind} ${scanner.getTokenText()}`);
+    previous = kind;
+  }
+  return out;
+}
+
+/** The bound on the inlined SDK's size: a little over its 40,840 bytes of 2026-12-17 (see the test below). */
+const SDK_MAX_BYTES = 41_000;
+
 describe('widget SDK source', () => {
+  it('is inlined without its comment lines, and every other token is as in the file', () => {
+    const file = fs.readFileSync(new URL('../src/sdk/widget-sdk.js', import.meta.url), 'utf8');
+    const inlined = sdkSource();
+    expect(inlined.length).toBeLessThan(file.length);
+    expect(tokens(inlined)).toEqual(tokens(file));
+    expect(tokens(inlined).some((t) => t.startsWith(`${SyntaxKind.RegularExpressionLiteral} `))).toBe(true);
+    // No comment of what is inlined stands alone on its lines (a few follow code), but the lines of
+    // BASE_CSS (a template, whose lines read like comments) all came through.
+    const comments: Array<[number, number]> = [];
+    tokens(inlined, comments);
+    for (const [start, end] of comments) {
+      const before = inlined.slice(inlined.lastIndexOf('\n', start - 1) + 1, start);
+      const after = inlined.slice(end, (inlined.indexOf('\n', end) + 1 || inlined.length + 1) - 1);
+      expect(`${before.trim()}|${after.trim()}`, inlined.slice(start, end)).not.toBe('|');
+    }
+    const css = (text: string) => text.slice(text.indexOf('var BASE_CSS = `'), text.indexOf('}`;'));
+    expect(css(inlined)).toBe(css(file));
+    expect(css(inlined)).toContain('/* A list that scrolls fades out');
+  });
+
+  it('keeps what only looks like a comment inside strings, templates and regular expressions', () => {
+    const text = [
+      '// gone',
+      'var a = "x // kept";',
+      '  /* gone,',
+      '     too */',
+      'var b = `line',
+      '// kept in the template ${ {c: 1}.c /* stays: after code */ }',
+      '/* kept */`;',
+      'var r = /\\/\\/ [/*]/g; // stays: after code',
+      'var d = 4 / 2; /** a block after code */',
+      '',
+    ].join('\n');
+    const out = withoutCommentLines(text);
+    expect(out).toBe(text.split('\n').filter((l) => !/^\s*(\/\/ gone|\/\* gone|too \*\/)/.test(l)).join('\n'));
+    expect(tokens(out)).toEqual(tokens(text));
+  });
+
+  it(`is ${SDK_MAX_BYTES} bytes at most inlined: growing past that is a decision`, () => {
+    const bytes = Buffer.byteLength(sdkSource());
+    expect(bytes).toBeLessThanOrEqual(SDK_MAX_BYTES);
+  });
+
   it('contains its placeholder exactly once and nothing that ends an inline script', () => {
     const source = sdkSource();
     expect(source.split('__BOARD_SDK_CONFIG__')).toHaveLength(2);
@@ -36,7 +123,7 @@ describe('widget SDK source', () => {
     };
     const doc = {
       readyState: 'complete',
-      documentElement: { style: { setProperty: (k: string, v: string) => props.set(k, v), removeProperty: (k: string) => props.delete(k), colorScheme: '' } },
+      documentElement: { getAttribute: () => null, setAttribute: () => {}, style: { setProperty: (k: string, v: string) => props.set(k, v), removeProperty: (k: string) => props.delete(k), colorScheme: '' } },
       addEventListener: () => {},
       createElement: () => ({ setAttribute: () => {}, textContent: '' }),
       head: { firstChild: null, insertBefore: () => {} },
@@ -74,7 +161,7 @@ describe('widget SDK source', () => {
     const props = new Map<string, string>();
     const doc = {
       readyState: 'complete',
-      documentElement: { style: { setProperty: (k: string, v: string) => props.set(k, v), removeProperty: (k: string) => props.delete(k), colorScheme: '' } },
+      documentElement: { getAttribute: () => null, setAttribute: () => {}, style: { setProperty: (k: string, v: string) => props.set(k, v), removeProperty: (k: string) => props.delete(k), colorScheme: '' } },
       addEventListener: () => {},
       createElement: () => ({ setAttribute: () => {}, textContent: '' }),
       head: { firstChild: null, insertBefore: () => {} },
@@ -90,6 +177,51 @@ describe('widget SDK source', () => {
     expect(board.theme).toMatchObject({ surface: '#fdfcff', zoom: 1.12, style: 'soft', fontSize: 'large' });
     expect(props.get('--board-shadow')).toMatch(/rgb\(/);
     expect(props.get('--board-glow')).toBe('none');
+  });
+});
+
+describe('board.lang and board.locale', () => {
+  /**
+   * Runs the SDK with `extra` in its config, at an address whose query is `search`, in a page whose
+   * root has the attributes `attributes`; its board and the root's language after.
+   */
+  function run(extra: Record<string, unknown>, search = '', attributes: Record<string, string> = {}, browser = 'en-US') {
+    const attrs = new Map(Object.entries(attributes));
+    const doc = {
+      readyState: 'complete',
+      documentElement: {
+        getAttribute: (k: string) => attrs.get(k) ?? null,
+        setAttribute: (k: string, v: string) => attrs.set(k, v),
+        style: { setProperty: () => {}, removeProperty: () => {}, colorScheme: '' },
+      },
+      addEventListener: () => {},
+      createElement: () => ({ setAttribute: () => {}, textContent: '' }),
+      head: { firstChild: null, insertBefore: () => {} },
+    };
+    const win: Record<string, unknown> = { parent: { postMessage: () => {} }, location: { hash: '', search }, matchMedia: () => ({ matches: false }), addEventListener: () => {}, setTimeout: () => 0, clearTimeout: () => {} };
+    const tag = sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet(DEFAULT_THEME), ...extra });
+    const code = tag.replace(/^<script data-board-sdk>/, '').replace(/<\/script>$/, '');
+    new Function('window', 'document', 'setTimeout', 'TextEncoder', 'navigator', code)(win, doc, () => 0, TextEncoder, { language: browser });
+    return { board: win.board as { lang: string; locale: string }, lang: attrs.get('lang') };
+  }
+
+  it("are the page's language from the config and its locale from the frame's address, and the page's root says the language unless it says its own", () => {
+    expect(run({ lang: 'de' }, '?v=draft&t=1.x&locale=de-AT')).toEqual({ board: expect.objectContaining({ lang: 'de', locale: 'de-AT' }), lang: 'de' });
+    expect(run({ lang: 'de' }, '?locale=de-AT', { lang: 'en' }).lang).toBe('en');
+    const { board } = run({ lang: 'en' }, '?locale=en-gb');
+    expect([board.lang, board.locale]).toEqual(['en', 'en-GB']);
+    // A locale that is not the pattern's, not of the language, or no locale for Intl: the language alone.
+    for (const search of ['', '?locale=fr-FR', '?locale=de-AT', '?locale=en-a', '?locale=%E0', '?locale=en-GB-1-2-3']) {
+      expect(run({ lang: 'en' }, search).board.locale, search).toBe('en');
+    }
+    // Fixed: they are getters of a frozen board.
+    expect(() => Object.assign(board, { lang: 'de' })).toThrow();
+  });
+
+  it("follow the browser where the address named none: German for a German browser, else English", () => {
+    expect(run({}, '', {}, 'de-CH').board).toMatchObject({ lang: 'de', locale: 'de' });
+    expect(run({}, '', {}, 'fr-FR').board).toMatchObject({ lang: 'en', locale: 'en' });
+    expect(run({}, '', {}, 'en-US').lang).toBe('en');
   });
 });
 
@@ -119,7 +251,7 @@ function fakePage() {
   };
   const doc = {
     readyState: 'complete',
-    documentElement: { style: { setProperty: () => {}, removeProperty: () => {}, colorScheme: '' } },
+    documentElement: { getAttribute: () => null, setAttribute: () => {}, style: { setProperty: () => {}, removeProperty: () => {}, colorScheme: '' } },
     addEventListener: () => {},
     createElement: () => ({ setAttribute: () => {}, textContent: '' }),
     head: { firstChild: null, insertBefore: () => {} },

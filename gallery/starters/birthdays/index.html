@@ -79,7 +79,7 @@
 
   body.read-only .add, body.read-only .pill { display: none; }
   body.read-only .hero { padding-right: 14px; }
-  body.is-empty .hero { display: none; }
+  body.blank .hero { display: none; }
 
   @media (max-height: 170px) {
     .lists, .after, .empty span { display: none; }
@@ -90,8 +90,11 @@
   @media (max-height: 100px) {
     body { justify-content: center; padding-left: 12px; padding-right: 12px; }
     .hero, .empty .pill { display: none; }
-    body:not(.is-empty) .tiny { display: flex; }
+    body:not(.blank) .tiny { display: flex; }
   }
+  /* A finger (manual/phone.md): the small round button keeps its look and takes 44 px around it, clear
+     of the card it stands on. */
+  @media (pointer: coarse) { .hero { padding-right: 46px; } .add::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; } }
 </style>
 </head>
 <body>
@@ -147,7 +150,7 @@
   // birth. A birthday within the next 7 days is "this week": time enough to send a card.
   // Now, above the board, says it too (board.setNow): "Maya turns 30 tomorrow" on the day before,
   // "Maya turns 30 today" on the day, for the next birthdays, three lines at most.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const WEEK_DAYS = 7;       // "this week": today and the six days after it
   const LEAP_DAY_IN_COMMON_YEARS = '02-28';   // a custom, not a law; some celebrate on 1 March instead
   // The cover shows the birthdays without opening a form, which is the opened tile's.
@@ -208,9 +211,9 @@
   }
 
   // ------------------------------------------------------------ showing it
-  const fmt = (options) => new Intl.DateTimeFormat(T.locale, { ...options, timeZone: 'UTC' });
+  const fmt = (options) => new Intl.DateTimeFormat(board.locale, { ...options, timeZone: 'UTC' });
   const asDate = (s) => new Date(`${s}T00:00:00Z`);
-  const relative = (days) => new Intl.RelativeTimeFormat(T.locale, { numeric: 'auto' }).format(days, 'day');
+  const relative = (days) => new Intl.RelativeTimeFormat(board.locale, { numeric: 'auto' }).format(days, 'day');
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -248,7 +251,9 @@
       .filter((r) => r.n)
       .sort((a, b) => a.n.days - b.n.days || a.p.name.localeCompare(b.p.name));
     const empty = loaded && people.length === 0;
-    document.body.classList.toggle('is-empty', empty);
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
 
     const first = rows[0];
     heroPerson = first ? first.p : null;

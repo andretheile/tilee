@@ -144,6 +144,44 @@ test('the choice in the settings changes the page at once, is saved to the accou
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
 
+test("a tile is in the page's language: its strings, its board.lang and board.locale and its title, and a switch loads it again", async ({ world }) => {
+  // A tile that holds both languages: a strings block, and its title in each in widget.json.
+  const page = `<!doctype html><html><head></head><body><p id="hi">{{t.hi}}</p><p id="said"></p>
+<script>document.getElementById('said').textContent = [board.lang, board.locale, document.documentElement.lang, /*STRINGS*/{}.hi].join(' ');</script>
+<script type="application/json" data-board-strings>{"en":{"hi":"Hello"},"de":{"hi":"Hallo"}}</script></body></html>`;
+  const files = () => {
+    const all = boardFiles(1);
+    const board = JSON.parse(all['board.json']!) as { pinned: object[] };
+    board.pinned.push({ widget: 'greeting', x: 0, y: 4, w: 4, h: 2 });
+    return {
+      ...all,
+      'board.json': JSON.stringify(board),
+      'widgets/greeting/index.html': page,
+      'widgets/greeting/widget.json': JSON.stringify({ version: 1, title: 'Greeting', size: { w: 4, h: 2 }, de: { title: 'Gruß' } }),
+    };
+  };
+  const { runner, page: tab } = await world.user('kachel', { name: 'Kim Kachel', files });
+  await runner.connect();
+  await tab.goto('/');
+  const tile = tab.locator('[data-widget="greeting"]');
+  const frame = tab.frameLocator('[data-widget="greeting"] iframe');
+  await expect(frame.locator('#hi')).toHaveText('Hello');
+  await expect(frame.locator('#said')).toHaveText('en en-US en Hello');
+  await expect(tile.locator('.tile-title')).toHaveText('Greeting');
+
+  await markPage(tab);
+  await tab.getByRole('button', { name: 'Account: Kim Kachel' }).click();
+  await openSetting(tab, 'Look');
+  await tab.getByRole('dialog', { name: 'Look' }).getByRole('radiogroup', { name: 'Language' }).getByText('Deutsch').click();
+  await tab.getByRole('dialog', { name: G('Look') }).getByRole('button', { name: G('Close') }).click();
+  // The frame loaded again, in German; the page did not. An English browser has no German locale: the language alone.
+  await expect(frame.locator('#hi')).toHaveText('Hallo');
+  await expect(frame.locator('#said')).toHaveText('de de de Hallo');
+  await expect(tile.locator('.tile-title')).toHaveText('Gruß');
+  expect(await tab.locator('[data-widget="greeting"] iframe').getAttribute('src')).toMatch(/[?&]locale=de#view=cover$/);
+  expect(await isSamePage(tab), 'the page was not loaded again').toBe(true);
+});
+
 test('a new account gets the language of its invitation page', async ({ browser, server }) => {
   const accept = async (locale: string, chooseGerman: boolean): Promise<string | null> => {
     const code = server.admin('invite').split('/').at(-1)!;
@@ -433,7 +471,7 @@ for (const width of WIDTHS) {
       const publicLink = (await api(page, 'GET', '/api/shares')).body;
       await page.keyboard.press('Escape');
 
-      // Arranging, at desktop width only (a phone has no arranging).
+      // Arranging, at desktop width only (phone-arrange.spec.ts arranges on a phone).
       if (width.name === 'desktop') {
         await chooseInMenu(page, G('Arrange'));
         await expect(page.locator('main[data-arranging]')).toBeVisible();

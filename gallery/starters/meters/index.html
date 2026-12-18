@@ -31,6 +31,9 @@
   .method { color: var(--board-muted); font-size: var(--t-s); }
 
   .chart { position: relative; flex: 1; min-height: 0; }
+  /* Opened, the chart has a height of its own, whatever the frame's: on a tall phone it would grow
+     without end, and the content's height would follow it. The cover may fill. */
+  :root[data-view='open'] .chart { flex: none; height: clamp(160px, 40vh, 320px); }
   .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .now { fill: var(--board-accent); }
   .before { stroke: var(--board-fg); stroke-opacity: 0.55; stroke-width: 2; stroke-linecap: round; }
@@ -85,6 +88,12 @@
   @media (max-width: 300px) { .label { display: none; } }
   @media (max-width: 340px) { .last { visibility: hidden; } }
   @media (max-width: 320px) { .icon { display: none; } }
+  /* A finger (manual/phone.md): the tabs and the two buttons are at least 44 px. */
+  @media (pointer: coarse) {
+    .tab, .icon { min-height: 44px; }
+    .icon { min-width: 44px; }
+    .icon svg { margin: 0 auto; }
+  }
 </style>
 </head>
 <body>
@@ -177,7 +186,7 @@
   //   compares with last year so far (winter and summer weigh as they did). Otherwise the use per
   //   day so far is stretched over the year in a straight line. The tile says which it did.
   // - Against the plan: projection minus "planned"; with a price, that difference in euros.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const UNITS = { power: 'kWh', gas: 'm³', water: 'm³' };
   const MIN_DAYS = 14;       // a straight line needs at least this many days of readings
   const ON_PLAN = 3;         // within this many percent of the plan counts as on plan
@@ -309,11 +318,11 @@
 
   // ------------------------------------------------------------ showing it
   const unitOf = (m) => (typeof m.unit === 'string' && m.unit ? m.unit : UNITS[m.kind] || '');
-  const number = (x, digits = 0) => new Intl.NumberFormat(T.locale, { maximumFractionDigits: digits }).format(x);
+  const number = (x, digits = 0) => new Intl.NumberFormat(board.locale, { maximumFractionDigits: digits }).format(x);
   /** A projection as people say it: to the ten above 1,000, else whole. */
   const nice = (x) => (Math.abs(x) >= 1000 ? Math.round(x / 10) * 10 : Math.round(x));
-  const money = (cents) => new Intl.NumberFormat(T.locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100);
-  const dateText = (s, opts) => new Intl.DateTimeFormat(T.locale, { ...opts, timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
+  const money = (cents) => new Intl.NumberFormat(board.locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100);
+  const dateText = (s, opts) => new Intl.DateTimeFormat(board.locale, { ...opts, timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
   const shortDate = (s) => dateText(s, { day: 'numeric', month: 'short' });
 
   function renderTabs() {
@@ -360,6 +369,8 @@
     $('new-meter').hidden = meters.length === 0;
     for (const id of ['view', 'chart', 'legend', 'foot']) $(id).hidden = empty || !loaded;
     $('empty').hidden = !empty;
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
     if (empty) {
       $('empty-title').textContent = meter ? T.noReadings : T.noMeters;
       $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : meter ? T.noReadingsText : T.noMetersText;
@@ -431,7 +442,7 @@
     const barW = Math.min(24, slot - 2);   // at most 24 px, at least a 2 px gap between neighbours
     const bottom = H - tickH;
     const y = (v) => bottom - (Math.max(0, v) / top) * (bottom - labelH);
-    const monthFmt = new Intl.DateTimeFormat(T.locale, { month: slot >= 34 ? 'short' : 'narrow', timeZone: 'UTC' });
+    const monthFmt = new Intl.DateTimeFormat(board.locale, { month: slot >= 34 ? 'short' : 'narrow', timeZone: 'UTC' });
     svg.setAttribute('aria-label', fill(T.chartLabel, { unit }));
     svg.append(el('line', { class: 'base', x1: 0, x2: W, y1: bottom + 0.5, y2: bottom + 0.5 }));
     months.forEach((m, i) => {

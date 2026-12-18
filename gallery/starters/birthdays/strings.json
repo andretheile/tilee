@@ -1,6 +1,5 @@
 {
   "en": {
-    "locale": "en-GB",
     "add": "Add a birthday",
     "thisWeek": "This week",
     "later": "Later",
@@ -32,7 +31,6 @@
     "nowTomorrowNoAge": "{name}'s birthday is tomorrow"
   },
   "de": {
-    "locale": "de-DE",
     "add": "Geburtstag eintragen",
     "thisWeek": "Diese Woche",
     "later": "Später",

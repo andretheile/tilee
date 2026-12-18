@@ -1,13 +1,10 @@
 // The weather starter's line in Today: the next rain of today from the forecast it fetches, said by
-// its refresh script (bin/board now say), in the tile's language, and nothing when no rain is likely.
+// its refresh script (bin/board now say), in the account's language, and nothing when no rain is likely.
 
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { after, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { renderScript } from '../render.mjs';
 import { keep, rainLine, toWidgetData } from '../starters/weather/refresh.mjs';
 import { nowLinesOf } from '../../hub/src/shared/types.ts';
 
@@ -70,13 +67,20 @@ describe('the weather says the next rain of today', () => {
     }
   });
 
-  it('speaks the language of the taken tile', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'weather-'));
-    after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    const file = path.join(dir, 'refresh.mjs');
-    fs.writeFileSync(file, renderScript(fs.readFileSync(SCRIPT, 'utf8'), 'de'));
-    const taken = await import(pathToFileURL(file).href);
-    assert.equal(taken.rainLine(forecast({ 15: 80 }), NOW).text, 'Regen ab 15:00');
+  it('speaks the account\'s language, which the runner gives it as BOARD_LANGUAGE', async () => {
+    const before = process.env.BOARD_LANGUAGE;
+    process.env.BOARD_LANGUAGE = 'de';
+    try {
+      // The script reads it once, when it is loaded: a load of its own (the address's query).
+      const german = await import(`${pathToFileURL(SCRIPT).href}?lang=de`);
+      assert.equal(german.rainLine(forecast({ 15: 80 }), NOW).text, 'Regen ab 15:00');
+      process.env.BOARD_LANGUAGE = 'fr';
+      const other = await import(`${pathToFileURL(SCRIPT).href}?lang=fr`);
+      assert.equal(other.rainLine(forecast({ 15: 80 }), NOW).text, 'Rain from 15:00');
+    } finally {
+      if (before === undefined) delete process.env.BOARD_LANGUAGE;
+      else process.env.BOARD_LANGUAGE = before;
+    }
     assert.equal(rainLine(forecast({ 15: 80 }), NOW).text, 'Rain from 15:00');
   });
 });

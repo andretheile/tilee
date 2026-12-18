@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RefreshEntry, RefreshSpec } from '../src/manifest.ts';
 import type { Launch, ScriptExit } from '../src/process.ts';
 import { RefreshScheduler } from '../src/scheduler.ts';
+import { say } from '../src/said.ts';
 import { memoryLogger } from './helpers.ts';
 
 const T0 = new Date('2026-11-25T10:00:00Z').getTime();
@@ -12,13 +13,15 @@ interface FakeRun {
   startedAt: number;
   killedAt: number | null;
   finish(exit?: Partial<ScriptExit>): void;
+  /** What the scheduler added to the script's environment. */
+  env: Record<string, string>;
 }
 
 function fakeLauncher() {
   const runs: FakeRun[] = [];
   let active = 0;
   let maxActive = 0;
-  const launch: Launch = (spec) => {
+  const launch: Launch = (spec, env) => {
     let resolve!: (exit: ScriptExit) => void;
     const done = new Promise<ScriptExit>((r) => (resolve = r));
     active += 1;
@@ -28,6 +31,7 @@ function fakeLauncher() {
       widget: spec.widget,
       startedAt: Date.now(),
       killedAt: null,
+      env: env ?? {},
       finish(exit = {}) {
         if (ended) return;
         ended = true;
@@ -341,5 +345,138 @@ describe('refresh scheduler (fake time)', () => {
     await stopping;
     expect(finished).toEqual([{ widget: 'a', apply: false }, { widget: 'a', apply: false }, { widget: 'a', apply: false }]);
     expect(fake.runs).toHaveLength(1);
+  });
+});
+
+describe('a script that waits for the person (fake time)', () => {
+  it('a required setting of its project without a value: not started, said why, no failure of the script; it runs at its next turn once the value is there', async () => {
+    const fake = fakeLauncher();
+    const log = memoryLogger();
+    let missing = true;
+    const waits = say('project.setting_missing_one', { project: 'coach', names: 'Sports' });
+    const sched = new RefreshScheduler({ launch: fake.launch, log, onStatus: () => {}, refusal: () => (missing ? { waits, why: 'a required setting of its project is not set' } : null) });
+    sched.sync(entries({ ...spec('coach', 30 * MIN), project: 'coach' }));
+    sched.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.runs).toHaveLength(0);
+    const status = sched.status().coach!;
+    // No outcome of a run: neither a failure nor a success, and the sentence says why.
+    expect(status).toMatchObject({ ok: null, lastRun: new Date(T0).toISOString(), lastSuccess: null, message: "Not started: the project coach's setting Sports is not set (Settings, Projects)" });
+    expect(status.messageSaid).toMatchObject({ code: 'refresh.not_started', values: { reason: { code: 'project.setting_missing_one' } } });
+    expect(log.has('refresh.failed')).toBe(false);
+    expect(log.events.find((e) => e.event === 'refresh.not-started')).toMatchObject({ level: 'info', fields: { widget: 'coach', reason: 'a required setting of its project is not set' } });
+    // Asked to run now: said so, not run.
+    expect(await sched.runNow('coach')).toMatchObject({ ok: false, message: expect.stringContaining('is not set (Settings, Projects)') });
+    // Set: it runs at its next turn, nothing restarted before.
+    missing = false;
+    await vi.advanceTimersByTimeAsync(30 * MIN);
+    expect(fake.runs).toHaveLength(1);
+    fake.runs[0]!.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sched.status().coach).toMatchObject({ ok: true, message: '' });
+    await sched.stop();
+  });
+});
+
+describe('a refresh window (fake time)', () => {
+  // Europe/Berlin is an hour ahead of UTC in December: 05:00 to 10:00 there is 04:00 to 09:00 UTC.
+  const WINDOW = { from: '05:00', until: '10:00', every: '5m' };
+  const HOURS_6 = 6 * 60 * MIN;
+  const at = (utc: string) => Date.parse(utc);
+  const iso = (utc: string) => new Date(at(utc)).toISOString();
+  const night = (): RefreshSpec => ({ ...spec('night', HOURS_6), window: WINDOW });
+
+  async function finishLast(fake: ReturnType<typeof fakeLauncher>): Promise<void> {
+    fake.of('night').at(-1)!.finish();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  it('runs at the window\'s interval in its hours, in the account\'s time zone, and at its own outside them, until the script ends the window for the day', async () => {
+    vi.setSystemTime(at('2026-12-14T02:00:00Z'));
+    const { fake, sched } = setup();
+    sched.setTimeZone('Europe/Berlin');
+    sched.sync(entries(night()));
+    sched.start();
+    expect(fake.of('night')).toHaveLength(1);
+    await finishLast(fake);
+    // Its own interval would be 09:00 UTC; the window opens before.
+    expect(sched.status().night!.nextRun).toBe(iso('2026-12-14T04:00:00Z'));
+    expect(sched.endWindow('night')).toMatchObject({ ok: false, code: 'not_open' });
+    await vi.advanceTimersByTimeAsync(at('2026-12-14T04:00:00Z') - Date.now());
+    expect(fake.of('night')).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await finishLast(fake);
+    expect(sched.status().night!.nextRun).toBe(iso('2026-12-14T04:05:00Z'));
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    expect(fake.of('night')).toHaveLength(3);
+    // The third run finds what it waited for and ends the window, while it runs.
+    expect(sched.endWindow('night')).toEqual({ ok: true, already: false, until: iso('2026-12-14T09:00:00Z') });
+    expect(sched.endWindow('night')).toEqual({ ok: true, already: true, until: iso('2026-12-14T09:00:00Z') });
+    await finishLast(fake);
+    const status = sched.status().night!;
+    expect(status.windowEnded).toBe(iso('2026-12-14T04:05:20Z'));
+    // Its own interval from that run on, before tomorrow's window.
+    expect(status.nextRun).toBe(iso('2026-12-14T10:05:00Z'));
+    await vi.advanceTimersByTimeAsync(at('2026-12-14T10:05:00Z') - Date.now());
+    expect(fake.of('night')).toHaveLength(4);
+    await finishLast(fake);
+    expect(sched.status().night!.nextRun).toBe(iso('2026-12-14T16:05:00Z'));
+    await vi.advanceTimersByTimeAsync(at('2026-12-14T16:05:00Z') - Date.now());
+    await finishLast(fake);
+    await vi.advanceTimersByTimeAsync(at('2026-12-14T22:05:00Z') - Date.now());
+    await finishLast(fake);
+    // Tomorrow's opening comes before its own interval (04:05 UTC), and the window of today's end counts no more.
+    expect(sched.status().night!.nextRun).toBe(iso('2026-12-15T04:00:00Z'));
+    await vi.advanceTimersByTimeAsync(at('2026-12-15T04:00:00Z') - Date.now());
+    await finishLast(fake);
+    expect(sched.status().night!.nextRun).toBe(iso('2026-12-15T04:05:00Z'));
+  });
+
+  it('every run is told the account\'s time zone and language: UTC and English until the hub has said, then the hub\'s word', async () => {
+    const { fake, sched } = setup();
+    sched.sync(entries(spec('weather', 30 * MIN)));
+    sched.start();
+    expect(fake.of('weather')[0]!.env).toEqual({ BOARD_TIME_ZONE: 'UTC', BOARD_LANGUAGE: 'en' });
+    fake.of('weather')[0]!.finish();
+    sched.setTimeZone('Europe/Berlin');
+    sched.setTimeZone('Not/AZone');
+    sched.setLanguage('de');
+    sched.setLanguage(null);
+    expect(sched.timeZone).toBe('Europe/Berlin');
+    expect(sched.language).toBe('de');
+    await vi.advanceTimersByTimeAsync(30 * MIN);
+    expect(fake.of('weather')[1]!.env).toEqual({ BOARD_TIME_ZONE: 'Europe/Berlin', BOARD_LANGUAGE: 'de' });
+  });
+
+  it('the last run of the window is the one before its end; a script without a window cannot end one', async () => {
+    vi.setSystemTime(at('2026-12-14T08:57:00Z'));
+    const { fake, sched } = setup();
+    sched.setTimeZone('Europe/Berlin');
+    sched.sync(entries(night(), spec('weather', 30 * MIN)));
+    sched.start();
+    await finishLast(fake);
+    // 09:02 UTC would be after the window: its own interval.
+    expect(sched.status().night!.nextRun).toBe(iso('2026-12-14T14:57:00Z'));
+    expect(sched.endWindow('weather')).toMatchObject({ ok: false, code: 'no_window' });
+    expect(sched.endWindow('nothing')).toMatchObject({ ok: false, code: 'no_window' });
+  });
+
+  it('a window ended is seeded back from the hub and holds for its day only; a time zone the hub tells later moves the window', async () => {
+    vi.setSystemTime(at('2026-12-14T04:30:00Z'));
+    const { fake, sched } = setup();
+    sched.sync(entries(night()));
+    sched.setTimeZone('Europe/Berlin');
+    sched.seed({ night: { ok: true, lastRun: iso('2026-12-14T04:10:00Z'), lastSuccess: iso('2026-12-14T04:10:00Z'), nextRun: null, message: '', windowEnded: iso('2026-12-14T04:10:00Z') } });
+    // Ended today: its own interval from the last run.
+    expect(sched.status().night).toMatchObject({ nextRun: iso('2026-12-14T10:10:00Z'), windowEnded: iso('2026-12-14T04:10:00Z') });
+    sched.start();
+    expect(fake.of('night')).toHaveLength(0);
+    // In New York the window opens at 10:00 UTC, before 10:10.
+    sched.setTimeZone('America/New_York');
+    expect(sched.status().night!.nextRun).toBe(iso('2026-12-14T10:00:00Z'));
+    await vi.advanceTimersByTimeAsync(at('2026-12-14T10:00:00Z') - Date.now());
+    expect(fake.of('night')).toHaveLength(1);
+    await finishLast(fake);
+    expect(sched.status().night!.nextRun).toBe(iso('2026-12-14T10:05:00Z'));
   });
 });

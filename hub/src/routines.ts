@@ -21,6 +21,11 @@
 // keeps what that needs, so that it holds across restarts. Every run it starts is kept among the
 // routine's last five with what asked for it (`recent_runs`), for the routines panel.
 //
+// At most one routine of a person arranges the board (`arranges`, set only with a session in
+// routines-api.ts): marking one takes the mark off the others. Its runs are told how to arrange
+// (chat.ts, routinePrompt); when it loses the mark, is switched off or is removed, the day's order it
+// sent goes at once (`arrangeEnded`, arranged.ts).
+//
 // Every method takes the user first, and the caller has it from the session or a token; a routine
 // id from a request only narrows a lookup that is already keyed by that user. The clock is an
 // option, so tests move time instead of waiting.
@@ -59,7 +64,8 @@ import {
   type RoutinesResponse,
   type Weekday,
 } from './shared/types.ts';
-import { localDate, nextDaily, TIME_PATTERN } from './timezones.ts';
+import { localDate, TIME_PATTERN } from '@tilee/rules/wall-clock';
+import { nextDaily } from './timezones.ts';
 import type { TriggerHub } from './triggers.ts';
 
 export const ROUTINES_MAX = 20;
@@ -130,6 +136,7 @@ interface RoutineRow {
   waiting_since: string | null;
   tell: string;
   wants_tell: string;
+  arranges: number;
 }
 
 export interface RoutineFields {
@@ -155,6 +162,8 @@ export interface RoutineFields {
   /** The channels its result is told on (set by the user), and a builder's question for more; none when left out. */
   tell?: ChannelName[];
   wantsTell?: ChannelName[];
+  /** It arranges the board (set by the user, at most one routine); false when left out. */
+  arranges?: boolean;
 }
 
 /** A routine's list of channels as stored: known names, each once, in CHANNEL_NAMES' order. */
@@ -288,6 +297,8 @@ interface RoutineHubOptions {
    * back a stop the provisioner has not accepted yet, as a message does.
    */
   sleeping?: (user: string) => boolean;
+  /** The routine that arranged the board lost its mark, was switched off or removed: the day's order goes. */
+  arrangeEnded?: (user: string) => void;
 }
 
 /** A schedule as stored and answered: times and days without repeats, times in order, days Monday first. */
@@ -403,6 +414,7 @@ export class RoutineHub {
       waitingSince: row.enabled === 1 && row.approved === 1 ? row.waiting_since : null,
       tell: channelsOf(row.tell),
       wantsTell: channelsOf(row.wants_tell).filter((name) => !channelsOf(row.tell).includes(name)),
+      arranges: row.arranges === 1,
     };
   }
 
@@ -446,6 +458,7 @@ export class RoutineHub {
         .prepare('UPDATE routines SET enabled = 0, next_run = NULL, orphaned = 1, on_event = 0, wants_on_event = 0, waiting_since = NULL WHERE id = ? AND user_id = ?')
         .run(row.id, user);
       this.#options.log?.(`routine ${row.id} of ${user}: its widget ${row.widget} left the draft; switched off`);
+      if (row.arranges === 1) this.#options.arrangeEnded?.(user);
       changed = true;
     }
     if (changed) this.#options.publish(user);
@@ -502,8 +515,8 @@ export class RoutineHub {
     this.#db
       .prepare(
         `INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, next_run, last_run, created_at, widget, writes, wants_writes, orphaned,
-           approved, proposed_run, allowed, internet, on_event, wants_on_event, max_event_runs, tell, wants_tell)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           approved, proposed_run, allowed, internet, on_event, wants_on_event, max_event_runs, tell, wants_tell, arranges)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -527,9 +540,16 @@ export class RoutineHub {
         fields.maxEventRuns ?? EVENT_RUNS_DEFAULT,
         JSON.stringify(channelsOf(fields.tell)),
         JSON.stringify(channelsOf(fields.wantsTell).filter((name) => !channelsOf(fields.tell).includes(name))),
+        fields.arranges === true ? 1 : 0,
       );
+    if (fields.arranges === true) this.#onlyArranging(user, id);
     this.#options.publish(user);
     return this.get(user, id);
+  }
+
+  /** `id` is the one routine of the user that arranges the board: the mark goes from every other, and with it the day's order of one that had it. */
+  #onlyArranging(user: string, id: string): void {
+    if (this.#db.prepare('UPDATE routines SET arranges = 0 WHERE user_id = ? AND id != ? AND arranges = 1').run(user, id).changes > 0) this.#options.arrangeEnded?.(user);
   }
 
   /**
@@ -569,11 +589,12 @@ export class RoutineHub {
     // A channel it tells on is no longer a question.
     const tell = channelsOf(patch.tell ?? current.tell);
     const wantsTell = channelsOf(patch.wantsTell ?? current.wantsTell).filter((name) => !tell.includes(name));
+    const arranges = patch.arranges ?? current.arranges;
     this.#db
       .prepare(
         `UPDATE routines SET title = ?, prompt = ?, schedule = ?, enabled = ?, quiet = ?, next_run = ?, widget = ?, writes = ?,
            wants_writes = ?, orphaned = ?, approved = ?, proposed_run = ?, allowed = ?, internet = ?, on_event = ?, wants_on_event = ?,
-           max_event_runs = ?, waiting_since = ?, tell = ?, wants_tell = ? WHERE id = ? AND user_id = ?`,
+           max_event_runs = ?, waiting_since = ?, tell = ?, wants_tell = ?, arranges = ? WHERE id = ? AND user_id = ?`,
       )
       .run(
         title,
@@ -596,16 +617,22 @@ export class RoutineHub {
         waiting,
         JSON.stringify(tell),
         JSON.stringify(wantsTell),
+        arranges ? 1 : 0,
         id,
         user,
       );
+    if (arranges && !current.arranges) this.#onlyArranging(user, id);
+    // It no longer arranges the board, or no longer runs: today's order it sent goes.
+    if (current.arranges && !(arranges && enabled)) this.#options.arrangeEnded?.(user);
     this.#options.publish(user);
     return this.get(user, id);
   }
 
   delete(user: string, id: string): boolean {
     if (!ROUTINE_ID_PATTERN.test(id)) return false;
+    const arranged = (this.#db.prepare('SELECT arranges FROM routines WHERE id = ? AND user_id = ?').get(id, user) as { arranges: number } | undefined)?.arranges === 1;
     const deleted = this.#db.prepare('DELETE FROM routines WHERE id = ? AND user_id = ?').run(id, user).changes > 0;
+    if (deleted && arranged) this.#options.arrangeEnded?.(user);
     if (deleted) this.#options.publish(user);
     return deleted;
   }
@@ -660,7 +687,7 @@ export class RoutineHub {
       .run(user, today);
     const run = this.#options.chat.startRoutine(
       user,
-      { id: row.id, title: row.title, prompt: row.prompt, quiet: row.quiet === 1, widget: row.widget, ...(asked ? { asked: { by: asked.by, widget: asked.widget, at, note: asked.note } } : {}) },
+      { id: row.id, title: row.title, prompt: row.prompt, quiet: row.quiet === 1, widget: row.widget, arranges: row.arranges === 1, ...(asked ? { asked: { by: asked.by, widget: asked.widget, at, note: asked.note } } : {}) },
       agent,
     );
     this.#setLastRun(user, row.id, { at, ok: null, run: run.id });

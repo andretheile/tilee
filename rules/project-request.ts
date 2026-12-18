@@ -4,14 +4,30 @@
 // @tilee/rules): the hub checks with it what a runner sends, the runner checks what it sends
 // before it goes, and the mock hub of the runner's tests checks with it too.
 //
-// No imports: Node runs it as it is in the hub's image and in a workspace's.
+// No imports but the rules' own: Node runs it as it is in the hub's image and in a workspace's.
+
+import { codePoints } from './text.ts';
 
 export const PROJECT_REQUEST_MAX_BYTES = 256 * 1024;
 const PROJECT_REQUEST_LOCK_FILES = ['requirements.lock', 'requirements.txt', 'uv.lock', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml'] as const;
 
-const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
-const NAME = /^[a-z][a-z0-9_]{0,31}$/;
-const HOST = /^(\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+/** A project's name, which is also its schema's in the workspace's database. */
+export const PROJECT_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
+/** Names of the database's own schemas, which no project takes; nor one that starts with `pg_`. */
+const PROJECT_RESERVED_NAMES: readonly string[] = ['public', 'board', 'information_schema'];
+/** A full commit: SHA-1 or SHA-256. */
+export const PROJECT_COMMIT_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+/**
+ * A host of a project's list: a name, or `*.` and a name for that name and every name below it. Its
+ * last part has a letter: an address (127.0.0.1) is no host name.
+ */
+export const PROJECT_HOST_PATTERN = /^(\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** Whether `name`, a project's name by its pattern, is one the database keeps for itself. */
+export function projectNameReserved(name: string): boolean {
+  return PROJECT_RESERVED_NAMES.includes(name) || name.startsWith('pg_');
+}
+
 const SECRET = /^[A-Z][A-Z0-9_]{1,63}$/;
 
 /**
@@ -19,9 +35,10 @@ const SECRET = /^[A-Z][A-Z0-9_]{1,63}$/;
  * control characters (Cc, the C1 controls among them), its format characters (Cf: those that change
  * the direction of text, U+061C included, the invisible ones, the whole block of tag characters), and
  * the line and paragraph separators. The same list, range for range, is HIDDEN in
- * runner/exec/board-project; runner/test/projects-hub.test.ts holds the two equal.
+ * runner/exec/board-project; runner/test/projects-hub.test.ts holds the two equal. A playbook
+ * (playbook.ts) holds none of them either.
  */
-const HIDDEN_RANGES: ReadonlyArray<readonly [number, number]> = [
+export const HIDDEN_RANGES: ReadonlyArray<readonly [number, number]> = [
   [0x0000, 0x001f], [0x007f, 0x009f], [0x00ad, 0x00ad], [0x0600, 0x0605], [0x061c, 0x061c], [0x06dd, 0x06dd],
   [0x070f, 0x070f], [0x0890, 0x0891], [0x08e2, 0x08e2], [0x180e, 0x180e], [0x200b, 0x200f], [0x2028, 0x202e],
   [0x2060, 0x2064], [0x2066, 0x206f], [0xfeff, 0xfeff], [0xfff9, 0xfffb], [0x110bd, 0x110bd], [0x110cd, 0x110cd],
@@ -51,13 +68,6 @@ const HIDDEN_IN_TEXT = hiddenClass([0x09, 0x0a], 'gu');
 /** Whether a text holds a hidden character (with `lines`, a line feed and a tab are allowed). */
 export function hiddenCharacterIn(text: string, lines = false): boolean {
   return (lines ? CONTROL : CONTROL_LINE).test(text);
-}
-
-/** Its length as the helper counts it: in code points, never UTF-16 units. */
-function codePoints(text: string): number {
-  let n = 0;
-  for (const _ of text) n += 1;
-  return n;
 }
 
 /**
@@ -212,7 +222,7 @@ const address: Check = (v) => {
   if (typeof v !== 'string' || v.length > 300) return 'must be an https address of a repository';
   try {
     const u = new URL(v);
-    const ok = u.protocol === 'https:' && !u.username && !u.password && (!u.port || u.port === '443') && !u.search && !u.hash && HOST.test(u.hostname) && !u.hostname.startsWith('*.') && /^\/[A-Za-z0-9._~-]+(\/[A-Za-z0-9._~-]+)+$/.test(u.pathname) && !u.pathname.split('/').includes('..');
+    const ok = u.protocol === 'https:' && !u.username && !u.password && (!u.port || u.port === '443') && !u.search && !u.hash && PROJECT_HOST_PATTERN.test(u.hostname) && !u.hostname.startsWith('*.') && /^\/[A-Za-z0-9._~-]+(\/[A-Za-z0-9._~-]+)+$/.test(u.pathname) && !u.pathname.split('/').includes('..');
     return ok ? null : 'must be an https address of a repository';
   } catch {
     return 'must be an https address of a repository';
@@ -221,13 +231,13 @@ const address: Check = (v) => {
 
 const PROJECT_REQUEST_FIELDS: Readonly<Record<Exclude<keyof RepositoryRequestBody, 'source'>, Check>> = {
   kind: oneOf(['add', 'update']),
-  name: pattern(NAME, 'a project name'),
+  name: pattern(PROJECT_NAME_PATTERN, 'a project name'),
   url: address,
-  commit: pattern(COMMIT, 'a full commit'),
-  fromCommit: pattern(COMMIT, 'a full commit'),
+  commit: pattern(PROJECT_COMMIT_PATTERN, 'a full commit'),
+  fromCommit: pattern(PROJECT_COMMIT_PATTERN, 'a full commit'),
   how: text(210),
-  hosts: list(pattern(HOST, 'a host name'), 20),
-  fetchSecret: nullable(object({ name: pattern(SECRET, 'a secret name'), host: pattern(HOST, 'a host name') })),
+  hosts: list(pattern(PROJECT_HOST_PATTERN, 'a host name'), 20),
+  fetchSecret: nullable(object({ name: pattern(SECRET, 'a secret name'), host: pattern(PROJECT_HOST_PATTERN, 'a host name') })),
   purpose: text(300),
   committedAt: text(40),
   licence: nullable(object({ file: text(100), line: text(160), spdx: text(80) }, ['file', 'line', 'spdx'])),
@@ -237,7 +247,7 @@ const PROJECT_REQUEST_FIELDS: Readonly<Record<Exclude<keyof RepositoryRequestBod
   hashed: bool,
   history: oneOf(['continues', 'rewritten', 'unknown', 'gone']),
   commits: nullable(int(10_000_000)),
-  subjects: list(object({ commit: pattern(COMMIT, 'a full commit'), subject: text(200) }), 200),
+  subjects: list(object({ commit: pattern(PROJECT_COMMIT_PATTERN, 'a full commit'), subject: text(200) }), 200),
   subjectsMore: int(Number.MAX_SAFE_INTEGER),
   changed: list(object({ path: text(300), added: nullable(int(Number.MAX_SAFE_INTEGER)), removed: nullable(int(Number.MAX_SAFE_INTEGER)) }), 300),
   changedMore: int(Number.MAX_SAFE_INTEGER),
@@ -260,11 +270,11 @@ const lockText: Check = (v) => {
 const PACKAGES_REQUEST_FIELDS: Readonly<Record<keyof PackagesRequestBody, Check>> = {
   kind: oneOf(['add', 'update']),
   source: oneOf(['packages']),
-  name: pattern(NAME, 'a project name'),
+  name: pattern(PROJECT_NAME_PATTERN, 'a project name'),
   package: pattern(PACKAGE_NAME, 'the name of a package'),
   lock: lockText,
   fromLock: pattern(LOCK_SHA256, 'the sha256 of a lock'),
-  hosts: list(pattern(HOST, 'a host name'), 20),
+  hosts: list(pattern(PROJECT_HOST_PATTERN, 'a host name'), 20),
   purpose: text(300),
 };
 

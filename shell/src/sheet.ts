@@ -103,7 +103,7 @@ export function closeFolder(): void {
 }
 
 /** Whether the sheet of someone else's tile at this address lies over the board (else over Shared with me). */
-export function sharedSheetOverBoard(): boolean {
+function sharedSheetOverBoard(): boolean {
   return pushedEntry(OVER_BOARD);
 }
 

@@ -125,6 +125,12 @@ type TriggerRequest =
       place: boolean;
       /** The project of packages the entry goes with, which the hub set up in the workspace first: the runner takes the tile only when its own record has it at this lock. */
       project?: { name: string; lockSha256: string };
+      /**
+       * An idea of the product's gallery, on the person's yes to exactly this text on the page: the
+       * runner writes it as `playbooks/<name>.md` in the take's commit, only when its form and its
+       * SHA-256 hold. Never anything else's.
+       */
+      playbook?: { text: string; sha256: string };
     }
   /**
    * Before an update of a taken tile: the runner reads `widgets/<widget>/` as it is now and answers
@@ -145,7 +151,22 @@ type TriggerRequest =
       files: { path: string; content: string }[];
       /** As a take's: the project the runner's own record must have at this lock. */
       project?: { name: string; lockSha256: string };
+      /**
+       * An idea of the product's gallery whose instructions for the assistant the update changes: the
+       * text the person said yes to, written as `playbooks/<widget>.md`, or null, which takes the file
+       * out; in the update's commit, and only while that file is still the one shown (`playbookBase`,
+       * its SHA-256, null for none). Left out, the file stays as it is.
+       */
+      playbook?: { text: string; sha256: string } | null;
+      playbookBase?: string | null;
     }
+  /**
+   * The person switched a tile's instructions for the assistant off or on: the runner removes
+   * `playbooks/<widget>.md`, or writes exactly `text` there (only when its form and its SHA-256 hold),
+   * in one commit. The hub keeps only the tile's name while it waits, never the text.
+   */
+  | { type: 'playbook-set'; widget: string; on: false }
+  | { type: 'playbook-set'; widget: string; on: true; text: string; sha256: string }
   /** The person asks for the checksums of the kept originals again (none named: all). */
   | { type: 'kept-verify'; refs?: string[] }
   /** A connector's tiles, or their addresses, changed: it asks for them again (GET /api/connector/tiles). */
@@ -188,6 +209,12 @@ export type DirectTrigger =
   | { type: 'project-apply'; source: 'packages'; id: string; kind: 'add' | 'update'; name: string; package: string; lock: string; lockSha256: string; fromLockSha256: string | null; hosts: string[]; purpose: string }
   /** The person removed a project; the runner empties its folder. Answered nowhere. */
   | { type: 'project-remove'; id: string; name: string }
+  /**
+   * The values the person set for each project's settings (project-settings.ts), with a version that
+   * goes up with every change: sent at every connection and after every change, the whole list each
+   * time. The runner keeps it in its state folder and answers nowhere.
+   */
+  | { type: 'project-settings'; id: string; version: number; projects: Array<{ name: string; values: Record<string, string> }> }
   /**
    * The board's files at the newest commit, for the person's download;
    * answered with the files on PUT /api/workspace/export/:id. `id` is what the hub waits for.
@@ -278,6 +305,9 @@ function recordOf(trigger: Trigger): TriggerRecord {
     case 'library-update':
       record.widget = trigger.widget;
       record.entry = trigger.entry;
+      break;
+    case 'playbook-set':
+      record.widget = trigger.widget;
       break;
     case 'sync':
     case 'sleep':

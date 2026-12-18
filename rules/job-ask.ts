@@ -28,6 +28,11 @@ export const ASK_VALUE_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 export const ASK_TODAY_SLACK_DAYS = 1;
 
 const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+/**
+ * What a label may not hold. Not CONTROL_OR_BIDI (rules/text.ts), which the other checks of a text
+ * in one line use: this one lets U+061C, U+2028 and U+2029 through, as bin/board's ASK_NOT_TEXT does.
+ * Whether that is meant is not known (an open question of the code review, Q6); it stays as it is.
+ */
 const NOT_TEXT = /[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/;
 
 export interface JobAskChoice {

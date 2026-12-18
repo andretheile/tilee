@@ -12,6 +12,7 @@ import { joinAnd } from './Tile.tsx';
 import { AlertIcon, CheckIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
 import { waitingWord } from './Waking.tsx';
+import { shownTitle } from '../tile-names.ts';
 
 interface HistoryProps {
   state: ClientState;
@@ -210,7 +211,7 @@ export function RestoreNotice({
 function widgetTitle(name: string, board: BoardResponse | null, history: HistoryResponse): string {
   const info = board && Object.hasOwn(board.widgets, name) ? board.widgets[name] : undefined;
   const removed = Object.hasOwn(history.removedWidgets, name) ? history.removedWidgets[name] : undefined;
-  return info?.manifest.title ?? removed?.title ?? name;
+  return shownTitle(info?.manifest) ?? removed?.title ?? name;
 }
 
 /** At most this many names in a commit's line; the rest are counted. */

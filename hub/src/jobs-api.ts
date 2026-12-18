@@ -36,11 +36,10 @@
 // change the runner has not uploaded yet (the digest catches that one).
 
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Env } from './auth.ts';
 import { isProtected, workspaceStatus, type HubContext, type ServerParts } from './context.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
 import { jobDefinition, jobDigest, type JobEvent } from './jobs.ts';
 import { RUN_ID_PATTERN } from './chat.ts';
 import { jobLimitMs } from './validate.ts';
@@ -145,7 +144,7 @@ export function registerJobRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
   const { jobs } = server;
-  const small = bodyLimit({ maxSize: 16 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large') });
+  const small = bodyMax(16 * 1024, 'the body is too large');
 
   /** The jobs the user's widgets declare, from the draft: the working folder the runner starts them from. */
   const declared = async (user: string): Promise<{ widget: string; job: string; spec: WidgetJob; project?: string }[]> => {
@@ -216,7 +215,7 @@ export function registerJobRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!started.ok) {
       return started.reason === 'job_running'
         ? apiError(c, 409, 'job_running', 'a job is running in this workspace; one runs at a time')
-        : apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+        : workspaceOffline(c);
     }
     return { id: started.run.id };
   };

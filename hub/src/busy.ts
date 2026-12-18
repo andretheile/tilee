@@ -16,6 +16,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { AgentAccessStore } from './agent-access.ts';
 import { AgentStore } from './agents.ts';
 import { AGENT_NAMES } from './shared/types.ts';
+import { writeFileAtomic } from './files.ts';
 
 export const BUSY_FILE = 'busy-now.json';
 /** A routine due within this time makes its workspace busy. */
@@ -70,9 +71,7 @@ export class BusyNowFile {
     if (this.#closed) return;
     const content: FileContent = { pid: process.pid, writtenAt: new Date().toISOString(), inProgress: this.#read() };
     try {
-      const temp = `${this.#file}.${process.pid}.tmp`;
-      fs.writeFileSync(temp, `${JSON.stringify(content)}\n`, { mode: 0o600 });
-      fs.renameSync(temp, this.#file);
+      writeFileAtomic(this.#file, `${JSON.stringify(content)}\n`, { mode: 0o600 });
       if (this.#failing) this.#log('busy.written-again');
       this.#failing = false;
     } catch (error) {

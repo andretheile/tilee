@@ -282,7 +282,8 @@ test('a routine\'s own level: the panel shows and sets it, and an agent\'s propo
   const change = again.locator('.routine-change[data-field="internet"]');
   await expect(change.locator('.routine-change-before')).toHaveText('Search');
   await expect(change.locator('.routine-change-after')).toHaveText('Search and your sites');
-  await expect(dialog.getByRole('button', { name: 'Run News reader now' })).toBeDisabled();
+  // While it waits again it cannot be run: its card offers no "Run now".
+  await expect(dialog.getByRole('button', { name: 'Run News reader now' })).toHaveCount(0);
 });
 
 test('Check follows the assistant\'s level: a page off the list refused, a search that did not work shown calmly; a change of the level needs a new check; open is a fact', async ({ world, server }) => {

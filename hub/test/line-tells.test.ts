@@ -204,6 +204,17 @@ describe('when a line goes', () => {
     await tick();
     expect(await toPhone(81013)).toEqual(['Kachel „Todo“: Falten um 15:49']);
   });
+
+  it("names the tile by its title in the person's language where its widget.json gives one", async () => {
+    const plan = JSON.stringify({ version: 1, title: 'Plan', de: { title: 'Wochenplan' } });
+    await upload('alice', { ...files(), 'widgets/plan/widget.json': plan });
+    server().accounts.setLanguage('alice', 'de');
+    await paired(81014);
+    expect((await phone('plan')).status).toBe(200);
+    await pageSays('plan', [{ text: 'Einkaufen um 17:00', until: iso(now() + 30 * MINUTE) }]);
+    await tick();
+    expect(await toPhone(81014)).toEqual(['Kachel „Wochenplan“: Einkaufen um 17:00']);
+  });
 });
 
 describe('a hostile tile', () => {

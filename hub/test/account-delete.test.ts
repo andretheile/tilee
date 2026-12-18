@@ -315,8 +315,10 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   expect((await w.api('POST', '/api/widgets/todo/push-address', as('quentin'))).status).toBe(201);
   const source = await w.api('POST', '/api/sources', { ...as('quentin'), body: { name: 'quentin-repo', widgets: ['todo'], sites: [], place: true, ends: null } });
   expect(source.status, source.text).toBe(201);
-  const routine = await w.api('POST', '/api/routines', { ...as('quentin'), body: { title: 'Morning', prompt: 'Look', schedule: { kind: 'every', minutes: 15 } } });
+  const routine = await w.api('POST', '/api/routines', { ...as('quentin'), body: { title: 'Morning', prompt: 'Look', schedule: { kind: 'every', minutes: 15 }, arranges: true } });
   expect(routine.status, routine.text).toBe(201);
+  // It arranges his board: today's order is kept in his data file, which goes with the account.
+  expect(w.hub.context.server!.arranged.set('quentin', ['todo'], 'run_quentin', { id: routine.body.id, title: 'Morning' }).ok).toBe(true);
   // Page accounts: one quentin alone manages (it goes with him), one he manages with rosa (it stays).
   expect((await w.api('POST', '/api/page-accounts', { ...as('quentin'), body: { handle: 'quentinclub', name: 'Club' } })).status).toBe(201);
   expect((await w.api('POST', '/api/page-accounts', { ...as('rosa'), body: { handle: 'sharedclub', name: 'Shared' } })).status).toBe(201);
@@ -348,12 +350,37 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
     body: {
       projects: [
         { name: 'quentin_coach', state: 'ready', commit: '1'.repeat(40), env: 'python', message: 'quentin\'s checkout' },
-        { name: 'quentin_tally', state: 'ready', commit: null, lock: lock1Sha, env: 'python', message: 'quentin\'s environment' },
+        {
+          name: 'quentin_tally',
+          state: 'ready',
+          commit: null,
+          lock: lock1Sha,
+          env: 'python',
+          message: 'quentin\'s environment',
+          // What the package's contract declares, as the runner read it: kept with his project, so it goes with it.
+          contract: {
+            lock: lock1Sha,
+            found: true,
+            problem: null,
+            settings: { no_dotenv_env: 'TALLY_NO_DOTENV', optional: [{ env: 'TALLY_KINDS', type: 'choices', default: 'a', label: 'quentin\'s kinds', choices: [{ value: 'a' }, { value: 'b' }] }] },
+            settingsProblem: null,
+            commands: { scripts: ['quentin-tally'], commands: [{ name: 'tally-show', argv: ['quentin-tally', 'show'], summary: 'Shows quentin\'s tally', writes: false, tables: [], timeout_s: 30 }], exit_codes: { ok: 0 } },
+            commandsProblem: null,
+          },
+        },
         { name: 'tapcount', state: 'ready', commit: null, lock: createHash('sha256').update(tapLock, 'utf8').digest('hex'), env: 'python', message: null },
       ],
     },
   });
   expect(state.status, state.text).toBe(200);
+  // He set one of that project's settings: the value and the mark that he saved go with the project.
+  const saved = await w.api('PUT', '/api/projects/quentin_tally/settings', { ...as('quentin'), body: { values: { TALLY_KINDS: ['b'] } } });
+  expect(saved.status, saved.text).toBe(200);
+  expect(db.prepare("SELECT COUNT(*) AS n FROM project_settings WHERE user_id = 'quentin'").get()).toEqual({ n: 1 });
+  // A value his assistant proposed for it waits, every column filled: it goes with the project.
+  db.prepare(
+    "INSERT INTO project_setting_proposals (id, user_id, project, name, value, by_whom, run, proposed_at) VALUES ('pq1', 'quentin', 'quentin_tally', 'TALLY_KINDS', 'a', 'assistant', 'run_quentinsrun1', '2026-12-16T10:00:00.000Z')",
+  ).run();
   await project({ ...repository, kind: 'update', commit: '2'.repeat(40), fromCommit: '1'.repeat(40) }, false);
   await project({ ...packages, kind: 'update', lock: lock2, fromLock: lock1Sha }, false);
   // A project a take makes names who offered the tile; quentin's names rosa, as one of hers would.

@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import { LANGUAGES, listStarters, loadStarter, renderStarter, starterExample } from '../render.mjs';
 import { fileProblems, keyboardProblems, layoutProblemsInPage, oneLineProblemsInPage, structureInPage, unlocalizedText } from './checks.mjs';
-import { closeBrowser, NOW, openBoard, sizesFor, TODAY, tokens } from './harness.mjs';
+import { closeBrowser, NOW, openBoard, sizesFor, TODAY, tokens, until } from './harness.mjs';
 import { starterNotes } from '../shared.mjs';
 
 const LOCALES = { en: 'en-GB', de: 'de-DE' };
@@ -23,6 +23,14 @@ const DATA_CASES = (example) => [
 ];
 
 after(closeBrowser);
+
+/** A starter's data after the person took everything out: its example with every list emptied (and countdown without its day). */
+function emptied(name, example) {
+  if (name === 'countdown') return { milestones: [] };
+  if (name === 'weather') return { location: example.location };
+  const { example: _shown, ...rest } = example;   // calendar's mark of the gallery's example
+  return Object.fromEntries(Object.entries(rest).map(([key, value]) => [key, Array.isArray(value) ? [] : value]));
+}
 
 it('the check of the cover has no note for any starter', () => {
   assert.deepEqual(starterNotes(), []);
@@ -57,6 +65,24 @@ for (const name of listStarters()) {
 
       it(`${lang}: follows the rules for a widget's page in its file`, () => {
         assert.deepEqual(fileProblems(html), []);
+      });
+
+      // The board shows a tile collapsed while its page says it has nothing to show (is-empty on its
+      // body). A starter the person fills says so only once it was used and emptied: fresh (nothing
+      // ever stored) it stays open with its invitation. Weather, filled by its script, says so until
+      // its first refresh.
+      const fresh = name === 'weather';
+      it(`${lang}: says it is empty when emptied${fresh ? ' and fresh' : ', not fresh'}, and not with its example`, async (t) => {
+        for (const [dataName, data, empty] of [['fresh', null, fresh], ['emptied', emptied(name, example), true], ['its example', example, false]]) {
+          const board = await openBoard({ w: { html, data, ...sizes.own } }, { locale: LOCALES[lang] });
+          if (!board) return t.skip('Playwright has no Chromium here');
+          try {
+            const said = await until(async () => (await board.log()).empty.at(-1), { message: 'the page saying whether it is empty' });
+            assert.equal(said.empty, empty, dataName);
+          } finally {
+            await board.close();
+          }
+        }
       });
 
       for (const [dataName, data] of DATA_CASES(example)) {

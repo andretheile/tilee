@@ -2,8 +2,9 @@
 // pinned grid by hand, with the pointer or the keyboard. A layer over each tile takes the pointer, so
 // a widget's frame never sees it; moves and sizes snap to the grid; a tile placed onto others pushes
 // them down; tiles are at least 2 by 1. Each finished change is sent as the whole pinned list, a
-// moment after the last one, and shows at once (client.saveLayout). Wide screens only: on a narrow
-// one the button is not offered, and tiles stay stacked in y, then x order.
+// moment after the last one, and shows at once (client.saveLayout). On a narrow screen the tiles stand
+// in one column, in the phone's own order (phoneOrder): there arranging moves them up and down in it,
+// takes them off and puts them back (Board.tsx, PhoneMoves), and the grid's places stay as they are.
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { closeGaps, GRID_COLUMNS, GRID_ROW_HEIGHT, hasPinnedWidget, isFolder, parseWidgetRef, type BoardResponse, type PinnedEntry, type SharedWidget } from '@tilee/hub/shared';
@@ -14,6 +15,7 @@ import { withoutTile } from '../folders.ts';
 import { CheckIcon, PlusIcon, RemoveIcon, ResizeIcon } from './icons.tsx';
 import { PlaceDialog } from './Place.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
+import { shownTitle } from '../tile-names.ts';
 
 const NARROW = '(max-width: 720px)';
 /** A finished change waits this long for the next before it is sent. */
@@ -25,7 +27,7 @@ function subscribeNarrow(callback: () => void): () => void {
   return () => media.removeEventListener('change', callback);
 }
 
-/** Whether the screen is too narrow to arrange: the grid stacks there. */
+/** Whether the screen is narrow: the grid stands in one column there, in the phone's order. */
 export function useNarrow(): boolean {
   return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW).matches);
 }
@@ -95,23 +97,40 @@ interface ArrangeBarProps {
   onRemove?: (name: string) => Promise<void>;
   /** Takes the layout being arranged with its gaps closed, as every other change of it. */
   onCloseGaps: (layout: PinnedEntry[], said: string) => void;
+  /** A narrow screen: the column's order is arranged, and nothing of the grid (no gaps to close). */
+  narrow?: boolean;
+  /** On a narrow screen, the board stood in today's order when arranging began: the note says that today's order ends. */
+  dayOrderEnds?: boolean;
 }
 
 /** What arrange mode is, the tray of widgets that are not on the board (or the page), and Done. */
-export function ArrangeBar({ board, layout, allPinned, folderName = null, online, waiting = false, announcement, onAdd, onDone, target, onTarget, pageWidgets = [], onFollowBoard, shared = null, onRemove, onCloseGaps }: ArrangeBarProps) {
+export function ArrangeBar({ board, layout, allPinned, folderName = null, online, waiting = false, announcement, onAdd, onDone, target, onTarget, pageWidgets = [], onFollowBoard, shared = null, onRemove, onCloseGaps, narrow = false, dayOrderEnds = false }: ArrangeBarProps) {
   /** Another account's widget whose step is open, and the button that opened it. */
   const [asking, setAsking] = useState<{ widget: SharedWidget; owner: string } | null>(null);
   /** The widget whose removal is being asked about, and what went wrong with one. */
   const [removing, setRemoving] = useState<{ name: string; busy: boolean; error: string | null } | null>(null);
   const asker = useRef<HTMLButtonElement | null>(null);
   const onPage = target === 'page';
+  // Its height, for what the keyboard's focus scrolls to while it sticks under the board's bar (styles.css).
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = section.current;
+    const root = document.documentElement;
+    if (!el) return;
+    const observer = new ResizeObserver(() => root.style.setProperty('--arrange-bar', `${el.getBoundingClientRect().height}px`));
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--arrange-bar');
+    };
+  }, []);
   // Every tile up as far as it goes, in its columns and at its size (closeGaps, as on the page).
   const closed = closeGaps(layout);
   const moving = closed.filter((entry, index) => entry !== layout[index]).length;
   const placedTree = onPage ? layout : (allPinned ?? layout);
   const off = Object.entries(board.widgets)
     .filter(([name]) => !parseWidgetRef(name) && !hasPinnedWidget(placedTree, name) && (!onPage || pageWidgets.includes(name)))
-    .sort(([, a], [, b]) => a.manifest.title.localeCompare(b.manifest.title));
+    .sort(([, a], [, b]) => shownTitle(a.manifest).localeCompare(shownTitle(b.manifest)));
   // Others' widgets, under their owner's name; never on a page.
   const owners: { owner: SharedWidget['owner']; widgets: SharedWidget[] }[] = [];
   for (const widget of onPage ? [] : (shared ?? [])) {
@@ -121,7 +140,7 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
     else owners.push({ owner: widget.owner, widgets: [widget] });
   }
   return (
-    <section className="arrange-bar" aria-label={onPage ? t('Arranging the page') : t('Arranging the board')}>
+    <section className="arrange-bar" ref={section} aria-label={onPage ? t('Arranging the page') : t('Arranging the board')}>
       <div className="arrange-head">
         {onTarget && !folderName && (
           <div className="segmented arrange-switch" role="radiogroup" aria-label={t('What to arrange')}>
@@ -138,6 +157,12 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
             <>
               <strong>{t('Arranging your page.')}</strong>{' '}
               {t("Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.")}
+            </>
+          ) : narrow ? (
+            <>
+              <strong>{folderName ? t('Arranging the folder “{folder}”.', { folder: folderName }) : t('Arranging.')}</strong>{' '}
+              {t('The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is. The minus takes a tile off the board.')}
+              {dayOrderEnds && <> {t('You are changing your own order; today’s order ends.')}</>}
             </>
           ) : folderName ? (
             <>
@@ -160,15 +185,17 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
             {t("Use the board's order")}
           </button>
         )}
-        <button
-          type="button"
-          className="button arrange-close-gaps"
-          disabled={moving === 0}
-          title={moving === 0 ? t('There is no gap to close') : t('Moves every tile up as far as it goes; columns and sizes stay as they are')}
-          onClick={() => onCloseGaps(closed, t('{n} tile moved up.|{n} tiles moved up.', { n: moving }))}
-        >
-          {t('Close gaps')}
-        </button>
+        {!narrow && (
+          <button
+            type="button"
+            className="button arrange-close-gaps"
+            disabled={moving === 0}
+            title={moving === 0 ? t('There is no gap to close') : t('Moves every tile up as far as it goes; columns and sizes stay as they are')}
+            onClick={() => onCloseGaps(closed, t('{n} tile moved up.|{n} tiles moved up.', { n: moving }))}
+          >
+            {t('Close gaps')}
+          </button>
+        )}
         <button type="button" className="button button-primary" onClick={onDone}>
           <CheckIcon size={13} />
           {t('Done')}
@@ -198,19 +225,19 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
                   type="button"
                   className="button button-small arrange-put"
                   onClick={() => onAdd(name)}
-                  aria-label={onPage ? t('Put {title} on the page', { title: info.manifest.title }) : t('Put {title} on the board', { title: info.manifest.title })}
+                  aria-label={onPage ? t('Put {title} on the page', { title: shownTitle(info.manifest) }) : t('Put {title} on the board', { title: shownTitle(info.manifest) })}
                 >
                   <PlusIcon size={12} />
-                  {info.manifest.title}
+                  {shownTitle(info.manifest)}
                 </button>
                 {onRemove && !onPage && removing?.name !== name && (
-                  <button type="button" className="button button-small arrange-tray-remove" onClick={() => setRemoving({ name, busy: false, error: null })} aria-label={t('Remove {title}', { title: info.manifest.title })}>
+                  <button type="button" className="button button-small arrange-tray-remove" onClick={() => setRemoving({ name, busy: false, error: null })} aria-label={t('Remove {title}', { title: shownTitle(info.manifest) })}>
                     {t('Remove')}
                   </button>
                 )}
                 {onRemove && !onPage && removing?.name === name && (
-                  <span className="arrange-remove-confirm" role="group" aria-label={t('Remove {title}', { title: info.manifest.title })}>
-                    <span>{t('Remove {title} for good? Its data is kept for 7 days, and History can bring it back.', { title: info.manifest.title })}</span>
+                  <span className="arrange-remove-confirm" role="group" aria-label={t('Remove {title}', { title: shownTitle(info.manifest) })}>
+                    <span>{t('Remove {title} for good? Its data is kept for 7 days, and History can bring it back.', { title: shownTitle(info.manifest) })}</span>
                     <button
                       type="button"
                       className="button button-small button-danger"
@@ -257,10 +284,10 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
                     asker.current = event.currentTarget;
                     setAsking({ widget, owner: owner.name });
                   }}
-                  aria-label={t('Put {title} by {name} on the board', { title: widget.manifest.title, name: owner.name })}
+                  aria-label={t('Put {title} by {name} on the board', { title: shownTitle(widget.manifest), name: owner.name })}
                 >
                   <PlusIcon size={12} />
-                  {widget.manifest.title}
+                  {shownTitle(widget.manifest)}
                 </button>
               </li>
             ))}
@@ -269,7 +296,7 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
       ))}
       {asking && (
         <PlaceDialog
-          title={asking.widget.manifest.title}
+          title={shownTitle(asking.widget.manifest)}
           ownerName={asking.owner}
           label={t('Put on the board')}
           onCancel={() => {

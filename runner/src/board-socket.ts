@@ -6,7 +6,7 @@
 //   - a process that descends from the CLI process of a run that is going (a CLI's own user, as long
 //     as its commands run as that user), and `work` (the builder run) or `quiet` (the assistant or
 //     routine run) once they run an agent's commands: that run's token, for the paths its kind of
-//     run may use (run-paths.ts) and nothing else;
+//     run may use (rules/run-paths.ts, the hub's own list) and nothing else;
 //   - a process in the session that the script service started for a script, or the job service for
 //     a job: the workspace token, for that widget's own data and its lines in Today, nothing else;
 //   - anything else is refused.
@@ -18,6 +18,8 @@
 // hub to judge it with that run's token. And one for a refresh script or a job only: POST
 // /runner/routine-run, which asks the hub, with the workspace token, for a run of the
 // routine of the widget whose script or job the caller belongs to, naming that widget itself. And
+// one for a refresh script only: POST /runner/window-end, which ends the refresh window of the
+// script's own widget for the day (scheduler.ts), also at a connector. And
 // two for the kept originals: POST /runner/files/keep for a script or a job (the copy is read as the caller's
 // own user, never the runner's), GET /runner/files/kept for every caller it can place (a page of the
 // list of kept originals, from their ledger). And two for mail (mail.ts): POST /runner/mail for the
@@ -42,7 +44,7 @@ import { HubUnreachable, type HubClient } from './hub.ts';
 import type { InternetLevel } from './internet.ts';
 import { WIDGET_NAME } from './limits.ts';
 import { PACKAGE_LOCK_MAX_BYTES } from '@tilee/rules/project-request';
-import { runMayAsk } from './run-paths.ts';
+import { runTokenMay } from '@tilee/rules/run-paths';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 
@@ -142,6 +144,8 @@ export function scriptMay(widget: string, method: string, pathname: string): boo
 
 /** The runner's own path for `bin/board routine run`. */
 const ROUTINE_RUN_PATH = '/runner/routine-run';
+/** The runner's own path for `bin/board window end`. */
+const WINDOW_END_PATH = '/runner/window-end';
 /** The runner's own paths for `bin/board file keep` and `bin/board file kept`. */
 const FILE_KEEP_PATH = '/runner/files/keep';
 const FILE_KEPT_PATH = '/runner/files/kept';
@@ -223,7 +227,29 @@ const HOLD_MAX_MS = 24 * 60 * 60_000;
 const HELD_LOG_MS = 60_000;
 const GATES_MAX = 500;
 
-const jsonAnswer = (status: number, body: unknown): SocketAnswer => ({ status, contentType: 'application/json', body: Buffer.from(JSON.stringify(body)) });
+export const jsonAnswer = (status: number, body: unknown): SocketAnswer => ({ status, contentType: 'application/json', body: Buffer.from(JSON.stringify(body)) });
+
+/** An answer as it is, JSON unless it says otherwise. */
+function sendAnswer(res: http.ServerResponse, answer: SocketAnswer): void {
+  res.writeHead(answer.status, { 'content-type': answer.contentType ?? 'application/json' });
+  res.end(answer.body);
+}
+
+/** A request's body, at most `max` bytes: past that it is not read further ('too_large'); 'unreadable' when reading it failed. */
+async function readBody(req: http.IncomingMessage, max: number): Promise<Buffer | 'too_large' | 'unreadable'> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  try {
+    for await (const chunk of req) {
+      size += (chunk as Buffer).length;
+      if (size > max) return 'too_large';
+      chunks.push(chunk as Buffer);
+    }
+  } catch {
+    return 'unreadable';
+  }
+  return Buffer.concat(chunks);
+}
 
 /**
  * A script that asks in a loop is answered by the runner. Per script (its
@@ -334,6 +360,8 @@ interface BoardSocketOptions {
   fileKeep?: (caller: ScriptPlace, sourcePath: string, name: string | undefined, signal: AbortSignal) => Promise<{ status: number; body: unknown }>;
   /** GET /runner/files/kept?offset=&limit= for any caller it can place: a page of the list. */
   fileKept?: (offset: number, limit: number) => Promise<{ status: number; body: unknown }>;
+  /** POST /runner/window-end for a refresh script: ends its own widget's window for the day (scheduler.ts, endWindow). */
+  endWindow?: (widget: string) => { ok: true; already: boolean; until: string } | { ok: false; code: string; message: string };
   /** Lazily creates and starts PostgreSQL when a builder run or script invokes `bin/board db`. */
   ensureDatabase?: () => Promise<{ ok: boolean; error?: string }>;
   /**
@@ -526,14 +554,14 @@ export class BoardSocket {
     }
     if (this.opts.connector) {
       const placed = this.opts.decide(peer);
-      if (placed.kind !== 'script' || !scriptMay(placed.script.widget, method, url.pathname)) {
+      if (placed.kind !== 'script' || !(scriptMay(placed.script.widget, method, url.pathname) || url.pathname === WINDOW_END_PATH)) {
         req.resume();
         this.opts.log.warn('socket.refused', { uid: peer.uid, pid: peer.pid, method, path: url.pathname.slice(0, 120), reason: placed.kind === 'refused' ? placed.reason : 'not at a connector' });
         const own = placed.kind === 'script' ? placed.script.widget : '<widget>';
         return reply(
           403,
           'not_at_connector',
-          `At the connector a tile's script reads and writes its own tile's data (bin/board data get ${own}, bin/board data set ${own}), says its lines in Today (bin/board now say ${own}) and updates its declared secrets (bin/board secret update); nothing else of bin/board works here.`,
+          `At the connector a tile's script reads and writes its own tile's data (bin/board data get ${own}, bin/board data set ${own}), says its lines in Today (bin/board now say ${own}), updates its declared secrets (bin/board secret update) and ends its refresh window (bin/board window end); nothing else of bin/board works here.`,
         );
       }
     }
@@ -546,11 +574,13 @@ export class BoardSocket {
     const dbEnsure = url.pathname === DB_ENSURE_PATH;
     const mailPath = url.pathname === MAIL_PATH;
     const connectionsPath = url.pathname === CONNECTIONS_PATH;
-    const local = url.pathname === '/runner/usage' || offerCheck !== null || routineRun || fileKeep || fileKept || giveFile || dbEnsure || isProjects || mailPath || connectionsPath;
+    const windowEnd = url.pathname === WINDOW_END_PATH;
+    const local = url.pathname === '/runner/usage' || offerCheck !== null || routineRun || windowEnd || fileKeep || fileKept || giveFile || dbEnsure || isProjects || mailPath || connectionsPath;
     if (!url.pathname.startsWith('/api/') && !local) return reply(404, 'not_found', 'the runner passes on /api/ paths only');
     const placement = this.opts.decide(peer);
     const caller = placement.kind === 'run' ? `run ${placement.run.run}` : placement.kind === 'script' ? `script of ${placement.script.widget}` : 'nobody';
     if (routineRun) return this.routineRun(req, res, peer, placement, reply);
+    if (windowEnd) return this.windowEnd(req, res, peer, placement, reply);
     if (fileKeep) return this.fileKeep(req, res, peer, placement, reply);
     if (placement.kind === 'refused') {
       this.opts.log.warn('socket.refused', { uid: peer.uid, pid: peer.pid, method, path: url.pathname.slice(0, 120), reason: placement.reason });
@@ -566,16 +596,12 @@ export class BoardSocket {
       if (!this.opts.projectAction) return reply(404, 'not_found', 'this runner does not keep projects');
       let parsedBody: unknown = undefined;
       if (method !== 'GET' && method !== 'HEAD') {
-        const bodyChunks: Buffer[] = [];
-        let bodySize = 0;
+        // A request about packages carries its lock (PACKAGE_LOCK_MAX_BYTES).
+        const read = await readBody(req, PROJECT_BODY_MAX);
+        if (read === 'too_large') return reply(413, 'too_large', `a project request is at most ${PROJECT_BODY_MAX / 1024} KB`);
         try {
-          for await (const chunk of req) {
-            bodySize += (chunk as Buffer).length;
-            // A request about packages carries its lock (PACKAGE_LOCK_MAX_BYTES).
-            if (bodySize > PROJECT_BODY_MAX) return reply(413, 'too_large', `a project request is at most ${PROJECT_BODY_MAX / 1024} KB`);
-            bodyChunks.push(chunk as Buffer);
-          }
-          const raw = Buffer.concat(bodyChunks).toString('utf8').trim();
+          if (read === 'unreadable') throw new Error('unreadable');
+          const raw = read.toString('utf8').trim();
           parsedBody = raw ? JSON.parse(raw) : {};
         } catch {
           return reply(400, 'invalid_json', 'expected a JSON object');
@@ -584,9 +610,7 @@ export class BoardSocket {
         req.resume();
       }
       try {
-        const answer = await this.opts.projectAction(placement.run, method, url.pathname, parsedBody);
-        res.writeHead(answer.status, { 'content-type': answer.contentType ?? 'application/json' });
-        res.end(answer.body);
+        sendAnswer(res, await this.opts.projectAction(placement.run, method, url.pathname, parsedBody));
       } catch (error) {
         this.opts.log.warn('socket.project-failed', { run: placement.run.run, path: url.pathname, error: errorText(error) });
         reply(500, 'project_error', errorText(error));
@@ -610,8 +634,7 @@ export class BoardSocket {
       if (!this.opts.ensureDatabase) return reply(404, 'not_found', 'this runner does not manage a workspace database');
       try {
         const result = await this.opts.ensureDatabase();
-        res.writeHead(result.ok ? 200 : 503, { 'content-type': 'application/json' });
-        res.end(JSON.stringify(result));
+        sendAnswer(res, jsonAnswer(result.ok ? 200 : 503, result));
       } catch (error) {
         this.opts.log.warn('socket.db-ensure-failed', { caller, error: errorText(error) });
         reply(503, 'db_unavailable', 'The workspace database could not be started.');
@@ -630,9 +653,7 @@ export class BoardSocket {
       if (!this.opts.offerCheck) return reply(404, 'not_found', 'this runner does not check prepared offers');
       req.resume();
       try {
-        const answer = await this.opts.offerCheck(placement.run, widget);
-        res.writeHead(answer.status, { 'content-type': answer.contentType ?? 'application/json' });
-        res.end(answer.body);
+        sendAnswer(res, await this.opts.offerCheck(placement.run, widget));
       } catch (error) {
         const unreachable = error instanceof HubUnreachable;
         this.opts.log.warn('socket.offer-check-failed', { run: placement.run.run, widget, error: errorText(error) });
@@ -651,14 +672,12 @@ export class BoardSocket {
       const limit = num('limit', 200);
       if (offset < 0 || limit < 1 || limit > 200) return reply(400, 'invalid', 'offset is a whole number, limit 1 to 200');
       const answer = await this.opts.fileKept(offset, limit);
-      res.writeHead(answer.status, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(answer.body));
+      sendAnswer(res, jsonAnswer(answer.status, answer.body));
       return;
     }
     if (local) {
       if (method !== 'GET') return reply(405, 'method_not_allowed', 'GET only');
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(this.opts.usage?.() ?? null));
+      sendAnswer(res, jsonAnswer(200, this.opts.usage?.() ?? null));
       return;
     }
     let token: string;
@@ -671,28 +690,18 @@ export class BoardSocket {
     } else {
       // Only the paths its kind of run may use; everything else, a path that
       // needs no sign-in above all, is answered here and never reaches the hub with its token.
-      if (!runMayAsk(placement.run.mode, method, url.pathname)) {
+      if (!runTokenMay(placement.run.mode, method, url.pathname)) {
         this.opts.log.warn('socket.refused', { uid: peer.uid, pid: peer.pid, method, path: url.pathname.slice(0, 120), reason: `not for a ${placement.run.mode === 'builder' ? 'builder' : 'assistant or routine'} run`, run: placement.run.run });
         return reply(403, 'token_not_allowed', `A ${placement.run.mode === 'builder' ? "builder's" : "assistant's or routine's"} run may not ${method} ${url.pathname.slice(0, 120)} through the runner.`);
       }
       token = placement.run.token;
     }
-    const chunks: Buffer[] = [];
-    let size = 0;
-    try {
-      for await (const chunk of req) {
-        size += (chunk as Buffer).length;
-        if (size > BODY_MAX) return reply(413, 'too_large', 'the request is larger than 2 MB');
-        chunks.push(chunk as Buffer);
-      }
-    } catch {
-      return reply(400, 'invalid_body', 'the request could not be read');
-    }
+    const body = await readBody(req, BODY_MAX);
+    if (body === 'too_large') return reply(413, 'too_large', 'the request is larger than 2 MB');
+    if (body === 'unreadable') return reply(400, 'invalid_body', 'the request could not be read');
     const slow = url.pathname.startsWith('/api/workspace/refresh/') && url.searchParams.has('wait');
     try {
-      const answer = await this.opts.hub.forward(method, url.pathname + url.search, chunks.length ? Buffer.concat(chunks) : undefined, req.headers['content-type'], token, slow ? SLOW_MS : NORMAL_MS);
-      res.writeHead(answer.status, { 'content-type': answer.contentType ?? 'application/json' });
-      res.end(answer.body);
+      sendAnswer(res, await this.opts.hub.forward(method, url.pathname + url.search, body.length ? body : undefined, req.headers['content-type'], token, slow ? SLOW_MS : NORMAL_MS));
     } catch (error) {
       const unreachable = error instanceof HubUnreachable;
       this.opts.log.warn('socket.forward-failed', { caller, path: url.pathname.slice(0, 120), error: errorText(error) });
@@ -720,25 +729,16 @@ export class BoardSocket {
     }
     let answer: SocketAnswer;
     if (asking) {
-      const chunks: Buffer[] = [];
-      let size = 0;
-      try {
-        for await (const chunk of req) {
-          size += (chunk as Buffer).length;
-          if (size > MAIL_BODY_MAX) return reply(413, 'too_large', 'a mail question is far smaller than this');
-          chunks.push(chunk as Buffer);
-        }
-      } catch {
-        return reply(400, 'invalid_body', 'the request could not be read');
-      }
-      answer = await mail.ask(peer, placement, Buffer.concat(chunks).toString('utf8'));
+      const body = await readBody(req, MAIL_BODY_MAX);
+      if (body === 'too_large') return reply(413, 'too_large', 'a mail question is far smaller than this');
+      if (body === 'unreadable') return reply(400, 'invalid_body', 'the request could not be read');
+      answer = await mail.ask(peer, placement, body.toString('utf8'));
     } else {
       req.resume();
       answer = mail.connections(peer, placement);
     }
     if (res.destroyed) return;
-    res.writeHead(answer.status, { 'content-type': answer.contentType ?? 'application/json' });
-    res.end(answer.body);
+    sendAnswer(res, answer);
   }
 
   /**
@@ -770,27 +770,17 @@ export class BoardSocket {
       req.resume();
       return reply(405, 'method_not_allowed', 'POST only');
     }
-    const chunks: Buffer[] = [];
-    let size = 0;
-    try {
-      for await (const chunk of req) {
-        size += (chunk as Buffer).length;
-        if (size > ROUTINE_RUN_BODY_MAX) return reply(413, 'too_large', 'a key and a note are far smaller than this');
-        chunks.push(chunk as Buffer);
-      }
-    } catch {
-      return reply(400, 'invalid_body', 'the request could not be read');
-    }
-    const body = routineRunBody(placement.script, Buffer.concat(chunks).toString('utf8'));
+    const sent = await readBody(req, ROUTINE_RUN_BODY_MAX);
+    if (sent === 'too_large') return reply(413, 'too_large', 'a key and a note are far smaller than this');
+    if (sent === 'unreadable') return reply(400, 'invalid_body', 'the request could not be read');
+    const body = routineRunBody(placement.script, sent.toString('utf8'));
     if (body === null) return reply(400, 'invalid_body', 'the body is { "key"?, "note"? }, each text');
     // One request of a script on its way at a time, and what the hub said holds back the next.
     const gate = RoutineAskGate.key(placement.script);
     const own = this.asks.enter(gate);
     if (own) {
       this.heldAnswer(placement.script.widget);
-      res.writeHead(own.status, { 'content-type': own.contentType ?? 'application/json' });
-      res.end(own.body);
-      return;
+      return sendAnswer(res, own);
     }
     let answer: SocketAnswer;
     try {
@@ -799,16 +789,33 @@ export class BoardSocket {
     } catch (error) {
       const unreachable = error instanceof HubUnreachable;
       this.opts.log.warn('socket.forward-failed', { caller: `${placement.script.kind} of ${placement.script.widget}`, path: ROUTINE_RUN_PATH, error: errorText(error) });
-      answer = {
-        status: 502,
-        contentType: 'application/json',
-        body: Buffer.from(errorBody(unreachable ? 'hub_unreachable' : 'forward_failed', unreachable ? 'The runner cannot reach the hub right now.' : 'The runner could not pass the request on.')),
-      };
+      answer = jsonAnswer(502, { error: { code: unreachable ? 'hub_unreachable' : 'forward_failed', message: unreachable ? 'The runner cannot reach the hub right now.' : 'The runner could not pass the request on.' } });
     }
     // Whatever it was, it holds the script's next request back.
     this.asks.left(gate, answer);
-    res.writeHead(answer.status, { 'content-type': answer.contentType ?? 'application/json' });
-    res.end(answer.body);
+    sendAnswer(res, answer);
+  }
+
+  /**
+   * `bin/board window end` from a widget's refresh script: the window of the widget whose script the
+   * caller belongs to, which the placement says and nothing the script sends. A job, a connect script,
+   * a run of any kind and anyone else is refused.
+   */
+  private windowEnd(req: http.IncomingMessage, res: http.ServerResponse, peer: Peer, placement: Placement, reply: (status: number, code: string, message: string) => void): void {
+    req.resume();
+    if (placement.kind !== 'script' || placement.script.kind !== 'refresh') {
+      const who =
+        placement.kind === 'refused' ? `a process the runner did not place (${placement.reason})`
+        : placement.kind === 'run' ? (placement.run.mode === 'builder' ? "a builder's run" : "an assistant's or routine's run")
+        : `a ${placement.script.kind === 'job' ? 'job' : 'connect script'} of ${placement.script.widget}`;
+      this.opts.log.warn('socket.refused', { uid: peer.uid, pid: peer.pid, method: req.method ?? 'GET', path: WINDOW_END_PATH, reason: `window end: ${who}` });
+      return reply(403, 'not_a_refresh_script', `Only a widget's refresh script ends that widget's refresh window, and this request came from ${who}. To try it, run the script with bin/board refresh <widget>.`);
+    }
+    if (req.method !== 'POST') return reply(405, 'method_not_allowed', 'POST only');
+    if (!this.opts.endWindow) return reply(404, 'not_found', 'This runner keeps no refresh windows.');
+    const answer = this.opts.endWindow(placement.script.widget);
+    if (!answer.ok) return reply(409, answer.code, answer.message);
+    sendAnswer(res, jsonAnswer(200, { ended: true, already: answer.already, until: answer.until }));
   }
 
   /** An answer the runner gave itself, written of at most once a minute, with how many since the last line. */
@@ -848,20 +855,12 @@ export class BoardSocket {
       req.resume();
       return reply(409, 'no_file_space', 'This workspace has no file space (/files) to keep originals in.');
     }
-    const chunks: Buffer[] = [];
-    let size = 0;
-    try {
-      for await (const chunk of req) {
-        size += (chunk as Buffer).length;
-        if (size > ROUTINE_RUN_BODY_MAX) return reply(413, 'too_large', 'a path and a name are far smaller than this');
-        chunks.push(chunk as Buffer);
-      }
-    } catch {
-      return reply(400, 'invalid_body', 'the request could not be read');
-    }
+    const body = await readBody(req, ROUTINE_RUN_BODY_MAX);
+    if (body === 'too_large') return reply(413, 'too_large', 'a path and a name are far smaller than this');
+    if (body === 'unreadable') return reply(400, 'invalid_body', 'the request could not be read');
     let parsed: unknown;
     try {
-      parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      parsed = JSON.parse(body.toString('utf8'));
     } catch {
       parsed = null;
     }
@@ -873,8 +872,7 @@ export class BoardSocket {
     });
     const answer = await this.opts.fileKeep(placement.script, sourcePath, name, gone.signal);
     if (res.destroyed) return;
-    res.writeHead(answer.status, { 'content-type': 'application/json' });
-    res.end(JSON.stringify(answer.body));
+    sendAnswer(res, jsonAnswer(answer.status, answer.body));
   }
 
   /**
@@ -985,26 +983,13 @@ export class BoardSocket {
     name: string,
     reply: (status: number, code: string, message: string) => void,
   ): Promise<void> {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    try {
-      for await (const chunk of req) {
-        size += (chunk as Buffer).length;
-        if (size > GIVE_FILE_MAX_BYTES) return reply(413, 'file_too_large', 'the file is larger than 20 MB');
-        chunks.push(chunk as Buffer);
-      }
-    } catch {
-      return reply(400, 'invalid_body', 'the file could not be read');
-    }
+    const file = await readBody(req, GIVE_FILE_MAX_BYTES);
+    if (file === 'too_large') return reply(413, 'file_too_large', 'the file is larger than 20 MB');
+    if (file === 'unreadable') return reply(400, 'invalid_body', 'the file could not be read');
 
     const caller = placement.kind === 'run' ? `run ${placement.run.run}` : `script of ${placement.script.widget}`;
     try {
-      const answer = await this.opts.hub.postGivenFile(Buffer.concat(chunks), {
-        name,
-        ...(widget ? { widget, key } : {}),
-      });
-      res.writeHead(answer.status, { 'content-type': answer.contentType ?? 'application/json' });
-      res.end(answer.body);
+      sendAnswer(res, await this.opts.hub.postGivenFile(file, { name, ...(widget ? { widget, key } : {}) }));
     } catch (error) {
       const unreachable = error instanceof HubUnreachable;
       this.opts.log.warn('socket.give-file-failed', { caller, error: errorText(error) });

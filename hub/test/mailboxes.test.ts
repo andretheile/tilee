@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { encryptMailbox } from '../../shell/src/login-crypto.ts';
-import { MAILBOX_CIPHERTEXT_MAX_BYTES } from '../src/mailboxes-api.ts';
+import { MAILBOX_CIPHERTEXT_MAX_BYTES } from '@tilee/rules/mail';
 import { hashPassword } from '../src/secrets.ts';
 import type { MailboxAnswer, MailboxResponse, PostMessageResponse, SigninOptions } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';

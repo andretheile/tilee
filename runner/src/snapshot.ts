@@ -7,21 +7,25 @@
 // Two more rules: a widget file that contains the value of a secret is left out like a file over
 // a limit (a secret's value never goes into a snapshot), and an embed is its
 // widget.json alone: an index.html next to one is not uploaded.
+//
+// The draft also carries each tile's playbook, `playbooks/<widget>.md`, at most PLAYBOOK_LIMITS.bytes,
+// with its tile: the owner reads there what their assistant follows. A published snapshot never
+// holds one, so nothing anybody else is shown can.
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { PLAYBOOK_LIMITS } from '@tilee/rules/playbook';
 import type { Git } from './git.ts';
 import {
-  MAX_FILE_BYTES,
-  MAX_SNAPSHOT_BYTES,
-  MAX_WIDGETS,
-  TOP_FILES,
-  WIDGET_FILES,
-  WIDGET_NAME,
-  isAllowedPath,
-  widgetOf,
-} from './limits.ts';
+  isSnapshotPath,
+  playbookOf,
+  SNAPSHOT_MAX_BYTES,
+  SNAPSHOT_MAX_FILE_BYTES,
+  SNAPSHOT_TOP_FILES,
+  SNAPSHOT_WIDGET_FILES,
+} from '@tilee/rules/snapshot';
+import { MAX_WIDGETS, WIDGET_NAME, widgetOf } from './limits.ts';
 
 /** A problem the hub adds to the view's problems. */
 export interface Problem {
@@ -111,10 +115,10 @@ const MB = 1024 * 1024;
 
 function order(a: string, b: string): number {
   const rank = (p: string) => {
-    const top = (TOP_FILES as readonly string[]).indexOf(p);
+    const top = (SNAPSHOT_TOP_FILES as readonly string[]).indexOf(p);
     if (top >= 0) return [top, '', 0] as const;
     const widget = widgetOf(p) ?? '';
-    return [TOP_FILES.length, widget, (WIDGET_FILES as readonly string[]).indexOf(path.posix.basename(p))] as const;
+    return [SNAPSHOT_TOP_FILES.length, widget, (SNAPSHOT_WIDGET_FILES as readonly string[]).indexOf(path.posix.basename(p))] as const;
   };
   const [ra, wa, fa] = rank(a);
   const [rb, wb, fb] = rank(b);
@@ -123,14 +127,25 @@ function order(a: string, b: string): number {
   return fa - fb;
 }
 
+/** The paths a draft may carry: a published snapshot's and the tiles' playbooks. */
+const isDraftPath = (p: string): boolean => isSnapshotPath(p) || playbookOf(p) !== null;
+
+/** The most a file of this path may have: a playbook's limit, or 1 MB. */
+const limitOf = (p: string): number => (playbookOf(p) === null ? SNAPSHOT_MAX_FILE_BYTES : PLAYBOOK_LIMITS.bytes);
+
+function tooLarge(p: string, size: number): string {
+  return playbookOf(p) === null ? `larger than 1 MB (${(size / MB).toFixed(2)} MB)` : `larger than a playbook may be (${size} bytes, at most ${PLAYBOOK_LIMITS.bytes})`;
+}
+
 /**
- * Applies the snapshot rules to a list of candidate files: allowed paths only, at most 200 widgets
- * (by name), at most 1 MB per file and 8 MB in all. A widget that would push the snapshot over 8 MB
- * is left out as a whole, so the hub never sees half a widget because of the total.
+ * Applies the snapshot rules to a list of candidate files: allowed paths only (`allow`, a published
+ * snapshot's by default), at most 200 widgets (by name), at most 1 MB per file (a playbook
+ * PLAYBOOK_LIMITS.bytes) and 8 MB in all. A widget that would push the snapshot over 8 MB is left out
+ * as a whole, with its playbook, so the hub never sees half a widget because of the total.
  */
-export async function selectFiles(candidates: readonly Candidate[], read: ReadFiles, guard?: SecretGuard): Promise<{ files: Record<string, string>; bytes: number; skipped: Skipped[] }> {
+export async function selectFiles(candidates: readonly Candidate[], read: ReadFiles, guard?: SecretGuard, allow: (p: string) => boolean = isSnapshotPath): Promise<{ files: Record<string, string>; bytes: number; skipped: Skipped[] }> {
   const skipped: Skipped[] = [];
-  const allowed = candidates.filter((c) => isAllowedPath(c.path)).sort((a, b) => order(a.path, b.path));
+  const allowed = candidates.filter((c) => allow(c.path)).sort((a, b) => order(a.path, b.path));
 
   // Plan with the sizes the source reports, so that nothing oversized is ever read.
   const widgets: string[] = [];
@@ -144,8 +159,8 @@ export async function selectFiles(candidates: readonly Candidate[], read: ReadFi
       }
       widgets.push(widget);
     }
-    if (c.size > MAX_FILE_BYTES) {
-      skipped.push({ path: c.path, reason: `larger than 1 MB (${(c.size / MB).toFixed(2)} MB)` });
+    if (c.size > limitOf(c.path)) {
+      skipped.push({ path: c.path, reason: tooLarge(c.path, c.size) });
       continue;
     }
     planned.push(c);
@@ -169,8 +184,8 @@ export async function selectFiles(candidates: readonly Candidate[], read: ReadFi
     const text = texts.get(c.path);
     if (text === undefined) continue;
     const size = Buffer.byteLength(text); // what the hub will count, after decoding
-    if (size > MAX_FILE_BYTES) {
-      skipped.push({ path: c.path, reason: `larger than 1 MB (${(size / MB).toFixed(2)} MB)` });
+    if (size > limitOf(c.path)) {
+      skipped.push({ path: c.path, reason: tooLarge(c.path, size) });
       continue;
     }
     if (path.posix.basename(c.path) === 'index.html' && embeds.has(widgetOf(c.path) ?? '')) continue;
@@ -186,7 +201,7 @@ export async function selectFiles(candidates: readonly Candidate[], read: ReadFi
   }
   for (const [widget, group] of groups) {
     const groupBytes = group.reduce((sum, f) => sum + f.size, 0);
-    if (bytes + groupBytes > MAX_SNAPSHOT_BYTES) {
+    if (bytes + groupBytes > SNAPSHOT_MAX_BYTES) {
       for (const f of group) skipped.push({ path: f.path, reason: `the snapshot would exceed 8 MB${widget ? ` with widget "${widget}"` : ''}` });
       continue;
     }
@@ -215,10 +230,10 @@ async function lstatOrNull(file: string) {
   }
 }
 
-/** Allowed files in the working folder. Directories and files that are symbolic links are skipped. */
+/** Allowed files in the working folder, each tile's playbook too. Directories and files that are symbolic links are skipped. */
 async function draftCandidates(dir: string): Promise<Candidate[]> {
   const candidates: Candidate[] = [];
-  for (const name of TOP_FILES) {
+  for (const name of SNAPSHOT_TOP_FILES) {
     const stat = await lstatOrNull(path.join(dir, name));
     if (stat?.isFile()) candidates.push({ path: name, size: stat.size });
   }
@@ -231,12 +246,17 @@ async function draftCandidates(dir: string): Promise<Candidate[]> {
   } catch {
     return candidates;
   }
+  // A playbooks/ that is a link is never followed either.
+  const playbooks = (await lstatOrNull(path.join(dir, 'playbooks')))?.isDirectory() === true;
   for (const entry of entries) {
     if (!entry.isDirectory() || !WIDGET_NAME.test(entry.name)) continue; // a symlink is not a directory here
-    for (const file of WIDGET_FILES) {
+    for (const file of SNAPSHOT_WIDGET_FILES) {
       const stat = await lstatOrNull(path.join(widgetsDir, entry.name, file));
       if (stat?.isFile()) candidates.push({ path: `widgets/${entry.name}/${file}`, size: stat.size });
     }
+    // Its playbook: only a tile's, so a playbook of no tile never goes up.
+    const playbook = playbooks ? await lstatOrNull(path.join(dir, 'playbooks', `${entry.name}.md`)) : null;
+    if (playbook?.isFile()) candidates.push({ path: `playbooks/${entry.name}.md`, size: playbook.size });
   }
   return candidates;
 }
@@ -250,7 +270,7 @@ function readFromFolder(dir: string): ReadFiles {
       try {
         handle = await fs.open(path.join(dir, f.path), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
         const stat = await handle.stat();
-        if (!stat.isFile() || stat.size > MAX_FILE_BYTES) continue; // replaced since it was listed
+        if (!stat.isFile() || stat.size > SNAPSHOT_MAX_FILE_BYTES) continue; // replaced since it was listed
         out.set(f.path, await handle.readFile());
       } catch {
         // Gone, unreadable or a symbolic link now: leave it out.
@@ -263,7 +283,7 @@ function readFromFolder(dir: string): ReadFiles {
 }
 
 export async function buildDraft(dir: string, head: string | null, guard?: SecretGuard): Promise<BuiltSnapshot> {
-  const { files, bytes, skipped } = await selectFiles(await draftCandidates(dir), readFromFolder(dir), guard);
+  const { files, bytes, skipped } = await selectFiles(await draftCandidates(dir), readFromFolder(dir), guard, isDraftPath);
   const snapshot = { commit: head ?? '', files };
   return { snapshot, bytes, skipped, hash: snapshotHash(snapshot) };
 }
@@ -271,7 +291,7 @@ export async function buildDraft(dir: string, head: string | null, guard?: Secre
 /** Regular files of a commit; symbolic links (mode 120000) and submodules are never uploaded. */
 export async function buildPublished(git: Git, commit: string, guard?: SecretGuard): Promise<BuiltSnapshot> {
   const entries = (await git.lsTree(commit)).filter(
-    (e) => e.type === 'blob' && (e.mode === '100644' || e.mode === '100755') && isAllowedPath(e.path),
+    (e) => e.type === 'blob' && (e.mode === '100644' || e.mode === '100755') && isSnapshotPath(e.path),
   );
   const oidByPath = new Map(entries.map((e) => [e.path, e.oid]));
   const read: ReadFiles = async (files) => {

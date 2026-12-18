@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { Problem } from '../../hub/src/shared/types.ts';
 import { validateBoard } from '../../hub/src/validate.ts';
-import { mergePinned, parseEdit, type Entry } from '../src/board-edit.ts';
+import { mergePinned, parseEdit, type PinnedEntry } from '../src/board-edit.ts';
 import { withTile } from '../src/restore.ts';
 import { cleanupTmp, runBoard, tmpDir, write } from './helpers.ts';
 
@@ -46,7 +46,7 @@ describe('what writes board.json besides the page knows folders', () => {
 
   it('mergePinned adds a tile the builder just put into a folder the page has; a wrong name is left out', () => {
     const fromFile = [folder('run', 0, 0, [tile('old', 0, 0), tile('new', 0, 0)], { groupTitle: 'x'.repeat(61) })];
-    const page: Entry[] = [folder('run', 0, 0, [tile('old', 0, 0)], { groupTitle: 'Running' })];
+    const page: PinnedEntry[] = [folder('run', 0, 0, [tile('old', 0, 0)], { groupTitle: 'Running' })];
     const merged = mergePinned(fromFile, page, (w) => w === 'new', () => true);
     expect(merged.pinned).toEqual([folder('run', 0, 0, [tile('old', 0, 0), tile('new', 0, 3)], { groupTitle: 'Running' })]);
     expect(merged.kept).toEqual(['new']);
@@ -55,7 +55,7 @@ describe('what writes board.json besides the page knows folders', () => {
   });
 
   it('a folder goes with its last tile, and its cover with the cover tile', () => {
-    const page: Entry[] = [folder('run', 0, 0, [tile('gone', 0, 0)], { groupTitle: 'Running' }), folder('two', 4, 0, [tile('gone2', 0, 0), tile('stays', 4, 0)], { cover: 'gone2' })];
+    const page: PinnedEntry[] = [folder('run', 0, 0, [tile('gone', 0, 0)], { groupTitle: 'Running' }), folder('two', 4, 0, [tile('gone2', 0, 0), tile('stays', 4, 0)], { cover: 'gone2' })];
     const merged = mergePinned([], page, () => false, (w) => !w.startsWith('gone'));
     expect(merged.pinned).toEqual([folder('two', 4, 0, [tile('stays', 4, 0)])]);
     expect(merged.dropped).toEqual(['gone', 'gone2']);
@@ -127,6 +127,12 @@ describe('bin/board check and the hub agree on tiles and folders', () => {
     ['references on the board and in a folder', [tile('@bob/notes', 0, 0), folder('f', 4, 0, [tile('@bob/pace', 0, 0)], { groupTitle: 'F' }), tile('fitness', 8, 0), tile('pace', 0, 3), tile('shoes', 4, 3), tile('notes', 8, 3)], []],
     ['malformed references, and a name that is no widget name', [tile('@Bob/notes', 0, 0), folder('f', 4, 0, [tile('@bob', 0, 0), tile('fitness', 4, 0)], { groupTitle: 'F' }), tile('bob/notes', 8, 0), tile('pace', 0, 3), tile('shoes', 4, 3), tile('notes', 8, 3)], ['"@Bob/notes" is not a valid reference', '"@bob" is not a valid reference', 'unknown widget "bob/notes"'], ['pinned twice']],
     ['a reference twice, on the board and in a folder', [tile('@bob/notes', 0, 0), folder('f', 4, 0, [tile('@bob/notes', 0, 0)], { groupTitle: 'F' }), tile('fitness', 8, 0), tile('pace', 0, 3), tile('shoes', 4, 3), tile('notes', 8, 3)], ['pinned twice']],
+    // The phone's own order: a whole number from 0 to 200 on a tile, a folder and a tile in a folder.
+    ['places on a phone on a tile, a folder and a tile in a folder', [{ ...tile('notes', 0, 0), phone: 2 }, folder('f', 4, 0, [{ ...tile('pace', 0, 0), phone: 0 }, { ...tile('fitness', 4, 0), phone: 200 }], { groupTitle: 'F', phone: 0 }), { ...tile('shoes', 8, 0), phone: 1 }], []],
+    ['places on a phone that are not whole numbers from 0 to 200', [{ ...tile('notes', 0, 0), phone: 1.5 }, folder('f', 4, 0, [{ ...tile('pace', 0, 0), phone: 201 }], { groupTitle: 'F', phone: 'first' }), { ...tile('shoes', 8, 0), phone: -1 }, tile('fitness', 0, 3)], ['pinned[0].phone must be a whole number from 0 to 200', 'pinned[1].phone must', 'pinned[1].subTiles[0].phone must', 'pinned[2].phone must']],
+    // A tile's collapse: true or false on a tile and on a tile in a folder; a folder has none.
+    ['collapses on a tile and a tile in a folder', [{ ...tile('notes', 0, 0), collapsed: true }, folder('f', 4, 0, [{ ...tile('pace', 0, 0), collapsed: false }], { groupTitle: 'F' }), tile('shoes', 8, 0), tile('fitness', 0, 3)], []],
+    ['collapses that are not true or false, and one on a folder', [{ ...tile('notes', 0, 0), collapsed: 'yes' }, folder('f', 4, 0, [{ ...tile('pace', 0, 0), collapsed: 1 }], { groupTitle: 'F', collapsed: true }), tile('shoes', 8, 0), tile('fitness', 0, 3)], ['pinned[0].collapsed must be true or false', 'pinned[1].subTiles[0].collapsed must', 'pinned[1].collapsed is not']],
     ['206 tiles with the tiles of a folder', [folder('f', 0, 0, many, { groupTitle: 'F' }), tile('fitness', 4, 0, 4, 1), tile('pace', 4, 1, 4, 2), tile('shoes', 8, 0), tile('notes', 0, 3)], ['206 tiles including the tiles of folders']],
   ];
 
@@ -154,6 +160,15 @@ describe('bin/board check and the hub agree on tiles and folders', () => {
     expect(local.warnings.length > 0, local.out).toBe(problems.some((p) => p.level === 'warning'));
     expect(local.out).toContain('page.pinned[0].subTiles is not a field of a tile and is ignored');
     expect(local.out).toContain('page.pinned[1] is a folder, and the page has none');
+  });
+
+  it("the page's own arrangement has no place on a phone: both warn of it as of any other field", async () => {
+    const board = { version: 1, title: 'T', pinned: WIDGETS.map((w, i) => tile(w, (i % 3) * 4, Math.floor(i / 3) * 3)), page: { pinned: [{ ...tile('fitness', 0, 0), phone: 0 }] } };
+    const problems: Problem[] = [];
+    validateBoard(board, { dirs: new Set(WIDGETS) }, problems);
+    expect(problems.map((p) => [p.level, p.message])).toEqual([['warning', 'page.pinned[0].phone is not a known field and is ignored']]);
+    const local = await localCheck(board);
+    expect(local.out).toContain('page.pinned[0].phone is not a field of a tile and is ignored');
   });
 
   it('bin/board widgets names the folder of each tile in one, and shared widgets in folders', async () => {

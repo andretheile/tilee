@@ -4,7 +4,7 @@
 // it does not know, for the agents and for logs, and beside it `xSaid`, the code with its values,
 // from which the page makes its own sentence in its language (shell/src/i18n/said.ts).
 // runner/src/said.ts is the same for the runner's sentences; hub/test/said.test.ts checks that the
-// page knows every code of both, with the same English.
+// page knows every code of both, with the same English. Both make a sentence with rules/said-engine.ts.
 //
 // How to add a sentence: give it a code under the heading of its part (a new part gets a heading of
 // its own), make it with `say(code, values)`, and add the page's sentence for the code, with its
@@ -12,7 +12,10 @@
 // (a vendor's error, a script's output), or a sentence (`say(...)`, or the runner's text with its
 // `said`); never a piece of an English sentence: a sentence with two forms gets two codes.
 
-import { CHAT_COMMANDS, INTERNET_LEVEL_TEXT, internetFit, saidOf, type InternetLevel, type Said, type SaidValue } from './shared/types.ts';
+import { plain, sentenceOf, type SayValue, type Sentence } from '@tilee/rules/said-engine';
+import { CHAT_COMMANDS, INTERNET_LEVEL_TEXT, internetFit, saidOf, type InternetLevel, type Said } from './shared/types.ts';
+
+export { plain, sentences, type SayValue, type Sentence } from '@tilee/rules/said-engine';
 
 /**
  * The hub's sentences for a person: code → its English, with `{name}` for a value, and `one|other`
@@ -26,6 +29,8 @@ export const HUB_SAID = {
   'chat.new_conversation': 'New conversation',
   'chat.suggestion_only': 'I have a suggestion for the builder.',
   'chat.offers_only': 'I found something in the gallery that may fit.',
+  'chat.copy_only': 'The copy for others is ready.',
+  'chat.playbooks_only': 'I changed the instructions for the assistant.',
   'chat.signed_in': 'Signed in to {agent} again. Send your message again to go on.',
   'chat.took_over': '{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.',
   'chat.agent_gone': '{next} takes the place of {agent} here: sign in to it in Settings, Agent sign-in, to choose it.',
@@ -340,7 +345,7 @@ export const HUB_SAID = {
   'check.removed': 'something that looked like a login or an address; the hub did not keep it',
 
   // --- The library: why a copy cannot be offered (library-check.ts) --------------------------------
-  'library.problem.not_allowed': 'Only index.html, widget.json, example.json and scripts named refresh.* or connect.* may be in an offer.',
+  'library.problem.not_allowed': 'Only index.html, widget.json, example.json, scripts named refresh.*, connect.* or job.* and playbook.md may be in an offer.',
   'library.problem.folder': 'An offer holds files only, no folders.',
   'library.problem.too_large': 'This file is larger than 256 KB.',
   'library.problem.too_large_total': 'The files of this offer are larger than 512 KB together.',
@@ -354,7 +359,6 @@ export const HUB_SAID = {
   'library.problem.missing_widget_json': 'widget.json is missing: it says what the tile is called and how large it is.',
   'library.problem.missing_example': 'example.json is missing: it holds made-up data that shows the tile working.',
   'library.problem.invalid_json': 'This file is not valid JSON: {error}',
-  'library.problem.example_setup': 'example.json has the key "setup": it would mark the set-up steps as done for whoever takes the tile. Take it out.',
   'library.problem.widget_json': 'widget.json is not accepted as it is: {problem}',
   'library.problem.embed': 'An embed shows another site and has no page of its own, so it cannot be offered.',
   'library.problem.site': 'A site of an account shows its own files and has no page of its own, so it cannot be offered.',
@@ -366,6 +370,7 @@ export const HUB_SAID = {
   'library.problem.project_unknown': 'widget.json names the project {name}, which your workspace does not have.',
   'library.problem.project_repository': 'The project {name} comes from a repository: only a project of packages from PyPI can go with a tile.',
   'library.problem.project_not_ready': 'The project {name} is not ready in your workspace: it can go with a tile once it is.',
+  'library.problem.playbook': 'The instructions for the assistant do not have the form they must have: {problem}',
   'library.problem.jobs_one_script': "Every job of an offered tile is run by its one job script: all the jobs' commands name the same job.* file.",
   'library.take.project_failed': 'The packages of the project {name} could not be installed, so nothing was taken: {why}',
   'library.take.project_timeout': 'The packages of the project {name} were not installed within {n} minute, so nothing was taken; if they are installed later, they are removed again.|The packages of the project {name} were not installed within {n} minutes, so nothing was taken; if they are installed later, they are removed again.',
@@ -382,7 +387,7 @@ export const HUB_SAID = {
   // An idea from a gallery, and the repository's check of one.
   'gallery.problem.hash': "This file is not the one the gallery's index names: its hash or its size differs.",
   'gallery.problem.missing_file': "The gallery's index names this file, and it could not be read.",
-  'gallery.problem.not_allowed': "Only idea.json, index.html, widget.json, example.json and scripts named refresh.*, connect.* or job.* may be in an idea's folder.",
+  'gallery.problem.not_allowed': "Only idea.json, index.html, widget.json, example.json, scripts named refresh.*, connect.* or job.* and playbook.md may be in an idea's folder.",
   'gallery.problem.folder': "An idea's folder holds files only: no folders and no links.",
   'gallery.problem.idea_json': 'idea.json is not accepted as it is: {problem}',
   'gallery.problem.idea_json_missing': "idea.json is missing: it holds the card's texts, the version and the licence.",
@@ -437,71 +442,14 @@ function helpText(): string {
 
 export type HubCode = keyof typeof HUB_SAID;
 
-/** A sentence for a person: its English text, and its code with its values; `said` is null when a part of it has none. */
-export interface Sentence {
-  text: string;
-  said: Said | null;
-}
-
-/** A value for `say`: a text or a number as it is, or a sentence of its own. */
-export type SayValue = string | number | Sentence;
-
-const PLACE = /\{([a-zA-Z][a-zA-Z0-9]*)\}/g;
-const plural = new Intl.PluralRules('en');
-
-/**
- * `template` with its values in their places, and its code with the values: the English text and
- * the said of one sentence. A sentence among the values gives its text to the English and its said
- * to the said; one without a said leaves the whole sentence without one, so that the page shows it
- * in English rather than half translated.
- */
-export function sentenceOf(template: string, code: string, values: Record<string, SayValue> = {}): Sentence {
-  let form = template;
-  // Two forms only in a sentence with a number: a `|` elsewhere is text (`/web off|search|sites|open`).
-  if (template.includes('|') && template.includes('{n}')) {
-    const [one = '', other = one] = template.split('|');
-    form = typeof values.n === 'number' && plural.select(values.n) === 'one' ? one : other;
-  }
-  const text = form.replace(PLACE, (whole, name: string) => {
-    const value = values[name];
-    return value === undefined ? whole : typeof value === 'object' ? value.text : String(value);
-  });
-  const said: Record<string, SaidValue> = {};
-  for (const [name, value] of Object.entries(values)) {
-    if (typeof value !== 'object') said[name] = value;
-    else if (value.said) said[name] = value.said;
-    else return { text, said: null };
-  }
-  return { text, said: Object.keys(said).length > 0 ? { code, values: said } : { code } };
-}
-
 /** One of the hub's sentences for a person. */
 export function say(code: HubCode, values: Record<string, SayValue> = {}): Sentence {
   return sentenceOf(HUB_SAID[code], code, values);
 }
 
-/** A text no code covers, as a sentence: shown as it is. */
-export function plain(text: string): Sentence {
-  return { text, said: null };
-}
-
 /** A problem of the board with one of the hub's sentences and its code. */
 export function problemOf(level: 'error' | 'warning', file: string, sentence: Sentence): { level: 'error' | 'warning'; file: string; message: string; messageSaid?: Said } {
   return { level, file, message: sentence.text, ...(sentence.said ? { messageSaid: sentence.said } : {}) };
-}
-
-const JOIN_NAMES = ['a', 'b', 'c', 'd', 'e', 'f'] as const;
-
-/** Sentences one after another, joined by a space (code `sentences`, at most six): each keeps its own code. */
-export function sentences(...parts: Sentence[]): Sentence {
-  const list = parts.filter((p) => p.text);
-  if (list.length === 1) return list[0]!;
-  if (list.length > JOIN_NAMES.length) return plain(list.map((p) => p.text).join(' '));
-  return sentenceOf(
-    JOIN_NAMES.slice(0, list.length).map((n) => `{${n}}`).join(' '),
-    'sentences',
-    Object.fromEntries(list.map((p, i) => [JOIN_NAMES[i]!, p])),
-  );
 }
 
 /**

@@ -229,9 +229,10 @@ test('with the keyboard up, a sheet\'s buttons and the chat\'s input stay on the
   await input.fill('Wie wird das Wetter morgen?');
   await input.press('Enter');
   const panel = page.getByRole('complementary', { name: 'Chat' });
-  // While the agent works, the chat button says so, also where its word is hidden.
+  // While the agent works, the chat says so; the dock is not there while the chat is open.
   await expect(panel.locator('.chat-live')).toBeVisible();
-  await expect(page.locator('.chat-button-dot')).toBeVisible();
+  await expect(panel.getByRole('tab', { name: 'Assistant' }).locator('.chat-tab-running')).toBeVisible();
+  await expect(page.locator('.board-dock')).toHaveCount(0);
   release();
   await expect(panel.locator('.chat-msg[data-role="agent"] .chat-bubble')).toContainText('Zeile 40');
   await page.setViewportSize(KEYBOARD);

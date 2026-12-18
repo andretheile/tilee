@@ -125,8 +125,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 59', async () => {
-    expect(SCHEMA_VERSION).toBe(59);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 64', async () => {
+    expect(SCHEMA_VERSION).toBe(64);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -602,10 +602,193 @@ describe('step 59: sharing with everyone only by a proposal', () => {
     ).run();
     db.close();
     openHubDb(dataDir).close();
-    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(59);
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
     expect(rows(dataDir, 'SELECT user_id, name, consent FROM gallery_contributions')).toEqual([{ user_id: 'alice', name: 'tally', consent: '5' }]);
     expect(rows(dataDir, 'SELECT id, state, replaced_by FROM gallery_proposals')).toEqual([{ id: 'gp_abcdefghijkl', state: 'waiting', replaced_by: null }]);
     const fresh = await tempDir('hub-step-59-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 60: instructions for the assistant switched off', () => {
+  it('a database at 59 with an account comes to 60 with nothing switched off, keeps one row per account and tile, and loses them with the account; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-60-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 12));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 59 });
+    for (const id of ['alice', 'bob']) db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, ?, 'x', '2026-12-01T00:00:00Z')").run(id, `${id} Example`);
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
+    expect(rows(dataDir, 'SELECT * FROM playbook_consents')).toEqual([]);
+    const after = openHubDb(dataDir);
+    const off = after.prepare("INSERT INTO playbook_consents (user_id, widget, sha256, text, decided_at, pending) VALUES (?, ?, 'a1', '# Steps\n', '2026-12-16T09:00:00Z', ?)");
+    off.run('alice', 'steps', 1);
+    off.run('bob', 'steps', 0);
+    expect(() => off.run('alice', 'steps', 0)).toThrow(/UNIQUE/);
+    expect(() => off.run('alice', 'garden', 2)).toThrow(/CHECK/);
+    expect(after.prepare("SELECT user_id, widget, pending, rewritten FROM playbook_consents ORDER BY user_id").all()).toEqual([
+      { user_id: 'alice', widget: 'steps', pending: 1, rewritten: 0 },
+      { user_id: 'bob', widget: 'steps', pending: 0, rewritten: 0 },
+    ]);
+    after.prepare("DELETE FROM users WHERE id = 'alice'").run();
+    expect(after.prepare('SELECT user_id FROM playbook_consents').all()).toEqual([{ user_id: 'bob' }]);
+    after.close();
+    const fresh = await tempDir('hub-step-60-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 61: instructions for the assistant that came with a taken tile', () => {
+  it('a database at 60 with a playbook switched off comes to 61 with it as it was and no taken one; a row per account and tile, gone with the account; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-61-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 13));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 60 });
+    for (const id of ['alice', 'bob']) db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, ?, 'x', '2026-12-01T00:00:00Z')").run(id, `${id} Example`);
+    db.prepare("INSERT INTO playbook_consents (user_id, widget, sha256, text, decided_at, pending) VALUES ('alice', 'steps', 'a1', '# Steps\n', '2026-12-16T09:00:00Z', 0)").run();
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
+    expect(rows(dataDir, 'SELECT user_id, widget, pending FROM playbook_consents')).toEqual([{ user_id: 'alice', widget: 'steps', pending: 0 }]);
+    expect(rows(dataDir, 'SELECT * FROM taken_playbooks')).toEqual([]);
+    const after = openHubDb(dataDir);
+    const taken = after.prepare("INSERT INTO taken_playbooks (user_id, widget, entry, version, sha256, text, agreed_at, stopped) VALUES (?, ?, 'gi_product_plant-round', 2, 'b2', '# Plants\n', ?, ?)");
+    taken.run('alice', 'plant-round', '2026-12-16T10:00:00Z', null);
+    taken.run('bob', 'plant-round', null, 'dropped');
+    expect(() => taken.run('alice', 'plant-round', null, null)).toThrow(/UNIQUE/);
+    expect(() => taken.run('alice', 'garden', null, 'gone')).toThrow(/CHECK/);
+    expect(after.prepare('SELECT user_id, agreed_at, stopped FROM taken_playbooks ORDER BY user_id').all()).toEqual([
+      { user_id: 'alice', agreed_at: '2026-12-16T10:00:00Z', stopped: null },
+      { user_id: 'bob', agreed_at: null, stopped: 'dropped' },
+    ]);
+    after.prepare("DELETE FROM users WHERE id = 'alice'").run();
+    expect(after.prepare('SELECT user_id FROM taken_playbooks').all()).toEqual([{ user_id: 'bob' }]);
+    after.close();
+    const fresh = await tempDir('hub-step-61-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 62: what a project of packages\' contract declares', () => {
+  it('a database at 61 with a project of packages and a repository comes to 62 with both as they were and nothing read of a contract; the columns take a reading; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-62-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 14));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 61 });
+    db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')").run();
+    db.prepare(
+      "INSERT INTO workspace_projects (user_id, name, source, package, lock, lock_sha256, hosts, purpose, agreed_at, state) VALUES ('alice', 'sync', 'packages', 'example-sync', 'example-sync==1.0 --hash=sha256:aa', ?, '[]', 'Syncs', 1, 'ready')",
+    ).run('a'.repeat(64));
+    db.prepare("INSERT INTO workspace_projects (user_id, name, source, url, commit_id, hosts, purpose, agreed_at, state) VALUES ('alice', 'tool', 'repository', 'https://githost.test/a/b', ?, '[]', 'A tool', 1, 'ready')").run('1'.repeat(40));
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
+    expect(rows(dataDir, 'SELECT name, state, contract_json, settings_json, commands_offered_json FROM workspace_projects ORDER BY name')).toEqual([
+      { name: 'sync', state: 'ready', contract_json: null, settings_json: null, commands_offered_json: null },
+      { name: 'tool', state: 'ready', contract_json: null, settings_json: null, commands_offered_json: null },
+    ]);
+    const after = openHubDb(dataDir);
+    after.prepare("UPDATE workspace_projects SET contract_json = '{}', settings_json = '{\"optional\":[]}', commands_offered_json = NULL WHERE name = 'sync'").run();
+    expect(after.prepare("SELECT settings_json FROM workspace_projects WHERE name = 'sync'").get()).toEqual({ settings_json: '{"optional":[]}' });
+    after.prepare("DELETE FROM users WHERE id = 'alice'").run();
+    expect(after.prepare('SELECT name FROM workspace_projects').all()).toEqual([]);
+    after.close();
+    const fresh = await tempDir('hub-step-62-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 63: the values of a project\'s settings', () => {
+  it('a database at 62 comes to 63 with its projects as they were and no value; the values go with their project and with the account; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-63-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 15));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 62 });
+    for (const id of ['alice', 'bob']) db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, ?, 'x', '2026-12-01T00:00:00Z')").run(id, `${id} Example`);
+    for (const [user, name] of [['alice', 'sync'], ['alice', 'other'], ['bob', 'sync']]) {
+      db.prepare("INSERT INTO workspace_projects (user_id, name, source, package, lock, lock_sha256, hosts, purpose, agreed_at, state) VALUES (?, ?, 'packages', 'example-sync', 'example-sync==1.0 --hash=sha256:aa', ?, '[]', 'Syncs', 1, 'ready')").run(user!, name!, 'a'.repeat(64));
+    }
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
+    expect(rows(dataDir, 'SELECT user_id, name, settings_saved_at FROM workspace_projects ORDER BY user_id, name')).toEqual([
+      { user_id: 'alice', name: 'other', settings_saved_at: null },
+      { user_id: 'alice', name: 'sync', settings_saved_at: null },
+      { user_id: 'bob', name: 'sync', settings_saved_at: null },
+    ]);
+    expect(rows(dataDir, 'SELECT * FROM project_settings')).toEqual([]);
+    const after = openHubDb(dataDir);
+    const value = after.prepare("INSERT INTO project_settings (user_id, project, name, value, declared, how, set_at, reset_for) VALUES (?, ?, ?, ?, '{}', ?, '2026-12-16T10:00:00Z', ?)");
+    value.run('alice', 'sync', 'SYNC_NAME', 'Kai', 'person', null);
+    value.run('alice', 'other', 'SYNC_NAME', 'Mia', 'person', null);
+    value.run('bob', 'sync', 'SYNC_NAME', 'Ola', 'person', null);
+    value.run('alice', 'sync', 'SYNC_SPORTS', null, 'reset', 'example-sync 2.0');
+    // A row says what it is: a value set, or one an update sent back (no value).
+    expect(() => value.run('alice', 'sync', 'SYNC_X', null, 'person', null)).toThrow();
+    expect(() => value.run('alice', 'sync', 'SYNC_Y', 'x', 'reset', null)).toThrow();
+    // Only for a project of the record.
+    expect(() => value.run('alice', 'gone', 'SYNC_NAME', 'x', 'person', null)).toThrow();
+    const proposal = after.prepare("INSERT INTO project_setting_proposals (id, user_id, project, name, value, by_whom, proposed_at) VALUES (?, 'alice', 'sync', ?, 'Lisbon', ?, '2026-12-16T10:00:00Z')");
+    proposal.run('p1', 'SYNC_HOME', 'assistant');
+    // At most one waits per setting.
+    expect(() => proposal.run('p2', 'SYNC_HOME', 'builder')).toThrow();
+    expect(() => proposal.run('p3', 'SYNC_NAME', 'routine')).toThrow();
+    after.prepare("INSERT INTO project_settings_versions (user_id, version) VALUES ('alice', 3)").run();
+    // The project removed: its values and proposals go with it.
+    after.prepare("DELETE FROM workspace_projects WHERE user_id = 'alice' AND name = 'sync'").run();
+    expect(after.prepare('SELECT user_id, project, value FROM project_settings ORDER BY user_id').all()).toEqual([
+      { user_id: 'alice', project: 'other', value: 'Mia' },
+      { user_id: 'bob', project: 'sync', value: 'Ola' },
+    ]);
+    expect(after.prepare('SELECT * FROM project_setting_proposals').all()).toEqual([]);
+    // The account deleted: everything of it goes, nothing of another's.
+    after.prepare("DELETE FROM users WHERE id = 'alice'").run();
+    expect(after.prepare('SELECT user_id FROM project_settings').all()).toEqual([{ user_id: 'bob' }]);
+    expect(after.prepare('SELECT * FROM project_settings_versions').all()).toEqual([]);
+    after.close();
+    const fresh = await tempDir('hub-step-63-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 64: the routine that arranges the board', () => {
+  it('a database at 63 with routines comes to 64 with none of them arranging and every other value as it was; the mark is 0 or 1; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-64-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 16));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 63 });
+    db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')").run();
+    const insert = db.prepare("INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, created_at, approved) VALUES (?, 'alice', ?, 'p', '{\"kind\":\"daily\",\"times\":[\"07:00\"]}', 1, 0, '2026-12-01T00:00:00Z', 1)");
+    insert.run('r_morning', 'Morning');
+    insert.run('r_evening', 'Evening');
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(64);
+    expect(rows(dataDir, 'SELECT id, title, enabled, approved, arranges FROM routines ORDER BY id')).toEqual([
+      { id: 'r_evening', title: 'Evening', enabled: 1, approved: 1, arranges: 0 },
+      { id: 'r_morning', title: 'Morning', enabled: 1, approved: 1, arranges: 0 },
+    ]);
+    const after = openHubDb(dataDir);
+    after.prepare("UPDATE routines SET arranges = 1 WHERE id = 'r_morning'").run();
+    expect(() => after.prepare("UPDATE routines SET arranges = 2 WHERE id = 'r_evening'").run()).toThrow();
+    after.close();
+    const fresh = await tempDir('hub-step-64-new-');
     openHubDb(fresh).close();
     const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
     expect(objects(dataDir)).toEqual(objects(fresh));

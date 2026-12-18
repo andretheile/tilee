@@ -7,7 +7,9 @@ export default defineConfig({
   outputDir: './test-results',
   fullyParallel: false,
   workers: 2,
-  retries: 0,
+  // On GitHub a test that fails is tried once more: one of several hundred failed in most runs there,
+  // each time another one, and held every deployment back. The report names it as flaky.
+  retries: process.env.CI ? 1 : 0,
   timeout: 30_000,
   expect: { timeout: 5_000 },
   reporter: [['list']],

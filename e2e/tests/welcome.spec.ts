@@ -83,7 +83,7 @@ test('an invitation leads to /welcome; a sign-in started before the workspace wa
     await expect(input).toHaveAttribute('placeholder', 'Getting Codex ready…');
     await runner.setAgent('codex', { signedIn: true, method: 'subscription' });
     await expect(input).toBeEnabled();
-    await expect(input).toHaveAttribute('placeholder', 'Ask the builder to change the board');
+    await expect(input).toHaveAttribute('placeholder', 'Ask the builder');
     // A suggestion goes into the input; nothing is sent by itself.
     await suggestions.filter({ hasText: 'Make the colours warmer' }).click();
     await expect(input).toHaveValue('Make the colours warmer');

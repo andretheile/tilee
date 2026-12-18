@@ -1,4 +1,4 @@
-// The template's todo widget (workspace-template/widgets/todo) in a headless browser, against a
+// The template's reference todo widget (workspace-template/examples/todo) in a headless browser, against a
 // stand-in for the widget SDK (board.update, board.by and board.byMe). Two frames on the same data
 // are two people with edit rights on one shared list. The stand-in hub refuses a write that was
 // based on older data, and the stand-in board.update then calls fn again with the newer data, up to
@@ -11,7 +11,7 @@ import { chromium, type Browser, type FrameLocator, type Page } from '@playwrigh
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { TEMPLATE_DIR } from './helpers.ts';
 
-const WIDGET = fs.readFileSync(path.join(TEMPLATE_DIR, 'widgets', 'todo', 'index.html'), 'utf8');
+const WIDGET = fs.readFileSync(path.join(TEMPLATE_DIR, 'examples', 'todo', 'index.html'), 'utf8');
 const ORIGIN = 'http://board.test';
 
 interface FrameConfig {
@@ -284,5 +284,20 @@ describe('the todo widget with board.update', () => {
     expect(await frame('eve').getByRole('button', { name: 'Delete Milk' }).isVisible()).toBe(false);
     expect(await byLine(frame('eve'))).toBeNull();
     expect(await hub('[fakeHub.stored, fakeHub.refused]')).toEqual([1, 0]);
+  });
+
+  it('a fresh list, with nothing ever stored, invites and is not empty; used and emptied, it says is-empty', async (ctx) => {
+    const { hub, frame, inFrame } = await open({ ann: { user: ANN } }, () => ctx.skip());
+    const empty = () => inFrame('ann', "document.body.classList.contains('is-empty')");
+    expect(await hub('fakeHub.data')).toBeNull();
+    await poll(() => frame('ann').locator('#empty-title').textContent()).toBe('No tasks yet');
+    expect(await empty()).toBe(false);
+    await addTask(frame('ann'), 'Milk');
+    await poll(() => storedTexts(hub)).toEqual(['Milk']);
+    expect(await empty()).toBe(false);
+    await frame('ann').getByRole('button', { name: 'Delete Milk' }).click();
+    await poll(() => hub('fakeHub.data')).toEqual({ items: [] });
+    await poll(() => empty()).toBe(true);
+    expect(await frame('ann').locator('#empty-title').textContent()).toBe('Nothing to do');
   });
 });

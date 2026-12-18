@@ -2,11 +2,13 @@
 // page on its owner's board, while one is not done. Which are done comes from the tile's data (and,
 // for a secret's step, from the workspace's list of secrets); data that is not as described is
 // nothing done. Each step's button starts the tile's own connect script, job or secret field, only
-// on a click. "Show the tile" and "Set-up" in the tile's menu; a tile that names a project that is
+// on a click; a step that sets the project's settings is done only as the hub knows it. "Show the
+// tile" and "Set-up" in the tile's menu; a tile that names a project that is
 // still being set up, and one whose setting-up failed; a small tile; German; a public link without it.
 //
 // With SHOTS_DIR set, the tests also leave screenshots there (light and dark).
 
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import type { FakeRunner } from '../support/fake-runner.ts';
@@ -192,6 +194,75 @@ test('a tile that names a project: being set up, failed with the runner\'s sente
   expect((await report('ready', null)).status).toBe(200);
   await expect(line).toHaveText(/The packages for this tile are ready in your workspace\./);
   await expect(steps(card(page)).nth(0).getByRole('button', { name: 'Connect' })).toBeVisible();
+  expect(started(runner)).toEqual([]);
+});
+
+test('a step that sets the project\'s settings: the form in the card, the required one first; done as the hub knows it, never by the tile\'s data; a new required setting opens it again', async ({ world, server }) => {
+  test.setTimeout(90_000);
+  const manifest = { ...MANIFEST, project: 'example_sync', setup: [{ id: 'choose', title: 'Choose your sports and where you train', does: 'settings' }, ...MANIFEST.setup] };
+  const { page, runner } = await ready(world, 'sets', { files: () => files(manifest) });
+  const call = (method: string, path: string, body: unknown) =>
+    fetch(`${runner.hubUrl}${path}`, { method, headers: { authorization: `Bearer ${runner.token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const lock1 = `example-sync==1.0.0 --hash=sha256:${H('a')}\n`;
+  const lock2 = `example-sync==1.1.0 --hash=sha256:${H('b')}\n`;
+  const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
+  const agree = async (lock: string, from: string | null) => {
+    const asked = await call('POST', '/api/workspace/projects/requests', { kind: from ? 'update' : 'add', source: 'packages', name: 'example_sync', package: 'example-sync', lock, hosts: ['connect.example.org'], purpose: 'Syncs Example', ...(from ? { fromLock: sha(from) } : {}) });
+    expect(asked.status).toBe(201);
+    const { id } = (await asked.json()) as { id: string };
+    expect(await apiCall(page, server, 'POST', `/api/projects/requests/${id}/approve`)).toBe(202);
+    expect((await call('POST', `/api/workspace/projects/requests/${id}/done`, { ok: true })).status).toBe(200);
+  };
+  const sports = { env: 'EXAMPLE_SPORTS', type: 'choices', default: 'run', label: 'Sports', choices: [{ value: 'run', label: 'Running' }, { value: 'ride', label: 'Cycling' }] };
+  const home = { env: 'EXAMPLE_HOME', type: 'text', label: 'Where you usually train', help: 'A place name.' };
+  const more = { env: 'EXAMPLE_PER_PASS', type: 'number', default: 10, min: 0, max: 50, advanced: true, label: 'Feeds per pass' };
+  const read = async (lock: string, optional: unknown[]) =>
+    expect(
+      (await call('PUT', '/api/workspace/projects/state', { projects: [{ name: 'example_sync', state: 'ready', commit: null, lock: sha(lock), env: 'python', message: null, contract: { lock: sha(lock), found: true, problem: null, settings: { optional }, settingsProblem: null, commands: null, commandsProblem: null } }] })).status,
+    ).toBe(200);
+  await page.goto('/');
+  await agree(lock1, null);
+  await read(lock1, [sports, home, more]);
+  // The tile's data says the step is done: it is not, for the hub knows nothing set.
+  await runner.putData('sync', { setup: { choose: true } });
+  await page.reload();
+  const first = steps(card(page)).nth(0);
+  await expect(card(page).getByRole('heading', { name: /^Set-up/ })).toContainText('0 of 3 done');
+  await expect(first).toHaveAttribute('data-next', '');
+  const form = first.getByTestId('project-settings-form');
+  // The required one first, then the rest, "More settings" folded.
+  await expect(form.locator('.project-settings-rows').first().locator('[data-setting]')).toHaveCount(2);
+  await expect(form.locator('.project-settings-rows').first().locator('[data-setting]').first()).toHaveAttribute('data-setting', 'EXAMPLE_HOME');
+  await expect(form.getByLabel('Feeds per pass')).toBeHidden();
+  await expect(form.getByText('More settings')).toBeVisible();
+  if (SHOTS) await tile(page).screenshot({ path: path.join(SHOTS, 'settings3-setup-step-desktop.png'), animations: 'disabled' });
+  // Saved without the required value: refused under its field, the step stays open.
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.locator('[data-setting="EXAMPLE_HOME"] .project-setting-problem')).toHaveText('Needs a value: the package needs it.');
+  await expect(first).toHaveAttribute('data-next', '');
+  await form.getByLabel('Where you usually train').fill('Lisbon');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(first).toHaveAttribute('data-state', 'done');
+  await expect(steps(card(page)).nth(1)).toHaveAttribute('data-next', '');
+  await expect(card(page).getByRole('heading', { name: /^Set-up/ })).toContainText('1 of 3 done');
+
+  // An update declares a new required setting: the step opens again.
+  await agree(lock2, lock1);
+  await read(lock2, [sports, home, more, { env: 'EXAMPLE_GOAL', type: 'text', label: 'Your goal' }]);
+  await expect(first).toHaveAttribute('data-next', '');
+  await expect(first.getByLabel('Your goal')).toHaveValue('');
+  await first.getByLabel('Your goal').fill('A marathon');
+  await first.getByRole('button', { name: 'Save' }).click();
+  await expect(first).toHaveAttribute('data-state', 'done');
+
+  // A phone's width: the card's form fits.
+  await agree(lock1, lock2);
+  await read(lock1, [sports, home, more, { env: 'EXAMPLE_LEVEL', type: 'choice', label: 'Level', choices: [{ value: 'easy', label: 'Easy' }, { value: 'hard', label: 'Hard' }] }]);
+  await expect(first).toHaveAttribute('data-next', '');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(first.getByLabel('Level')).toBeVisible();
+  expect(await first.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  if (SHOTS) await tile(page).screenshot({ path: path.join(SHOTS, 'settings3-setup-step-390.png'), animations: 'disabled' });
   expect(started(runner)).toEqual([]);
 });
 

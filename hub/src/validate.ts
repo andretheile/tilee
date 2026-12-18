@@ -7,6 +7,7 @@ import { normalizeHexColor, STYLE_PRESETS, themeBase } from './shared/theme.ts';
 import {
   BACKGROUND_BLUR_MAX,
   BOARD_MAX_WIDGETS,
+  PHONE_MAX,
   BACKGROUND_DIM_MAX,
   countTiles,
   GRADIENT_PRESETS,
@@ -41,6 +42,7 @@ import {
   type BoardFile,
   DEFAULT_BOARD_TITLE,
   isFolder,
+  overlaps,
   type PinnedEntry,
   type Problem,
   type PinnedFolder,
@@ -54,12 +56,14 @@ import {
   type PublishedFrom,
   publishedFromOf,
   type WidgetJob,
+  type ManifestWords,
   type WidgetManifest,
   type WidgetQuery,
 } from './shared/types.ts';
 import { sqlShapeProblem } from './sql-shape.ts';
 import { hiddenCharacterIn } from '@tilee/rules/project-request';
 import { readAsk } from '@tilee/rules/job-ask';
+import { readWindow } from '@tilee/rules/refresh-window';
 import { SETUP_ID_PATTERN, SETUP_STEPS_MAX, SETUP_TITLE_MAX, setupAction, type SetupDoes, type WidgetSetupStep } from './shared/setup.ts';
 
 const DEFAULT_WIDGET_SIZE = { w: 4, h: 3 } as const;
@@ -110,6 +114,13 @@ const pinnedEntrySchema = z
 const folderPlaceSchema = z.object(placeFields, expected('an object')).refine((entry) => entry.x + entry.w <= GRID_COLUMNS, insideGrid);
 
 const everyPattern = /^([1-9][0-9]*)([mhd])$/;
+const EVERY_UNIT_MS = { m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
+
+/** A refresh's `every` (everyPattern) in milliseconds. */
+function everyMs(every: string): number {
+  const match = everyPattern.exec(every)!;
+  return Number(match[1]) * EVERY_UNIT_MS[match[2] as keyof typeof EVERY_UNIT_MS];
+}
 
 const manifestSchema = z.object(
   {
@@ -133,6 +144,8 @@ const manifestSchema = z.object(
           secrets: z.unknown().optional(),
           // Checked below, for the same reason.
           whileAsleep: z.unknown().optional(),
+          // Checked below (rules/refresh-window.ts), for the same reason.
+          window: z.unknown().optional(),
           // Checked below, for the same reason.
           database: z.unknown().optional(),
         },
@@ -467,7 +480,22 @@ function validateTiles(raw: unknown, key: string, presence: WidgetPresence, prob
       return null;
     }
     if (isPlainObject(entry)) warnUnknownKeys(entry, known, file, where, problems);
-    return { widget: parsed.data.widget, x: parsed.data.x, y: parsed.data.y, w: parsed.data.w, h: parsed.data.h };
+    const tile: PinnedTile = { widget: parsed.data.widget, x: parsed.data.x, y: parsed.data.y, w: parsed.data.w, h: parsed.data.h };
+    return known.includes('phone') ? { ...tile, ...phoneOf(entry, where), ...collapsedOf(entry, where) } : tile;
+  };
+  /** A tile's collapse, when it has one the hub reads. */
+  const collapsedOf = (entry: unknown, where: string): { collapsed?: boolean } => {
+    if (!isPlainObject(entry) || entry.collapsed === undefined) return {};
+    if (typeof entry.collapsed === 'boolean') return { collapsed: entry.collapsed };
+    problems.push({ level: 'warning', file, message: `${where}.collapsed must be true or false, whether the user collapsed the tile or opened it; it is ignored` });
+    return {};
+  };
+  /** An entry's place in its column on a phone, when it has one the hub reads. */
+  const phoneOf = (entry: unknown, where: string): { phone?: number } => {
+    if (!isPlainObject(entry) || entry.phone === undefined) return {};
+    if (Number.isInteger(entry.phone) && (entry.phone as number) >= 0 && (entry.phone as number) <= PHONE_MAX) return { phone: entry.phone as number };
+    problems.push({ level: 'warning', file, message: `${where}.phone must be a whole number from 0 to ${PHONE_MAX}, the entry's place in the column on a phone; it is ignored` });
+    return {};
   };
   /** A folder of the board; null when it is not shown (its problems are added). */
   const folderOfEntry = (entry: Record<string, unknown>, where: string): PinnedFolder | null => {
@@ -498,7 +526,7 @@ function validateTiles(raw: unknown, key: string, presence: WidgetPresence, prob
         problems.push({ level: 'error', file, message: `${subWhere} is a folder, and a folder holds tiles, never a folder; it is not shown` });
         return;
       }
-      const sub = tileOf(rawSub, subWhere, TILE_FIELDS);
+      const sub = tileOf(rawSub, subWhere, BOARD_TILE_FIELDS);
       if (!sub) return;
       const clash = placed.findIndex((other) => overlaps(sub, other));
       if (clash >= 0) {
@@ -511,7 +539,7 @@ function validateTiles(raw: unknown, key: string, presence: WidgetPresence, prob
       placedAt.push(subIndex);
     });
     if (placed.length === 0) return notShown(`${where} ("${folderKey}") has no tile that is shown, and a folder holds at least one`);
-    const folder: PinnedFolder = { folder: folderKey, x: place.data.x, y: place.data.y, w: place.data.w, h: place.data.h, subTiles: placed };
+    const folder: PinnedFolder = { folder: folderKey, x: place.data.x, y: place.data.y, w: place.data.w, h: place.data.h, ...phoneOf(entry, where), subTiles: placed };
     if (entry.groupTitle !== undefined) {
       const trimmed = typeof entry.groupTitle === 'string' ? entry.groupTitle.trim() : '';
       if (trimmed.length >= 1 && trimmed.length <= GROUP_TITLE_MAX) folder.groupTitle = trimmed;
@@ -543,7 +571,7 @@ function validateTiles(raw: unknown, key: string, presence: WidgetPresence, prob
     } else {
       const old = withFolders && isPlainObject(entry) && entry.subTiles !== undefined;
       // Its problem says it all: the shape's other fields are not warned about one by one.
-      shown = tileOf(entry, where, old ? [...TILE_FIELDS, 'subTiles', 'groupTitle', 'subMode'] : TILE_FIELDS);
+      shown = tileOf(entry, where, old ? [...TILE_FIELDS, 'subTiles', 'groupTitle', 'subMode'] : withFolders ? BOARD_TILE_FIELDS : TILE_FIELDS);
       if (shown && old) problems.push(problemOf('error', file, say('problem.topic_shape', { where, name: shown.widget })));
     }
     if (!shown) return;
@@ -574,13 +602,10 @@ function validateTiles(raw: unknown, key: string, presence: WidgetPresence, prob
   return twice ? null : out;
 }
 
-/** The fields of a tile, and of a folder. */
+/** The fields of a tile on the page, of one on the board or in a folder (its place on a phone and its collapse too), and of a folder. */
 const TILE_FIELDS = ['widget', 'x', 'y', 'w', 'h'] as const;
-const FOLDER_FIELDS = ['folder', 'groupTitle', 'cover', 'x', 'y', 'w', 'h', 'subTiles'] as const;
-
-function overlaps(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-}
+const BOARD_TILE_FIELDS = [...TILE_FIELDS, 'phone', 'collapsed'] as const;
+const FOLDER_FIELDS = ['folder', 'groupTitle', 'cover', 'x', 'y', 'w', 'h', 'phone', 'subTiles'] as const;
 
 // ---------------------------------------------------------------------------------------------
 // theme.json
@@ -669,9 +694,15 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     for (const message of issueMessages(parsed.error.issues)) problems.push({ level: 'error', file, message });
     return null;
   }
-  warnUnknownKeys(raw, ['version', 'title', 'description', 'size', 'dataVersion', 'refresh', 'kind', 'embed', 'site', 'connect', 'queries', 'jobs', 'setup', 'from', 'project', 'people', 'runsAt', 'reaches'], file, '', problems);
+  warnUnknownKeys(raw, ['version', 'title', 'description', 'size', 'dataVersion', 'refresh', 'kind', 'embed', 'site', 'connect', 'queries', 'jobs', 'setup', 'from', 'project', 'people', 'runsAt', 'reaches', 'en', 'de'], file, '', problems);
 
   const data = parsed.data;
+  // The tile's words in each language; a field that is not right is left out with a warning.
+  const words: Pick<WidgetManifest, 'en' | 'de'> = {};
+  for (const lang of ['en', 'de'] as const) {
+    const read = wordsOf(raw[lang], lang, file, problems);
+    if (read) words[lang] = read;
+  }
   // Only the manifest's word that the tile is made for it; it switches nothing on.
   if (data.people !== undefined && data.people !== true) problems.push(problemOf('warning', file, say('problem.people_not_true')));
   else if (data.people === true && (data.kind === 'embed' || data.kind === 'site')) problems.push(problemOf('warning', file, say('problem.people_kind')));
@@ -688,7 +719,7 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     }
     if (data.setup !== undefined) problems.push({ level: 'warning', file, message: SETUP_NOT_READ });
     if (data.runsAt !== undefined || data.reaches !== undefined) problems.push(problemOf('warning', file, say('problem.runs_at_no_refresh')));
-    const manifest: WidgetManifest = { version: 1, title: data.title, size: data.size ?? { ...DEFAULT_SITE_SIZE }, dataVersion: 1, kind: 'site', site: data.site };
+    const manifest: WidgetManifest = { version: 1, title: data.title, size: data.size ?? { ...DEFAULT_SITE_SIZE }, dataVersion: 1, kind: 'site', site: data.site, ...words };
     if (data.description !== undefined) manifest.description = data.description;
     return manifest;
   }
@@ -715,6 +746,7 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     title: data.title,
     size: data.size ?? { ...DEFAULT_WIDGET_SIZE },
     dataVersion: data.dataVersion ?? 1,
+    ...words,
   };
   if (data.description !== undefined) manifest.description = data.description;
   const from = fromOf(data.from, file, problems);
@@ -738,6 +770,13 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     if (whileAsleep === true) manifest.refresh.whileAsleep = true;
     else if (whileAsleep !== undefined && whileAsleep !== false) {
       problems.push({ level: 'warning', file, message: 'refresh.whileAsleep must be true (the script also runs while nobody looks at the board, waking a sleeping workspace for it) or false; it is ignored' });
+    }
+    // Hours of the day in which it runs every few minutes; one that is not right keeps the runner
+    // from running the script at all, as a `database` that is not true or false does.
+    if (data.refresh.window !== undefined) {
+      const window = readWindow(data.refresh.window, everyMs(every));
+      if ('window' in window) manifest.refresh.window = window.window;
+      else problems.push({ level: 'error', file, message: `${window.problem}; the workspace does not run the script until it is` });
     }
     // The script uses the workspace database, so the runner ensures it exists first.
     const database = data.refresh.database;
@@ -822,7 +861,8 @@ const SETUP_NOT_READ = 'setup is read only for a tile with a page of its own; it
 
 /**
  * `setup`: at most six steps in order, each `{ "id", "title", "does" }`, where `does` names the
- * connect script, a job or a secret that the same widget.json declares. A list with a step that is
+ * connect script, a job or a secret that the same widget.json declares, or the settings of the
+ * project it names. A list with a step that is
  * not one is left out whole with an error, so that the page never shows steps out of their order.
  */
 function setupOf(raw: unknown, manifest: WidgetManifest, file: string, problems: Problem[]): WidgetSetupStep[] | null {
@@ -850,9 +890,10 @@ function setupOf(raw: unknown, manifest: WidgetManifest, file: string, problems:
       return left(`${where}.title must be plain text of 1 to ${SETUP_TITLE_MAX} characters, without hidden characters`);
     }
     const action = setupAction(step.does);
-    if (!action) return left(`${where}.does must be "connect", "job:<name>" or "secret:<NAME>"`);
+    if (!action) return left(`${where}.does must be "connect", "job:<name>", "secret:<NAME>" or "settings"`);
     if (action.kind === 'connect' && !manifest.connect) return left(`${where}.does is "connect", but widget.json declares no connect script`);
     if (action.kind === 'job' && !manifest.jobs?.[action.job]) return left(`${where}.does names the job "${action.job.slice(0, 40)}", which widget.json does not declare`);
+    if (action.kind === 'settings' && !manifest.project) return left(`${where}.does is "settings", but widget.json names no project (the settings are those of the project it names)`);
     if (action.kind === 'secret' && !secrets.has(action.name)) {
       return left(`${where}.does names the secret ${action.name.slice(0, 64)}, which no script of widget.json declares`);
     }
@@ -995,8 +1036,8 @@ function jobsOf(raw: unknown, file: string, problems: Problem[]): Record<string,
  * says why, and the widget can still be shown.
  */
 /**
- * `from`: `{ "entry", "version", "by" }`, with `"project"`, `"lang"` and `"hash"` as a take writes
- * them; or, for a widget a source
+ * `from`: `{ "entry", "version", "by" }`, with `"project"` and `"hash"` as a take writes them, and
+ * `"lang"`, which takes of a starter wrote before a starter held both languages; or, for a widget a source
  * published, `{ "source", "version" }`; anything else is ignored with a warning.
  */
 function fromOf(raw: unknown, file: string, problems: Problem[]): WidgetFrom | PublishedFrom | null {
@@ -1056,6 +1097,44 @@ function secretList(raw: unknown, where: string, file: string, problems: Problem
 }
 
 /** `connect`: `command`, an optional `title`, and the secrets it declares. */
+/** At most this many characters of a connect button's or a set-up step's title in `en`/`de`, as in the gallery's starters. */
+const WORDS_SHORT_MAX = 80;
+
+/**
+ * `"en"` or `"de"` of a widget.json: `{ "title", "description", "connect", "steps" }`, each optional.
+ * A field that is not right is left out with a warning; null when nothing of it is kept.
+ */
+function wordsOf(raw: unknown, lang: 'en' | 'de', file: string, problems: Problem[]): ManifestWords | null {
+  if (raw === undefined) return null;
+  const warn = (message: string) => problems.push({ level: 'warning', file, message });
+  if (!isPlainObject(raw)) {
+    warn(`${lang} must be { "title", "description", "connect", "steps" }, the tile's words in ${lang === 'en' ? 'English' : 'German'}; it is ignored`);
+    return null;
+  }
+  warnUnknownKeys(raw, ['title', 'description', 'connect', 'steps'], file, lang, problems);
+  const text = (key: string, max: number): string | undefined => {
+    const value = raw[key];
+    if (value === undefined) return undefined;
+    if (typeof value === 'string' && value.trim() && value.trim().length <= max) return value.trim();
+    warn(`${lang}.${key} must be a text of 1 to ${max} characters; it is ignored`);
+    return undefined;
+  };
+  const out: ManifestWords = {};
+  const title = text('title', 80);
+  if (title !== undefined) out.title = title;
+  const description = text('description', 500);
+  if (description !== undefined) out.description = description;
+  const connect = text('connect', WORDS_SHORT_MAX);
+  if (connect !== undefined) out.connect = connect;
+  if (raw.steps !== undefined) {
+    const steps = raw.steps;
+    if (isPlainObject(steps) && Object.entries(steps).every(([id, title]) => SETUP_ID_PATTERN.test(id) && typeof title === 'string' && title.trim() && title.trim().length <= WORDS_SHORT_MAX)) {
+      out.steps = Object.fromEntries(Object.entries(steps).map(([id, title]) => [id, (title as string).trim()]));
+    } else warn(`${lang}.steps must give each step of "setup" a title of 1 to ${WORDS_SHORT_MAX} characters, by its id; it is ignored`);
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 function connectOf(raw: unknown, fallbackTitle: string, file: string, problems: Problem[]): WidgetConnect | null {
   if (raw === undefined) return null;
   if (!isPlainObject(raw) || typeof raw.command !== 'string' || !raw.command.trim()) {

@@ -18,12 +18,15 @@ describe('first start', () => {
     const result = await prepareWorkspace({ dir, templateDir: TEMPLATE_DIR, hubUrl: 'http://hub:4400', git: new Git(dir, env), log });
     expect(result.created).toBe(true);
 
-    for (const f of ['AGENTS.md', 'CLAUDE.md', 'board.json', 'theme.json', 'bin/board', 'widgets/weather/refresh.mjs', 'widgets/todo/index.html']) {
+    for (const f of ['AGENTS.md', 'CLAUDE.md', 'board.json', 'theme.json', 'bin/board', 'examples/weather/refresh.mjs', 'examples/todo/index.html']) {
       expect(fs.existsSync(path.join(dir, f)), f).toBe(true);
     }
+    // The board starts empty: no widget, nothing pinned; To-do and Weather are the builder's references under examples/.
+    expect(fs.existsSync(path.join(dir, 'widgets'))).toBe(false);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8')).pinned).toEqual([]);
     // Modes survive the copy: the helper CLI and refresh scripts stay executable.
     expect(fs.statSync(path.join(dir, 'bin/board')).mode & 0o111).not.toBe(0);
-    expect(fs.statSync(path.join(dir, 'widgets/weather/refresh.mjs')).mode & 0o111).not.toBe(0);
+    expect(fs.statSync(path.join(dir, 'examples/weather/refresh.mjs')).mode & 0o111).not.toBe(0);
 
     const config = JSON.parse(fs.readFileSync(path.join(dir, '.board/config.json'), 'utf8'));
     expect(config).toEqual({ hubUrl: 'http://hub:4400' });

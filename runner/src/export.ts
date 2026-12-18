@@ -10,42 +10,18 @@
 // notes, the database, the file space, an agent's sign-in. A file beyond a bound, or one left out for
 // any reason but a dot, is named with why, so that the person reads it in the archive.
 //
-// The names' rule and the bounds are the hub's (hub/src/export.ts); hub/test/export.test.ts holds the
-// two copies together.
+// The names' rule and the bounds are the hub's too (rules/export-names.ts).
 
+import { HIDDEN_IN_NAME } from '@tilee/rules/text';
 import type { Git } from './git.ts';
 import { WIDGET_NAME } from './limits.ts';
+import { EXPORT_FILE_MAX_BYTES, EXPORT_FILES_MAX, EXPORT_FILES_MAX_BYTES, EXPORT_HEADER_MAX_BYTES, EXPORT_LEFT_MAX, exportPathProblem } from '@tilee/rules/export-names';
 
-export const EXPORT_FILES_MAX = 2000;
-export const EXPORT_FILE_MAX_BYTES = 5 * 1024 * 1024;
-export const EXPORT_FILES_MAX_BYTES = 32 * 1024 * 1024;
-export const EXPORT_HEADER_MAX_BYTES = 256 * 1024;
-export const EXPORT_LEFT_MAX = 200;
-export const EXPORT_PATH_MAX = 300;
-const EXPORT_DEPTH_MAX = 10;
 /** What of the first line the files may take; the rest is for the files named as left out. */
 const FILES_HEADER_BUDGET = EXPORT_HEADER_MAX_BYTES - 96 * 1024;
 /** A left-out file's name, as the header carries it: at most 100 characters, what shows nothing as `?`. */
 const LEFT_NAME_MAX = 100;
-const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/gu;
-
-const PART = /^[^\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff/\\:*?"<>|]{1,100}$/u;
-
-/** Why `rel` cannot be a file of the archive, or null when it can (the hub's rule, word for word). */
-export function exportPathProblem(rel: string): string | null {
-  if (typeof rel !== 'string' || rel.length === 0 || rel.length > EXPORT_PATH_MAX) return 'a path of 1 to 300 characters';
-  if (rel === 'board.json' || rel === 'theme.json') return null;
-  const parts = rel.split('/');
-  if (parts[0] !== 'widgets' || parts.length < 3) return 'board.json, theme.json or a file in widgets/<name>/';
-  if (!WIDGET_NAME.test(parts[1] ?? '')) return 'a tile’s folder named as a widget is';
-  if (parts.length > EXPORT_DEPTH_MAX + 3) return 'at most 10 folders inside a tile’s folder';
-  for (const part of parts.slice(2)) {
-    if (!PART.test(part)) return 'letters, digits and the usual marks, without control characters or / \\ : * ? " < > |';
-    if (part.startsWith('.')) return 'no name that starts with a dot';
-    if (part.startsWith(' ') || part.endsWith(' ') || part.endsWith('.')) return 'no name that starts or ends with a space or ends with a dot';
-  }
-  return null;
-}
+const HIDDEN = new RegExp(HIDDEN_IN_NAME, 'gu');
 
 export type LeftWhy = 'secret' | 'too_large' | 'too_many' | 'total' | 'name' | 'link' | 'same_name';
 

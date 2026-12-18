@@ -15,12 +15,12 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AGENT_LABELS, folderOf, parseWidgetRef, type BoardResponse, type Notice, type NoticeGroup } from '@tilee/hub/shared';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, navigate, relativeTime, SETTINGS_ENTRY, useNow } from '../hooks.ts';
-import { formatDate, formatNumber, t } from '../i18n/index.ts';
+import { formatDate, formatNumber, language, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
-import { settingsPath, type ShownEntry } from '../settings-place.ts';
+import { settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
 import { boardPathOf, openOnBoard } from '../sheet.ts';
 import { showWhenThere } from '../show-place.ts';
-import { tileNameOutside } from '../tile-names.ts';
+import { tileNameOutside, shownTitle } from '../tile-names.ts';
 import { BackIcon, BellIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { SharedFolderDialog } from './FolderShare.tsx';
 import { jobErrorText } from './Jobs.tsx';
@@ -28,6 +28,7 @@ import { askProposal, failureText } from './Proposals.tsx';
 import { TermsDialog } from './Terms.tsx';
 import { joinAnd } from './Tile.tsx';
 import { TileRunDialog } from './TileRun.tsx';
+import { PlaybookDialog } from './Playbooks.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
 
 /** What a button of an entry does: leads somewhere (the panel closes), or acts here (it stays open, for an error). */
@@ -59,6 +60,7 @@ interface Entry {
 type PanelDialog =
   | { kind: 'tile-run'; connectorId: string; connector: string; widget: string; title: string }
   | { kind: 'update'; widget: string; title: string }
+  | { kind: 'playbook'; widget: string; title: string }
   | { kind: 'terms' }
   | { kind: 'shared-folder'; owner: string; tiles: { ref: string; title: string }[]; name: string };
 
@@ -98,7 +100,7 @@ function showTile(board: BoardResponse, widget: string): void {
 
 /** A tile's title as an entry says it: the hub's, the board's, else its name; with its folder's name for a tile in one. */
 function tileTitle(board: BoardResponse, tile: { widget: string; title: string | null }): string {
-  return tileNameOutside(board, tile.widget, tile.title ?? board.widgets[tile.widget]?.manifest.title ?? tile.widget);
+  return tileNameOutside(board, tile.widget, tile.title ?? shownTitle(board.widgets[tile.widget]?.manifest) ?? tile.widget);
 }
 
 /** The routine in Settings, Routines. */
@@ -110,12 +112,26 @@ function lookAtRoutine(id: string): Action {
 function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence' | 'action'> & { dismiss?: Entry['dismiss']; quiet?: boolean } {
   const { board, state, client, now } = ctx;
   switch (notice.kind) {
-    case 'routine-proposed':
+    case 'routine-proposed': {
+      const tile = notice.tile ? tileTitle(board, notice.tile) : null;
       return {
         title: t('{routine} waits for your yes', { routine: notice.routine.title }),
-        sentence: notice.tile ? t('A routine the assistant proposed for the tile “{tile}”.', { tile: tileTitle(board, notice.tile) }) : t('A routine the assistant proposed.'),
+        // Who proposed it, where its run is still known.
+        sentence:
+          notice.by === 'builder'
+            ? tile
+              ? t('A routine the builder proposed for the tile “{tile}”.', { tile })
+              : t('A routine the builder proposed.')
+            : notice.by === 'assistant'
+              ? tile
+                ? t('A routine the assistant proposed for the tile “{tile}”.', { tile })
+                : t('A routine the assistant proposed.')
+              : tile
+                ? t('A routine for the tile “{tile}”.', { tile })
+                : null,
         action: lookAtRoutine(notice.routine.id),
       };
+    }
     case 'routine-wants':
       return {
         title: t('{routine} asks for more', { routine: notice.routine.title }),
@@ -133,10 +149,18 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
     }
     case 'project-request':
       return {
-        title: notice.change === 'add' ? t('A project waits for your yes: {name}', { name: notice.name }) : t('An update of {name} waits for your yes', { name: notice.name }),
+        title: notice.change === 'add' ? t('A project waits for your yes: {name}', { name: notice.title }) : t('An update of {name} waits for your yes', { name: notice.title }),
         sentence: null,
         action: { label: t('Open Projects'), run: () => openSettings('projects') },
       };
+    case 'setting-proposal': {
+      const label = (notice.label && (notice.label[language()] ?? notice.label.en)) || notice.setting;
+      return {
+        title: notice.by === 'builder' ? t('The builder suggests a value for “{setting}”', { setting: label }) : t('The assistant suggests a value for “{setting}”', { setting: label }),
+        sentence: t('A setting of the project {project}. Nothing changes until you set it.', { project: notice.projectTitle }),
+        action: { label: t('Open Projects'), run: () => openSettings('projects', `[data-project="${CSS.escape(notice.project)}"] .project-proposals`) },
+      };
+    }
     case 'table-grant':
       return {
         title: t('The assistant asks to write to the table {table}', { table: notice.table }),
@@ -269,7 +293,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
     case 'share':
       return {
         // The shared tile's own title: the viewer's folders say nothing of someone else's tile.
-        title: t('{name} shares “{title}” with you', { name: notice.owner.name, title: notice.tile.title ?? board.widgets[notice.ref]?.manifest.title ?? notice.tile.widget }),
+        title: t('{name} shares “{title}” with you', { name: notice.owner.name, title: notice.tile.title ?? shownTitle(board.widgets[notice.ref]?.manifest) ?? notice.tile.widget }),
         sentence: null,
         action: { label: t('Show'), run: () => goTo('/shared', `article.tile[data-widget="${CSS.escape(notice.ref)}"]`) },
       };
@@ -326,6 +350,17 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
             ? t('Version {version}. Your copy on the board stays as it is until you say yes.', { version: formatNumber(notice.to) })
             : t('Your copy on the board stays as it is until you say yes.'),
         action: { label: t('Look at the update'), run: () => ctx.openDialog({ kind: 'update', widget: notice.tile.widget, title }) },
+      };
+    }
+    case 'playbook-stopped': {
+      const title = tileTitle(board, notice.tile);
+      return {
+        title: t('The instructions for “{title}” are off', { title }),
+        sentence:
+          notice.why === 'hidden'
+            ? t('An administrator of this server hid the tile they came with, so your assistant no longer follows them.')
+            : t('The gallery took the tile they came with away, so your assistant no longer follows them. You can switch them on again.'),
+        action: { label: t('Look at them'), run: () => ctx.openDialog({ kind: 'playbook', widget: notice.tile.widget, title }) },
       };
     }
     case 'copy-ready': {
@@ -404,6 +439,14 @@ function widgetOfFile(file: string): string | null {
   return match ? match[1]! : null;
 }
 
+/** The codes of a board file that could not be read at all: missing, no file, no JSON object. */
+const UNREADABLE = new Set(['problem.file_missing', 'problem.not_a_file', 'problem.invalid_json', 'problem.not_object', 'problem.theme_missing', 'problem.theme_not_object']);
+
+/** Whether a problem says its file could not be read at all; one without a code is the system's own reason why it could not be read. */
+function unreadable(problem: BoardResponse['problems'][number]): boolean {
+  return problem.messageSaid ? UNREADABLE.has(problem.messageSaid.code) : problem.level === 'error';
+}
+
 /** A short mark of a text (FNV-1a), so that a key names a problem's words without carrying them. */
 function markOf(text: string): string {
   let hash = 0x811c9dc5;
@@ -432,18 +475,67 @@ function pageProblems(ctx: Context): Entry[] {
     action: widget ? { label: t('Show'), run: () => showTile(board, widget) } : null,
     dismiss: server ? { label: t('Dismiss'), name: t('Dismiss “{title}”', { title }), run: () => client.dismissNotice(key) } : null,
   });
-  const titleOf = (widget: string) => tileNameOutside(board, widget, board.widgets[widget]?.manifest.title ?? widget);
-  const out: Entry[] = board.problems.map((problem) => {
+  const titleOf = (widget: string) => tileNameOutside(board, widget, shownTitle(board.widgets[widget]?.manifest) ?? widget);
+  // The one thing to do about a broken file: the builder's chat on the board, with the request in its input.
+  const askBuilder = (request: string): Action | null =>
+    state.noBuilder
+      ? null
+      : {
+          label: t('Ask the builder to fix it'),
+          run: () => {
+            client.askBuilder(request);
+            navigate('/');
+          },
+        };
+  const out: Entry[] = [];
+  // The board's own two files: one entry each, whatever their problems.
+  const said = new Set<'board' | 'theme'>();
+  // A tile that cannot be shown: one entry for all its files' problems, in the person's words; the files and the parser's words are the builder's.
+  const broken = new Map<string, string[]>();
+  for (const problem of board.problems) {
     const widget = widgetOfFile(problem.file);
-    const shown = widget && board.widgets[widget] ? widget : null;
-    return entry(
-      `page:problem:${markOf(`${problem.file}\n${problem.message}`)}`,
-      shown ? t('Something is wrong in “{tile}”', { tile: titleOf(shown) }) : t('Something is wrong in {file}', { file: problem.file }),
-      // The hub's or the runner's sentence in the page's language.
-      saidText(problem.message, problem.messageSaid),
-      shown,
+    const occurrence = `${problem.file}\n${problem.message}`;
+    if (widget && !board.widgets[widget]) {
+      broken.set(widget, [...(broken.get(widget) ?? []), occurrence]);
+      continue;
+    }
+    const key = `page:problem:${markOf(occurrence)}`;
+    if (problem.file === 'board.json' && unreadable(problem)) {
+      if (!said.has('board')) {
+        said.add('board');
+        out.push({
+          ...entry(key, t('Your board could not be read'), t('It shows no tiles until it is fixed.'), null),
+          action: askBuilder(t('My board cannot be read: board.json is missing or broken. Fix it so that my tiles show again.')),
+        });
+      }
+      continue;
+    }
+    if (problem.file === 'theme.json' && unreadable(problem)) {
+      if (!said.has('theme')) {
+        said.add('theme');
+        out.push({
+          ...entry(key, t('Your board’s look could not be read'), t('It shows the standard look until you choose one in {place}.', { place: settingsPlace('look') }), null),
+          action: { label: t('Choose a look'), run: () => openSettings('look') },
+        });
+      }
+      continue;
+    }
+    out.push(
+      entry(
+        key,
+        widget ? t('Something is wrong in “{tile}”', { tile: titleOf(widget) }) : t('Something is wrong in {file}', { file: problem.file }),
+        // The hub's or the runner's sentence in the page's language.
+        saidText(problem.message, problem.messageSaid),
+        widget,
+      ),
     );
-  });
+  }
+  for (const [widget, occurrences] of broken) {
+    out.push({
+      ...entry(`page:problem:${markOf(occurrences.join('\n'))}`, t('The tile “{tile}” can’t be shown', { tile: tileNameOutside(board, widget, widget) }), t('A file of it is broken.'), null),
+      action: askBuilder(t('The tile {name} cannot be shown: a file in widgets/{name}/ is broken. Fix it so that the tile shows again.', { name: widget })),
+    });
+  }
   for (const [widget, trouble] of Object.entries(state.tileTrouble)) {
     out.push(
       trouble.stopped
@@ -453,15 +545,20 @@ function pageProblems(ctx: Context): Entry[] {
   }
   for (const trigger of state.triggers) {
     if (trigger.type !== 'refresh' || trigger.status !== 'failed' || !trigger.widget || parseWidgetRef(trigger.widget)) continue;
-    out.push(
-      entry(
-        `page:refresh:${trigger.id}`,
-        t('The refresh of {tile} did not run', { tile: titleOf(trigger.widget) }),
-        // Why it did not run: the runner's sentence in the page's language.
-        trigger.message ? saidText(trigger.message, trigger.messageSaid) : null,
-        trigger.widget,
-      ),
+    const said = entry(
+      `page:refresh:${trigger.id}`,
+      t('The refresh of {tile} did not run', { tile: titleOf(trigger.widget) }),
+      // Why it did not run: the runner's sentence in the page's language.
+      trigger.message ? saidText(trigger.message, trigger.messageSaid) : null,
+      trigger.widget,
     );
+    // Put away here, it goes from its tile too, whose strip sent the person here.
+    const away = said.dismiss;
+    const run = async () => {
+      await away?.run();
+      client.dismissTrigger(trigger.id);
+    };
+    out.push(away ? { ...said, dismiss: { ...away, run } } : said);
   }
   return out.filter((e) => !away.has(e.key));
 }
@@ -566,6 +663,7 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
         <TileRunDialog client={client} connectorId={dialog.connectorId} connector={dialog.connector} widget={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'update' && <TileUpdateDialog client={client} widget={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'playbook' && <PlaybookDialog widget={dialog.widget} title={dialog.title} client={client} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'terms' && <TermsDialog client={client} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shared-folder' && (
         <SharedFolderDialog owner={dialog.owner} tiles={dialog.tiles} name={dialog.name} board={board} state={state} client={client} onClose={() => setDialog(null)} />
@@ -610,10 +708,11 @@ function NoticesPanel({ entries, loaded, now, client, onClose }: { entries: Entr
       if (ref.current?.contains(target) || target.closest?.('.notices-button, dialog')) return;
       onClose(false);
     };
-    window.addEventListener('keydown', onKey);
+    // Before the open chat's own Escape (Chat.tsx), which would close the chat with the panel.
+    window.addEventListener('keydown', onKey, true);
     window.addEventListener('pointerdown', onPointer);
     return () => {
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('pointerdown', onPointer);
     };
   }, [onClose]);

@@ -14,7 +14,8 @@
 //                                        each path the file's in the gallery: tiles/<name>/<file>, projects/<name>/<file>
 //   <gallery>/tiles/<name>/idea.json   { "version", "size": { "w", "h" }, "tags", "credit"?, "licence",
 //                                        "en": { "title", "description" }, "de"?: { … } }
-//   <gallery>/tiles/<name>/index.html, widget.json, example.json, and the scripts widget.json names
+//   <gallery>/tiles/<name>/index.html, widget.json, example.json, the scripts widget.json names, and
+//                                        playbook.md, the tile's instructions for the assistant, when it has them
 //   <gallery>/projects/<name>/project.json, lock.txt
 //
 // Inside the hub an idea's files are named by their path in the idea's folder (index.html); index.json
@@ -25,15 +26,17 @@
 // them holds what a card needs. It is judged as an offer is (without an owner's
 // data), its page by the page rules (page-rules.ts), and its files must be the ones the index names, hash
 // for hash. A tile that names a project of packages names one of its gallery's, which is judged on its
-// own, and may then have jobs as an entry with a project may. Every function here takes any bytes and
-// never throws on them.
+// own, and may then have jobs as an entry with a project may. A playbook.md is judged by the form of
+// a playbook (rules/playbook.ts, through readCopy) and is at most PLAYBOOK_LIMITS.bytes. Every function
+// here takes any bytes and never throws on them.
 
+import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { coverWarnings } from './cover-check.ts';
 import { say, type Sentence } from './said.ts';
-import { CONTROL_OR_BIDI, PROBLEMS_KEPT, orderedProblems, readCopy, scanCopy } from './library-check.ts';
+import { PROBLEMS_KEPT, orderedProblems, readCopy, scanCopy } from './library-check.ts';
 import {
   checkIndexProject,
   GALLERY_PROJECT_LIMITS,
@@ -51,7 +54,8 @@ import {
   type ProjectVerdict,
 } from './gallery-project.ts';
 import { checkPage, type StepBudget } from './page-rules.ts';
-import { ENTRY_FILE_PATTERN, GALLERY_LICENCE, LIBRARY_LIMITS, projectNameProblem, type LibraryFault, type LibraryFile, type LibraryProblem } from './shared/types.ts';
+import { PLAYBOOK_LIMITS } from '@tilee/rules/playbook';
+import { ENTRY_FILE_PATTERN, GALLERY_LICENCE, LIBRARY_LIMITS, PLAYBOOK_FILE, projectNameProblem, type LibraryFault, type LibraryFile, type LibraryProblem } from './shared/types.ts';
 
 export const IDEA_JSON = 'idea.json';
 export const INDEX_JSON = 'index.json';
@@ -71,7 +75,7 @@ type IdeaLanguage = (typeof IDEA_LANGUAGES)[number];
  * judged it with these keeps the verdict while the idea's index entry stays the same. The same
  * version holds for a gallery's projects.
  */
-export const IDEA_JUDGE_VERSION = 3;
+export const IDEA_JUDGE_VERSION = 4;
 /**
  * The work one judgment of an idea may do, in steps: every byte hashed, decoded
  * and read, every character the page check passes. The same in the repository's check and in a hub,
@@ -97,8 +101,8 @@ export const GALLERY_LIMITS = {
   firstMs: 60_000,
   /** idea.json, beside the entry's files (each at most LIBRARY_LIMITS.fileBytes, together copyBytes). */
   ideaJsonBytes: 16 * 1024,
-  /** idea.json and the six files an entry may have. */
-  filesPerIdea: 7,
+  /** idea.json and the seven files an entry may have (the page, the manifest, the example, three scripts, the playbook). */
+  filesPerIdea: 8,
   /** What the hub keeps of one gallery's ideas, all files together. */
   galleryBytes: 64 * 1024 * 1024,
   title: 80,
@@ -161,7 +165,7 @@ export interface IdeaVerdict {
   problems: LibraryProblem[];
   /** idea.json as checked; null when it is missing or not taken. */
   card: IdeaCard | null;
-  /** The entry's files as text, in the library's order (index.html, widget.json, example.json, the scripts). */
+  /** The entry's files as text, in the library's order (index.html, widget.json, example.json, the scripts, playbook.md). */
   files: LibraryFile[];
   /** idea.json as text; '' when it is missing or not text. */
   ideaJson: string;
@@ -197,16 +201,20 @@ function isIdeaFilePath(file: string): boolean {
 /** A file of an idea by its path in the gallery: tiles/<name>/<file>. */
 export const ideaPath = (name: string, file: string): string => `${TILES_DIR}/${name}/${file}`;
 
-/** The largest a file of an idea may be. */
-const fileLimit = (file: string): number => (file === IDEA_JSON ? GALLERY_LIMITS.ideaJsonBytes : LIBRARY_LIMITS.fileBytes);
+/** The largest a file of an idea may be, as its index entry names it. */
+const fileLimit = (file: string): number => (file === IDEA_JSON ? GALLERY_LIMITS.ideaJsonBytes : file === PLAYBOOK_FILE ? PLAYBOOK_LIMITS.bytes : LIBRARY_LIMITS.fileBytes);
+/** The most of a file of an idea's folder that is read: a playbook over its limit is read, so that its judgment says by how much. */
+const readLimit = (file: string): number => (file === IDEA_JSON ? GALLERY_LIMITS.ideaJsonBytes : LIBRARY_LIMITS.fileBytes);
 
 const sha256 = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex');
 
 const ORDER = [IDEA_JSON, 'index.html', 'widget.json', 'example.json'];
+/** A file's place: idea.json, the page, the manifest and the example first, then the scripts by name, the playbook last. */
+const rank = (file: string): number => (file === PLAYBOOK_FILE ? ORDER.length + 1 : ORDER.includes(file) ? ORDER.indexOf(file) : ORDER.length);
 function fileOrder(a: string, b: string): number {
-  const ra = ORDER.indexOf(a);
-  const rb = ORDER.indexOf(b);
-  if (ra !== rb) return (ra === -1 ? ORDER.length : ra) - (rb === -1 ? ORDER.length : rb);
+  const ra = rank(a);
+  const rb = rank(b);
+  if (ra !== rb) return ra - rb;
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
@@ -633,7 +641,7 @@ export function problemLine(folder: string, p: Pick<LibraryProblem, 'file' | 'li
  * What an idea is told about its cover, from its page and its default size (widget.json's, else
  * idea.json's): warnings, which stop nothing.
  */
-export function ideaCoverWarnings(files: readonly IdeaFile[]): Pick<LibraryProblem, 'file' | 'line' | 'message'>[] {
+function ideaCoverWarnings(files: readonly IdeaFile[]): Pick<LibraryProblem, 'file' | 'line' | 'message'>[] {
   const text = (name: string) => {
     const file = files.find((f) => f.path === name);
     return file ? new TextDecoder().decode(file.bytes) : null;
@@ -679,7 +687,7 @@ function readIdeaFolder(dir: string): { files: IdeaFile[]; problems: LibraryProb
       problems.push(problem(file, null, 'not_allowed', say('gallery.problem.folder')));
       continue;
     }
-    if (stat.size > fileLimit(file)) {
+    if (stat.size > readLimit(file)) {
       problems.push(problem(file, null, 'too_large', say('library.problem.too_large')));
       continue;
     }

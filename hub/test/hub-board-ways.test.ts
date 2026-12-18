@@ -218,7 +218,7 @@ describe('the ways from the hub to a workspace, each marking the board', () => {
     world = await createWorld();
     world.addUser('alice');
     world.hub.context.server!.accounts.moveWorkspace('alice', 'hub');
-    await seedHubBoard(world.hub.context, 'alice', 'en', null);
+    await seedHubBoard(world.hub.context, 'alice', 'en');
     expect((await world.api('PUT', '/api/theme', { as: 'alice', body: THEME })).status).toBe(202);
     const out: string[] = [];
     expect(runAdmin(['workspace-token', 'alice'], world.hub.config, { out: (l) => out.push(l), err: () => {} })).toBe(0);
@@ -345,12 +345,19 @@ describe('the end of the hand-over and an upload on its way', () => {
   }, 60_000);
 });
 
+/** The person takes the gallery's to-do list onto their board on the hub: a new board has no tile. */
+async function takeTodo(w: World): Promise<void> {
+  const version = (await w.api('GET', '/api/library/st_todo?lang=en', { as: 'alice' })).body.version;
+  expect((await w.api('POST', '/api/library/st_todo/take?lang=en', { as: 'alice', body: { version } })).status).toBe(202);
+}
+
 describe('bounds and a tile just placed', () => {
   it('an edit writes only what it changed: every other file of both views stays the file it was', async () => {
     world = await createWorld();
     world.addUser('alice');
     world.hub.context.server!.accounts.moveWorkspace('alice', 'hub');
-    await seedHubBoard(world.hub.context, 'alice', 'en', null);
+    await seedHubBoard(world.hub.context, 'alice', 'en');
+    await takeTodo(world);
     const file = (view: string, rel: string) => path.join(world!.dataDir, 'users', 'alice', 'snapshots', view, ...rel.split('/'));
     const inode = (view: string, rel: string) => fs.statSync(file(view, rel)).ino;
     const before = { pubTodo: inode('published', 'widgets/todo/index.html'), draftTodo: inode('draft', 'widgets/todo/widget.json'), pubBoard: inode('published', 'board.json'), pubTheme: inode('published', 'theme.json') };
@@ -377,7 +384,8 @@ describe('bounds and a tile just placed', () => {
     world = await createWorld({ config: { uploadsLimitBytes: 60 * 1024 } });
     world.addUser('alice');
     world.hub.context.server!.accounts.moveWorkspace('alice', 'hub');
-    await seedHubBoard(world.hub.context, 'alice', 'en', null);
+    await seedHubBoard(world.hub.context, 'alice', 'en');
+    await takeTodo(world);
     const version = (await world.api('GET', '/api/library/st_shopping?lang=en', { as: 'alice' })).body.version;
     const take = await world.api('POST', '/api/library/st_shopping/take?lang=en', { as: 'alice', body: { version } });
     expect(take.status).toBe(413);
@@ -390,7 +398,8 @@ describe('bounds and a tile just placed', () => {
     world = await createWorld();
     world.addUser('alice');
     world.hub.context.server!.accounts.moveWorkspace('alice', 'hub');
-    await seedHubBoard(world.hub.context, 'alice', 'en', null);
+    await seedHubBoard(world.hub.context, 'alice', 'en');
+    await takeTodo(world);
     const before = (await world.api('GET', '/api/board', { as: 'alice' })).body.board.pinned;
     const version = (await world.api('GET', '/api/library/st_shopping?lang=en', { as: 'alice' })).body.version;
     expect((await world.api('POST', '/api/library/st_shopping/take?lang=en', { as: 'alice', body: { version } })).status).toBe(202);

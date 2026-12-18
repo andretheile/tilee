@@ -233,7 +233,8 @@ export function BackToBoard({ board }: { board: BoardResponse }) {
  * it): nothing under the bar moves and the page stays as long as it was. Without that the browser
  * scrolled back by what the bar had lost, to hold what was in view in its place, and at the top
  * again the bar grew: a small scroll went back by itself, and on a page hardly longer than the
- * window the bar changed its form again and again.
+ * window the bar changed its form again and again. The smaller bar's height is `--bar-pinned` on
+ * the root, for what sticks under it.
  */
 function usePinnedBar(bar: React.RefObject<HTMLElement | null>): void {
   useEffect(() => {
@@ -255,7 +256,10 @@ function usePinnedBar(bar: React.RefObject<HTMLElement | null>): void {
         root.style.overflowAnchor = 'none';
         el.style.setProperty('--bar-rest', `${full}px`);
         el.dataset.scrolled = '';
-        el.style.setProperty('--bar-rest', `${Math.max(0, full - height())}px`);
+        const small = height();
+        el.style.setProperty('--bar-rest', `${Math.max(0, full - small)}px`);
+        // What sticks under the smaller bar (Arrange's bar) stands this far down.
+        root.style.setProperty('--bar-pinned', `${small}px`);
         void el.offsetHeight;
         root.style.overflowAnchor = '';
       } else {

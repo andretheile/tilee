@@ -4,13 +4,10 @@
 // with the addresses of the places the tile names; where a refresh goes; and what the board and the
 // check say meanwhile.
 
-import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { connectorMay } from '../src/auth.ts';
 import { homeAddressProblem } from '../src/connectors.ts';
 import { hashPassword } from '../src/secrets.ts';
-import { tileRunDigest } from '../src/tile-runs.ts';
 import type { ConnectorsResponse, TileRunResponse } from '../src/shared/types.ts';
 import { readEvents, type EventStream } from './helpers.ts';
 import { BASE, createWorld, type World } from './world.ts';
@@ -85,13 +82,6 @@ async function approved(handle = 'alice'): Promise<{ id: string; token: string; 
   expect(yes.status).toBe(200);
   return { id, token, digest: sent.body.digest };
 }
-
-describe('the digest', () => {
-  it('is the shared test vector\'s, as the runner computes it', () => {
-    const vector = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../docs/test-vectors/tile-run.json', import.meta.url)), 'utf8')) as { files: { path: string; exec: boolean; content: string }[]; digest: string };
-    expect(tileRunDigest(vector.files.map((f) => ({ path: f.path, exec: f.exec, bytes: Buffer.from(f.content, 'base64') })))).toBe(vector.digest);
-  });
-});
 
 describe('home addresses', () => {
   it('takes single addresses and ranges inside the home ranges only', () => {
@@ -267,6 +257,16 @@ describe('a tile that runs at a connector', () => {
     expect(look.body.files.map((f) => [f.path, f.exec])).toEqual([['refresh.mjs', true], ['widget.json', false]]);
     expect(look.body.files[0]!.text).toBe(SCRIPT);
     expect((await world.api('GET', `/api/connectors/${id}/tiles/plug`, { as: 'bob' })).status).toBe(404);
+  });
+
+  it('names its tiles in the account\'s language, from the en/de of their widget.json', async () => {
+    await publish('alice', files({ ...MANIFEST, de: { title: 'Steckdose' } }));
+    expect((await upload('alice', 'plug', SCRIPT, { ...MANIFEST, de: { title: 'Steckdose' } })).status).toBe(200);
+    const { id } = await makeConnector('alice');
+    expect((await world.api('PUT', '/api/me', { as: 'alice', body: { language: 'de' } })).status).toBe(200);
+    const list = await world.api<ConnectorsResponse>('GET', '/api/connectors', { as: 'alice' });
+    expect(list.body.connectors[0]!.tiles).toEqual([expect.objectContaining({ widget: 'plug', title: 'Steckdose' })]);
+    expect((await world.api<TileRunResponse>('GET', `/api/connectors/${id}/tiles/plug`, { as: 'alice' })).body.title).toBe('Steckdose');
   });
 
   it('takes the yes only for the current files, with one home address for each place and no other', async () => {

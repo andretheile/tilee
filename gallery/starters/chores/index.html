@@ -75,16 +75,16 @@
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
   body.read-only .add { display: none; }
-  body.is-empty .top { display: none; }
-  body.is-empty .add.quiet { font-weight: 600; color: var(--board-fg); }
+  body.blank .top { display: none; }
+  body.blank .add.quiet { font-weight: 600; color: var(--board-fg); }
 
-  @media (max-height: 300px) { .last, body:not(.is-empty) .add.quiet { display: none; } }
+  @media (max-height: 300px) { .last, body:not(.blank) .add.quiet { display: none; } }
   @media (max-height: 200px) { .sub, .by { display: none; } .avatar { display: none; } .chore { grid-template-columns: minmax(0, 1fr) auto; } }
-  @media (max-height: 170px) { body:not(.is-empty) .foot, .empty span, .empty svg, .more { display: none; } }
+  @media (max-height: 170px) { body:not(.blank) .foot, .empty span, .empty svg, .more { display: none; } }
   @media (max-height: 100px) {
     body { justify-content: center; }
     .top, ul, .foot, .more { display: none; }
-    body:not(.is-empty) .tiny { display: block; }
+    body:not(.blank) .tiny { display: block; }
   }
   /* Narrow tiles: no avatar, and the done button shows its tick alone (its name stays for screen readers). */
   @media (max-width: 260px) {
@@ -92,6 +92,14 @@
     .chore { grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; padding: 6px; }
     .done { padding: 5px; }
     .done .label { display: none; }
+  }
+  /* A finger (manual/phone.md): "Done?" takes 44 px around it; the chore's name, which cuts its text
+     (overflow: hidden would cut such an area too), is 44 px high by its padding, taken back by a
+     negative margin, so the card keeps its height. */
+  @media (pointer: coarse) {
+    .done { position: relative; }
+    .done::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
+    .name { position: relative; z-index: 1; padding: 13px 0; margin: -13px 0; }
   }
 </style>
 </head>
@@ -169,14 +177,14 @@
   // person looking (board.me) is told "Your turn: Bathroom" for a turn of their name, nothing for a
   // turn of a name tied to someone else, and the line above for a turn of an untied name. Where the
   // tile does not know its people, or the person looking is unnamed, every turn says the line above.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const KEEP_DONE = 24;
   const $ = (id) => document.getElementById(id);
   const FIRST = 3;   // chores the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
-    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+    return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n });
   };
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -312,7 +320,7 @@
   }
 
   // ------------------------------------------------------------ showing it
-  const shortDate = (s) => new Intl.DateTimeFormat(T.locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
+  const shortDate = (s) => new Intl.DateTimeFormat(board.locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
   const UNIT_WORDS = { days: T.everyDay, weeks: T.everyWeek, months: T.everyMonth };   // "every day|every {n} days"
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -369,7 +377,9 @@
     const rows = chores.map((c) => ({ c, s: standing(c, people, day) }));
     const open = rows.filter((r) => r.s.started && !r.s.done);
     const empty = loaded && chores.length === 0;
-    document.body.classList.toggle('is-empty', empty);
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
     $('empty').hidden = !empty;
     $('empty-title').textContent = people.length ? T.emptyTitle : T.emptyNobody;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : people.length ? T.emptyText : T.emptyNobodyText;

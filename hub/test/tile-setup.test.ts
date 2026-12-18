@@ -49,11 +49,12 @@ describe('which steps the tile\'s data says are done', () => {
 });
 
 describe('what a step does', () => {
-  it('names the connect script, a job or a secret, and nothing else', () => {
+  it('names the connect script, a job, a secret or the project\'s settings, and nothing else', () => {
     expect(setupAction('connect')).toEqual({ kind: 'connect' });
+    expect(setupAction('settings')).toEqual({ kind: 'settings' });
     expect(setupAction('job:import')).toEqual({ kind: 'job', job: 'import' });
     expect(setupAction('secret:EXAMPLE_EMAIL')).toEqual({ kind: 'secret', name: 'EXAMPLE_EMAIL' });
-    for (const does of ['', 'Connect', 'job:', 'secret:', 'refresh', 'https://example.org/', null, 1, { kind: 'connect' }]) expect(setupAction(does)).toBeNull();
+    for (const does of ['', 'Connect', 'job:', 'secret:', 'settings:', 'Settings', 'refresh', 'https://example.org/', null, 1, { kind: 'connect' }]) expect(setupAction(does)).toBeNull();
   });
 });
 

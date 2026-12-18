@@ -10,14 +10,14 @@
 // with the person's right; a workspace token, a builder's and a routine's run never. Whether the user
 // may write is what sharedWidget() says (shares.ts), and nothing else.
 
+import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { normalizeHandle } from './accounts.ts';
 import { authEnded, type Env } from './auth.ts';
 import { publicLinkUrl, type HubContext, type ServerParts } from './context.ts';
 import { megabytes, writeData } from './data-write.ts';
-import { apiError, baseParam, readBody } from './http.ts';
+import { apiError, baseParam, readBody, bodyMax } from './http.ts';
 import {
   audienceViewers,
   changeAudience,
@@ -58,7 +58,7 @@ const listNameSchema = z.object({
     .trim()
     .min(1, { error: 'the name must not be empty' })
     .refine((s) => [...s].length <= LIST_NAME_MAX, { error: `the name may have at most ${LIST_NAME_MAX} characters` })
-    .refine((s) => !/[\u0000-\u001f\u007f]/.test(s), { error: 'the name may not contain control characters' }),
+    .refine((s) => !ASCII_CONTROL.test(s), { error: 'the name may not contain control characters' }),
 });
 
 const access = z.enum(SHARE_ACCESS as [ShareAccess, ...ShareAccess[]], { error: 'access is "view" or "edit"' });
@@ -95,10 +95,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
   const { sharing } = server;
-  const limit = bodyLimit({
-    maxSize: MAX_BODY_BYTES,
-    onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large'),
-  });
+  const limit = bodyMax(MAX_BODY_BYTES, 'the body is too large');
 
   const unknownList = (c: Context) => apiError(c, 404, 'unknown_list', 'there is no such list');
   const pagesOff = (c: Context) => apiError(c, 409, 'pages_off', 'this server has no pages (PAGES is off)');

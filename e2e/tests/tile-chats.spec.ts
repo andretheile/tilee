@@ -3,8 +3,9 @@
 // that it works and that something new came while another chat was shown; it is removed only after
 // one question, and opened again it starts afresh.
 
-import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
-import { expect, test } from '../support/server.ts';
+import type { AgentState, FakeRunner, PinnedEntry, Trigger } from '../support/fake-runner.ts';
+import { accountMenu } from '../support/menu.ts';
+import { boardFiles, expect, test } from '../support/server.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
@@ -153,3 +154,74 @@ test('an opened tile\'s sheet has the dock, and its chat is the tile\'s own when
   await page.getByRole('dialog').getByRole('button', { name: /^Close / }).click();
   await expect(page).toHaveURL(/\/$/);
 });
+
+for (const size of [
+  { width: 1440, height: 900, touch: false },
+  { width: 390, height: 844, touch: true },
+] as const) {
+  test(`at ${size.width}: the tile's menu and a folder's page open the chat about it, the one the list in the chat's head opens; a tile in a folder has none of its own`, async ({ world }) => {
+    const { page, runner } = await world.user(`chatabout${size.width}`, {
+      name: 'Ada Example',
+      viewport: { width: size.width, height: size.height },
+      touch: size.touch,
+      files: () => {
+        const files = boardFiles(1);
+        const board = JSON.parse(files['board.json']!) as { pinned: PinnedEntry[] };
+        board.pinned = [
+          { widget: 'weather', x: 0, y: 0, w: 4, h: 2 },
+          { folder: 'plan', groupTitle: 'Plan', cover: 'echo', x: 4, y: 0, w: 4, h: 3, subTiles: [{ widget: 'echo', x: 0, y: 0, w: 4, h: 2 }, { widget: 'version', x: 4, y: 0, w: 4, h: 2 }] },
+        ];
+        return { ...files, 'board.json': JSON.stringify(board) };
+      },
+    });
+    await runner.connect();
+    await runner.reportAgents({ claude: agent });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Account: Ada Example' }).waitFor();
+    const origin = new URL(page.url()).origin;
+    expect((await page.request.fetch('/api/agents/active', { method: 'PUT', headers: { origin }, data: { agent: 'claude' } })).status()).toBe(200);
+    const press = (target: ReturnType<typeof page.getByRole>) => (size.touch ? target.tap() : target.click());
+    const panel = page.getByRole('complementary', { name: 'Chat' });
+    const chips = panel.getByRole('group', { name: 'Assistant chats' });
+    // On a phone the way back names what lies under the chat: the board, or the folder.
+    const close = () => press(size.touch ? panel.getByRole('button', { name: /^Back to / }) : page.getByRole('button', { name: 'Close the chat' }));
+    const menuOf = async (widget: string, title: string) => {
+      const tile = page.locator(`.zone-pinned .tile[data-widget="${widget}"]`);
+      await tile.scrollIntoViewIfNeeded();
+      if (!size.touch) await tile.hover();
+      await press(tile.getByRole('button', { name: `More for ${title}`, exact: true }));
+      const menu = page.getByRole('menu', { name: `More for ${title}` });
+      await expect(menu).toBeVisible();
+      return menu;
+    };
+
+    // A tile on the board: its menu opens its chat, made as the list makes it.
+    await press((await menuOf('weather', 'Weather')).getByRole('menuitem', { name: 'Chat about Weather' }));
+    await expect(chips.getByRole('button', { name: 'Weather' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('Message in the chat of Weather')).toBeVisible();
+    await close();
+    await expect(panel).toHaveCount(0);
+    // Asked for again, it is the same chat, not a second one.
+    await press((await menuOf('weather', 'Weather')).getByRole('menuitem', { name: 'Chat about Weather' }));
+    await expect(chips.getByRole('button', { name: 'Weather' })).toHaveCount(1);
+    await expect(chips.getByRole('button', { name: 'Weather' })).toHaveAttribute('aria-pressed', 'true');
+    await close();
+
+    // A folder's cover: the folder's chat.
+    await press((await menuOf('echo', 'Plan')).getByRole('menuitem', { name: 'Chat about Plan' }));
+    await expect(chips.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('Message in the chat of Plan')).toBeVisible();
+    await close();
+
+    // On the folder's page its tiles have none of their own; the page's menu has the folder's.
+    await page.goto('/folder/plan');
+    await expect((await menuOf('version', 'Version')).getByRole('menuitem', { name: /^Chat about/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    const menu = await accountMenu(page);
+    await press(menu.getByRole('menuitem', { name: 'Chat about Plan' }));
+    await expect(chips.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(chips.getByRole('button', { name: 'Plan' })).toHaveCount(1);
+    await close();
+    await expect(panel).toHaveCount(0);
+  });
+}

@@ -1,12 +1,14 @@
 // Copies the named widgets from /opt/board-e2e/widgets into the workspace (the working folder) and
 // pins each in the first free row below the board, as a builder would. Run by install.sh as a
-// command of the agent.
+// command of the agent. A name `examples/<name>` is the workspace's own reference tile of that name
+// (examples/todo), copied as widgets/<name> (examples.sh).
 import fs from 'node:fs';
 import path from 'node:path';
 
-const names = process.argv.slice(2);
-const from = '/opt/board-e2e/widgets';
-for (const name of names) {
+const asked = process.argv.slice(2);
+const names = asked.map((name) => path.basename(name));
+for (const [i, name] of names.entries()) {
+  const from = asked[i].startsWith('examples/') ? 'examples' : '/opt/board-e2e/widgets';
   const dir = path.join('widgets', name);
   fs.mkdirSync(dir, { recursive: true });
   for (const file of fs.readdirSync(path.join(from, name))) {

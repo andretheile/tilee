@@ -67,6 +67,22 @@ export function commitAll(dir: string, env: NodeJS.ProcessEnv, message: string):
   return git(dir, env, 'rev-parse', 'HEAD');
 }
 
+/**
+ * A copy of the workspace template with a board of three tiles, as the template's own board had
+ * before it started empty: Welcome (a static page), Weather and Todo (the template's reference tiles,
+ * examples/weather and examples/todo, copied as widgets), pinned side by side. For the tests of the
+ * helper CLI that need widgets to list, place and check.
+ */
+export function templateWithTiles(dir: string): void {
+  fs.cpSync(TEMPLATE_DIR, dir, { recursive: true });
+  for (const name of ['todo', 'weather']) fs.cpSync(path.join(TEMPLATE_DIR, 'examples', name), path.join(dir, 'widgets', name), { recursive: true });
+  write(dir, 'widgets/welcome/widget.json', `${JSON.stringify({ version: 1, title: 'Welcome', description: 'Explains the board to a new user. Static, no data.', size: { w: 3, h: 3 } }, null, 2)}\n`);
+  write(dir, 'widgets/welcome/index.html', '<!doctype html>\n<html>\n<body>\n<p>Welcome to your board.</p>\n</body>\n</html>\n');
+  const board = JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8')) as Record<string, unknown>;
+  const pinned = [{ widget: 'welcome', x: 0, y: 0, w: 3, h: 3 }, { widget: 'weather', x: 3, y: 0, w: 4, h: 3 }, { widget: 'todo', x: 7, y: 0, w: 3, h: 3 }];
+  write(dir, 'board.json', `${JSON.stringify({ ...board, pinned }, null, 2)}\n`);
+}
+
 export function write(dir: string, rel: string, text: string, mode?: number): void {
   const file = path.join(dir, rel);
   fs.mkdirSync(path.dirname(file), { recursive: true });

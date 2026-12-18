@@ -22,6 +22,7 @@ import { settingsPlace } from '../settings-place.ts';
 import { sizeText } from '../attachments.ts';
 import { CheckIcon, CloseIcon, LockIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { ShownText } from './Take.tsx';
+import { bodyRoom } from '../fit.ts';
 
 /** Below this width or height of the tile's body, the card is one line and opens in a dialog. */
 const COMPACT_WIDTH = 260;
@@ -85,7 +86,7 @@ export function TileRunCard({ client, runsAt, widget, title, onNotNow }: CardPro
   useLayoutEffect(() => {
     const element = ref.current?.parentElement;
     if (!element || typeof ResizeObserver === 'undefined') return;
-    const measure = () => setCompact(element.clientWidth < COMPACT_WIDTH || element.clientHeight < COMPACT_HEIGHT);
+    const measure = () => setCompact(element.clientWidth < COMPACT_WIDTH || bodyRoom(element) < COMPACT_HEIGHT);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);

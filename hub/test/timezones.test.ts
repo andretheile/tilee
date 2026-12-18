@@ -2,7 +2,8 @@
 // daily routine has to get right.
 
 import { describe, expect, it } from 'vitest';
-import { canonicalTimeZone, localDate, nextDaily, offsetAt, zonedTime } from '../src/timezones.ts';
+import { localDate, offsetAt, zonedTime } from '@tilee/rules/wall-clock';
+import { canonicalTimeZone, nextDaily } from '../src/timezones.ts';
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const utc = (s: string) => Date.parse(s);

@@ -26,13 +26,14 @@
 // addresses, hosts for embeds, routines' approvals and the internet levels are left out or come back
 // switched off, and the import names each of them.
 
+import { ASCII_CONTROL, codePoints } from '@tilee/rules/text';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { transaction } from './accounts.ts';
-import { ANSWER_MAX, attachmentsOf, MESSAGES_KEPT, offersOf, saidsOf, suggestionOf, suggestionsOf } from './chat.ts';
+import { ANSWER_MAX, answerPartsJson, answerPartsOf, attachmentsOf, MESSAGES_KEPT, saidsOf, suggestionOf, suggestionsOf } from './chat.ts';
 import { cleanTileChatTitle, removedTopicName } from './tile-chats.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import { ModelSettings } from './models.ts';
@@ -77,14 +78,8 @@ const JSON_COLUMN_MAX = 64 * 1024;
 const ATTACHMENTS_MAX = UPLOADS_PER_MESSAGE * (64 * 1024 + 4096);
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
 
-const codePoints = (s: string): number => {
-  let n = 0;
-  for (const _ of s) n++;
-  return n;
-};
-
 function isValidTimeZone(tz: string): boolean {
-  if (tz.length === 0 || tz.length > 100 || /[\u0000-\u001f\u007f]/.test(tz)) return false;
+  if (tz.length === 0 || tz.length > 100 || ASCII_CONTROL.test(tz)) return false;
   try {
     Intl.DateTimeFormat('en-US', { timeZone: tz });
     return true;
@@ -179,7 +174,7 @@ const listSchema = z.strictObject({
   name: z
     .string()
     .min(1)
-    .refine((s) => codePoints(s) <= LIST_NAME_MAX && !/[\u0000-\u001f\u007f]/.test(s), 'not a list name'),
+    .refine((s) => codePoints(s) <= LIST_NAME_MAX && !ASCII_CONTROL.test(s), 'not a list name'),
   createdAt: iso,
   members: z.array(z.strictObject({ userId: handle, addedAt: iso })).max(LIST_MAX_MEMBERS),
 });
@@ -271,7 +266,7 @@ const hubArchiveSchema = z.strictObject({
       .array(
         z.strictObject({
           widget: widgetName,
-          title: z.string().refine((s) => codePoints(s) <= TILE_CHAT_TITLE_MAX && !/[\u0000-\u001f\u007f]/.test(s) && s.trim() !== '', 'not the title of a tile chat'),
+          title: z.string().refine((s) => codePoints(s) <= TILE_CHAT_TITLE_MAX && !ASCII_CONTROL.test(s) && s.trim() !== '', 'not the title of a tile chat'),
           createdAt: iso,
         }),
       )
@@ -653,7 +648,7 @@ interface ArchiveTarget {
   kind: 'person' | 'page' | null;
   workspaceMode: 'provisioned' | 'hub' | 'byo' | null;
   /** What of the account stays on this server and is in no archive (keptOnServer). */
-  kept: { givenFiles: number; tilePeople: number; projects: number };
+  kept: { givenFiles: number; tilePeople: number; projects: number; projectSettings: number };
   /** Whether the hub's board waits to be handed over to the account's workspace. */
   handover: boolean;
   /** Whether the account has rows an import would replace. */
@@ -671,7 +666,7 @@ export function archiveTarget(db: DatabaseSync, store: DataStore, dataDir: strin
     kind: row ? (row.kind === 'page' ? 'page' : 'person') : null,
     workspaceMode: mode,
     handover: row !== undefined && HANDOVER_WAITS.test(row.board_handover ?? ''),
-    kept: row ? keptOnServer(db, account) : { givenFiles: 0, tilePeople: 0, projects: 0 },
+    kept: row ? keptOnServer(db, account) : { givenFiles: 0, tilePeople: 0, projects: 0, projectSettings: 0 },
     hubContent: row !== undefined && accountHasHubContent(db, store, account),
     server: serverId(dataDir),
     dataLimitBytes: store.limitBytes,
@@ -687,14 +682,17 @@ export function archiveTarget(db: DatabaseSync, store: DataStore, dataDir: strin
  * a move bring the projects the person agreed to: their record is the person's yes to a
  * stranger's code at a commit, for this workspace; a restore here keeps it, and the workspace fetches
  * each again at its commit (a project's folder is in no volume, so no archive holds its code); a move
- * removes it with the workspace it replaces, and the person adds them again.
+ * removes it with the workspace it replaces, and the person adds them again. The values the person set
+ * for the projects' settings (projectSettings) stay with their projects in the same way: a restore here
+ * keeps them, a move removes them with their projects.
  */
-export function keptOnServer(db: DatabaseSync, account: string): { givenFiles: number; tilePeople: number; projects: number } {
+export function keptOnServer(db: DatabaseSync, account: string): { givenFiles: number; tilePeople: number; projects: number; projectSettings: number } {
   const count = (sql: string) => (db.prepare(sql).get(account) as { n: number }).n;
   return {
     givenFiles: count('SELECT COUNT(*) AS n FROM given_files WHERE user_id = ? AND expired = 0'),
     tilePeople: count('SELECT COUNT(*) AS n FROM people_switches WHERE owner_id = ?'),
     projects: count('SELECT COUNT(*) AS n FROM workspace_projects WHERE user_id = ?'),
+    projectSettings: count('SELECT COUNT(*) AS n FROM project_settings WHERE user_id = ? AND value IS NOT NULL'),
   };
 }
 
@@ -960,13 +958,13 @@ function storedChat(m: HubAccountArchive['chat']['messages'][number]) {
       return preview !== undefined && validPreview(preview) && a.type.startsWith('image/') ? { ...rest, preview } : rest;
     });
   const said = saidsOf(m.said);
-  const offers = m.role === 'agent' ? offersOf(m.offers) : undefined;
+  const parts = m.role === 'agent' ? answerPartsOf(m.offers) : {};
   const suggestions = m.role === 'notice' ? suggestionsOf(m.suggestions) : undefined;
   const suggestion = suggestionOf(m.suggestion);
   return {
     attachments: attachments && attachments.length > 0 ? JSON.stringify(attachments) : null,
     said: said.text || said.suggestions ? JSON.stringify(said) : null,
-    offers: offers ? JSON.stringify(offers) : null,
+    offers: answerPartsJson(parts),
     suggestions: suggestions ? JSON.stringify(suggestions) : null,
     suggestion: suggestion ? JSON.stringify(suggestion) : null,
   };
@@ -1011,7 +1009,8 @@ export function importAccountArchive(
       givenGone = (db.prepare('SELECT id FROM given_files WHERE user_id = ? AND created_at < ?').all(account, since) as { id: string }[]).map((r) => r.id);
       db.prepare('DELETE FROM given_files WHERE user_id = ? AND created_at < ?').run(account, since);
       for (const table of ['people_marks', 'people_answers', 'people_switches', 'widget_origins']) db.prepare(`DELETE FROM ${table} WHERE owner_id = ?`).run(account);
-      // The projects the person agreed to for the replaced workspace, and what waited for an answer.
+      // The projects the person agreed to for the replaced workspace, and what waited for an answer;
+      // their settings' values and proposals go with them (the tables refer to the record).
       for (const table of ['workspace_projects', 'project_requests']) db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(account);
     }
     db.prepare('UPDATE users SET timezone = ?, language = ? WHERE id = ?').run(a.account.timezone, a.account.language, account);

@@ -16,6 +16,7 @@ import { Head, NameField, useModal } from './FolderDialogs.tsx';
 import { AccessSelect } from './ShareDialog.tsx';
 import { peopleText } from './Sharing.tsx';
 import { joinAnd } from './Tile.tsx';
+import { shownTitle } from '../tile-names.ts';
 
 /** A size for a tile whose manifest names none. */
 const DEFAULT_SIZE = { w: 4, h: 3 };
@@ -32,11 +33,11 @@ function sortTiles(folder: PinnedFolder, board: BoardResponse, state: ClientStat
     const ref = parseWidgetRef(widget);
     if (ref) {
       const shared = state.shared?.widgets.find((w) => w.ref === widget);
-      out.left.push({ widget, title: shared?.manifest.title ?? ref.name, why: t('{name} shares this one themself.', { name: shared?.owner.name ?? ref.owner }) });
+      out.left.push({ widget, title: shownTitle(shared?.manifest) ?? ref.name, why: t('{name} shares this one themself.', { name: shared?.owner.name ?? ref.owner }) });
       continue;
     }
     const manifest = board.widgets[widget]?.manifest;
-    const title = manifest?.title ?? widget;
+    const title = shownTitle(manifest) ?? widget;
     if (manifest?.kind === 'site') out.left.push({ widget, title, why: t('A site is shown to others only on your page.') });
     else if (published !== null && !published.has(widget)) out.left.push({ widget, title, why: t('Your agent has not committed it yet.') });
     else out.own.push({ widget, title });

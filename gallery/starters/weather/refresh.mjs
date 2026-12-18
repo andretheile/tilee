@@ -19,8 +19,8 @@ const LONGITUDE = 13.405;
 const TEMPERATURE_UNIT = 'celsius'; // or 'fahrenheit'
 const WIND_SPEED_UNIT = 'kmh';      // 'kmh', 'ms', 'mph' or 'kn'
 
-// The tile's language (gallery/render.mjs sets it when the tile is taken).
-const LANGUAGE = /*LANGUAGE*/'en';
+// The language of what the script says, the account's (the runner gives every script BOARD_LANGUAGE).
+const LANGUAGE = process.env.BOARD_LANGUAGE === 'de' ? 'de' : 'en';
 const TEXT = {
   en: { locale: 'en-GB', from: 'Rain from {time}', until: 'Rain until {time}', restOfDay: 'Rain for the rest of the day' },
   de: { locale: 'de-DE', from: 'Regen ab {time}', until: 'Regen bis {time}', restOfDay: 'Regen für den Rest des Tages' },

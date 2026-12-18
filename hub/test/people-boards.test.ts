@@ -24,7 +24,7 @@ const server = (w: World) => w.hub.context.server!;
 async function hubAccount(w: World, handle: string): Promise<void> {
   w.addUser(handle);
   server(w).accounts.setWorkspaceMode(handle, 'hub');
-  await seedHubBoard(w.hub.context, handle, 'en', null);
+  await seedHubBoard(w.hub.context, handle, 'en');
 }
 
 const starterVersion = async (w: World, handle: string) => (await w.api('GET', `/api/library/${STARTER}?lang=en`, { as: handle })).body.version as number;

@@ -14,7 +14,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { AgentState } from '../support/fake-runner.ts';
 import { G } from '../support/german.ts';
 import { boardFiles, expect, frame, pinned, test, type World } from '../support/server.ts';
-import { boardHistory, noticeOf, openNotices, openSettings, settingsList } from '../support/menu.ts';
+import { boardHistory, chooseInMenu, noticeOf, openNotices, openSettings, settingsList } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -128,7 +128,7 @@ test('on a phone the bar is one row of buttons as high as a finger, the account 
     await expect(bar.locator('.conn')).toBeHidden();
     await page.locator('.account-button').click();
     const menu = page.getByRole('menu', { name: 'Account' });
-    await expect(menu.getByRole('menuitem')).toHaveText(['View published', 'Gallery', 'Shared with me', 'Help', 'First steps', 'Settings', 'Sign out']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Arrange', 'View published', 'Gallery', 'Shared with me', 'Help', 'First steps', 'Settings', 'Sign out']);
     await expect(menu.getByRole('separator')).toHaveCount(2);
     const m = await box(menu);
     expect(m.x).toBeGreaterThanOrEqual(0);
@@ -255,6 +255,60 @@ test('with the chat open on a wide screen, "Back to the top" stands left of the 
   await expect.poll(async () => (await box(toTop)).x + (await box(toTop)).width).toBeLessThan(p.x);
 });
 
+for (const width of [1440, 1024]) {
+  test(`at ${width} with the chat open, the bell and the account stand left of the chat, in both forms of the bar, and so do their menus; the board does not move and the settings window opens over the chat`, async ({ world }) => {
+    const { page } = await open(world, { width, height: 900 }, false);
+    const bar = page.locator('.board-bar');
+    const bell = page.getByTestId('notices-button');
+    const account = page.locator('.account-button');
+    const tile = page.locator('.cell').first();
+    const before = { bar: await box(bar), tile: await box(tile) };
+    await page.getByRole('button', { name: 'Chat' }).click();
+    const panel = page.getByRole('complementary', { name: 'Chat' });
+    await expect(panel).toBeVisible();
+    await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const left = (await box(panel)).x;
+    const leftOfChat = async (what: string, locator: Locator) => {
+      const b = await box(locator);
+      expect(b.x + b.width, `${what} left of the chat`).toBeLessThanOrEqual(left);
+      expect(b.x, `${what} on the screen`).toBeGreaterThanOrEqual(0);
+    };
+    // Only the bar's own room changed: its height, the board's first tile and the title's one line stay.
+    expect(await box(bar)).toMatchObject({ y: before.bar.y, height: before.bar.height });
+    expect(await box(tile)).toEqual(before.tile);
+    await oneRow(page, 'with the chat open');
+    await leftOfChat('the bell', bell);
+    await leftOfChat('the account', account);
+    // Pressed, each opens its menu beside the chat, not under it.
+    await bell.click();
+    await leftOfChat('the notices', await openNotices(page));
+    // Escape closes the notices, and only them.
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('notices-panel')).toBeHidden();
+    await expect(panel).toBeVisible();
+    await account.click();
+    const menu = page.getByRole('menu', { name: 'Account' });
+    await expect(menu).toBeVisible();
+    await leftOfChat('the account menu', menu);
+    // Settings, from there: the window lies over the chat and takes the presses.
+    await menu.getByRole('menuitem', { name: 'Settings' }).click();
+    const settings = page.locator('dialog.settings-dialog');
+    await expect(settings).toBeVisible();
+    const s = await box(settings);
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('dialog.settings-dialog') !== null, { x: s.x + s.width - 30, y: s.y + 30 })).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(settings).toBeHidden();
+    await expect(panel).toBeVisible();
+    // The bar in its smaller form, pinned while the board scrolls: the same.
+    await page.evaluate(() => window.scrollTo(0, 1200));
+    await expect(bar).toHaveAttribute('data-scrolled', '');
+    await leftOfChat('the pinned bell', bell);
+    await leftOfChat('the pinned account', account);
+    await account.click();
+    await leftOfChat('the pinned account menu', menu);
+  });
+}
+
 test('on a phone the chat is the whole screen, and Board at its start goes back to the board', async ({ world }) => {
   const { page } = await open(world, { width: 390, height: 844 }, true);
   await page.evaluate(() => window.scrollTo(0, 300));
@@ -289,7 +343,7 @@ test('in German the bar stays one line at a wide screen and on a phone, also wit
     await oneRow(page, `German at ${size.width}`);
   }
   await page.locator('.account-button').click();
-  await expect(page.getByRole('menu', { name: G('Account') }).getByRole('menuitem')).toHaveText([G('View published'), G('Gallery'), G('Shared with me'), G('Help'), G('First steps'), G('Settings'), G('Sign out')]);
+  await expect(page.getByRole('menu', { name: G('Account') }).getByRole('menuitem')).toHaveText([G('Arrange'), G('View published'), G('Gallery'), G('Shared with me'), G('Help'), G('First steps'), G('Settings'), G('Sign out')]);
 });
 
 test('"Live" shows only while the page is not live, and what it says then stays in the bar', async ({ world }) => {
@@ -525,7 +579,7 @@ async function tiles(world: World, viewport: { width: number; height: number }, 
   return user;
 }
 
-test('at rest a tile\'s bar is its title and its marks, one of them for something wrong; under the pointer and on keyboard focus it holds full screen and the three dots, whose menu has everything else and how current it is and who sees it', async ({ world }) => {
+test('at rest a tile\'s bar is its title and its marks, one of them for something wrong; under the pointer and on keyboard focus it holds full screen, the arrow that collapses it and the three dots, whose menu has everything else and how current it is and who sees it', async ({ world }) => {
   const { page, runner } = await tiles(world, { width: 1440, height: 900 }, false);
   const origin = new URL(page.url()).origin;
   expect((await page.request.fetch('/api/shares/weather', { method: 'PUT', headers: { origin }, data: { lists: [], instance: 'view' } })).status()).toBe(200);
@@ -542,26 +596,32 @@ test('at rest a tile\'s bar is its title and its marks, one of them for somethin
   await expect(tile.locator('.tile-refresh')).toBeHidden();
   for (const action of await tile.locator('.tile-action').all()) await expect(action).toHaveCSS('opacity', '0');
   await expect(tile.locator('.tile-title')).toHaveAttribute('title', 'Updated 12 minutes ago\nShared with everyone on this server.');
-  // On hover: the words, and the bar's only two buttons besides the title, full screen and the three dots.
+  // On hover: the words, and the bar's only three buttons besides the title, full screen, the three
+  // dots and, at the bar's end, the arrow that collapses it (it has something to show, so it is open).
   await tile.locator('.tile-title').hover();
   await expect(tile.locator('.tile-refresh')).toHaveText('Updated 12 minutes ago');
-  await expect(tile.locator('.tile-bar button')).toHaveText(['Weather', '', '']);
-  await expect(tile.locator('.tile-action')).toHaveCount(2);
+  await expect(tile.locator('.tile-bar button')).toHaveText(['Weather', '', '', '']);
+  await expect(tile.locator('.tile-action')).toHaveCount(3);
+  await expect(tile.locator('.tile-bar button').nth(3)).toHaveAccessibleName('Collapse Weather');
+  await expect(tile.locator('.tile-bar button').nth(3)).toHaveAttribute('aria-expanded', 'true');
   for (const action of await tile.locator('.tile-action').all()) await expect(action).toHaveCSS('opacity', '1');
   await page.mouse.move(1, 1);
   await expect(tile.locator('.tile-refresh')).toBeHidden();
-  // With the keyboard: from the title on, full screen and the dots show while the focus is in the tile.
+  // With the keyboard: from the title on, full screen, the dots and the arrow show while the focus is in the tile.
   await tile.getByRole('button', { name: 'Open Weather', exact: true }).focus();
   await page.keyboard.press('Tab');
   await expect(tile.getByRole('button', { name: 'Open Weather in full screen' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(tile.getByRole('button', { name: 'More for Weather' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(tile.getByRole('button', { name: 'Collapse Weather' })).toBeFocused();
   for (const action of await tile.locator('.tile-action').all()) await expect(action).toHaveCSS('opacity', '1');
   // The menu says how current it is and who sees it, and holds what the bar had.
+  await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu', { name: 'More for Weather' });
   await expect(menu.getByTestId('tile-note')).toHaveText(['Updated 12 minutes ago', 'Shared with everyone on this server.']);
-  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Share', 'History', 'Put into folder…', 'Arrange']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Chat about Weather', 'Share', 'History', 'Put into folder…', 'Arrange']);
   await expect(menu.getByRole('menuitem', { name: 'Run the refresh script now' })).toBeFocused();
   await page.keyboard.press('Escape');
   // A refresh that failed shows at rest as the tile's one mark; the notices say what.
@@ -573,20 +633,72 @@ test('at rest a tile\'s bar is its title and its marks, one of them for somethin
   await expect(noticeOf(await openNotices(page), 'refresh-failed').locator('.notice-title')).toHaveText('Weather could not refresh', { timeout: 10_000 });
 });
 
-test('on a phone a tile\'s bar holds its title, which opens it, and its menu, which has refresh and share', async ({ world }) => {
+test('at rest the bar\'s hidden buttons take no room: a title two columns wide is not cut, the marks stand at the bar\'s end; under the pointer only the title shortens, nothing on the board moves; in Arrange the size badge covers no mark', async ({ world }) => {
+  const files = () => {
+    const base = boardFiles(1);
+    const board = JSON.parse(base['board.json']!) as { pinned: { widget: string; x: number; y: number; w: number; h: number }[] };
+    board.pinned = board.pinned.map((entry) => (entry.widget === 'echo' ? { ...entry, w: 2 } : entry));
+    return { ...base, 'board.json': JSON.stringify(board), 'widgets/echo/widget.json': JSON.stringify({ version: 1, title: 'Shopping list', size: { w: 2, h: 2 } }) };
+  };
+  const { page, runner } = await world.user('ruhe', { name: 'Mira Example', files, viewport: { width: 1280, height: 800 } });
+  await runner.connect();
+  await page.goto('/');
+  const origin = new URL(page.url()).origin;
+  expect((await page.request.fetch('/api/shares/weather', { method: 'PUT', headers: { origin }, data: { lists: [], instance: 'view' } })).status()).toBe(200);
+  await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
+  await runner.uploadRefreshStatus({ weather: { ok: false, lastRun: new Date().toISOString(), lastSuccess: null, nextRun: null, message: 'The service answered 503.' } });
+  await page.reload();
+  await page.mouse.move(1, 1);
+  const shopping = page.locator(pinned('echo'));
+  const weather = page.locator(pinned('weather'));
+  await expect(weather.locator('.tile-mark')).toBeVisible();
+  // A title two columns wide is whole: no button takes its room at rest.
+  const cut = (tile: Locator) => tile.locator('.tile-title').evaluate((el) => el.scrollWidth > el.clientWidth);
+  expect(await cut(shopping), 'Shopping list is not cut at rest').toBe(false);
+  // The marks stand at the bar's end: the last of them ends where the bar's padding begins.
+  const end = async (tile: Locator) => {
+    const bar = (await tile.locator('.tile-bar').boundingBox())!;
+    const last = (await tile.locator('.tile-bar > :is(.tile-alert, .share-badge)').last().boundingBox())!;
+    return bar.x + bar.width - (last.x + last.width);
+  };
+  expect(await end(weather)).toBeLessThanOrEqual(8);
+  await expect(weather.locator('.tile-bar > .share-badge')).toBeVisible();
+  // Under the pointer the buttons appear: nothing on the board moves, the tiles and their pages keep their places.
+  const boxes = () => page.locator('.grid > .cell').evaluateAll((cells) => cells.map((cell) => {
+    const at = (el: Element | null) => (el ? ((r) => [r.x, r.y, r.width, r.height].map(Math.round).join(','))(el.getBoundingClientRect()) : '');
+    return `${at(cell)} ${at(cell.querySelector('.tile-body'))}`;
+  }));
+  const before = await boxes();
+  await weather.locator('.tile-title').hover();
+  await expect(weather.getByRole('button', { name: 'More for Weather' })).toHaveCSS('opacity', '1');
+  expect((await weather.getByRole('button', { name: 'More for Weather' }).boundingBox())!.width).toBeGreaterThan(20);
+  expect(await boxes()).toEqual(before);
+  await shopping.locator('iframe').hover();
+  await expect(shopping.getByRole('button', { name: 'More for Shopping list' })).toHaveCSS('opacity', '1');
+  expect(await boxes()).toEqual(before);
+  await page.mouse.move(1, 1);
+  // In Arrange the size badge and the remove button stand at the bar's end, where no mark shows.
+  await chooseInMenu(page, 'Arrange');
+  await expect(page.locator('.arrange-size').first()).toBeVisible();
+  await expect(weather.locator('.tile-mark')).toBeHidden();
+  await expect(weather.locator('.share-badge')).toBeHidden();
+});
+
+test('on a phone a tile\'s bar holds its title, which opens it, the arrow that collapses it, and its menu, which has refresh and share', async ({ world }) => {
   const { page, runner } = await tiles(world, { width: 390, height: 844 }, true);
   const now = Date.now();
   await runner.uploadRefreshStatus({ weather: { ok: true, lastRun: new Date(now - 5 * 60_000).toISOString(), lastSuccess: new Date(now - 5 * 60_000).toISOString(), nextRun: null, message: '' } });
   await page.reload();
   const tile = page.locator(pinned('weather'));
   await tile.scrollIntoViewIfNeeded();
-  await expect(tile.locator('.tile-bar :is(button, a):visible')).toHaveCount(2);
+  await expect(tile.locator('.tile-bar :is(button, a):visible')).toHaveCount(3);
   await expect(tile.getByRole('button', { name: 'Open Weather', exact: true })).toBeVisible();
+  await expect(tile.getByRole('button', { name: 'Collapse Weather', exact: true })).toBeVisible();
   await tile.getByRole('button', { name: 'More for Weather' }).tap();
   const menu = page.getByRole('menu', { name: 'More for Weather' });
   await expect(menu.getByTestId('tile-note')).toHaveText(['Updated 5 minutes ago']);
-  // No Arrange on a phone, where nothing is dragged.
-  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Share', 'History', 'Put into folder…']);
+  // Arrange on a phone too, where it orders the column (phone-arrange.spec.ts).
+  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Chat about Weather', 'Share', 'History', 'Put into folder…', 'Arrange']);
   await menu.getByRole('menuitem', { name: 'Run the refresh script now' }).tap();
   await runner.waitForTrigger('refresh');
   await tile.getByRole('button', { name: 'More for Weather' }).tap();

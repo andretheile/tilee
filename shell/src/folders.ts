@@ -2,9 +2,12 @@
 // into a folder or taken out of one, a folder made from a tile, named, given a cover tile or
 // dissolved, and a tile taken off the board, on its own or out of its folder. A folder left without a
 // tile goes; a cover tile that leaves takes the folder's `cover` with it (normalizePinnedEntry), and
-// a folder that would be left without a name keeps the one it had (withNames).
+// a folder that would be left without a name keeps the one it had (withNames). An entry's place on a
+// phone (`phone`) belongs to its column: a tile that goes into a folder or out of one leaves it behind
+// and comes at the end of its new column; a folder made from a tile takes the tile's. A tile's collapse
+// (`collapsed`) is the tile's own: it goes with the tile into a folder and out of one.
 
-import { folderByKey, folderName, folderTiles, GROUP_TITLE_MAX, isFolder, normalizePinnedEntry, WIDGET_NAME_PATTERN, type PinnedEntry, type PinnedFolder, type PinnedTile } from '@tilee/hub/shared';
+import { collapsedOf, folderByKey, folderName, folderTiles, GROUP_TITLE_MAX, isFolder, normalizePinnedEntry, WIDGET_NAME_PATTERN, type PinnedEntry, type PinnedFolder, type PinnedTile } from '@tilee/hub/shared';
 import { firstFree, place } from './layout.ts';
 
 /** A folder made from a tile stands where the tile stood, at this size. */
@@ -12,18 +15,18 @@ export const NEW_FOLDER_SIZE = { w: 3, h: 3 };
 
 /** The board with folder `key`'s tiles replaced by `tiles` (its own grid); without a tile it goes. */
 export function withFolderTiles(layout: readonly PinnedEntry[], key: string, tiles: readonly PinnedEntry[]): PinnedEntry[] {
-  const subTiles: PinnedTile[] = tiles.filter((t): t is PinnedTile => !isFolder(t)).map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h }));
+  const subTiles: PinnedTile[] = tiles.filter((t): t is PinnedTile => !isFolder(t));
   return layout.flatMap((entry) => {
     if (!isFolder(entry) || entry.folder !== key) return [entry];
     return subTiles.length > 0 ? [normalizePinnedEntry({ ...entry, subTiles })] : [];
   });
 }
 
-/** The board with a tile of `widget` put into folder `key`, at the first free spot of its grid. */
-export function addToFolder(layout: readonly PinnedEntry[], key: string, widget: string, size: { w: number; h: number }): PinnedEntry[] {
+/** The board with a tile of `widget` put into folder `key`, at the first free spot of its grid, collapsed or open as `collapsed` says. */
+export function addToFolder(layout: readonly PinnedEntry[], key: string, widget: string, size: { w: number; h: number }, collapsed: { collapsed?: boolean } = {}): PinnedEntry[] {
   return layout.map((entry) => {
     if (!isFolder(entry) || entry.folder !== key) return entry;
-    return normalizePinnedEntry({ ...entry, subTiles: [...entry.subTiles, { widget, ...firstFree(entry.subTiles, size) }] });
+    return normalizePinnedEntry({ ...entry, subTiles: [...entry.subTiles, { widget, ...firstFree(entry.subTiles, size), ...collapsed }] });
   });
 }
 
@@ -59,7 +62,7 @@ export function moveIntoFolder(layout: readonly PinnedEntry[], widget: string, k
   const tile = tileOf(layout, widget);
   const target = folderByKey(layout, key);
   if (!tile || !target || target.subTiles.some((t) => t.widget === widget)) return null;
-  return addToFolder(withoutTile(layout, widget), key, widget, { w: tile.w, h: tile.h });
+  return addToFolder(withoutTile(layout, widget), key, widget, { w: tile.w, h: tile.h }, collapsedOf(tile));
 }
 
 /** The board with the tile of `widget` out of its folder, on the board at its first free spot, at its size; the last tile out takes the folder with it. */
@@ -67,7 +70,7 @@ export function takeOutOfFolder(layout: readonly PinnedEntry[], widget: string):
   const tile = tileOf(layout, widget);
   if (!tile || !layout.some((entry) => isFolder(entry) && entry.subTiles.includes(tile))) return null;
   const without = withoutTile(layout, widget);
-  return [...without, { widget, ...firstFree(without, { w: tile.w, h: tile.h }) }];
+  return [...without, { widget, ...firstFree(without, { w: tile.w, h: tile.h }), ...collapsedOf(tile) }];
 }
 
 /**
@@ -112,7 +115,15 @@ export function newFolderWith(layout: readonly PinnedEntry[], widget: string, ke
   const index = layout.findIndex((entry) => !isFolder(entry) && entry.widget === widget);
   const tile = layout[index];
   if (!tile || isFolder(tile)) return null;
-  const folder: PinnedFolder = { folder: key, groupTitle: name, x: tile.x, y: tile.y, ...NEW_FOLDER_SIZE, subTiles: [{ widget, x: 0, y: 0, w: tile.w, h: tile.h }] };
+  const folder: PinnedFolder = {
+    folder: key,
+    groupTitle: name,
+    x: tile.x,
+    y: tile.y,
+    ...NEW_FOLDER_SIZE,
+    ...(tile.phone !== undefined ? { phone: tile.phone } : {}),
+    subTiles: [{ widget, x: 0, y: 0, w: tile.w, h: tile.h, ...collapsedOf(tile) }],
+  };
   const next = [...layout];
   next[index] = folder;
   return place(next, index, { x: tile.x, y: tile.y, ...NEW_FOLDER_SIZE });
@@ -147,7 +158,7 @@ export function dissolved(layout: readonly PinnedEntry[], key: string): PinnedEn
   const folder = folderByKey(layout, key);
   if (!folder) return null;
   const next: PinnedEntry[] = layout.filter((entry) => entry !== folder);
-  for (const tile of folderTiles(folder)) next.push({ widget: tile.widget, ...firstFree(next, { w: tile.w, h: tile.h }) });
+  for (const tile of folderTiles(folder)) next.push({ widget: tile.widget, ...firstFree(next, { w: tile.w, h: tile.h }), ...collapsedOf(tile) });
   return next;
 }
 
@@ -161,5 +172,22 @@ export function withNames(before: readonly PinnedEntry[], after: readonly Pinned
     const was = folderByKey(before, entry.folder);
     const name = checkFolderName(was ? folderName(was, titleOf) : entry.folder) ?? entry.folder;
     return normalizePinnedEntry({ ...entry, groupTitle: name });
+  });
+}
+
+/**
+ * The board with the person's choice on the tile of `widget`, on its own or in a folder: collapsed
+ * (true) or open (false), or none (null), when the choice is what the tile is by itself. Nothing else changes.
+ */
+export function withCollapsed(layout: readonly PinnedEntry[], widget: string, collapsed: boolean | null): PinnedEntry[] {
+  const chosen = <T extends PinnedTile>(tile: T): T => {
+    if (collapsed !== null) return { ...tile, collapsed };
+    const { collapsed: _, ...rest } = tile;
+    return rest as T;
+  };
+  return layout.map((entry) => {
+    if (!isFolder(entry)) return entry.widget === widget ? chosen(entry) : entry;
+    if (!entry.subTiles.some((t) => t.widget === widget)) return entry;
+    return { ...entry, subTiles: entry.subTiles.map((t) => (t.widget === widget ? chosen(t) : t)) };
   });
 }

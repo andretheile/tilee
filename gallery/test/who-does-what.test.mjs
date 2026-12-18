@@ -28,9 +28,9 @@ const marks = (board) => board.shell(() => window.fakeShell.marks('starter'));
 
 describe('the "Shared to-dos" starter', () => {
   it('says in its widget.json that it is made to know its people, and only that', () => {
-    const manifest = starterWidgetJson('who-does-what', 'en');
+    const manifest = starterWidgetJson('who-does-what');
     assert.equal(manifest.people, true);
-    assert.deepEqual(Object.keys(manifest).sort(), ['dataVersion', 'description', 'from', 'people', 'size', 'title', 'version']);
+    assert.deepEqual(Object.keys(manifest).sort(), ['dataVersion', 'de', 'description', 'en', 'from', 'people', 'size', 'title', 'version']);
   });
 
   it('with its people: each ticks their own with the text they saw, the others see whose it is, an unnamed person cannot tick', async (t) => {
@@ -130,6 +130,43 @@ describe('the "Shared to-dos" starter', () => {
       assert.deepEqual(await board.problems(), []);
     } finally {
       await board.close();
+    }
+  });
+});
+
+describe('the who-does-what starter fresh and emptied', () => {
+  it('fresh it invites on its cover and stays open; used and emptied it says "Nothing to do" and is empty (both languages)', async (t) => {
+    for (const [lang, locale, words] of [
+      ['en', 'en-GB', { cover: 'No to-dos yet Open it to add the first one, for someone or for anyone.', opened: 'No to-dos yet Add a to-do below.', emptied: 'Nothing to do', add: 'New to-do', del: 'Delete Milk' }],
+      ['de', 'de-DE', { cover: 'Noch keine Aufgaben Öffne sie, um die erste einzutragen, für jemanden oder für alle.', opened: 'Noch keine Aufgaben Trag unten eine Aufgabe ein.', emptied: 'Nichts zu tun', add: 'Neue Aufgabe', del: 'Milk löschen' }],
+    ]) {
+      const html = renderStarter('who-does-what', lang);
+      const board = await openBoard({
+        fresh: { html, widget: 'fresh', view: 'cover', width: 300, height: 300 },
+        opened: { html, widget: 'fresh', width: 400, height: 400 },
+        emptied: { html, widget: 'emptied', data: { items: [] }, view: 'cover', width: 300, height: 300 },
+      }, { locale });
+      if (!board) return t.skip('no Chromium');
+      try {
+        const shown = (name) => board.frame(name).evaluate(() => document.getElementById('empty').innerText.replace(/\s+/g, ' ').trim());
+        const empty = async (name) => (await board.log()).empty.filter((e) => e.frame === name).at(-1)?.empty;
+        await until(async () => (await empty('emptied')) === true, { message: 'the emptied tile says it is empty' });
+        assert.equal(await empty('fresh'), false, 'a fresh tile is not empty: it invites');
+        assert.equal(await shown('fresh'), words.cover);
+        assert.equal(await shown('opened'), words.opened);
+        assert.equal(await shown('emptied'), words.emptied);
+        // Used and emptied: the person adds one and takes it out again.
+        const input = board.locator('opened').getByRole('textbox', { name: words.add });
+        await input.fill('Milk');
+        await input.press('Enter');
+        await until(async () => ((await board.stored('fresh'))?.items ?? []).length === 1, { message: 'stored' });
+        await board.locator('opened').getByRole('button', { name: words.del }).click();
+        await until(async () => (await empty('fresh')) === true && (await empty('opened')) === true, { message: 'emptied, it says so' });
+        assert.equal(await shown('fresh'), words.emptied);
+        assert.deepEqual(await board.problems(), []);
+      } finally {
+        await board.close();
+      }
     }
   });
 });

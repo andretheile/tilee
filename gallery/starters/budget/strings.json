@@ -1,6 +1,5 @@
 {
   "en": {
-    "locale": "en-GB",
     "leftOf": "left of {budget}",
     "overBudget": "over the {budget} budget",
     "perDay": "{amount} for today, the last day|{amount} a day for the {n} days left",
@@ -42,7 +41,6 @@
     "nowOver": "{name}: {amount} over budget"
   },
   "de": {
-    "locale": "de-DE",
     "leftOf": "übrig von {budget}",
     "overBudget": "über dem Budget von {budget}",
     "perDay": "{amount} für heute, den letzten Tag|{amount} pro Tag für die restlichen {n} Tage",

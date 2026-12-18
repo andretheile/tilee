@@ -13,6 +13,7 @@
 // Nothing here keeps state or reads anything: the page check of the gallery's tests uses it too.
 // Every regular expression with a flag that keeps a position is made anew for each use.
 
+import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { createHash } from 'node:crypto';
 
 /** The two code hosts, by a short name. */
@@ -143,7 +144,7 @@ export interface PageNames {
   cut: boolean;
 }
 
-const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+const HIDDEN = new RegExp(CONTROL_OR_BIDI, 'g');
 
 /**
  * Every address at a host that a page names, whatever it stands in: an attribute, a

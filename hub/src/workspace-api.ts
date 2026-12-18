@@ -4,21 +4,22 @@
 
 import { noticesChanged, refreshProblemsChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { authEnded, type Env } from './auth.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { answerHub, tooManyHubEdits } from './edit-api.ts';
 import { HANDOVER_PENDING, handoverOf, storeUpload, hubBoardHistory, hubWidgetHistory, isHubNativeBoard, restoreHubBoard, restoreHubWidget } from './hub-board.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
 import { forgetLinesOfFailedRefreshes } from './now-api.ts';
 import { RateLimiter } from './limiter.ts';
 import { RUNNER_ARRIVING_RETRY_MS } from './runner-uploads.ts';
-import { SNAPSHOT_MAX_BYTES, type UploadCheck } from './snapshots.ts';
+import { SNAPSHOT_MAX_BYTES } from '@tilee/rules/snapshot';
+import type { UploadCheck } from './snapshots.ts';
 import { connectionOf, sseHead, sseResponse } from './sse.ts';
 import {
   BOARD_VIEWS,
   isSecretName,
+  manifestTitle,
   saidOf,
   MAX_SECRETS,
   WIDGET_NAME_PATTERN,
@@ -65,6 +66,8 @@ export const refreshStatusSchema = z.object({
           .array(z.string().refine(isSecretName, { error: 'missingSecrets holds secret names' }))
           .max(MAX_SECRETS, { error: `missingSecrets holds at most ${MAX_SECRETS} names` })
           .optional(),
+        // When the script last ended its refresh window for the day.
+        windowEnded: isoTime.optional(),
       }),
     )
     .refine((widgets) => Object.keys(widgets).length <= 200, { error: 'at most 200 widgets' }),
@@ -86,6 +89,7 @@ export function refreshStatuses(widgets: z.infer<typeof refreshStatusSchema>['wi
     // Its code only with the whole message.
     if (s.messageSaid && (s.message ?? '').length <= 500) statuses[name]!.messageSaid = s.messageSaid;
     if (s.missingSecrets && s.missingSecrets.length > 0) statuses[name]!.missingSecrets = [...new Set(s.missingSecrets)];
+    if (s.windowEnded) statuses[name]!.windowEnded = new Date(s.windowEnded).toISOString();
   }
   return statuses;
 }
@@ -111,8 +115,6 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
   const { bus, boards } = ctx;
-  const limit = (maxSize: number) =>
-    bodyLimit({ maxSize, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${maxSize} bytes`) });
   // A runner may be a stranger's software. Per account, at most 30
   // snapshots, 10 histories and 30 refresh reports a minute (the plan's numbers for the first two),
   // each counted before its body is read; at most 2 of its uploads on their way at once, within the
@@ -149,7 +151,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ handover: id && board ? { id, files: board.files, left: board.left, fromOthers: board.fromOthers } : null });
   });
 
-  app.put('/api/workspace/snapshot/:kind', limit(MAX_SNAPSHOT_BODY_BYTES), async (c) => {
+  app.put('/api/workspace/snapshot/:kind', bodyMax(MAX_SNAPSHOT_BODY_BYTES), async (c) => {
     const kind = c.req.param('kind') as BoardView;
     if (!BOARD_VIEWS.includes(kind)) return apiError(c, 404, 'unknown_snapshot', 'the snapshot kind is "draft" or "published"');
     const user = c.get('user');
@@ -166,7 +168,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
       // The body is read, checked and validated in a worker (snapshots.ts,
       // checkSnapshotUpload), with the answers the route gave when it did this on the main loop.
       const body = new Uint8Array(await c.req.arrayBuffer());
-      checked = await ctx.workers.run<UploadCheck>('snapshot', { body }, transferOf(body));
+      checked = await ctx.workers.run<UploadCheck>('snapshot', { body, view: kind }, transferOf(body));
     } finally {
       release();
     }
@@ -195,7 +197,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
   const boardHistory = async (user: string) => (await read(user, { part: 'board' })) as Extract<HistoryAnswer, { part: 'board' }>;
   const widgetHistory = async (user: string, widget: string) => (await read(user, { part: 'widget', widget })) as Extract<HistoryAnswer, { part: 'widget' }>;
 
-  app.put('/api/workspace/history', limit(MAX_HISTORY_BODY_BYTES), async (c) => {
+  app.put('/api/workspace/history', bodyMax(MAX_HISTORY_BODY_BYTES), async (c) => {
     const user = c.get('user');
     if (!historyLimiter.take(user)) return tooMany(c, historyLimiter.retryAfterMs(user), 'history');
     const release = arrive(c, MAX_HISTORY_BODY_BYTES);
@@ -244,7 +246,8 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     const manifest = own(draft?.widgets, name)?.manifest ?? (removed ? null : own((await boards.load(user, 'published')).widgets, name)?.manifest);
     const body: WidgetHistoryResponse = {
       widget: name,
-      title: manifest?.title ?? removed?.title ?? name,
+      // A tile there by its title in the account's language; a removed one by the title the workspace's history read in git.
+      title: (manifest ? manifestTitle(manifest, server.accounts.language(user) ?? 'en') : null) ?? removed?.title ?? name,
       onBoard: !removed,
       dataVersion: removed ? null : (manifest?.dataVersion ?? commits[0]?.dataVersion ?? null),
       commits,
@@ -252,7 +255,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json(body);
   });
 
-  app.post('/api/widgets/:name/history/restore', limit(16 * 1024), async (c) => {
+  app.post('/api/widgets/:name/history/restore', bodyMax(16 * 1024), async (c) => {
     const name = c.req.param('name') ?? '';
     if (!WIDGET_NAME_PATTERN.test(name)) return invalidWidgetName(c);
     const body = await readBody(c, restoreSchema);
@@ -276,7 +279,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ trigger: trigger.id }, 202);
   });
 
-  app.post('/api/history/restore', limit(16 * 1024), async (c) => {
+  app.post('/api/history/restore', bodyMax(16 * 1024), async (c) => {
     const body = await readBody(c, restoreSchema);
     if (body instanceof Response) return body;
     const user = c.get('user');
@@ -300,7 +303,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
   // A report keeps a row only for a widget of the account's
   // draft (at most 200, as a board has), rows of widgets that left go, and only what changed is sent
   // to the account's pages. 30 reports a minute, counted before the body is read.
-  app.put('/api/workspace/refresh-status', limit(1024 * 1024), async (c) => {
+  app.put('/api/workspace/refresh-status', bodyMax(1024 * 1024), async (c) => {
     const user = c.get('user');
     if (!refreshLimiter.take(user)) return tooMany(c, refreshLimiter.retryAfterMs(user), 'refresh status');
     const body = await readBody(c, refreshStatusSchema);
@@ -316,12 +319,16 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     forgetLinesOfFailedRefreshes(ctx, user, changed);
     // Only a tile whose refresh turns into a problem, or out of one, changes the notices; not every run.
     if (refreshProblemsChanged(before, changed)) noticesChanged(bus, user);
-    return c.json({ ok: true });
+    // The account's time zone, in which the refresh windows are: a change reaches the runner here.
+    return c.json({ ok: true, timezone: server.routines.timezone(user), language: server.accounts.language(user) ?? 'en' });
   });
 
   // What the hub kept of the runner's last report, for a runner that starts
-  // again (it may have slept): a script runs at its start only when its time has passed.
-  app.get('/api/workspace/refresh-status', (c) => c.json({ widgets: server.records.refreshStatus(c.get('user')) }));
+  // again (it may have slept): a script runs at its start only when its time has passed. With the
+  // account's time zone, in which the refresh windows are.
+  // The account's language beside it, which scripts and jobs get as BOARD_LANGUAGE (English for an
+  // account that never chose one).
+  app.get('/api/workspace/refresh-status', (c) => c.json({ widgets: server.records.refreshStatus(c.get('user')), timezone: server.routines.timezone(c.get('user')), language: server.accounts.language(c.get('user')) ?? 'en' }));
 
   // The page, the workspace token, and a builder run's token (`bin/board refresh`).
   // With `?wait=1` the answer comes once the script has finished, with its result, so
@@ -374,6 +381,8 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
         server.provisioning?.runnerConnected(user);
         // The person's tables for the assistant, at every connection, the empty list too.
         server.tablesAndKept.connected(user);
+        // The values of the projects' settings, at every connection.
+        server.projectSettings.connected(user);
         // The admin CLI revokes or replaces tokens from another process; the stream ends once the
         // token it was opened with is no longer the user's. It also marks a
         // workspace as running with separate users, or takes the mark away:
@@ -401,7 +410,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     });
   });
 
-  app.post('/api/workspace/triggers/:id/result', limit(64 * 1024), async (c) => {
+  app.post('/api/workspace/triggers/:id/result', bodyMax(64 * 1024), async (c) => {
     const id = c.req.param('id') ?? '';
     const body = await readBody(c, triggerResultSchema);
     if (body instanceof Response) return body;
@@ -426,8 +435,4 @@ function invalidWidgetName(c: Context): Response {
 
 function unknownWidget(c: Context, name: string): Response {
   return apiError(c, 404, 'unknown_widget', `the workspace has reported no history of a widget "${name}" (widgets/${name}/)`);
-}
-
-function workspaceOffline(c: Context): Response {
-  return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
 }

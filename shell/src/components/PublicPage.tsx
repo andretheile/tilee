@@ -15,6 +15,7 @@ import { EmbedBody } from './Embed.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
 import { AnsweredError, useVisitorStream, VisitorStatus } from './PageView.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
+import { shownTitle } from '../tile-names.ts';
 
 /** The widget's data, as the page last heard it. */
 class PublicData implements DataSource {
@@ -104,7 +105,7 @@ export function PublicPage({ token }: { token: string }) {
   const reopened = useCallback(() => void load(), [load]);
   useVisitorStream(`/api/public/${encodeURIComponent(token)}/events`, load, setConnection, listen, reopened);
 
-  const title = info ? t('{title} · shared by {name}', { title: info.manifest.title, name: info.owner.name }) : t('Shared tile');
+  const title = info ? t('{title} · shared by {name}', { title: shownTitle(info.manifest), name: info.owner.name }) : t('Shared tile');
   useEffect(() => {
     document.title = title;
   }, [title]);
@@ -133,19 +134,19 @@ export function PublicPage({ token }: { token: string }) {
           <BoardMark size={16} />
         </span>
         <div className="public-heading">
-          <h1 className="public-title">{info.manifest.title}</h1>
+          <h1 className="public-title">{shownTitle(info.manifest)}</h1>
           <p className="public-by">{tx('Shared by {name} · made by a user of {app}', { name: <strong>{info.owner.name}</strong>, app: info.appName })}</p>
         </div>
         <ConnectionIndicator connection={connection} />
         <HelpMark />
       </header>
       <main className="public-main">
-        <article className="tile tile-public" data-state={fault ? 'error' : 'ok'} aria-label={t('{title}, shared by {name}', { title: info.manifest.title, name: info.owner.name })}>
+        <article className="tile tile-public" data-state={fault ? 'error' : 'ok'} aria-label={t('{title}, shared by {name}', { title: shownTitle(info.manifest), name: info.owner.name })}>
           <div className="tile-body">
             {info.manifest.kind === 'embed' ? (
               <EmbedBody
                 embed={{ url: info.url, host: new URL(info.url).host, allowed: true }}
-                title={t('{title}, shared by {name}', { title: info.manifest.title, name: info.owner.name })}
+                title={t('{title}, shared by {name}', { title: shownTitle(info.manifest), name: info.owner.name })}
                 owner={false}
               />
             ) : fault ? (
@@ -177,7 +178,7 @@ export function PublicPage({ token }: { token: string }) {
                 url={info.url}
                 // The one tile of the page, opened.
                 view="open"
-                title={t('{title}, shared by {name}', { title: info.manifest.title, name: info.owner.name })}
+                title={t('{title}, shared by {name}', { title: shownTitle(info.manifest), name: info.owner.name })}
                 tokens={tokens}
                 source={source}
                 write={null}

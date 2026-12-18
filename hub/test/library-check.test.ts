@@ -54,16 +54,16 @@ describe('a clean copy', () => {
     expect(judgeCopy(copy({ 'example.json': '{ "value": 43 }\n' }), [], null, 'counter').shown).not.toBe(judged.shown);
   });
 
-  it('every starter of the gallery, in both languages, and the template\'s widgets pass', () => {
+  it('every starter of the gallery, with the example of each language, and the template\'s reference tiles pass', () => {
     for (const name of listStarters()) {
+      const taken = takeStarter(name).files.map((f) => ({ path: f.path, content: f.content }));
       for (const lang of LANGUAGES) {
-        const taken = takeStarter(name, lang, { today: '2026-11-28' });
-        const files = [...taken.files.map((f) => ({ path: f.path, content: f.content })), { path: 'example.json', content: JSON.stringify(starterExample(name, lang, { today: '2026-11-28' }), null, 2) }];
+        const files = [...taken, { path: 'example.json', content: JSON.stringify(starterExample(name, lang, { today: '2026-11-28' }), null, 2) }];
         expect(faults(files), `${name} ${lang}`).toEqual([]);
       }
     }
-    const template = path.resolve(import.meta.dirname, '..', '..', 'workspace-template', 'widgets');
-    for (const name of fs.readdirSync(template)) {
+    const template = path.resolve(import.meta.dirname, '..', '..', 'workspace-template', 'examples');
+    for (const name of ['todo', 'weather']) {
       const files = fs.readdirSync(path.join(template, name)).filter((f) => /^(index\.html|widget\.json|refresh\.mjs)$/.test(f)).map((f) => ({ path: f, content: fs.readFileSync(path.join(template, name, f), 'utf8') }));
       files.push({ path: 'example.json', content: 'null' });
       expect(faults(files), name).toEqual([]);
@@ -192,12 +192,29 @@ describe('every refusal of an offer, with its file and line', () => {
     expect(faults(copy({ 'example.json': '{\n  "value": 4,\n}\n' }))).toEqual([{ file: 'example.json', line: 3, reason: 'invalid_json' }]);
   });
 
-  it('an example with a top-level key "setup" is refused, with or without set-up steps in widget.json; one deeper down is data', () => {
+  it('an example is the preview\'s only, so a key "setup" in it is data like any other', () => {
     const steps = JSON.stringify({ ...MANIFEST, connect: { command: './connect.mjs', title: 'Connect' }, setup: [{ id: 'signin', title: 'Sign in', does: 'connect' }] });
-    expect(faults(copy({ 'example.json': '{\n  "value": 42,\n  "setup": { "signin": true }\n}\n' }))).toEqual([{ file: 'example.json', line: 3, reason: 'example_setup' }]);
-    expect(faults(copy({ 'widget.json': steps, 'connect.mjs': '#!/usr/bin/env node\n', 'example.json': '{ "value": 42, "setup": {} }' }))).toEqual([{ file: 'example.json', line: 1, reason: 'example_setup' }]);
-    expect(faults(copy({ 'example.json': '{ "value": 42, "rows": [{ "setup": true }] }' }))).toEqual([]);
-    expect(faults(copy({ 'example.json': '[{ "setup": true }]' }))).toEqual([]);
+    expect(faults(copy({ 'example.json': '{\n  "value": 42,\n  "setup": { "signin": true }\n}\n' }))).toEqual([]);
+    expect(faults(copy({ 'widget.json': steps, 'connect.mjs': '#!/usr/bin/env node\n', 'example.json': '{ "value": 42, "setup": {} }' }))).toEqual([]);
+  });
+
+  it('instructions for the assistant (playbook.md): kept last, judged by the form of a playbook, searched as every file', () => {
+    const playbook = '# Counter\n\nThe tile shows one number. Answer with it.\n';
+    const judged = judgeCopy(copy({ 'playbook.md': playbook }), [], { value: 'Ann Example at the river' }, 'counter');
+    expect(judged.problems).toEqual([]);
+    expect(judged.files.map((f) => f.path)).toEqual(['index.html', 'widget.json', 'example.json', 'playbook.md']);
+    expect(judged.shown).not.toBe(judgeCopy(copy(), [], null, 'counter').shown);
+    // Its form: a tab, HTML and a link are each a fault of their line.
+    expect(faults(copy({ 'playbook.md': '# Counter\n\n\tindented\n<b>bold</b>\n[see](there)\n' }))).toEqual([
+      { file: 'playbook.md', line: 3, reason: 'playbook' },
+      { file: 'playbook.md', line: 4, reason: 'playbook' },
+      { file: 'playbook.md', line: 5, reason: 'playbook' },
+    ]);
+    expect(faults(copy({ 'playbook.md': `${'a'.repeat(12_001)}\n` }))).toEqual([{ file: 'playbook.md', line: null, reason: 'playbook' }]);
+    expect(judgeCopy(copy({ 'playbook.md': 'no newline' }), [], null, 'counter').problems[0]).toMatchObject({ reason: 'playbook', messageSaid: { code: 'library.problem.playbook' } });
+    // The owner's data and a mail address, as in every file.
+    expect(faults(copy({ 'playbook.md': '# Counter\n\nAnn Example at the river counts.\n' }), { value: 'Ann Example at the river' })).toEqual([{ file: 'playbook.md', line: 3, reason: 'owner_data' }]);
+    expect(faults(copy({ 'playbook.md': '# Counter\n\nWrite to ann@example.org.\n' }))).toContainEqual({ file: 'playbook.md', line: 3, reason: 'email' });
   });
 
   it('keeps at most 100 faults of one copy', () => {

@@ -71,8 +71,8 @@ async function ownHub(browser: Browser, env: Record<string, string>, handle: str
 }
 
 const PERSON = {
-  Board: ['Look'],
-  Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board'],
+  Board: ['Look', 'Arrange each morning'],
+  Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board', 'Instructions for the assistant'],
   Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Connectors'],
   Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
   Account: ['Time zone', 'Download and delete'],
@@ -102,6 +102,11 @@ test('an ordinary person: a short menu, and a window with every entry under its 
   await expect(dialog).toHaveAccessibleName('Secrets');
   await expect(settingsList(page).getByRole('link', { name: 'Secrets' })).toHaveAttribute('aria-current', 'page');
   await expect(settingsList(page).getByRole('link', { name: 'Look' })).not.toHaveAttribute('aria-current', 'page');
+  // Page accounts: the server's command is an administrator's; a person reads who gives a workspace.
+  await settingsList(page).getByRole('link', { name: 'Page accounts' }).click();
+  await expect(dialog.locator('.page-account-new .field-hint')).toHaveText(
+    'Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_". The server’s administrator gives it a workspace.',
+  );
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);
@@ -150,7 +155,7 @@ test('the window\'s keys: the list is one stop of Tab with arrows, Home and End;
   const search = settingsWindow(page).getByRole('searchbox', { name: 'Search the settings' });
   await expect(list.getByRole('link', { name: 'Look' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(list.getByRole('link', { name: 'Agent sign-in' })).toBeFocused();
+  await expect(list.getByRole('link', { name: 'Arrange each morning' })).toBeFocused();
   await page.keyboard.press('End');
   await expect(list.getByRole('link', { name: 'Download and delete' })).toBeFocused();
   await page.keyboard.press('Home');
@@ -164,6 +169,7 @@ test('the window\'s keys: the list is one stop of Tab with arrows, Home and End;
   await page.keyboard.press('Tab');
   await expect(list.getByRole('link', { name: 'Look' })).toBeFocused();
   // Enter opens the entry and hands the keyboard to it.
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
@@ -195,6 +201,9 @@ test('the search: every word must be found in a name, a lead or a key word; Ente
   // Two words: both must be found.
   await search.fill('repository push');
   await expect.poll(() => shown(page)).toEqual(['Publishing']);
+  // A project's settings are on its card: the word in either language finds Projects.
+  await search.fill('project Einstellungen');
+  await expect.poll(() => shown(page)).toEqual(['Projects']);
   // A word from a name, in another case.
   await search.fill('ZONE');
   await expect.poll(() => shown(page)).toEqual(['Time zone']);
@@ -221,6 +230,8 @@ test('the search: every word must be found in a name, a lead or a key word; Ente
   await expect.poll(() => shown(page)).toEqual([de.Secrets]);
   await suche.fill('Zeitzone');
   await expect.poll(() => shown(page)).toEqual([de['Time zone']]);
+  await suche.fill('projekte einstellungen');
+  await expect.poll(() => shown(page)).toEqual([de.Projects]);
   await suche.fill('zebra');
   await expect(fenster.locator('.settings-none')).toHaveText(de['No setting matches “{text}”.'].replace('{text}', 'zebra'));
 });
@@ -296,8 +307,8 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
     await page.goto('/');
     await page.getByRole('button', { name: 'Account: Chief Admin' }).waitFor();
     expect(await structure(page)).toEqual({
-      Board: ['Look'],
-      Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board'],
+      Board: ['Look', 'Arrange each morning'],
+      Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board', 'Instructions for the assistant'],
       Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Workspace', 'Connectors'],
       Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
       Account: ['Time zone', 'Passkeys', 'Download and delete'],
@@ -311,6 +322,9 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
       await expect(dialog.getByRole('heading', { level: 2, name }), name).toBeVisible();
       await expect(settingsList(page).locator('[aria-current="page"] .settings-entry-name'), name).toHaveText(name);
     }
+    // Page accounts: the administrator reads the server's command.
+    await settingsList(page).getByRole('link', { name: 'Page accounts' }).click();
+    await expect(dialog.locator('.page-account-new .field-hint')).toContainText('Give it a workspace on the server, as any account: scripts/add-workspace with its handle.');
   } finally {
     await own.stop();
   }
@@ -417,7 +431,7 @@ test('in German: the menu, the headings and the entries in the account\'s langua
   expect(await menuNames(page)).toEqual([de.Arrange, de.Gallery, de['Shared with me'], de.Help, de['First steps'], de.Settings, de['Sign out']]);
   const held = await structure(page);
   expect(Object.keys(held)).toEqual(['Board', 'Agent', 'Daten', 'Teilen', 'Konto']);
-  expect(held.Agent).toEqual(['Anmeldung der Agenten', 'Modelle und Internet', 'Routinen', 'Nachrichten außerhalb des Boards']);
+  expect(held.Agent).toEqual(['Anmeldung der Agenten', 'Modelle und Internet', 'Routinen', 'Nachrichten außerhalb des Boards', 'Anweisungen für den Assistenten']);
   expect(held.Konto).toEqual(['Zeitzone', 'Herunterladen und löschen']);
   await expect(page.getByRole('navigation', { name: de.Settings })).toBeVisible();
   await settingsList(page).getByRole('link', { name: 'Dein Name in Kacheln' }).click();

@@ -112,8 +112,10 @@ export async function prepareWorkspace(opts: PrepareOptions): Promise<{ created:
     const seedEntries = judged ? Object.entries(judged.files) : [];
     const hasSeed = seedEntries.some(([rel]) => rel === 'board.json');
     // Copied in as work; whatever is copied in can be changed by the group.
-    // When seeding from an existing Hub-native board, skip the template's default widgets/board/theme
-    // so the user's Hub tiles, layout, and theme are preserved verbatim.
+    // When seeding from an existing Hub-native board, skip the template's board.json and theme.json
+    // (and a widgets/, which the template no longer has: its board starts empty, and its reference
+    // tiles are tooling under examples/, tooling.ts) so the user's Hub tiles, layout, and theme are
+    // preserved verbatim.
     await git.files.copyIn(templateDir, '.', {
       skipTop: hasSeed ? ['.git', 'node_modules', '.board', 'memory', 'widgets', 'board.json', 'theme.json'] : ['.git', 'node_modules', '.board', 'memory'],
       groupWritable: Boolean(opts.groups),

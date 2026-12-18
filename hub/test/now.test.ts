@@ -2,7 +2,7 @@
 // authenticated, the limits, expiry, the `now` event, `board.now`, and privacy.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { runTokenMay } from '../src/auth.ts';
+import { runTokenMay } from '@tilee/rules/run-paths';
 import { createHub, type Hub } from '../src/hub.ts';
 import { TILE_LINES_PER_MINUTE } from '../src/now-api.ts';
 import type { BoardResponse, NowItem, NowLineInput, NowRead } from '../src/shared/types.ts';

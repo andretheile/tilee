@@ -1,6 +1,5 @@
 {
   "en": {
-    "locale": "en-GB",
     "meters": "Meters",
     "addMeter": "Add meter",
     "editMeter": "Change meter",
@@ -54,7 +53,6 @@
     "couldNotSave": "Could not save: {reason}"
   },
   "de": {
-    "locale": "de-DE",
     "meters": "Zähler",
     "addMeter": "Zähler eintragen",
     "editMeter": "Zähler ändern",

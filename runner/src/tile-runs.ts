@@ -8,25 +8,15 @@
 // value, more than 500 files or 5 MB) is not sent at all: a part of it would run otherwise than
 // the person saw. The draft's problems name the file and why.
 //
-// The digest is the hub's rule (hub/src/tile-runs.ts), word for word; both are tested against
-// docs/test-vectors/tile-run.json.
+// The digest and the bounds are the hub's too (rules/tile-runs.ts).
 
-import { createHash } from 'node:crypto';
-import { exportPathProblem } from './export.ts';
+import { exportPathProblem } from '@tilee/rules/export-names';
+import { TILE_RUN_MAX_BYTES, TILE_RUN_MAX_FILES, tileRunDigest, type TileRunFile } from '@tilee/rules/tile-runs';
 import type { Git } from './git.ts';
 import { WIDGET_NAME } from './limits.ts';
 
-const TILE_RUN_MAX_BYTES = 5 * 1024 * 1024;
-const TILE_RUN_MAX_FILES = 500;
 /** A connector's name, as the hub takes `runsAt`. */
 const CONNECTOR_NAME = /^[a-z][a-z0-9-]{0,39}$/;
-
-export interface TileRunFile {
-  /** Relative to the tile's folder. */
-  path: string;
-  exec: boolean;
-  bytes: Buffer;
-}
 
 export interface TileRun {
   widget: string;
@@ -39,16 +29,6 @@ export interface TileRunsBuilt {
   runs: Map<string, TileRun>;
   /** Files that keep their tile from being sent, with why. */
   problems: { level: 'error'; file: string; message: string }[];
-}
-
-/** The digest of a tile's files: SHA-256 over them sorted by path, each `<path> NUL <x or -> NUL <length> NUL` and its bytes. */
-export function tileRunDigest(files: readonly TileRunFile[]): string {
-  const hash = createHash('sha256');
-  for (const file of [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
-    hash.update(`${file.path}\u0000${file.exec ? 'x' : '-'}\u0000${file.bytes.length}\u0000`, 'utf8');
-    hash.update(file.bytes);
-  }
-  return hash.digest('hex');
 }
 
 /**

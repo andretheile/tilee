@@ -1,6 +1,5 @@
 {
   "en": {
-    "locale": "en-GB",
     "perMonth": "a month",
     "perYear": "{amount} a year",
     "contracts": "Contracts",
@@ -58,7 +57,6 @@
     "nowCancelToday": "{name}: today is the last day to cancel"
   },
   "de": {
-    "locale": "de-DE",
     "perMonth": "im Monat",
     "perYear": "{amount} im Jahr",
     "contracts": "Verträge",
