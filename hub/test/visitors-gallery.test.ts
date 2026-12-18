@@ -44,7 +44,7 @@ async function offerTally(): Promise<string> {
 }
 
 /** The tiles' origin's answer, as a frame asks for it. */
-function load(url: string, headers: Record<string, string> = {}): Promise<Response> {
+async function load(url: string, headers: Record<string, string> = {}): Promise<Response> {
   const { pathname, search } = new URL(url);
   return world.hub.widgetApp.request(`${world.hub.config.widgetOrigin}${pathname}${search}`, { headers: { 'sec-fetch-dest': 'iframe', ...headers } });
 }
