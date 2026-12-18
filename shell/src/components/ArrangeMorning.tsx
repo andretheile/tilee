@@ -21,11 +21,11 @@ import { scheduleText } from './Routines.tsx';
 /** The time first offered, in the account's time zone. */
 const FIRST_TIME = '07:00';
 
-const CHANNEL_TEXT: Record<ChannelName, () => string> = { telegram: () => t('Telegram'), mail: () => t('Mail') };
+const CHANNEL_TEXT: Record<ChannelName, () => string> = { telegram: () => t('Telegram'), mail: () => t('Mail'), device: () => t('My devices') };
 
-/** The channels the person can be told on: Telegram once paired, mail once switched on. */
+/** The channels the person can be told on: Telegram once paired, mail once switched on, their devices once one is allowed. */
 function usableChannels(channels: ChannelsResponse | null): ChannelName[] {
-  return CHANNEL_NAMES.filter((name) => (name === 'telegram' ? channels?.telegram?.paired === true : channels?.mail?.on === true));
+  return CHANNEL_NAMES.filter((name) => (name === 'telegram' ? channels?.telegram?.paired === true : name === 'mail' ? channels?.mail?.on === true : (channels?.device?.devices.length ?? 0) > 0));
 }
 
 /** Why no routine can arrange the board here, in the routines panel's words; null when one can. */

@@ -3,6 +3,9 @@
 // the two listeners.
 
 import { ChannelHub } from './channels.ts';
+import { Devices } from './devices.ts';
+import { loadOrCreateVapidKey, WebPush, type PushNet } from './web-push.ts';
+import { PUBLIC_ONLY, systemLookup } from './net-guard.ts';
 import type { TelegramTimes } from './telegram.ts';
 import http from 'node:http';
 import path from 'node:path';
@@ -30,7 +33,7 @@ import { TileChatStore } from './tile-chats.ts';
 import { reported } from './said.ts';
 import { BusyNowFile } from './busy.ts';
 import { ConnectHub } from './connects.ts';
-import { DEFAULT_UPLOADS_LIMIT_MB, LOCAL_USER, type HubConfig } from './config.ts';
+import { DEFAULT_UPLOADS_LIMIT_MB, devicePushOn, LOCAL_USER, type HubConfig } from './config.ts';
 import { PairingNotices } from './pairing.ts';
 import { RunnerUploads } from './runner-uploads.ts';
 import { TileExports, type ExportBounds } from './export.ts';
@@ -151,6 +154,14 @@ export interface HubOptions {
   routineTickMs?: number;
   /** How often the hub looks for a tile's lines due on the phone; 0 starts no timer (tests call tick()). */
   lineTellTickMs?: number;
+  /** How often the devices' outbox is looked at besides when something is queued; 0 starts no timer (tests call pump()). */
+  deviceTickMs?: number;
+  /**
+   * How the hub reaches the push services. Tests only, in code: an address policy, a lookup, an
+   * authority and a check of the address for their stand-in. Without it the hub posts to the known
+   * push services at public addresses only; no setting of the environment reaches this.
+   */
+  pushNet?: PushNet;
   /** How long the hub waits for a whole request with a body of JSON (tests shorten it). */
   bodyTimeoutMs?: number;
   /** How long it waits for a whole request that takes a file (tests shorten it). */
@@ -584,6 +595,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     arranged: new ArrangedBoards({ store, timezone: (user) => accounts.timezone(user) ?? 'UTC', now: options.now }),
     // Made with the context, below.
     lineTells: null as unknown as LineTells,
+    // Made with the context below, where the server has notifications on devices on.
+    devices: null,
     checks: new CheckHub({
       db,
       triggers,
@@ -1054,6 +1067,29 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   // Accounts being deleted. A hub that stopped in the middle of one goes on from
   // where it was, and an account a restored backup brought back is deleted again.
   // A tile's lines on the phone, one timer for all accounts.
+  // Notifications on devices (web push), where the server has them on: the hub's key from its data
+  // folder, made at its first start; sent from start() until close().
+  if (server && devicePushOn(config)) {
+    const log = options.log ?? ((line: string) => console.error(line));
+    server.devices = new Devices({
+      db: server.db,
+      accounts: server.accounts,
+      push: new WebPush(loadOrCreateVapidKey(config.dataDir), config.publicOrigin, options.pushNet ?? { policy: PUBLIC_ONLY, lookup: systemLookup() }),
+      secret: loadOrCreateSecret(config.dataDir),
+      publicOrigin: config.publicOrigin,
+      server: () => server,
+      waiting: (user) => server.notices.waiting(context, user, server.invitations.isAdmin(user)),
+      publish: (user) => {
+        bus.publish(user, { event: 'channels', data: {} });
+        // A tile's menu offers its lines to the phone while a phone channel is there.
+        bus.publish(user, { event: 'board', data: {} });
+      },
+      noneLeft: (user) => server.channels.devicesGone(user),
+      log,
+      now: options.now,
+      tickMs: options.deviceTickMs,
+    });
+  }
   if (server) server.lineTells = new LineTells({ db: server.db, context, now: options.now, tickMs: options.lineTellTickMs, log: options.log ?? ((line) => console.error(line)) });
   if (server) server.deletions = new AccountDeletions(context, { log: options.log ?? ((line) => console.error(line)), now: options.now, times: options.deletionTimes, afterStep: options.deletionAfterStep });
   // Every write into an account's folders asks whether it still stands.
@@ -1213,6 +1249,9 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         server.channels.start(telegramRun.signal);
       }
 
+      // Notifications on devices are sent by the hub's one process, until close().
+      server?.devices?.start();
+
       // The collector of snapshot files runs by itself; what it removes no view links.
       if (server) {
         snapshotRun = new AbortController();
@@ -1268,6 +1307,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       context.server?.chat.close();
       context.server?.routines.close();
       context.server?.lineTells.close();
+      context.server?.devices?.close();
       context.server?.queries.close();
       context.server?.jobs.close();
       context.server?.uploads.close();

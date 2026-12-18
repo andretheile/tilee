@@ -1759,7 +1759,7 @@ function Message({ message, onSuggest, waiting, onSignIn, unavailableAction, tak
         )}
         <div className="chat-notice-text">
           {message.routine && <strong className="chat-notice-routine">{message.routine.title}: </strong>}
-          {message.notice === 'told' && <strong className="chat-notice-routine">{message.channel === 'mail' ? t('Sent to you by mail:') : t('Sent to you on Telegram:')} </strong>}
+          {message.notice === 'told' && <strong className="chat-notice-routine">{message.channel === 'mail' ? t('Sent to you by mail:') : message.channel === 'device' ? t('Sent to your devices:') : t('Sent to you on Telegram:')} </strong>}
           {/* The hub's or the runner's sentence in the page's language. */}
           <Markdown text={withoutFileRefs(saidText(message.text, message.textSaid), message.files)} />
           {message.files && message.files.length > 0 && <GivenFiles files={message.files} />}

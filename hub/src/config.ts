@@ -231,6 +231,12 @@ export interface HubConfig {
    * switches it on. Server mode only.
    */
   mailboxes?: boolean;
+  /**
+   * DEVICE_NOTIFICATIONS: notifications on a person's own devices (web push, devices.ts). On unless
+   * the administrator switches it off; off (or left out, as in a config made by hand) otherwise.
+   * Server mode only, and only where PUBLIC_ORIGIN is https or this machine (devicePushOn).
+   */
+  deviceNotifications?: boolean;
 }
 
 /** The bot's token file, and the address of Telegram's API. */
@@ -368,8 +374,21 @@ export function loadConfig(
     oidc: mode === 'server' ? parseOidcFile(env.OIDC_FILE, publicOrigin) : null,
     // Off unless the administrator switches it on, in server mode only.
     mailboxes: mode === 'server' && parseSwitch('MAILBOXES', env.MAILBOXES),
+    // On unless the administrator switches it off, in server mode only.
+    deviceNotifications: mode === 'server' && parseSwitch('DEVICE_NOTIFICATIONS', env.DEVICE_NOTIFICATIONS, true),
     ...parseMetricsSettings(env, port, widgetPort),
   };
+}
+
+/**
+ * Whether the hub offers notifications on devices: switched on, in server mode, and at an address
+ * where a browser gives push (https, or this machine, which browsers count as secure).
+ */
+export function devicePushOn(config: Pick<HubConfig, 'mode' | 'deviceNotifications' | 'publicOrigin'>): boolean {
+  if (config.mode !== 'server' || config.deviceNotifications !== true) return false;
+  const url = new URL(config.publicOrigin);
+  if (url.protocol === 'https:') return true;
+  return url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname.endsWith('.localhost') || url.hostname === '127.0.0.1' || url.hostname === '[::1]');
 }
 
 /** PASSKEYS and PASSKEY_ALGORITHMS; the list is read only while passkeys are on. */

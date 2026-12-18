@@ -106,6 +106,8 @@ export function webManifest(appName: string): string {
   return JSON.stringify({
     name: appName,
     short_name: appName,
+    // The installed app's identity, kept if its start address ever changes (its devices' notifications with it).
+    id: '/',
     start_url: '/',
     display: 'standalone',
     background_color: '#ffffff',

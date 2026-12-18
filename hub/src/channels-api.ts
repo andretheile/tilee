@@ -5,6 +5,14 @@
 //   PATCH  /api/channels/telegram         session: { "assistant": bool }; 409 not_paired
 //   DELETE /api/channels/telegram         session: unpair; the chat's number is forgotten
 //   PATCH  /api/channels/mail             session: { "on"?: bool, "assistant"?: bool }; 404 without mail, 409 no_address
+//   POST   /api/channels/device           session: { "endpoint", "keys": { "p256dh", "auth" } }, the browser's push
+//                                         subscription on this device: 201 { device, channels }; 400
+//                                         not_push_service (an address the hub does not post to) or
+//                                         bad_keys, 409 too_many_devices. The label comes from the request's
+//                                         User-Agent; the endpoint and keys never come back.
+//   PATCH  /api/channels/device           session: { "assistant": bool }; 409 no_device
+//   DELETE /api/channels/device/:id       session: the device takes nothing more; 404 unknown_device
+//   The device routes exist only while the server has notifications on devices on (devicePushOn).
 //   POST   /api/workspace/runs/:run/tell  an assistant's run token, its own run: { "text" } to the channels the
 //                                         person switched on for it; 200 { told }, 409 no_channel, 429 tell_limit
 //
@@ -18,10 +26,18 @@ import { z } from 'zod';
 import type { Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError, readBody, bodyMax } from './http.ts';
-import { CHANNEL_LIMITS, TELL_FILES_MAX, type ChannelsResponse, type TelegramPairingResponse, type TellResponse } from './shared/types.ts';
+import { deviceLabel } from './devices.ts';
+import { ENDPOINT_MAX } from './web-push.ts';
+import { CHANNEL_LIMITS, TELL_FILES_MAX, type ChannelsResponse, type DeviceAllowedResponse, type TelegramPairingResponse, type TellResponse } from './shared/types.ts';
 
 const telegramSchema = z.object({ assistant: z.boolean({ error: 'assistant must be true or false' }) }).strict();
 const mailSchema = z.object({ on: z.boolean({ error: 'on must be true or false' }).optional(), assistant: z.boolean({ error: 'assistant must be true or false' }).optional() }).strict();
+const deviceSchema = z
+  .object({
+    endpoint: z.string({ error: 'endpoint is required' }).min(1).max(ENDPOINT_MAX, { error: `endpoint may have at most ${ENDPOINT_MAX} characters` }),
+    keys: z.object({ p256dh: z.string({ error: 'keys.p256dh is required' }).max(200), auth: z.string({ error: 'keys.auth is required' }).max(100) }).strict(),
+  })
+  .strict();
 const FILE_REF = /^file:([0-9a-f]{24})$/;
 const tellSchema = z
   .object({
@@ -73,6 +89,33 @@ export function registerChannelRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (result === 'no_address') return apiError(c, 409, 'no_address', 'confirm an e-mail address for your account first, in Settings, E-mail address');
     return c.json(channels.state(c.get('user')) satisfies ChannelsResponse);
   });
+
+  const devices = server.devices;
+  if (devices) {
+    app.post('/api/channels/device', bodyMax(4096), async (c) => {
+      const body = await readBody(c, deviceSchema);
+      if (body instanceof Response) return body;
+      const user = c.get('user');
+      const allowed = devices.allow(user, body.endpoint, body.keys, deviceLabel(c.req.header('user-agent')));
+      if (!allowed.ok) {
+        if (allowed.code === 'too_many') return apiError(c, 409, 'too_many_devices', `at most ${channels.state(user).device?.max ?? 10} devices; remove one first`);
+        return apiError(c, 400, allowed.code, allowed.detail);
+      }
+      return c.json({ device: allowed.device, channels: channels.state(user) } satisfies DeviceAllowedResponse, 201);
+    });
+
+    app.patch('/api/channels/device', bodyMax(1024), async (c) => {
+      const body = await readBody(c, telegramSchema);
+      if (body instanceof Response) return body;
+      if (!channels.setDevice(c.get('user'), body.assistant)) return apiError(c, 409, 'no_device', 'allow notifications on a device first');
+      return c.json(channels.state(c.get('user')) satisfies ChannelsResponse);
+    });
+
+    app.delete('/api/channels/device/:id', (c) => {
+      if (!devices.remove(c.get('user'), c.req.param('id'))) return apiError(c, 404, 'unknown_device', 'there is no such device of yours');
+      return c.json(channels.state(c.get('user')) satisfies ChannelsResponse);
+    });
+  }
 
   app.post('/api/workspace/runs/:run/tell', bodyMax(64 * 1024), async (c) => {
     const run = c.get('run');

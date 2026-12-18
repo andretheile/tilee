@@ -150,6 +150,7 @@ describe('the page on a phone\'s home screen', () => {
     expect(JSON.parse(body)).toEqual({
       name: 'Tilee',
       short_name: 'Tilee',
+      id: '/',
       start_url: '/',
       display: 'standalone',
       background_color: '#ffffff',

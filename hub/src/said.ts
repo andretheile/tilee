@@ -310,6 +310,11 @@ export const HUB_SAID = {
   'channel.mail.daily_limit': 'Not sent by mail: {n} mails went out today, the most a day. It stays here on the board.',
   'channel.mail.not_available': 'Not sent by mail: mail cannot be sent right now. It stays here on the board.',
   'channel.mail.no_address': 'Not sent by mail: your account has no confirmed address. It stays here on the board.',
+  'channel.device.daily_limit': 'Not sent to your devices: {n} notifications went there today, the most a day. It stays here on the board.',
+  'channel.device.not_available': 'Not sent to your devices: this server sends no notifications now. It stays here on the board.',
+  'channel.device.refused': 'Not sent to a device of yours: its push service refused it. It stays here on the board.',
+  'channel.device.gave_up': 'Not sent to a device of yours: its push service could not be reached for too long. It stays here on the board.',
+  'channel.device.gone': 'A device of yours ({label}) takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Messages outside the board, if you want them there.',
   // A file of a message that did not go to Telegram, named, and why.
   'channel.telegram.file_daily_limit': 'The file {name} was not sent to Telegram: {n} messages went there today, the most a day, and each file is one of them. It is here on the board.',
   'channel.telegram.file_refused': 'The text went to Telegram, but not the file {name}: Telegram refused it ({reason}). It is here on the board.',

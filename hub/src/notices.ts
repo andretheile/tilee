@@ -253,10 +253,10 @@ export class NoticeStore {
   }
 
   /**
-   * The entries without what was dismissed, in the panel's order, with `unread` on the New ones, and
-   * the page's own problems that were dismissed.
+   * The entries without what was dismissed, in the panel's order, with `unread` on the New ones, the
+   * page's own problems that were dismissed, and how many entries wait.
    */
-  shown(account: string, entries: readonly Entry[]): { notices: Notice[]; pageDismissed: string[] } {
+  shown(account: string, entries: readonly Entry[]): { notices: Notice[]; pageDismissed: string[]; waiting: number } {
     const all = this.#db.prepare('SELECT key, seen_at, dismissed_at FROM notice_seen WHERE user_id = ?').all(account) as unknown as SeenRow[];
     const rows = new Map(all.map((r) => [r.key, r]));
     const out: Notice[] = [];
@@ -269,7 +269,15 @@ export class NoticeStore {
     const order = (group: NoticeGroup) => NOTICE_GROUPS.indexOf(group);
     out.sort((a, b) => order(a.group) - order(b.group) || (b.at ?? '').localeCompare(a.at ?? '') || a.key.localeCompare(b.key));
     const pageDismissed = all.filter((r) => r.key.startsWith(PAGE_PREFIX) && r.dismissed_at).map((r) => r.key).sort();
-    return { notices: out, pageDismissed };
+    // The number of what waits for the person: on the bell, on the icon, and in every notification (devices.ts).
+    const waiting = out.filter((n) => n.group === 'waiting').length;
+    return { notices: out, pageDismissed, waiting };
+  }
+
+  /** The number of what waits for the account's own person now (no session acts for it): the bell's Waiting. */
+  async waiting(ctx: HubContext, account: string, admin: boolean): Promise<number> {
+    const entries = await this.entries(ctx, { account, person: account, admin });
+    return this.shown(account, entries).waiting;
   }
 
   /**

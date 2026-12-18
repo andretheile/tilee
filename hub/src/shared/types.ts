@@ -4241,6 +4241,8 @@ export type Notice = NoticeFacts & {
 export interface NoticesResponse {
   notices: Notice[];
   pageDismissed: string[];
+  /** How many entries of the group Waiting there are: the number on the bell and on the icon, and in every notification. */
+  waiting: number;
 }
 
 /** Events on `GET /api/public/:token/events`. */
@@ -5288,10 +5290,25 @@ export function publishedFromOf(raw: unknown): PublishedFrom | null {
 
 // --- Channels -------------------------------------------------------------------------------------
 
-/** The ways the hub reaches a person outside the board: Telegram (one bot for the server) and mail. */
-export const CHANNEL_NAMES = ['telegram', 'mail'] as const;
+/**
+ * The ways the hub reaches a person outside the board: Telegram (one bot for the server), mail, and
+ * notifications on the person's own devices (web push, devices.ts).
+ */
+export const CHANNEL_NAMES = ['telegram', 'mail', 'device'] as const;
 export type ChannelName = (typeof CHANNEL_NAMES)[number];
-export const isChannelName = (value: unknown): value is ChannelName => value === 'telegram' || value === 'mail';
+export const isChannelName = (value: unknown): value is ChannelName => value === 'telegram' || value === 'mail' || value === 'device';
+
+/** At most this many devices an account allows notifications on. */
+export const DEVICES_MAX = 10;
+
+/** A device an account allowed notifications on, as the page sees it: never its address or its keys. */
+export interface DeviceEntry {
+  id: string;
+  /** Its browser and system, as the hub read them when it was allowed ("Safari on iPhone"). */
+  label: string;
+  /** When it was allowed. */
+  since: string;
+}
 
 /** Messages a day out per account and channel, and characters per message. */
 export const CHANNEL_LIMITS = { perDay: 40, textMax: 4000, pairingMinutes: 10, tellsPerRun: 5, tellTextMax: 8000 } as const;
@@ -5321,7 +5338,25 @@ export interface ChannelsResponse {
     assistant: boolean;
     sentToday: number;
   } | null;
+  /**
+   * Notifications on the person's devices; null when the server has them off (DEVICE_NOTIFICATIONS)
+   * or its public address is not https, where a browser gives no push.
+   */
+  device: {
+    /** The hub's public key, for the browser's subscription (`applicationServerKey`), base64url. */
+    key: string;
+    devices: DeviceEntry[];
+    assistant: boolean;
+    sentToday: number;
+    max: number;
+  } | null;
   perDay: number;
+}
+
+/** `POST /api/channels/device`: the device as the hub keeps it, and the channels' state. */
+export interface DeviceAllowedResponse {
+  device: DeviceEntry;
+  channels: ChannelsResponse;
 }
 
 /** `POST /api/channels/telegram/pairing`: the code, shown this once, good for 10 minutes and one use. */
