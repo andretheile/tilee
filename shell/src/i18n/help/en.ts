@@ -13,6 +13,19 @@ const p = (...paragraphs: (string | false | null | undefined)[]) => paragraphs.f
 const list = (...items: (string | false | null | undefined)[]) => items.filter(Boolean).map((item) => `- ${item}`).join('\n');
 
 /** "Telegram", "mail", "Telegram or mail": the ways a server may reach a person, by what is known of them. */
+/** Two ways or one, joined by `word`. */
+const list2 = (a: string | false, c: string | false, word: string) => [a, c].filter(Boolean).join(` ${word} `);
+
+/** When a tile's lines reach the phone: once Telegram is paired or a device allowed, as far as the page knows the server. */
+function phoneWhen(f: HelpFacts): string {
+  const ways = list2(
+    f.telegram !== false && (f.telegram === null ? 'your server offers Telegram and you paired it' : 'you paired Telegram'),
+    f.devices !== false && (f.devices === null ? 'your server offers notifications on devices and you allowed them on one' : 'you allowed notifications on a device'),
+    'or',
+  );
+  return f.telegram === null || f.devices === null ? `If ${ways}` : `Once ${ways}`;
+}
+
 function channels(f: HelpFacts, joiner: string): string {
   const names = [f.telegram !== false && 'Telegram', f.mail !== false && 'mail'].filter(Boolean);
   return names.join(joiner);
@@ -141,8 +154,8 @@ export const helpEn: HelpWriter = (f) => {
         body: p(
           `${b(t('Today'))}, the first row of your board, says what your day is about. Your tiles say it themselves, without any assistant: a birthday tomorrow, a paper to renew. Each line stands under its tile’s name and opens the tile. At rest you see one row, one line per tile, and a press below shows every line. On a day with nothing, the row is a low bar.`,
           `You, the assistant, a routine or a script can also put a line there in front, with the reason; it says who put it there when it was not you. Every line leaves by itself when its time is over; ${b(t('Hide'))} takes one away sooner. A tile’s line you hide stays away until the tile has something else to say.`,
-          f.telegram !== false &&
-            `${f.telegram === null ? 'If your server offers Telegram and you paired it' : 'Once you paired Telegram'} (see “Your account”), ${b(t('Also send its Today lines to my phone'))} in a tile’s ${b(t('More'))} menu sends each line that tile says here to your Telegram chat when its time begins, also while your board is closed${f.devices === false ? '' : ', and as a notification to the devices you allowed them on'}. It is your own switch, for your tiles and for those shared with you; at most 10 lines a day per tile and 20 in all go, and none with a link or an address in it goes to Telegram.`,
+          (f.telegram !== false || f.devices !== false) &&
+            `${phoneWhen(f)} (see “Your account”), ${b(t('Also send its Today lines to my phone'))} in a tile’s ${b(t('More'))} menu sends each line that tile says here ${list2(f.telegram !== false && 'to your Telegram chat', f.devices !== false && 'as a notification to the devices you allowed them on', 'and')} when its time begins, also while your board is closed. It is your own switch, for your tiles and for those shared with you; at most 10 lines a day per tile and 20 in all go${f.telegram === false ? '' : ', and none with a link or an address in it goes to Telegram'}.`,
           `A routine is a task your assistant does by itself on a schedule, such as a summary every morning. Its answers appear in the assistant’s conversation. Open ${b(at('routines'))} and press ${b(t('Add a routine'))}: give it a ${b(t('Title'))}, say ${b(t('When'))} it runs (${b(t('At a time of day'))} on the days you choose, with ${b(t('Add a time'))} for more times a day, or ${b(t('Every few minutes'))}, at most every 15 minutes), and write ${b(t('What the assistant does'))}. A routine can keep a tile current (${b(t('Keeps a tile current'))}), and with ${b(t('Quiet'))} it tells you something only when there is something to say.`,
           `A switch turns a routine off; ${b(t('Run now'))} runs it at once, and ${b(t('Edit'))} changes it. Times are in your time zone, which ${b(at('timezone'))} sets. The panel shows how many runs a day there may be.`,
           someChannel &&

@@ -12,6 +12,19 @@ const p = (...paragraphs: (string | false | null | undefined)[]) => paragraphs.f
 const list = (...items: (string | false | null | undefined)[]) => items.filter(Boolean).map((item) => `- ${item}`).join('\n');
 
 /** "Telegram", "E-Mail", "Telegram oder E-Mail": die Wege, auf denen ein Server jemanden erreichen kann. */
+/** Zwei Wege oder einer, verbunden mit `word`. */
+const list2 = (a: string | false, c: string | false, word: string) => [a, c].filter(Boolean).join(` ${word} `);
+
+/** Wann die Zeilen einer Kachel aufs Handy kommen: sobald Telegram verbunden oder ein Gerät erlaubt ist, soweit die Seite den Server kennt. */
+function phoneWhen(f: HelpFacts): string {
+  const ways = list2(
+    f.telegram !== false && (f.telegram === null ? 'dein Server Telegram anbietet und du es verbunden hast' : 'du Telegram verbunden hast'),
+    f.devices !== false && (f.devices === null ? 'dein Server Mitteilungen auf Geräten anbietet und du sie auf einem erlaubt hast' : 'du Mitteilungen auf einem Gerät erlaubt hast'),
+    'oder',
+  );
+  return f.telegram === null || f.devices === null ? `Wenn ${ways}` : `Sobald ${ways}`;
+}
+
 function channels(f: HelpFacts, joiner: string): string {
   const names = [f.telegram !== false && 'Telegram', f.mail !== false && 'E-Mail'].filter(Boolean);
   return names.join(joiner);
@@ -143,8 +156,8 @@ export const helpDe: HelpWriter = (f) => {
         body: p(
           `${b(t('Today'))}, die erste Reihe deines Boards, sagt, worum es heute geht. Deine Kacheln sagen es selbst, ganz ohne Assistent: ein Geburtstag morgen, ein Ausweis, der verlängert werden muss. Jede Zeile steht unter dem Namen ihrer Kachel und öffnet sie. In Ruhe siehst du eine Reihe, eine Zeile je Kachel, und ein Druck darunter zeigt alle Zeilen. An einem Tag ohne etwas ist die Reihe eine flache Leiste.`,
           `Du, der Assistent, eine Routine oder ein Skript können auch eine Zeile davor stellen, mit dem Grund; sie sagt, wer sie dorthin gestellt hat, wenn du es nicht warst. Jede Zeile geht von selbst, wenn ihre Zeit um ist; ${b(t('Hide'))} nimmt eine früher weg. Eine Zeile einer Kachel, die du ausblendest, bleibt weg, bis die Kachel etwas anderes zu sagen hat.`,
-          f.telegram !== false &&
-            `${f.telegram === null ? 'Wenn dein Server Telegram anbietet und du es verbunden hast' : 'Sobald du Telegram verbunden hast'} (siehe „Dein Konto“), schickt ${b(t('Also send its Today lines to my phone'))} im Menü ${b(t('More'))} einer Kachel jede Zeile, die sie hier sagt, in deinen Telegram-Chat, sobald ihre Zeit beginnt, auch wenn dein Board geschlossen ist${f.devices === false ? '' : ', und als Mitteilung an die Geräte, auf denen du sie erlaubt hast'}. Es ist dein eigener Schalter, für deine Kacheln und für die, die man mit dir teilt; höchstens 10 Zeilen am Tag je Kachel und 20 insgesamt gehen hinaus, und keine mit einem Link oder einer Adresse darin geht an Telegram.`,
+          (f.telegram !== false || f.devices !== false) &&
+            `${phoneWhen(f)} (siehe „Dein Konto“), schickt ${b(t('Also send its Today lines to my phone'))} im Menü ${b(t('More'))} einer Kachel jede Zeile, die sie hier sagt, ${list2(f.telegram !== false && 'in deinen Telegram-Chat', f.devices !== false && 'als Mitteilung an die Geräte, auf denen du sie erlaubt hast', 'und')}, sobald ihre Zeit beginnt, auch wenn dein Board geschlossen ist. Es ist dein eigener Schalter, für deine Kacheln und für die, die man mit dir teilt; höchstens 10 Zeilen am Tag je Kachel und 20 insgesamt gehen hinaus${f.telegram === false ? '' : ', und keine mit einem Link oder einer Adresse darin geht an Telegram'}.`,
           `Eine Routine ist eine Aufgabe, die dein Assistent von selbst nach Zeitplan erledigt, etwa eine Zusammenfassung jeden Morgen. Ihre Antworten erscheinen in der Unterhaltung des Assistenten. Öffne ${b(at('routines'))} und drück ${b(t('Add a routine'))}: Gib ihr einen ${b(t('Title'))}, sag, ${b(t('When'))} sie läuft (${b(t('At a time of day'))} an den Tagen, die du wählst, mit ${b(t('Add a time'))} für mehr Uhrzeiten am Tag, oder ${b(t('Every few minutes'))}, höchstens alle 15 Minuten), und schreib, ${b(t('What the assistant does'))}. Eine Routine kann eine Kachel aktuell halten (${b(t('Keeps a tile current'))}), und mit ${b(t('Quiet'))} meldet sie sich nur, wenn es etwas zu sagen gibt.`,
           `Ein Schalter schaltet eine Routine aus; ${b(t('Run now'))} lässt sie sofort laufen, und ${b(t('Edit'))} ändert sie. Die Zeiten gelten in deiner Zeitzone, die du unter ${b(at('timezone'))} einstellst. Das Fenster zeigt, wie viele Läufe es am Tag geben darf.`,
           someChannel &&
