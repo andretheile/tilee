@@ -126,7 +126,7 @@ describe('the schema version', () => {
   });
 
   it('a new folder, and an empty database file, are made at this hub\'s version, 64', async () => {
-    expect(SCHEMA_VERSION).toBe(64);
+    expect(SCHEMA_VERSION).toBe(65);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -779,7 +779,7 @@ describe('step 64: the routine that arranges the board', () => {
     insert.run('r_evening', 'Evening');
     db.close();
     openHubDb(dataDir).close();
-    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(64);
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
     expect(rows(dataDir, 'SELECT id, title, enabled, approved, arranges FROM routines ORDER BY id')).toEqual([
       { id: 'r_evening', title: 'Evening', enabled: 1, approved: 1, arranges: 0 },
       { id: 'r_morning', title: 'Morning', enabled: 1, approved: 1, arranges: 0 },
@@ -789,6 +789,52 @@ describe('step 64: the routine that arranges the board', () => {
     expect(() => after.prepare("UPDATE routines SET arranges = 2 WHERE id = 'r_evening'").run()).toThrow();
     after.close();
     const fresh = await tempDir('hub-step-64-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 65: notifications on devices', () => {
+  it('a database at 64 keeps its channel links, takes `device` among them, gets the devices and their outbox empty, and loses both with the account; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-65-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 17));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 64 });
+    for (const id of ['alice', 'bob']) db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, ?, 'x', '2026-12-01T00:00:00Z')").run(id, `${id} Example`);
+    db.prepare("INSERT INTO channel_links (user_id, channel, chat_id, assistant, since) VALUES ('alice', 'telegram', '9001', 1, '2026-12-01T00:00:00Z')").run();
+    db.prepare("INSERT INTO channel_links (user_id, channel, chat_id, assistant, since) VALUES ('alice', 'mail', NULL, 0, '2026-12-02T00:00:00Z')").run();
+    expect(() => db.prepare("INSERT INTO channel_links (user_id, channel, chat_id, assistant, since) VALUES ('bob', 'device', NULL, 0, '2026-12-02T00:00:00Z')").run()).toThrow(/CHECK/);
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
+    expect(rows(dataDir, 'SELECT * FROM channel_links ORDER BY channel')).toEqual([
+      { user_id: 'alice', channel: 'mail', chat_id: null, assistant: 0, since: '2026-12-02T00:00:00Z' },
+      { user_id: 'alice', channel: 'telegram', chat_id: '9001', assistant: 1, since: '2026-12-01T00:00:00Z' },
+    ]);
+    expect(rows(dataDir, 'SELECT * FROM devices')).toEqual([]);
+    expect(rows(dataDir, 'SELECT * FROM device_outbox')).toEqual([]);
+    const after = openHubDb(dataDir);
+    after.prepare("INSERT INTO channel_links (user_id, channel, chat_id, assistant, since) VALUES ('bob', 'device', NULL, 0, '2026-12-03T00:00:00Z')").run();
+    // One chat stays one account's.
+    expect(() => after.prepare("INSERT INTO channel_links (user_id, channel, chat_id, assistant, since) VALUES ('bob', 'telegram', '9001', 0, '2026-12-03T00:00:00Z')").run()).toThrow(/UNIQUE/);
+    const device = after.prepare("INSERT INTO devices (id, user_id, endpoint, p256dh, auth, label, created_at) VALUES (?, ?, ?, 'k', 'a', 'Safari · iPhone', '2026-12-03T00:00:00Z')");
+    device.run('dev_a', 'alice', 'https://web.push.apple.com/a');
+    device.run('dev_b', 'bob', 'https://fcm.googleapis.com/fcm/send/b');
+    expect(() => device.run('dev_c', 'bob', 'https://web.push.apple.com/a')).toThrow(/UNIQUE/);
+    const out = after.prepare("INSERT INTO device_outbox (user_id, device, topic, body, queued_at, due_at) VALUES (?, ?, 't', '{}', 1, 1)");
+    out.run('alice', 'dev_a');
+    out.run('bob', 'dev_b');
+    // A device that goes takes what waited for it.
+    after.prepare("DELETE FROM devices WHERE id = 'dev_b'").run();
+    expect(after.prepare('SELECT user_id FROM device_outbox').all()).toEqual([{ user_id: 'alice' }]);
+    after.prepare("DELETE FROM users WHERE id = 'alice'").run();
+    expect(after.prepare('SELECT * FROM devices').all()).toEqual([]);
+    expect(after.prepare('SELECT * FROM device_outbox').all()).toEqual([]);
+    expect(after.prepare('SELECT user_id, channel FROM channel_links').all()).toEqual([{ user_id: 'bob', channel: 'device' }]);
+    after.close();
+    const fresh = await tempDir('hub-step-65-new-');
     openHubDb(fresh).close();
     const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
     expect(objects(dataDir)).toEqual(objects(fresh));

@@ -1,4 +1,4 @@
--- user_version 64
+-- user_version 65
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -23,6 +23,15 @@ CREATE INDEX chat_runs_by_user ON chat_runs (user_id, status, seq);
 
 -- index chat_uploads_by_user on chat_uploads
 CREATE INDEX chat_uploads_by_user ON chat_uploads (user_id, created_at);
+
+-- index device_outbox_by_device on device_outbox
+CREATE INDEX device_outbox_by_device ON device_outbox (device);
+
+-- index device_outbox_due on device_outbox
+CREATE INDEX device_outbox_due ON device_outbox (due_at) WHERE sending = 0;
+
+-- index devices_by_user on devices
+CREATE INDEX devices_by_user ON devices (user_id);
 
 -- index gallery_contributions_by_user on gallery_contributions
 CREATE INDEX gallery_contributions_by_user ON gallery_contributions (user_id, made_at);
@@ -164,6 +173,10 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_connectors_2 on connectors
 
 -- index sqlite_autoindex_connectors_3 on connectors
+
+-- index sqlite_autoindex_devices_1 on devices
+
+-- index sqlite_autoindex_devices_2 on devices
 
 -- index sqlite_autoindex_embed_hosts_1 on embed_hosts
 
@@ -506,9 +519,9 @@ CREATE TABLE channel_days (
   ) STRICT;
 
 -- table channel_links on channel_links
-CREATE TABLE channel_links (
+CREATE TABLE "channel_links" (
     user_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    channel   TEXT NOT NULL CHECK (channel IN ('telegram', 'mail')),
+    channel   TEXT NOT NULL CHECK (channel IN ('telegram', 'mail', 'device')),
     chat_id   TEXT,
     assistant INTEGER NOT NULL DEFAULT 0,
     since     TEXT NOT NULL,
@@ -617,6 +630,32 @@ CREATE TABLE connectors (
     first_used_at TEXT,
     last_seen_at  TEXT,
     UNIQUE (user_id, name)
+  ) STRICT;
+
+-- table device_outbox on device_outbox
+CREATE TABLE device_outbox (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    device    TEXT NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+    topic     TEXT NOT NULL,
+    body      TEXT NOT NULL,
+    notify    INTEGER NOT NULL DEFAULT 1 CHECK (notify IN (0, 1)),
+    queued_at INTEGER NOT NULL,
+    tries     INTEGER NOT NULL DEFAULT 0,
+    due_at    INTEGER NOT NULL,
+    sending   INTEGER NOT NULL DEFAULT 0 CHECK (sending IN (0, 1))
+  ) STRICT;
+
+-- table devices on devices
+CREATE TABLE devices (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    endpoint   TEXT NOT NULL UNIQUE,
+    p256dh     TEXT NOT NULL,
+    auth       TEXT NOT NULL,
+    label      TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    last_ok    TEXT
   ) STRICT;
 
 -- table embed_hosts on embed_hosts
