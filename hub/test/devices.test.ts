@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { devicePushOn, loadConfig } from '../src/config.ts';
 import { deviceLabel, firstLine } from '../src/devices.ts';
 import type { ChannelsResponse, ChatMessage, ChatResponse, DeviceAllowedResponse, NoticesResponse, TelegramPairingResponse } from '../src/shared/types.ts';
 import { VAPID_KEY_FILE } from '../src/web-push.ts';
@@ -326,5 +327,22 @@ describe('switched off', () => {
     expect(fs.existsSync(path.join(world.dataDir, VAPID_KEY_FILE))).toBe(false);
     expect(server().channels.tellLine('carol', { telegram: null, title: 'T', text: 'x', widget: 'todo' })).toBe(false);
     expect(push.pushed).toEqual([]);
+  });
+});
+
+describe('the setting', () => {
+  it('DEVICE_NOTIFICATIONS is on unless switched off, in server mode, and offered only where a browser gives push: https or this machine', () => {
+    const config = (env: Record<string, string>) => loadConfig({ MODE: 'server', ...env }, []);
+    expect(config({}).deviceNotifications).toBe(true);
+    expect(config({ DEVICE_NOTIFICATIONS: 'off' }).deviceNotifications).toBe(false);
+    expect(() => config({ DEVICE_NOTIFICATIONS: 'maybe' })).toThrow(/DEVICE_NOTIFICATIONS must be "on" or "off"/);
+    expect(loadConfig({ MODE: 'local' }, []).deviceNotifications).toBe(false);
+    const on = (origin: string, deviceNotifications = true) => devicePushOn({ mode: 'server', deviceNotifications, publicOrigin: origin });
+    expect(on('https://board.example.org')).toBe(true);
+    expect(on('http://localhost:4400')).toBe(true);
+    expect(on('http://127.0.0.1:4400')).toBe(true);
+    expect(on('http://board.example.org')).toBe(false);
+    expect(on('http://192.168.1.20:4400')).toBe(false);
+    expect(on('https://board.example.org', false)).toBe(false);
   });
 });
