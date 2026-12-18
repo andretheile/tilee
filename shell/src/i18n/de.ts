@@ -4718,7 +4718,7 @@ export const de = {
   Notices: 'Mitteilungen',
   'Notices: a problem': 'Mitteilungen: ein Problem',
   'Notices: something waits for you': 'Mitteilungen: etwas wartet auf dich',
-  'Notices: {n} waiting for you': 'Mitteilungen: {n} warten auf dich',
+  'Notices: {n} thing waits for you|Notices: {n} things wait for you': 'Mitteilungen: {n} Sache wartet auf dich|Mitteilungen: {n} Sachen warten auf dich',
   'Nothing new. Nothing waits for you.': 'Nichts Neues. Nichts wartet auf dich.',
   'Unread:': 'Ungelesen:',
   'Waiting for you': 'Wartet auf dich',

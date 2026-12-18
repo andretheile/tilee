@@ -1,0 +1,171 @@
+// Notifications on this device (the channel `device`), the page's side: Settings, Messages outside the
+// board, shows the block with what passes the push service before anything is allowed; "Allow on this
+// device" asks the browser only from the press, and the device stands in the list marked as this one;
+// Remove takes it away. The bell shows the number of what waits, which the page also sets on the icon.
+// German in German; with DEVICE_NOTIFICATIONS off the block is not there.
+//
+// The browser's push is stood in by an init script: Notification.requestPermission, the worker's
+// registration and pushManager.subscribe give made-up answers, with a key pair made here and the
+// address of a known push service, so that the hub takes it. Nothing here makes the hub send, and no
+// real push service is ever contacted. The hub's side is hub/test/devices.test.ts.
+
+import { createECDH, randomBytes } from 'node:crypto';
+import type { BrowserContext, Page } from '@playwright/test';
+import type { AgentState } from '../support/fake-runner.ts';
+import { G } from '../support/german.ts';
+import { startServerHub, type ServerHub } from '../support/hub.ts';
+import { apiCall, createAccount, expect, signIn, test, uniqueHandle } from '../support/server.ts';
+
+const DAY = 24 * 60 * 60 * 1000;
+const CLAUDE: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
+
+/** The browser's push, stood in: what it was asked is kept on `window.__push`. */
+async function standInPush(context: BrowserContext): Promise<void> {
+  const ecdh = createECDH('prime256v1');
+  ecdh.generateKeys();
+  const subscription = {
+    endpoint: `https://web.push.apple.com/made-up-${randomBytes(8).toString('hex')}`,
+    keys: { p256dh: ecdh.getPublicKey().toString('base64url'), auth: randomBytes(16).toString('base64url') },
+  };
+  await context.addInitScript((made) => {
+    const record = { asked: 0, registered: 0, subscribed: 0, unsubscribed: 0, badges: [] as (number | null)[] };
+    (window as unknown as { __push: typeof record }).__push = record;
+    // What a browser keeps across a reload: the permission and the subscription.
+    let permission = (window.localStorage.getItem('__permission') ?? 'default') as NotificationPermission;
+    let current: unknown = null;
+    Object.defineProperty(Notification, 'permission', { get: () => permission, configurable: true });
+    Notification.requestPermission = async () => {
+      record.asked += 1;
+      permission = 'granted';
+      window.localStorage.setItem('__permission', permission);
+      return permission;
+    };
+    const subscriptionOf = () => ({ endpoint: made.endpoint, toJSON: () => made, unsubscribe: async () => ((record.unsubscribed += 1), (current = null), window.localStorage.removeItem('__subscribed'), true) });
+    const registration = {
+      pushManager: {
+        getSubscription: async () => current ?? (window.localStorage.getItem('__subscribed') ? subscriptionOf() : null),
+        subscribe: async () => {
+          record.subscribed += 1;
+          current = subscriptionOf();
+          window.localStorage.setItem('__subscribed', '1');
+          return current;
+        },
+      },
+    };
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        register: async () => ((record.registered += 1), registration),
+        ready: Promise.resolve(registration),
+        getRegistration: async () => (record.registered > 0 || window.localStorage.getItem('__subscribed') ? registration : undefined),
+      },
+    });
+    Object.defineProperty(navigator, 'setAppBadge', { configurable: true, value: async (n?: number) => void record.badges.push(n ?? null) });
+    Object.defineProperty(navigator, 'clearAppBadge', { configurable: true, value: async () => void record.badges.push(0) });
+  }, subscription);
+}
+
+const record = (page: Page) => page.evaluate(() => (window as unknown as { __push: { asked: number; registered: number; subscribed: number; unsubscribed: number; badges: (number | null)[] } }).__push);
+const block = (page: Page) => page.locator('dialog.settings-dialog').getByTestId('device-channel');
+
+test('the block says what passes the push service; Allow asks the browser only from the press, the device is marked as this one, and Remove takes it away', async ({ world, server }) => {
+  const { page, runner } = await world.user('dev', { name: 'Ada Example' });
+  await standInPush(page.context());
+  await runner.connect();
+  await page.goto('/settings/messages');
+  const part = block(page);
+  await expect(part).toHaveAttribute('data-state', 'none');
+  await expect(part.getByRole('heading', { name: 'Notifications on this device' })).toBeVisible();
+  await expect(part).toContainText('passes the push service of your phone’s or browser’s maker in encrypted form');
+  // Nothing was asked of the browser, and no worker registered, before the press.
+  expect(await record(page)).toMatchObject({ asked: 0, registered: 0, subscribed: 0 });
+  // The worker is served from the board's own origin, without a fetch handler.
+  const worker = await page.request.get(`${server.url}/sw.js`);
+  expect(worker.status()).toBe(200);
+  expect(worker.headers()['content-type']).toMatch(/javascript/);
+  expect(await worker.text()).not.toMatch(/addEventListener\(\s*['"]fetch['"]/);
+
+  await part.getByRole('button', { name: 'Allow on this device' }).click();
+  await expect(part).toHaveAttribute('data-state', 'here');
+  expect(await record(page)).toMatchObject({ asked: 1, registered: 1, subscribed: 1 });
+  const device = part.getByTestId('device');
+  await expect(device).toHaveCount(1);
+  await expect(device).toHaveAttribute('data-here', 'true');
+  await expect(device).toContainText(/Chrome · /);
+  await expect(device).toContainText('This device');
+  await expect(part.getByRole('button', { name: 'Allow on this device' })).toHaveCount(0);
+  // The page gets an id, a label and a date: never the address or the keys.
+  const channels = await (await page.request.get(`${server.url}/api/channels`)).text();
+  expect(channels).not.toContain('web.push.apple.com');
+  // Still this device after a reload.
+  await page.reload();
+  await expect(block(page)).toHaveAttribute('data-state', 'here');
+
+  await block(page).getByRole('button', { name: /^Remove / }).click();
+  await expect(block(page)).toHaveAttribute('data-state', 'none');
+  await expect(block(page).getByTestId('device')).toHaveCount(0);
+  expect((await record(page)).unsubscribed).toBe(1);
+  await expect(block(page).getByRole('button', { name: 'Allow on this device' })).toBeVisible();
+});
+
+test('the bell shows the number of what waits, and the page sets it on the icon', async ({ world }) => {
+  const { page, runner } = await world.user('cnt', { name: 'Ada Example' });
+  await standInPush(page.context());
+  await runner.connect();
+  await runner.reportAgents({ claude: CLAUDE });
+  await page.goto('/');
+  const bell = page.getByTestId('notices-button');
+  await expect(bell).toHaveAccessibleName('Notices');
+  await expect(page.getByTestId('notices-count')).toHaveCount(0);
+  await expect.poll(async () => (await record(page)).badges.at(-1)).toBe(0);
+  // A sign-in of the agent that ends within three days waits for the person.
+  await runner.setAgent('claude', { expiresAt: new Date(Date.now() + 2 * DAY).toISOString() });
+  await expect(page.getByTestId('notices-count')).toHaveText('1', { timeout: 10_000 });
+  await expect(bell).toHaveAccessibleName('Notices: 1 thing waits for you');
+  await expect(page.getByTestId('notices-dot')).toHaveCount(0);
+  await expect.poll(async () => (await record(page)).badges.at(-1)).toBe(1);
+});
+
+test('in German, in German', async ({ world, server }) => {
+  const { page, runner } = await world.user('ger', { name: 'Ada Example' });
+  await standInPush(page.context());
+  await runner.connect();
+  await runner.reportAgents({ claude: { ...CLAUDE, expiresAt: new Date(Date.now() + 2 * DAY).toISOString() } });
+  await page.goto('/');
+  expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
+  await page.goto('/settings/messages');
+  const part = block(page);
+  await expect(part.getByRole('heading', { name: G('Notifications on this device') })).toBeVisible();
+  await expect(part).toContainText('verschlüsselt über den Push-Dienst des Herstellers');
+  await part.getByRole('button', { name: G('Allow on this device') }).click();
+  await expect(part.getByTestId('device')).toContainText(G('This device'));
+  await expect(page.getByTestId('notices-button')).toHaveAccessibleName(G('Notices: {n} thing waits for you|Notices: {n} things wait for you', { n: 1 }));
+});
+
+test.describe('switched off', () => {
+  let hub: ServerHub;
+  let stop: () => Promise<void>;
+  test.beforeAll(async () => {
+    ({ hub, stop } = await startServerHub({ DEVICE_NOTIFICATIONS: 'off' }));
+  });
+  test.afterAll(async () => {
+    await stop();
+  });
+
+  test('DEVICE_NOTIFICATIONS off: Settings has no such block, and the page never asks the browser', async ({ browser }) => {
+    const handle = uniqueHandle('off');
+    await createAccount(hub, handle, 'Ada Example');
+    const context = await browser.newContext({ baseURL: hub.url });
+    try {
+      await standInPush(context);
+      await signIn(context, hub, handle);
+      const page = await context.newPage();
+      await page.goto('/settings/messages');
+      await expect(page.locator('dialog.settings-dialog').getByTestId('channels-settings')).toBeVisible();
+      await expect(block(page)).toHaveCount(0);
+      expect(await record(page)).toMatchObject({ asked: 0, registered: 0 });
+    } finally {
+      await context.close();
+    }
+  });
+});

@@ -647,7 +647,7 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
     dot === 'problem'
       ? t('Notices: a problem')
       : waiting > 0
-        ? t('Notices: {n} waiting for you', { n: waiting })
+        ? t('Notices: {n} thing waits for you|Notices: {n} things wait for you', { n: waiting })
         : dot === 'waits'
           ? t('Notices: something waits for you')
           : t('Notices');
