@@ -61,6 +61,7 @@ import { adminMail } from './mail-texts.ts';
 import { OnboardingHub } from './onboarding.ts';
 import { PageStore } from './pages.ts';
 import { servedPageBuild, withPageBuild } from './page-build.ts';
+import { isPublicDocument, MANIFEST_PATH, withHomeScreen } from './static.ts';
 import { createProvisionerApp, listenOnSocket } from './provisioner-api.ts';
 import { ProvisionHub, type ProvisionTimes } from './provisioning.ts';
 import { PushStore } from './push.ts';
@@ -1146,7 +1147,8 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       const shellServer = http.createServer(serverOptions, (req, res) => {
         res.once('finish', () => metrics.recordHttpResponse('shell', res.statusCode));
         const url = req.url ?? '/';
-        if (!vite || isApiPath(url.split('?')[0] ?? '/')) {
+        const pathname = url.split('?')[0] ?? '/';
+        if (!vite || isApiPath(pathname) || pathname === MANIFEST_PATH) {
           void honoShell(req, res);
           return;
         }
@@ -1367,9 +1369,11 @@ async function startVite(config: HubConfig, server: http.Server): Promise<ViteLi
     plugins: [
       {
         name: 'page-build',
-        transformIndexHtml: async (html: string) => {
+        // `originalUrl`: the address asked for, before Vite's fallback made it /index.html.
+        transformIndexHtml: async (html: string, { path, originalUrl }: { path: string; originalUrl?: string }) => {
           const build = await servedPageBuild(config);
-          return build ? withPageBuild(html, build) : html;
+          const page = withHomeScreen(html, config.appName, isPublicDocument((originalUrl ?? path).split('?')[0] ?? '/'));
+          return build ? withPageBuild(page, build) : page;
         },
       },
     ],

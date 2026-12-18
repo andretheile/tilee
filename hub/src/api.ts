@@ -52,7 +52,7 @@ import { sendPageBuild } from './page-build.ts';
 import { madeForPeople, peopleInfo, whosePage } from './people.ts';
 import { sessionStream } from './session-streams.ts';
 import { connectionOf, sseHead, sseResponse } from './sse.ts';
-import { isPageRoute, serveShell } from './static.ts';
+import { isPageRoute, MANIFEST_PATH, serveManifest, serveShell } from './static.ts';
 import {
   allPinnedWidgets,
   BOARD_VIEWS,
@@ -486,6 +486,9 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   );
 
   app.all('/api/*', (c) => apiError(c, 404, 'not_found', `no endpoint ${c.req.method} ${c.req.path}`));
+
+  // The web app manifest is the hub's (it names the operator's app), in dev mode too (hub.ts).
+  app.get(MANIFEST_PATH, serveManifest(config));
 
   // In dev mode Vite serves the shell before requests reach this app. The page of a handle is a
   // public path like the page's API: the same limit, in the same table.

@@ -64,6 +64,73 @@ export function isPageRoute(pathname: string): boolean {
 const PUBLIC_ROUTE = /^\/p\/([A-Za-z0-9_-]{1,100})\/?$/;
 
 /**
+ * Whether the document at `pathname` shows something of one person to anyone, a person's page or a
+ * public link, rather than the app: added to a phone's home screen, it opens that page again under
+ * its own title, so its document has neither the app's manifest nor its name (withHomeScreen).
+ */
+export function isPublicDocument(pathname: string): boolean {
+  return isPageRoute(pathname) || PUBLIC_ROUTE.test(pathname);
+}
+
+const MANIFEST_LINK = /\s*<link rel="manifest" [^>]*>/;
+const APP_TITLE_META = /(\s*<meta name="apple-mobile-web-app-title" content=")[^"]*("[^>]*>)/;
+
+/**
+ * The page's document (shell/index.html) as a phone's home screen reads it: the app's documents
+ * carry the operator's app name as the name under the icon; a public document loses that name and
+ * the manifest's link (isPublicDocument). The icon stays on both.
+ */
+export function withHomeScreen(html: string, appName: string, publicDocument: boolean): string {
+  if (publicDocument) return html.replace(MANIFEST_LINK, '').replace(APP_TITLE_META, '');
+  return html.replace(APP_TITLE_META, (_, before: string, after: string) => `${before}${escapeAttribute(appName)}${after}`);
+}
+
+function escapeAttribute(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** The address of the web app manifest (for Android and desktop browsers), linked by shell/index.html. */
+export const MANIFEST_PATH = '/manifest.webmanifest';
+
+/**
+ * The web app manifest: the same for everyone who asks, without a session. It starts at the board
+ * (`/`), not at the address the app was added from, which may be a settings route or a one-time
+ * link (an invitation, a password reset). The colours are the page's light ground (the theme-color
+ * metas of shell/index.html); the icons lie in shell/public, each also usable as a maskable icon
+ * (the mark keeps to the middle of the square).
+ */
+export function webManifest(appName: string): string {
+  const icons = [192, 512].flatMap((size) =>
+    (['any', 'maskable'] as const).map((purpose) => ({ src: `/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose })),
+  );
+  return JSON.stringify({
+    name: appName,
+    short_name: appName,
+    start_url: '/',
+    display: 'standalone',
+    background_color: '#ffffff',
+    theme_color: '#ffffff',
+    icons,
+  });
+}
+
+/** Answers the manifest, like an unhashed file of the build: checked again on each use, by its ETag. */
+export function serveManifest(config: HubConfig) {
+  const body = webManifest(config.appName);
+  const etag = etagFor(body);
+  return (c: Context): Response => {
+    const headers: Record<string, string> = {
+      'Content-Type': TYPES['.webmanifest'] ?? 'application/manifest+json',
+      'Cache-Control': 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+      ETag: etag,
+    };
+    if (matchesIfNoneMatch(c.req.header('if-none-match'), etag)) return new Response(null, { status: 304, headers });
+    return c.body(body, 200, headers);
+  };
+}
+
+/**
  * The shell loads nothing from third parties; this policy makes the browser enforce that. `frames`
  * are the embed hosts this load may frame, each checked again here.
  */
@@ -191,6 +258,7 @@ export function serveShell(ctx: HubContext) {
     headers['Content-Security-Policy'] = shellCsp(config, scope.frames);
     // The id of the build, from the file as it is on disk (page-build.ts).
     let html = withPageBuild(index.toString('utf8'), pageBuildOf(index));
+    html = withHomeScreen(html, config.appName, isPublicDocument(pathname));
     html = html.replace('<head>', `<head>\n    <meta name="board-frame-hosts" content="${scope.frames.join(' ')}" />`);
     if (scope.indexing) {
       delete headers['X-Robots-Tag'];

@@ -80,3 +80,99 @@ describe('the id of the page', () => {
     expect(stream.events.filter((e) => e.event === 'build')).toEqual([]);
   });
 });
+
+describe('the page on a phone\'s home screen', () => {
+  const SHELL = path.join(import.meta.dirname, '..', '..', 'shell');
+  const ICONS = ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
+
+  /** The real document of the page and its icons, as the build puts them in the hub's dist. */
+  function writeShell(): void {
+    writeIndex(fs.readFileSync(path.join(SHELL, 'index.html'), 'utf8'));
+    for (const icon of ICONS) fs.copyFileSync(path.join(SHELL, 'public', icon), path.join(world.hub.config.shellDistDir, icon));
+  }
+
+  const ICON_LINK = '<link rel="apple-touch-icon" href="/apple-touch-icon.png" />';
+  const MANIFEST_LINK = '<link rel="manifest" href="/manifest.webmanifest" />';
+  const NAME = /<meta name="apple-mobile-web-app-title" content="([^"]*)"/;
+
+  async function documentAt(pathname: string, as?: string): Promise<string> {
+    const res = await world.request('GET', pathname, as ? { as } : {});
+    expect(res.status, pathname).toBe(200);
+    expect(res.headers.get('set-cookie'), pathname).toBeNull();
+    return res.text();
+  }
+
+  it('has the icon, the app\'s name and the manifest on the app\'s documents, signed in or not', async () => {
+    writeShell();
+    for (const [pathname, as] of [['/', 'alice'], ['/', undefined], ['/help', undefined], ['/settings', 'alice']] as const) {
+      const html = await documentAt(pathname, as);
+      expect(html, pathname).toContain(ICON_LINK);
+      expect(html, pathname).toContain(MANIFEST_LINK);
+      expect(NAME.exec(html)?.[1], pathname).toBe('Tilee');
+    }
+  });
+
+  it('carries the operator\'s own app name, escaped, in the document and the manifest', async () => {
+    await world.close();
+    world = await createWorld({ routineTickMs: 0, config: { pages: true, appName: 'Kachel & "Co"' } });
+    world.addUser('alice');
+    writeShell();
+    expect(NAME.exec(await documentAt('/', 'alice'))?.[1]).toBe('Kachel &amp; &quot;Co&quot;');
+    const manifest = (await (await world.request('GET', '/manifest.webmanifest')).json()) as { name: string; short_name: string };
+    expect([manifest.name, manifest.short_name]).toEqual(['Kachel & "Co"', 'Kachel & "Co"']);
+  });
+
+  it('keeps a person\'s page and a public link what they are: the icon, but neither the manifest nor the name', async () => {
+    writeShell();
+    for (const kind of ['published', 'draft']) {
+      const res = await world.api('PUT', `/api/workspace/snapshot/${kind}`, { token: 'alice', body: { commit: 'abc1234', files: boardFiles() } });
+      expect(res.status, res.text).toBe(200);
+    }
+    const token = ((await world.api('POST', '/api/shares/todo/public-link', { as: 'alice' })).body.url as string).split('/p/')[1]!;
+    expect((await world.api('PUT', '/api/me/page', { as: 'alice', body: { enabled: true } })).status).toBe(200);
+    // A page and a link that do not exist are served the same document.
+    for (const pathname of ['/alice', '/alice/', `/p/${token}`, '/nobody', '/p/unknown-token']) {
+      const html = await documentAt(pathname);
+      expect(html, pathname).toContain(ICON_LINK);
+      expect(html, pathname).not.toContain('rel="manifest"');
+      expect(html, pathname).not.toContain('apple-mobile-web-app-title');
+    }
+  });
+
+  it('answers the manifest and the icons without a session, the same for everyone, checked again by their ETag', async () => {
+    writeShell();
+    const res = await world.request('GET', '/manifest.webmanifest');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/manifest+json');
+    expect(res.headers.get('cache-control')).toBe('no-cache');
+    expect(res.headers.get('set-cookie')).toBeNull();
+    const body = await res.text();
+    expect(JSON.parse(body)).toEqual({
+      name: 'Tilee',
+      short_name: 'Tilee',
+      start_url: '/',
+      display: 'standalone',
+      background_color: '#ffffff',
+      theme_color: '#ffffff',
+      icons: [192, 512].flatMap((size) =>
+        ['any', 'maskable'].map((purpose) => ({ src: `/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose })),
+      ),
+    });
+    // A signed-in person gets the same file.
+    const signedIn = await world.request('GET', '/manifest.webmanifest', { as: 'alice' });
+    expect(await signedIn.text()).toBe(body);
+    expect(signedIn.headers.get('set-cookie')).toBeNull();
+    const etag = res.headers.get('etag')!;
+    const again = await world.request('GET', '/manifest.webmanifest', { headers: { 'if-none-match': etag } });
+    expect(again.status).toBe(304);
+
+    for (const icon of ICONS) {
+      const file = await world.request('GET', `/${icon}`);
+      expect(file.status, icon).toBe(200);
+      expect(file.headers.get('content-type'), icon).toBe('image/png');
+      expect(file.headers.get('cache-control'), icon).toBe('no-cache');
+      expect(file.headers.get('set-cookie'), icon).toBeNull();
+      expect(new Uint8Array(await file.arrayBuffer())).toEqual(new Uint8Array(fs.readFileSync(path.join(SHELL, 'public', icon))));
+    }
+  });
+});
