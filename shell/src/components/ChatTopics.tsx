@@ -253,7 +253,14 @@ export function ChatTopics({ logRef, messages, atBottom, onNewest, children }: C
     <div className="chat-log-wrap" data-topics={shown ?? undefined} style={{ '--chat-scrollbar': `${size.scrollbar}px` } as React.CSSProperties}>
       {children}
       {shown === 'rail' && (
-        <nav className="chat-topics" aria-label={t('Your questions')} style={{ '--step': `${step}px` } as React.CSSProperties} onKeyDown={onRailKey}>
+        <nav
+          className="chat-topics"
+          aria-label={t('Your questions')}
+          style={{ '--step': `${step}px` } as React.CSSProperties}
+          onKeyDown={onRailKey}
+          // Out of the marks, the one in the tab order is the current one again.
+          onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && setFocusId(null)}
+        >
           <ol>
             {topics.map((topic) => (
               <li key={topic.id} data-gap={topic.gap ? '' : undefined} aria-hidden={topic.kind === 'tick' ? true : undefined}>
@@ -276,7 +283,8 @@ export function ChatTopics({ logRef, messages, atBottom, onNewest, children }: C
                       setFocusId(topic.id);
                       showTip(topic.id, event.currentTarget);
                     }}
-                    onBlur={() => setTip((now) => (now?.id === topic.id ? null : now))}
+                    // Still pointed at, it keeps its title.
+                    onBlur={(event) => !event.currentTarget.matches(':hover') && setTip((now) => (now?.id === topic.id ? null : now))}
                   />
                 )}
               </li>
