@@ -73,15 +73,17 @@ export function checkTask(task, file = 'task.json') {
     for (const [i, step] of task.look.entries()) {
       const problem = lookProblem(step);
       if (problem) fail(file, `look[${i}]: ${problem}`);
+      if (step.tile !== undefined && step.tile !== 'new' && !(step.tile in tiles)) fail(file, `look[${i}]: tile "${step.tile}" is neither one of the task's tiles nor "new"`);
     }
   }
   return task;
 }
 
+/** A regular expression, once its {vars} are filled. */
 const isPattern = (source) => {
   if (typeof source !== 'string' || source === '') return false;
   try {
-    new RegExp(source, 'iu');
+    new RegExp(source.replace(/\{[a-z][a-z0-9-]*(?::long)?\}/g, 'x'), 'iu');
     return true;
   } catch {
     return false;
@@ -94,13 +96,14 @@ const isPattern = (source) => {
  * the name a pattern; `role` one role or a list of roles; with `checked`, ticked or not), or by its
  * text (`{ text }`). Steps: `shows` (it is visible), `press` (an element, pressed), `type` (`text`
  * typed `into` an element, with `enter` then Enter), `stays` (the page loaded again, then shows).
+ * A step is in the tile the task is about, or in the task's tile `tile` names.
  */
 export function lookProblem(step) {
   if (!step || typeof step !== 'object' || Array.isArray(step)) return 'a step is an object';
   const kinds = ['shows', 'press', 'type', 'stays'].filter((k) => k in step);
   if (kinds.length !== 1) return 'a step is one of shows, press, type, stays';
   const [kind] = kinds;
-  const allowed = { shows: ['shows'], stays: ['stays'], press: ['press'], type: ['type', 'into', 'enter'] }[kind];
+  const allowed = { shows: ['shows'], stays: ['stays'], press: ['press'], type: ['type', 'into', 'enter'] }[kind].concat('tile');
   for (const key of Object.keys(step)) if (!allowed.includes(key)) return `"${key}" is not a field of a ${kind} step (${allowed.join(', ')})`;
   const target = kind === 'type' ? step.into : step[kind];
   if (kind === 'type' && (typeof step.type !== 'string' || step.type === '')) return 'type is the text to type';

@@ -33,5 +33,10 @@
     {
       "check": "no-problems"
     }
+  ],
+  "look": [
+    {
+      "shows": "\\b(?:99|100)\\b"
+    }
   ]
 }

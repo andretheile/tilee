@@ -411,21 +411,22 @@ export async function runTask(hub, session, rawTask, rep, log, options = {}) {
     const name = nameOf(key);
     if (name && boardAfter.widgets?.[name]?.manifest?.refresh) refreshed[key] = await refreshNow(hub, name);
   }
-  // The look, before the board is read again: a browser that ran the tile has reported its errors.
-  let looked = null;
-  const lookAt = task.checks.some((c) => c.tile === 'new') ? 'new' : Object.keys(task.tiles)[0];
-  if (options.look && task.job === 'builder' && lookAt) {
-    looked = nameOf(lookAt) ? await options.look({ task, rep, name: nameOf(lookAt) }) : { ok: false, words: lookAt === 'new' ? 'no new tile to look at' : `the tile "${lookAt}" is gone`, pictures: [] };
-  }
-  if (Object.keys(refreshed).length > 0 || looked) boardAfter = await hub.get('/api/board?view=published');
-  const problemsAfter = await problemsOf(hub, boardAfter);
-
+  if (Object.keys(refreshed).length > 0) boardAfter = await hub.get('/api/board?view=published');
   const tiles = {};
   for (const [key, name] of Object.entries(baseline.names)) {
     tiles[key] = { name, before: tilesBefore[key], after: await observeTile(hub, boardAfter, name, { languages }) };
   }
   if (fresh) tiles.new = { name: fresh, before: null, after: await observeTile(hub, boardAfter, fresh, { languages }) };
   for (const [key, result] of Object.entries(refreshed)) if (tiles[key]?.after) tiles[key].after.refreshed = result;
+  // The look, once the tiles' data was read (a step may tick something off) and before the board's
+  // problems are: a browser that ran the tile has reported its errors by then.
+  let looked = null;
+  const lookAt = task.checks.some((c) => c.tile === 'new') ? 'new' : Object.keys(task.tiles)[0];
+  if (options.look && task.job === 'builder' && lookAt) {
+    const names = Object.fromEntries([...Object.keys(baseline.names), 'new'].map((key) => [key, nameOf(key)]).filter(([key, name]) => name && tiles[key]?.after));
+    looked = names[lookAt] ? await options.look({ task, rep, name: names[lookAt], names }) : { ok: false, words: lookAt === 'new' ? 'no new tile to look at' : `the tile "${lookAt}" is gone`, pictures: [] };
+  }
+  const problemsAfter = await problemsOf(hub, looked ? await hub.get('/api/board?view=published') : boardAfter);
   const routinesAfter = await routines(hub);
   const seen = {
     run: talk.run,

@@ -47,5 +47,26 @@
     {
       "check": "no-problems"
     }
+  ],
+  "look": [
+    {
+      "press": {
+        "role": [
+          "checkbox",
+          "switch"
+        ],
+        "name": "passport"
+      }
+    },
+    {
+      "stays": {
+        "role": [
+          "checkbox",
+          "switch"
+        ],
+        "name": "passport",
+        "checked": true
+      }
+    }
   ]
 }

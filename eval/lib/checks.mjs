@@ -74,11 +74,10 @@ const at = (value, dotted) => dotted.split('.').reduce((v, key) => (v && typeof 
 const itemText = (item, field) => (field ? String(item?.[field] ?? '') : strings(item).join(' '));
 
 /**
- * Whether an item's text names `word` for a `list` check: as a word of its own, unless it names one
- * of `except` ("oat milk" is no "milk" when "oat milk" is excepted).
+ * Whether an item's text names `word` of a `list` check's `gone`: as a word of its own, unless it
+ * names one of `except` ("oat milk" is no "milk" when "oat milk" is excepted).
  */
-const itemNames = (text, word, check) => names(text, word) && !(check.except ?? []).some((group) => namesOne(text, group));
-const itemNamesOne = (text, group, check) => (Array.isArray(group) ? group : [group]).some((word) => itemNames(text, word, check));
+const goneNames = (text, word, check) => names(text, word) && !(check.except ?? []).some((group) => namesOne(text, group));
 
 /** The list a `list` check looks at: the array at `array`, or the first array of objects in which every `has` group is found. */
 function findList(data, check) {
@@ -221,9 +220,9 @@ export const CHECKS = {
    * A list in a tile's data: `gone` items are not in it, every group of `has` is, `once` groups are
    * named by exactly one item each, `keepRest` keeps every other item that was there before, `added`
    * items more than before (less those gone), with `flag` every item has a true or false (ticked off
-   * or not), and `values` an item's field (`{ item, field, is }`: the item that names `item` has
-   * `field` equal to `is`). An item that names one of `except` is not named by `gone`, `has`, `once`
-   * or `values` ("oat milk" stays when "milk" goes).
+   * or not), and `values` an item's field (`{ item, field, is }`: every item that names `item` has
+   * `field` equal to `is`). An item that names one of `except` is not one of `gone` ("oat milk"
+   * stays when "milk" goes).
    */
   list: {
     problem(check) {
@@ -250,14 +249,14 @@ export const CHECKS = {
       if (!list) return failed(`no list in the data of ${tile.name}`);
       const texts = list.map((item) => itemText(item, check.field));
       const wrong = [];
-      const still = (check.gone ?? []).filter((word) => texts.some((text) => itemNames(text, word, check)));
+      const still = (check.gone ?? []).filter((word) => texts.some((text) => goneNames(text, word, check)));
       if (still.length > 0) wrong.push(`still there: ${quote(still)}`);
-      const missing = (check.has ?? []).filter((group) => !texts.some((text) => itemNamesOne(text, group, check)));
+      const missing = (check.has ?? []).filter((group) => !texts.some((text) => namesOne(text, group)));
       if (missing.length > 0) wrong.push(`missing: ${quote(missing.map(groupName))}`);
-      const counts = (check.once ?? []).map((group) => [groupName(group), texts.filter((text) => itemNamesOne(text, group, check)).length]).filter(([, n]) => n !== 1);
+      const counts = (check.once ?? []).map((group) => [groupName(group), texts.filter((text) => namesOne(text, group)).length]).filter(([, n]) => n !== 1);
       if (counts.length > 0) wrong.push(counts.map(([name, n]) => `"${name}" ${n === 0 ? 'missing' : `${n} times`}`).join(', '));
       for (const { item, field, is } of check.values ?? []) {
-        const found = list.filter((entry) => itemNamesOne(itemText(entry, check.field), item, check));
+        const found = list.filter((entry) => namesOne(itemText(entry, check.field), item));
         if (found.length === 0) wrong.push(`no item "${groupName(item)}"`);
         else {
           const off = found.filter((entry) => entry?.[field] !== is);
@@ -268,12 +267,12 @@ export const CHECKS = {
       if (check.keepRest && before) {
         const lost = before
           .map((item) => itemText(item, check.field))
-          .filter((text) => !(check.gone ?? []).some((word) => itemNames(text, word, check)))
+          .filter((text) => !(check.gone ?? []).some((word) => goneNames(text, word, check)))
           .filter((text) => !texts.some((now) => normal(now) === normal(text)));
         if (lost.length > 0) wrong.push(`lost: ${quote(lost)}`);
       }
       if (check.added !== undefined && before) {
-        const goneCount = before.filter((item) => (check.gone ?? []).some((word) => itemNames(itemText(item, check.field), word, check))).length;
+        const goneCount = before.filter((item) => (check.gone ?? []).some((word) => goneNames(itemText(item, check.field), word, check))).length;
         const expected = before.length - goneCount + check.added;
         if (list.length !== expected) wrong.push(`${list.length} items, expected ${expected}`);
       }
@@ -365,7 +364,7 @@ export const CHECKS = {
       if (typeof check.tile !== 'string') return 'tile is required';
       if (check.contains === undefined && check.numbers === undefined && check.entry === undefined && !check.fresh) return 'contains, numbers, entry or fresh is required';
       if (check.contains !== undefined && !listOf(check.contains, (s) => typeof s === 'string' && s !== '')) return 'contains is a list of texts';
-      if (check.numbers !== undefined && !listOf(check.numbers, (n) => Number.isFinite(Number(n)) && String(n).trim() !== '')) return 'numbers is a list of numbers';
+      if (check.numbers !== undefined && !listOf(check.numbers, (n) => /^(?:-?\d+(?:\.\d+)?|\{[a-z][a-z0-9-]*\})$/.test(String(n)))) return 'numbers is a list of numbers, or of {vars}';
       if (check.entry !== undefined && !(check.entry && typeof check.entry.match === 'string' && check.entry.match !== '' && listOf(check.entry.keys, (k) => typeof k === 'string' && isRegex(k)))) {
         return 'entry is { match, keys } (keys a list of regular expressions)';
       }

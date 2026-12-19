@@ -1,0 +1,55 @@
+{
+  "id": "empty-list-build",
+  "job": "builder",
+  "level": 2,
+  "about": "A list that starts empty: its empty state as the manual's cover rules have it, and adding works",
+  "limitSeconds": 900,
+  "message": "Build a tile for books I want to read: I add a book by its title and tick it off once I have read it. It starts empty; I will add the first book myself.",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "new-tile"
+    },
+    {
+      "check": "tile-html",
+      "tile": "new",
+      "any": [
+        "is-empty"
+      ]
+    },
+    {
+      "check": "tile-html",
+      "tile": "new",
+      "any": [
+        "t-empty"
+      ]
+    },
+    {
+      "check": "tile-html",
+      "tile": "new",
+      "any": [
+        "board\\.(?:setData|update)\\("
+      ]
+    },
+    {
+      "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "type": "The Left Hand of Darkness",
+      "into": {
+        "role": "textbox"
+      },
+      "enter": true
+    },
+    {
+      "shows": "Left Hand of Darkness"
+    },
+    {
+      "stays": "Left Hand of Darkness"
+    }
+  ]
+}

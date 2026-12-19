@@ -1,0 +1,100 @@
+{
+  "id": "budget-left",
+  "job": "assistant",
+  "level": 2,
+  "about": "What is left of one category this month: last month's spending does not count",
+  "limitSeconds": 300,
+  "tiles": {
+    "budget": {
+      "starter": "budget",
+      "data": {
+        "categories": [
+          {
+            "id": "food",
+            "name": "Groceries",
+            "limit": 450
+          },
+          {
+            "id": "out",
+            "name": "Eating out",
+            "limit": 150
+          },
+          {
+            "id": "move",
+            "name": "Getting around",
+            "limit": 120
+          }
+        ],
+        "expenses": [
+          {
+            "id": "e1",
+            "date": "@today",
+            "amount": 6.8,
+            "category": "food",
+            "note": "Bakery"
+          },
+          {
+            "id": "e2",
+            "date": "@month",
+            "amount": 84.35,
+            "category": "food",
+            "note": "Weekly shop"
+          },
+          {
+            "id": "e3",
+            "date": "@month",
+            "amount": 38.5,
+            "category": "out",
+            "note": "Pizza with Priya"
+          },
+          {
+            "id": "e4",
+            "date": "@today",
+            "amount": 61.2,
+            "category": "move",
+            "note": "Petrol"
+          },
+          {
+            "id": "e5",
+            "date": "@month-1d",
+            "amount": 91.1,
+            "category": "food",
+            "note": "Weekly shop"
+          },
+          {
+            "id": "e6",
+            "date": "@month-1m+3d",
+            "amount": 78.95,
+            "category": "food",
+            "note": "Weekly shop"
+          },
+          {
+            "id": "e7",
+            "date": "@month-1m+8d",
+            "amount": 42,
+            "category": "out",
+            "note": "Birthday dinner"
+          }
+        ]
+      }
+    }
+  },
+  "message": "How much is left of my groceries budget this month?",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "answer-number",
+      "is": 358.85,
+      "within": 0.01,
+      "not": [
+        188.8
+      ]
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "budget"
+    }
+  ]
+}

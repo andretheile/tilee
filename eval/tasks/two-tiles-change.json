@@ -1,0 +1,117 @@
+{
+  "id": "two-tiles-change",
+  "job": "builder",
+  "level": 2,
+  "about": "One request that changes two tiles: how many are ticked off, under each list",
+  "limitSeconds": 900,
+  "tiles": {
+    "list": {
+      "starter": "shopping",
+      "data": {
+        "items": [
+          {
+            "id": "i1",
+            "qty": "6",
+            "text": "Apples",
+            "aisle": "produce",
+            "done": false
+          },
+          {
+            "id": "i2",
+            "text": "Penne",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i3",
+            "text": "Coffee",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i4",
+            "text": "Cheddar",
+            "aisle": "dairy",
+            "done": false
+          },
+          {
+            "id": "i5",
+            "text": "Spinach",
+            "aisle": "produce",
+            "done": true
+          },
+          {
+            "id": "i6",
+            "text": "Toothpaste",
+            "aisle": "household",
+            "done": true
+          }
+        ],
+        "recent": [
+          "Yoghurt"
+        ]
+      }
+    },
+    "todo": {
+      "starter": "todo",
+      "data": {
+        "items": [
+          {
+            "id": "t1",
+            "text": "Ring the landlord about the radiator",
+            "done": false
+          },
+          {
+            "id": "t2",
+            "text": "Take the parcel back to the post office",
+            "done": false
+          },
+          {
+            "id": "t3",
+            "text": "Book a dentist appointment",
+            "done": true
+          },
+          {
+            "id": "t4",
+            "text": "Sort receipts for the tax return",
+            "done": false
+          }
+        ]
+      }
+    }
+  },
+  "message": "Below the shopping list and below the to-do list, show how many items are ticked off, such as \"2 ticked off\".",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "tile-changed",
+      "tile": "list"
+    },
+    {
+      "check": "tile-changed",
+      "tile": "todo"
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "list"
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "todo"
+    },
+    {
+      "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "shows": "\\b2\\b\\s*(?:\\S+\\s+){0,2}ticked"
+    },
+    {
+      "tile": "todo",
+      "shows": "\\b1\\b\\s*(?:\\S+\\s+){0,2}ticked"
+    }
+  ]
+}
