@@ -5,15 +5,16 @@
 // a second appends one line to the file TILEE_LOAD_OBSERVE names: the second's latenesses, the
 // process's memory and its processor time (all threads, the workers included), and the number of
 // its active handles and requests (sockets, timers, files: what a leak of connections leaves).
-// A hub started with --expose-gc also gets, once a minute, its heap right after a full collection
-// (`heapAfterGc`), the measure of a leak that the heap's ups and downs between collections hide.
+// A hub started with --expose-gc also gets, once a minute (every TILEE_LOAD_GC_SECONDS seconds when
+// that is set), its heap right after a full collection (`heapAfterGc`), the measure of a leak that
+// the heap's ups and downs between collections hide.
 
 import fs from 'node:fs';
 import { performance } from 'node:perf_hooks';
 
 const file = process.env.TILEE_LOAD_OBSERVE;
 const SAMPLE_MS = 10;
-const GC_EVERY_LINES = 60;
+const GC_EVERY_LINES = Number(process.env.TILEE_LOAD_GC_SECONDS) || 60;
 
 if (file) {
   let samples = [];

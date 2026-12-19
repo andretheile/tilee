@@ -50,9 +50,9 @@ export class World {
   }
 
   /** Copies the seeded data folder and starts the hub on it. */
-  async start({ exposeGc = false, sleepAfterMinutes = 1 } = {}) {
+  async start({ exposeGc = false, gcSeconds = undefined, sleepAfterMinutes = 1 } = {}) {
     fs.cpSync(this.seed.dataDir, this.dataDir, { recursive: true });
-    this.hub = new HubProcess({ dir: this.dir, dataDir: this.dataDir, accounts: this.accounts.length, sleepAfterMinutes, exposeGc, log: this.log });
+    this.hub = new HubProcess({ dir: this.dir, dataDir: this.dataDir, accounts: this.accounts.length, sleepAfterMinutes, exposeGc, gcSeconds, log: this.log });
     this.run = await recordedRun();
     return this.hub.start();
   }

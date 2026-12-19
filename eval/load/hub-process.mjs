@@ -42,7 +42,7 @@ export function hubBuilt() {
  * embedding service, no gallery but the one the build carries), the provisioner's socket in `dir`
  * (nothing sleeps until a provisioner says in its inventory that it starts and stops workspaces).
  */
-export function hubEnv({ dir, dataDir, port, widgetPort, accounts, sleepAfterMinutes }) {
+export function hubEnv({ dir, dataDir, port, widgetPort, accounts, sleepAfterMinutes, gcSeconds }) {
   const env = {
     PATH: process.env.PATH,
     HOME: process.env.HOME,
@@ -63,14 +63,16 @@ export function hubEnv({ dir, dataDir, port, widgetPort, accounts, sleepAfterMin
     PROVISIONER_SOCKET: path.join(dir, 'hub.sock'),
     SLEEP_AFTER: String(sleepAfterMinutes),
     TILEE_LOAD_OBSERVE: path.join(dir, 'observe.jsonl'),
+    ...(gcSeconds ? { TILEE_LOAD_GC_SECONDS: String(gcSeconds) } : {}),
   };
   return env;
 }
 
 export class HubProcess {
   /**
-   * @param {{ dir: string, dataDir: string, accounts: number, sleepAfterMinutes?: number, exposeGc?: boolean, log?: (line: string) => void }} options
-   *   `exposeGc` starts the hub with --expose-gc, so that the observer reads the heap after a collection
+   * @param {{ dir: string, dataDir: string, accounts: number, sleepAfterMinutes?: number, exposeGc?: boolean, gcSeconds?: number, log?: (line: string) => void }} options
+   *   `exposeGc` starts the hub with --expose-gc, so that the observer reads the heap after a
+   *   collection, every `gcSeconds` (60 when not given)
    */
   constructor(options) {
     this.options = { sleepAfterMinutes: 1, exposeGc: false, log: () => {}, ...options };
