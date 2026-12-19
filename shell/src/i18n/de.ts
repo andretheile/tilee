@@ -4920,4 +4920,57 @@ export const de = {
   'Ready-made tiles you can take onto your board once you have one. Each one shows made-up data, never anybody’s own.':
     'Fertige Kacheln, die du auf dein Board nehmen kannst, sobald du eins hast. Jede zeigt ausgedachte Daten, nie die von jemandem.',
   'You chose this tile before you signed up. Add it to your board when you like.': 'Du hast diese Kachel vor deiner Registrierung gewählt. Leg sie auf dein Board, wann du magst.',
+  // Apps mit Zugriff (MCP): die Seite, auf der man eine KI-App aufs Board lässt (Authorize.tsx), der
+  // Eintrag in den Einstellungen (Apps.tsx), eine Nachricht aus einer App im Chat, eine von einer App
+  // vorgeschlagene Routine und die Fehler dazu (errors.ts).
+  'Apps with access': 'Apps mit Zugriff',
+  'AI apps of yours, such as Claude or ChatGPT, that you let use your board with your assistant’s rights. Each one keeps its access until you remove it here.':
+    'Deine KI-Apps, etwa Claude oder ChatGPT, die du mit den Rechten deines Assistenten auf dein Board lässt. Jede behält ihren Zugriff, bis du ihn hier entfernst.',
+  'MCP Claude ChatGPT Gemini AI app phone access OAuth#search': 'MCP Claude ChatGPT Gemini KI App Handy Telefon Zugriff OAuth',
+  'Let {app} use your board?': '{app} auf dein Board lassen?',
+  'The app': 'Die App',
+  'Confirmed by its address at {host}': 'Bestätigt durch ihre Adresse bei {host}',
+  'It gave this name itself: nothing confirms it.': 'Diesen Namen hat sie sich selbst gegeben: Nichts bestätigt ihn.',
+  'Afterwards you go to': 'Danach geht es weiter zu',
+  'A program on this computer': 'Ein Programm auf diesem Computer',
+  'What it may do': 'Was sie darf',
+  'Read your tiles and their data, the tiles shared with you, Today and your routines': 'Deine Kacheln und ihre Daten lesen, die mit dir geteilten Kacheln, Heute und deine Routinen',
+  'Change the data of your tiles and Today, and propose routines': 'Die Daten deiner Kacheln und Heute ändern und Routinen vorschlagen',
+  'Send messages to your assistant and read its answers': 'Deinem Assistenten Nachrichten schicken und seine Antworten lesen',
+  'Always, for every app': 'Immer, für jede App',
+  'Your assistant takes a message from the app as yours, and can do more than the app itself.': 'Dein Assistent nimmt eine Nachricht der App als deine und kann mehr als die App selbst.',
+  'Go on only if you started this yourself, just now, in this app. It keeps what you allow here until you remove it in {place}, and what it reads, the tiles others share with you too, goes to the company behind the app.':
+    'Mach nur weiter, wenn du das gerade eben selbst in dieser App angestoßen hast. Sie behält, was du hier erlaubst, bis du es in {place} entfernst, und was sie liest, auch die Kacheln, die andere mit dir teilen, geht an die Firma hinter der App.',
+  'Enter your password: letting an app in asks for it every time.': 'Gib dein Passwort ein: Wer eine App hereinlässt, wird jedes Mal danach gefragt.',
+  'Don’t allow': 'Nicht erlauben',
+  'Don’t allow tells the app that you said no. Not now tells it nothing and leads to your board.': '„Nicht erlauben“ sagt der App, dass du Nein gesagt hast. „Nicht jetzt“ sagt ihr nichts und führt zu deinem Board.',
+  'No app is asking for access to your board here right now. Start again in the app.': 'Gerade bittet hier keine App um Zugriff auf dein Board. Fang in der App neu an.',
+  'This app cannot get access': 'Diese App kann keinen Zugriff bekommen',
+  'Back to the app': 'Zurück zur App',
+  'The app’s request is not one this server can answer. Go back to the app and start again there.': 'Auf diese Anfrage der App kann dieser Server nicht antworten. Geh zurück zur App und fang dort neu an.',
+  'This server answered with an address the page does not go to, so it stays here. Start again in the app.': 'Der Server hat mit einer Adresse geantwortet, zu der die Seite nicht geht, deshalb bleibt sie hier. Fang in der App neu an.',
+  'Your board’s address for apps': 'Die Adresse deines Boards für Apps',
+  'In your AI app, add this address as a remote MCP server. The app then opens a page of this board, where you sign in and choose what it may do.':
+    'Füge diese Adresse in deiner KI-App als entfernten MCP-Server hinzu. Die App öffnet dann eine Seite dieses Boards, auf der du dich anmeldest und wählst, was sie darf.',
+  'An app reaches your board as your assistant would, never further: it never shares a tile, approves a routine, sees a secret or changes a tile’s code. What it reads goes to the company behind it.':
+    'Eine App erreicht dein Board so, wie dein Assistent es würde, nie weiter: Sie teilt nie eine Kachel, erlaubt keine Routine, sieht kein Secret und ändert nie den Code einer Kachel. Was sie liest, geht an die Firma hinter ihr.',
+  'Apps that have access': 'Apps, die Zugriff haben',
+  'No app has access to your board.': 'Keine App hat Zugriff auf dein Board.',
+  'Returns to {host}': 'Kehrt zurück zu {host}',
+  'Remove access': 'Zugriff entfernen',
+  'May: {rights}': 'Darf: {rights}',
+  'Since {date}': 'Seit {date}',
+  'Last used {when}': 'Zuletzt benutzt {when}',
+  'Message your assistant': 'Deinem Assistenten schreiben',
+  'Remove the access of {app}?': 'Den Zugriff von {app} entfernen?',
+  '{app} can then do nothing more on your board, at once. To use it again, let it in again from the app.': '{app} kann dann sofort nichts mehr auf deinem Board tun. Um sie wieder zu nutzen, lass sie aus der App heraus wieder herein.',
+  'Sent from {app}': 'Gesendet aus {app}',
+  'An app you connected proposed this routine.': 'Eine App, die du verbunden hast, hat diese Routine vorgeschlagen.',
+  'You are acting for a page account. An app gets access to your own account only: switch back to it first.': 'Du handelst gerade für ein Seitenkonto. Eine App bekommt nur Zugriff auf dein eigenes Konto: Wechsle zuerst dorthin zurück.',
+  'Your board has as many apps with access as it may. Remove one in {place} first.': 'Dein Board hat so viele Apps mit Zugriff, wie es haben darf. Entferne zuerst eine in {place}.',
+  'This server does not know this app: it did not register here, or its address names no app.': 'Dieser Server kennt diese App nicht: Sie hat sich hier nicht angemeldet, oder ihre Adresse nennt keine App.',
+  'This server could not read what the app says about itself at its address. Try again in a while; if it goes on, the app has to fix it.':
+    'Dieser Server konnte nicht lesen, was die App unter ihrer Adresse über sich sagt. Versuch es in einer Weile noch einmal; wenn es so bleibt, muss die App das beheben.',
+  'This app wants to send you back to an address this server does not allow, so it gets no access. Nothing was sent to it.':
+    'Diese App will dich zu einer Adresse zurückschicken, die dieser Server nicht erlaubt, deshalb bekommt sie keinen Zugriff. Ihr wurde nichts geschickt.',
 } as const satisfies Record<string, string>;

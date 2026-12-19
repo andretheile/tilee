@@ -13925,3 +13925,147 @@ summary.code-file-name {
 .routine-arranges-option .field-hint {
   white-space: normal;
 }
+
+/* Apps with access (Authorize.tsx): the consent page, inside the sign-in pages' card. First what the
+   app is and where it returns to, then its rights, the warning, the password and the three answers. */
+.authorize {
+  margin-top: 18px;
+}
+
+.authorize-facts {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.authorize-fact {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.authorize-fact dt {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.authorize-fact dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: var(--fs-m);
+  overflow-wrap: anywhere;
+}
+
+.authorize-fact-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.authorize-fact[data-confirmed] .authorize-fact-note svg {
+  color: var(--board-accent);
+}
+
+.authorize-rights {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.authorize-rights legend {
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+.authorize-right {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: var(--fs-m);
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.authorize-right input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--board-accent);
+}
+
+.authorize-right input:disabled {
+  cursor: default;
+}
+
+.authorize-right > span {
+  display: grid;
+  gap: 2px;
+}
+
+.authorize-right-note {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.authorize-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.authorize-warning svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.authorize-warning p {
+  margin: 0;
+}
+
+.authorize-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.auth-card > .authorize-actions {
+  margin-top: 22px;
+}
+
+/* A finger needs room on a phone: each answer is a whole row, the first one first. */
+@media (pointer: coarse), (max-width: 480px) {
+  .authorize-right input {
+    width: 20px;
+    height: 20px;
+    margin-top: 1px;
+  }
+
+  .authorize-actions .button {
+    flex: 1 1 100%;
+    min-height: 44px;
+  }
+}
+
+/* Apps with access in the settings (Apps.tsx): an app's rights and times, and removing its access. */
+.app-grant-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+}
+
+.app-grant-confirm {
+  display: grid;
+  gap: 8px;
+}
+
+.app-grant-confirm .field-hint {
+  margin: 0;
+}

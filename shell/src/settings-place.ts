@@ -32,6 +32,7 @@ export type SettingsEntry =
   | 'timezone'
   | 'passkeys'
   | 'sign-ins'
+  | 'apps'
   | 'account';
 
 /** The two entries that lead out of the window, to a page of their own. */
@@ -80,6 +81,7 @@ const NAMES: Record<SettingsEntry, (state: NameState | null) => string> = {
   timezone: () => t('Time zone'),
   passkeys: () => t('Passkeys'),
   'sign-ins': () => t('Sign-ins'),
+  apps: () => t('Apps with access'),
   account: (state) => (state === null || offersAccountSettings(state) ? t('Download and delete') : t('Download your tiles')),
 };
 
@@ -109,6 +111,7 @@ const SLUGS: Record<ShownEntry, string> = {
   timezone: 'time-zone',
   passkeys: 'passkeys',
   'sign-ins': 'sign-ins',
+  apps: 'apps-with-access',
   account: 'account',
 };
 

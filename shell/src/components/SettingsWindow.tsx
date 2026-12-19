@@ -12,6 +12,7 @@ import { t } from '../i18n/index.ts';
 import { entryName, isLeaving, offersAccountSettings, settingsPath, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
 import { StorageNote, TimezonePanel, useStorage, zoneLabel } from './Account.tsx';
 import { AgentsPanel } from './Agents.tsx';
+import { AppsSettings } from './Apps.tsx';
 import { ArrangeMorningEntry } from './ArrangeMorning.tsx';
 import { ChannelsSettings } from './Channels.tsx';
 import { DatabaseSettings } from './Database.tsx';
@@ -430,6 +431,8 @@ function EntryContent({ entry, state, client, focus, onModels, onRoutines, onFir
       return <PasskeysSettings state={state} client={client} />;
     case 'sign-ins':
       return <SignInsSettings state={state} client={client} />;
+    case 'apps':
+      return <AppsSettings state={state} client={client} />;
     case 'account':
       return (
         <div className="settings-body account-tab">
