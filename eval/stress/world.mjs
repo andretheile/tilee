@@ -63,10 +63,10 @@ export class World {
   }
 
   /** The runner of account number `i`, not started. */
-  runnerOf(i, { runMs = this.options.runMs } = {}) {
+  runnerOf(i, { runMs = this.options.runMs, recorder = this.recorder } = {}) {
     const board = boardOf(i, this.options.tiles, { query: this.accounts[i].query });
     const account = { ...this.accounts[i], files: board.files, commit: board.commit, history: board.history };
-    return new StandInRunner({ origin: this.hub.origin, account, address: addressOf(i, 'runner'), recorder: this.recorder, run: this.run, runMs });
+    return new StandInRunner({ origin: this.hub.origin, account, address: addressOf(i, 'runner'), recorder, run: this.run, runMs });
   }
 
   /** Starts the runners of the accounts numbered in `indices`, 20 at once; resolves when each is connected or refused. */
@@ -81,9 +81,9 @@ export class World {
   }
 
   /** A page of account number `i`, not signed in. */
-  pageOf(i, { reopen = false, trackRuns = false, address = addressOf(i, 'page') } = {}) {
+  pageOf(i, { reopen = false, trackRuns = false, address = addressOf(i, 'page'), recorder = this.recorder } = {}) {
     const account = this.accounts[i];
-    return new StandInPage({ origin: this.hub.origin, account, password: this.password, address, recorder: this.recorder, chat: this.runners.has(account.handle), reopen, trackRuns });
+    return new StandInPage({ origin: this.hub.origin, account, password: this.password, address, recorder, chat: this.runners.has(account.handle), reopen, trackRuns });
   }
 
   /** Pages of the accounts numbered in `indices`, each signed in and loaded, 20 at once. */
