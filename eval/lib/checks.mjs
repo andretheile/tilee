@@ -9,8 +9,14 @@
 //   tiles    { <key>: { name, before: { data, revision, html }, after: { data, updatedAt, revision, html, pinned } } }
 //            the task's own tiles, and `new` for the tile the builder added (if it added one)
 //   added    the names of the tiles that are on the published board now and were not before
-//   problems { before: [...], after: [...] } the board's problems (GET /api/board), before and after
-// and answers { ok, words }: words say what failed, so that a result file reads without the run.
+//   problems { before: [...], after: [...] } the board's problems (GET /api/board) and the runtime
+//            errors browsers reported of its tiles (GET /api/check), before and after
+//   routines { before: [...], after: [...] } the account's routines (GET /api/routines), or null
+//   look     what a browser saw of the tile, with --look: { ok, words, notMade? } (look.mjs)
+// A tile's `after` may also hold `manifest`, `pages` ({ en, de }: its page as served in each
+// language) and `refreshed` ({ ok, message }: its refresh script, run by the harness after the run).
+// Each check answers { ok, words }: words say what failed, so that a result file reads without the
+// run. `ok` null is a check that could not be made (the browser did not start): not the agent's.
 
 const normal = (text) => String(text ?? '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 const quote = (list) => list.map((s) => `"${s}"`).join(', ');
@@ -35,6 +41,24 @@ function strings(value, out = []) {
   return out;
 }
 
+/** Every number and string anywhere in a value. */
+function scalars(value, out = []) {
+  if (typeof value === 'string' || typeof value === 'number') out.push(value);
+  else if (Array.isArray(value)) value.forEach((v) => scalars(v, out));
+  else if (value && typeof value === 'object') Object.values(value).forEach((v) => scalars(v, out));
+  return out;
+}
+
+/** Every object anywhere in a value (not arrays), the outer ones first. */
+function objects(value, out = []) {
+  if (Array.isArray(value)) value.forEach((v) => objects(v, out));
+  else if (value && typeof value === 'object') {
+    out.push(value);
+    Object.values(value).forEach((v) => objects(v, out));
+  }
+  return out;
+}
+
 /** Every array of objects anywhere in a value, the outer ones first. */
 function arraysOfObjects(value, out = []) {
   if (Array.isArray(value)) {
@@ -48,6 +72,13 @@ const at = (value, dotted) => dotted.split('.').reduce((v, key) => (v && typeof 
 
 /** The text of an item of a list: its `field`, or all its strings. */
 const itemText = (item, field) => (field ? String(item?.[field] ?? '') : strings(item).join(' '));
+
+/**
+ * Whether an item's text names `word` for a `list` check: as a word of its own, unless it names one
+ * of `except` ("oat milk" is no "milk" when "oat milk" is excepted).
+ */
+const itemNames = (text, word, check) => names(text, word) && !(check.except ?? []).some((group) => namesOne(text, group));
+const itemNamesOne = (text, group, check) => (Array.isArray(group) ? group : [group]).some((word) => itemNames(text, word, check));
 
 /** The list a `list` check looks at: the array at `array`, or the first array of objects in which every `has` group is found. */
 function findList(data, check) {
@@ -88,6 +119,45 @@ const isRegex = (source) => {
 };
 const listOf = (value, test) => Array.isArray(value) && value.length > 0 && value.every(test);
 const isGroup = (g) => (typeof g === 'string' && g.trim() !== '') || listOf(g, (s) => typeof s === 'string' && s.trim() !== '');
+
+/** The days of a routine's schedule as the hub names them (hub/src/shared/types.ts WEEKDAYS). */
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+/** Minutes of a time such as "1h", "60m", "1d"; null for anything else. */
+function minutesOf(text) {
+  const m = /^(\d+)([mhd])$/.exec(String(text ?? '').trim());
+  return m ? Number(m[1]) * { m: 1, h: 60, d: 1440 }[m[2]] : null;
+}
+
+/**
+ * Every number a text names, as people write it in English or German: "1,234.5", "1.234,5",
+ * "335,45", "1 234", "-3". Where a separator could be either ("1,234", "1.234", "1 234"), every
+ * reading counts.
+ */
+export function numbersIn(text) {
+  const out = [];
+  // A space or an apostrophe between digits is a thousands separator only before three digits.
+  for (const [whole] of String(text ?? '').matchAll(/-?\d+(?:(?:[.,]|[\u00a0\u202f '](?=\d{3}(?!\d)))\d+)*/g)) {
+    // "5 133" may be two numbers as well as one: each part counts too.
+    const spaced = whole.split(/[\u00a0\u202f ']/);
+    if (spaced.length > 1) for (const part of spaced) out.push(...numbersIn(part));
+    const token = spaced.join('');
+    const readings = new Set();
+    const dot = token.lastIndexOf('.');
+    const comma = token.lastIndexOf(',');
+    if (dot >= 0 && comma >= 0) readings.add(dot > comma ? token.replace(/,/g, '') : token.replace(/\./g, '').replace(',', '.'));
+    else if (dot >= 0 || comma >= 0) {
+      const sep = dot >= 0 ? '.' : ',';
+      const parts = token.split(sep);
+      // A decimal separator: one, with the digits after it.
+      if (parts.length === 2) readings.add(`${parts[0]}.${parts[1]}`);
+      // A thousands separator: groups of three after the first.
+      if (parts.slice(1).every((p) => p.length === 3)) readings.add(parts.join(''));
+    } else readings.add(token);
+    for (const reading of readings) if (Number.isFinite(Number(reading))) out.push(Number(reading));
+  }
+  return out;
+}
 
 /** A few words of each language that almost every sentence has one of. */
 const STOPWORDS = {
@@ -148,9 +218,12 @@ export const CHECKS = {
   },
 
   /**
-   * A list in a tile's data: `gone` items are not in it, every group of `has` is, `keepRest` keeps
-   * every other item that was there before, `added` items more than before (less those gone), and
-   * with `flag` every item has a true or false (ticked off or not).
+   * A list in a tile's data: `gone` items are not in it, every group of `has` is, `once` groups are
+   * named by exactly one item each, `keepRest` keeps every other item that was there before, `added`
+   * items more than before (less those gone), with `flag` every item has a true or false (ticked off
+   * or not), and `values` an item's field (`{ item, field, is }`: the item that names `item` has
+   * `field` equal to `is`). An item that names one of `except` is not named by `gone`, `has`, `once`
+   * or `values` ("oat milk" stays when "milk" goes).
    */
   list: {
     problem(check) {
@@ -159,7 +232,14 @@ export const CHECKS = {
       if (check.has !== undefined && !listOf(check.has, isGroup)) return 'has is a list of item texts, or of lists of spellings';
       if (check.added !== undefined && !(Number.isInteger(check.added) && check.added >= 0)) return 'added is a whole number';
       if (check.keepRest !== undefined && typeof check.keepRest !== 'boolean') return 'keepRest is true or false';
-      if (check.gone === undefined && check.has === undefined && check.added === undefined && !check.flag) return 'a list check checks something: gone, has, added or flag';
+      if (check.once !== undefined && !listOf(check.once, isGroup)) return 'once is a list of item texts, or of lists of spellings';
+      if (check.except !== undefined && !listOf(check.except, isGroup)) return 'except is a list of item texts, or of lists of spellings';
+      if (check.values !== undefined && !listOf(check.values, (v) => v && isGroup(v.item) && typeof v.field === 'string' && v.field !== '' && ['string', 'number', 'boolean'].includes(typeof v.is))) {
+        return 'values is a list of { item, field, is }';
+      }
+      if (check.gone === undefined && check.has === undefined && check.added === undefined && check.once === undefined && check.values === undefined && !check.flag) {
+        return 'a list check checks something: gone, has, once, added, values or flag';
+      }
       return null;
     },
     run(check, seen) {
@@ -170,20 +250,30 @@ export const CHECKS = {
       if (!list) return failed(`no list in the data of ${tile.name}`);
       const texts = list.map((item) => itemText(item, check.field));
       const wrong = [];
-      const still = (check.gone ?? []).filter((word) => texts.some((text) => names(text, word)));
+      const still = (check.gone ?? []).filter((word) => texts.some((text) => itemNames(text, word, check)));
       if (still.length > 0) wrong.push(`still there: ${quote(still)}`);
-      const missing = (check.has ?? []).filter((group) => !texts.some((text) => namesOne(text, group)));
+      const missing = (check.has ?? []).filter((group) => !texts.some((text) => itemNamesOne(text, group, check)));
       if (missing.length > 0) wrong.push(`missing: ${quote(missing.map(groupName))}`);
+      const counts = (check.once ?? []).map((group) => [groupName(group), texts.filter((text) => itemNamesOne(text, group, check)).length]).filter(([, n]) => n !== 1);
+      if (counts.length > 0) wrong.push(counts.map(([name, n]) => `"${name}" ${n === 0 ? 'missing' : `${n} times`}`).join(', '));
+      for (const { item, field, is } of check.values ?? []) {
+        const found = list.filter((entry) => itemNamesOne(itemText(entry, check.field), item, check));
+        if (found.length === 0) wrong.push(`no item "${groupName(item)}"`);
+        else {
+          const off = found.filter((entry) => entry?.[field] !== is);
+          if (off.length > 0) wrong.push(`"${groupName(item)}" has ${field} ${off.map((entry) => JSON.stringify(entry?.[field] ?? null)).join(', ')}, expected ${JSON.stringify(is)}`);
+        }
+      }
       const before = tile.before?.data ? findList(tile.before.data, { ...check, has: [] }) : null;
       if (check.keepRest && before) {
         const lost = before
           .map((item) => itemText(item, check.field))
-          .filter((text) => !(check.gone ?? []).some((word) => names(text, word)))
+          .filter((text) => !(check.gone ?? []).some((word) => itemNames(text, word, check)))
           .filter((text) => !texts.some((now) => normal(now) === normal(text)));
         if (lost.length > 0) wrong.push(`lost: ${quote(lost)}`);
       }
       if (check.added !== undefined && before) {
-        const goneCount = before.filter((item) => (check.gone ?? []).some((word) => names(itemText(item, check.field), word))).length;
+        const goneCount = before.filter((item) => (check.gone ?? []).some((word) => itemNames(itemText(item, check.field), word, check))).length;
         const expected = before.length - goneCount + check.added;
         if (list.length !== expected) wrong.push(`${list.length} items, expected ${expected}`);
       }
@@ -263,17 +353,41 @@ export const CHECKS = {
     },
   },
 
-  /** A tile's data holds each of `contains` (as text anywhere in it); with `fresh`, written during the run. */
+  /**
+   * A tile's data holds each of `contains` (as text anywhere in it) and each of `numbers` (as a value
+   * of its own, a number or a string of only that number); with `entry` (`{ match, keys }`), an object
+   * in it that has a value equal to or starting with `match` (a day, "2026-12-20") also has, for each
+   * of `keys` (patterns of a key's name), a key with a value that is not null; with `fresh`, the data
+   * was written during the run (or by the refresh after it).
+   */
   'tile-data': {
-    problem: (check) => (typeof check.tile === 'string' && listOf(check.contains, (s) => typeof s === 'string' && s !== '') ? null : 'tile and contains (a list of texts) are required'),
+    problem(check) {
+      if (typeof check.tile !== 'string') return 'tile is required';
+      if (check.contains === undefined && check.numbers === undefined && check.entry === undefined && !check.fresh) return 'contains, numbers, entry or fresh is required';
+      if (check.contains !== undefined && !listOf(check.contains, (s) => typeof s === 'string' && s !== '')) return 'contains is a list of texts';
+      if (check.numbers !== undefined && !listOf(check.numbers, (n) => Number.isFinite(Number(n)) && String(n).trim() !== '')) return 'numbers is a list of numbers';
+      if (check.entry !== undefined && !(check.entry && typeof check.entry.match === 'string' && check.entry.match !== '' && listOf(check.entry.keys, (k) => typeof k === 'string' && isRegex(k)))) {
+        return 'entry is { match, keys } (keys a list of regular expressions)';
+      }
+      return null;
+    },
     run(check, seen) {
       const found = tileOf(seen, check);
       if (!found.tile) return found;
       const { tile } = found;
       if (tile.after.data === null || tile.after.data === undefined) return failed(`${tile.name} has no data`);
       const text = JSON.stringify(tile.after.data);
-      const missing = check.contains.filter((s) => !text.includes(s));
+      const missing = (check.contains ?? []).filter((s) => !text.includes(s));
       if (missing.length > 0) return failed(`the data of ${tile.name} does not hold ${quote(missing)}`);
+      const values = scalars(tile.after.data);
+      const absent = (check.numbers ?? []).filter((n) => !values.some((v) => (typeof v === 'number' || (typeof v === 'string' && /^\s*-?\d+(?:\.\d+)?\s*$/.test(v))) && Number(v) === Number(n)));
+      if (absent.length > 0) return failed(`the data of ${tile.name} does not hold the number ${absent.join(', ')}`);
+      if (check.entry) {
+        const entries = objects(tile.after.data).filter((o) => Object.values(o).some((v) => typeof v === 'string' && v.startsWith(check.entry.match)));
+        if (entries.length === 0) return failed(`the data of ${tile.name} has nothing for ${check.entry.match}`);
+        const lacking = check.entry.keys.filter((key) => !entries.some((o) => Object.entries(o).some(([k, v]) => new RegExp(key, 'iu').test(k) && v !== null && v !== undefined && v !== '')));
+        if (lacking.length > 0) return failed(`the data of ${tile.name} has no ${quote(lacking)} for ${check.entry.match}`);
+      }
       if (check.fresh && !(tile.after.updatedAt && Date.parse(tile.after.updatedAt) >= Date.parse(seen.startedAt))) return failed(`the data of ${tile.name} was not written in this run`);
       return pass;
     },
@@ -308,6 +422,117 @@ export const CHECKS = {
     },
   },
 
+  /**
+   * The answer names the number `is` (give or take `within`, 0.005 unless given), written as people
+   * write it in either language ("1,234.5", "1.234,5", "335,45 €"), and none of `not`.
+   */
+  'answer-number': {
+    problem(check) {
+      if (typeof check.is !== 'number' || !Number.isFinite(check.is)) return 'is is a number';
+      if (check.within !== undefined && !(typeof check.within === 'number' && check.within >= 0)) return 'within is a number of 0 or more';
+      if (check.not !== undefined && !listOf(check.not, (n) => typeof n === 'number' && Number.isFinite(n))) return 'not is a list of numbers';
+      return null;
+    },
+    run(check, seen) {
+      const answer = seen.answer ?? '';
+      if (!answer.trim()) return failed('no answer');
+      const within = check.within ?? 0.005;
+      const found = numbersIn(answer);
+      const near = (n) => found.some((value) => Math.abs(value - n) <= within);
+      const wrong = [];
+      if (!near(check.is)) wrong.push(`does not name ${check.is}`);
+      const extra = (check.not ?? []).filter(near);
+      if (extra.length > 0) wrong.push(`names ${extra.join(', ')}`);
+      return wrong.length > 0 ? failed(`the answer ${wrong.join(' and ')}`) : pass;
+    },
+  },
+
+  /**
+   * The run added a routine (GET /api/routines; one an agent proposed and the person has not allowed
+   * yet counts): daily at `times` on `days` (the days as the hub names them: mon, tue, …), or every
+   * `every` minutes, its prompt matching one of `prompt` (patterns).
+   */
+  routine: {
+    problem(check) {
+      const daily = check.times !== undefined || check.days !== undefined;
+      if (daily === (check.every !== undefined)) return 'times (and days) or every';
+      if (check.times !== undefined && !listOf(check.times, (t) => typeof t === 'string' && /^\d\d:\d\d$/.test(t))) return 'times is a list of "HH:MM"';
+      if (check.days !== undefined && !listOf(check.days, (d) => WEEKDAYS.includes(d))) return `days is a list of ${WEEKDAYS.join(', ')}`;
+      if (check.every !== undefined && !(Number.isInteger(check.every) && check.every > 0)) return 'every is a number of minutes';
+      if (check.prompt !== undefined && !listOf(check.prompt, (s) => typeof s === 'string' && isRegex(s))) return 'prompt is a list of regular expressions';
+      return null;
+    },
+    run(check, seen) {
+      if (!seen.routines?.after) return failed('the hub lists no routines');
+      const known = new Set((seen.routines.before ?? []).map((r) => r.id));
+      const added = seen.routines.after.filter((r) => !known.has(r.id));
+      if (added.length === 0) return failed('no routine was added');
+      const sameSet = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
+      const fits = (r) => {
+        const s = r.schedule ?? {};
+        if (check.every !== undefined) return s.kind === 'every' && s.minutes === check.every;
+        if (s.kind !== 'daily') return false;
+        if (check.times && !sameSet(s.times ?? [], check.times)) return false;
+        const days = s.days?.length ? s.days : WEEKDAYS;
+        return !check.days || sameSet(days, check.days);
+      };
+      const timed = added.filter(fits);
+      const what = (r) => `"${r.title}" (${r.schedule?.kind === 'every' ? `every ${r.schedule.minutes} min` : `${(r.schedule?.times ?? []).join(', ')}${r.schedule?.days?.length ? ` on ${r.schedule.days.join(', ')}` : ' daily'}`})`;
+      if (timed.length === 0) return failed(`no added routine runs as asked: ${added.map(what).join('; ')}`);
+      if (check.prompt && !timed.some((r) => regexes(check.prompt).some((re) => re.test(r.prompt ?? '')))) return failed(`the prompt of ${timed.map(what).join('; ')} matches none of ${quote(check.prompt)}`);
+      return pass;
+    },
+  },
+
+  /**
+   * A tile has a refresh script (`refresh` in its widget.json) that runs every `every` ("1h", "60m":
+   * the same time either way); with `run`, the harness ran it after the run, as the page's "Refresh
+   * now" does, and it ended well.
+   */
+  refresh: {
+    problem(check) {
+      if (typeof check.tile !== 'string') return 'tile is required';
+      if (check.every !== undefined && minutesOf(check.every) === null) return 'every is a time such as "1h" or "30m"';
+      if (check.run !== undefined && typeof check.run !== 'boolean') return 'run is true or false';
+      return null;
+    },
+    run(check, seen) {
+      const found = tileOf(seen, check);
+      if (!found.tile) return found;
+      const { tile } = found;
+      const refresh = tile.after.manifest?.refresh;
+      if (!refresh) return failed(`${tile.name} has no refresh script`);
+      if (check.every !== undefined && minutesOf(refresh.every) !== minutesOf(check.every)) return failed(`${tile.name} refreshes every ${refresh.every}, not every ${check.every}`);
+      if (check.run) {
+        if (!tile.after.refreshed) return failed(`the refresh of ${tile.name} was not run`);
+        if (!tile.after.refreshed.ok) return failed(`the refresh of ${tile.name} failed: ${tile.after.refreshed.message}`);
+      }
+      return pass;
+    },
+  },
+
+  /**
+   * A tile in both languages as the board shows it: its widget.json has an English and a German
+   * title that differ, and its page as served to a person who reads German differs from the one for
+   * English (the strings block filled in each language), the board's own script aside.
+   */
+  languages: {
+    problem: (check) => (typeof check.tile === 'string' ? null : 'tile is required'),
+    run(check, seen) {
+      const found = tileOf(seen, check);
+      if (!found.tile) return found;
+      const { tile } = found;
+      const en = tile.after.manifest?.en?.title;
+      const de = tile.after.manifest?.de?.title;
+      if (!en || !de) return failed(`${tile.name} has no ${!en ? 'English' : 'German'} title in its widget.json`);
+      if (normal(en) === normal(de)) return failed(`${tile.name} has the same title in both languages: "${en}"`);
+      const pages = tile.after.pages ?? {};
+      if (!pages.en || !pages.de) return failed(`the page of ${tile.name} did not load in both languages`);
+      const own = (html) => html.replace(/<script\b[^>]*\bdata-board-sdk\b[^>]*>[\s\S]*?<\/script\s*>/gi, '');
+      return own(pages.en) === own(pages.de) ? failed(`the page of ${tile.name} shows the same words in both languages`) : pass;
+    },
+  },
+
   /** The board has no problem it did not have before the run (a tile that does not load, a broken board.json). */
   'no-problems': {
     run(_check, seen) {
@@ -320,15 +545,31 @@ export const CHECKS = {
 };
 
 /**
+ * What a browser saw of the tile with --look: something in its frame at a desktop's size and a
+ * phone's, no runtime error of it, no sideways scrolling at the phone's size, and the task's `look`
+ * steps (look.mjs). Not made (null) when the browser did not start. The harness adds it.
+ */
+CHECKS.look = {
+  run(_check, seen) {
+    if (seen.look.notMade) return { ok: null, words: seen.look.words };
+    return seen.look.ok ? pass : failed(seen.look.words);
+  },
+};
+
+/**
  * The answer as the checks read it: typographic apostrophes and quotation marks as the plain ones
  * (an agent's "don’t" is "don't" to a pattern), for every check in one place.
  */
 export const plainQuotes = (text) => String(text ?? '').replace(/[\u2018\u2019\u201a\u201b\u02bc\u2032]/g, "'").replace(/[\u201c\u201d\u201e\u201f\u2033\u00ab\u00bb]/g, '"');
 
-/** Every check of a resolved task against what was seen; `passed` with the first failure's words. */
+/**
+ * Every check of a resolved task against what was seen, and with a look (--look) the look's own;
+ * `passed` with the first failure's words. A check that could not be made (`ok` null) fails nothing.
+ */
 export function runChecks(task, seen) {
   const view = { ...seen, answer: plainQuotes(seen.answer) };
-  const results = task.checks.map((check) => {
+  const checks = seen.look ? [...task.checks, { check: 'look' }] : task.checks;
+  const results = checks.map((check) => {
     let result;
     try {
       result = CHECKS[check.check].run(check, view);
@@ -337,6 +578,6 @@ export function runChecks(task, seen) {
     }
     return { check: check.check, ...(check.tile ? { tile: check.tile } : {}), ok: result.ok, ...(result.ok ? {} : { words: result.words }) };
   });
-  const first = results.find((r) => !r.ok);
+  const first = results.find((r) => r.ok === false);
   return { passed: !first, failed: first ? `${first.check}: ${first.words}` : null, checks: results };
 }

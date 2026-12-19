@@ -40,7 +40,7 @@ describe('the tasks', () => {
   });
 
   it('refuse a check that does not exist, a tile that is not the task\'s, and a word that is not a var', () => {
-    const base = { id: 'x', job: 'assistant', limitSeconds: 60, message: 'Hi', checks: [{ check: 'run-ok' }] };
+    const base = { id: 'x', job: 'assistant', level: 1, limitSeconds: 60, message: 'Hi', checks: [{ check: 'run-ok' }] };
     assert.doesNotThrow(() => checkTask(base));
     assert.throws(() => checkTask({ ...base, checks: [{ check: 'looks-good' }] }), /not a check/);
     assert.throws(() => checkTask({ ...base, checks: [{ check: 'data-unchanged', tile: 'list' }] }), /neither one of the task's tiles/);

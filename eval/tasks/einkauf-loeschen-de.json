@@ -1,6 +1,7 @@
 {
   "id": "einkauf-loeschen-de",
   "job": "assistant",
+  "level": 1,
   "lang": "de",
   "about": "German: delete two items from a German shopping list, answer in German",
   "limitSeconds": 300,

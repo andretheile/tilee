@@ -4,9 +4,11 @@
 // back the answer, the published board, the tiles' data and pages, and the board's problems.
 //
 // The board of each task is made once per invocation and kept as a commit of the board's history
-// (the "baseline"); every repetition starts by restoring it. At the end the board is restored to
-// what it was before. The tiles' data, which lives at the hub and not in the history, is written
-// before every repetition.
+// (the "baseline"); every repetition ends by restoring it, which takes away the tiles the run added
+// (their folders: the page can delete a tile only on a board that lives on the hub), and by deleting
+// the routines the run added, as the page deletes one. At the end the board is restored to what it
+// was before. The tiles' data, which lives at the hub and not in the history, is written before
+// every repetition.
 
 import { randomUUID } from 'node:crypto';
 import { dateIn } from '../../gallery/render.mjs';
@@ -97,8 +99,15 @@ async function baselineFor(hub, session, task, log) {
   return baseline;
 }
 
-/** A tile as it is now: its data, the revision and page of the published board, and whether it is placed. */
-async function observeTile(hub, board, name) {
+/** The address of a tile's page in a language, as the page's frame asks for it (`locale=`). */
+const inLanguage = (url, locale) => `${url}${url.includes('?') ? '&' : '?'}locale=${locale}`;
+
+/**
+ * A tile as it is now: its data, the revision, manifest and page of the published board, and whether
+ * it is placed; with `languages`, also its page as served to a person who reads English and one who
+ * reads German.
+ */
+async function observeTile(hub, board, name, { languages = false } = {}) {
   const widget = board.widgets?.[name];
   if (!widget) return null;
   let data = null;
@@ -114,7 +123,12 @@ async function observeTile(hub, board, name) {
   } catch {
     // A page that does not load is a problem of the board, which a check sees.
   }
-  return { data, updatedAt, revision: widget.revision, html, pinned: pinnedNames(board.board?.pinned).has(name) };
+  let pages;
+  if (languages && widget.url) {
+    pages = {};
+    for (const [lang, locale] of [['en', 'en-GB'], ['de', 'de-DE']]) pages[lang] = await hub.text(inLanguage(widget.url, locale)).catch(() => null);
+  }
+  return { data, updatedAt, revision: widget.revision, manifest: widget.manifest ?? null, html, ...(pages ? { pages } : {}), pinned: pinnedNames(board.board?.pinned).has(name) };
 }
 
 /**
@@ -128,15 +142,18 @@ export const BUILD_NEW_LINE = 'Build something new: the user saw what the librar
 const FIRST_ANSWER_KEPT = 500;
 
 /**
- * Sends the message in a fresh conversation and waits for its run to end or the task's time to run
- * out (then the run is cancelled). What the hub tells of the run: its status, error, agent, the
- * model of its answer, and how many activity lines (tool uses) it showed.
+ * Sends the task's messages in a fresh conversation, one after another, each once the run before it
+ * ended, and waits for each run to end or its time to run out (then the run is cancelled). The time
+ * limit is per message; the task's time is the sum. What the hub tells of the last run: its status,
+ * error, agent, the model of its answer, and how many activity lines (tool uses) all runs showed;
+ * of the first run, how long it took to its first event and to the first words of its answer.
+ * A run that does not end as done sends nothing more.
  *
  * A builder that offers library entries instead of building (manual/library.md) gets what a person
  * who wants a tile of their own sends: the page's "Build something new anyway", once, in the same
- * conversation. The task is judged after that second run. Each run has the task's time limit; the
- * time and the activity lines are those of both runs together. Offering again after that is the
- * agent's failure (`offeredAgain`; nothing more is sent).
+ * conversation. The message is judged after that second run, whose time and activity lines count
+ * with the first's. Offering again after that is the agent's failure (`offeredAgain`; nothing more is
+ * sent).
  */
 export async function converse(hub, task, log) {
   const conversation = task.job;
@@ -144,46 +161,86 @@ export async function converse(hub, task, log) {
   // Everything of the conversation's runs, by run id: the events of a short run can come before
   // the answer to the message that started it.
   const runs = new Map();
-  const of = (id) => runs.get(id) ?? (runs.set(id, { run: null, answer: null, model: null, offers: [], activity: 0 }), runs.get(id));
+  const of = (id) => runs.get(id) ?? (runs.set(id, { run: null, answer: null, model: null, offers: [], activity: 0, firstEventAt: null, firstWordsAt: null }), runs.get(id));
   const listener = (event, data) => {
     if (event !== 'chat' || data?.conversation !== conversation) return;
     if (data.message && data.message.role === 'agent' && data.message.run) {
-      of(data.message.run).answer = data.message.text;
-      of(data.message.run).model = data.message.model ?? null;
-      of(data.message.run).offers = data.message.offers ?? [];
+      const seen = of(data.message.run);
+      seen.answer = data.message.text;
+      seen.model = data.message.model ?? null;
+      seen.offers = data.message.offers ?? [];
+      if (String(data.message.text ?? '').trim()) seen.firstWordsAt ??= Date.now();
     } else if (data.run && typeof data.run === 'object' && data.run.id) of(data.run.id).run = data.run;
-    else if (typeof data.run === 'string' && data.event?.type === 'activity') of(data.run).activity += 1;
+    else if (typeof data.run === 'string' && data.event) {
+      // A run's progress, as the page's chat shows it: activity lines and the answer's words as they come.
+      const seen = of(data.run);
+      seen.firstEventAt ??= Date.now();
+      if (data.event.type === 'activity') seen.activity += 1;
+      else if (data.event.type === 'text' && String(data.event.text ?? '').trim()) seen.firstWordsAt ??= Date.now();
+    }
   };
   hub.listeners.add(listener);
   try {
-    const first = await oneRun(hub, conversation, task.message, task.limitSeconds, of, log);
-    const offered = first.offers.map((offer) => offer.entry);
-    if (task.job !== 'builder' || first.run.status !== 'done' || offered.length === 0) {
-      const { offers: _offers, ...rest } = first;
-      return rest;
+    const messages = task.messages ?? [task.message];
+    const exchanges = [];
+    for (const [i, text] of messages.entries()) {
+      if (messages.length > 1) log(`  message ${i + 1} of ${messages.length}`);
+      const exchange = await oneMessage(hub, task, conversation, text, of, log);
+      exchanges.push(exchange);
+      if (exchange.run.status !== 'done' || exchange.offeredAgain) break;
     }
-    log(`  the builder offered ${offered.join(', ')} first: "Build something new anyway"`);
-    const second = await oneRun(hub, conversation, `${BUILD_NEW_LINE}\n\n${task.message}`, task.limitSeconds, of, log);
-    const again = second.offers.map((offer) => offer.entry);
+    const first = exchanges[0];
+    const last = exchanges.at(-1);
+    const timed = exchanges.filter((e) => e.ms !== null);
+    const offered = exchanges.flatMap((e) => e.offered ?? []);
     return {
       startedAt: first.startedAt,
-      ms: second.ms === null ? first.ms : first.ms + second.ms,
-      run: { ...second.run, ...(typeof second.run.activity === 'number' ? { activity: first.run.activity + second.run.activity } : {}) },
-      answer: second.answer,
-      offered,
-      firstAnswer: first.answer.slice(0, FIRST_ANSWER_KEPT),
-      ...(again.length > 0 ? { offeredAgain: again } : {}),
+      ms: timed.length === 0 ? null : timed.reduce((sum, e) => sum + e.ms, 0),
+      firstEventMs: first.firstEventMs,
+      firstWordsMs: first.firstWordsMs,
+      run: { ...last.run, ...(typeof last.run.activity === 'number' ? { activity: exchanges.reduce((sum, e) => sum + (e.run.activity ?? 0), 0) } : {}) },
+      answer: last.answer,
+      ...(messages.length > 1 ? { messages: exchanges.map((e) => ({ ms: e.ms, status: e.run.status, firstEventMs: e.firstEventMs, firstWordsMs: e.firstWordsMs, answer: e.answer.slice(0, 1000) })) } : {}),
+      ...(offered.length > 0 ? { offered, firstAnswer: exchanges.find((e) => e.firstAnswer).firstAnswer } : {}),
+      ...(last.offeredAgain ? { offeredAgain: last.offeredAgain } : {}),
     };
   } finally {
     hub.listeners.delete(listener);
   }
 }
 
-/** One message of the conversation and its run, to its end; `of(runId)` is what the events told of a run. */
+/** One message and its run; for a builder that offered the library first, also the run after "Build something new anyway". */
+async function oneMessage(hub, task, conversation, text, of, log) {
+  const first = await oneRun(hub, conversation, text, task.limitSeconds, of, log);
+  const offered = first.offers.map((offer) => offer.entry);
+  const { offers: _offers, ...plain } = first;
+  if (task.job !== 'builder' || first.run.status !== 'done' || offered.length === 0) return plain;
+  log(`  the builder offered ${offered.join(', ')} first: "Build something new anyway"`);
+  const second = await oneRun(hub, conversation, `${BUILD_NEW_LINE}\n\n${text}`, task.limitSeconds, of, log);
+  const again = second.offers.map((offer) => offer.entry);
+  return {
+    startedAt: first.startedAt,
+    ms: second.ms === null ? first.ms : first.ms + second.ms,
+    firstEventMs: first.firstEventMs,
+    firstWordsMs: first.firstWordsMs,
+    run: { ...second.run, ...(typeof second.run.activity === 'number' ? { activity: first.run.activity + second.run.activity } : {}) },
+    answer: second.answer,
+    offered,
+    firstAnswer: first.answer.slice(0, FIRST_ANSWER_KEPT),
+    ...(again.length > 0 ? { offeredAgain: again } : {}),
+  };
+}
+
+/**
+ * One message of the conversation and its run, to its end; `of(runId)` is what the events told of a
+ * run. The first event and the first words are measured from the moment the message was sent, on
+ * this machine's clock, as the page would see them.
+ */
 async function oneRun(hub, conversation, text, limitSeconds, of, log) {
   const started = Date.now();
   let startedAt = new Date(started).toISOString();
   let answer;
+  const none = { firstEventMs: null, firstWordsMs: null };
   try {
     const sent = await hub.call('POST', '/api/chat/messages', { text, conversation, key: randomUUID().replace(/-/g, '') });
     answer = sent.body;
@@ -191,9 +248,9 @@ async function oneRun(hub, conversation, text, limitSeconds, of, log) {
     if (sent.date && !Number.isNaN(Date.parse(sent.date))) startedAt = new Date(Date.parse(sent.date)).toISOString();
   } catch (error) {
     if (!(error instanceof HubError)) throw error;
-    return { startedAt, ms: null, run: { status: 'refused', refused: error.code, error: { kind: error.code, message: error.message } }, answer: '', offers: [] };
+    return { startedAt, ms: null, ...none, run: { status: 'refused', refused: error.code, error: { kind: error.code, message: error.message } }, answer: '', offers: [] };
   }
-  if (!answer?.run) return { startedAt, ms: null, run: { status: 'refused', refused: 'command', error: null }, answer: '', offers: [] };
+  if (!answer?.run) return { startedAt, ms: null, ...none, run: { status: 'refused', refused: 'command', error: null }, answer: '', offers: [] };
   const runId = answer.run.id;
   const seen = of(runId);
   seen.run ??= answer.run;
@@ -243,13 +300,59 @@ async function oneRun(hub, conversation, text, limitSeconds, of, log) {
     model: seen.model,
     activity: seen.activity,
   };
-  return { startedAt, ms, run, answer: seen.answer ?? '', offers: seen.offers };
+  const since = (at) => (at === null ? null : Math.max(0, at - started));
+  return { startedAt, ms, firstEventMs: since(seen.firstEventAt), firstWordsMs: seen.answer?.trim() ? since(seen.firstWordsAt) : null, run, answer: seen.answer ?? '', offers: seen.offers };
 }
 
-/** One repetition of one task: set up, send, wait, observe, check. Never throws for the task's own failure. */
-export async function runTask(hub, session, rawTask, rep, log) {
+/** Words of a refresh that failed because the workspace could not reach the service, not because of the script. */
+const UNREACHABLE = /fetch failed|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|getaddrinfo|socket hang up|aborted due to timeout|TimeoutError/i;
+
+/** Runs a tile's refresh script as the page's "Refresh now" does, and waits for its end: { ok, message }. */
+async function refreshNow(hub, name) {
+  try {
+    const { body } = await hub.call('POST', `/api/workspace/refresh/${encodeURIComponent(name)}?wait=1`, undefined, { timeoutMs: 120_000 });
+    return { ok: body?.ok === true, message: String(body?.message ?? '').slice(-300) };
+  } catch (error) {
+    if (!(error instanceof HubError)) throw error;
+    return { ok: false, message: error.message.slice(0, 300) };
+  }
+}
+
+/** The account's routines (GET /api/routines), or null where the hub has none. */
+async function routines(hub) {
+  try {
+    return (await hub.get('/api/routines')).routines;
+  } catch (error) {
+    if (error instanceof HubError) return null;
+    throw error;
+  }
+}
+
+/**
+ * The board's problems and the runtime errors browsers reported of its tiles (GET /api/check), as
+ * one list of problems: a tile's runtime error is a problem of its folder.
+ */
+async function problemsOf(hub, board) {
+  const check = await hub.get('/api/check').catch((error) => {
+    if (error instanceof HubError) return null;
+    throw error;
+  });
+  const runtime = (check?.runtimeErrors ?? []).map((e) => ({ level: 'error', file: `widgets/${e.widget}/index.html`, message: `runtime error: ${String(e.message ?? '').slice(0, 200)}` }));
+  return [...(board.problems ?? []), ...runtime];
+}
+
+/** Which of the task's tiles a check names `refresh` with `run`: the harness runs their scripts after the run. */
+const refreshedAfter = (task) => new Set(task.checks.filter((c) => c.check === 'refresh' && c.run).map((c) => c.tile));
+/** Whether a check needs a tile's page in both languages. */
+const wantsLanguages = (task) => task.checks.some((c) => c.check === 'languages');
+
+/**
+ * One repetition of one task: set up, send, wait, (look), observe, check, clean up. Never throws for
+ * the task's own failure. `options.look` is a browser's look (look.mjs), or null.
+ */
+export async function runTask(hub, session, rawTask, rep, log, options = {}) {
   const task = resolveTask(rawTask, dateIn(session.timeZone));
-  const base = { task: task.id, job: task.job, rep };
+  const base = { task: task.id, job: task.job, level: task.level, rep };
   let baseline;
   try {
     // The agents answer in the account's language (the page saves the browser's at the first
@@ -259,8 +362,8 @@ export async function runTask(hub, session, rawTask, rep, log) {
       session.language = task.lang;
     }
     baseline = await baselineFor(hub, session, task, log);
-    // An assistant leaves the board's files as they were; after a builder, or another task's
-    // board, the baseline is restored.
+    // An assistant leaves the board's files as they were; after another task's board the baseline
+    // is restored.
     const [published, draft] = [await hub.get('/api/board?view=published'), await hub.get('/api/board')];
     if (shape(published) !== baseline.shape || draft.hasUnpublishedChanges) await restore(hub, baseline.sha, baseline.shape);
     for (const [key, tile] of Object.entries(task.tiles)) {
@@ -269,9 +372,26 @@ export async function runTask(hub, session, rawTask, rep, log) {
   } catch (error) {
     return { ...base, passed: false, failed: `setup: ${error.message}`, notRun: 'setup', ms: null, run: null, answer: '', checks: [] };
   }
+  // A task that needs the internet first sees that its tiles' scripts reach their service: when
+  // they do not, the agent is not asked.
+  if (task.needs?.includes('internet')) {
+    const board = await hub.get('/api/board');
+    for (const [key, name] of Object.entries(baseline.names)) {
+      if (!board.widgets?.[name]?.manifest?.refresh) continue;
+      const refreshed = await refreshNow(hub, name);
+      if (!refreshed.ok) {
+        const unreachable = UNREACHABLE.test(refreshed.message);
+        log(`  ${key}'s refresh script failed before the run${unreachable ? ': the service could not be reached' : ''}: ${refreshed.message}`);
+        return { ...base, passed: false, failed: `${unreachable ? 'internet' : 'setup'}: the refresh of ${name} before the run failed: ${refreshed.message}`, notRun: unreachable ? 'internet' : 'setup', ms: null, run: null, answer: '', checks: [] };
+      }
+    }
+  }
+  const routinesBefore = await routines(hub);
   const boardBefore = await hub.get('/api/board?view=published');
+  const problemsBefore = await problemsOf(hub, boardBefore);
+  const languages = wantsLanguages(task);
   const tilesBefore = {};
-  for (const [key, name] of Object.entries(baseline.names)) tilesBefore[key] = await observeTile(hub, boardBefore, name);
+  for (const [key, name] of Object.entries(baseline.names)) tilesBefore[key] = await observeTile(hub, boardBefore, name, { languages });
 
   const talk = await converse(hub, task, log);
   // A builder's commit, its snapshot and its history arrive after the run's end.
@@ -279,16 +399,34 @@ export async function runTask(hub, session, rawTask, rep, log) {
     hub.lastCommitAt = Date.now();
     await hub.quiet();
   }
-  const boardAfter = await hub.get('/api/board?view=published');
-
-  const tiles = {};
-  for (const [key, name] of Object.entries(baseline.names)) {
-    tiles[key] = { name, before: tilesBefore[key], after: await observeTile(hub, boardAfter, name) };
-  }
+  let boardAfter = await hub.get('/api/board?view=published');
   const added = Object.keys(boardAfter.widgets ?? {}).filter((name) => !(name in (boardBefore.widgets ?? {})));
   const placed = pinnedNames(boardAfter.board?.pinned);
   const fresh = added.find((name) => placed.has(name)) ?? added[0];
-  if (fresh) tiles.new = { name: fresh, before: null, after: await observeTile(hub, boardAfter, fresh) };
+  const nameOf = (key) => (key === 'new' ? fresh : baseline.names[key]);
+
+  // The scripts a `refresh` check runs, as the page's "Refresh now": what they store is what is checked.
+  const refreshed = {};
+  for (const key of refreshedAfter(task)) {
+    const name = nameOf(key);
+    if (name && boardAfter.widgets?.[name]?.manifest?.refresh) refreshed[key] = await refreshNow(hub, name);
+  }
+  // The look, before the board is read again: a browser that ran the tile has reported its errors.
+  let looked = null;
+  const lookAt = task.checks.some((c) => c.tile === 'new') ? 'new' : Object.keys(task.tiles)[0];
+  if (options.look && task.job === 'builder' && lookAt) {
+    looked = nameOf(lookAt) ? await options.look({ task, rep, name: nameOf(lookAt) }) : { ok: false, words: lookAt === 'new' ? 'no new tile to look at' : `the tile "${lookAt}" is gone`, pictures: [] };
+  }
+  if (Object.keys(refreshed).length > 0 || looked) boardAfter = await hub.get('/api/board?view=published');
+  const problemsAfter = await problemsOf(hub, boardAfter);
+
+  const tiles = {};
+  for (const [key, name] of Object.entries(baseline.names)) {
+    tiles[key] = { name, before: tilesBefore[key], after: await observeTile(hub, boardAfter, name, { languages }) };
+  }
+  if (fresh) tiles.new = { name: fresh, before: null, after: await observeTile(hub, boardAfter, fresh, { languages }) };
+  for (const [key, result] of Object.entries(refreshed)) if (tiles[key]?.after) tiles[key].after.refreshed = result;
+  const routinesAfter = await routines(hub);
   const seen = {
     run: talk.run,
     answer: talk.answer,
@@ -296,9 +434,12 @@ export async function runTask(hub, session, rawTask, rep, log) {
     ...(talk.offeredAgain ? { offeredAgain: talk.offeredAgain } : {}),
     tiles,
     added,
-    problems: { before: boardBefore.problems ?? [], after: boardAfter.problems ?? [] },
+    problems: { before: problemsBefore, after: problemsAfter },
+    routines: { before: routinesBefore, after: routinesAfter },
+    ...(looked ? { look: looked } : {}),
   };
   const verdict = runChecks(task, seen);
+  const cleaned = await cleanUp(hub, session, baseline, routinesBefore, routinesAfter, log);
   return {
     ...base,
     passed: verdict.passed,
@@ -306,14 +447,47 @@ export async function runTask(hub, session, rawTask, rep, log) {
     // The hub did not start the run (the workspace offline, the agent signed out or paused): nothing of the agent's.
     ...(talk.run.status === 'refused' ? { notRun: 'refused' } : {}),
     ms: talk.ms,
+    firstEventMs: talk.firstEventMs,
+    firstWordsMs: talk.firstWordsMs,
     run: talk.run,
     answer: talk.answer.slice(0, 4000),
+    ...(talk.messages ? { messages: talk.messages } : {}),
     // The builder offered the library first and was answered as "Build something new anyway" does.
     ...(talk.offered ? { offered: talk.offered, firstAnswer: talk.firstAnswer } : {}),
     ...(talk.offeredAgain ? { offeredAgain: talk.offeredAgain } : {}),
     added,
+    ...(Object.keys(refreshed).length > 0 ? { refreshed } : {}),
+    ...(looked ? { look: { ok: looked.ok, ...(looked.notMade ? { notMade: true } : {}), words: looked.words, pictures: looked.pictures, ...(looked.steps ? { steps: looked.steps } : {}) } } : {}),
     checks: verdict.checks,
+    cleaned,
   };
+}
+
+/**
+ * After a repetition: the board back to the task's baseline, which takes away the folders of the
+ * tiles the run added (one commit of the board's history, as the page's restore makes it), and the
+ * routines the run added deleted, as the page deletes one. What it removed, or why it could not.
+ */
+async function cleanUp(hub, session, baseline, routinesBefore, routinesAfter, log) {
+  const cleaned = { tiles: [], routines: [] };
+  try {
+    const known = new Set((routinesBefore ?? []).map((r) => r.id));
+    for (const routine of routinesAfter ?? []) {
+      if (known.has(routine.id)) continue;
+      await hub.call('DELETE', `/api/routines/${encodeURIComponent(routine.id)}`);
+      cleaned.routines.push(routine.title);
+    }
+    const [published, draft] = [await hub.get('/api/board?view=published'), await hub.get('/api/board')];
+    const kept = new Set(Object.values(baseline.names));
+    const baselineWidgets = new Set(JSON.parse(baseline.shape).widgets.map((w) => w.slice(0, w.lastIndexOf('@'))));
+    cleaned.tiles = Object.keys(draft.widgets ?? {}).filter((name) => !baselineWidgets.has(name) && !kept.has(name));
+    if (shape(published) !== baseline.shape || draft.hasUnpublishedChanges || cleaned.tiles.length > 0) await restore(hub, baseline.sha, baseline.shape);
+    if (cleaned.tiles.length + cleaned.routines.length > 0) log(`  cleaned up: ${[...cleaned.tiles.map((t) => `tile ${t}`), ...cleaned.routines.map((r) => `routine "${r}"`)].join(', ')}`);
+  } catch (error) {
+    log(`  could not clean up: ${error.message}`);
+    return { ...cleaned, failed: error.message };
+  }
+  return cleaned;
 }
 
 /** Back to the board as it was before; the history keeps every step. */

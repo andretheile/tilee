@@ -1,6 +1,7 @@
 {
   "id": "countdown-build",
   "job": "builder",
+  "level": 1,
   "about": "A small tile: a countdown to a date given in the message, the date in its data",
   "limitSeconds": 600,
   "vars": {

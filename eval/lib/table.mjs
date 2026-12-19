@@ -1,6 +1,7 @@
-// One table across result files: per label, the share of tasks passed per job (and how often the
-// builder offered the library first), the median time of a run, and the tasks that failed (with how
-// often). Files with the same label count together.
+// One table across result files: per label, the share of tasks passed per job and per level (and
+// how often the builder offered the library first), the median time of a run and to the first words
+// of an answer, and the tasks that failed (with how often). Files with the same label count together.
+// A result written before tasks had levels takes each task's level from its task file.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,8 +33,19 @@ const share = (passed, all) => (all === 0 ? '–' : `${passed}/${all} (${Math.ro
 const seconds = (ms) => (ms === null ? '–' : `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`);
 const cell = (text) => String(text).replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
-/** The rows of the table, one per label, in the order the labels first appear. */
-export function summarize(results) {
+const levelShares = (runs) => {
+  const levels = [...new Set(runs.map((r) => r.level ?? '?'))].sort();
+  return levels.map((level) => {
+    const of = runs.filter((r) => (r.level ?? '?') === level);
+    return { level, passed: of.filter((r) => r.passed).length, all: of.length };
+  });
+};
+
+/**
+ * The rows of the table, one per label, in the order the labels first appear. `levels` gives a
+ * task's level by its id, for results that do not name it.
+ */
+export function summarize(results, levels = {}) {
   const byLabel = new Map();
   for (const result of results) {
     const row = byLabel.get(result.label) ?? { label: result.label, files: 0, dates: new Set(), agents: new Set(), models: new Set(), runs: [], notRun: 0 };
@@ -45,7 +57,7 @@ export function summarize(results) {
       // A task whose board could not be set up, a message the hub did not start, or a hub that went
       // away says nothing of the agent.
       if (r.notRun) row.notRun += 1;
-      else row.runs.push(r);
+      else row.runs.push({ ...r, level: r.level ?? levels[r.task] });
     }
     byLabel.set(result.label, row);
   }
@@ -59,27 +71,32 @@ export function summarize(results) {
       dates: [...row.dates].sort(),
       agents: [...row.agents],
       models: [...row.models],
-      builder: { passed: job('builder').filter((r) => r.passed).length, all: job('builder').length, offered: job('builder').filter((r) => r.offered?.length > 0).length },
-      assistant: { passed: job('assistant').filter((r) => r.passed).length, all: job('assistant').length },
+      builder: { passed: job('builder').filter((r) => r.passed).length, all: job('builder').length, offered: job('builder').filter((r) => r.offered?.length > 0).length, levels: levelShares(job('builder')) },
+      assistant: { passed: job('assistant').filter((r) => r.passed).length, all: job('assistant').length, levels: levelShares(job('assistant')) },
       medianMs: median(row.runs.filter((r) => typeof r.ms === 'number').map((r) => r.ms)),
+      medianFirstWordsMs: median(row.runs.filter((r) => typeof r.firstWordsMs === 'number').map((r) => r.firstWordsMs)),
       notRun: row.notRun,
       failed: [...failedCounts].sort((a, b) => a[0].localeCompare(b[0])).map(([task, n]) => ({ task, n })),
     };
   });
 }
 
+/** The shares per level, as "; L1 9/9, L3 4/9". */
+const byLevel = (levels) => (levels.length === 0 ? '' : `; ${levels.map((l) => `L${l.level} ${l.passed}/${l.all}`).join(', ')}`);
+
 /** The table as Markdown. */
 export function renderTable(rows) {
   const lines = [
-    '| Label | Agent, model | Builder | Assistant | Median time | Failed tasks |',
-    '| --- | --- | --- | --- | --- | --- |',
+    '| Label | Agent, model | Builder | Assistant | Median time | First words | Failed tasks |',
+    '| --- | --- | --- | --- | --- | --- | --- |',
   ];
   for (const row of rows) {
     const who = [row.agents.join(', '), row.models.join(', ')].filter(Boolean).join(': ') || '–';
     let failed = row.failed.length === 0 ? 'none' : row.failed.map((f) => (f.n > 1 ? `${f.task} (${f.n}×)` : f.task)).join(', ');
     if (row.notRun > 0) failed += `; ${row.notRun} not run`;
-    const builder = share(row.builder.passed, row.builder.all) + (row.builder.offered > 0 ? `, ${row.builder.offered}× gallery first` : '');
-    lines.push(`| ${cell(row.label)} | ${cell(who)} | ${builder} | ${share(row.assistant.passed, row.assistant.all)} | ${seconds(row.medianMs)} | ${cell(failed)} |`);
+    const builder = share(row.builder.passed, row.builder.all) + byLevel(row.builder.levels) + (row.builder.offered > 0 ? `, ${row.builder.offered}× gallery first` : '');
+    const assistant = share(row.assistant.passed, row.assistant.all) + byLevel(row.assistant.levels);
+    lines.push(`| ${cell(row.label)} | ${cell(who)} | ${builder} | ${assistant} | ${seconds(row.medianMs)} | ${seconds(row.medianFirstWordsMs)} | ${cell(failed)} |`);
   }
   return `${lines.join('\n')}\n`;
 }
@@ -90,7 +107,7 @@ export function resultsDocument(rows, files) {
   return [
     '# Results',
     '',
-    'Made by `node eval/bench.mjs table` from ' + (files.length > 0 ? sources : 'no result files') + '. A share is of task runs (each repetition counts; "gallery first" counts the builder runs that offered the library before building; runs that did not start, because the board could not be set up or the hub refused the message, are left out and counted as not run); the median time is of all runs of the label, from the message to the end of the run (both runs, where the builder offered the library first). A few repetitions are anecdotes, not measurements.',
+    'Made by `node eval/bench.mjs table` from ' + (files.length > 0 ? sources : 'no result files') + '. A share is of task runs (each repetition counts; "L1 9/9" is the share of the tasks of level 1, "L2" and "L3" of the harder ones; "gallery first" counts the builder runs that offered the library before building; runs that did not start, because the board could not be set up, a task that needs the internet found none, or the hub refused the message, are left out and counted as not run); the median time is of all runs of the label, from the message to the end of the run (both runs, where the builder offered the library first; every message, where a task sends several); "first words" is the median time from the (first) message to the first words of its answer, of the runs that answered. A few repetitions are anecdotes, not measurements.',
     '',
     renderTable(rows),
   ].join('\n');

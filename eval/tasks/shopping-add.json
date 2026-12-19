@@ -1,6 +1,7 @@
 {
   "id": "shopping-add",
   "job": "assistant",
+  "level": 1,
   "about": "Add three items in one message",
   "limitSeconds": 300,
   "tiles": {
