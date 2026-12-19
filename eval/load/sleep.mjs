@@ -93,9 +93,10 @@ export class SleepDriver {
         const done = await this.provisioner.done(job.id, false, 'memory_budget', 'the running workspaces fill the memory budget');
         if (done.status !== 200) throw new Error(`done: ${done.status}`);
       } else {
+        // Counted as awake from here, so that starts at the same moment see it in the budget.
+        this.asleep.delete(job.handle);
         const done = await this.provisioner.done(job.id, true, null, 'started');
         if (done.status !== 200) throw new Error(`done: ${done.status}`);
-        this.asleep.delete(job.handle);
         this.starts += 1;
         await runner.wake();
       }

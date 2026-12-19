@@ -60,10 +60,14 @@ export class ChatLoop {
 }
 
 export class DataWriter {
-  /** @param {import('../load/page.mjs').StandInPage[]} pages @param {{ everyMs: number }} options the pause between a page's writes (random, up to twice) */
-  constructor(pages, { everyMs }) {
+  /**
+   * @param {import('../load/page.mjs').StandInPage[]} pages
+   * @param {{ everyMs: number, padBytes?: number }} options the pause between a page's writes (random, up to twice), and text added to each write to make it this much larger
+   */
+  constructor(pages, { everyMs, padBytes = 0 }) {
     this.pages = pages;
     this.everyMs = everyMs;
+    this.pad = padBytes > 0 ? 'x'.repeat(padBytes) : null;
     this.stopped = false;
     this.paused = false;
     this.going = 0;
@@ -84,7 +88,7 @@ export class DataWriter {
       if (this.paused) continue;
       this.going += 1;
       const seq = ++state.sent;
-      const answer = await page.call('page.data-put', 'PUT', `/api/data/${PROBE}`, { seq });
+      const answer = await page.call('page.data-put', 'PUT', `/api/data/${PROBE}`, this.pad ? { seq, pad: this.pad } : { seq });
       if (answer) state.acked = Math.max(state.acked, seq);
       this.going -= 1;
     }

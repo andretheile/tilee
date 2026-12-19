@@ -69,7 +69,7 @@ export class StandInRunner {
     this.loop = null;
     /** When its trigger stream last opened (performance.now()). */
     this.connectedAt = null;
-    /** run id → { triggers, text, delivered: [at, length of the text so far][], ended } */
+    /** run id → { triggers, text, delivered: [at, length of the text so far][], ended, triggeredAt, endedAt } (times of performance.now()) */
     this.played = new Map();
     /** Counts the starts of the runner's process: a run of an earlier one is not played on. */
     this.generation = 0;
@@ -78,7 +78,7 @@ export class StandInRunner {
   #played(run) {
     let entry = this.played.get(run);
     if (!entry) {
-      entry = { triggers: 0, text: '', delivered: [], ended: false };
+      entry = { triggers: 0, text: '', delivered: [], ended: false, triggeredAt: null, endedAt: null };
       this.played.set(run, entry);
     }
     return entry;
@@ -242,11 +242,14 @@ export class StandInRunner {
       case 'project-apply':
       case 'project-remove':
         return;
-      case 'agent-run':
-        this.#played(trigger.run ?? '').triggers += 1;
+      case 'agent-run': {
+        const record = this.#played(trigger.run ?? '');
+        record.triggers += 1;
+        record.triggeredAt ??= performance.now();
         await this.call('runner.trigger-answer', 'POST', `/api/workspace/triggers/${id}/result`, { ok: true, message: '' });
         void this.#play(trigger);
         return;
+      }
       default:
         await this.call('runner.trigger-answer', 'POST', `/api/workspace/triggers/${id}/result`, { ok: true, message: '' });
     }
@@ -278,6 +281,7 @@ export class StandInRunner {
       if (gone()) return;
       await this.#deliver(run, [...merged(batch), end], record, gone);
       record.ended = true;
+      record.endedAt = performance.now();
     } finally {
       this.runs.delete(run);
     }
@@ -308,6 +312,11 @@ export class StandInRunner {
       if (refused || gone() || performance.now() - firstTry > 10 * 60_000) return;
       await sleep(delay);
     }
+  }
+
+  /** Its connection drops (the network, not the process): the trigger stream ends and is opened again after a second; its runs go on. */
+  dropStream() {
+    this.controller?.abort();
   }
 
   /** The workspace stops: the stream ends and nothing more is sent. */

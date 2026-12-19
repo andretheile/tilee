@@ -36,7 +36,7 @@ export class StandInPage {
     this.options = options;
     this.hub = new Hub(options.origin, { headers: { 'x-forwarded-for': options.address } });
     this.events = new EventStream(this.hub, { reopen: options.reopen ?? false });
-    /** run id → { text, pieces: [at, length of the text so far][], ends, status }, with `trackRuns`. */
+    /** run id → { text, pieces: [at, length of the text so far][], ends, status, endedAt }, with `trackRuns`. */
     this.runs = new Map();
     if (options.trackRuns) this.hub.listeners.add((event, data) => this.#track(event, data));
     this.recorder = options.recorder;
@@ -60,7 +60,7 @@ export class StandInPage {
   #run(id) {
     let run = this.runs.get(id);
     if (!run) {
-      run = { text: '', pieces: [], ends: 0, status: null };
+      run = { text: '', pieces: [], ends: 0, status: null, endedAt: null };
       this.runs.set(id, run);
     }
     return run;
@@ -75,7 +75,10 @@ export class StandInPage {
     } else if (data.run && typeof data.run === 'object' && data.run.id) {
       const run = this.#run(data.run.id);
       run.status = data.run.status;
-      if (ENDED.has(data.run.status)) run.ends += 1;
+      if (ENDED.has(data.run.status)) {
+        run.ends += 1;
+        run.endedAt ??= performance.now();
+      }
     }
   }
 

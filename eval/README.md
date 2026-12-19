@@ -222,3 +222,54 @@ Each run writes `eval/load/results/<date>-<label>.json`; `node eval/load.mjs tab
 - **The benchmark's own loop**: when it is late, the benchmark set the pace, not the hub.
 
 The numbers compare only between runs on the same machine: the stand-ins share its processors with the hub, and a laptop is not the server. The JSON names the machine (processor, cores, memory, operating system, Node's version) and the commit; it names no person and no address.
+
+## The hub under stress
+
+`stress.mjs` answers the other question: when one thing goes far past the ordinary, does the hub stay right, does it protect the others, and does it come back? Each scenario pushes one thing (a crash, a rush, one account that floods, the whole morning at once, hours without a pause) and ends in **verdicts**: plain sentences, each with what was measured and the bound it was held against. A scenario passes when all its verdicts hold.
+
+It keeps the load benchmark's two rules. It starts **hubs of its own**: the built hub on 127.0.0.1 with a data folder in the temporary folder, ended and removed afterwards, also after a failure or Ctrl-C; it takes no address of a hub. And **nothing in the hub is changed or switched for it**: the stand-ins of `load/` (runners, pages, the stand-in provisioner, the observer in the hub's process) come in through the paths a runner and a browser take, and the hub's limits are as they are. The only process flag it adds is `--expose-gc` for the scenarios that read the heap after a collection.
+
+The accounts are seeded once per run, as the load benchmark seeds them. **Every scenario then starts from its own copy of that data folder and its own hub process**, so that one scenario's damage never reaches the next.
+
+### What it does not show
+
+The same as the load benchmark: no workspaces (a container's memory and an agent's processes are not there), no proxy, no TLS and no network, one machine whose processors the stand-ins share with the hub. The stand-in runner plays a recorded run; it runs no agent, no script and no git. Times in a verdict's bound are of the machine the run was on: a verdict that fails on a laptop that does other work says little until it fails on the machine meant for the numbers.
+
+### The scenarios
+
+In their order of importance. Each verdict's bound is a named constant at the top of the scenario's file (`stress/scenarios/`), with the rule of the hub's it comes from.
+
+| Scenario | What happens | Its verdicts |
+| --- | --- | --- |
+| `hub-kill` | In the middle of the active stage (the load benchmark's activity, chats going, every page writing a data entry of its own), the hub's process is killed with SIGKILL and started again on the same data folder and ports, three times at different moments. Pages open their event stream again as a browser does; runners connect again | Every runner and every page's stream is back within 30 s of the hub's first answer (median and last, in seconds); every chat message the hub accepted came to its runner exactly once (the stand-in runner counts the triggers it gets per run); no accepted run is still going when the hub's rule for a run that hears nothing has had its time; every data write the hub acknowledged before a kill is read back as written (read while nothing is on its way); the hub's log after each start holds no error |
+| `hub-stop` | The same with the stop a deployment makes: SIGTERM, then the start | The verdicts of `hub-kill`, and per stop its gap: from a page's first failed request to the first answered one, what a deployment costs the people on the page |
+| `signins` | Every account signs in at the same moment, each from an address of its own, and every page that is refused comes back when the answer's Retry-After says | The main loop's 99th stays under 100 ms while the passwords are checked; every refusal says when to come back; everyone is in at the end. Numbers: sign-ins a second, refusals by status and code, the time until the last is in |
+| `noisy` | A quiet active stage as the baseline; the same while one account floods through several page sessions (reads, writes, visits, queries, searches, chat messages, a hundred times a page's usual rate); the same while one workspace floods with its token (tile-data writes, board uploads, histories, reports, back to back over several connections, as a tile's script in a loop) | For each flood: the flooder is refused on every kind the hub limits, once past the limit (the kinds it does not limit are named in the notes); nobody else is refused; the others' 99th per kind stays within the baseline's bound; the main loop's 99th stays under 100 ms |
+| `chats` | Every runner has a run going at once and without a pause (each page sends its next message when its run ended); then 2, 4 and 8 times the runners, up to the accounts there are | Every run ends; every answer arrives whole and in order (the text the page's stream carried equals the text the runner played); no run's end is delivered twice. Numbers: runs at once, the lag from a runner's delivery to the page's stream (median, 99th), the loop, memory |
+| `streams` | Five event streams per account (inside the hub's 12 per person) held open at rest on sockets of their own; then one write to a tile shared through lists with every account, as far as lists reach | Every stream asked for is open; every stream that should hear of the write did within 2 s; the loop's 99th at rest stays under 100 ms. The limit of open files is checked first, and one too low for the number asked is said before anything starts. Numbers: the heap per stream, the fan-out's times |
+| `herd` | The morning: every workspace asleep (the stand-in provisioner stops and starts them), then every account with a runner gets a routine, made as the page makes one, due in the same minute; again with room for only a quarter of the workspaces at once (the provisioner refuses a start beyond it) | Every routine ran exactly once; none failed or was skipped for a workspace that did not wake; the loop's 99th stays under 100 ms. Numbers: from the due minute to each run's start and end. It waits for the hub's own minutes (a workspace sleeps no sooner than two minutes after its start; a failed wake is tried again after five), so it takes longer than the others |
+| `big` | One account at the largest the hub allows of everything (200 tiles whose files fill a board's limit, 150 data entries of 1 MB, the longest history, a chat as long as the hub keeps); then, while the other pages are active, its page and runner load the board, read and write the big data, upload the board again, open the chat and search. First the others alone, as the baseline | No single action holds the main loop longer than the pause the hub itself calls slow (200 ms); the others' 99th stays within the baseline's bound |
+| `runner-loss` | Runners lose their connection in the middle of a run (half only the connection, the process goes on; half a container that restarts without a word) and come back ten seconds later | The page sees every interrupted run end within the hub's rule's time; none stays running or waiting; no run comes to a runner twice |
+| `slow-readers` | A hundred connections open the streams of accounts whose chats run and whose pages write several times a second, and never read from their sockets. First the other pages alone, as the baseline | The hub holds at most its backlog per slow stream and some room more (its memory stops growing, or it cuts the streams); the other pages' 99th stays within the baseline's bound. Numbers: memory over the stage, the streams the hub cut |
+| `soak` | Only when named, for `--minutes` (30): steady activity at four times the usual rate with chats, and churn every minute (pages that sign out and in and open their streams again, runners that reconnect, workspaces that sleep and are woken by a visit) | After the first fifth: the heap after a collection grows less than its bound an hour (a line fitted through the samples); handles and streams are back at the baseline whenever the churn is level; hub.sqlite's log does not keep growing. The samples, once a minute, are in the result, for a chart |
+
+"Within the baseline's bound" means a 99th of 100 at most three times the baseline's, or 50 ms above it, whichever is more, for every kind of request with enough answers in both.
+
+### Running it
+
+```sh
+pnpm build
+node eval/stress.mjs list                                    # the scenarios, and how long each takes
+node eval/stress.mjs run                                     # all but soak: 1,000 accounts, 100 runners, 100 pages
+node eval/stress.mjs run --scenario hub-kill --scenario signins --accounts 200
+node eval/stress.mjs run --scenario soak --minutes 60
+node eval/stress.mjs table                                   # every file in eval/stress/results/
+```
+
+`--accounts`, `--runners`, `--pages` and `--seconds` (a stage's length) set the size, as for the load benchmark; `--scenario <name>` (repeatable) picks scenarios (the order stays); `--minutes` is the soak's length; `--rate`, `--run-seconds` and `--tiles` the rest; `--label` names the run; `--out` puts the result elsewhere. The command exits 0 when every scenario passed, 1 when a verdict failed, 2 on wrong usage. Run it on a machine that does nothing else.
+
+### Reading it
+
+Each run writes `eval/stress/results/<date>-<label>.json`: the machine, the commit, the options, the seeding, and per scenario its verdicts (`what`, `ok`, `measured`, `bound`), its numbers, its notes, and its stages as the load benchmark records them (the main loop, memory, processor, requests per kind, the hub's own report). `node eval/stress.mjs table` prints one table of every result and writes it to `eval/STRESS.md`: per run and scenario, passed or the verdicts that failed in words, and the scenario's few key numbers.
+
+A verdict that fails is a question first: is the scenario wrong, or the hub? The notes of a scenario say what it could not try (a limit the flood did not pass, accounts the lists could not reach); a scenario that ended with an error says so in place of its verdicts.
