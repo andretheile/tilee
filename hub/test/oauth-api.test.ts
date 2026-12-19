@@ -483,6 +483,28 @@ describe('the authorization the page looks at and decides', () => {
     expect(last).toBe(429);
   });
 
+  it('lets the same app in again at the limit: its new access replaces the earlier one in Settings', async () => {
+    const client = await publicApp('Claude');
+    const tokens: string[] = [];
+    const letIn = async () => {
+      const { code, verifier } = await consent('bob', client);
+      const redeemed = await form('/api/oauth/token', { grant_type: 'authorization_code', code, code_verifier: verifier, client_id: client });
+      expect(redeemed.status).toBe(200);
+      tokens.push(redeemed.body.access_token as string);
+    };
+    await letIn();
+    for (let i = 1; i < GRANTS_PER_ACCOUNT; i++) accessFor(world, 'bob', ['board:read'], { name: `App ${i}` });
+    await letIn();
+    await letIn();
+    const listed = (await world.api('GET', '/api/oauth/grants', { as: 'bob' })).body.grants as { app: string }[];
+    expect(listed).toHaveLength(GRANTS_PER_ACCOUNT);
+    expect(listed.filter((g) => g.app === 'Claude')).toHaveLength(1);
+    expect(tokens.map((t) => oauthOf(world).access(t) !== null)).toEqual([false, false, true]);
+    // Another app is still one too many.
+    const other = await publicApp('Other');
+    expect((await look('bob', request(other, pkce().challenge))).body).toMatchObject({ ok: false, problem: 'too_many' });
+  });
+
   it('lists the grants with the address, and removes one', async () => {
     const client = await publicApp('Listed');
     const { code, verifier } = await consent('ann', client, { scope: 'board:read board:write' });

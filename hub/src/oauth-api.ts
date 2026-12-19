@@ -55,7 +55,8 @@
 //   address (scheme and host in any case, one trailing slash) or it is `invalid_target`. Unknown
 //   scopes are dropped; with no scope of the board left all three are asked. Read is always part of
 //   it, and the page offers only what was asked. A session that acts for a page account (`page_account`) and an account with as many apps as
-//   it may have (`too_many`) go back as `access_denied`.
+//   it may have (`too_many`; an app it let in already does not count, as letting it in again replaces
+//   its access) go back as `access_denied`.
 // - The decision: "Don't allow" goes back as `access_denied`. "Allow" names the scopes the person
 //   picked (read among them, none the request did not ask: `invalid_body`) and asks for the password again (checkActorPassword, place `apps`; an
 //   account without one confirms through its provider); then a code (`bmc_…`, 120 seconds, one use)
@@ -451,7 +452,7 @@ export function registerOauthRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (resource !== null && !resourceFits(settings, resource)) return sentBack('request', 'invalid_target', `this server's tokens are for ${settings.resource} only`);
     const { asked, offline } = askedScopes(params.get('scope'));
     if (c.get('user') !== c.get('actor')) return sentBack('page_account', 'access_denied', 'an app is let in for a person\'s own account: stop acting for the page account first');
-    if (store.grantCount(c.get('user')) >= GRANTS_PER_ACCOUNT) return sentBack('too_many', 'access_denied', `an account may let in at most ${GRANTS_PER_ACCOUNT} apps: take one away in Settings first`);
+    if (store.grantCount(c.get('user'), client.id) >= GRANTS_PER_ACCOUNT) return sentBack('too_many', 'access_denied', `an account may let in at most ${GRANTS_PER_ACCOUNT} apps: take one away in Settings first`);
     return { ok: true, client, returnTo: { uri: returnTo.uri, host: returnTo.host, loopback: returnTo.loopback }, challenge, state, asked, offline, deny };
   };
 

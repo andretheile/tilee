@@ -191,12 +191,40 @@ describe('codes', () => {
   it('an account has at most GRANTS_PER_ACCOUNT grants; one more code, or a code made before, is refused', () => {
     const client = publicClient();
     const early = code(client);
-    for (let i = 0; i < GRANTS_PER_ACCOUNT; i++) accessFor(world, 'ann', ['board:read']);
+    for (let i = 0; i < GRANTS_PER_ACCOUNT; i++) accessFor(world, 'ann', ['board:read'], { name: `App ${i}` });
     expect(store.grantCount('ann')).toBe(GRANTS_PER_ACCOUNT);
     expect(store.createCode({ client, user: 'ann', redirectUri: APP_REDIRECT, redirectHost: 'claude.ai', challenge: pkce().challenge, scope: 'board:read' })).toBe('too_many');
     expect(store.redeemCode(early.code, { client: client.id, redirectUri: APP_REDIRECT, verifier: early.verifier })).toEqual({ ok: false, reason: 'invalid' });
     expect(store.grantCount('bob')).toBe(0);
     accessFor(world, 'bob', ['board:read']);
+  });
+
+  it('letting the same app in again replaces its earlier grant, with its tokens, and is never refused for the limit', () => {
+    const first = accessFor(world, 'ann', ['board:read'], { name: 'Claude' });
+    const pending = code(store.client(first.client)!);
+    for (let i = 1; i < GRANTS_PER_ACCOUNT; i++) accessFor(world, 'ann', ['board:read'], { name: `App ${i}` });
+    const bobs = accessFor(world, 'bob', ['board:read'], { name: 'Claude' });
+    expect(store.grantCount('ann')).toBe(GRANTS_PER_ACCOUNT);
+    // At the limit, the same app gets a code and its redemption ends the grant it had.
+    const again = accessFor(world, 'ann', ['board:read', 'board:write'], { name: 'Claude' });
+    expect(again.client).toBe(first.client);
+    expect(store.grantCount('ann')).toBe(GRANTS_PER_ACCOUNT);
+    expect(store.grants('ann').filter((g) => g.clientId === first.client).map((g) => [g.id, g.scopes])).toEqual([[again.grant, ['board:read', 'board:write']]]);
+    expect(store.access(first.accessToken)).toBeNull();
+    expect(store.refresh(first.refreshToken, first.client)).toEqual({ ok: false, reason: 'invalid' });
+    expect(count('oauth_tokens', 'grant_id = ?', first.grant)).toBe(0);
+    // A code made before replaces the newer grant in turn; another person's grant of the app stays.
+    const redeemed = store.redeemCode(pending.code, { client: first.client, redirectUri: APP_REDIRECT, verifier: pending.verifier });
+    expect(redeemed.ok).toBe(true);
+    expect(store.access(again.accessToken)).toBeNull();
+    expect(store.grantCount('ann')).toBe(GRANTS_PER_ACCOUNT);
+    expect(store.access(bobs.accessToken)?.user).toBe('bob');
+    // An app that registers anew with a secret is another client each time: a separate grant.
+    const secret1 = accessFor(world, 'bob', ['board:read'], { name: 'Gemini', rotates: false });
+    const secret2 = accessFor(world, 'bob', ['board:read'], { name: 'Gemini', rotates: false });
+    expect(secret1.client).not.toBe(secret2.client);
+    expect(store.access(secret1.accessToken)?.grant).toBe(secret1.grant);
+    expect(store.grantCount('bob')).toBe(3);
   });
 
   it('a suspended account\'s code is refused', () => {

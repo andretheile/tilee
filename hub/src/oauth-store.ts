@@ -18,11 +18,14 @@
 // got a grant for 24 hours and one whose last grant ended for 30 days.
 //
 // Codes. A code is made for a person's own account while it has fewer than GRANTS_PER_ACCOUNT
-// grants, and lives CODE_TTL_MS. Redeeming it needs the client it was made for, the same return
-// address when one is given, and the verifier whose base64url SHA-256 is the challenge. The first
-// redemption makes the grant and its first tokens and keeps the code's row, with the grant's id, until
-// it expires: a second use of the code ends that grant (`reused`). A refused redemption leaves the
-// code as it was. A suspended account's code, or one beyond the grants' limit, is `invalid`.
+// grants of other clients, and lives CODE_TTL_MS. Redeeming it needs the client it was made for, the
+// same return address when one is given, and the verifier whose base64url SHA-256 is the challenge.
+// The first redemption makes the grant and its first tokens, ends the person's earlier grants of the
+// same client (letting the same app in again replaces its access, so it never counts twice), and
+// keeps the code's row, with the grant's id, until it expires: a second use of the code ends that
+// grant (`reused`). A refused redemption leaves the code as it was. A suspended account's code, or
+// one beyond the grants' limit, is `invalid`. The same app is the same client id: an app that
+// registers anew with a secret each time is a new client each time.
 //
 // Tokens. Every redemption and refresh issues an access token (ACCESS_TTL_MS; the newest
 // ACCESS_TOKENS_PER_GRANT of a grant work, older ones are deleted). A grant of an app without a secret
@@ -35,7 +38,7 @@
 // that the app works again when the suspension is lifted.
 //
 // What ends a grant: the person (removeGrant), the app's revocation of either of its tokens, reuse
-// of a code or a refresh token, its refresh token expiring (sweep), a new password or a reset
+// of a code or a refresh token, a new grant of the same person and client, its refresh token expiring (sweep), a new password or a reset
 // (accounts.ts), and the account's deletion (ON DELETE CASCADE). Its tokens go with it.
 
 import { createHash, randomBytes } from 'node:crypto';
@@ -307,14 +310,19 @@ export class OauthStore {
 
   // --- codes ------------------------------------------------------------------------------------
 
-  grantCount(user: string): number {
-    return (this.#db.prepare('SELECT COUNT(*) AS n FROM oauth_grants WHERE user_id = ?').get(user) as { n: number }).n;
+  /** The person's grants; with `except`, those of other clients than that one. */
+  grantCount(user: string, except?: string): number {
+    const sql = except === undefined ? 'SELECT COUNT(*) AS n FROM oauth_grants WHERE user_id = ?' : 'SELECT COUNT(*) AS n FROM oauth_grants WHERE user_id = ? AND client_id <> ?';
+    return (this.#db.prepare(sql).get(...(except === undefined ? [user] : [user, except])) as { n: number }).n;
   }
 
-  /** A code for the person's allowing, returned this once; `too_many` at GRANTS_PER_ACCOUNT grants. */
+  /**
+   * A code for the person's allowing, returned this once; `too_many` at GRANTS_PER_ACCOUNT grants of
+   * other clients (a grant of this client is replaced, so it does not count).
+   */
   createCode(c: { client: OauthClient; user: string; redirectUri: string; redirectHost: string; challenge: string; scope: string }): string | 'too_many' {
     return transaction(this.#db, () => {
-      if (this.grantCount(c.user) >= GRANTS_PER_ACCOUNT) return 'too_many';
+      if (this.grantCount(c.user, c.client.id) >= GRANTS_PER_ACCOUNT) return 'too_many';
       const now = this.#now();
       const code = `${CODE_PREFIX}${randomSecret()}`;
       this.#db
@@ -326,10 +334,10 @@ export class OauthStore {
   }
 
   /**
-   * Exchanges a code for the grant's first tokens. `reused` when the code made a grant already (that
-   * grant ends, and is named); `invalid` for an unknown or expired code, another client, another
-   * return address (when one is given), a verifier that does not fit, a suspended account, or one at
-   * the grants' limit.
+   * Exchanges a code for the grant's first tokens; the person's earlier grants of the same client
+   * end, with their tokens. `reused` when the code made a grant already (that grant ends, and is
+   * named); `invalid` for an unknown or expired code, another client, another return address (when
+   * one is given), a verifier that does not fit, a suspended account, or one at the grants' limit.
    */
   redeemCode(code: string, c: { client: string; redirectUri: string | null; verifier: string }): Redeemed {
     return transaction(this.#db, () => {
@@ -349,11 +357,13 @@ export class OauthStore {
         safeEqual(challengeOf(c.verifier), row.challenge);
       if (!fits) return { ok: false, reason: 'invalid' } as const;
       if (!this.#db.prepare(`SELECT 1 FROM users u WHERE u.id = ? AND ${notSuspended('u')}`).get(row.user_id)) return { ok: false, reason: 'invalid' } as const;
-      if (this.grantCount(row.user_id) >= GRANTS_PER_ACCOUNT) return { ok: false, reason: 'invalid' } as const;
+      if (this.grantCount(row.user_id, row.client_id) >= GRANTS_PER_ACCOUNT) return { ok: false, reason: 'invalid' } as const;
       const grant = `mg_${randomBytes(9).toString('base64url')}`;
       this.#db
         .prepare('INSERT INTO oauth_grants (id, user_id, client_id, client_name, redirect_host, scope, rotates, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)')
         .run(grant, row.user_id, row.client_id, row.client_name, row.redirect_host, row.scope, row.rotates, now);
+      const earlier = this.#db.prepare('SELECT id FROM oauth_grants WHERE user_id = ? AND client_id = ? AND id <> ?').all(row.user_id, row.client_id, grant) as { id: string }[];
+      for (const old of earlier) this.#endGrant(old.id, row.client_id);
       this.#db.prepare('UPDATE oauth_codes SET grant_id = ? WHERE hash = ?').run(grant, hash);
       this.#db.prepare('UPDATE oauth_clients SET last_used_at = MAX(last_used_at, ?) WHERE id = ?').run(now, row.client_id);
       const accessToken = this.#accessToken(grant);
