@@ -116,14 +116,14 @@ test('signed out, the page signs in in place, shows the app and where it returns
   await expect(page.getByTestId('authorize-returns')).toContainText('claude.ai');
   await expect(page.getByTestId('authorize-warning')).toContainText('Go on only if you started this yourself');
 
-  // Reading is fixed on; what the app asked for is ticked, the rest is not.
+  // Reading is fixed on; what the app asked for is ticked, and a right it did not ask for is not offered.
   const read = page.getByRole('checkbox', { name: /^Read your tiles/ });
   const write = page.getByRole('checkbox', { name: /^Change the data of your tiles/ });
   const assistant = page.getByRole('checkbox', { name: /^Send messages to your assistant/ });
   await expect(read).toBeChecked();
   await expect(read).toBeDisabled();
   await expect(write).toBeChecked();
-  await expect(assistant).not.toBeChecked();
+  await expect(assistant).toHaveCount(0);
 
   // A wrong password: said on the page, which stays, signed in.
   await page.getByLabel('Current password').fill('not the password at all');

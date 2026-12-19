@@ -9,9 +9,11 @@
 //   redirect, no credentials, 5 seconds, 16 KB, client name Tilee-client-metadata/1. One fetch per
 //   address at a time (a second look waits for the first), at most four at once.
 // - The document must be a JSON object whose `client_id` is the address exactly, with 1 to 10
-//   `redirect_uris`, each https or http on this machine and without a fragment; its
-//   `token_endpoint_auth_method` absent, "none", or a list that holds "none": such an app is always
-//   public here. `client_name` is cleaned to one line of at most 80 characters, the address's host
+//   `redirect_uris`, each https or http on this machine and without a fragment. When it has
+//   `token_endpoint_auth_methods_supported`, that list must hold "none" (the app picks from what both
+//   sides know; ChatGPT's also names private_key_jwt, as its singular preference does); without it,
+//   `token_endpoint_auth_method` must be absent, "none", or a list that holds "none". Such an app is
+//   always public here. `client_name` is cleaned to one line of at most 80 characters, the address's host
 //   when it has none. Everything else in it is ignored, and nothing it names is fetched.
 // - It is kept an hour (oauth_clients.fetched_at). After that the next look fetches it again, and
 //   when that fails the request is refused (fail closed): what is kept is not used past its hour.
@@ -21,10 +23,12 @@
 // A registration is read here too (registration): `redirect_uris` (1 to 5; each https on a host
 // MCP_REDIRECT_HOSTS allows, or http on this machine with `loopback`; no fragment), `client_name`,
 // `token_endpoint_auth_method` (none, client_secret_basic, client_secret_post; absent is
-// client_secret_basic, as the RFC says), `grant_types` (of authorization_code and refresh_token) and
-// `response_types` (holding code). Everything else is ignored; `logo_uri` and `client_uri` are never
-// fetched. A return address on a host that is not allowed is logged by its host
-// (`oauth.redirect-host-refused host=…`), so that the operator learns which one to add.
+// client_secret_basic, as the RFC says), `grant_types` (its values other than authorization_code and
+// refresh_token are dropped; at least one of the two is left) and `response_types` (holding code;
+// the others are dropped). The answer names what was taken (RFC 7591 3.2.1). Everything else is
+// ignored; `logo_uri` and `client_uri` are never fetched. A return address on a host that is not
+// allowed is logged by its host (`oauth.redirect-host-refused host=…`), so that the operator learns
+// which one to add.
 //
 // The return address of an authorization (returnAddress): the one asked, which must be one the app
 // named, character for character; on this machine its port may differ (RFC 8252); left out only
@@ -145,7 +149,7 @@ const registrationSchema = z.object({
   redirect_uris: z.array(z.unknown()).min(1).max(5),
   client_name: z.unknown().optional(),
   token_endpoint_auth_method: z.enum(AUTH_METHODS).optional(),
-  grant_types: z.array(z.enum(GRANT_TYPES)).min(1).max(2).optional(),
+  grant_types: z.array(z.string()).min(1).max(10).optional(),
   response_types: z.array(z.string()).min(1).max(5).optional(),
 });
 
@@ -154,6 +158,7 @@ const documentSchema = z.object({
   client_name: z.unknown().optional(),
   redirect_uris: z.array(z.unknown()).min(1).max(10),
   token_endpoint_auth_method: z.union([z.string(), z.array(z.string())]).optional(),
+  token_endpoint_auth_methods_supported: z.array(z.string()).optional(),
 });
 
 export class ClientDocuments {
@@ -229,8 +234,11 @@ export class ClientDocuments {
     if (!parsed.success) return { ok: false, problem: 'app_unreadable', detail: "the app's metadata document needs client_id and 1 to 10 redirect_uris" };
     const document = parsed.data;
     if (document.client_id !== clientId) return { ok: false, problem: 'app_unreadable', detail: "the app's metadata document names another client_id than its own address" };
+    const supported = document.token_endpoint_auth_methods_supported;
     const method = document.token_endpoint_auth_method;
-    if (method !== undefined && method !== 'none' && !(Array.isArray(method) && method.includes('none'))) {
+    if (supported !== undefined) {
+      if (!supported.includes('none')) return { ok: false, problem: 'app_unreadable', detail: 'an app with a metadata document has no secret here: its token_endpoint_auth_methods_supported must hold "none"' };
+    } else if (method !== undefined && method !== 'none' && !(Array.isArray(method) && method.includes('none'))) {
       return { ok: false, problem: 'app_unreadable', detail: 'an app with a metadata document has no secret here: its token_endpoint_auth_method must be "none"' };
     }
     const redirectUris: string[] = [];
@@ -286,16 +294,18 @@ export class ClientDocuments {
       }
       if (!redirectUris.includes(uri as string)) redirectUris.push(uri as string);
     }
-    if (body.response_types !== undefined && !(body.response_types.includes('code') && body.response_types.every((t) => t === 'code'))) {
-      return { ok: false, error: 'invalid_client_metadata', description: 'response_types is ["code"]: this server knows the authorization code flow only' };
+    if (body.response_types !== undefined && !body.response_types.includes('code')) {
+      return { ok: false, error: 'invalid_client_metadata', description: 'response_types holds "code": this server knows the authorization code flow only' };
     }
+    const grantTypes = body.grant_types ? GRANT_TYPES.filter((t) => body.grant_types!.includes(t)) : [...GRANT_TYPES];
+    if (grantTypes.length === 0) return { ok: false, error: 'invalid_client_metadata', description: 'grant_types holds authorization_code: this server knows the authorization code flow only' };
     return {
       ok: true,
       registration: {
         name: cleanAppName(body.client_name, new URL(redirectUris[0]!).host),
         redirectUris,
         authMethod: body.token_endpoint_auth_method ?? 'client_secret_basic',
-        grantTypes: body.grant_types ? GRANT_TYPES.filter((t) => body.grant_types!.includes(t)) : [...GRANT_TYPES],
+        grantTypes,
       },
     };
   }

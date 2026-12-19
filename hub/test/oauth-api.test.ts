@@ -140,6 +140,13 @@ describe('the documents', () => {
       expect(inner.status, path).toBe(404);
       const other = await form(path, {}, { origin: 'https://evil.example' });
       expect(other.status, path).toBe(403);
+      // The method is judged after Origin and Host: a GET there answers as a POST would first.
+      const innerGet = await world.hub.shellApp.request(`http://127.0.0.1:4400${path}`);
+      expect(innerGet.status, path).toBe(404);
+      const foreignGet = await world.hub.shellApp.request(`${BASE}${path}`, { headers: { origin: 'https://evil.example' } });
+      expect(foreignGet.status, path).toBe(403);
+      const get = await world.hub.shellApp.request(`${BASE}${path}`);
+      expect([get.status, get.headers.get('allow')], path).toEqual([405, 'POST']);
     }
     for (const path of ['/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/api/oauth/token', '/api/oauth/authorization']) {
       const res = await world.hub.widgetApp.request(`http://localhost:4401${path}`);
@@ -193,8 +200,8 @@ describe('registration', () => {
       [{ redirect_uris: ['https://grok.example/callback'] }, 'invalid_redirect_uri'],
       [{ redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'private_key_jwt' }, 'invalid_client_metadata'],
       [{ redirect_uris: [APP_REDIRECT], grant_types: ['implicit'] }, 'invalid_client_metadata'],
+      [{ redirect_uris: [APP_REDIRECT], grant_types: 'authorization_code' }, 'invalid_client_metadata'],
       [{ redirect_uris: [APP_REDIRECT], response_types: ['token'] }, 'invalid_client_metadata'],
-      [{ redirect_uris: [APP_REDIRECT], response_types: ['code', 'token'] }, 'invalid_client_metadata'],
     ];
     for (const [body, error] of refusals) {
       const res = await register(body);
@@ -234,6 +241,17 @@ describe('registration', () => {
     expect(world.log.join('\n')).not.toContain(secret.body.client_secret);
   });
 
+  it('drops grant and response types it does not know, and answers what it took (RFC 7591 3.2.1)', async () => {
+    const grants = await register({ client_name: 'Grants', redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token', 'x'] });
+    expect(grants.status).toBe(201);
+    expect(grants.body.grant_types).toEqual(['authorization_code', 'refresh_token']);
+    const responses = await register({ client_name: 'Responses', redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none', response_types: ['code', 'token'] });
+    expect(responses.status).toBe(201);
+    expect(responses.body.response_types).toEqual(['code']);
+    const onlyCode = await register({ client_name: 'Only code', redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'urn:ietf:params:oauth:grant-type:device_code'] });
+    expect([onlyCode.status, onlyCode.body.grant_types]).toEqual([201, ['authorization_code']]);
+  });
+
   it('takes at most 30 an hour from one address', async () => {
     for (let i = 0; i < 30; i++) expect((await register({ client_name: `App ${i}`, redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none' })).status).toBe(201);
     const refused = await register({ client_name: 'One more', redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none' });
@@ -250,8 +268,28 @@ describe('registration', () => {
     for (let a = 0; a < 10; a++) for (let i = 0; i < 30; i++) expect((await from(`203.0.113.${a + 1}`, `App ${a}-${i}`)).status).toBe(201);
     const refused = await from('203.0.113.99', 'One more');
     expect(refused.status).toBe(429);
-    expect(((await refused.json()) as { error: { message: string } }).error.message).toMatch(/300 registrations a day/);
+    expect(((await refused.json()) as { error: { message: string } }).error.message).toMatch(/300 new apps a day/);
     expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
+  });
+
+  it('takes from the day\'s 300 only a registration that makes a new app', async () => {
+    const from = (address: string, init: { type?: string; body: unknown }) =>
+      world.hub.shellApp.request(
+        `${BASE}/api/oauth/register`,
+        { method: 'POST', headers: { 'content-type': init.type ?? 'application/json' }, body: typeof init.body === 'string' ? init.body : JSON.stringify(init.body) },
+        { incoming: { socket: { remoteAddress: address } } },
+      );
+    const same = { client_name: 'Claude', redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none' };
+    // Ten addresses, 30 each: a third the wrong type, a third refused bodies, a third the same public registration.
+    for (let a = 0; a < 10; a++) {
+      for (let i = 0; i < 30; i++) {
+        const address = `198.51.100.${a + 1}`;
+        const status = (await from(address, i % 3 === 0 ? { type: 'text/plain', body: same } : i % 3 === 1 ? { body: { redirect_uris: ['https://evil.example/cb'] } } : { body: same })).status;
+        expect(status).toBe(i % 3 === 0 ? 415 : i % 3 === 1 ? 400 : 201);
+      }
+    }
+    const fresh = await from('198.51.100.99', { body: { client_name: 'New app', redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none' } });
+    expect(fresh.status).toBe(201);
   });
 
   it('at 1,000 apps drops one that no grant names, and with every one in use answers 429', async () => {
@@ -360,7 +398,11 @@ describe('the authorization the page looks at and decides', () => {
     const denied = await decide('ann', { query, allow: false });
     expect(denied.status).toBe(200);
     expect(paramsOf(denied.body.back)).toEqual({ error: 'access_denied', error_description: expect.any(String), state: 'st-1', iss: BASE });
-    const allowed = await decide('ann', { query: `?${query}`, allow: true, password: PASSWORD, scopes: ['board:read', 'board:assistant'] });
+    // A right the app did not ask for is not the person's to give.
+    const beyond = await decide('ann', { query, allow: true, password: PASSWORD, scopes: ['board:read', 'board:assistant'] });
+    expect([beyond.status, beyond.body.error.code]).toEqual([400, 'invalid_body']);
+    expect((world.hub.context.server!.db.prepare("SELECT COUNT(*) AS n FROM oauth_codes WHERE user_id = 'ann'").get() as { n: number }).n).toBe(0);
+    const allowed = await decide('ann', { query: `?${query}`, allow: true, password: PASSWORD, scopes: ['board:read'] });
     expect(allowed.status).toBe(200);
     const back = new URL(allowed.body.back);
     expect(`${back.origin}${back.pathname}`).toBe(APP_REDIRECT);
@@ -371,6 +413,33 @@ describe('the authorization the page looks at and decides', () => {
     for (let i = 0; i < 4; i++) expect((await decide('bob', { query, allow: true, password: 'wrong' })).status).toBe(401);
     expect((await decide('bob', { query, allow: true, password: 'wrong' })).status).toBe(401);
     expect((await decide('bob', { query, allow: true, password: PASSWORD })).status).toBe(429);
+  });
+
+  it('gives within the rights asked, and all three are offered when the request named none of the board\'s', async () => {
+    const client = await publicApp();
+    const named = request(client, pkce().challenge, { scope: 'board:write offline_access' });
+    expect((await look('ann', named)).body.asked).toEqual(['board:read', 'board:write']);
+    const more = await decide('ann', { query: named, allow: true, password: PASSWORD, scopes: ['board:read', 'board:write', 'board:assistant'] });
+    expect([more.status, more.body.error.code]).toEqual([400, 'invalid_body']);
+    const { code, verifier } = await consent('ann', client, { scope: 'board:write offline_access' }, ['board:read', 'board:write']);
+    const redeemed = await form('/api/oauth/token', { grant_type: 'authorization_code', code, code_verifier: verifier, client_id: client });
+    expect(redeemed.body.scope).toBe('board:read board:write offline_access');
+    // Without a scope of the board all three are asked, and so all three may be given.
+    const all = await consent('bob', client, { scope: 'openid' }, ['board:read', 'board:write', 'board:assistant']);
+    const redeemedAll = await form('/api/oauth/token', { grant_type: 'authorization_code', code: all.code, code_verifier: all.verifier, client_id: client });
+    expect(redeemedAll.body.scope).toBe('board:read board:write board:assistant');
+  });
+
+  it('refuses a decision without the board\'s Origin, as every signed-in change is', async () => {
+    const client = await publicApp();
+    const query = request(client, pkce().challenge);
+    const without = await world.api('POST', '/api/oauth/authorization', { as: 'ann', body: { query, allow: true, password: PASSWORD }, noOrigin: true });
+    expect([without.status, without.body.error.code]).toEqual([403, 'forbidden_origin']);
+    const foreign = await world.api('POST', '/api/oauth/authorization', { as: 'ann', body: { query, allow: true, password: PASSWORD }, headers: { origin: 'https://evil.example' } });
+    expect([foreign.status, foreign.body.error.code]).toEqual([403, 'forbidden_origin']);
+    const denied = await world.api('POST', '/api/oauth/authorization', { as: 'ann', body: { query, allow: false }, noOrigin: true });
+    expect(denied.status).toBe(403);
+    expect((world.hub.context.server!.db.prepare("SELECT COUNT(*) AS n FROM oauth_codes WHERE user_id = 'ann'").get() as { n: number }).n).toBe(0);
   });
 
   it('asks an account without a password to confirm through its provider, whatever password it sends', async () => {

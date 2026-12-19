@@ -95,6 +95,9 @@ describe('a metadata document', () => {
       ['eleven redirect_uris', { client_id: id, redirect_uris: Array.from({ length: 11 }, (_, i) => `${APP_REDIRECT}${i}`) }],
       ['a secret', { client_id: id, redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'client_secret_basic' }],
       ['a list without none', { client_id: id, redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: ['private_key_jwt'] }],
+      // The plural decides when it is there, whatever the singular says.
+      ['a supported list without none', { client_id: id, redirect_uris: [APP_REDIRECT], token_endpoint_auth_methods_supported: ['private_key_jwt'], token_endpoint_auth_method: 'none' }],
+      ['a supported list that is no list', { client_id: id, redirect_uris: [APP_REDIRECT], token_endpoint_auth_methods_supported: 'none' }],
       ['plain http elsewhere', { client_id: id, redirect_uris: ['http://claude.ai/cb'] }],
       ['a fragment', { client_id: id, redirect_uris: [`${APP_REDIRECT}#x`] }],
     ];
@@ -106,6 +109,11 @@ describe('a metadata document', () => {
     // A list that holds none is taken.
     serve({ client_id: id, redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: ['none'] });
     expect((await docs.resolve(id)).ok).toBe(true);
+    // ChatGPT's, as OpenAI describes it: the methods it supports, and a singular preference for one
+    // with a key; the app picks none, which both sides know.
+    const chatgpt = idOf('/chatgpt.json');
+    serve({ client_id: chatgpt, redirect_uris: [APP_REDIRECT], token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'], token_endpoint_auth_method: 'private_key_jwt' }, '/chatgpt.json');
+    expect(await docs.resolve(chatgpt)).toMatchObject({ ok: true, client: { authMethod: 'none' } });
     expect(store.client(idOf('/other.json'))).toBeNull();
   });
 
@@ -189,6 +197,16 @@ describe('a registration', () => {
       registration: { name: 'claude.ai', redirectUris: [APP_REDIRECT], authMethod: 'none', grantTypes: ['authorization_code'] },
     });
     expect(docs.registration(null)).toMatchObject({ ok: false, error: 'invalid_client_metadata' });
+  });
+
+  it('drops grant and response types it does not know, and refuses one without the code flow', () => {
+    const docs = documents();
+    expect(docs.registration({ redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token', 'x'], response_types: ['code', 'token'] })).toMatchObject({
+      ok: true,
+      registration: { grantTypes: ['authorization_code', 'refresh_token'] },
+    });
+    expect(docs.registration({ redirect_uris: [APP_REDIRECT], grant_types: ['client_credentials'] })).toMatchObject({ ok: false, error: 'invalid_client_metadata' });
+    expect(docs.registration({ redirect_uris: [APP_REDIRECT], response_types: ['token', 'id_token'] })).toMatchObject({ ok: false, error: 'invalid_client_metadata' });
   });
 
   it('cleans an app\'s name to one line of at most 80 characters', () => {

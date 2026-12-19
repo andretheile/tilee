@@ -5,10 +5,11 @@
 // the hub (`GET /api/oauth/authorization?<query>`), which checks it and says what to show: the app's
 // name and whether its address confirms it, where the person goes back to, and the rights it asks for.
 // What the hub cannot ask about it says too, with an address back to the app only where it may send
-// the person there. The person ticks the rights (reading is always among them), gives their password
-// again (an account without one confirms through its sign-in, as everywhere the password is asked
-// again) and allows; or does not allow, which the app learns; or leaves it for now, which tells the
-// app nothing and leads to the board.
+// the person there. The person ticks the rights, of those the app asked for only (reading is always
+// among them; the hub refuses any other), gives their password again (an account without one
+// confirms through its sign-in, as everywhere the password is asked again) and allows; or does not
+// allow, which the app learns; or leaves it for now, which tells the app nothing and leads to the
+// board.
 //
 // The page's only writes are `POST /api/oauth/authorization` and, after it, the navigation to the
 // `back` address the hub answered: it never goes anywhere else on its own, and goes there only when
@@ -309,7 +310,7 @@ function Consent({ query, view, client, onBoard, onAgain }: ConsentProps) {
   const ids = { rights: useId(), warning: useId(), password: useId(), name: useId() };
   const [scopes, setScopes] = useState<Set<AppScope>>(() => {
     const kept = confirmationFor<AuthorizeKept>('apps')?.remember.scopes;
-    const from = Array.isArray(kept) ? kept.filter(isScope) : view.asked;
+    const from = (Array.isArray(kept) ? kept.filter(isScope) : view.asked).filter((scope) => view.asked.includes(scope));
     return new Set<AppScope>(['board:read', ...from]);
   });
   const [password, setPassword] = useState('');
@@ -319,6 +320,8 @@ function Consent({ query, view, client, onBoard, onAgain }: ConsentProps) {
   const asked = usePasswordAgain(client, 'apps', () => ({ scopes: [...scopes] }) satisfies AuthorizeKept);
   const host = view.returnsTo.host;
   const app = view.app.name;
+  /** The rights the page offers: those the app asked for, reading always among them. */
+  const offered = APP_SCOPES.filter((scope) => scope === 'board:read' || view.asked.includes(scope));
   useEffect(() => {
     // Back from the app with the browser's Back: the buttons work again.
     const shown = (event: PageTransitionEvent) => {
@@ -343,7 +346,7 @@ function Consent({ query, view, client, onBoard, onAgain }: ConsentProps) {
     setBusy(allow ? 'allow' : 'deny');
     setError(null);
     try {
-      const chosen = APP_SCOPES.filter((scope) => scopes.has(scope));
+      const chosen = offered.filter((scope) => scopes.has(scope));
       const answer = await client.decideAuthorization(allow ? { query, allow, scopes: chosen, ...(asked.without ? {} : { password }) } : { query, allow });
       if (allow) asked.done();
       setPassword('');
@@ -411,7 +414,7 @@ function Consent({ query, view, client, onBoard, onAgain }: ConsentProps) {
             <legend className="field-label" id={ids.rights}>
               {t('What it may do')}
             </legend>
-            {APP_SCOPES.map((scope) => (
+            {offered.map((scope) => (
               <label key={scope} className="authorize-right" data-scope={scope}>
                 <input
                   type="checkbox"

@@ -6,8 +6,10 @@
 //
 // - Claude: CIMD, a public client; `offline_access`, `resource` on both requests; a refresh five
 //   minutes before the access token ends; rotation, and a reuse after the grace ends the grant.
-// - ChatGPT: CIMD; the resource document at the root; `iss` on success and on `access_denied`,
-//   equal to the issuer character for character; `resource` on both requests; a read-only grant.
+// - ChatGPT: CIMD, its document as OpenAI describes it (token_endpoint_auth_methods_supported
+//   none and private_key_jwt, the singular private_key_jwt), and `client_id` alone at the token
+//   endpoint; the resource document at the root; `iss` on success and on `access_denied`, equal to
+//   the issuer character for character; `resource` on both requests; a read-only grant.
 // - Gemini: the root server document first; registration without an auth method, so a secret is
 //   issued; `client_secret_post`; no `resource`, no `scope`; refreshes return the same token;
 //   revocation ends the grant.
@@ -139,7 +141,7 @@ describe('ChatGPT', () => {
 
     const clientId = `https://chatgpt.com:${standIn.port}/oauth/client.json`;
     const redirect = 'https://chatgpt.com/connector_platform_oauth_redirect';
-    standIn.answers.set('/oauth/client.json', JSON.stringify({ client_id: clientId, client_name: 'ChatGPT', redirect_uris: [redirect], token_endpoint_auth_method: 'none' }));
+    standIn.answers.set('/oauth/client.json', JSON.stringify({ client_id: clientId, client_name: 'ChatGPT', redirect_uris: [redirect], token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'], token_endpoint_auth_method: 'private_key_jwt' }));
     const request = (challenge: string, state: string) => ({
       response_type: 'code',
       client_id: clientId,

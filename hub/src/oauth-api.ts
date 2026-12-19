@@ -21,8 +21,8 @@
 // Rules of the public paths, in this order: an Origin header other than PUBLIC_ORIGIN is refused
 // (403; there is no CORS, the vendors call from their servers); a Host other than PUBLIC_ORIGIN's is
 // 404, so that the hub's inner address (hub:4400) has none of it; then a limit per client address
-// (600 a minute, registration 30 an hour and 300 a day in the whole hub); then the body. Those
-// refusals are the hub's own `{ error: { code, message } }`; every answer of the protocol itself is
+// (600 a minute, registration 30 an hour); then the method (405 for any but POST, GET for the
+// documents); then the body. Those refusals are the hub's own `{ error: { code, message } }`; every answer of the protocol itself is
 // RFC 6749's `{ error, error_description }`. The documents answer `Cache-Control: no-store`, as
 // every answer under /api/ does; the token endpoint's answer also `Pragma: no-cache`.
 //
@@ -36,7 +36,8 @@
 // registering again makes nothing new; any other gets a random id and a secret (`bmk_…`) shown in this
 // answer and never again, with `client_secret_expires_at: 0`. 201 with the metadata as it was taken;
 // 400 `invalid_redirect_uri` or `invalid_client_metadata`; 429 when the hub keeps as many apps as it
-// may and none can go.
+// may and none can go. The whole hub takes 300 registrations a day, and only one that makes a new app
+// counts: a refused body or the same public registration again takes nothing from the day's.
 //
 // The authorization request is read twice from scratch, for the page's look and for its decision,
 // as the page sends its own query unchanged:
@@ -53,10 +54,10 @@
 //   `code` is `unsupported_response_type`; `resource`, when given, must be the MCP endpoint's
 //   address (scheme and host in any case, one trailing slash) or it is `invalid_target`. Unknown
 //   scopes are dropped; with no scope of the board left all three are asked. Read is always part of
-//   it. A session that acts for a page account (`page_account`) and an account with as many apps as
+//   it, and the page offers only what was asked. A session that acts for a page account (`page_account`) and an account with as many apps as
 //   it may have (`too_many`) go back as `access_denied`.
 // - The decision: "Don't allow" goes back as `access_denied`. "Allow" names the scopes the person
-//   picked (read among them) and asks for the password again (checkActorPassword, place `apps`; an
+//   picked (read among them, none the request did not ask: `invalid_body`) and asks for the password again (checkActorPassword, place `apps`; an
 //   account without one confirms through its provider); then a code (`bmc_…`, 120 seconds, one use)
 //   goes back with `state` and `iss`. A problem the look would show is refused with its code
 //   (`unknown_app`, `app_unreadable`, `return_address`, `invalid_request`, `page_account`,
@@ -308,10 +309,9 @@ export function registerOauthIntake(app: Hono<Env>, ctx: HubContext): void {
   });
 
   app.all('/api/oauth/register', async (c) => {
-    if (c.req.method !== 'POST') return onlyPost(c);
     const refused = intakeRefusal(c, ctx, registrations, `at most ${REGISTRATIONS_PER_HOUR} registrations an hour from one address; try again later`);
     if (refused) return refused;
-    if (!registrationsToday.take('hub')) return tooMany(c, registrationsToday, 'hub', `this server takes at most ${REGISTRATIONS_PER_DAY} registrations a day; try again later`);
+    if (c.req.method !== 'POST') return onlyPost(c);
     const type = (c.req.header('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
     if (type !== 'application/json') return apiError(c, 415, 'unsupported_media_type', 'send the client metadata as application/json');
     const text = await readCapped(c.req.raw, BODY_MAX_BYTES);
@@ -325,7 +325,9 @@ export function registerOauthIntake(app: Hono<Env>, ctx: HubContext): void {
     const read = documents.registration(raw);
     if (!read.ok) return oauthError(c, 400, read.error, read.description);
     const { registration } = read;
-    const made = store.register({ name: registration.name, redirectUris: registration.redirectUris, authMethod: registration.authMethod });
+    // Only a registration that makes a new app takes from the day's.
+    const made = store.register({ name: registration.name, redirectUris: registration.redirectUris, authMethod: registration.authMethod }, () => registrationsToday.take('hub'));
+    if (made === 'limited') return tooMany(c, registrationsToday, 'hub', `this server takes at most ${REGISTRATIONS_PER_DAY} new apps a day; try again later`);
     if (made === 'full') return apiError(c, 429, 'too_many_apps', 'this server keeps as many apps as it may; try again later');
     return c.json(
       {
@@ -343,9 +345,9 @@ export function registerOauthIntake(app: Hono<Env>, ctx: HubContext): void {
   });
 
   app.all('/api/oauth/token', async (c) => {
-    if (c.req.method !== 'POST') return onlyPost(c);
     const refused = intakeRefusal(c, ctx, requests);
     if (refused) return refused;
+    if (c.req.method !== 'POST') return onlyPost(c);
     const form = await readForm(c);
     if (form instanceof Response) return form;
     const client = authenticate(c, store, form, true);
@@ -386,9 +388,9 @@ export function registerOauthIntake(app: Hono<Env>, ctx: HubContext): void {
   });
 
   app.all('/api/oauth/revoke', async (c) => {
-    if (c.req.method !== 'POST') return onlyPost(c);
     const refused = intakeRefusal(c, ctx, requests);
     if (refused) return refused;
+    if (c.req.method !== 'POST') return onlyPost(c);
     const form = await readForm(c);
     if (form instanceof Response) return form;
     const client = authenticate(c, store, form, false);
@@ -484,6 +486,7 @@ export function registerOauthRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!body.allow) return c.json({ back: checked.deny } satisfies AuthorizationAnswer);
     const scopes = body.scopes ?? checked.asked;
     if (!scopes.includes('board:read')) return apiError(c, 400, 'invalid_body', 'scopes: reading the board (board:read) is part of every app\'s access');
+    if (!scopes.every((s) => checked.asked.includes(s))) return apiError(c, 400, 'invalid_body', `scopes: the app asked for ${checked.asked.join(' ')} only`);
     const wrong = await checkActorPassword(c, ctx, body.password, 'apps');
     if (wrong) return wrong;
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);

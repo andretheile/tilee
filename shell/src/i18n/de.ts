@@ -4968,7 +4968,7 @@ export const de = {
   'An app you connected proposed this routine.': 'Eine App, die du verbunden hast, hat diese Routine vorgeschlagen.',
   'You are acting for a page account. An app gets access to your own account only: switch back to it first.': 'Du handelst gerade für ein Seitenkonto. Eine App bekommt nur Zugriff auf dein eigenes Konto: Wechsle zuerst dorthin zurück.',
   'Your board has as many apps with access as it may. Remove one in {place} first.': 'Dein Board hat so viele Apps mit Zugriff, wie es haben darf. Entferne zuerst eine in {place}.',
-  'This server does not know this app: it did not register here, or its address names no app.': 'Dieser Server kennt diese App nicht: Sie hat sich hier nicht angemeldet, oder ihre Adresse nennt keine App.',
+  'This server does not know this app: it did not register here, or its address names no app.': 'Dieser Server kennt diese App nicht: Sie hat sich hier nicht registriert, oder ihre Adresse nennt keine App.',
   'This server could not read what the app says about itself at its address. Try again in a while; if it goes on, the app has to fix it.':
     'Dieser Server konnte nicht lesen, was die App unter ihrer Adresse über sich sagt. Versuch es in einer Weile noch einmal; wenn es so bleibt, muss die App das beheben.',
   'This app wants to send you back to an address this server does not allow, so it gets no access. Nothing was sent to it.':

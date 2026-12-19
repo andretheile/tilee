@@ -8,9 +8,11 @@
 // Clients. An app with a metadata document is kept as the caller fetched it (keepMetadataClient,
 // fetched_at); it is always public. A registered app without a secret gets an id that follows from
 // its name and its sorted return addresses (metadata_hash), so that registering the same again makes
-// nothing new; one with a secret gets a random id, and the secret is returned once. At CLIENTS_MAX
-// rows a registration first drops, oldest use first, clients that no grant and no live code names,
-// and is refused (`full`) when there are none. A client's last_used_at is its registration, its
+// nothing new; one with a secret gets a random id, and the secret is returned once. A registration
+// that would make a new row first asks the caller (mayCreate, the hub's daily budget) and is refused
+// (`limited`) when it says no; one that makes nothing new never asks. At CLIENTS_MAX rows a
+// registration first drops, oldest use first, clients that no grant and no live code names, and is
+// refused (`full`) when there are none. A client's last_used_at is its registration, its
 // sign-ins and its token exchanges; when its last grant ends it is set 29 days ahead, so that the one
 // rule of sweep (no grant, no live code, last_used_at more than 24 hours ago) keeps a client that never
 // got a grant for 24 hours and one whose last grant ended for 30 days.
@@ -67,6 +69,9 @@ const VERIFIER_PATTERN = /^[A-Za-z0-9._~-]{43,128}$/;
 
 /** How an app authenticates at the token endpoint: `none` for one without a secret. */
 export type ClientAuthMethod = 'none' | 'client_secret_basic' | 'client_secret_post';
+
+/** What a registration asks the store for. */
+type Registered = { name: string; redirectUris: string[]; authMethod: ClientAuthMethod };
 
 /** An app as it identified itself: by a metadata document at its https address, or by registering. */
 export interface OauthClient {
@@ -217,10 +222,13 @@ export class OauthStore {
 
   /**
    * Registers an app. Without a secret (`none`) the same name and return addresses give the same
-   * client, and nothing new; with one, a new client and its secret, returned this once. `full` when
-   * CLIENTS_MAX rows are there and none can be dropped.
+   * client, and nothing new; with one, a new client and its secret, returned this once. Before a new
+   * row `mayCreate` is asked, and `limited` comes back when it says no. `full` when CLIENTS_MAX rows
+   * are there and none can be dropped.
    */
-  register(c: { name: string; redirectUris: string[]; authMethod: ClientAuthMethod }): { client: OauthClient; secret: string | null } | 'full' {
+  register(c: Registered): { client: OauthClient; secret: string | null } | 'full';
+  register(c: Registered, mayCreate: () => boolean): { client: OauthClient; secret: string | null } | 'full' | 'limited';
+  register(c: Registered, mayCreate: () => boolean = () => true): { client: OauthClient; secret: string | null } | 'full' | 'limited' {
     return transaction(this.#db, () => {
       const now = this.#now();
       const uris = JSON.stringify(c.redirectUris);
@@ -235,12 +243,14 @@ export class OauthStore {
           const row = this.#db.prepare('SELECT * FROM oauth_clients WHERE metadata_hash = ?').get(metadataHash) as unknown as ClientRaw;
           return { client: clientOf(row), secret: null };
         }
+        if (!mayCreate()) return 'limited';
         if (!this.#makeRoom()) return 'full';
         this.#db
           .prepare("INSERT INTO oauth_clients (id, kind, name, redirect_uris, auth_method, secret_hash, metadata_hash, fetched_at, created_at, last_used_at) VALUES (?, 'registered', ?, ?, 'none', NULL, ?, NULL, ?, ?)")
           .run(id, c.name, uris, metadataHash, now, now);
         return { client: this.client(id)!, secret: null };
       }
+      if (!mayCreate()) return 'limited';
       if (!this.#makeRoom()) return 'full';
       const id = `mc_${randomBytes(16).toString('base64url')}`;
       const secret = `${CLIENT_SECRET_PREFIX}${randomSecret()}`;

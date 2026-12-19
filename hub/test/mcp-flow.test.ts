@@ -9,7 +9,9 @@
 // - Claude: CIMD, a public client, `offline_access` and `resource`; the legacy handshake (initialize
 //   2025-06-18, notifications/initialized) and tools/list, tools/call; a refresh five minutes before
 //   the access token ends, which rotates; revocation of the refresh token.
-// - ChatGPT: CIMD, `iss` on the answer, `resource` on both requests; the modern revision
+// - ChatGPT: CIMD with its document as OpenAI describes it (the plural none and private_key_jwt,
+//   the singular private_key_jwt) and `client_id` alone at the token endpoint, `iss` on the answer,
+//   `resource` on both requests; the modern revision
 //   (server/discover, tools/call with its headers); a rotating refresh; revocation of the access token.
 // - Gemini: the root server document, registration without an auth method (a secret is issued),
 //   `client_secret_post`, no `resource`, no `scope`; the legacy era without a session; refreshes
@@ -215,7 +217,7 @@ describe('ChatGPT', () => {
 
     const clientId = `https://chatgpt.com:${standIn.port}/oauth/client.json`;
     const redirect = 'https://chatgpt.com/connector_platform_oauth_redirect';
-    standIn.answers.set('/oauth/client.json', JSON.stringify({ client_id: clientId, client_name: 'ChatGPT', redirect_uris: [redirect], token_endpoint_auth_method: 'none' }));
+    standIn.answers.set('/oauth/client.json', JSON.stringify({ client_id: clientId, client_name: 'ChatGPT', redirect_uris: [redirect], token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'], token_endpoint_auth_method: 'private_key_jwt' }));
     const { verifier, challenge } = pkce();
     const { back } = await consent(
       server.authorization_endpoint,
