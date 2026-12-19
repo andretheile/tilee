@@ -1,6 +1,7 @@
 // `signins`: every page signs in at the same moment (one page per account, each from an address of
-// its own), and each that is refused comes back when the answer tells it to (its Retry-After), as
-// the page's sign-in form does. The hub checks at most two passwords at once (PASSWORD_CHECKS in
+// its own), and each that is refused comes back when the answer tells it to (its Retry-After). The
+// page's form does not come back by itself: it shows the refusal and the person presses again, so
+// this is a rush at its keenest. The hub checks at most two passwords at once (PASSWORD_CHECKS in
 // hub/src/hub.ts) and refuses a third at once with 429 `busy` and Retry-After: 1 (account-api.ts);
 // it takes 30 attempts per address in 15 minutes (SIGN_IN_ATTEMPTS).
 
