@@ -4,7 +4,7 @@
 // measures the same thing the hub measures, a timer due every 10 ms and how late it fires, and once
 // a second appends one line to the file TILEE_LOAD_OBSERVE names: the second's latenesses, the
 // process's memory and its processor time (all threads, the workers included), and the number of
-// its active handles and requests (sockets, timers, files: what a leak of connections leaves).
+// active resources Node lists for it (those that keep it running: a server, timers, requests).
 // A hub started with --expose-gc also gets, once a minute (every TILEE_LOAD_GC_SECONDS seconds when
 // that is set), its heap right after a full collection (`heapAfterGc`), the measure of a leak that
 // the heap's ups and downs between collections hide.

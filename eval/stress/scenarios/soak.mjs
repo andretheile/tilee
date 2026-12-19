@@ -28,7 +28,7 @@ const VISIT_MS = 20_000;
  * between deployments, and 10 MB an hour is 1.7 GB a week, the most a small server could lose.
  */
 const HEAP_MB_PER_HOUR = 10;
-/** Handles and streams are back at the baseline when within 10 % and 20 handles (timers and sockets come and go), and 2 streams. */
+/** Handles, open files and streams are back at the baseline when within 10 % and 20 (timers and sockets come and go), and 2 streams. */
 const HANDLES_SLACK = 0.1;
 const HANDLES_ROOM = 20;
 const STREAMS_ROOM = 2;
@@ -53,7 +53,7 @@ export default {
   minutes: (o) => o.minutes + 2,
   key: (entry) => {
     const n = entry.numbers;
-    return `heap ${n.heapSlopeMBPerHour} MB an hour, handles ${n.handles.baseline} → ${n.handles.last}, streams ${n.streams.baseline} → ${n.streams.last}, log ${n.walSlopeMBPerHour} MB an hour over ${n.samples.length} minutes`;
+    return `heap ${n.heapSlopeMBPerHour} MB an hour, open files ${n.openFiles.baseline} → ${n.openFiles.last}, streams ${n.streams.baseline} → ${n.streams.last}, log ${n.walSlopeMBPerHour} MB an hour over ${n.samples.length} minutes`;
   },
   async run(world, o) {
     await world.start({ exposeGc: true, sleepAfterMinutes: 1 });
@@ -119,6 +119,7 @@ export default {
         rss: last.rss ?? null,
         heapAfterGc: collected?.heapAfterGc ?? null,
         handles: last.handles ?? null,
+        openFiles: world.hub.openFiles(),
         streams: report?.streams?.board ?? null,
         hubSqlite: sizeOf(path.join(world.dataDir, 'hub.sqlite')),
         wal: sizeOf(path.join(world.dataDir, 'hub.sqlite-wal')),
@@ -127,7 +128,7 @@ export default {
         asleep: driver.asleep.size,
       };
       samples.push(sample);
-      world.log(`  minute ${minute}: RSS ${mb(sample.rss)} MB, heap after collection ${mb(sample.heapAfterGc)} MB, ${sample.handles} handles, ${sample.streams} streams, log ${mb(sample.wal)} MB, loop 99th ${sample.loopP99} ms, ${sample.asleep} asleep`);
+      world.log(`  minute ${minute}: RSS ${mb(sample.rss)} MB, heap after collection ${mb(sample.heapAfterGc)} MB, ${sample.handles} handles, ${sample.openFiles} open files, ${sample.streams} streams, log ${mb(sample.wal)} MB, loop 99th ${sample.loopP99} ms, ${sample.asleep} asleep`);
       await sleep(Math.max(0, minuteStart + MINUTE_MS - performance.now()));
     }
     await chats.stop();
@@ -141,14 +142,14 @@ export default {
     const heapSlope = heapLine ? Math.round((heapLine.slope / 1e6) * 10) / 10 : null;
     const walLine = fitLine(settled.map((s) => [s.minute / 60, s.wal]));
     const walSlope = walLine ? Math.round((walLine.slope / 1e6) * 10) / 10 : null;
-    const handlesOver = base ? settled.filter((s) => s.handles !== null && s.handles > base.handles * (1 + HANDLES_SLACK) + HANDLES_ROOM) : [];
+    const handlesOver = base ? settled.filter((s) => (s.handles !== null && s.handles > base.handles * (1 + HANDLES_SLACK) + HANDLES_ROOM) || (s.openFiles !== null && base.openFiles !== null && s.openFiles > base.openFiles * (1 + HANDLES_SLACK) + HANDLES_ROOM)) : [];
     const streamsOff = base ? settled.filter((s) => s.streams !== null && Math.abs(s.streams - base.streams) > STREAMS_ROOM) : [];
     const verdicts = [
       verdict(`the heap after a collection grows less than ${HEAP_MB_PER_HOUR} MB an hour after the first fifth (a line through the samples)`, heapSlope !== null && heapSlope < HEAP_MB_PER_HOUR, { MBPerHour: heapSlope, samples: settled.length }, { MBPerHour: HEAP_MB_PER_HOUR }),
       verdict(
-        `handles and streams are back at the baseline whenever the churn is level (handles within ${HANDLES_SLACK * 100} % and ${HANDLES_ROOM}, streams within ${STREAMS_ROOM})`,
+        `handles, open files and streams are back at the baseline whenever the churn is level (handles and files within ${HANDLES_SLACK * 100} % and ${HANDLES_ROOM}, streams within ${STREAMS_ROOM})`,
         base !== null && handlesOver.length === 0 && streamsOff.length === 0,
-        { baseline: base ? { handles: base.handles, streams: base.streams } : null, handlesOverAt: handlesOver.map((s) => s.minute), streamsOffAt: streamsOff.map((s) => s.minute) },
+        { baseline: base ? { handles: base.handles, openFiles: base.openFiles, streams: base.streams } : null, handlesOverAt: handlesOver.map((s) => s.minute), streamsOffAt: streamsOff.map((s) => s.minute) },
         { handlesSlack: HANDLES_SLACK, handlesRoom: HANDLES_ROOM, streamsRoom: STREAMS_ROOM },
       ),
       verdict(`hub.sqlite's log does not keep growing (less than ${WAL_MB_PER_HOUR} MB an hour)`, walSlope !== null && walSlope < WAL_MB_PER_HOUR, { MBPerHour: walSlope }, { MBPerHour: WAL_MB_PER_HOUR }),
@@ -161,6 +162,7 @@ export default {
         heapSlopeMBPerHour: heapSlope,
         walSlopeMBPerHour: walSlope,
         handles: { baseline: base?.handles ?? null, last: samples.at(-1)?.handles ?? null },
+        openFiles: { baseline: base?.openFiles ?? null, last: samples.at(-1)?.openFiles ?? null },
         streams: { baseline: base?.streams ?? null, last: samples.at(-1)?.streams ?? null },
         chats: { sent: chats.sent, accepted: chats.accepted.size },
         seconds: Math.round((performance.now() - startedAt) / 1000),

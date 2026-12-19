@@ -7,7 +7,7 @@
 // The observer (observer.mjs) is loaded into the hub's process; it writes the main loop's delay,
 // the memory and the processor time once a second to a file beside the data folder.
 
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -164,6 +164,26 @@ export class HubProcess {
     clearTimeout(killed);
     this.options.log(`  hub ended by ${signal}, process ${child.pid}`);
     return how;
+  }
+
+  /**
+   * The hub's open file descriptors (its files, sockets and pipes): from /proc where there is one,
+   * else from lsof; null when neither answers.
+   */
+  openFiles() {
+    const pid = this.pid;
+    if (!pid) return null;
+    try {
+      return fs.readdirSync(`/proc/${pid}/fd`).length;
+    } catch {
+      // No /proc: macOS.
+    }
+    try {
+      const out = execFileSync('lsof', ['-n', '-P', '-p', String(pid), '-F', 'f'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000 });
+      return out.split('\n').filter((line) => /^f\d+$/.test(line)).length;
+    } catch {
+      return null;
+    }
   }
 
   /** The size of the hub's log now: where the lines of what comes next begin. */
