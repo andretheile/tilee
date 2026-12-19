@@ -46,12 +46,13 @@ export class ChatLoop {
       }
       this.accepted.set(run, { page, at: performance.now() });
       const end = performance.now() + this.waitMs;
-      while (!this.stopped && performance.now() < end && !(page.runs.get(run)?.ends > 0)) await sleep(100);
+      // Also once stopped: the run that goes is waited for.
+      while (performance.now() < end && !(page.runs.get(run)?.ends > 0)) await sleep(100);
       if (this.pauseMs > 0) await sleep(Math.random() * this.pauseMs);
     }
   }
 
-  /** Sends nothing more; waits for the loops. */
+  /** Sends nothing more; waits for the runs that go to end (each at most `waitMs`). */
   async stop() {
     this.stopped = true;
     await Promise.all(this.loops);
