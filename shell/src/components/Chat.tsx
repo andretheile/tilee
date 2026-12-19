@@ -54,6 +54,7 @@ import { SettingProposalCard } from './ProjectSettings.tsx';
 import { OfferCards } from './OfferCards.tsx';
 import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
 import { PlaybooksChanged } from './Playbooks.tsx';
+import { ChatTopics } from './ChatTopics.tsx';
 import {
   AgentIcon,
   AlertIcon,
@@ -80,6 +81,7 @@ import {
 import { shownTitle } from '../tile-names.ts';
 
 const TEXT_MAX = 8000;
+const NO_MESSAGES: readonly ChatMessage[] = [];
 
 // Getters: the words are read in the page's language when they are shown.
 const TABS: Record<ChatMode, { readonly label: string; icon: (p: { size?: number }) => React.ReactNode; readonly fresh: string }> = {
@@ -1213,222 +1215,224 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
           <span>{t('Drop to attach to your message')}</span>
         </div>
       )}
-      <div
-        className="chat-log"
-        ref={logRef}
-        role="log"
-        aria-live="polite"
-        aria-label={
-          tileTitle !== null
-            ? t('Chat of the tile {title}', { title: tileTitle })
-            : mode === 'assistant'
-              ? t('Conversation with the assistant')
-              : t('Conversation with the builder')
-        }
-        onScroll={(event) => {
-          const el = event.currentTarget;
-          atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-        }}
-      >
-        {!chat ? (
-          <p className="chat-empty">{state.chatError ?? t('Loading…')}</p>
-        ) : chat.messages.length === 0 && !run ? (
-          tileTitle !== null ? (
-            <div className="chat-empty">
-              <span className="chat-empty-icon" aria-hidden="true">
-                <SparkIcon size={18} />
-              </span>
-              <p className="chat-empty-title">{t('Ask about {title}', { title: tileTitle })}</p>
-              <p>{t('This chat has its own history and keeps to this tile; the tile’s routines answer here. Like the assistant, it can update your data but never changes your tiles.')}</p>
-            </div>
-          ) : mode === 'assistant' ? (
-            <div className="chat-empty">
-              <span className="chat-empty-icon" aria-hidden="true">
-                <SparkIcon size={18} />
-              </span>
-              {noWorkspace ? (
-                <>
-                  <p className="chat-empty-title">{t('What the assistant does')}</p>
-                  <p>{t('It answers about your data and your day, and can update your data and what is in Today, but never changes your tiles. It works in your workspace, with your own AI.')}</p>
-                </>
-              ) : state.noBuilder ? (
-                <>
-                  <p className="chat-empty-title">{t('Ask about your day')}</p>
-                  <p data-testid="no-builder">{noBuilderSentence()}</p>
-                </>
-              ) : (
-                <>
-                  <p className="chat-empty-title">{t('Ask about your day')}</p>
-                  <p>
-                    {t('Such as “what is on my list today?” or “put the weather into Today until tonight”. The assistant reads and updates your data and what is in Today; it never changes your tiles, and suggests to the builder when something should.')}
-                  </p>
-                </>
-              )}
-            </div>
+      <ChatTopics logRef={logRef} messages={chat?.messages ?? NO_MESSAGES} atBottom={atBottom} onNewest={() => inputRef.current?.focus()}>
+        <div
+          className="chat-log"
+          ref={logRef}
+          role="log"
+          aria-live="polite"
+          aria-label={
+            tileTitle !== null
+              ? t('Chat of the tile {title}', { title: tileTitle })
+              : mode === 'assistant'
+                ? t('Conversation with the assistant')
+                : t('Conversation with the builder')
+          }
+          onScroll={(event) => {
+            const el = event.currentTarget;
+            atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+          }}
+        >
+          {!chat ? (
+            <p className="chat-empty">{state.chatError ?? t('Loading…')}</p>
+          ) : chat.messages.length === 0 && !run ? (
+            tileTitle !== null ? (
+              <div className="chat-empty">
+                <span className="chat-empty-icon" aria-hidden="true">
+                  <SparkIcon size={18} />
+                </span>
+                <p className="chat-empty-title">{t('Ask about {title}', { title: tileTitle })}</p>
+                <p>{t('This chat has its own history and keeps to this tile; the tile’s routines answer here. Like the assistant, it can update your data but never changes your tiles.')}</p>
+              </div>
+            ) : mode === 'assistant' ? (
+              <div className="chat-empty">
+                <span className="chat-empty-icon" aria-hidden="true">
+                  <SparkIcon size={18} />
+                </span>
+                {noWorkspace ? (
+                  <>
+                    <p className="chat-empty-title">{t('What the assistant does')}</p>
+                    <p>{t('It answers about your data and your day, and can update your data and what is in Today, but never changes your tiles. It works in your workspace, with your own AI.')}</p>
+                  </>
+                ) : state.noBuilder ? (
+                  <>
+                    <p className="chat-empty-title">{t('Ask about your day')}</p>
+                    <p data-testid="no-builder">{noBuilderSentence()}</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="chat-empty-title">{t('Ask about your day')}</p>
+                    <p>
+                      {t('Such as “what is on my list today?” or “put the weather into Today until tonight”. The assistant reads and updates your data and what is in Today; it never changes your tiles, and suggests to the builder when something should.')}
+                    </p>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="chat-empty">
+                <span className="chat-empty-icon" aria-hidden="true">
+                  <WrenchIcon size={18} />
+                </span>
+                {noWorkspace ? (
+                  <>
+                    <p className="chat-empty-title">{t('What the builder does')}</p>
+                    <p>{t('It builds and changes your tiles and how your board looks. It works in your workspace, with your own AI.')}</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="chat-empty-title">{t('Ask the builder for something')}</p>
+                    <p>
+                      {t("Such as “add a tile with tomorrow's weather” or “move the todo list to the top”. It works in your workspace, and the board changes as it saves.")}
+                    </p>
+                  </>
+                )}
+                {/* The way to the gallery from the empty builder chat. */}
+                <p className="chat-empty-gallery">
+                  {t('Need ideas?')}{' '}
+                  <a href="/gallery" onClick={linkTo('/gallery')}>
+                    {t('Open the gallery')}
+                  </a>
+                </p>
+              </div>
+            )
           ) : (
-            <div className="chat-empty">
-              <span className="chat-empty-icon" aria-hidden="true">
-                <WrenchIcon size={18} />
-              </span>
-              {noWorkspace ? (
-                <>
-                  <p className="chat-empty-title">{t('What the builder does')}</p>
-                  <p>{t('It builds and changes your tiles and how your board looks. It works in your workspace, with your own AI.')}</p>
-                </>
-              ) : (
-                <>
-                  <p className="chat-empty-title">{t('Ask the builder for something')}</p>
-                  <p>
-                    {t("Such as “add a tile with tomorrow's weather” or “move the todo list to the top”. It works in your workspace, and the board changes as it saves.")}
-                  </p>
-                </>
-              )}
-              {/* The way to the gallery from the empty builder chat. */}
-              <p className="chat-empty-gallery">
-                {t('Need ideas?')}{' '}
-                <a href="/gallery" onClick={linkTo('/gallery')}>
-                  {t('Open the gallery')}
-                </a>
-              </p>
-            </div>
-          )
-        ) : (
-          chat.messages.map((message) => {
-            const last = message.run !== null && lastOfRun.get(message.run) === message.id;
-            const proposed = last && message.run ? proposals.get(message.run) : undefined;
-            const asked = last && message.run ? requests.get(message.run) : undefined;
-            const suggested = last && message.run ? settingProposals.get(message.run) : undefined;
-            return (
-              <Fragment key={message.id}>
-                <Message
-                  message={message}
-                  onSuggest={(suggestion) => {
-                    // Into the input, as it is; nothing is sent by itself.
-                    setText(suggestion);
-                    setError(null);
-                    inputRef.current?.focus();
-                  }}
-                  waiting={waiting.has(message.id)}
-                  onSignIn={active ? signInAgain : undefined}
-                  unavailableAction={message.id === lastInternet ? internetAction : message.id === lastUnavailable ? unavailableAction : null}
-                  takeoverActions={message.id === lastTakeover ? takeoverActions : null}
-                  passedOn={message.suggestion ? passedOn.has(message.suggestion.request) : false}
-                  onPassOn={message.suggestion && mode === 'assistant' && !state.noBuilder ? () => void passOn(message.suggestion!.request) : undefined}
-                />
-                {proposed && (
-                  <div className="chat-proposals" data-run={message.run}>
-                    {proposed.map((routine) => (
-                      <RoutineProposal key={routine.id} routine={routine} client={client} titleOf={titleOf} place="chat" />
-                    ))}
-                  </div>
-                )}
-                {asked && (
-                  <div className="chat-proposals" data-run={message.run}>
-                    {asked.map((request) => (
-                      <JobRequestCard key={request.id} request={request} client={client} widgetTitle={titleOf(request.widget)} />
-                    ))}
-                  </div>
-                )}
-                {suggested && (
-                  <div className="chat-proposals" data-run={message.run}>
-                    {suggested.map((proposal) => (
-                      <SettingProposalCard key={proposal.id} proposal={proposal} client={client} place="chat" />
-                    ))}
-                  </div>
-                )}
-                {message.offers && message.offers.length > 0 && message.role === 'agent' && !state.noBuilder && (
-                  <OfferCards
-                    run={message.run ?? message.id}
-                    offers={message.offers}
-                    original={message.run ? (requestOf.get(message.run) ?? null) : null}
-                    client={client}
-                    tokens={tokens}
-                    live={message.id === lastOffers}
-                    libraryStamp={state.libraryStamp}
+            chat.messages.map((message) => {
+              const last = message.run !== null && lastOfRun.get(message.run) === message.id;
+              const proposed = last && message.run ? proposals.get(message.run) : undefined;
+              const asked = last && message.run ? requests.get(message.run) : undefined;
+              const suggested = last && message.run ? settingProposals.get(message.run) : undefined;
+              return (
+                <Fragment key={message.id}>
+                  <Message
+                    message={message}
+                    onSuggest={(suggestion) => {
+                      // Into the input, as it is; nothing is sent by itself.
+                      setText(suggestion);
+                      setError(null);
+                      inputRef.current?.focus();
+                    }}
+                    waiting={waiting.has(message.id)}
+                    onSignIn={active ? signInAgain : undefined}
+                    unavailableAction={message.id === lastInternet ? internetAction : message.id === lastUnavailable ? unavailableAction : null}
+                    takeoverActions={message.id === lastTakeover ? takeoverActions : null}
+                    passedOn={message.suggestion ? passedOn.has(message.suggestion.request) : false}
+                    onPassOn={message.suggestion && mode === 'assistant' && !state.noBuilder ? () => void passOn(message.suggestion!.request) : undefined}
                   />
-                )}
-                {message.role === 'agent' && message.playbooks && message.playbooks.length > 0 && <PlaybooksChanged names={message.playbooks} titleOf={titleOf} client={client} />}
-                {message.role === 'agent' && !state.noBuilder && (message.prepared ?? []).map((name) => (
-                  <ChatCopy key={name} name={name} title={titleOf(name)} client={client} state={state} tokens={tokens} latest={lastCopy.get(name) === message.id} />
-                ))}
-                {message.role === 'agent' && ((!state.noBuilder && (message.changedOffered ?? []).some((name) => lastChange.get(name) === message.id)) || message.id === nextUnder) && (
-                  // The next steps: the page's own first, then the agent's suggestions, one look.
-                  <div className="chat-next" role="group" aria-label={t('Next steps')} data-run={message.run}>
-                    {!state.noBuilder &&
-                      (message.changedOffered ?? [])
-                        .filter((name) => lastChange.get(name) === message.id)
-                        .map((name) => <ChangedHint key={name} name={name} title={titleOf(name)} at={message.at} client={client} state={state} />)}
-                    {message.id === nextUnder &&
-                      message.next?.map((text) => (
-                        // Exactly this text goes as the person's message: shown as text, never as markup.
-                        <button key={text} type="button" className="chat-suggest" data-testid="next-step" disabled={blocked} onClick={() => void sendNext(text)}>
-                          {text}
-                        </button>
+                  {proposed && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      {proposed.map((routine) => (
+                        <RoutineProposal key={routine.id} routine={routine} client={client} titleOf={titleOf} place="chat" />
                       ))}
-                  </div>
-                )}
-              </Fragment>
-            );
-          })
-        )}
+                    </div>
+                  )}
+                  {asked && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      {asked.map((request) => (
+                        <JobRequestCard key={request.id} request={request} client={client} widgetTitle={titleOf(request.widget)} />
+                      ))}
+                    </div>
+                  )}
+                  {suggested && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      {suggested.map((proposal) => (
+                        <SettingProposalCard key={proposal.id} proposal={proposal} client={client} place="chat" />
+                      ))}
+                    </div>
+                  )}
+                  {message.offers && message.offers.length > 0 && message.role === 'agent' && !state.noBuilder && (
+                    <OfferCards
+                      run={message.run ?? message.id}
+                      offers={message.offers}
+                      original={message.run ? (requestOf.get(message.run) ?? null) : null}
+                      client={client}
+                      tokens={tokens}
+                      live={message.id === lastOffers}
+                      libraryStamp={state.libraryStamp}
+                    />
+                  )}
+                  {message.role === 'agent' && message.playbooks && message.playbooks.length > 0 && <PlaybooksChanged names={message.playbooks} titleOf={titleOf} client={client} />}
+                  {message.role === 'agent' && !state.noBuilder && (message.prepared ?? []).map((name) => (
+                    <ChatCopy key={name} name={name} title={titleOf(name)} client={client} state={state} tokens={tokens} latest={lastCopy.get(name) === message.id} />
+                  ))}
+                  {message.role === 'agent' && ((!state.noBuilder && (message.changedOffered ?? []).some((name) => lastChange.get(name) === message.id)) || message.id === nextUnder) && (
+                    // The next steps: the page's own first, then the agent's suggestions, one look.
+                    <div className="chat-next" role="group" aria-label={t('Next steps')} data-run={message.run}>
+                      {!state.noBuilder &&
+                        (message.changedOffered ?? [])
+                          .filter((name) => lastChange.get(name) === message.id)
+                          .map((name) => <ChangedHint key={name} name={name} title={titleOf(name)} at={message.at} client={client} state={state} />)}
+                      {message.id === nextUnder &&
+                        message.next?.map((text) => (
+                          // Exactly this text goes as the person's message: shown as text, never as markup.
+                          <button key={text} type="button" className="chat-suggest" data-testid="next-step" disabled={blocked} onClick={() => void sendNext(text)}>
+                            {text}
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                </Fragment>
+              );
+            })
+          )}
 
-        {run && (
-          <div className="chat-msg chat-live" data-role="agent" data-run={run.id}>
-            {run.routine && <RoutineLabel title={run.routine.title} />}
-            {run.text ? (
-              <div className="chat-bubble">
-                <Markdown text={run.text} writing />
-              </div>
-            ) : null}
-            <p className="chat-working">
-              <SpinnerIcon size={12} />
-              <span>
-                {chat?.stopping === run.id
-                  ? t('Stopping…')
-                  : run.activity.length > 0
-                    ? t('Working…')
-                    : run.routine
-                      ? t('The routine “{title}” is starting…', { title: run.routine.title })
-                      : t('{agent} is starting…', { agent: runAgentLabel(run.agent) })}
-              </span>
-            </p>
-            {/* Its steps, with the files they read and change, for whoever wants them. */}
-            {run.activity.length > 0 && (
-              <details className="quiet-details">
-                <summary>{t('Details')}</summary>
-                <ul className="chat-activity" aria-label={t('What the agent is doing')}>
-                  {run.activity.map((line, index) => {
-                    const current = index === run.activity.length - 1;
-                    return (
-                      <li key={`${index}:${line}`} data-current={current ? '' : undefined}>
-                        {current ? <SpinnerIcon size={12} /> : <CheckIcon size={12} />}
-                        {/* The runner's line in the page's language, by its code. */}
-                        <span>{saidText(line, run.activitySaid?.[index])}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </details>
-            )}
-            {requests.get(run.id) && (
-              <div className="chat-proposals" data-run={run.id}>
-                {requests.get(run.id)!.map((request) => (
-                  <JobRequestCard key={request.id} request={request} client={client} widgetTitle={titleOf(request.widget)} />
-                ))}
-              </div>
-            )}
-            <button
-              type="button"
-              className="button button-small chat-stop"
-              disabled={chat?.stopping === run.id}
-              onClick={() => void client.cancelRun(run.id, conversation).catch((failure: unknown) => setError(sendErrorText(failure, label)))}
-            >
-              <StopIcon size={11} />
-              {chat?.stopping === run.id ? t('Stopping…') : t('Stop')}
-            </button>
-          </div>
-        )}
-      </div>
+          {run && (
+            <div className="chat-msg chat-live" data-role="agent" data-run={run.id}>
+              {run.routine && <RoutineLabel title={run.routine.title} />}
+              {run.text ? (
+                <div className="chat-bubble">
+                  <Markdown text={run.text} writing />
+                </div>
+              ) : null}
+              <p className="chat-working">
+                <SpinnerIcon size={12} />
+                <span>
+                  {chat?.stopping === run.id
+                    ? t('Stopping…')
+                    : run.activity.length > 0
+                      ? t('Working…')
+                      : run.routine
+                        ? t('The routine “{title}” is starting…', { title: run.routine.title })
+                        : t('{agent} is starting…', { agent: runAgentLabel(run.agent) })}
+                </span>
+              </p>
+              {/* Its steps, with the files they read and change, for whoever wants them. */}
+              {run.activity.length > 0 && (
+                <details className="quiet-details">
+                  <summary>{t('Details')}</summary>
+                  <ul className="chat-activity" aria-label={t('What the agent is doing')}>
+                    {run.activity.map((line, index) => {
+                      const current = index === run.activity.length - 1;
+                      return (
+                        <li key={`${index}:${line}`} data-current={current ? '' : undefined}>
+                          {current ? <SpinnerIcon size={12} /> : <CheckIcon size={12} />}
+                          {/* The runner's line in the page's language, by its code. */}
+                          <span>{saidText(line, run.activitySaid?.[index])}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </details>
+              )}
+              {requests.get(run.id) && (
+                <div className="chat-proposals" data-run={run.id}>
+                  {requests.get(run.id)!.map((request) => (
+                    <JobRequestCard key={request.id} request={request} client={client} widgetTitle={titleOf(request.widget)} />
+                  ))}
+                </div>
+              )}
+              <button
+                type="button"
+                className="button button-small chat-stop"
+                disabled={chat?.stopping === run.id}
+                onClick={() => void client.cancelRun(run.id, conversation).catch((failure: unknown) => setError(sendErrorText(failure, label)))}
+              >
+                <StopIcon size={11} />
+                {chat?.stopping === run.id ? t('Stopping…') : t('Stop')}
+              </button>
+            </div>
+          )}
+        </div>
+      </ChatTopics>
 
       <footer className="chat-foot">
         {status === 'no-workspace' && (
@@ -1808,7 +1812,15 @@ function Message({ message, onSuggest, waiting, onSignIn, unavailableAction, tak
     );
   }
   return (
-    <div className="chat-msg" data-role={message.role} data-waiting={waiting ? '' : undefined} data-routine={message.routine ? '' : undefined}>
+    <div
+      className="chat-msg"
+      data-role={message.role}
+      data-waiting={waiting ? '' : undefined}
+      data-routine={message.routine ? '' : undefined}
+      data-message={message.id}
+      // A jump from the marks at the chat's edge brings the focus here (ChatTopics.tsx).
+      tabIndex={message.role === 'user' || message.routine ? -1 : undefined}
+    >
       {message.routine && <RoutineLabel title={message.routine.title} />}
       {(message.text || !message.attachments?.length) && (
         <div className="chat-bubble" title={time}>
@@ -1822,6 +1834,12 @@ function Message({ message, onSuggest, waiting, onSignIn, unavailableAction, tak
       {message.role === 'user' && message.channel === 'telegram' && (
         <p className="chat-msg-via" data-testid="chat-via">
           {t('Written on Telegram')}
+        </p>
+      )}
+      {/* A message an app of the person's sent (apps with access) names the app. */}
+      {message.role === 'user' && message.app && (
+        <p className="chat-msg-via" data-testid="chat-via-app">
+          {t('Sent from {app}', { app: message.app })}
         </p>
       )}
       {/* The files it carried: name and size, and a picture's preview; never the file. */}

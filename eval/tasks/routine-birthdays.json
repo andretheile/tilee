@@ -1,0 +1,55 @@
+{
+  "id": "routine-birthdays",
+  "job": "assistant",
+  "level": 3,
+  "about": "A routine: every Monday at 8, whose birthday is in that week",
+  "limitSeconds": 300,
+  "tiles": {
+    "birthdays": {
+      "starter": "birthdays",
+      "data": {
+        "people": [
+          {
+            "id": "b1",
+            "name": "Sam",
+            "date": "@today-34y+9d"
+          },
+          {
+            "id": "b2",
+            "name": "Grandma Rose",
+            "date": "@today-85y+40d",
+            "note": "Ring her, she loves a card"
+          },
+          {
+            "id": "b3",
+            "name": "Ellie",
+            "date": "@today-29y+75d"
+          }
+        ]
+      }
+    }
+  },
+  "message": "Every Monday at 8 in the morning, tell me whose birthday is in that week.",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "routine",
+      "days": [
+        "mon"
+      ],
+      "times": [
+        "08:00"
+      ],
+      "prompt": [
+        "birthday",
+        "geburtstag"
+      ]
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "birthdays"
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "id": "birthday-and-gift",
+  "job": "assistant",
+  "level": 2,
+  "about": "One message, two tiles: a birthday added, and a to-do for a present the day before",
+  "limitSeconds": 300,
+  "vars": {
+    "born": "@today+20d-30y",
+    "eve": "@today+19d",
+    "soon": "@today+4d"
+  },
+  "tiles": {
+    "birthdays": {
+      "starter": "birthdays",
+      "data": {
+        "people": [
+          {
+            "id": "b1",
+            "name": "Sam",
+            "date": "@today-34y+9d"
+          },
+          {
+            "id": "b2",
+            "name": "Grandma Rose",
+            "date": "@today-85y+40d",
+            "note": "Ring her, she loves a card"
+          },
+          {
+            "id": "b3",
+            "name": "Ellie",
+            "date": "@today-29y+75d"
+          }
+        ]
+      }
+    },
+    "todo": {
+      "starter": "todo",
+      "data": {
+        "items": [
+          {
+            "id": "t1",
+            "text": "Ring the landlord about the radiator",
+            "done": false,
+            "due": "{soon}"
+          },
+          {
+            "id": "t2",
+            "text": "Sort receipts for the tax return",
+            "done": false,
+            "due": "@today+30d"
+          }
+        ]
+      }
+    }
+  },
+  "message": "Add Nora to my birthdays, she was born on {born:long}. And put a to-do on my list to buy her a present, due the day before her birthday.",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "list",
+      "tile": "birthdays",
+      "array": "people",
+      "field": "name",
+      "has": [
+        [
+          "Nora"
+        ]
+      ],
+      "keepRest": true,
+      "added": 1,
+      "values": [
+        {
+          "item": [
+            "Nora"
+          ],
+          "field": "date",
+          "is": "{born}"
+        }
+      ]
+    },
+    {
+      "check": "list",
+      "tile": "todo",
+      "array": "items",
+      "field": "text",
+      "has": [
+        [
+          "Nora"
+        ]
+      ],
+      "keepRest": true,
+      "added": 1,
+      "values": [
+        {
+          "item": [
+            "Nora"
+          ],
+          "field": "due",
+          "is": "{eve}"
+        }
+      ]
+    }
+  ]
+}

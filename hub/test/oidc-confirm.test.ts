@@ -2,13 +2,16 @@
 // has (POST /api/me/confirm/:provider), and the one request after it passes, within five minutes.
 
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { parseMcpSettings } from '../src/mcp-settings.ts';
 import { DEFAULT_PASSKEY_ALGORITHMS } from '../src/passkey-settings.ts';
 import { hashSecret } from '../src/secrets.ts';
 import { CONFIRM_RETURNS, type ConfirmReturn } from '../src/shared/types.ts';
 import { removeTempDirs } from './helpers.ts';
 import { createMailWorld, PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
+import { APP_REDIRECT, pkce } from './mcp-world.ts';
 import { callback, createOidcWorld, failed, sayAddress, signInWith, where, type Answer } from './oidc-world.ts';
 import { OidcStandIn } from './oidc-stand-in.ts';
+import { BASE } from './world.ts';
 
 let opened: Awaited<ReturnType<typeof createOidcWorld>> | null = null;
 afterEach(async () => {
@@ -94,6 +97,16 @@ describe('an account without a password, where the password is asked again', () 
     for (const password of [undefined, PASSWORD]) expect((await cleo.api('DELETE', '/api/me', withPassword(password, { handle: 'cleo' }))).body.error.code).toBe('confirmation_required');
     expect(where(await confirm(standIn, cleo, 'account', 'subject-of-cleo'))).toEqual({ status: 302, location: '/settings/account' });
     expect((await cleo.api('DELETE', '/api/me', { handle: 'cleo' })).status).toBe(202);
+  });
+
+  it('letting an app in (apps with access): refused without a confirmation, passes after one, once', async () => {
+    const standIn = await setUp({ mcp: parseMcpSettings(true, undefined, BASE) });
+    const anna = await passwordless(standIn);
+    const made = server().oauth!.register({ name: 'Test app', redirectUris: [APP_REDIRECT], authMethod: 'none' });
+    if (made === 'full') throw new Error('full');
+    const query = new URLSearchParams({ response_type: 'code', client_id: made.client.id, redirect_uri: APP_REDIRECT, code_challenge: pkce().challenge, code_challenge_method: 'S256' }).toString();
+    await asksAgain(standIn, anna, 'apps', (p) => anna.api('POST', '/api/oauth/authorization', withPassword(p, { query, allow: true })), 200);
+    expect(server().oauth!.grants('anna')).toEqual([]);
   });
 
   it('a confirmation with another person\'s account at the provider confirms nothing', async () => {

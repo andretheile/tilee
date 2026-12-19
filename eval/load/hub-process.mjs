@@ -7,7 +7,7 @@
 // The observer (observer.mjs) is loaded into the hub's process; it writes the main loop's delay,
 // the memory and the processor time once a second to a file beside the data folder.
 
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -42,7 +42,7 @@ export function hubBuilt() {
  * embedding service, no gallery but the one the build carries), the provisioner's socket in `dir`
  * (nothing sleeps until a provisioner says in its inventory that it starts and stops workspaces).
  */
-export function hubEnv({ dir, dataDir, port, widgetPort, accounts, sleepAfterMinutes }) {
+export function hubEnv({ dir, dataDir, port, widgetPort, accounts, sleepAfterMinutes, gcSeconds }) {
   const env = {
     PATH: process.env.PATH,
     HOME: process.env.HOME,
@@ -63,14 +63,19 @@ export function hubEnv({ dir, dataDir, port, widgetPort, accounts, sleepAfterMin
     PROVISIONER_SOCKET: path.join(dir, 'hub.sock'),
     SLEEP_AFTER: String(sleepAfterMinutes),
     TILEE_LOAD_OBSERVE: path.join(dir, 'observe.jsonl'),
+    ...(gcSeconds ? { TILEE_LOAD_GC_SECONDS: String(gcSeconds) } : {}),
   };
   return env;
 }
 
 export class HubProcess {
-  /** @param {{ dir: string, dataDir: string, accounts: number, sleepAfterMinutes?: number, log?: (line: string) => void }} options */
+  /**
+   * @param {{ dir: string, dataDir: string, accounts: number, sleepAfterMinutes?: number, exposeGc?: boolean, gcSeconds?: number, log?: (line: string) => void }} options
+   *   `exposeGc` starts the hub with --expose-gc, so that the observer reads the heap after a
+   *   collection, every `gcSeconds` (60 when not given)
+   */
   constructor(options) {
-    this.options = { sleepAfterMinutes: 1, log: () => {}, ...options };
+    this.options = { sleepAfterMinutes: 1, exposeGc: false, log: () => {}, ...options };
     this.child = null;
     this.exited = null;
     this.log = path.join(options.dir, 'hub.log');
@@ -89,15 +94,20 @@ export class HubProcess {
     return path.join(this.options.dir, 'hub.sock');
   }
 
-  /** Starts the hub; resolves with the milliseconds from the spawn to its first answer. */
+  /**
+   * Starts the hub; resolves with the milliseconds from the spawn to its first answer. A hub started
+   * again keeps its ports, as a server's hub does across a restart, so that the stand-ins find it
+   * where it was.
+   */
   async start({ timeoutMs = 120_000 } = {}) {
     if (this.child) throw new Error('the hub runs already');
-    this.port = await freePort();
-    this.widgetPort = await freePort();
+    this.port ??= await freePort();
+    this.widgetPort ??= await freePort();
     const env = hubEnv({ ...this.options, port: this.port, widgetPort: this.widgetPort });
     const out = fs.openSync(this.log, 'a');
     const started = performance.now();
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', OBSERVER, MAIN], { cwd: REPO, env, stdio: ['ignore', out, out] });
+    const flags = ['--disable-warning=ExperimentalWarning', ...(this.options.exposeGc ? ['--expose-gc'] : []), '--import', OBSERVER];
+    const child = spawn(process.execPath, [...flags, MAIN], { cwd: REPO, env, stdio: ['ignore', out, out] });
     fs.closeSync(out);
     this.child = child;
     this.options.log(`  hub started, process ${child.pid}`);
@@ -139,6 +149,52 @@ export class HubProcess {
     this.options.log(`  hub ended, process ${child.pid}`);
   }
 
+  /**
+   * Sends the hub `signal` by its process id and waits until it is gone: SIGKILL is a crash, SIGTERM
+   * the stop a deployment makes (the hub closes its streams and servers, and ends within 3 seconds).
+   * Resolves with how it ended.
+   */
+  async kill(signal) {
+    const child = this.child;
+    if (!child) throw new Error('the hub does not run');
+    this.child = null;
+    child.kill(signal);
+    const killed = setTimeout(() => child.kill('SIGKILL'), 10_000);
+    const how = await this.exited;
+    clearTimeout(killed);
+    this.options.log(`  hub ended by ${signal}, process ${child.pid}`);
+    return how;
+  }
+
+  /**
+   * The hub's open file descriptors (its files, sockets and pipes): from /proc where there is one,
+   * else from lsof; null when neither answers.
+   */
+  openFiles() {
+    const pid = this.pid;
+    if (!pid) return null;
+    try {
+      return fs.readdirSync(`/proc/${pid}/fd`).length;
+    } catch {
+      // No /proc: macOS.
+    }
+    try {
+      const out = execFileSync('lsof', ['-n', '-P', '-p', String(pid), '-F', 'f'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000 });
+      return out.split('\n').filter((line) => /^f\d+$/.test(line)).length;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The size of the hub's log now: where the lines of what comes next begin. */
+  logSize() {
+    try {
+      return fs.statSync(this.log).size;
+    } catch {
+      return 0;
+    }
+  }
+
   /** The hub's own report (load.json), or null before its first. */
   loadReport() {
     try {
@@ -173,10 +229,10 @@ export class HubProcess {
     return { lines, next: from + Buffer.byteLength(text.slice(0, end)) };
   }
 
-  /** Lines of the hub's log that match `pattern`. */
-  logLines(pattern) {
+  /** Lines of the hub's log that match `pattern`, from byte `from` on. */
+  logLines(pattern, from = 0) {
     try {
-      return fs.readFileSync(this.log, 'utf8').split('\n').filter((line) => pattern.test(line));
+      return fs.readFileSync(this.log).subarray(from).toString('utf8').split('\n').filter((line) => pattern.test(line));
     } catch {
       return [];
     }

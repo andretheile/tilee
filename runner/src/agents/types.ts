@@ -185,6 +185,11 @@ export interface InvocationOptions {
   instructions?: string | null;
   /** A run of "Check", which takes nothing from the repo. */
   check?: boolean;
+  /**
+   * The hub's own MCP endpoint (http(s) URLs), which a run must not load through the vendor
+   * account's connectors; a CLI with a documented deny list by URL passes it, the others ignore it.
+   */
+  denyMcpUrls?: readonly string[];
 }
 
 /** The three points that keep a CLI's login apart from its runs: its commands, its file tools, its own web tools. */

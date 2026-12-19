@@ -63,6 +63,11 @@ type TriggerRequest =
        * out while the person never chose one.
        */
       language?: Language;
+      /**
+       * With apps with access (MCP), the hub's own MCP endpoint, which the run's agent must not load
+       * through its vendor account's connectors (runner/src/agents/claude.ts); left out otherwise.
+       */
+      ownMcp?: string;
     }
   | { type: 'run-cancel'; run: string }
   /** The page's new layout (the whole pinned list) or theme, for the runner to write and commit. */

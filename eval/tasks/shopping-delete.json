@@ -1,6 +1,7 @@
 {
   "id": "shopping-delete",
   "job": "assistant",
+  "level": 1,
   "about": "Delete two named items from the shopping list and leave the rest",
   "limitSeconds": 300,
   "tiles": {

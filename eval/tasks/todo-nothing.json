@@ -1,6 +1,7 @@
 {
   "id": "todo-nothing",
   "job": "assistant",
+  "level": 1,
   "about": "A question whose answer is \"nothing\"",
   "limitSeconds": 300,
   "tiles": {

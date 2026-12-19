@@ -8,6 +8,8 @@ dev-workspace/
 
 # Test output
 test-results/
+# The pictures of the agents' benchmark's looks in a browser (eval/bench.mjs run --look).
+/eval/**/*-pictures/
 playwright-report/
 blob-report/
 coverage/

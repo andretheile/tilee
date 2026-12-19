@@ -4,6 +4,10 @@
 // workspaces, and plays each job: a `stop` is accepted, the runner's stream ends (its container
 // stops), and the job is done; a `start` is accepted and done, and the runner connects again and
 // sends what it sends at every start.
+//
+// With `budget`, it refuses a start while that many workspaces are awake, as the real provisioner
+// refuses one that would overfill its memory budget (code `memory_budget`), and the hub then puts
+// another to sleep first (docker/README.md, "Workspaces that sleep").
 
 import path from 'node:path';
 import { REPO } from './hub-process.mjs';
@@ -16,8 +20,11 @@ export class SleepDriver {
    * @param {string} token the provisioner's token
    * @param {Map<string, import('./runner.mjs').StandInRunner>} runners by handle
    * @param {import('./stats.mjs').Recorder} recorder
+   * @param {{ budget?: number }} options at most `budget` workspaces awake at once
    */
-  constructor(socketPath, token, runners, recorder) {
+  constructor(socketPath, token, runners, recorder, { budget = Infinity } = {}) {
+    this.budget = budget;
+    this.refused = 0;
     this.socketPath = socketPath;
     this.token = token;
     this.runners = runners;
@@ -45,7 +52,12 @@ export class SleepDriver {
     const answer = await this.provisioner.inventory({
       machine: 'load',
       workspaces,
-      capacity: { maxWorkspaces: workspaces.length + 8, workspaces: workspaces.length - this.asleep.size, memoryBudget: '1024g', memoryCommitted: (workspaces.length - this.asleep.size) * MEMORY },
+      capacity: {
+        maxWorkspaces: workspaces.length + 8,
+        workspaces: workspaces.length - this.asleep.size,
+        memoryBudget: Number.isFinite(this.budget) ? this.budget * MEMORY : '1024g',
+        memoryCommitted: (workspaces.length - this.asleep.size) * MEMORY,
+      },
     });
     if (answer.status !== 200) throw new Error(`the hub refused the inventory: ${answer.status} ${answer.text.slice(0, 200)}`);
   }
@@ -76,10 +88,15 @@ export class SleepDriver {
         this.stops += 1;
         const done = await this.provisioner.done(job.id, true, null, 'stopped');
         if (done.status !== 200) throw new Error(`done: ${done.status}`);
+      } else if (this.runners.size - this.asleep.size >= this.budget) {
+        this.refused += 1;
+        const done = await this.provisioner.done(job.id, false, 'memory_budget', 'the running workspaces fill the memory budget');
+        if (done.status !== 200) throw new Error(`done: ${done.status}`);
       } else {
+        // Counted as awake from here, so that starts at the same moment see it in the budget.
+        this.asleep.delete(job.handle);
         const done = await this.provisioner.done(job.id, true, null, 'started');
         if (done.status !== 200) throw new Error(`done: ${done.status}`);
-        this.asleep.delete(job.handle);
         this.starts += 1;
         await runner.wake();
       }

@@ -6,7 +6,7 @@ This is a first look, not a ranking. The tasks are small, and what the numbers d
 
 ## What ran
 
-- **The tasks:** the nine in [`tasks/`](tasks/), three builder tasks and six assistant tasks ([what each asks](README.md#the-tasks)), three times each, so 9 builder runs and 18 assistant runs per combination.
+- **The tasks:** the nine of level 1 in [`tasks/`](tasks/), three builder tasks and six assistant tasks ([what each asks](README.md#the-tasks)), three times each, so 9 builder runs and 18 assistant runs per combination. The tasks of levels 2 and 3 came later and are not in these numbers.
 - **The hub:** one hub at revision `38b7c02d`, with two test accounts. One account's workspace ran on the hub's server, the other's on a desktop computer at home.
 - **The agents:** each at the version the workspace had, signed in as a person signs in, with nothing configured for the benchmark except the model where the table names one.
 
@@ -63,10 +63,13 @@ The first runs gave much lower numbers, and most of the difference was the bench
 
 ## For a better benchmark
 
-- Harder tasks: a tile with a refresh script that fetches something, a change that touches two tiles, a question that needs the workspace's database, a routine.
-- An account that is emptied by the benchmark itself (tiles and the assistant's notes) before every repetition.
-- Tokens and cost per run, once the hub records them.
-- A look at the built tiles in a browser: does it show the date, does a tick stay ticked.
+What this list asked for, and what of it exists now:
+
+- Harder tasks: fourteen of levels 2 and 3 are in [`tasks/`](tasks/) now: a tile with a refresh script that fetches something, one whose script writes its data every hour, a change that touches two tiles, a tile in two languages, a routine, sums and differences over a tile's data, and a follow-up in a second message. A question that needs the workspace's database is not among them: no starter has a table, and the page cannot make one.
+- An account that is emptied by the benchmark itself: after every repetition the tiles and routines the run added are removed now. The assistant's notes are not: the page has no way to empty them.
+- Tokens and cost per run, once the hub records them: still open.
+- A look at the built tiles in a browser: `--look` does it now (does it show the number of days, does a tick stay ticked), with a picture of each view.
+- The time to the first words of an answer, beside the time of the whole run: in every result now.
 
 ## Repeating it
 

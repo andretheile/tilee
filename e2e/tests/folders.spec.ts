@@ -683,13 +683,17 @@ async function familyWorld(world: World, prefix: string, aliceOptions: { viewpor
     },
   });
   await alice.runner.connect();
-  await alice.page.goto('/');
-  const origin = new URL(alice.page.url()).origin;
+  // The same hub as Bob's page, so its origin before any page of Alice's has loaded.
+  const origin = bobOrigin;
   const call = async (method: string, url: string, data?: unknown) => {
     const res = await alice.page.request.fetch(url, { method, headers: { origin }, ...(data === undefined ? {} : { data }) });
     return { status: res.status(), body: JSON.parse((await res.text()) || 'null') };
   };
+  // The account's language before any page of it loads: a page that finds an account without one
+  // saves its own (the browser's English) once, without waiting, and that save could come after this one.
   if (aliceOptions.lang) expect((await call('PUT', '/api/me', { language: aliceOptions.lang })).status).toBe(200);
+  await alice.page.goto('/');
+  if (aliceOptions.lang) await expect(alice.page.locator('html')).toHaveAttribute('lang', aliceOptions.lang);
   const list = (await call('POST', '/api/lists', { name: 'Family' })).body.id as string;
   expect((await call('PUT', `/api/lists/${list}/members/${bob.handle}`)).status).toBe(200);
   return { alice, bob, call, list };

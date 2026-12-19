@@ -11,6 +11,11 @@
 // its events spread over `runMs` and delivered at most every 300 ms as the runner delivers them
 // (a failed delivery tried again as its outbox does), then its end; a tile's query gets canned rows; the person's tables for the assistant get the
 // empty report; everything else is answered yes. It runs no agent, no container and no database.
+//
+// It keeps what the stress scenarios check against: per run, how many `agent-run` triggers it got
+// for it, the text it played, and when each delivery with text was answered (with the length of
+// the text so far, to find the moment a page's stream showed it). A run it plays ends with the
+// runner: after stop() (its container stopped or restarted) nothing more of it is sent.
 
 import { generateKeyPairSync } from 'node:crypto';
 import fs from 'node:fs';
@@ -62,6 +67,21 @@ export class StandInRunner {
     this.connects = 0;
     this.runs = new Set();
     this.loop = null;
+    /** When its trigger stream last opened (performance.now()). */
+    this.connectedAt = null;
+    /** run id → { triggers, text, delivered: [at, length of the text so far][], ended, triggeredAt, endedAt } (times of performance.now()) */
+    this.played = new Map();
+    /** Counts the starts of the runner's process: a run of an earlier one is not played on. */
+    this.generation = 0;
+  }
+
+  #played(run) {
+    let entry = this.played.get(run);
+    if (!entry) {
+      entry = { triggers: 0, text: '', delivered: [], ended: false, triggeredAt: null, endedAt: null };
+      this.played.set(run, entry);
+    }
+    return entry;
   }
 
   /**
@@ -140,6 +160,7 @@ export class StandInRunner {
     this.options.recorder.record('runner.stream-open', performance.now() - started);
     this.connected = true;
     this.connects += 1;
+    this.connectedAt = performance.now();
     void this.#atConnect().finally(onOpen);
     try {
       await this.#read(res.body);
@@ -221,10 +242,14 @@ export class StandInRunner {
       case 'project-apply':
       case 'project-remove':
         return;
-      case 'agent-run':
+      case 'agent-run': {
+        const record = this.#played(trigger.run ?? '');
+        record.triggers += 1;
+        record.triggeredAt ??= performance.now();
         await this.call('runner.trigger-answer', 'POST', `/api/workspace/triggers/${id}/result`, { ok: true, message: '' });
         void this.#play(trigger);
         return;
+      }
       default:
         await this.call('runner.trigger-answer', 'POST', `/api/workspace/triggers/${id}/result`, { ok: true, message: '' });
     }
@@ -233,6 +258,9 @@ export class StandInRunner {
   /** A chat run: its events at the pace of `runMs`, delivered at most every 300 ms, then its end. */
   async #play(trigger) {
     const run = encodeURIComponent(trigger.run ?? '');
+    const record = this.#played(trigger.run ?? '');
+    const generation = this.generation;
+    const gone = () => this.stopped || this.generation !== generation;
     this.runs.add(run);
     try {
       const { events, end } = this.options.run;
@@ -242,15 +270,18 @@ export class StandInRunner {
       let lastSent = performance.now();
       for (const event of all) {
         await sleep(gap);
-        if (this.stopped) return;
+        if (gone()) return;
         batch.push(event);
         if (performance.now() - lastSent >= EVENT_INTERVAL_MS) {
-          await this.#deliver(run, merged(batch));
+          await this.#deliver(run, merged(batch), record, gone);
           batch = [];
           lastSent = performance.now();
         }
       }
-      await this.#deliver(run, [...merged(batch), end]);
+      if (gone()) return;
+      await this.#deliver(run, [...merged(batch), end], record, gone);
+      record.ended = true;
+      record.endedAt = performance.now();
     } finally {
       this.runs.delete(run);
     }
@@ -261,25 +292,37 @@ export class StandInRunner {
    * after a failure the hub may get over (no answer, 5xx, 429), from 1 s on, doubling to 30 s, for at
    * most ten minutes; a refusal (another 4xx) drops it. Every try is recorded.
    */
-  async #deliver(run, events) {
+  async #deliver(run, events, record, gone) {
     const firstTry = performance.now();
+    const text = events.filter((e) => e.type === 'text').map((e) => e.text).join('');
     for (let delay = 1000; ; delay = Math.min(delay * 2, 30_000)) {
       let failure = null;
+      const sent = performance.now();
       try {
         await this.call('runner.run-events', 'POST', `/api/workspace/runs/${run}/events`, { events }, { rethrow: true });
+        if (text) {
+          record.text += text;
+          record.delivered.push([sent, record.text.length]);
+        }
         return;
       } catch (error) {
         failure = error;
       }
       const refused = failure instanceof HubError && failure.status >= 400 && failure.status < 500 && failure.status !== 429;
-      if (refused || this.stopped || performance.now() - firstTry > 10 * 60_000) return;
+      if (refused || gone() || performance.now() - firstTry > 10 * 60_000) return;
       await sleep(delay);
     }
+  }
+
+  /** Its connection drops (the network, not the process): the trigger stream ends and is opened again after a second; its runs go on. */
+  dropStream() {
+    this.controller?.abort();
   }
 
   /** The workspace stops: the stream ends and nothing more is sent. */
   async stop() {
     this.stopped = true;
+    this.generation += 1;
     this.controller?.abort();
     await this.loop;
   }

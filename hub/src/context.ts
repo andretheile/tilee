@@ -72,6 +72,9 @@ import type { ProjectHub } from './projects.ts';
 import type { ProjectSettingsStore } from './project-settings.ts';
 import type { NoticeStore } from './notices.ts';
 import type { TileLibraries } from './tile-libraries.ts';
+import type { OauthStore } from './oauth-store.ts';
+import type { ClientDocuments } from './oauth-clients.ts';
+import type { RunWaits } from './mcp-waits.ts';
 
 /**
  * What the page streams of one owner hear. Each stream passes a `widget` or
@@ -235,6 +238,12 @@ export interface ServerParts {
   deletions: AccountDeletions;
   /** What each account saw and dismissed of its notices, and their list (notices.ts). */
   notices: NoticeStore;
+  /** Apps with access: the apps, grants, codes and tokens of the hub's authorization server; null while MCP is off. */
+  oauth: OauthStore | null;
+  /** The apps' metadata documents, fetched while a person looks at an app's request; null while MCP is off. */
+  oauthClients: ClientDocuments | null;
+  /** The tool calls of apps that wait for a run of the assistant to end; null while MCP is off. */
+  mcpWaits: RunWaits | null;
 }
 
 /**

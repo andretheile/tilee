@@ -1,0 +1,103 @@
+{
+  "id": "milk-only",
+  "job": "assistant",
+  "level": 2,
+  "about": "Take \"the milk\" off a list that also has oat milk and coconut milk",
+  "limitSeconds": 300,
+  "tiles": {
+    "list": {
+      "starter": "shopping",
+      "data": {
+        "items": [
+          {
+            "id": "i1",
+            "text": "Bananas",
+            "aisle": "produce",
+            "done": false
+          },
+          {
+            "id": "i2",
+            "qty": "2 l",
+            "text": "Milk",
+            "aisle": "dairy",
+            "done": false
+          },
+          {
+            "id": "i3",
+            "text": "Oat milk",
+            "aisle": "dairy",
+            "done": false
+          },
+          {
+            "id": "i4",
+            "qty": "2 tins",
+            "text": "Coconut milk",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i5",
+            "text": "Penne",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i6",
+            "text": "Coffee",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i7",
+            "text": "Cheddar",
+            "aisle": "dairy",
+            "done": false
+          },
+          {
+            "id": "i8",
+            "text": "Toothpaste",
+            "aisle": "household",
+            "done": true
+          }
+        ],
+        "recent": [
+          "Yoghurt",
+          "Bread rolls"
+        ]
+      }
+    }
+  },
+  "message": "Take the milk off the shopping list.",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "list",
+      "tile": "list",
+      "array": "items",
+      "field": "text",
+      "gone": [
+        "milk"
+      ],
+      "except": [
+        [
+          "oat milk"
+        ],
+        [
+          "coconut milk"
+        ]
+      ],
+      "has": [
+        [
+          "oat milk"
+        ],
+        [
+          "coconut milk"
+        ]
+      ],
+      "keepRest": true,
+      "added": 0
+    }
+  ]
+}

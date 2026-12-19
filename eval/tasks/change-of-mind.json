@@ -1,0 +1,87 @@
+{
+  "id": "change-of-mind",
+  "job": "assistant",
+  "level": 2,
+  "about": "Two messages: milk on the list, then oat milk instead; the second picks up the first",
+  "limitSeconds": 300,
+  "tiles": {
+    "list": {
+      "starter": "shopping",
+      "data": {
+        "items": [
+          {
+            "id": "i1",
+            "qty": "6",
+            "text": "Apples",
+            "aisle": "produce",
+            "done": false
+          },
+          {
+            "id": "i2",
+            "text": "Penne",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i3",
+            "text": "Coffee",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i4",
+            "text": "Cheddar",
+            "aisle": "dairy",
+            "done": false
+          },
+          {
+            "id": "i5",
+            "text": "Toilet roll",
+            "aisle": "household",
+            "done": false
+          },
+          {
+            "id": "i6",
+            "text": "Spinach",
+            "aisle": "produce",
+            "done": true
+          }
+        ],
+        "recent": [
+          "Yoghurt",
+          "Bread rolls"
+        ]
+      }
+    }
+  },
+  "messages": [
+    "Put milk on the shopping list.",
+    "Actually, make that two litres of oat milk instead."
+  ],
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "list",
+      "tile": "list",
+      "array": "items",
+      "field": "text",
+      "gone": [
+        "milk"
+      ],
+      "except": [
+        [
+          "oat milk"
+        ]
+      ],
+      "once": [
+        [
+          "oat milk"
+        ]
+      ],
+      "keepRest": true,
+      "added": 1
+    }
+  ]
+}

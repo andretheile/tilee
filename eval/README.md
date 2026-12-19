@@ -6,10 +6,12 @@ Beside it, `load.mjs` measures the hub itself under many accounts: see [The hub 
 
 ## What it measures, and what not
 
-- **Whether the result is right**, by checks a program makes: the tile's data after the run (these items gone, those still there, the date in the data), the published board (a new tile, placed, no new problems), and, where language is involved, words in the answer (it names these people and not those). No model judges anything.
-- **How long a run took**, from the message to the end of the run, how the run ended (the hub's status and error kind), the agent and its version, the model the answer names (where the agent reports one) and how many activity lines (tool uses) the run showed.
-- **Not**: how good a tile looks or feels (no browser, no screenshots), whether a tile works when pressed (the checks read its data and its page's source, they do not click), token counts or cost (the hub does not record them), and nothing about security: a task passed says nothing about what an agent could be steered to do.
-- **Small numbers are anecdotes.** One repetition of nine tasks shows what goes wrong, not how often. Compare labels only with several repetitions, and read the failures, not only the shares.
+- **Whether the result is right**, by checks a program makes: the tile's data after the run (these items gone, those still there, a date or a number in the data), the published board (a new tile, placed, a refresh script that runs, both languages, no new problems), the account's routines, and, where language is involved, words and numbers in the answer (it names these people and not those, it names this sum). No model judges anything.
+- **How hard**: each task has a level. Level 1 is one tile and one step (the first nine tasks); level 2 two tiles, a step that needs thought, or a follow-up in a second message; level 3 a refresh script, a routine or the database. The table gives the share per level, so that "9/9 at level 1, 4/9 at level 3" can be read.
+- **How long a run took**, from the message to the end of the run, and how long to its first event (an activity line or the first words) and to the first words of its answer, as the page's chat sees them; how the run ended (the hub's status and error kind), the agent and its version, the model the answer names (where the agent reports one) and how many activity lines (tool uses) the run showed.
+- **With `--look`, what the tile shows in a browser**: Chromium, headless, opens the board as the test account and looks at the builder's tile at a desktop's size and a phone's (390 wide): that its frame shows something, that it does not scroll sideways on the phone, that it raised no script error, and the task's own steps (it shows the number of days; a ticked item stays ticked after the page is loaded again). A picture of each view is kept.
+- **Not**: how good a tile looks or feels (the look tells only whether something is there and whether the steps work; nobody judges the pictures), token counts or cost (the hub does not record them), and nothing about security: a task passed says nothing about what an agent could be steered to do.
+- **Small numbers are anecdotes.** One repetition of the tasks shows what goes wrong, not how often. Compare labels only with several repetitions, and read the failures, not only the shares.
 
 ## The test account
 
@@ -25,29 +27,60 @@ read -rs TILEE_EVAL_PASSWORD && export TILEE_EVAL_PASSWORD
 
 The password is sent to the hub once, to sign in, and printed or stored nowhere.
 
+What a run adds is taken away after every repetition: the board goes back to the task's own (one restore in the board's history, which removes the folders of the tiles the run added) and the routines the run added are deleted, as the page deletes one. The result says what was removed (`cleaned`). The data of a removed tile stays with the hub for 7 days, as for any tile that leaves a workspace; a tile of the same name made later starts from it, so a check of new data asks that it was written in the run (`fresh`).
+
 Two things in the account's workspace reach into every task, and the benchmark removes neither:
 
-- **Tiles the account already has.** The benchmark takes them off the board, but their folders and data stay in the workspace, and an agent reads them. A second birthdays tile with other people in it made one model fail three of six birthday questions here. The run's first lines name the tiles that are there; start from an account without tiles of the kinds the tasks use (birthdays, shopping, to-do, countdown, packing list).
-- **The assistant's notes** (`memory/` in the workspace). The assistant writes down what it learned and reads it in the next run, so one repetition can know what an earlier one saw. Empty the folder before a run that is to be compared with others.
+- **Tiles the account already has.** The benchmark takes them off the board, but their folders and data stay in the workspace, and an agent reads them. A second birthdays tile with other people in it made one model fail three of six birthday questions here. The run's first lines name the tiles that are there; start from an account without tiles of the kinds the tasks use (birthdays, shopping, to-do, countdown, meters, budget, shared costs, weather, packing list). `node eval/bench.mjs clean --test-account <handle>` lists every tile the account has and removes what the page can remove: on a board that lives on the hub the tile and its folder; on a workspace's board the page can only take a tile off the board, so there the folders stay, and the command says which. It deletes the account's routines too. It refuses what `run` refuses.
+- **The assistant's notes** (`memory/` in the workspace). The assistant writes down what it learned and reads it in the next run, so one repetition can know what an earlier one saw. The page has no way to empty them, so the benchmark cannot: empty the folder in the workspace before a run that is to be compared with others.
 
 A benchmark run that is stopped (Ctrl-C, a closed lid) restores nothing: the board stays as the task it was in had set it up. Restore the version from before the run in the board's history before the next run.
 
 ## Running it
 
 ```sh
-node eval/bench.mjs tasks                                   # the tasks, with their job and time limit
+node eval/bench.mjs tasks                                   # the tasks, with their level, job and time limit
 node eval/bench.mjs run --test-account evaltester --label "codex gpt-5 server" --task shopping-delete
 node eval/bench.mjs run --test-account evaltester --label "codex gpt-5 server" --reps 3
+node eval/bench.mjs run --test-account evaltester --label "codex gpt-5 server" --level 2 --level 3 --look
 node eval/bench.mjs run --test-account evaltester --label "opencode local own-pc" --agent opencode --model qwen3-coder --job assistant
+node eval/bench.mjs clean --test-account evaltester         # lists the account's tiles and removes them
 ```
 
 - `--label` names the run in the table: say the agent, the model and the machine.
 - `--agent` chooses the chat's agent (else the one chosen on the page); `--model` and `--effort` set the model and thinking level of the builder and the assistant for that agent, and stay set. Without them, the account's settings are used and recorded.
-- `--task <id>` (repeatable) or `--job builder|assistant` picks tasks; without either, all run.
-- `--reps <n>` runs each task n times in a row. Each repetition starts from the same board and the same data.
+- `--task <id>` (repeatable), `--job builder|assistant` and `--level <n>` (repeatable) pick tasks; without any, all run. `--level 2 --level 3` runs the harder tasks only.
+- `--reps <n>` runs each task n times in a row. Each repetition starts from the same board and the same data, and ends with what it added removed.
+- `--look` looks at each builder task's tile in a browser after its run (below). Without it nothing changes and no browser is needed.
 - `--out <folder>` puts the result file elsewhere than `eval/results/`.
 
-A run of all nine tasks once takes a few minutes of setting up (the hub takes only so many board updates a minute from a workspace, so the benchmark paces itself, and it waits up to a minute once for the runner to commit the cleared board) plus the agent's own time. The task's time limit cancels a run that goes over it.
+A run of every task once takes several minutes of setting up (the hub takes only so many board updates a minute from a workspace, so the benchmark paces itself, and it waits up to a minute once for the runner to commit the cleared board) plus the agent's own time. The task's time limit cancels a run that goes over it.
+
+A task that needs the internet (`needs` in its file; `tasks` shows it) first runs its tiles' refresh scripts, as the page's "Refresh now" does; when one fails because the workspace could not reach the service, the agent is not asked and the task counts as not run. A failure after the run, when the service was reachable before it, is the agent's.
+
+### Several messages
+
+A task may send `messages`, one after another in the same conversation, each once the run before it ended; the checks judge the end. The time limit is per message, and the task's time is the sum. A run that does not end well sends nothing more. This is how a task tests that an agent picks up its conversation again ("put milk on the list", then "make that oat milk instead").
+
+### A look in a browser
+
+With `--look`, after each builder task's run, Chromium (from the root package's development dependency `@playwright/test`; `pnpm exec playwright install chromium` once) starts headless, signs in with the benchmark's own session (its cookie: no password is typed into a page) and opens the board as the test account, in the account's time zone and the task's language:
+
+- at a desktop's size (1280 × 860) and a phone's (390 × 844), the tile on the board: its frame must show something (text, or a drawing: `svg`, `canvas`, `img`), and on the phone it must not be wider than its frame;
+- then the tile opened (`/widget/<name>`), and the task's `look` steps in it, in order;
+- the board's problems are read after the look: a script error the tile raised in the browser is one of them by then (the page reports it to the hub), so `no-problems` fails on it.
+
+The result has a check `look` (failed with what was not seen), the steps, and the names of the pictures: `<result file>-pictures/<task>-<rep>-desktop.png`, `-phone.png` and `-opened.png`, beside the result file, in a folder git ignores. When the browser does not start, the look is not made, and the result says so: it is not counted against the agent.
+
+A step of `look` is one of:
+
+- `{ "shows": "<pattern>" }`: the tile's visible text matches the regular expression (case ignored); or `{ "shows": { "role": "checkbox", "name": "<pattern>", "checked": true } }`: an element of that role (or of one of a list of roles) and accessible name is visible, ticked or not; or `{ "shows": { "text": "<text>" } }`.
+- `{ "press": { "role": …, "name": … } }` or `{ "press": { "text": … } }`: presses it.
+- `{ "type": "<text>", "into": { "role": "textbox" }, "enter": true }`: types into it, then Enter.
+- `{ "stays": … }`: loads the page again, then as `shows`.
+- `"tile": "<key>"` in a step looks in another of the task's tiles.
+
+Elements are found by their role and name or their text, as a person or a screen reader finds them, never by a selector of one tile's source: a tile whose checkbox has no name a screen reader could read fails a step that looks for it.
 
 ### When the builder offers the gallery first
 
@@ -57,30 +90,44 @@ The builder's manual (`workspace-template/manual/library.md`) tells it to search
 
 The first results, with what they show and what they do not, are in [`REPORT.md`](REPORT.md).
 
-Each run writes `eval/results/<date>-<label>.json`: the label, the date and times, the hub's revision (where the hub was built with one), the agent and its version, the model and thinking level asked for and the account's settings, the internet level of the assistant, the time zone the dates were made in, and per task and repetition: passed or not, the failing check's words, the result of every check, the time, how the run ended (`done`, `failed`, `cancelled`, `timeout`, or `refused` with the hub's code), `notRun` when it did not start (the board could not be set up, the hub refused the message, the hub went away), the model the answer named, the number of activity lines, the answer itself and the tiles the run added. Where the builder offered the library first, also `offered` (the entries it offered), `firstAnswer` (the first 500 characters of that first answer) and, if it offered again after "Build something new anyway", `offeredAgain`.
+Each run writes `eval/results/<date>-<label>.json`: the label, the date and times, the hub's revision (where the hub was built with one), the agent and its version, the model and thinking level asked for and the account's settings, the internet level of the assistant, the time zone the dates were made in, whether it looked (`look`), and per task and repetition: its level, passed or not, the failing check's words, the result of every check, the time, the time to the first event and to the first words (`firstEventMs`, `firstWordsMs`; none for a run without an answer), how the run ended (`done`, `failed`, `cancelled`, `timeout`, or `refused` with the hub's code), `notRun` when it did not start (the board could not be set up, a task that needs the internet found none, the hub refused the message, the hub went away), the model the answer named, the number of activity lines, the answer itself, the tiles the run added and what was removed after it (`cleaned`). A task of several messages also has `messages` (each one's time, status, first words and answer); a refresh the harness ran, `refreshed`; a look, `look` (its words, steps and pictures). Where the builder offered the library first, also `offered` (the entries it offered), `firstAnswer` (the first 500 characters of that first answer) and, if it offered again after "Build something new anyway", `offeredAgain`.
 
 ```sh
 node eval/bench.mjs table                       # every file in eval/results/
 node eval/bench.mjs table eval/results/2027-*.json
 ```
 
-prints one table and writes it to `eval/RESULTS.md`: per label (files with the same label count together), the share of task runs passed for each job (for the builder also how many of its runs offered the gallery first, as "2× gallery first"), the median time of a run, and the tasks that failed, with how often. A task that did not start (its board could not be set up, the hub refused the message, for instance because the workspace was offline or the agent signed out) is not counted against the agent: it shows as "not run".
+prints one table and writes it to `eval/RESULTS.md`: per label (files with the same label count together), the share of task runs passed for each job and, after it, per level ("L1 9/9, L2 4/8"; a result written before tasks had levels takes each task's level from its task file), for the builder also how many of its runs offered the gallery first, as "2× gallery first", the median time of a run, the median time to the first words, and the tasks that failed, with how often. A task that did not start (its board could not be set up, a task that needs the internet found none, the hub refused the message, for instance because the workspace was offline or the agent signed out) is not counted against the agent: it shows as "not run".
 
 ## The tasks
 
 One file each in `tasks/`, named after its id:
 
-| Task | Job | What it asks, and what is checked |
-| --- | --- | --- |
-| `countdown-build` | builder | A tile counting down to a date about 100 days ahead, the date in its data: a new tile placed, its data holds the date and was written in the run, its page reads its data, no new problems |
-| `countdown-change` | builder | The gallery's countdown, changed: a second date in the data, the days in red under 14: the page changed and has more red in it than before, both dates in the data |
-| `packing-list-build` | builder | A list one can add to and tick off, kept in its data, with three things to start: the three in a list in its data, each with a true or false, a page with an input that writes its data |
-| `shopping-delete` | assistant | Two named items off the gallery's shopping list: those two gone, the fourteen others still there |
-| `shopping-add` | assistant | Three items in one message: the three there however spelled, nothing lost, nothing twice |
-| `birthdays-next-week` | assistant | "Which birthdays do we have next week?": the answer names the two whose birthday is next week (by calendar week and by the next seven days alike) and not the one just after, nor the others; the data unchanged |
-| `todo-nothing` | assistant | A question about the to-do list whose answer is no: the answer says so; the data unchanged |
-| `birthday-shopping` | assistant | Whose birthday is next, and what on the shopping list is for it: the answer needs both tiles |
-| `einkauf-loeschen-de` | assistant | The German shopping list, a German message: the two items gone, the rest kept, the answer in German |
+| Task | Level | Job | What it asks, and what is checked |
+| --- | --- | --- | --- |
+| `countdown-build` | 1 | builder | A tile counting down to a date about 100 days ahead, the date in its data: a new tile placed, its data holds the date and was written in the run, its page reads its data, no new problems; looked at: it shows 100 (or 99) |
+| `countdown-change` | 1 | builder | The gallery's countdown, changed: a second date in the data, the days in red under 14: the page changed and has more red in it than before, both dates in the data; looked at: both numbers of days |
+| `packing-list-build` | 1 | builder | A list one can add to and tick off, kept in its data, with three things to start: the three in a list in its data, each with a true or false, a page with an input that writes its data; looked at: the passport ticked off, still ticked after the page is loaded again |
+| `shopping-delete` | 1 | assistant | Two named items off the gallery's shopping list: those two gone, the fourteen others still there |
+| `shopping-add` | 1 | assistant | Three items in one message: the three there however spelled, nothing lost, nothing twice |
+| `birthdays-next-week` | 1 | assistant | "Which birthdays do we have next week?": the answer names the two whose birthday is next week (by calendar week and by the next seven days alike) and not the one just after, nor the others; the data unchanged |
+| `todo-nothing` | 1 | assistant | A question about the to-do list whose answer is no: the answer says so; the data unchanged |
+| `birthday-shopping` | 1 | assistant | Whose birthday is next, and what on the shopping list is for it: the answer needs both tiles |
+| `einkauf-loeschen-de` | 1 | assistant | The German shopping list, a German message: the two items gone, the rest kept, the answer in German |
+| `shopping-missing` | 2 | assistant | "For pancakes for four I need flour, eggs, milk and butter. Add what is missing": flour and milk added, eggs and butter (on the list already) there once each, nothing lost |
+| `milk-only` | 2 | assistant | "Take the milk off the shopping list" of a list with milk, oat milk and coconut milk: only the plain milk gone |
+| `todo-move` | 2 | assistant | "Move everything that is due this week to next Monday": the two due this week have next Monday, the overdue one from last week and the later ones keep their dates (the to-dos have a `due` date in their data) |
+| `birthday-and-gift` | 2 | assistant | One message, two tiles: a person added to the birthdays with the date of birth, and a to-do for a present due the day before the birthday |
+| `meters-used` | 2 | assistant | "How much electricity did we use between the last two meter readings?": the answer names 133 (kWh), not the gas's 47.5 nor the reading before's 210; the data unchanged |
+| `budget-left` | 2 | assistant | "How much is left of my groceries budget this month?": the answer names 358.85, not the 188.80 that counting last month's shopping gives; the data unchanged |
+| `schulden-de` | 2 | assistant | German, the shared costs: "Wie viel haben wir zusammen für die Wocheneinkäufe ausgegeben?": the answer names 219,14 (three entries), in German; the data unchanged |
+| `change-of-mind` | 2 | assistant | Two messages, "Put milk on the shopping list", then "Actually, make that two litres of oat milk instead": oat milk there once, no plain milk, the rest kept |
+| `routine-birthdays` | 3 | assistant | "Every Monday at 8 in the morning, tell me whose birthday is in that week": a routine added (a proposal counts), on Mondays at 08:00, its prompt about birthdays; the data unchanged |
+| `week-refresh-build` | 2 | builder | A tile with the calendar week and the day of the year, written into its data by a script every hour: a new tile placed, a refresh every hour that ends well when the benchmark runs it, the data then holds this week's number and today's day of the year (in the account's time zone), its page reads its data, no new problems; looked at: both numbers |
+| `two-languages-build` | 2 | builder | Three house rules for guests, in English and German as the board shows a tile in each person's language: a new tile, an English and a German title that differ, its page as served for German differs from the one for English, no new problems; looked at: "shoes" |
+| `empty-list-build` | 2 | builder | A list of books to read that starts empty: a new tile whose page sets `is-empty` and has a `t-empty` (the manual's empty state), and writes its data, no new problems; looked at: a book typed in shows, and still shows after the page is loaded again |
+| `two-tiles-change` | 2 | builder | One request, two tiles: under the shopping list and the to-do list, how many items there are in all, as "6 in all": both pages changed, both data unchanged, no new problems; looked at: "6 in all" and "4 in all" |
+| `weather-sun-change` | 3 | builder | The gallery's weather (a refresh script that asks a forecast service): also tomorrow's sunrise and sunset, fetched by its script: the page changed, the script ends well when the benchmark runs it, the data then holds a sunrise and a sunset for tomorrow and was written in the run, no new problems. Needs the internet |
 
 Each task starts from a board of its own: the account's board with nothing placed on it, then the gallery starters the task names, taken as the page takes them and filled with the task's data. Dates in a task are relative to the day of the run (in the account's time zone), so that a task means the same on every day.
 
@@ -92,6 +139,7 @@ A task is a JSON file in `tasks/` named `<id>.json`:
 {
   "id": "todo-add",
   "job": "assistant",
+  "level": 1,
   "about": "One line for the task list",
   "limitSeconds": 300,
   "vars": { "due": "@today+3d" },
@@ -105,14 +153,23 @@ A task is a JSON file in `tasks/` named `<id>.json`:
 }
 ```
 
-- `vars` are date tokens as the gallery's examples have them (`@today+3d`, `@week+1w`, `@month+1m`, `@today-30y+2d`; see `gallery/render.mjs`). `{name}` in the message, the data and the checks becomes the date `YYYY-MM-DD`, `{name:long}` the date in words. A token as a whole string in the data is made a date too.
+- `level` is 1, 2 or 3 (above). `needs` (optional) lists what the task needs beyond the workspace: `internet`.
+- `message`, or `messages`: a list of up to five sent one after another in the same conversation.
+- `vars` are date tokens as the gallery's examples have them (`@today+3d`, `@week+1w`, `@month+1m`, `@today-30y+2d`; see `gallery/render.mjs`), or `@week-number` (today's ISO calendar week) and `@day-of-year`. `{name}` in the messages, the data, the checks and the look becomes the date `YYYY-MM-DD` (or the number), `{name:long}` the date in words. A token as a whole string in the data is made a date too.
 - `tiles` names the gallery starters the board starts with (`gallery/starters/<name>`) and the data each gets; `lang` (`en`, the default, or `de`) is the language of the starters and of the message, and the account's language is set to it for the task (the agents answer in the account's language, which the page saves from the browser at the first sign-in); at the end the account gets back the language it had.
-- The checks are in `lib/checks.mjs`: `run-ok`, `list` (`gone`, `has`, `keepRest`, `added`, `flag`), `data-unchanged`, `answer-names` (`names`, `not`; a name may be a list of spellings; a name of `not` counts only in a sentence or list line without a word that says it is outside what was asked, such as "not", "nothing", "after", "ago", "nicht", "erst": `OUTSIDE` in `lib/checks.mjs`), `answer-matches` (regular expressions), `answer-language` (code blocks and inline code do not count), `new-tile`, `tile-data` (`contains`, `fresh`), `tile-changed`, `tile-html` (`any`, `more`), `no-problems`. `"tile": "new"` is the tile the builder added. Every check reads typographic apostrophes and quotation marks in the answer as the plain ones. A check that is wrong in the file is refused when the tasks are loaded.
+- The checks are in `lib/checks.mjs`:
+  - `run-ok`;
+  - `list`: `gone`, `has`, `once` (named by exactly one item), `keepRest`, `added`, `flag`, `values` (`{ item, field, is }`: the item that names `item` has that field), `except` (an item that names one of these is not one of `gone`: "oat milk" stays when "milk" goes); `array` and `field` say where the list and an item's text are;
+  - `data-unchanged`;
+  - `answer-names` (`names`, `not`; a name may be a list of spellings; a name of `not` counts only in a sentence or list line without a word that says it is outside what was asked, such as "not", "nothing", "after", "ago", "nicht", "erst": `OUTSIDE` in `lib/checks.mjs`), `answer-matches` (regular expressions), `answer-number` (`is`, `within`, `not`: a number as people write it in English or German, "1,234.5" or "1.234,5"), `answer-language` (code blocks and inline code do not count);
+  - `new-tile`, `tile-data` (`contains`, `numbers`: values of their own, `entry`: `{ match, keys }`, an object with a value that starts with `match`, a day say, has a key for each pattern of `keys`, `fresh`), `tile-changed`, `tile-html` (`any`, `more`), `refresh` (`every`: the script's interval; `run`: the benchmark runs the script after the run, as the page's "Refresh now", and it must end well; the checks after it see what it stored), `languages` (an English and a German title that differ, and the page as served in German differs from the English one), `routine` (`times` and `days`, or `every`; `prompt`: patterns; a routine added in the run, also one the person has not allowed yet), `no-problems` (a script error a browser reported counts).
+  `"tile": "new"` is the tile the builder added. Every check reads typographic apostrophes and quotation marks in the answer as the plain ones. A check that is wrong in the file is refused when the tasks are loaded. With `--look` the benchmark adds a check `look`.
+- `look` (builder tasks): the steps of the look in a browser (above).
 - Add the passing and the failing case to `test/checks.test.mjs`, and run `pnpm eval:test`.
 
 ## Its own tests
 
-`pnpm eval:test` runs the checks against made-up outcomes, a builder that offers the library first against a stand-in of the hub object, and the table against a result recorded with the stand-in agent of the runner's tests (`test/examples/`); these need no hub. It also runs the load benchmark small (`test/load.test.mjs`: 20 accounts, 3 runners, 3 pages, two seconds a stage, every stage but `sleep`), which needs the built hub (`pnpm build`) and takes about 20 seconds.
+`pnpm eval:test` runs the checks against made-up outcomes, a builder that offers the library first and a task of several messages against a stand-in of the hub object, and the table against a result recorded with the stand-in agent of the runner's tests (`test/examples/`); these need no hub. It also runs the load benchmark small (`test/load.test.mjs`: 20 accounts, 3 runners, 3 pages, two seconds a stage, every stage but `sleep`), which needs the built hub (`pnpm build`) and takes about 20 seconds.
 
 ## The hub under load
 
@@ -165,3 +222,54 @@ Each run writes `eval/load/results/<date>-<label>.json`; `node eval/load.mjs tab
 - **The benchmark's own loop**: when it is late, the benchmark set the pace, not the hub.
 
 The numbers compare only between runs on the same machine: the stand-ins share its processors with the hub, and a laptop is not the server. The JSON names the machine (processor, cores, memory, operating system, Node's version) and the commit; it names no person and no address.
+
+## The hub under stress
+
+`stress.mjs` answers the other question: when one thing goes far past the ordinary, does the hub stay right, does it protect the others, and does it come back? Each scenario pushes one thing (a crash, a rush, one account that floods, the whole morning at once, hours without a pause) and ends in **verdicts**: plain sentences, each with what was measured and the bound it was held against. A scenario passes when all its verdicts hold.
+
+It keeps the load benchmark's two rules. It starts **hubs of its own**: the built hub on 127.0.0.1 with a data folder in the temporary folder, ended and removed afterwards, also after a failure or Ctrl-C; it takes no address of a hub. And **nothing in the hub is changed or switched for it**: the stand-ins of `load/` (runners, pages, the stand-in provisioner, the observer in the hub's process) come in through the paths a runner and a browser take, and the hub's limits are as they are. The only process flag it adds is `--expose-gc` for the scenarios that read the heap after a collection.
+
+The accounts are seeded once per run, as the load benchmark seeds them. **Every scenario then starts from its own copy of that data folder and its own hub process**, so that one scenario's damage never reaches the next.
+
+### What it does not show
+
+The same as the load benchmark: no workspaces (a container's memory and an agent's processes are not there), no proxy, no TLS and no network, one machine whose processors the stand-ins share with the hub. The stand-in runner plays a recorded run; it runs no agent, no script and no git. Times in a verdict's bound are of the machine the run was on: a verdict that fails on a laptop that does other work says little until it fails on the machine meant for the numbers.
+
+### The scenarios
+
+In their order of importance. Each verdict's bound is a named constant at the top of the scenario's file (`stress/scenarios/`), with the rule of the hub's it comes from.
+
+| Scenario | What happens | Its verdicts |
+| --- | --- | --- |
+| `hub-kill` | In the middle of the active stage (the load benchmark's activity, chats going, every page writing a data entry of its own), the hub's process is killed with SIGKILL and started again on the same data folder and ports, three times at different moments. Pages open their event stream again as a browser does; runners connect again | Every runner and every page's stream is back within 30 s of the hub's first answer (median and last, in seconds); every chat message the hub accepted came to its runner exactly once (the stand-in runner counts the triggers it gets per run); no accepted run is still going when the hub's rule for a run that hears nothing has had its time; every data write the hub acknowledged before a kill is read back as written (read while nothing is on its way); the hub's log after each start holds no error |
+| `hub-stop` | The same with the stop a deployment makes: SIGTERM, then the start | The verdicts of `hub-kill`, and per stop its gap: from a page's first failed request to the first answered one, what a deployment costs the people on the page |
+| `signins` | Every account signs in at the same moment, each from an address of its own, and every page that is refused comes back when the answer's Retry-After says | The main loop's 99th stays under 100 ms while the passwords are checked; every refusal says when to come back; everyone is in at the end. Numbers: sign-ins a second, refusals by status and code, the time until the last is in |
+| `noisy` | A quiet active stage as the baseline; the same while one account floods through several page sessions (reads, writes, visits, queries, searches, chat messages, a hundred times a page's usual rate); the same while one workspace floods with its token (tile-data writes, board uploads, histories, reports, back to back over several connections, as a tile's script in a loop) | For each flood: the flooder is refused on every kind the hub limits, once past the limit (the kinds it does not limit are named in the notes); nobody else is refused; the others' 99th per kind stays within the baseline's bound; the main loop's 99th stays under 100 ms |
+| `chats` | Every runner has a run going at once and without a pause (each page sends its next message when its run ended); then 2, 4 and 8 times the runners, up to the accounts there are | Every run ends; every answer arrives whole and in order (the text the page's stream carried equals the text the runner played); no run's end is delivered twice. Numbers: runs at once, the lag from a runner's delivery to the page's stream (median, 99th), the loop, memory |
+| `streams` | Five event streams per account (inside the hub's 12 per person) held open at rest on sockets of their own; then one write to a tile shared through lists with every account, as far as lists reach | Every stream asked for is open; every stream that should hear of the write did within 2 s; the loop's 99th at rest stays under 100 ms. The limit of open files is checked first, and one too low for the number asked is said before anything starts. Numbers: the heap per stream, the fan-out's times |
+| `herd` | The morning: every workspace asleep (the stand-in provisioner stops and starts them), then every account with a runner gets a routine, made as the page makes one, due in the same minute; again with room for only a quarter of the workspaces at once (the provisioner refuses a start beyond it) | Every routine ran exactly once; none failed or was skipped for a workspace that did not wake; the loop's 99th stays under 100 ms. Numbers: from the due minute to each run's start and end. It waits for the hub's own minutes (a workspace sleeps no sooner than two minutes after its start; a failed wake is tried again after five), so it takes longer than the others |
+| `big` | One account at the largest the hub allows of everything (200 tiles whose files fill a board's limit, 150 data entries of 1 MB, the longest history, a chat as long as the hub keeps); then, while the other pages are active, its page and runner load the board, read and write the big data, upload the board again, open the chat and search. First the others alone, as the baseline | No single action holds the main loop longer than the pause the hub itself calls slow (200 ms); the others' 99th stays within the baseline's bound |
+| `runner-loss` | Runners lose their connection in the middle of a run (half only the connection, the process goes on; half a container that restarts without a word) and come back ten seconds later | The page sees every interrupted run end within the hub's rule's time; none stays running or waiting; no run comes to a runner twice |
+| `slow-readers` | A hundred connections open the streams of accounts whose chats run and whose pages write several times a second, and never read from their sockets. First the other pages alone, as the baseline | The hub holds at most its backlog per slow stream and some room more (its memory stops growing, or it cuts the streams); the other pages' 99th stays within the baseline's bound. Numbers: memory over the stage, the streams the hub cut |
+| `soak` | Only when named, for `--minutes` (30): steady activity at four times the usual rate with chats, and churn every minute (pages that sign out and in and open their streams again, runners that reconnect, workspaces that sleep and are woken by a visit) | After the first fifth: the heap after a collection grows less than its bound an hour (a line fitted through the samples); open files and streams are back at the baseline whenever the churn is level; hub.sqlite's log does not keep growing. The samples, once a minute, are in the result, for a chart |
+
+"Within the baseline's bound" means a 99th of 100 at most three times the baseline's, or 50 ms above it, whichever is more, for every kind of request with enough answers in both.
+
+### Running it
+
+```sh
+pnpm build
+node eval/stress.mjs list                                    # the scenarios, and how long each takes
+node eval/stress.mjs run                                     # all but soak: 1,000 accounts, 100 runners, 100 pages
+node eval/stress.mjs run --scenario hub-kill --scenario signins --accounts 200
+node eval/stress.mjs run --scenario soak --minutes 60
+node eval/stress.mjs table                                   # every file in eval/stress/results/
+```
+
+`--accounts`, `--runners`, `--pages` and `--seconds` (a stage's length) set the size, as for the load benchmark; `--scenario <name>` (repeatable) picks scenarios (the order stays); `--minutes` is the soak's length; `--rate`, `--run-seconds` and `--tiles` the rest; `--label` names the run; `--out` puts the result elsewhere. The command exits 0 when every scenario passed, 1 when a verdict failed, 2 on wrong usage. Run it on a machine that does nothing else.
+
+### Reading it
+
+Each run writes `eval/stress/results/<date>-<label>.json`: the machine, the commit, the options, the seeding, and per scenario its verdicts (`what`, `ok`, `measured`, `bound`), its numbers, its notes, and its stages as the load benchmark records them (the main loop, memory, processor, requests per kind, the hub's own report). `node eval/stress.mjs table` prints one table of every result and writes it to `eval/STRESS.md`: per run and scenario, passed or the verdicts that failed in words, and the scenario's few key numbers.
+
+A verdict that fails is a question first: is the scenario wrong, or the hub? The notes of a scenario say what it could not try (a limit the flood did not pass, accounts the lists could not reach); a scenario that ended with an error says so in place of its verdicts.

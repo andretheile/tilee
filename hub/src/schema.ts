@@ -1643,6 +1643,72 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (user_id, key)
   ) STRICT;
   `,
+  // 67: apps with access (oauth-store.ts, mcp-api.ts): the hub as the authorization server of its own
+  // MCP endpoint. oauth_clients: an app as it identified itself, by a metadata document at its
+  // https address (`metadata`, kept an hour, fetched_at) or by registering (`registered`; a public
+  // one's id follows from its metadata, metadata_hash, so that the same registration makes nothing
+  // new; one with a secret keeps the secret's SHA-256); it names no account. oauth_grants: what a
+  // person allowed an app, with the app's name and the host it returns to as the person saw them, the
+  // scope, and whether its refresh token rotates (1 for an app without a secret). oauth_codes: an
+  // authorization code as its SHA-256, with the challenge it must be redeemed with; kept until it
+  // expires with the grant it made (grant_id), so that a second use ends that grant. oauth_tokens:
+  // access and refresh tokens as their SHA-256; used_at is when a rotating refresh token was
+  // exchanged. Grants and codes go with the account, tokens with their grant (ON DELETE CASCADE); a
+  // new password deletes the account's grants and codes. No table names oauth_clients by a foreign
+  // key: a client goes when no grant names it. chat_messages.app: the name of the app a person's
+  // message came through, NULL for every other.
+  `
+  CREATE TABLE oauth_clients (
+    id            TEXT PRIMARY KEY,
+    kind          TEXT NOT NULL CHECK (kind IN ('metadata', 'registered')),
+    name          TEXT NOT NULL,
+    redirect_uris TEXT NOT NULL,
+    auth_method   TEXT NOT NULL CHECK (auth_method IN ('none', 'client_secret_basic', 'client_secret_post')),
+    secret_hash   TEXT,
+    metadata_hash TEXT,
+    fetched_at    INTEGER,
+    created_at    INTEGER NOT NULL,
+    last_used_at  INTEGER NOT NULL,
+    CHECK ((auth_method = 'none') = (secret_hash IS NULL))
+  ) STRICT;
+  CREATE UNIQUE INDEX oauth_clients_by_metadata ON oauth_clients (metadata_hash) WHERE metadata_hash IS NOT NULL;
+  CREATE TABLE oauth_grants (
+    id            TEXT PRIMARY KEY,
+    user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    client_id     TEXT NOT NULL,
+    client_name   TEXT NOT NULL,
+    redirect_host TEXT NOT NULL,
+    scope         TEXT NOT NULL,
+    rotates       INTEGER NOT NULL CHECK (rotates IN (0, 1)),
+    created_at    INTEGER NOT NULL,
+    last_used_at  INTEGER
+  ) STRICT;
+  CREATE INDEX oauth_grants_by_user ON oauth_grants (user_id);
+  CREATE INDEX oauth_grants_by_client ON oauth_grants (client_id);
+  CREATE TABLE oauth_codes (
+    hash          TEXT PRIMARY KEY,
+    user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    client_id     TEXT NOT NULL,
+    client_name   TEXT NOT NULL,
+    redirect_uri  TEXT NOT NULL,
+    redirect_host TEXT NOT NULL,
+    challenge     TEXT NOT NULL,
+    scope         TEXT NOT NULL,
+    rotates       INTEGER NOT NULL CHECK (rotates IN (0, 1)),
+    expires_at    INTEGER NOT NULL,
+    grant_id      TEXT
+  ) STRICT;
+  CREATE INDEX oauth_codes_by_user ON oauth_codes (user_id);
+  CREATE TABLE oauth_tokens (
+    hash       TEXT PRIMARY KEY,
+    grant_id   TEXT NOT NULL REFERENCES oauth_grants (id) ON DELETE CASCADE,
+    kind       TEXT NOT NULL CHECK (kind IN ('access', 'refresh')),
+    expires_at INTEGER NOT NULL,
+    used_at    INTEGER
+  ) STRICT;
+  CREATE INDEX oauth_tokens_by_grant ON oauth_tokens (grant_id);
+  ALTER TABLE chat_messages ADD COLUMN app TEXT;
+  `,
 ];
 
 /** The schema version this code works with. */

@@ -530,3 +530,10 @@ export const BellIcon = (p: IconProps) => (
     <path d="M4.25 11.25V7.5a3.75 3.75 0 0 1 7.5 0v3.75l1 1.25H3.25ZM6.6 14a1.6 1.6 0 0 0 2.8 0" />
   </Svg>
 );
+
+/** The questions of a chat: short lines with a dot before each, a list. */
+export const ListIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M6 4h7.25M6 8h7.25M6 12h7.25M2.75 4h.01M2.75 8h.01M2.75 12h.01" />
+  </Svg>
+);

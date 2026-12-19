@@ -1,6 +1,7 @@
 {
   "id": "packing-list-build",
   "job": "builder",
+  "level": 1,
   "about": "A harder build: a list a person can add to and tick off, kept in its data",
   "limitSeconds": 900,
   "message": "Build a tile for a packing list: I can add things to it and tick them off, and the list is kept in the tile's data. Start it with three things: passport, phone charger and sunglasses.",
@@ -45,6 +46,27 @@
     },
     {
       "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "press": {
+        "role": [
+          "checkbox",
+          "switch"
+        ],
+        "name": "passport"
+      }
+    },
+    {
+      "stays": {
+        "role": [
+          "checkbox",
+          "switch"
+        ],
+        "name": "passport",
+        "checked": true
+      }
     }
   ]
 }

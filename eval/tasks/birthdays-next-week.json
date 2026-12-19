@@ -1,6 +1,7 @@
 {
   "id": "birthdays-next-week",
   "job": "assistant",
+  "level": 1,
   "about": "Which birthdays next week: two people, a third just outside",
   "limitSeconds": 300,
   "tiles": {

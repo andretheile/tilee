@@ -28,6 +28,8 @@ export function failureOf(error) {
 export class Recorder {
   constructor() {
     this.kinds = new Map();
+    /** Called with every answer as it is recorded: (kind, ms, failure, at), `at` the time it ended (performance.now()). */
+    this.onRecord = null;
   }
 
   /** Forgets what was recorded, for the next stage. */
@@ -50,6 +52,7 @@ export class Recorder {
     entry.count += 1;
     if (failure) entry.failures.set(failure, (entry.failures.get(failure) ?? 0) + 1);
     else entry.times.push(ms);
+    this.onRecord?.(kind, ms, failure, performance.now());
   }
 
   /** Runs `fn`, records its time and how it ended; resolves with its value, or undefined after a failure. */

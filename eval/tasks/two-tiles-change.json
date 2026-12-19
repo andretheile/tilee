@@ -1,0 +1,117 @@
+{
+  "id": "two-tiles-change",
+  "job": "builder",
+  "level": 2,
+  "about": "One request that changes two tiles: how many items there are in all, under each list",
+  "limitSeconds": 900,
+  "tiles": {
+    "list": {
+      "starter": "shopping",
+      "data": {
+        "items": [
+          {
+            "id": "i1",
+            "qty": "6",
+            "text": "Apples",
+            "aisle": "produce",
+            "done": false
+          },
+          {
+            "id": "i2",
+            "text": "Penne",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i3",
+            "text": "Coffee",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i4",
+            "text": "Cheddar",
+            "aisle": "dairy",
+            "done": false
+          },
+          {
+            "id": "i5",
+            "text": "Spinach",
+            "aisle": "produce",
+            "done": true
+          },
+          {
+            "id": "i6",
+            "text": "Toothpaste",
+            "aisle": "household",
+            "done": true
+          }
+        ],
+        "recent": [
+          "Yoghurt"
+        ]
+      }
+    },
+    "todo": {
+      "starter": "todo",
+      "data": {
+        "items": [
+          {
+            "id": "t1",
+            "text": "Ring the landlord about the radiator",
+            "done": false
+          },
+          {
+            "id": "t2",
+            "text": "Take the parcel back to the post office",
+            "done": false
+          },
+          {
+            "id": "t3",
+            "text": "Book a dentist appointment",
+            "done": true
+          },
+          {
+            "id": "t4",
+            "text": "Sort receipts for the tax return",
+            "done": false
+          }
+        ]
+      }
+    }
+  },
+  "message": "At the bottom of the shopping list and of the to-do list, show how many items there are in all, ticked off or not, as \"6 in all\".",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "tile-changed",
+      "tile": "list"
+    },
+    {
+      "check": "tile-changed",
+      "tile": "todo"
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "list"
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "todo"
+    },
+    {
+      "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "shows": "\\b6 in all\\b"
+    },
+    {
+      "tile": "todo",
+      "shows": "\\b4 in all\\b"
+    }
+  ]
+}

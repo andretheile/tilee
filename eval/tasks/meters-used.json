@@ -1,0 +1,89 @@
+{
+  "id": "meters-used",
+  "job": "assistant",
+  "level": 2,
+  "about": "How much electricity between the last two readings: a difference, not the gas",
+  "limitSeconds": 300,
+  "tiles": {
+    "meters": {
+      "starter": "meters",
+      "data": {
+        "meters": [
+          {
+            "id": "power",
+            "name": "Electricity",
+            "kind": "power",
+            "unit": "kWh",
+            "periodStart": "@month-4m",
+            "planned": 2400,
+            "price": 0.34,
+            "readings": [
+              {
+                "date": "@today-104d",
+                "value": 41885
+              },
+              {
+                "date": "@today-65d",
+                "value": 42117
+              },
+              {
+                "date": "@today-34d",
+                "value": 42327
+              },
+              {
+                "date": "@today-16d",
+                "value": 42460
+              }
+            ]
+          },
+          {
+            "id": "gas",
+            "name": "Gas",
+            "kind": "gas",
+            "unit": "m³",
+            "periodStart": "@month-4m",
+            "planned": 850,
+            "price": 1.18,
+            "readings": [
+              {
+                "date": "@today-104d",
+                "value": 15342.5
+              },
+              {
+                "date": "@today-65d",
+                "value": 15373.3
+              },
+              {
+                "date": "@today-34d",
+                "value": 15429.2
+              },
+              {
+                "date": "@today-16d",
+                "value": 15476.7
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "message": "How much electricity did we use between the last two meter readings?",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "answer-number",
+      "is": 133,
+      "within": 0.5,
+      "not": [
+        47.5,
+        210
+      ]
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "meters"
+    }
+  ]
+}

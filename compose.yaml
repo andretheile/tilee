@@ -67,6 +67,11 @@ services:
       PASSKEY_ALGORITHMS: ${PASSKEY_ALGORITHMS:-}
       # A mailbox each person may connect for their assistant to read: off unless switched on.
       MAILBOXES: ${MAILBOXES:-}
+      # People's own AI apps on their board, through MCP and a sign-in here: off unless switched on.
+      # Where their sign-in may return: Claude's and ChatGPT's hosts unless set; Gemini's entry is the
+      # owner's to add, best as oauth-redirect.googleusercontent.com/r/<project> (.env.example).
+      MCP: ${MCP:-}
+      MCP_REDIRECT_HOSTS: ${MCP_REDIRECT_HOSTS:-}
       # Notifications on people's own devices (web push): on unless switched off.
       DEVICE_NOTIFICATIONS: ${DEVICE_NOTIFICATIONS:-}
       # The galleries of shared tile ideas the hub follows, and the product's own gallery's address:

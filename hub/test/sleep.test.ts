@@ -5,7 +5,7 @@
 // Tested on the hub: a workspace falls asleep after the time with every condition, and not while any
 // one of them fails; the page of its account wakes it and the board is served meanwhile; a chat
 // message, a job, an upload and a sign-in sent to a sleeping workspace are carried out after the
-// wake, in order; a routine due while it sleeps runs; a refresh with whileAsleep wakes it and no other
+// wake, in order, and an app's message, which may wait less, is refused while it wakes; a routine due while it sleeps runs; a refresh with whileAsleep wakes it and no other
 // does; a refresh window wakes it when it opens and keeps it awake until it closes or its script ends it; a viewer's query is answered from the stored answer, wakes at most once in 10 minutes, and a
 // visitor without an account wakes nothing else; a wake that fails is told and can be tried again;
 // the budget puts the longest unused to sleep and tells the person when none can be; the hub
@@ -17,6 +17,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runAdmin, runSleepCommand } from '../src/admin-commands.ts';
+import { submitMessage } from '../src/chat-api.ts';
 import type { HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
 import type { SleepState } from '../src/sleep.ts';
@@ -413,6 +414,20 @@ describe('waking', () => {
     await nextTrigger('alice', 'job-start');
     const kinds = runners.get('alice')!.events.filter((e) => e.event === 'trigger').map((e) => (e.data as Trigger).type);
     expect(kinds.indexOf('agent-run')).toBeLessThan(kinds.indexOf('job-start'));
+  });
+
+  it('a message whose caller must answer sooner (an app\'s) waits only that long: then it is refused as workspace_waking, stored never, and the wake goes on', async () => {
+    const started = Date.now();
+    const sent = await submitMessage(server(), 'alice', { conversation: 'assistant', text: 'Too early', attachments: [], key: 'mcp-early-0001', app: 'Test app', wakeMs: 300 });
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(sent).toMatchObject({ ok: false, status: 409, code: 'workspace_waking' });
+    expect(state()).toBe('waking');
+    await wakeUp();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(server().chat.byKey('alice', 'mcp-early-0001')).toBeNull();
+    expect(triggers('alice', 'agent-run')).toEqual([]);
+    // Awake, the same call goes through at once.
+    expect(await submitMessage(server(), 'alice', { conversation: 'assistant', text: 'Now', attachments: [], key: 'mcp-early-0002', app: 'Test app', wakeMs: 300 })).toMatchObject({ ok: true, status: 202 });
   });
 
   it('a wake that fails is told, the request answers workspace_offline, and "Try again" wakes again', async () => {

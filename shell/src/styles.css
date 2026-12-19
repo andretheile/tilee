@@ -5168,6 +5168,283 @@ a.menu-item {
   overscroll-behavior: contain;
 }
 
+/* The log with the marks at its edge (ChatTopics.tsx), which stay where they are as it scrolls. */
+.chat-log-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The marks lie over the log's right padding, left of its scrollbar. */
+.chat-log-wrap[data-topics='rail'] > .chat-log {
+  padding-right: 24px;
+}
+
+/* The end of the log clears the "Questions" button. */
+.chat-log-wrap[data-topics='list'] > .chat-log {
+  padding-bottom: 66px;
+}
+
+.chat-topics {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--chat-scrollbar, 0px) + 3px);
+  z-index: 3;
+  width: 18px;
+  transform: translateY(-50%);
+}
+
+.chat-topics ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-topics li[data-gap]:not(:first-child) {
+  margin-top: 8px;
+}
+
+.chat-topic {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: var(--step);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* A mark: a short grey line at the right; the current one longer and dark; a routine's report hollow. */
+.chat-topic::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--board-muted) 70%, transparent);
+  transform: translateY(-50%);
+}
+
+.chat-topic[data-kind='tick'] {
+  cursor: default;
+}
+
+.chat-topic[data-kind='tick']::after {
+  width: 4px;
+  background: color-mix(in srgb, var(--board-muted) 40%, transparent);
+}
+
+.chat-topic[data-kind='routine']::after {
+  height: min(5px, var(--step));
+  border: 1px solid var(--board-muted);
+  background: transparent;
+}
+
+button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
+  width: 14px;
+  background-color: var(--board-fg);
+}
+
+.chat-topic[data-kind='routine']:is(:hover, :focus-visible, [aria-current='true'])::after {
+  border-color: var(--board-fg);
+  background-color: transparent;
+}
+
+.chat-topic:focus-visible {
+  outline: none;
+}
+
+.chat-topic:focus-visible::after {
+  box-shadow: 0 0 0 2px var(--board-surface), 0 0 0 3px var(--board-fg);
+}
+
+/* What a mark stands for, to its left while it is pointed at or has the focus. */
+.chat-topic-tip {
+  position: absolute;
+  right: calc(100% + 8px);
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  max-width: 260px;
+  padding: 7px 10px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.chat-topic-tip-title {
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+  overflow-wrap: anywhere;
+}
+
+.chat-topic-tip-when,
+.chat-topics-when {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+/* The message a mark jumped to, for a moment. */
+.chat-msg[data-message] {
+  scroll-margin-top: 12px;
+}
+
+.chat-msg[data-flash],
+.chat-msg[data-message]:focus-visible {
+  outline: 1px solid var(--board-border);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+.chat-msg[data-message]:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.chat-msg[data-flash]:not(:focus-visible) {
+  outline-color: color-mix(in srgb, var(--board-muted) 60%, transparent);
+}
+
+/* With a finger, or where the marks do not fit: the "Questions" button and its list. */
+.chat-topics-open,
+.chat-newest {
+  position: absolute;
+  bottom: 10px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--board-border);
+  border-radius: 50%;
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--board-fg);
+  cursor: pointer;
+}
+
+.chat-topics-open {
+  right: calc(var(--chat-scrollbar, 0px) + 10px);
+  width: 44px;
+  height: 44px;
+}
+
+/* "Jump to the newest": in the middle, clear of the "Questions" button at the right. */
+.chat-newest {
+  left: 50%;
+  width: 36px;
+  height: 36px;
+  transform: translateX(-50%);
+}
+
+.chat-topics-open:hover,
+.chat-newest:hover {
+  background: color-mix(in srgb, var(--board-fg) 6%, var(--board-surface));
+}
+
+@media (pointer: coarse) {
+  .chat-newest {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.chat-topics-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  background: var(--board-surface);
+}
+
+.chat-topics-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--board-border);
+}
+
+.chat-topics-head h3 {
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+}
+
+.chat-topics-close {
+  width: 44px;
+  height: 44px;
+}
+
+.chat-topics-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 8px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.chat-topics-day {
+  margin: 12px 8px 4px;
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.chat-topics-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-m);
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-topics-item:hover {
+  background: var(--hover);
+}
+
+.chat-topics-item[aria-current='true'] {
+  border-left-color: var(--board-fg);
+  background: var(--hover);
+}
+
+.chat-topics-item[data-kind='routine'] .chat-topics-title {
+  color: var(--board-muted);
+}
+
+.chat-topics-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-topics-when {
+  flex: none;
+}
+
 .chat-empty {
   display: grid;
   justify-items: center;
@@ -13647,4 +13924,148 @@ summary.code-file-name {
 
 .routine-arranges-option .field-hint {
   white-space: normal;
+}
+
+/* Apps with access (Authorize.tsx): the consent page, inside the sign-in pages' card. First what the
+   app is and where it returns to, then its rights, the warning, the password and the three answers. */
+.authorize {
+  margin-top: 18px;
+}
+
+.authorize-facts {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.authorize-fact {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.authorize-fact dt {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.authorize-fact dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: var(--fs-m);
+  overflow-wrap: anywhere;
+}
+
+.authorize-fact-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.authorize-fact[data-confirmed] .authorize-fact-note svg {
+  color: var(--board-accent);
+}
+
+.authorize-rights {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.authorize-rights legend {
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+.authorize-right {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: var(--fs-m);
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.authorize-right input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--board-accent);
+}
+
+.authorize-right input:disabled {
+  cursor: default;
+}
+
+.authorize-right > span {
+  display: grid;
+  gap: 2px;
+}
+
+.authorize-right-note {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.authorize-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.authorize-warning svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.authorize-warning p {
+  margin: 0;
+}
+
+.authorize-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.auth-card > .authorize-actions {
+  margin-top: 22px;
+}
+
+/* A finger needs room on a phone: each answer is a whole row, the first one first. */
+@media (pointer: coarse), (max-width: 480px) {
+  .authorize-right input {
+    width: 20px;
+    height: 20px;
+    margin-top: 1px;
+  }
+
+  .authorize-actions .button {
+    flex: 1 1 100%;
+    min-height: 44px;
+  }
+}
+
+/* Apps with access in the settings (Apps.tsx): an app's rights and times, and removing its access. */
+.app-grant-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+}
+
+.app-grant-confirm {
+  display: grid;
+  gap: 8px;
+}
+
+.app-grant-confirm .field-hint {
+  margin: 0;
 }

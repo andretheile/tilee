@@ -57,6 +57,39 @@ describe('the account’s language', () => {
     expect((await world.api('PUT', '/api/me', { token: 'alice', body: { language: 'de' } })).status).toBe(403);
   });
 
+  it('with "ifNone" it is saved only while the account has none, and the answer says the one it has', async () => {
+    // None yet: the page's guess is saved.
+    expect((await put({ language: 'en', ifNone: true })).body.language).toBe('en');
+    // One set: the guess changes nothing, and the answer is the one set.
+    expect((await put({ language: 'de', ifNone: true })).body.language).toBe('en');
+    expect((await me()).body.language).toBe('en');
+    // The person's own choice is saved whatever there is.
+    expect((await put({ language: 'de' })).body.language).toBe('de');
+    expect((await me()).body.language).toBe('de');
+    // Two guesses and a choice, in any order: the choice is what stays.
+    const orders: ('guessEn' | 'guessDe' | 'choose')[][] = [
+      ['guessEn', 'guessDe', 'choose'],
+      ['guessEn', 'choose', 'guessDe'],
+      ['choose', 'guessEn', 'guessDe'],
+      ['guessDe', 'choose', 'guessEn'],
+      ['choose', 'guessDe', 'guessEn'],
+      ['guessDe', 'guessEn', 'choose'],
+    ];
+    for (const [n, order] of orders.entries()) {
+      const handle = `ifnone${n}`;
+      world.addUser(handle);
+      for (const step of order) {
+        const res = await put(step === 'choose' ? { language: 'de' } : { language: step === 'guessEn' ? 'en' : 'de', ifNone: true }, handle);
+        expect(res.status, `${order.join(' ')}: ${step}`).toBe(200);
+      }
+      expect((await me(handle)).body.language, order.join(' ')).toBe('de');
+    }
+    // Only with a language, and only true or false.
+    expect((await put({ timezone: 'UTC', ifNone: true })).body.error.code).toBe('invalid_body');
+    expect((await put({ language: 'en', ifNone: 'yes' })).body.error.code).toBe('invalid_body');
+    expect((await me()).body).toMatchObject({ timezone: null, language: 'de' });
+  });
+
   it('is the person’s while the session acts for a page account', async () => {
     expect((await world.api('POST', '/api/page-accounts', { as: 'alice', body: { handle: 'projectx', name: 'Project X' } })).status).toBe(201);
     await put({ language: 'de' });

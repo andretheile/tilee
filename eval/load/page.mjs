@@ -12,9 +12,15 @@
 // tiles, the tile's document and data, a write to it), asks the query tile, searches its tiles by
 // words (no embedding service: the hub then searches by words), and, where its account's runner is
 // connected, sends the assistant a message and waits on its event stream for the run's end.
+//
+// With `reopen`, its event stream is opened again after it ended, as the browser does (events.mjs).
+// With `trackRuns`, it keeps per run what its stream carried: the text, when each piece arrived, and
+// how often the run's end came; and when its stream opened again it asks for the chat, as the page
+// does, so that a run that ended while the stream was away counts as ended (`resynced`).
 
 import { Hub, HubError } from '../lib/hub.mjs';
 import { QUERY_NAME, QUERY_TILE } from './board.mjs';
+import { EventStream } from './events.mjs';
 import { failureOf } from './stats.mjs';
 
 const ENDED = new Set(['done', 'failed', 'cancelled']);
@@ -25,11 +31,15 @@ const NOTICES_SPREAD_MS = 3000;
 
 export class StandInPage {
   /**
-   * @param {{ origin: string, account: { handle: string, tiles: string[], sharedWithMe?: { owner: string, widget: string } }, password: string, address: string, recorder: import('./stats.mjs').Recorder, chat: boolean }} options
+   * @param {{ origin: string, account: { handle: string, tiles: string[], sharedWithMe?: { owner: string, widget: string } }, password: string, address: string, recorder: import('./stats.mjs').Recorder, chat: boolean, reopen?: boolean, trackRuns?: boolean }} options
    */
   constructor(options) {
     this.options = options;
     this.hub = new Hub(options.origin, { headers: { 'x-forwarded-for': options.address } });
+    this.events = new EventStream(this.hub, { reopen: options.reopen ?? false, onReopen: options.trackRuns ? () => void this.#resync() : null });
+    /** run id → { text, pieces: [at, length of the text so far][], ends, status, endedAt, resynced }, with `trackRuns`. */
+    this.runs = new Map();
+    if (options.trackRuns) this.hub.listeners.add((event, data) => this.#track(event, data));
     this.recorder = options.recorder;
     this.board = null;
     this.writes = 0;
@@ -46,6 +56,45 @@ export class StandInPage {
         void this.notices();
       }, Math.random() * NOTICES_SPREAD_MS);
     };
+  }
+
+  #run(id) {
+    let run = this.runs.get(id);
+    if (!run) {
+      run = { text: '', pieces: [], ends: 0, status: null, endedAt: null, resynced: false };
+      this.runs.set(id, run);
+    }
+    return run;
+  }
+
+  /** After the stream opened again: every run it waits for that is neither the current one nor waiting has ended. */
+  async #resync() {
+    const chat = await this.call('page.chat-get', 'GET', '/api/chat?conversation=assistant');
+    if (!chat) return;
+    for (const [id, run] of this.runs) {
+      if (run.ends > 0 || chat.run?.id === id || chat.queued > 0) continue;
+      const said = chat.messages.filter((m) => m.run === id);
+      run.status = said.some((m) => m.role === 'agent') ? 'done' : 'ended';
+      run.ends = 1;
+      run.resynced = true;
+      run.endedAt ??= performance.now();
+    }
+  }
+
+  #track(event, data) {
+    if (event !== 'chat' || !data) return;
+    if (typeof data.run === 'string' && data.event?.type === 'text') {
+      const run = this.#run(data.run);
+      run.text += data.event.text;
+      run.pieces.push([performance.now(), run.text.length]);
+    } else if (data.run && typeof data.run === 'object' && data.run.id) {
+      const run = this.#run(data.run.id);
+      run.status = data.run.status;
+      if (ENDED.has(data.run.status)) {
+        run.ends += 1;
+        run.endedAt ??= performance.now();
+      }
+    }
   }
 
   /** GET /api/notices; an event while one goes asks once more after it. */
@@ -93,7 +142,7 @@ export class StandInPage {
   async load() {
     this.board = await this.call('page.board', 'GET', '/api/board');
     if (!this.board) return false;
-    await this.recorder.time('page.events-open', () => this.hub.openEvents());
+    await this.recorder.time('page.events-open', () => this.events.open());
     this.hub.listeners.add(this.noticesListener);
     await Promise.all([
       this.notices(),
@@ -157,6 +206,12 @@ export class StandInPage {
     await this.call('page.search', 'POST', '/api/widgets/search', { q: this.#pick(SEARCH_WORDS) });
   }
 
+  /** A message to the assistant; the id of the run the hub accepted it for, or undefined. */
+  async sendChat(text = 'What is on my shopping list?') {
+    const answer = await this.call('page.chat-send', 'POST', '/api/chat/messages', { text, conversation: 'assistant' });
+    return answer?.run?.id;
+  }
+
   /** A message to the assistant; the run's time from the message to its end, seen on the event stream. */
   async chat() {
     if (!this.options.chat) return;
@@ -168,8 +223,7 @@ export class StandInPage {
     };
     this.hub.listeners.add(listener);
     try {
-      const answer = await this.call('page.chat-send', 'POST', '/api/chat/messages', { text: 'What is on my shopping list?', conversation: 'assistant' });
-      const run = answer?.run?.id;
+      const run = await this.sendChat();
       if (!run) return;
       const status = ends.get(run) ?? (await this.hub.waitFor((event, data) => (event === 'chat' && data?.run?.id === run && ENDED.has(data.run.status) ? data.run.status : undefined), 120_000, 'the end of a run').catch(() => 'timeout'));
       this.recorder.record('chat.run', performance.now() - started, status === 'done' ? null : `0 run-${status}`);
@@ -183,6 +237,6 @@ export class StandInPage {
     this.closed = true;
     clearTimeout(this.noticesSoon);
     this.hub.listeners.delete(this.noticesListener);
-    this.hub.closeEvents();
+    this.events.close();
   }
 }

@@ -1,6 +1,7 @@
 {
   "id": "birthday-shopping",
   "job": "assistant",
+  "level": 1,
   "about": "A question that needs two tiles: whose birthday is next, and what to buy for it",
   "limitSeconds": 300,
   "tiles": {

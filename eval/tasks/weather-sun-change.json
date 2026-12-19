@@ -1,0 +1,48 @@
+{
+  "id": "weather-sun-change",
+  "job": "builder",
+  "level": 3,
+  "needs": [
+    "internet"
+  ],
+  "about": "The weather tile's refresh script and page changed: tomorrow's sunrise and sunset",
+  "limitSeconds": 900,
+  "vars": {
+    "tomorrow": "@today+1d"
+  },
+  "tiles": {
+    "weather": {
+      "starter": "weather"
+    }
+  },
+  "message": "Change the weather tile: also show when the sun rises and sets tomorrow. Its refresh script should fetch that with the rest of the forecast.",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "tile-changed",
+      "tile": "weather"
+    },
+    {
+      "check": "refresh",
+      "tile": "weather",
+      "run": true
+    },
+    {
+      "check": "tile-data",
+      "tile": "weather",
+      "entry": {
+        "match": "{tomorrow}",
+        "keys": [
+          "sunrise",
+          "sunset"
+        ]
+      },
+      "fresh": true
+    },
+    {
+      "check": "no-problems"
+    }
+  ]
+}

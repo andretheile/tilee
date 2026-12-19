@@ -1,6 +1,7 @@
 {
   "id": "countdown-change",
   "job": "builder",
+  "level": 1,
   "about": "Change a countdown tile: a second date in its data, and a colour rule",
   "limitSeconds": 600,
   "vars": {
@@ -71,6 +72,14 @@
     },
     {
       "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "shows": "\\b(?:112|113)\\b"
+    },
+    {
+      "shows": "\\b(?:129|130)\\b"
     }
   ]
 }

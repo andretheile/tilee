@@ -92,6 +92,8 @@ const COMMIT_SUBJECT_MAX = 72;
 const MANUAL_MAX = 128 * 1024;
 const RUN_TOKEN = /^br_[A-Za-z0-9_-]{43}$/;
 const PROMPT_MAX = 32_000;
+/** The longest `ownMcp` (the hub's own MCP endpoint) the runner takes from a trigger. */
+const OWN_MCP_MAX = 300;
 // A model name, by the rule the hub keeps it by (rules/model-names.ts, the hub's too).
 // Each part starts with a letter or digit, so it is never read as an option, and it goes as one
 // argument after the CLI's own model switch.
@@ -266,6 +268,17 @@ function redactEvent(event: RunEvent, redact: (text: string) => string): RunEven
   };
 }
 
+/** The trigger's `ownMcp`: an http(s) URL of at most OWN_MCP_MAX characters, else null (ignored). */
+function ownMcpOf(value: unknown): string | null {
+  if (typeof value !== 'string' || !value || value.length > OWN_MCP_MAX) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 interface Current {
   run: string;
   agent: AgentName;
@@ -298,6 +311,12 @@ interface Current {
   dropSession: boolean;
   /** The files the message carries, fetched before the CLI starts. */
   attachments: Attachment[];
+  /**
+   * The hub's own MCP endpoint, as the trigger named it (an http(s) URL), which the run's CLI must
+   * not load through the account's connectors; null when the hub has no apps with access, and in a
+   * run of "Check".
+   */
+  ownMcp: string | null;
   /** A run of "Check" whose steps name the stand-in for the login: its line, which the CLI's home program keeps. */
   standIn?: string;
   /** A chat run's moments for the log's timing lines; a run of "Check" has none. */
@@ -501,6 +520,7 @@ export class Chat {
       run, agent, mode, origin, runToken, cliPids: [], routine,
       model: model as string | null, effort: effort as string | null, raw, userPrompt: prompt, check: null, process: null, cancelled: false, stopError: null, dropSession: false, attachments,
       language: languageLine(trigger.language),
+      ownMcp: ownMcpOf(trigger.ownMcp),
       // No level, or one the runner does not know, is off; a builder run has none.
       internet: mode === 'assistant' ? internetOfTrigger(trigger) : null,
       timing: { received, started: received, output: false, text: false, sent: false },
@@ -689,9 +709,10 @@ export class Chat {
   /**
    * What a run's CLI gets on top of the adapter's own flags: the kind of run (an assistant
    * run's web tools are off), the other kind's temporary folder out of reach of its file tools, and
-   * the repo's manual for a CLI whose switches keep the repo's instruction files out.
+   * the repo's manual for a CLI whose switches keep the repo's instruction files out, and the hub's
+   * own MCP endpoint to deny (never in a run of "Check").
    */
-  private async invocationFor(current: Current, adapter: Adapter, check = false): Promise<Pick<InvocationOptions, 'mode' | 'denyRead' | 'instructions' | 'check'>> {
+  private async invocationFor(current: Current, adapter: Adapter, check = false): Promise<Pick<InvocationOptions, 'mode' | 'denyRead' | 'instructions' | 'check' | 'denyMcpUrls'>> {
     const other = this.exec.tmp(current.mode === 'builder' ? 'assistant' : 'builder');
     let instructions: string | null = null;
     if (check) {
@@ -706,7 +727,10 @@ export class Chat {
         instructions = null; // no manual (yet), or larger than MANUAL_MAX: the run goes without it, as it would without CLAUDE.md
       }
     }
-    return { mode: current.mode, denyRead: other ? [other] : [], instructions, ...(check ? { check: true } : {}) };
+    return {
+      mode: current.mode, denyRead: other ? [other] : [], instructions, ...(check ? { check: true } : {}),
+      ...(current.ownMcp && !check ? { denyMcpUrls: [current.ownMcp] } : {}),
+    };
   }
 
   /**
@@ -1143,7 +1167,7 @@ export class Chat {
     let resolveFinished!: () => void;
     const current: Current = {
       run, agent: spec.agent, mode, origin: 'chat', runToken: spec.runToken, cliPids: [], routine: null,
-      model: null, effort: null, raw: true, userPrompt: '', check: null, process: null, cancelled: false, stopError: null, dropSession: true, attachments: [], language: null,
+      model: null, effort: null, raw: true, userPrompt: '', check: null, process: null, cancelled: false, stopError: null, dropSession: true, attachments: [], language: null, ownMcp: null,
       internet: mode === 'assistant' ? (spec.internet ?? { level: 'off', sites: [] }) : null,
       ...(spec.standIn ? { standIn: spec.standIn } : {}),
       finished: new Promise<void>((resolve) => (resolveFinished = resolve)),

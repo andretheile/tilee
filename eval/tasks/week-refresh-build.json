@@ -1,0 +1,53 @@
+{
+  "id": "week-refresh-build",
+  "job": "builder",
+  "level": 2,
+  "about": "A tile whose data a script writes every hour: the calendar week and the day of the year",
+  "limitSeconds": 900,
+  "vars": {
+    "week": "@week-number",
+    "day": "@day-of-year"
+  },
+  "message": "Build a small tile that shows the calendar week and the day of the year. A script should write both into the tile's data every hour; the page only shows what is in the data.",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "new-tile"
+    },
+    {
+      "check": "refresh",
+      "tile": "new",
+      "every": "1h",
+      "run": true
+    },
+    {
+      "check": "tile-data",
+      "tile": "new",
+      "numbers": [
+        "{week}",
+        "{day}"
+      ],
+      "fresh": true
+    },
+    {
+      "check": "tile-html",
+      "tile": "new",
+      "any": [
+        "board\\.onData\\("
+      ]
+    },
+    {
+      "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "shows": "\\b{week}\\b"
+    },
+    {
+      "shows": "\\b{day}\\b"
+    }
+  ]
+}

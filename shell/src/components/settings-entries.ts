@@ -22,6 +22,7 @@ import {
   MailIcon,
   PageIcon,
   PaletteIcon,
+  PhoneIcon,
   PlugIcon,
   PushIcon,
   SendIcon,
@@ -228,6 +229,14 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     lead: () => t('Sign in with an account you have at another service.'),
     words: () => t('password sign in service account login#search'),
   },
+  // Server mode, where the administrator let them in (MCP): AI apps of the person's own, such as
+  // Claude or ChatGPT, that reach the board through MCP after a sign-in here.
+  apps: {
+    heading: 'account',
+    icon: PhoneIcon,
+    lead: () => t('AI apps of yours, such as Claude or ChatGPT, that you let use your board with your assistant’s rights. Each one keeps its access until you remove it here.'),
+    words: () => t('MCP Claude ChatGPT Gemini AI app phone access OAuth#search'),
+  },
   // First what a person takes along, then leaving. The download is every account's, deleting the
   // person's own only, so its name says which.
   account: {
@@ -263,6 +272,7 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'timezone',
   'passkeys',
   'sign-ins',
+  'apps',
   'account',
   'accounts',
   'new-accounts',
@@ -328,6 +338,8 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     // The person's own, where the server offers sign-ins through other services or the account has
     // one; not while acting for a page account.
     'sign-ins': ((state.mailOptions?.providers?.length ?? 0) > 0 || (state.identities?.length ?? 0) > 0) && !state.actor,
+    // The person's own, where the server lets apps in; not while acting for a page account.
+    apps: state.mailOptions?.apps === true && !state.actor,
     // The download for every account, deleting for the person's own.
     account: server,
   };

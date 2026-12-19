@@ -1,0 +1,28 @@
+{
+  "id": "two-languages-build",
+  "job": "builder",
+  "level": 2,
+  "about": "A tile in English and German as the board shows a tile in each person's language",
+  "limitSeconds": 900,
+  "message": "Build a tile with three house rules for our guests: shoes off in the hall, no smoking inside, quiet after 10 pm. Our guests read English or German, so make the tile in both languages, the way the board shows each person a tile in their own language.",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "new-tile"
+    },
+    {
+      "check": "languages",
+      "tile": "new"
+    },
+    {
+      "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "shows": "shoes"
+    }
+  ]
+}

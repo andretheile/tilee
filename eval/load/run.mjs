@@ -37,7 +37,7 @@ export function machine() {
   return { cpu: cpus[0]?.model ?? 'unknown', cores: cpus.length, memoryBytes: os.totalmem(), os: `${os.type()} ${os.release()} ${os.arch()}`, node: process.version };
 }
 
-function commit() {
+export function commit() {
   try {
     const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim();
     const dirty = execFileSync('git', ['status', '--porcelain', '--', 'hub', 'runner', 'shell'], { cwd: REPO, encoding: 'utf8' }).trim() !== '';
@@ -48,7 +48,7 @@ function commit() {
 }
 
 /** Seeds `count` accounts into a new data folder in `dir`; the accounts, the password, the provisioner's token and what it took. */
-async function seed(dir, count, tiles, runners, log) {
+export async function seed(dir, count, tiles, runners, log) {
   const dataDir = path.join(dir, 'data');
   const started = performance.now();
   const seeded = await seedStore(dataDir, count);

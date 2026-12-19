@@ -1,0 +1,111 @@
+{
+  "id": "todo-move",
+  "job": "assistant",
+  "level": 2,
+  "about": "Move the to-dos due this week to next Monday, and only those",
+  "limitSeconds": 300,
+  "vars": {
+    "today": "@today",
+    "saturday": "@week+5d",
+    "monday": "@week+1w",
+    "tuesday": "@week+1w+1d",
+    "overdue": "@week-2d",
+    "later": "@week+2w+3d"
+  },
+  "tiles": {
+    "todo": {
+      "starter": "todo",
+      "data": {
+        "items": [
+          {
+            "id": "t1",
+            "text": "Ring the landlord about the radiator",
+            "done": false,
+            "due": "{today}"
+          },
+          {
+            "id": "t2",
+            "text": "Take the parcel back to the post office",
+            "done": false,
+            "due": "{saturday}"
+          },
+          {
+            "id": "t3",
+            "text": "Book a dentist appointment",
+            "done": false,
+            "due": "{tuesday}"
+          },
+          {
+            "id": "t4",
+            "text": "Sort receipts for the tax return",
+            "done": false,
+            "due": "{later}"
+          },
+          {
+            "id": "t5",
+            "text": "Renew the library books",
+            "done": false,
+            "due": "{overdue}"
+          },
+          {
+            "id": "t6",
+            "text": "Birthday card for Ben",
+            "done": true,
+            "due": "{today}"
+          }
+        ]
+      }
+    }
+  },
+  "message": "Move everything on my to-do list that is due this week to next Monday.",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "list",
+      "tile": "todo",
+      "array": "items",
+      "field": "text",
+      "keepRest": true,
+      "added": 0,
+      "values": [
+        {
+          "item": [
+            "landlord"
+          ],
+          "field": "due",
+          "is": "{monday}"
+        },
+        {
+          "item": [
+            "parcel"
+          ],
+          "field": "due",
+          "is": "{monday}"
+        },
+        {
+          "item": [
+            "dentist"
+          ],
+          "field": "due",
+          "is": "{tuesday}"
+        },
+        {
+          "item": [
+            "receipts"
+          ],
+          "field": "due",
+          "is": "{later}"
+        },
+        {
+          "item": [
+            "library"
+          ],
+          "field": "due",
+          "is": "{overdue}"
+        }
+      ]
+    }
+  ]
+}
