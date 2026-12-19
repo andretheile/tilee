@@ -16,7 +16,7 @@ const task = { id: 'countdown-build', job: 'builder', limitSeconds: 60, message:
  * The hub as `converse` uses it: every message starts a run that ends at once with the next of
  * `answers` ({ text, offers }), told over the event stream as the hub tells it.
  */
-function fakeHub(answers) {
+function fakeHub(answers, { status = () => 'done' } = {}) {
   const sent = [];
   const hub = {
     listeners: new Set(),
@@ -30,7 +30,8 @@ function fakeHub(answers) {
       const tell = (data) => hub.listeners.forEach((listener) => listener('chat', { conversation: body.conversation, ...data }));
       tell({ run: id, event: { type: 'activity' } });
       tell({ run: id, event: { type: 'activity' } });
-      tell({ run: { id, status: 'done', agent: 'codex' } });
+      tell({ run: id, event: { type: 'text', text } });
+      tell({ run: { id, status: status(sent.length), agent: 'codex' } });
       tell({ message: { role: 'agent', run: id, text, ...(offers ? { offers } : {}) } });
       return { status: 200, body: { run: { id, status: 'running' } }, date: null };
     },
@@ -78,5 +79,29 @@ describe('a builder that offers the library first', () => {
     const found = source.match(/export const LIBRARY_BUILD_NEW_LINE = '((?:[^'\\]|\\.)*)';/);
     assert.ok(found, 'LIBRARY_BUILD_NEW_LINE in hub/src/shared/types.ts');
     assert.equal(found[1].replace(/\\(.)/g, '$1'), BUILD_NEW_LINE);
+  });
+});
+
+describe('a task of several messages', () => {
+  const twice = { id: 'change-of-mind', job: 'assistant', limitSeconds: 60, messages: ['Put milk on the shopping list.', 'Make that oat milk instead.'] };
+
+  it('sends them one after another in one conversation and is judged on the last answer, with the first words of the first', async () => {
+    const hub = fakeHub([{ text: 'Milk is on the list.' }, { text: 'Oat milk instead of milk.' }]);
+    const talk = await converse(hub, twice, () => {});
+    assert.deepEqual(hub.sent, twice.messages);
+    assert.equal(talk.answer, 'Oat milk instead of milk.');
+    assert.deepEqual(talk.messages.map((m) => [m.status, m.answer]), [['done', 'Milk is on the list.'], ['done', 'Oat milk instead of milk.']]);
+    assert.equal(talk.run.activity, 4, 'the activity lines of both runs');
+    assert.equal(typeof talk.firstEventMs, 'number');
+    assert.equal(typeof talk.firstWordsMs, 'number');
+    assert.ok(talk.firstWordsMs >= talk.firstEventMs);
+  });
+
+  it('sends nothing more after a run that did not end as done', async () => {
+    const hub = fakeHub([{ text: '' }, { text: 'never' }], { status: () => 'failed' });
+    const talk = await converse(hub, twice, () => {});
+    assert.equal(hub.sent.length, 1);
+    assert.equal(talk.run.status, 'failed');
+    assert.equal(talk.firstWordsMs, null, 'no answer, no first words');
   });
 });
