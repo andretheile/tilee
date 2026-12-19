@@ -28,7 +28,7 @@ const VISIT_MS = 20_000;
  * between deployments, and 10 MB an hour is 1.7 GB a week, the most a small server could lose.
  */
 const HEAP_MB_PER_HOUR = 10;
-/** Handles, open files and streams are back at the baseline when within 10 % and 20 (timers and sockets come and go), and 2 streams. */
+/** Open files and streams are back at the baseline when within 10 % and 20 files (sockets come and go with requests), and 2 streams. */
 const HANDLES_SLACK = 0.1;
 const HANDLES_ROOM = 20;
 const STREAMS_ROOM = 2;
@@ -142,14 +142,16 @@ export default {
     const heapSlope = heapLine ? Math.round((heapLine.slope / 1e6) * 10) / 10 : null;
     const walLine = fitLine(settled.map((s) => [s.minute / 60, s.wal]));
     const walSlope = walLine ? Math.round((walLine.slope / 1e6) * 10) / 10 : null;
-    const handlesOver = base ? settled.filter((s) => (s.handles !== null && s.handles > base.handles * (1 + HANDLES_SLACK) + HANDLES_ROOM) || (s.openFiles !== null && base.openFiles !== null && s.openFiles > base.openFiles * (1 + HANDLES_SLACK) + HANDLES_ROOM)) : [];
+    // Open files, not Node's list of active resources: that list counts timers that come and go
+    // with every request, and is kept in the samples as a number only.
+    const handlesOver = base && base.openFiles !== null ? settled.filter((s) => s.openFiles !== null && s.openFiles > base.openFiles * (1 + HANDLES_SLACK) + HANDLES_ROOM) : [];
     const streamsOff = base ? settled.filter((s) => s.streams !== null && Math.abs(s.streams - base.streams) > STREAMS_ROOM) : [];
     const verdicts = [
       verdict(`the heap after a collection grows less than ${HEAP_MB_PER_HOUR} MB an hour after the first fifth (a line through the samples)`, heapSlope !== null && heapSlope < HEAP_MB_PER_HOUR, { MBPerHour: heapSlope, samples: settled.length }, { MBPerHour: HEAP_MB_PER_HOUR }),
       verdict(
-        `handles, open files and streams are back at the baseline whenever the churn is level (handles and files within ${HANDLES_SLACK * 100} % and ${HANDLES_ROOM}, streams within ${STREAMS_ROOM})`,
-        base !== null && handlesOver.length === 0 && streamsOff.length === 0,
-        { baseline: base ? { handles: base.handles, openFiles: base.openFiles, streams: base.streams } : null, handlesOverAt: handlesOver.map((s) => s.minute), streamsOffAt: streamsOff.map((s) => s.minute) },
+        `open files and streams are back at the baseline whenever the churn is level (files within ${HANDLES_SLACK * 100} % and ${HANDLES_ROOM}, streams within ${STREAMS_ROOM})`,
+        base !== null && base.openFiles !== null && handlesOver.length === 0 && streamsOff.length === 0,
+        { baseline: base ? { handles: base.handles, openFiles: base.openFiles, streams: base.streams } : null, openFilesOverAt: handlesOver.map((s) => s.minute), streamsOffAt: streamsOff.map((s) => s.minute) },
         { handlesSlack: HANDLES_SLACK, handlesRoom: HANDLES_ROOM, streamsRoom: STREAMS_ROOM },
       ),
       verdict(`hub.sqlite's log does not keep growing (less than ${WAL_MB_PER_HOUR} MB an hour)`, walSlope !== null && walSlope < WAL_MB_PER_HOUR, { MBPerHour: walSlope }, { MBPerHour: WAL_MB_PER_HOUR }),
