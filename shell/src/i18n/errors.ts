@@ -267,6 +267,12 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   connector_waits: () => t('Nothing of this tile runs at your connector until you allow its current files on the board.'),
   connector_not_published: () => t('This tile runs at your connector once your agent has committed it.'),
   not_this_connector: () => t('This connector does not run this tile.'),
+  // Apps with access (Authorize.tsx): why an app's request cannot be asked about or allowed.
+  page_account: () => t('You are acting for a page account. An app gets access to your own account only: switch back to it first.'),
+  too_many_apps: () => t('Your board has as many apps with access as it may. Remove one in {place} first.', { place: settingsPlace('apps') }),
+  unknown_app: () => t('This server does not know this app: it did not register here, or its address names no app.'),
+  app_unreadable: () => t('This server could not read what the app says about itself at its address. Try again in a while; if it goes on, the app has to fix it.'),
+  return_address: () => t('This app wants to send you back to an address this server does not allow, so it gets no access. Nothing was sent to it.'),
   // Downloading one's tiles: the limit is the person's, over all their accounts, and a download the workspace did not answer counts.
   too_many_exports: () => t('You can download tiles 6 times an hour, for all your accounts together; a download your workspace did not answer in time counts too. Try again later.'),
   export_too_large: () => t('Your board holds more than one download can take (1 GB with its data).'),

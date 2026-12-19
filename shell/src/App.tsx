@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { DEFAULT_THEME, folderByKey, folderName, isReservedHandle, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS, type ThemeFile, type ThemeTokens } from '@tilee/hub/shared';
-import { BoardClient, boardWithEdits, type ClientState } from './client.ts';
+import { askSigninOptionsOnce, BoardClient, boardWithEdits, knownSigninOptions, subscribeSigninOptions, type ClientState } from './client.ts';
 import { InvitePage, ResetPage, SignInPage } from './components/Account.tsx';
 import { ForgotPage, SignupPage } from './components/Mail.tsx';
 import { NoticePage } from './components/Notices.tsx';
 import { SignInDialog } from './components/Agents.tsx';
 import { ConnectDialog } from './components/Connect.tsx';
+import { AUTHORIZE_ROUTE, AuthorizePage, keepAuthorization, resumeAuthorization, waitingAuthorization } from './components/Authorize.tsx';
 import { Backdrop, StandardBackdrop } from './components/Backdrop.tsx';
 import { Board } from './components/Board.tsx';
 import { boardTitle, ConnectionIndicator, PageBuildNotice, ReachBanner } from './components/Chrome.tsx';
@@ -106,20 +107,45 @@ function BoardApp({ path }: { path: string }) {
   // The first visit: /welcome instead of the board while it is ahead, and the
   // board again at / once it is over.
   const welcome = state.welcome !== null;
+  // An app's request for access (MCP), only where the server lets apps in (its sign-in options say
+  // `apps`): its consent page, never turned into the welcome. Elsewhere the address is one the page
+  // does not know. Until the answer is there, nothing is kept or resumed, and the welcome waits on
+  // that address, and at `/` while a request waits in this browser.
+  const options = useSyncExternalStore(subscribeSigninOptions, knownSigninOptions);
+  const askedForAccess = AUTHORIZE_ROUTE.test(path);
   useEffect(() => {
-    if (invite || reset) return;
+    if (askedForAccess) askSigninOptionsOnce();
+  }, [askedForAccess]);
+  const apps = options?.apps === true;
+  const authorizing = apps && askedForAccess;
+  const answerAhead = options === null && (askedForAccess || (path === '/' && waitingAuthorization() !== null));
+  useEffect(() => {
+    if (invite || reset || authorizing || answerAhead) return;
     if (welcome && path !== '/welcome') navigate('/welcome', { replace: true });
     else if (!welcome && state.onboarding && path === '/welcome') navigate('/', { replace: true });
-  }, [welcome, state.onboarding, path, invite, reset]);
+  }, [welcome, state.onboarding, path, invite, reset, authorizing, answerAhead]);
+  // The request is kept from the moment the answer is there, also while the sign-in page shows in its place.
   useEffect(() => {
-    if (!board || sharingPage) return;
+    const query = window.location.search.replace(/^\?/, '');
+    if (authorizing && query) keepAuthorization(query);
+  }, [authorizing]);
+  // A sign-in through another service lands on `/`: an app's request that waits in this browser
+  // comes back once, within ten minutes (Authorize.tsx).
+  const signedIn = state.auth === 'signed-in';
+  useEffect(() => {
+    if (!signedIn || !apps || path !== '/' || new URLSearchParams(window.location.search).has('signin')) return;
+    const resumed = resumeAuthorization();
+    if (resumed) navigate(resumed, { replace: true });
+  }, [signedIn, apps, path]);
+  useEffect(() => {
+    if (!board || sharingPage || authorizing) return;
     const widgetTitle = sheet ? shownTitle(board.widgets[sheet]?.manifest) ?? sheet : null;
     // A folder's page, and a tile opened over it: the folder's name after the tile's.
     const key = folderOfPath(path)?.key;
     const folder = key ? folderByKey(board.board.pinned, key) : null;
     const folderTitle = folder ? folderName(folder, (name) => shownTitle(board.widgets[name]?.manifest)) : null;
     document.title = [widgetTitle, folderTitle, boardTitle(board.board.title), board.appName].filter(Boolean).join(' · ');
-  }, [board, sheet, sharingPage, path]);
+  }, [board, sheet, sharingPage, path, authorizing]);
 
   // Invite and reset links exist in server mode only. A signed-out answer means server mode; a
   // local hub never has accounts, so there these addresses show the board.
@@ -140,6 +166,26 @@ function BoardApp({ path }: { path: string }) {
   // The gallery for a visitor, only where anyone may register; elsewhere the sign-in page.
   if (state.auth === 'signed-out' && GALLERY_ROUTE.test(path)) return withStandard(<VisitorGalleryPage client={client} tokens={tokens} />);
   if (state.auth === 'signed-out') return withStandard(<SignInPage client={client} />);
+  // Signed in, the consent page needs nothing of the board but that it is a server's: it shows
+  // before the first visit is known, and on the board's own background; its address shows nothing
+  // until it is known whether the server lets apps in.
+  if (askedForAccess && options === null && board?.mode === 'server') {
+    return (
+      <div className="page">
+        <div className="status-screen">
+          <p className="status-text status-loading">{t('Loading the board…')}</p>
+        </div>
+      </div>
+    );
+  }
+  if (authorizing && board?.mode === 'server') {
+    return (
+      <>
+        <Backdrop background={board.theme.background} tokens={tokens} pictureUrl={state.assets?.background?.url ?? null} />
+        <AuthorizePage state={state} client={client} />
+      </>
+    );
+  }
 
   if (!board) {
     return (

@@ -1,4 +1,4 @@
--- user_version 66
+-- user_version 67
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -77,6 +77,21 @@ CREATE INDEX library_versions_by_time ON library_versions (offered_at);
 
 -- index list_members_by_user on list_members
 CREATE INDEX list_members_by_user ON list_members (user_id);
+
+-- index oauth_clients_by_metadata on oauth_clients
+CREATE UNIQUE INDEX oauth_clients_by_metadata ON oauth_clients (metadata_hash) WHERE metadata_hash IS NOT NULL;
+
+-- index oauth_codes_by_user on oauth_codes
+CREATE INDEX oauth_codes_by_user ON oauth_codes (user_id);
+
+-- index oauth_grants_by_client on oauth_grants
+CREATE INDEX oauth_grants_by_client ON oauth_grants (client_id);
+
+-- index oauth_grants_by_user on oauth_grants
+CREATE INDEX oauth_grants_by_user ON oauth_grants (user_id);
+
+-- index oauth_tokens_by_grant on oauth_tokens
+CREATE INDEX oauth_tokens_by_grant ON oauth_tokens (grant_id);
 
 -- index open_signups_by_time on open_signups
 CREATE INDEX open_signups_by_time ON open_signups (at);
@@ -233,6 +248,14 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_managed_requests_1 on managed_requests
 
 -- index sqlite_autoindex_notice_seen_1 on notice_seen
+
+-- index sqlite_autoindex_oauth_clients_1 on oauth_clients
+
+-- index sqlite_autoindex_oauth_codes_1 on oauth_codes
+
+-- index sqlite_autoindex_oauth_grants_1 on oauth_grants
+
+-- index sqlite_autoindex_oauth_tokens_1 on oauth_tokens
 
 -- index sqlite_autoindex_onboarding_1 on onboarding
 
@@ -558,7 +581,7 @@ CREATE TABLE chat_messages (
     said          TEXT,
     offers        TEXT,
     channel       TEXT
-  ) STRICT;
+  , app TEXT) STRICT;
 
 -- table chat_runs on chat_runs
 CREATE TABLE chat_runs (
@@ -1032,6 +1055,58 @@ CREATE TABLE notice_seen (
     seen_at      TEXT,
     dismissed_at TEXT,
     PRIMARY KEY (user_id, key)
+  ) STRICT;
+
+-- table oauth_clients on oauth_clients
+CREATE TABLE oauth_clients (
+    id            TEXT PRIMARY KEY,
+    kind          TEXT NOT NULL CHECK (kind IN ('metadata', 'registered')),
+    name          TEXT NOT NULL,
+    redirect_uris TEXT NOT NULL,
+    auth_method   TEXT NOT NULL CHECK (auth_method IN ('none', 'client_secret_basic', 'client_secret_post')),
+    secret_hash   TEXT,
+    metadata_hash TEXT,
+    fetched_at    INTEGER,
+    created_at    INTEGER NOT NULL,
+    last_used_at  INTEGER NOT NULL,
+    CHECK ((auth_method = 'none') = (secret_hash IS NULL))
+  ) STRICT;
+
+-- table oauth_codes on oauth_codes
+CREATE TABLE oauth_codes (
+    hash          TEXT PRIMARY KEY,
+    user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    client_id     TEXT NOT NULL,
+    client_name   TEXT NOT NULL,
+    redirect_uri  TEXT NOT NULL,
+    redirect_host TEXT NOT NULL,
+    challenge     TEXT NOT NULL,
+    scope         TEXT NOT NULL,
+    rotates       INTEGER NOT NULL CHECK (rotates IN (0, 1)),
+    expires_at    INTEGER NOT NULL,
+    grant_id      TEXT
+  ) STRICT;
+
+-- table oauth_grants on oauth_grants
+CREATE TABLE oauth_grants (
+    id            TEXT PRIMARY KEY,
+    user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    client_id     TEXT NOT NULL,
+    client_name   TEXT NOT NULL,
+    redirect_host TEXT NOT NULL,
+    scope         TEXT NOT NULL,
+    rotates       INTEGER NOT NULL CHECK (rotates IN (0, 1)),
+    created_at    INTEGER NOT NULL,
+    last_used_at  INTEGER
+  ) STRICT;
+
+-- table oauth_tokens on oauth_tokens
+CREATE TABLE oauth_tokens (
+    hash       TEXT PRIMARY KEY,
+    grant_id   TEXT NOT NULL REFERENCES oauth_grants (id) ON DELETE CASCADE,
+    kind       TEXT NOT NULL CHECK (kind IN ('access', 'refresh')),
+    expires_at INTEGER NOT NULL,
+    used_at    INTEGER
   ) STRICT;
 
 -- table onboarding on onboarding

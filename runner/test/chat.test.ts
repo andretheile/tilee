@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PROMPT_PREFIX, commitSubject, foldersIn, mergeEvents, playbooksIn } from '../src/chat.ts';
+import { ADAPTERS } from '../src/agents/index.ts';
 import { agentWorkspace, call, readPid, signIn, startAgentRunner } from './agents-helpers.ts';
 import { cleanupTmp, git, isAlive, until, write } from './helpers.ts';
 import { MockHub, type ChatRun, type RunEvent } from './mock-hub.ts';
@@ -114,6 +115,31 @@ describe('chat runs', () => {
     expect(order.indexOf('run.check-begun')).toBeLessThan(order.indexOf('run.start'));
     const begun = s.log.events.find((e) => e.event === 'run.check-begun' && e.fields.run === ask.id)!;
     expect(begun.fields.took).toBeLessThanOrEqual(begun.fields.ms as number);
+  });
+
+  it('a trigger that names the hub\'s own MCP endpoint has the run deny it by URL; one that is no http(s) URL of at most 300 characters is ignored', async () => {
+    const seen: string[][] = [];
+    const claude = { ...ADAPTERS.claude, invocation: (...a: Parameters<typeof ADAPTERS.claude.invocation>) => {
+      const inv = ADAPTERS.claude.invocation(...a);
+      seen.push(inv.args);
+      return inv;
+    } };
+    const s = await setup('claude', { adapters: { claude } });
+    let ownMcp: unknown = 'https://board.example.org/api/mcp';
+    const hubAny = s.hub as unknown as { sendTrigger: (id: string, trigger: Record<string, unknown>, ...rest: unknown[]) => unknown };
+    const original = hubAny.sendTrigger.bind(s.hub);
+    hubAny.sendTrigger = (id, trigger, ...rest) => original(id, trigger.type === 'agent-run' ? { ...trigger, ownMcp } : trigger, ...rest);
+    const settingsOf = (args: string[]) => args.filter((a, i) => args[i - 1] === '--settings');
+
+    const run = await send(s, 'Just say hello');
+    await ended(s, run);
+    expect(endOf(s, run).ok).toBe(true);
+    expect(settingsOf(seen.at(-1)!)).toEqual([JSON.stringify({ deniedMcpServers: [{ serverUrl: 'https://board.example.org:*/*' }] })]);
+    for (const ignored of ['ftp://board.example.org/api/mcp', `https://board.example.org/${'a'.repeat(300)}`, 'board.example.org', 42]) {
+      ownMcp = ignored;
+      await ended(s, await send(s, 'Just say hello'));
+      expect(seen.at(-1)).not.toContain('--settings');
+    }
   });
 
   it('a run that changes nothing reports no commit', async () => {

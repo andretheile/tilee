@@ -26,6 +26,11 @@ const PUBLIC = [
   '/api/invites/abc',
   '/api/password-resets/abc',
   '/api/session',
+  // Apps with access: the MCP endpoint and the authorization server's endpoints for apps.
+  '/api/mcp',
+  '/api/oauth/token',
+  '/api/oauth/register',
+  '/api/oauth/revoke',
 ];
 
 /** Near misses of every path above: a trailing slash, a longer path, encoded characters, a query. */

@@ -50,6 +50,8 @@ function servers(): SigninOptions[] {
                     // Notifications on devices go with the gallery's App here, so that the loops stay as many:
                     // every pair of Telegram and devices is among them.
                     ...(proposals ? { devices: true as const } : {}),
+                    // Apps with access go with pages, for the same reason.
+                    ...(pages ? { apps: true as const } : {}),
                   });
   return out;
 }
@@ -179,6 +181,27 @@ describe('true for this server', () => {
     expect(helpEn(UNKNOWN_FACTS).parts['more-help'].body).toContain('your server');
     setLanguage('de');
     expect(helpDe(UNKNOWN_FACTS).parts['more-help'].body).toContain('deinen Server');
+  });
+
+  it('apps with access: where the server lets them in, the address, the rights and removing them; elsewhere that it does not; unknown, if it does', () => {
+    const base = servers()[0]!;
+    const on = helpFacts({ ...base, apps: true });
+    const off = helpFacts({ ...base, apps: undefined });
+    expect(on.apps).toBe(true);
+    expect(off.apps).toBe(false);
+    for (const [name, language, writer] of WRITERS) {
+      setLanguage(language);
+      const label = (key: keyof typeof de) => (language === 'de' ? de[key] : key);
+      const place = language === 'de' ? `${de['Settings, {entry}'].replace('{entry}', de['Apps with access'])}` : 'Settings, Apps with access';
+      const yes = write(language, writer, on).parts.account.body;
+      for (const shown of [place, label('Your board’s address for apps'), label('What it may do'), label('Remove access')]) expect(yes, `${name}: ${shown}`).toContain(shown);
+      expect(yes, name).toMatch(/MCP/);
+      const no = write(language, writer, off).parts.account.body;
+      expect(no, name).not.toContain(place);
+      expect(no, name).toMatch(language === 'de' ? /kann keine eigene KI-App/ : /no AI app of your own/);
+      const unknown = write(language, writer, UNKNOWN_FACTS).parts.account.body;
+      expect(unknown, name).toMatch(language === 'de' ? /Wenn dein Server es anbietet, kannst du eine eigene KI-App/ : /If your server offers it, you can let an AI app/);
+    }
   });
 
   it('a server that is open to anyone but sends no mail is not one anyone can join', () => {

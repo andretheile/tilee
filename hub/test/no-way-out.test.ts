@@ -127,7 +127,7 @@ describe('every path that needs no sign-in, in one rule', () => {
       // The paths that need no sign-in, by name, also where a route only matches them through a catch-all.
       if (name === 'shell') for (const p of ['/', '/p/x', '/shared/x/y', '/api/health', '/api/explore', '/api/pages/x', '/api/public/x', '/api/session', '/api/invites/x', '/api/password-resets/x', '/api/probe/x']) paths.add(p);
       for (const path of paths) {
-        if (name === 'shell' && !needsNoSignIn(path)) continue;
+        if (name === 'shell' && !needsNoSignIn(path, Boolean(world.hub.config.mcp))) continue;
         for (const method of ['GET', 'POST']) {
           for (const token of tokens) {
             const res = await app.request(`${base}${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: method === 'POST' ? '{}' : undefined });

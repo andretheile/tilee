@@ -91,6 +91,24 @@ describe('Claude Code', () => {
     }
   });
 
+  it('denies the hub\'s own MCP endpoint by URL, on any port and path, directly after --setting-sources', () => {
+    for (const mode of ['builder', 'assistant'] as const) {
+      const { args } = ADAPTERS.claude.invocation('hello', 'sid-1', '/workspace', { mode, protect: ['/workspace/widgets/'], denyMcpUrls: ['https://board.example.org/api/mcp'] });
+      expect(args.filter((a) => a === '--settings')).toHaveLength(1);
+      const at = args.indexOf('--settings');
+      expect(args.slice(at - 2, at)).toEqual(['--setting-sources', 'user']);
+      expect(JSON.parse(args[at + 1]!)).toEqual({ deniedMcpServers: [{ serverUrl: 'https://board.example.org:*/*' }] });
+      expect(args.slice(-2)).toEqual(['--resume', 'sid-1']);
+    }
+    const local = ADAPTERS.claude.invocation('hello', null, '/workspace', { denyMcpUrls: ['http://localhost:4400/api/mcp', 'http://localhost:4400/api/mcp'] }).args;
+    expect(JSON.parse(local[local.indexOf('--settings') + 1]!)).toEqual({ deniedMcpServers: [{ serverUrl: 'http://localhost:*/*' }] });
+    // Without one, or with nothing usable, nothing changes.
+    for (const denyMcpUrls of [undefined, [], ['ftp://board.example.org/api/mcp', 'not a url']]) {
+      expect(ADAPTERS.claude.invocation('hello', null, '/workspace', { mode: 'assistant', denyMcpUrls }).args).toEqual(ADAPTERS.claude.invocation('hello', null, '/workspace', { mode: 'assistant' }).args);
+      expect(ADAPTERS.claude.invocation('hello', null, '/workspace', { mode: 'assistant', denyMcpUrls }).args).not.toContain('--settings');
+    }
+  });
+
   it('an assistant or routine run has no tool that reaches the network from the CLI itself; a builder run keeps them', () => {
     const assistant = ADAPTERS.claude.invocation('hello', null, '/workspace', { mode: 'assistant' }).args;
     const denied = assistant.slice(assistant.indexOf('--disallowedTools') + 1);

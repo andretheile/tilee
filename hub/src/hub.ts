@@ -110,6 +110,9 @@ import { adminNoticesChanged, noticesChanged } from './notice-events.ts';
 import { NoticeStore } from './notices.ts';
 import { sharedWidget } from './shares.ts';
 import { tileRunInfos } from './connectors-api.ts';
+import { OauthStore } from './oauth-store.ts';
+import { ClientDocuments, type ClientFetchOptions } from './oauth-clients.ts';
+import { RunWaits } from './mcp-waits.ts';
 
 export interface Hub {
   readonly config: HubConfig;
@@ -248,6 +251,12 @@ export interface HubOptions {
   oidcFetch?: typeof fetch;
   /** The timeout and byte cap of a request to an identity provider (tests make them smaller). */
   oidcLimits?: Partial<OidcRequestLimits>;
+  /**
+   * How the hub fetches an app's metadata document (apps with access, oauth-clients.ts). Tests only,
+   * in code: an address policy, a lookup and an authority for their stand-in. Without it the hub
+   * fetches from public addresses only; no setting of the environment reaches this.
+   */
+  clientMetadataFetch?: ClientFetchOptions;
 }
 
 /** A revoked or replaced workspace token ends its runner's trigger stream within this time. */
@@ -258,6 +267,8 @@ export const SIGN_IN_ATTEMPTS = 30;
 const SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
 /** How often the hub looks whether an idea that brought instructions for the assistant was hidden meanwhile. */
 const PLAYBOOK_SWEEP_MS = 30_000;
+/** How often the authorization server of apps with access takes away its expired codes, tokens and apps. */
+const OAUTH_SWEEP_MS = 10 * 60_000;
 export const PASSWORD_CHECKS = 2;
 
 function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions, store: DataStore, workers: HubWorkers): ServerParts {
@@ -422,6 +433,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       parts.routines.runEnded(user, run);
       // An answer to a channel's message goes back there, a routine's result where its `tell` says.
       parts.channels.runEnded(user, run);
+      // An app's tool call that waits for this run goes on.
+      parts.mcpWaits?.ended(user, run.id);
     },
     proposals: (user, run) => parts.routines.proposedBy(user, run).length,
     // A builder's answer says when it changed a tile that is in this server's gallery.
@@ -478,6 +491,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     log: options.log,
     staleMs: options.runStaleMs,
     sweepMs: options.runSweepMs,
+    // With apps with access, every run is told the hub's own MCP endpoint, so that it does not load it.
+    ownMcp: config.mcp?.resource ?? null,
   });
   const agents = new AgentStore(db);
   const usage = new UsageStore(db, options.now);
@@ -510,6 +525,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     account: (user) => ({ timeZone: parts.routines.timezone(user), language: accounts.language(user) ?? 'en' }),
     now: options.now,
   });
+  // The authorization server of apps with access: its apps, grants, codes and tokens, only while MCP is on.
+  const oauth = config.mcp ? new OauthStore(db, options.now) : null;
   const parts: ServerParts = {
     db,
     accounts,
@@ -856,6 +873,10 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     // Set in createHub, once the context it works on exists.
     deletions: null as unknown as AccountDeletions,
     notices: new NoticeStore(db, { tileRuns: tileRunInfos, sharedTile: sharedWidget, hubNative: isHubNativeBoard }, options.now),
+    // Apps with access, only while MCP is on.
+    oauth,
+    oauthClients: config.mcp && oauth ? new ClientDocuments({ store: oauth, settings: config.mcp, fetch: options.clientMetadataFetch, log, now: options.now }) : null,
+    mcpWaits: config.mcp ? new RunWaits() : null,
   };
   // Nothing is in progress yet; a file a hub before this one left behind is replaced.
   busyNow.write();
@@ -1135,6 +1156,8 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   let snapshotRun: AbortController | null = null;
   let galleryRun: AbortController | null = null;
   let libraryRun: AbortController | null = null;
+  // Apps with access: what has expired is taken away from start() until close().
+  let oauthSweep: NodeJS.Timeout | null = null;
 
   const listen = (httpServer: http.Server, port: number, host = config.host): Promise<void> =>
     new Promise((resolve, reject) => {
@@ -1209,7 +1232,8 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         res.once('finish', () => metrics.recordHttpResponse('shell', res.statusCode));
         const url = req.url ?? '/';
         const pathname = url.split('?')[0] ?? '/';
-        if (!vite || isApiPath(pathname) || pathname === MANIFEST_PATH) {
+        // With apps with access, the documents under /.well-known/ are the hub's, also in dev mode.
+        if (!vite || isApiPath(pathname) || pathname === MANIFEST_PATH || (config.mcp && pathname.startsWith('/.well-known/'))) {
           void honoShell(req, res);
           return;
         }
@@ -1299,6 +1323,14 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         galleryRun.signal.addEventListener('abort', () => clearInterval(timer), { once: true });
       }
 
+      // Apps with access: expired codes, tokens and apps go at the start and every OAUTH_SWEEP_MS.
+      const oauth = server?.oauth;
+      if (oauth) {
+        oauth.sweep();
+        oauthSweep = setInterval(() => oauth.sweep(), OAUTH_SWEEP_MS);
+        oauthSweep.unref();
+      }
+
       // The collector of a tile's libraries, and the round that tries again what failed for a while.
       if (libraries.mode === 'hub') {
         libraryRun = new AbortController();
@@ -1323,6 +1355,10 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       libraryRun?.abort();
       libraryRun = null;
       libraries.close();
+      if (oauthSweep) clearInterval(oauthSweep);
+      oauthSweep = null;
+      // The tool calls of apps that wait for a run end now, before the chat closes.
+      context.server?.mcpWaits?.close();
       context.server?.triggers.close();
       context.server?.connectorTriggers.close();
       // The downloads' waits and sends end before the database closes.

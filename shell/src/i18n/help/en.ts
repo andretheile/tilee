@@ -271,6 +271,13 @@ export const helpEn: HelpWriter = (f) => {
           f.devices !== false &&
             `${b(t('Notifications on this device'))}${f.devices === null ? ', if your server offers them' : ''}: on the phone or computer you want them on, press ${b(t('Allow on this device'))} and allow notifications when the browser asks. On an iPhone or iPad, first add the board to your home screen (Share, Add to Home Screen) and open it from there; Safari offers notifications only to a page opened that way. A notification shows a tile’s name and the first line of what is told: the results of the routines you choose, the lines in Today of the tiles you switch on in their menu, and what the assistant wants to tell you, if you switch that on. A press on it opens the tile or the board, and the board’s icon shows how many things wait for you. With ${b(t('When something waits for me'))} on, a device is also told when something in the bell still waits for your answer two minutes after it began; the number on the icon goes down only once you open the board, since a phone shows no notification that says nothing. Each device is listed with its browser and system, the one you are on marked; ${b(t('Remove'))} ends it for that device.`,
           f.telegram === false && f.mail === false && f.devices === false && 'This server has no way to reach you outside the board.',
+          // Apps with access (MCP): an AI app of the person's own on the board, where the server lets them in.
+          by(
+            f.apps,
+            apps(app),
+            `If your server offers it, you can let an AI app of your own, such as Claude or ChatGPT, use your board with your assistant’s rights: ${b(at('apps'))} then shows the address to add in the app, and each app that has access, with ${b(t('Remove access'))}.`,
+            `On ${app}, no AI app of your own, such as Claude or ChatGPT, can reach your board: the people who run it have not switched that on.`,
+          ),
           `${b(at('timezone'))} sets the time your routines run in. ${b(at('page-accounts'))} makes accounts for a page you look after with others, such as a club’s, and switches to them. Its owner is whoever has managed it longest, at first whoever made it: only the owner removes other managers or deletes it, and any manager can leave it. ${b(t('Sign out'))} signs you out in this browser.`,
           // Downloading before deleting: first what a person takes along, then leaving.
           `To take your tiles along, open ${b(at('account'))} and press ${b(t('Download my tiles'))}. You get one zip file: every tile’s folder with all its files, such as its page, its widget.json and its scripts, each tile’s data, your board’s layout and look, and a short text that says how to put a tile into another board, here or on another server. A tile you share with others is in it. No secret is in it, no sign-in of an agent, no token, no history, and nothing that others share with you. If your workspace cannot be reached, the page offers what the server holds instead, without the scripts and other files that only your workspace has.`,
@@ -346,6 +353,14 @@ export const helpEn: HelpWriter = (f) => {
     },
   };
 };
+
+/** Apps with access: letting an AI app in, what it may do, where its reading goes, and ending it. */
+function apps(app: string): string {
+  return p(
+    `On ${app} you can let an AI app of your own, such as Claude or ChatGPT, use your board, also from the app on your phone. ${b(at('apps'))} shows ${b(t('Your board’s address for apps'))}: add it in the app as a remote MCP server. The app then opens a page of this board, where you sign in, see the app’s name and where you go afterwards, and choose ${b(t('What it may do'))}: reading always, changing your tiles’ data and Today if you tick it, and messaging your assistant if you tick that. ${b(t('Allow'))} asks for your password again. Go on only if you started it yourself, just now.`,
+    `An app reaches your board as your assistant would, never further: it never shares a tile, approves a routine, sees a secret or changes a tile’s code, and a routine it proposes runs only after you allow it. While one of your board’s own runs is going, an app may do only what that run may, and while a page account you manage is working, your apps pause. A message it sends your assistant shows in the chat with the app’s name under it. What the app reads, the tiles others share with you too, goes to the company behind it, under your account there. ${b(t('Remove access'))} in ${b(at('apps'))} ends an app’s access at once, and a new password ends every app’s.`,
+  );
+}
 
 /** A connector at home: what it is, where it is made, and the yes before anything of a tile runs there. */
 function connector(): string {

@@ -17,6 +17,10 @@ import {
   type AgentAccess,
   type AgentName,
   type AgentsResponse,
+  type AppGrantsResponse,
+  type AuthorizationAnswer,
+  type AuthorizationDecision,
+  type AuthorizationView,
   type AssetsResponse,
   type StorageResponse,
   type Audience,
@@ -379,6 +383,8 @@ export interface ClientState {
   connectors: ConnectorsResponse | null;
   /** Server mode: counts the `connectors` events, so that an open yes card loads its tile again. */
   connectorsStamp: number;
+  /** Server mode, MCP: the apps the person let in and the board's address for them, once Apps with access was opened. */
+  apps: AppGrantsResponse | null;
   /** Server mode: a widget's connect script the dialog shows, if any. */
   connect: ConnectView | null;
   /** Server mode: the user's push addresses, once loaded. */
@@ -1188,6 +1194,7 @@ function firstState(): ClientState {
     mailbox: null,
     connectors: null,
     connectorsStamp: 0,
+    apps: null,
     connect: null,
     pushAddresses: null,
     sources: null,
@@ -1819,6 +1826,40 @@ export class BoardClient implements DataSource {
       if (error instanceof HubError && (error.code === 'no_identity' || error.code === 'oidc_off')) return null;
       throw error;
     }
+  }
+
+  // --- apps with access (MCP) -------------------------------------------------------------
+
+  /**
+   * What the consent page shows for an app's request: `query` is the page's own query string as the
+   * app sent it, without its "?", passed on unchanged. A request the hub cannot ask about is an
+   * answer too (`ok: false`), not an error.
+   */
+  async authorizationView(query: string): Promise<AuthorizationView> {
+    return this.#call<AuthorizationView>('GET', `/api/oauth/authorization?${query}`);
+  }
+
+  /**
+   * The person's answer to an app's request, with the password again (or none, after a confirmation
+   * through a sign-in): where the browser goes next, back to the app. Sent once: a POST that may have
+   * arrived is not sent again. A wrong password (401 `bad_credentials`) signs nobody out.
+   */
+  async decideAuthorization(decision: AuthorizationDecision): Promise<AuthorizationAnswer> {
+    return this.#call<AuthorizationAnswer>('POST', '/api/oauth/authorization', decision, false);
+  }
+
+  async loadAppGrants(): Promise<AppGrantsResponse> {
+    const apps = await this.#call<AppGrantsResponse>('GET', '/api/oauth/grants');
+    this.#set({ apps });
+    return apps;
+  }
+
+  /** Ends an app's access at once: its tokens stop working. */
+  async removeAppGrant(id: string): Promise<void> {
+    await this.#call('DELETE', `/api/oauth/grants/${encodeURIComponent(id)}`);
+    const apps = this.#state.apps;
+    if (apps) this.#set({ apps: { ...apps, grants: apps.grants.filter((grant) => grant.id !== id) } });
+    void this.loadAppGrants().catch(() => {});
   }
 
   async loadIdentities(): Promise<IdentityInfo[]> {
