@@ -13,7 +13,7 @@ import { registerCheckRoutes } from './checks-api.ts';
 import { registerAssetRoutes } from './assets-api.ts';
 import { registerGivenFileRoutes } from './given-files-api.ts';
 import { registerEditRoutes } from './edit-api.ts';
-import { authEnded, authMiddleware, boardTokenGuard, MANAGED_RUN_HELD, managedRunGoing, runTokenMayWriteShared, sourceTokenGuard, type Env } from './auth.ts';
+import { authEnded, authMiddleware, boardTokenGuard, runTokenMayWriteShared, sourceTokenGuard, type Env } from './auth.ts';
 import { registerPublishIntake, registerSourceRoutes } from './publish-api.ts';
 import { registerChatRoutes } from './chat-api.ts';
 import { registerConnectRoutes } from './connect-api.ts';
@@ -355,9 +355,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
    * its authentication still holds, and a run token may write a widget that is shared only as
    * auth.ts decides: a builder's and an assistant's in a chat may, a routine's only where the user
    * let it. An app the person let in writes a shared one only while every run of the account that
-   * is going may (Rule R, mcp-rights.ts): it could be that run, through the same vendor account; and
-   * never while a run or a "Check" of a page account the person manages is going, which may not
-   * write the person's tiles at all (auth.ts, managedRunGoing).
+   * is going may (Rule R, mcp-rights.ts): it could be that run, through the same vendor account.
    * Asked before the body is read and again at the moment of the write.
    */
   const ownRight = (c: Context<Env>, name: string): Response | null => {
@@ -369,7 +367,6 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       if (held) {
         return apiError(c, 409, 'held_by_run', `"${name}" is shared, and a routine's run of this board is going that may not change it; while it runs an app may only do what that run may, so nothing was done: try again when it has ended`);
       }
-      if (managedRunGoing(server, user)) return apiError(c, 409, 'held_by_run', MANAGED_RUN_HELD);
     }
     if (c.get('auth') === 'run' && ctx.server && !isEmptyAudience(ctx.server.sharing.audience(user, name))) {
       const run = c.get('run');

@@ -1,7 +1,7 @@
 // An app's internal calls through the shell's app (mcp-act.ts, auth.ts, mcp-rights.ts): what a tool of
 // the MCP endpoint reaches with `app.fetch(request, actEnv(act))`, and what it is refused; Rule R while
-// a run of the account's own agents is going, a "Check", or a run of a page account the person
-// manages; and the app's tokens, which work at /api/mcp alone, where no token of the board works.
+// a run of the account's own agents is going or a "Check", and every call held while a run or a
+// "Check" of a page account the person manages is going; and the app's tokens, which work at /api/mcp alone, where no token of the board works.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { actEnv, actOf, type McpAct } from '../src/mcp-act.ts';
@@ -256,36 +256,47 @@ describe('Rule R, while a run of a page account the person manages is going', ()
     expect(server().accounts.createPageAccount('club', 'Club Example', 'alice', 5).ok).toBe(true);
   });
 
-  it('holds what a routine\'s run or a builder\'s may not: her shared tile, a tile others share, the note', async () => {
-    clubRun();
-    expect(server().chat.runningRuns('club')).toHaveLength(1);
-    expect(server().chat.runningRuns('alice')).toEqual([]);
-    for (const [method, path, body] of [
+  it('holds every call of her apps, reading ones and her own unshared tile too, for a run and for a "Check"', async () => {
+    const calls = [
+      ['GET', '/api/data/todo', undefined],
+      ['PUT', '/api/data/todo?base=', { a: 1 }],
       ['PUT', '/api/data/notes?base=', { text: 'hi' }],
       ['GET', '/api/shared/bob/shop/data', undefined],
-      ['PUT', '/api/shared/bob/shop/data?base=', { list: [] }],
+      ['GET', '/api/workspace/shares', undefined],
+      ['GET', '/api/now', undefined],
+      ['PUT', '/api/now', { entries: [] }],
       ['PUT', '/api/now-note', { text: 'x', until: until() }],
-    ] as const) {
-      const res = await call(act(), method, path, body);
-      expect(res.status, `${method} ${path}`).toBe(409);
-      expect(res.body.error.code).toBe('held_by_run');
-      expect(res.body.error.message).toContain('page account you manage');
-    }
-    // What both may: an own tile nobody else sees, reading her shared one, Today.
-    expect((await call(act(), 'PUT', '/api/data/todo?base=', { a: 1 })).status).toBe(200);
-    expect((await call(act(), 'GET', '/api/data/notes')).status).toBe(200);
-    expect((await call(act(), 'PUT', '/api/now', { entries: [] })).status).toBe(200);
+      ['GET', '/api/routines', undefined],
+    ] as const;
+    const held = async (what: string) => {
+      expect(server().chat.runningRuns('alice')).toEqual([]);
+      for (const [method, path, body] of calls) {
+        const res = await call(act(), method, path, body);
+        expect(res.status, `${what}: ${method} ${path}`).toBe(409);
+        expect(res.body.error.code).toBe('held_by_run');
+        expect(res.body.error.message).toContain('page account you manage');
+      }
+      expect(world.hub.context.store.get('alice', 'todo')).toBeNull();
+    };
+    clubRun();
+    expect(server().chat.runningRuns('club')).toHaveLength(1);
+    await held('a run');
     // Bob manages no page account: his app is not held by Alice's.
     expect((await call(act({ user: 'bob' }), 'GET', '/api/shared/alice/notes/data')).status).toBe(200);
+    server().db.prepare("UPDATE chat_runs SET status = 'done' WHERE id = 'run_clubRoutine01'").run();
+    expect((await call(act(), 'GET', '/api/data/todo')).status).toBe(200);
+    await world.runner('club');
+    expect(server().checks.start('club', 'claude').ok).toBe(true);
+    await held('a "Check"');
   });
 
   it('holds nothing once the run has ended, nor for a page account she no longer manages', async () => {
     clubRun('done');
     expect((await call(act(), 'PUT', '/api/data/notes?base=', { text: 'hi' })).status).toBe(200);
     server().db.prepare("UPDATE chat_runs SET status = 'running' WHERE id = 'run_clubRoutine01'").run();
-    expect((await call(act(), 'GET', '/api/shared/bob/shop/data')).status).toBe(409);
+    expect((await call(act(), 'GET', '/api/data/todo')).status).toBe(409);
     server().db.prepare("DELETE FROM page_managers WHERE account_id = 'club'").run();
-    expect((await call(act(), 'GET', '/api/shared/bob/shop/data')).status).toBe(200);
+    expect((await call(act(), 'GET', '/api/data/todo')).status).toBe(200);
   });
 });
 

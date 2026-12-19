@@ -28,10 +28,11 @@
 // with no header looked at. What it may do is decided by mcp-rights.ts alone: a listed path that an
 // assistant's run may use (mcpMay), the scope the person allowed for it (mcpScopeFor), and while runs
 // of the account are going (or a "Check"), only what each of those runs' kinds may do too
-// (heldByRuns, 409 `held_by_run`). A run or a "Check" of a page account the person manages counts
-// too, as a routine's and a builder's run at once (managedRunGoing): its agent's CLI is typically
-// signed in with the same vendor account, and so carries the same app. It acts as a token does:
-// never on a path of a session or of signing in.
+// (heldByRuns, 409 `held_by_run`). While a run or a "Check" of a page account the person manages is
+// going, every call of the person's apps is held (managedRunGoing, 409 `held_by_run`): its agent's
+// CLI is typically signed in with the same vendor account, and so carries the same app, and a page
+// account's run may do nothing on its manager's board. It acts as a token does: never on a path of a
+// session or of signing in.
 
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -471,13 +472,13 @@ export function authMiddleware(ctx: HubContext, apiError: ErrorFn): MiddlewareHa
       if (!mcpMay(c.req.method, c.req.path)) return apiError(c, 403, 'token_not_allowed', APP_CALL_SCOPE);
       const scope = mcpScopeFor(c.req.method, c.req.path);
       if (!act.scopes.includes(scope)) return apiError(c, 403, 'insufficient_scope', `the person did not let this app ${scope === 'board:read' ? 'read' : 'change'} their board (${scope})`);
-      // Rule R: while runs of the account are going, or a "Check", what every one of them may.
+      // Rule R: while a page account the person manages is working, nothing.
+      if (managedRunGoing(server, user)) return apiError(c, 409, 'held_by_run', MANAGED_RUN_HELD);
+      // While runs of the account are going, or a "Check", what every one of them may.
       const kinds: RunTokenKind[] = server.chat.runningRuns(user).map((run) => (run.routine !== null ? 'routine' : run.mode));
       if (server.checks.going(user)) kinds.push('builder', 'assistant');
       const held = heldByRuns(kinds, c.req.method, c.req.path);
       if (held) return apiError(c, 409, 'held_by_run', heldByRunMessage(held));
-      // The page accounts the person manages are looked at only for a call that such a run would hold.
-      if (heldByRuns(MANAGED_RUN_KINDS, c.req.method, c.req.path) && managedRunGoing(server, user)) return apiError(c, 409, 'held_by_run', MANAGED_RUN_HELD);
     }
     switch (access) {
       case 'public':
@@ -547,17 +548,13 @@ export function authEnded(ctx: HubContext, c: Context<Env>): Response {
 /** What an app's call is told when its access ended while it was on its way, or never held. */
 const APP_ACCESS_ENDED = "the app's access has ended (the person removed it, or a new password ended it)";
 
-/** What a run of a page account the person manages counts as for Rule R: a routine's and a builder's run. */
-const MANAGED_RUN_KINDS: readonly RunTokenKind[] = ['routine', 'builder'];
-
-/** The 409 of Rule R for a run of a page account the person manages. */
+/** The 409 of Rule R while a page account the person manages is working. */
 export const MANAGED_RUN_HELD =
-  'a run of a page account you manage is going, and while it runs an app may only do what that run may; nothing was done: try again when it has ended';
+  'a run or a "Check" of a page account you manage is going, and while it works your apps pause; nothing was done: try again when it has ended';
 
 /**
- * Whether a run or a "Check" of a page account that `user` manages is going (Rule R for an app's call
- * to `user`'s board). One query for the accounts, then one for each of them; the callers ask it only
- * when such a run would hold what the call does.
+ * Whether a run or a "Check" of a page account that `user` manages is going (Rule R: every call of
+ * `user`'s apps is held then). One query for the accounts, then one for each of them.
  */
 export function managedRunGoing(server: ServerParts, user: string): boolean {
   return server.accounts.managedBy(user).some((account) => server.checks.going(account.id) !== null || server.chat.runningRuns(account.id).length > 0);

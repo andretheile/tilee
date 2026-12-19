@@ -17,8 +17,9 @@
 // markers when it holds anything from the board (mcp-text.ts), as plain JSON for the confirmation of
 // a write. A refusal of the board (`{ error: { code, message } }`) becomes a result with `isError`,
 // the text `<message> [<code>]` and the same in `structuredContent.error`; `held_by_run` (Rule R) says
-// in a sentence that one of the board's own runs, or one of a page account the person manages, is
-// going. Arguments that do not fit the schema, or that are nested more than ARGS_DEPTH_MAX deep, are
+// in a sentence that one of the board's own runs is going, or that a page account the person manages
+// is working. While a run or a "Check" of a page account the person manages is going, every tool is
+// refused so (`held_by_run`) before it starts, the reading ones and get_assistant_reply too. Arguments that do not fit the schema, or that are nested more than ARGS_DEPTH_MAX deep, are
 // such a result too (`invalid_arguments`), never a protocol error. No payload is larger than
 // RESULT_MAX_CHARS: lists are cut and say how many they left out (`left_out`), a tile's data too
 // large to send gives its outline (`too_large`), and anything still too large is refused.
@@ -29,9 +30,8 @@
 //
 // Messages to the assistant (board:assistant) go to the board's assistant conversation alone, never
 // a tile chat, marked with the app's name. Refused: a message that starts with `/` (the board's
-// commands are the person's), any message while one of the account's runs is going or a "Check", or
-// one of a page account the person manages (Rule R for messages: that run could be the one sending
-// it, through the same vendor account), an account without a workspace of its own, and more than
+// commands are the person's), any message while one of the account's runs is going or a "Check" (Rule R
+// for messages: that run could be the one sending it, through the same vendor account), an account without a workspace of its own, and more than
 // ASKS_PER_HOUR an hour. A key makes a message idempotent: the same key again, from the same grant,
 // returns the run it started. A call is held at most MAX_WAIT_SECONDS in all, counted from its start:
 // a sleeping workspace is waited for only within that time, and when it is still waking then, the
@@ -45,7 +45,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Hono } from 'hono';
 import { z } from 'zod';
-import { managedRunGoing, type Env } from './auth.ts';
+import { MANAGED_RUN_HELD, managedRunGoing, type Env } from './auth.ts';
 import { submitMessage } from './chat-api.ts';
 import { RUN_ID_PATTERN } from './chat.ts';
 import type { HubContext, ServerParts } from './context.ts';
@@ -92,9 +92,13 @@ export const ARGS_DEPTH_MAX = 100;
 /** What a call is told when the app's access ended. */
 const ACCESS_ENDED = 'this app\'s access has ended';
 
-/** What a tool says when Rule R held its call. */
+/** What a tool says when Rule R held its call for one of the board's own runs. */
 export const HELD_BY_RUN =
-  'One of your board\'s own agent runs, or one of a page account you manage, is going right now; while it runs, a connected app may only do what that run may, so this was not done. Try again when it has finished.';
+  'One of your board\'s own agent runs is going right now; while it runs, a connected app may only do what that run may, so this was not done. Try again when it has finished.';
+
+/** What a tool says while a run or a "Check" of a page account the person manages is going. */
+export const PAUSED_BY_MANAGED_RUN =
+  'A page account you manage is working right now (a run or a "Check"); while it works, your connected apps pause, so this was not done. Try again when it has finished.';
 
 /** A tile: an own tile's name, or `@owner/name` of one another person shares. */
 const TILE_PATTERN = new RegExp(`^(?:${WIDGET_NAME_PATTERN.source.slice(1, -1)}|${WIDGET_REF_PATTERN.source.slice(1, -1)})$`);
@@ -192,7 +196,7 @@ async function hubCall(env: ToolEnv, method: string, path: string, body?: unknow
 function refusedBy(answer: Answer): ToolResult {
   const error = answer.body?.error;
   const code = typeof error?.code === 'string' ? error.code : 'board_error';
-  if (code === 'held_by_run') return refused(code, HELD_BY_RUN);
+  if (code === 'held_by_run') return refused(code, error?.message === MANAGED_RUN_HELD ? PAUSED_BY_MANAGED_RUN : HELD_BY_RUN);
   return refused(code, typeof error?.message === 'string' ? error.message : `the board answered ${answer.status}`);
 }
 
@@ -713,7 +717,7 @@ export const TOOLS: readonly Tool[] = [
       const taken = args.key ? server.chat.byKey(user, prefix + args.key) : null;
       if (taken?.run) return replyOf(env, taken.run.id, Math.min(wait, left()));
       if (server.accounts.user(user)?.workspaceMode === 'hub') return refused('no_workspace', 'this board has no workspace of its own, so no assistant answers there; its data and Today still work');
-      if (server.chat.runningRuns(user).length > 0 || server.checks.going(user) || managedRunGoing(server, user)) {
+      if (server.chat.runningRuns(user).length > 0 || server.checks.going(user)) {
         return refused('assistant_busy', 'one of the board\'s own runs is going right now; while it runs an app cannot message the assistant. Try again when it has finished');
       }
       if (!act.still()) return refused('invalid_token', ACCESS_ENDED);
@@ -773,8 +777,12 @@ export function nestedDeeper(value: unknown, max: number): boolean {
   return false;
 }
 
-/** Runs a tool with the arguments an app sent: checked first, and never a payload over RESULT_MAX_CHARS. */
+/**
+ * Runs a tool with the arguments an app sent: none while a page account the person manages is working
+ * (Rule R), the arguments checked first, and never a payload over RESULT_MAX_CHARS.
+ */
 export async function callTool(tool: Tool, env: ToolEnv, raw: unknown): Promise<ToolResult> {
+  if (managedRunGoing(env.server, env.act.user)) return refused('held_by_run', PAUSED_BY_MANAGED_RUN);
   if (nestedDeeper(raw, ARGS_DEPTH_MAX)) return refused('invalid_arguments', `the arguments are nested more than ${ARGS_DEPTH_MAX} deep`);
   const parsed = tool.args.safeParse(raw ?? {});
   if (!parsed.success) {

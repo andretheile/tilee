@@ -2,13 +2,13 @@
 // listing tiles with their shares and what others share; reading with data notes, a pointer, pages
 // and an outline; writing with a base, a conflict, and a shared tile to edit and to view; Today and
 // its note; routines as proposals; the assistant with a stand-in runner, its limit an hour, the 55
-// seconds a call is held in all and a grant's own runs; Rule R end to end, a page account's run
-// included; arguments nested too deep; the size of every answer; and the input schemas, which the
+// seconds a call is held in all and a grant's own runs; Rule R end to end, every tool held while a
+// page account the person manages is working; arguments nested too deep; the size of every answer; and the input schemas, which the
 // zod validators mirror.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MODERN_VERSION } from '../src/mcp-api.ts';
-import { ARGS_DEPTH_MAX, ASKS_PER_HOUR, HELD_BY_RUN, MAX_WAIT_SECONDS, TOOLS } from '../src/mcp-tools.ts';
+import { ARGS_DEPTH_MAX, ASKS_PER_HOUR, HELD_BY_RUN, MAX_WAIT_SECONDS, PAUSED_BY_MANAGED_RUN, TOOLS } from '../src/mcp-tools.ts';
 import { ANSWER_CUT, ANSWER_MAX_CHARS, BOARD_DATA_NOTE, jsonChars, RESULT_MAX_CHARS } from '../src/mcp-text.ts';
 import { APP_PROPOSED, type AppScope, type ChatResponse, type Routine } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
@@ -438,19 +438,62 @@ describe('Rule R, end to end', () => {
     expect((await tool('list_tiles')).isError).toBeUndefined();
   });
 
-  it('a run of a page account she manages holds her shared tile, a tile others share, and messages', async () => {
-    expect(server().accounts.createPageAccount('club', 'Club Example', 'alice', 5).ok).toBe(true);
-    server()
-      .db.prepare(
-        "INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation, origin, routine_id) VALUES ('run_clubRoutine01', 'club', 'running', 'claude', 'msg_club', 'cv_club', 0, ?, 'assistant', 'routine', 'rt_club')",
-      )
-      .run(new Date().toISOString());
-    expect(server().chat.runningRuns('alice')).toEqual([]);
-    expect(errorOf(await tool('write_tile_data', { tile: 'notes', data: { text: 'hi' }, base: null })).code).toBe('held_by_run');
-    expect(errorOf(await tool('read_tile_data', { tile: '@bob/shop' })).code).toBe('held_by_run');
-    expect(errorOf(await tool('ask_assistant', { message: 'hi', wait_seconds: 0 })).code).toBe('assistant_busy');
-    expect(world.hub.context.store.get('alice', 'notes')).toBeNull();
+  it('a run or a "Check" of a page account she manages holds every tool, before it starts; initialize and tools/list are answered', async () => {
     expect((await tool('write_tile_data', { tile: 'todo', data: { a: 1 }, base: null })).isError).toBeUndefined();
+    // Without a run of the club's, this is no run of this grant's.
+    const run = 'run_doesnotexist1';
+    expect(errorOf(await tool('get_assistant_reply', { run, wait_seconds: 0 })).code).toBe('unknown_run');
+    expect(server().accounts.createPageAccount('club', 'Club Example', 'alice', 5).ok).toBe(true);
+    const clubRun = (status: string) =>
+      server()
+        .db.prepare(
+          "INSERT OR REPLACE INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation, origin, routine_id) VALUES ('run_clubChat00001', 'club', ?, 'claude', 'msg_club', 'cv_club', 0, ?, 'assistant', 'chat', NULL)",
+        )
+        .run(status, new Date().toISOString());
+    const calls: [string, Record<string, unknown>][] = [
+      ['list_tiles', {}],
+      ['read_tile_data', { tile: 'todo' }],
+      ['write_tile_data', { tile: 'todo', data: { a: 2 }, base: null }],
+      ['read_today', {}],
+      ['set_today_entry', { tile: 'todo', reason: 'look', until: until() }],
+      ['remove_today_entry', { tile: 'todo' }],
+      ['set_today_note', { text: 'x', until: until() }],
+      ['remove_today_note', {}],
+      ['list_routines', {}],
+      ['propose_routine', { title: 'x', prompt: 'y', schedule: { kind: 'every', minutes: 60 } }],
+      ['ask_assistant', { message: 'hi', wait_seconds: 0 }],
+      ['get_assistant_reply', { run, wait_seconds: 0 }],
+    ];
+    expect(new Set(calls.map(([name]) => name)).size).toBe(TOOLS.length);
+    const held = async (what: string) => {
+      expect(server().chat.runningRuns('alice')).toEqual([]);
+      for (const [name, args] of calls) {
+        const result = await tool(name, args);
+        expect(errorOf(result).code, `${what}: ${name}`).toBe('held_by_run');
+        expect(result.content[0]!.text).toBe(`${PAUSED_BY_MANAGED_RUN} [held_by_run]`);
+      }
+      expect(JSON.parse(world.hub.context.store.get('alice', 'todo')!.json)).toEqual({ a: 1 });
+      expect(server().routines.list('alice').routines).toEqual([]);
+    };
+    clubRun('running');
+    await held('a run');
+    // The handshake and the list of tools are no call to the board.
+    const rpc = async (method: string, params: Record<string, unknown>) => {
+      const res = await world.hub.shellApp.request(`${BASE}/api/mcp`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${alice}`, 'content-type': 'application/json', 'mcp-protocol-version': '2025-06-18' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      });
+      expect(res.status).toBe(200);
+      return ((await res.json()) as any).result;
+    };
+    expect((await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'x', version: '1' } })).protocolVersion).toBe('2025-06-18');
+    expect((await rpc('tools/list', {})).tools).toHaveLength(TOOLS.length);
+    clubRun('done');
+    expect((await tool('read_tile_data', { tile: 'todo' })).isError).toBeUndefined();
+    await world.runner('club');
+    expect(server().checks.start('club', 'claude').ok).toBe(true);
+    await held('a "Check"');
   });
 
   it('a builder\'s run holds the note and a tile others share', async () => {

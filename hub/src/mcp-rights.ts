@@ -30,9 +30,10 @@
 // "Check"), an app's call must therefore also be one that every running run's kind may make
 // (heldByRuns), so that no run gets past its own run token through the app. api.ts adds the same for
 // writing a shared tile of the person's own (runTokenMayWriteShared), and mcp-tools.ts refuses
-// messages to the assistant while any run is going. The runs and "Check"s of the page accounts the
-// person manages count as well (managedRunGoing in auth.ts): their workspaces are usually signed in
-// with the same vendor account.
+// messages to the assistant while any run is going. While a run or a "Check" of a page account the
+// person manages is going, every call of the person's apps is held, whatever it is (managedRunGoing in
+// auth.ts, and mcp-tools.ts before a tool starts): that workspace is usually signed in with the same
+// vendor account, and a page account's run may do nothing on its manager's board.
 
 import { runTokenMay, type RunTokenKind } from '@tilee/rules/run-paths';
 import type { AppScope } from './shared/types.ts';
