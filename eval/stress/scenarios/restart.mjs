@@ -150,7 +150,8 @@ export async function restartScenario(world, o, { signal, restarts, bounds }) {
   const messages = new Map();
   for (const page of accountsOf.keys()) messages.set(page, (await page.call('page.chat-get', 'GET', '/api/chat?conversation=assistant'))?.messages ?? []);
   for (const [run, { page }] of accepted) {
-    let status = page.runs.get(run)?.status;
+    const seen = page.runs.get(run);
+    let status = seen?.resynced ? `${seen.status} (read when the stream opened again)` : seen?.status;
     if (!status || status === 'running' || status === 'queued') {
       const said = messages.get(page).filter((m) => m.run === run);
       status = said.some((m) => m.role === 'agent') ? 'done (stream missed it)' : said.length > 0 ? 'ended with a notice (stream missed it)' : going.includes(run) ? 'still going' : 'ended, not said';

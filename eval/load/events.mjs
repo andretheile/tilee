@@ -11,10 +11,14 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const DEFAULT_RETRY_MS = 3000;
 
 export class EventStream {
-  /** @param {import('../lib/hub.mjs').Hub} hub @param {{ reopen?: boolean }} options */
-  constructor(hub, { reopen = false } = {}) {
+  /**
+   * @param {import('../lib/hub.mjs').Hub} hub
+   * @param {{ reopen?: boolean, onReopen?: () => void }} options `onReopen` is called each time it opened again, as the page then asks again for what it shows
+   */
+  constructor(hub, { reopen = false, onReopen = null } = {}) {
     this.hub = hub;
     this.reopen = reopen;
+    this.onReopen = onReopen;
     this.controller = null;
     this.closed = false;
     this.isOpen = false;
@@ -71,6 +75,7 @@ export class EventStream {
         if (this.closed) return;
         try {
           body = await this.#openOnce();
+          this.onReopen?.();
           break;
         } catch {
           // The hub is not there yet, or refused it: the browser tries again after the same wait.

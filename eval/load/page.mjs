@@ -15,7 +15,8 @@
 //
 // With `reopen`, its event stream is opened again after it ended, as the browser does (events.mjs).
 // With `trackRuns`, it keeps per run what its stream carried: the text, when each piece arrived, and
-// how often the run's end came.
+// how often the run's end came; and when its stream opened again it asks for the chat, as the page
+// does, so that a run that ended while the stream was away counts as ended (`resynced`).
 
 import { Hub, HubError } from '../lib/hub.mjs';
 import { QUERY_NAME, QUERY_TILE } from './board.mjs';
@@ -35,8 +36,8 @@ export class StandInPage {
   constructor(options) {
     this.options = options;
     this.hub = new Hub(options.origin, { headers: { 'x-forwarded-for': options.address } });
-    this.events = new EventStream(this.hub, { reopen: options.reopen ?? false });
-    /** run id → { text, pieces: [at, length of the text so far][], ends, status, endedAt }, with `trackRuns`. */
+    this.events = new EventStream(this.hub, { reopen: options.reopen ?? false, onReopen: options.trackRuns ? () => void this.#resync() : null });
+    /** run id → { text, pieces: [at, length of the text so far][], ends, status, endedAt, resynced }, with `trackRuns`. */
     this.runs = new Map();
     if (options.trackRuns) this.hub.listeners.add((event, data) => this.#track(event, data));
     this.recorder = options.recorder;
@@ -60,10 +61,24 @@ export class StandInPage {
   #run(id) {
     let run = this.runs.get(id);
     if (!run) {
-      run = { text: '', pieces: [], ends: 0, status: null, endedAt: null };
+      run = { text: '', pieces: [], ends: 0, status: null, endedAt: null, resynced: false };
       this.runs.set(id, run);
     }
     return run;
+  }
+
+  /** After the stream opened again: every run it waits for that is neither the current one nor waiting has ended. */
+  async #resync() {
+    const chat = await this.call('page.chat-get', 'GET', '/api/chat?conversation=assistant');
+    if (!chat) return;
+    for (const [id, run] of this.runs) {
+      if (run.ends > 0 || chat.run?.id === id || chat.queued > 0) continue;
+      const said = chat.messages.filter((m) => m.run === id);
+      run.status = said.some((m) => m.role === 'agent') ? 'done' : 'ended';
+      run.ends = 1;
+      run.resynced = true;
+      run.endedAt ??= performance.now();
+    }
   }
 
   #track(event, data) {
