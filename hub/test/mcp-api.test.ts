@@ -306,12 +306,12 @@ describe('where the endpoint is not', () => {
     }
   });
 
-  it('with MCP off, no endpoint answers', async () => {
+  it('with MCP off, no endpoint answers: the path is a session\'s, as any path without a route', async () => {
     const off = await createWorld();
     try {
       off.addUser('alice');
       const res = await off.hub.shellApp.request(`${BASE}/api/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }) });
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(401);
       expect(res.headers.get('www-authenticate')).toBeNull();
     } finally {
       await off.close();

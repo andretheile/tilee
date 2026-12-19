@@ -19,11 +19,13 @@
 // proposal, never an approval) is the routines' rule, the same for both kinds of token.
 //
 // An app a person let in (apps with access, MCP) never reaches these paths with a token of its own:
-// its access token (`bma_`) and refresh token (`bmr_`) work at /api/mcp alone, which judges them
-// before this check, and are refused here with 403 `token_not_allowed` on every other path. Its tools
-// call the board's routes from inside the hub, with the act of mcp-act.ts in the request's `env`,
-// which nothing from outside can set: such a call is the auth kind `mcp`, for the act's user, with no
-// header looked at. What it may do is decided by mcp-rights.ts alone: a listed path that an
+// on a hub with MCP on, its access token (`bma_`) and refresh token (`bmr_`) work at /api/mcp alone,
+// which judges them before this check, and are refused here with 403 `token_not_allowed` on every
+// other path. A hub with MCP unset knows neither them nor the apps' paths: such a token is an unknown
+// token, and /api/mcp and /api/oauth/… are paths of a session, as any path it has no route for. Its
+// tools call the board's routes from inside the hub, with the act of mcp-act.ts in the request's
+// `env`, which nothing from outside can set: such a call is the auth kind `mcp`, for the act's user,
+// with no header looked at. What it may do is decided by mcp-rights.ts alone: a listed path that an
 // assistant's run may use (mcpMay), the scope the person allowed for it (mcpScopeFor), and while runs
 // of the account are going (or a "Check"), only what each of those runs' kinds may do too
 // (heldByRuns, 409 `held_by_run`). A run or a "Check" of a page account the person manages counts
@@ -126,9 +128,10 @@ type Access =
 /**
  * Which sign-in a path needs. Paths are already normalised by the URL parser. Everything about
  * sharing other than /api/public, the read-only /api/workspace views and the data of a widget shared
- * with the user needs a session, so no token can ever create or change a share.
+ * with the user needs a session, so no token can ever create or change a share. `apps`: whether the
+ * hub offers apps with access (MCP on).
  */
-function accessFor(pathname: string): Access {
+function accessFor(pathname: string, apps: boolean): Access {
   if (pathname === '/api/health') return 'public';
   if (pathname.startsWith('/api/public/')) return 'public';
   // A push address is judged by its token; api.ts answers it before this check.
@@ -142,7 +145,7 @@ function accessFor(pathname: string): Access {
   if (pathname.startsWith('/api/probe/')) return 'public';
   // Apps with access: the MCP endpoint and the authorization server's endpoints for apps judge their
   // own credentials (mcp-api.ts, oauth-api.ts answer them before this check).
-  if (pathname === '/api/mcp' || pathname === '/api/oauth/token' || pathname === '/api/oauth/register' || pathname === '/api/oauth/revoke') return 'public';
+  if (apps && (pathname === '/api/mcp' || pathname === '/api/oauth/token' || pathname === '/api/oauth/register' || pathname === '/api/oauth/revoke')) return 'public';
   // A source's publish is judged by its own token (publish-api.ts answers it before this check); no
   // session and no token of the workspace's has anything to do there.
   if (pathname === '/api/publish' || pathname.startsWith('/api/publish/')) return 'public';
@@ -201,9 +204,9 @@ const SHARED_DATA_PATH = /^\/api\/shared\/[^/]+\/[^/]+\/data$/;
  * accessFor names `public` is one, so a new one (such as /api/probe/) is covered once it is named
  * there.
  */
-export function needsNoSignIn(pathname: string): boolean {
+export function needsNoSignIn(pathname: string, apps: boolean): boolean {
   if (!pathname.startsWith('/api/')) return true;
-  const access = accessFor(pathname);
+  const access = accessFor(pathname, apps);
   return access === 'public' || access === 'account';
 }
 
@@ -229,7 +232,7 @@ const NO_TOKEN_HERE =
  */
 export function boardTokenGuard(ctx: HubContext, refuse: (c: Context, message: string) => Response): MiddlewareHandler {
   return async (c, next) => {
-    if (ctx.server && needsNoSignIn(c.req.path) && carriesBoardToken(c.req.header('authorization'))) return refuse(c, NO_TOKEN_HERE);
+    if (ctx.server && needsNoSignIn(c.req.path, Boolean(ctx.config.mcp)) && carriesBoardToken(c.req.header('authorization'))) return refuse(c, NO_TOKEN_HERE);
     return next();
   };
 }
@@ -351,6 +354,7 @@ const APP_CALL_SCOPE =
 
 export function authMiddleware(ctx: HubContext, apiError: ErrorFn): MiddlewareHandler<Env> {
   const { config } = ctx;
+  const apps = Boolean(config.mcp);
   return async (c, next) => {
     const origin = c.req.header('origin');
     const changing = STATE_CHANGING(c.req.method);
@@ -377,7 +381,7 @@ export function authMiddleware(ctx: HubContext, apiError: ErrorFn): MiddlewareHa
     const act = actOf(c.env);
     // On a path that needs no sign-in, a token of this board never gets here (boardTokenGuard), and
     // any other Authorization header is a service's own: ignored.
-    const authorization = act || needsNoSignIn(c.req.path) ? undefined : c.req.header('authorization');
+    const authorization = act || needsNoSignIn(c.req.path, apps) ? undefined : c.req.header('authorization');
     if (act) {
       user = act.user;
       // Nothing acts for a suspended account.
@@ -403,7 +407,7 @@ export function authMiddleware(ctx: HubContext, apiError: ErrorFn): MiddlewareHa
         c.set('run', runInfo);
         const owner = user;
         still = () => (server.chat.runToken(token)?.user ?? server.checks.runToken(token)?.user) === owner;
-      } else if (token.startsWith(ACCESS_TOKEN_PREFIX) || token.startsWith(REFRESH_TOKEN_PREFIX)) {
+      } else if (apps && (token.startsWith(ACCESS_TOKEN_PREFIX) || token.startsWith(REFRESH_TOKEN_PREFIX))) {
         // An app's token, valid or not, is for the MCP endpoint and nothing else.
         return apiError(c, 403, 'token_not_allowed', APP_TOKEN_SCOPE);
       } else if (token.startsWith(CONNECTOR_TOKEN_PREFIX)) {
@@ -459,7 +463,7 @@ export function authMiddleware(ctx: HubContext, apiError: ErrorFn): MiddlewareHa
       return apiError(c, 403, 'forbidden_origin', 'a signed-in request that changes something must carry an Origin header');
     }
 
-    const access = accessFor(c.req.path);
+    const access = accessFor(c.req.path, apps);
     if (auth === 'run' && (!runInfo || !runTokenMay(runKind(runInfo), c.req.method, c.req.path))) {
       return apiError(c, 403, 'token_not_allowed', RUN_TOKEN_SCOPE[runInfo ? runKind(runInfo) : 'assistant']);
     }

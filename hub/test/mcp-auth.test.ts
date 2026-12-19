@@ -291,6 +291,10 @@ describe('Rule R, while a run of a page account the person manages is going', ()
 
 describe('an app\'s tokens', () => {
   it('work at /api/mcp alone: an access or refresh token on any other path is refused', async () => {
+    // With MCP on: a hub with MCP unset does not know them (mcp-off.test.ts).
+    await world.close();
+    world = await createMcpWorld();
+    world.addUser('alice');
     for (const token of [`bma_${'a'.repeat(43)}`, `bmr_${'b'.repeat(43)}`, 'bma_short']) {
       for (const [method, path] of [
         ['GET', '/api/data/todo'],

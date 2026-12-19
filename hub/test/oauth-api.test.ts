@@ -170,7 +170,8 @@ describe('with MCP off', () => {
         expect(res.headers.get('content-type') ?? '', path).not.toContain('application/json');
       }
       for (const path of ['/api/oauth/token', '/api/oauth/register', '/api/oauth/revoke']) {
-        expect((await off.request('POST', path, { body: {} })).status, path).toBe(404);
+        expect((await off.request('POST', path, { body: {} })).status, path).toBe(401);
+        expect((await off.request('POST', path, { as: 'ann', body: {} })).status, path).toBe(404);
       }
       expect((await off.api('GET', '/api/oauth/authorization?client_id=x', { as: 'ann' })).status).toBe(404);
       expect((await off.api('POST', '/api/oauth/authorization', { as: 'ann', body: { query: '', allow: false } })).status).toBe(404);
