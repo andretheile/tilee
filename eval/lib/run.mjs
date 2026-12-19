@@ -421,7 +421,7 @@ export async function runTask(hub, session, rawTask, rep, log, options = {}) {
   // The look, once the tiles' data was read (a step may tick something off) and before the board's
   // problems are: a browser that ran the tile has reported its errors by then.
   let looked = null;
-  const lookAt = task.checks.some((c) => c.tile === 'new') ? 'new' : Object.keys(task.tiles)[0];
+  const lookAt = task.checks.some((c) => c.check === 'new-tile' || c.tile === 'new') ? 'new' : Object.keys(task.tiles)[0];
   if (options.look && task.job === 'builder' && lookAt) {
     const names = Object.fromEntries([...Object.keys(baseline.names), 'new'].map((key) => [key, nameOf(key)]).filter(([key, name]) => name && tiles[key]?.after));
     looked = names[lookAt] ? await options.look({ task, rep, name: names[lookAt], names }) : { ok: false, words: lookAt === 'new' ? 'no new tile to look at' : `the tile "${lookAt}" is gone`, pictures: [] };

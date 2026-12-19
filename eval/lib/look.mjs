@@ -131,6 +131,8 @@ async function step(page, selector, one) {
  * { ok, words, pictures, steps }, or { notMade: true, words } when the browser did not start.
  */
 export async function startLooker(hub, folder) {
+  // The browser's time zone is the account's: a page saves the browser's own where the account has none.
+  const timezoneId = (await hub.get('/api/me')).timezone ?? 'UTC';
   let browser;
   try {
     const { chromium } = await import('@playwright/test');
@@ -159,7 +161,7 @@ export async function startLooker(hub, folder) {
     try {
       for (const [size, viewport] of [['desktop', DESKTOP], ['phone', PHONE]]) {
         const phone = size === 'phone';
-        context = await browser.newContext({ viewport, locale: task.lang === 'de' ? 'de-DE' : 'en-GB', ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
+        context = await browser.newContext({ viewport, timezoneId, locale: task.lang === 'de' ? 'de-DE' : 'en-GB', ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
         await context.addCookies(cookies);
         const page = await context.newPage();
         await page.goto(`${hub.origin}/`);

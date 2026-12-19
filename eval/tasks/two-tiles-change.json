@@ -2,7 +2,7 @@
   "id": "two-tiles-change",
   "job": "builder",
   "level": 2,
-  "about": "One request that changes two tiles: how many are ticked off, under each list",
+  "about": "One request that changes two tiles: how many items there are in all, under each list",
   "limitSeconds": 900,
   "tiles": {
     "list": {
@@ -80,7 +80,7 @@
       }
     }
   },
-  "message": "Below the shopping list and below the to-do list, show how many items are ticked off, such as \"2 ticked off\".",
+  "message": "At the bottom of the shopping list and of the to-do list, show how many items there are in all, ticked off or not, as \"6 in all\".",
   "checks": [
     {
       "check": "run-ok"
@@ -107,11 +107,11 @@
   ],
   "look": [
     {
-      "shows": "\\b2\\b\\s*(?:\\S+\\s+){0,2}ticked"
+      "shows": "\\b6 in all\\b"
     },
     {
       "tile": "todo",
-      "shows": "\\b1\\b\\s*(?:\\S+\\s+){0,2}ticked"
+      "shows": "\\b4 in all\\b"
     }
   ]
 }
