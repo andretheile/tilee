@@ -17,7 +17,8 @@
 //
 // The request waits in this browser's session storage: a sign-in through another service, which lands
 // on `/`, comes back here once (resumeAuthorization, App.tsx), and a confirmation through a sign-in,
-// which comes back to this page without its query, finds it again.
+// which comes back to this page without its query, finds it again. App.tsx routes the page, keeps the
+// request and brings it back only where the server lets apps in (`apps` of the sign-in options).
 
 import { useEffect, useId, useState } from 'react';
 import { APP_SCOPES, type AppScope, type AuthorizationView } from '@tilee/hub/shared';
@@ -85,15 +86,18 @@ export function keepAuthorization(query: string): void {
   writePending({ query, at: Date.now(), resumed: false });
 }
 
-/**
- * At `/`, right after a sign-in: the address of a request that waits, younger than ten minutes and
- * not resumed before, which it marks as resumed; null when none waits.
- */
-export function resumeAuthorization(): string | null {
+/** The address of a request that waits, younger than ten minutes and not resumed before; null when none waits. */
+export function waitingAuthorization(): string | null {
   const kept = readPending();
-  if (!kept || kept.resumed || Date.now() - kept.at > RESUME_MS) return null;
-  writePending({ ...kept, resumed: true });
-  return `/oauth/authorize?${kept.query}`;
+  return kept && !kept.resumed && Date.now() - kept.at <= RESUME_MS ? `/oauth/authorize?${kept.query}` : null;
+}
+
+/** At `/`, right after a sign-in: the address of the request that waits, which it marks as resumed; null when none waits. */
+export function resumeAuthorization(): string | null {
+  const address = waitingAuthorization();
+  const kept = readPending();
+  if (address && kept) writePending({ ...kept, resumed: true });
+  return address;
 }
 
 /** The request of this page: its own query, else the one that waits (a confirmation comes back without it). */

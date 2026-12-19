@@ -8,7 +8,9 @@
 // and sends nothing; "Don't allow" goes back with access_denied. An app the server does not know is
 // shown, never followed. Settings, Apps with access lists the app, once its server redeemed the
 // code, with its rights, and removes it.
-// And the page in German, at a phone's width.
+// And the page in German, at a phone's width. On a hub with MCP unset, /oauth/authorize is an address
+// the page does not know: signed in it shows the board, signed out the sign-in page, and nothing is
+// kept for after a sign-in.
 
 import { createHash, randomBytes } from 'node:crypto';
 import type { Page } from '@playwright/test';
@@ -148,6 +150,7 @@ test('a request that waits comes back once after a sign-in that lands on the boa
   // The sign-in page keeps the request; a sign-in elsewhere (as through another service) lands on /.
   await page.goto(path);
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  await page.waitForFunction(() => sessionStorage.getItem('board-authorization') !== null);
   await signIn(page.context(), server, handle);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Let Claude use your board?' })).toBeVisible();
@@ -250,4 +253,36 @@ test('the page in German, at a phone’s width: every word from the catalog, not
   // Each answer is a whole row a finger can reach.
   const allow = await page.getByRole('button', { name: G('Allow'), exact: true }).boundingBox();
   expect(allow?.height ?? 0).toBeGreaterThanOrEqual(44);
+});
+
+/** Opens `path` and waits for the hub's answer whether it lets apps in. */
+async function openKnowingOptions(page: Page, path: string): Promise<void> {
+  const options = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/signin/options');
+  await page.goto(path);
+  await options;
+}
+
+base('on a hub with MCP unset, /oauth/authorize is an address the page does not know, and a sign-in lands on the board', async ({ world, server }) => {
+  const handle = await account(world, server);
+  const path = '/oauth/authorize?response_type=code&client_id=mc_nobodyregisteredthis&state=s';
+  const page = await world.page(handle);
+  // Signed in: the board, as at any address the page does not know.
+  for (const address of ['/no/such/address', path]) {
+    await openKnowingOptions(page, address);
+    await expect(page.getByRole('button', { name: `Account: ${handle}` })).toBeVisible();
+    await expect(page.getByText('Something went wrong')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /use your board\?$/ })).toHaveCount(0);
+  }
+  expect(new URL(page.url()).pathname).toBe('/oauth/authorize');
+  expect(await page.evaluate(() => sessionStorage.getItem('board-authorization'))).toBeNull();
+
+  // Signed out: the sign-in page; nothing is kept, and a sign-in that lands on / stays on the board.
+  const anonymous = await world.anonymous();
+  await openKnowingOptions(anonymous, path);
+  await expect(anonymous.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  expect(await anonymous.evaluate(() => sessionStorage.getItem('board-authorization'))).toBeNull();
+  await signIn(anonymous.context(), server, handle);
+  await openKnowingOptions(anonymous, '/');
+  await expect(anonymous.getByRole('button', { name: `Account: ${handle}` })).toBeVisible();
+  expect(new URL(anonymous.url()).pathname).toBe('/');
 });

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { DEFAULT_THEME, folderByKey, folderName, isReservedHandle, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS, type ThemeFile, type ThemeTokens } from '@tilee/hub/shared';
-import { BoardClient, boardWithEdits, type ClientState } from './client.ts';
+import { askSigninOptionsOnce, BoardClient, boardWithEdits, knownSigninOptions, subscribeSigninOptions, type ClientState } from './client.ts';
 import { InvitePage, ResetPage, SignInPage } from './components/Account.tsx';
 import { ForgotPage, SignupPage } from './components/Mail.tsx';
 import { NoticePage } from './components/Notices.tsx';
 import { SignInDialog } from './components/Agents.tsx';
 import { ConnectDialog } from './components/Connect.tsx';
-import { AUTHORIZE_ROUTE, AuthorizePage, keepAuthorization, resumeAuthorization } from './components/Authorize.tsx';
+import { AUTHORIZE_ROUTE, AuthorizePage, keepAuthorization, resumeAuthorization, waitingAuthorization } from './components/Authorize.tsx';
 import { Backdrop, StandardBackdrop } from './components/Backdrop.tsx';
 import { Board } from './components/Board.tsx';
 import { boardTitle, ConnectionIndicator, PageBuildNotice, ReachBanner } from './components/Chrome.tsx';
@@ -107,14 +107,24 @@ function BoardApp({ path }: { path: string }) {
   // The first visit: /welcome instead of the board while it is ahead, and the
   // board again at / once it is over.
   const welcome = state.welcome !== null;
-  // An app's request for access (MCP): its consent page, never turned into the welcome.
-  const authorizing = AUTHORIZE_ROUTE.test(path);
+  // An app's request for access (MCP), only where the server lets apps in (its sign-in options say
+  // `apps`): its consent page, never turned into the welcome. Elsewhere the address is one the page
+  // does not know. Until the answer is there, nothing is kept or resumed, and the welcome waits on
+  // that address, and at `/` while a request waits in this browser.
+  const options = useSyncExternalStore(subscribeSigninOptions, knownSigninOptions);
+  const askedForAccess = AUTHORIZE_ROUTE.test(path);
   useEffect(() => {
-    if (invite || reset || authorizing) return;
+    if (askedForAccess) askSigninOptionsOnce();
+  }, [askedForAccess]);
+  const apps = options?.apps === true;
+  const authorizing = apps && askedForAccess;
+  const answerAhead = options === null && (askedForAccess || (path === '/' && waitingAuthorization() !== null));
+  useEffect(() => {
+    if (invite || reset || authorizing || answerAhead) return;
     if (welcome && path !== '/welcome') navigate('/welcome', { replace: true });
     else if (!welcome && state.onboarding && path === '/welcome') navigate('/', { replace: true });
-  }, [welcome, state.onboarding, path, invite, reset, authorizing]);
-  // The request is kept from the first moment, also while the sign-in page shows in its place.
+  }, [welcome, state.onboarding, path, invite, reset, authorizing, answerAhead]);
+  // The request is kept from the moment the answer is there, also while the sign-in page shows in its place.
   useEffect(() => {
     const query = window.location.search.replace(/^\?/, '');
     if (authorizing && query) keepAuthorization(query);
@@ -123,10 +133,10 @@ function BoardApp({ path }: { path: string }) {
   // comes back once, within ten minutes (Authorize.tsx).
   const signedIn = state.auth === 'signed-in';
   useEffect(() => {
-    if (!signedIn || path !== '/' || new URLSearchParams(window.location.search).has('signin')) return;
+    if (!signedIn || !apps || path !== '/' || new URLSearchParams(window.location.search).has('signin')) return;
     const resumed = resumeAuthorization();
     if (resumed) navigate(resumed, { replace: true });
-  }, [signedIn, path]);
+  }, [signedIn, apps, path]);
   useEffect(() => {
     if (!board || sharingPage || authorizing) return;
     const widgetTitle = sheet ? shownTitle(board.widgets[sheet]?.manifest) ?? sheet : null;
@@ -157,7 +167,17 @@ function BoardApp({ path }: { path: string }) {
   if (state.auth === 'signed-out' && GALLERY_ROUTE.test(path)) return withStandard(<VisitorGalleryPage client={client} tokens={tokens} />);
   if (state.auth === 'signed-out') return withStandard(<SignInPage client={client} />);
   // Signed in, the consent page needs nothing of the board but that it is a server's: it shows
-  // before the first visit is known, and on the board's own background.
+  // before the first visit is known, and on the board's own background; its address shows nothing
+  // until it is known whether the server lets apps in.
+  if (askedForAccess && options === null && board?.mode === 'server') {
+    return (
+      <div className="page">
+        <div className="status-screen">
+          <p className="status-text status-loading">{t('Loading the board…')}</p>
+        </div>
+      </div>
+    );
+  }
   if (authorizing && board?.mode === 'server') {
     return (
       <>
