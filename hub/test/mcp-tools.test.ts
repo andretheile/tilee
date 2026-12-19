@@ -1,16 +1,18 @@
 // The tools of the MCP endpoint (mcp-tools.ts) against real boards, called as an app calls them:
 // listing tiles with their shares and what others share; reading with data notes, a pointer, pages
 // and an outline; writing with a base, a conflict, and a shared tile to edit and to view; Today and
-// its note; routines as proposals; the assistant with a stand-in runner; Rule R end to end; the size
-// of every answer; and the input schemas, which the zod validators mirror.
+// its note; routines as proposals; the assistant with a stand-in runner, its limit an hour, the 55
+// seconds a call is held in all and a grant's own runs; Rule R end to end, a page account's run
+// included; arguments nested too deep; the size of every answer; and the input schemas, which the
+// zod validators mirror.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MODERN_VERSION } from '../src/mcp-api.ts';
-import { HELD_BY_RUN, TOOLS } from '../src/mcp-tools.ts';
+import { ARGS_DEPTH_MAX, ASKS_PER_HOUR, HELD_BY_RUN, MAX_WAIT_SECONDS, TOOLS } from '../src/mcp-tools.ts';
 import { ANSWER_CUT, ANSWER_MAX_CHARS, BOARD_DATA_NOTE, jsonChars, RESULT_MAX_CHARS } from '../src/mcp-text.ts';
 import { APP_PROPOSED, type AppScope, type ChatResponse, type Routine } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
-import { accessFor, createMcpWorld } from './mcp-world.ts';
+import { accessFor, createMcpWorld, oauthOf } from './mcp-world.ts';
 import { BASE, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -57,7 +59,10 @@ beforeEach(async () => {
   alice = accessFor(world, 'alice', ALL).accessToken;
   bob = accessFor(world, 'bob', ALL, { name: 'Bob\'s app' }).accessToken;
 });
-afterEach(() => world.close());
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await world.close();
+});
 afterAll(removeTempDirs);
 
 interface Result {
@@ -66,17 +71,13 @@ interface Result {
   isError?: true;
 }
 
-/** tools/call in the modern era, as a vendor sends it. */
-async function tool(name: string, args: Record<string, unknown> = {}, token = alice): Promise<Result> {
+/** tools/call in the modern era, as a vendor sends it; `rawArgs` is the arguments' JSON as sent. */
+async function tool(name: string, args: Record<string, unknown> = {}, token = alice, rawArgs?: string): Promise<Result> {
+  const meta = JSON.stringify({ 'io.modelcontextprotocol/protocolVersion': MODERN_VERSION, 'io.modelcontextprotocol/clientCapabilities': {} });
   const res = await world.hub.shellApp.request(`${BASE}/api/mcp`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'mcp-protocol-version': MODERN_VERSION, 'mcp-method': 'tools/call', 'mcp-name': name },
-    body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'tools/call',
-      params: { name, arguments: args, _meta: { 'io.modelcontextprotocol/protocolVersion': MODERN_VERSION, 'io.modelcontextprotocol/clientCapabilities': {} } },
-    }),
+    body: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":${JSON.stringify(name)},"arguments":${rawArgs ?? JSON.stringify(args)},"_meta":${meta}}}`,
   });
   const body = (await res.json()) as { result?: Result; error?: unknown };
   expect(res.status, JSON.stringify(body)).toBe(200);
@@ -347,6 +348,73 @@ describe('the assistant', () => {
     expect(errorOf(await tool('get_assistant_reply', { run: typed.body.run.id, wait_seconds: 0 })).code).toBe('unknown_run');
     expect(errorOf(await tool('get_assistant_reply', { run: 'run_doesnotexist1', wait_seconds: 0 })).code).toBe('unknown_run');
   });
+
+  it('answers only the grant that sent the message: another app of the same account gets unknown_run', async () => {
+    const asked = await tool('ask_assistant', { message: 'Mine', wait_seconds: 0 });
+    const run = asked.structuredContent.run as string;
+    const other = accessFor(world, 'alice', ALL, { name: 'Other app' }).accessToken;
+    expect(errorOf(await tool('get_assistant_reply', { run, wait_seconds: 0 }, other)).code).toBe('unknown_run');
+    expect((await end((await nextRun(1)).run, 'Yours.')).status).toBe(200);
+    expect(errorOf(await tool('get_assistant_reply', { run, wait_seconds: 0 }, other)).code).toBe('unknown_run');
+    expect((await tool('get_assistant_reply', { run, wait_seconds: 0 })).structuredContent).toEqual({ run, status: 'done', answer: 'Yours.' });
+  });
+
+  it('gives no answer to an app whose access ended while it waited', async () => {
+    const own = accessFor(world, 'alice', ALL);
+    const pending = tool('ask_assistant', { message: 'Tell me a secret', wait_seconds: 20 }, own.accessToken);
+    const trigger = await nextRun(1);
+    expect(oauthOf(world).removeGrant('alice', own.grant)).toBe(true);
+    expect((await end(trigger.run, 'The secret.')).status).toBe(200);
+    const result = await pending;
+    expect(errorOf(result).code).toBe('invalid_token');
+    expect(JSON.stringify(result)).not.toContain('The secret.');
+  });
+
+  it(`takes at most ${ASKS_PER_HOUR} messages an hour of an account's apps`, async () => {
+    // Bob's workspace is not connected: every message is taken, and refused after.
+    for (let i = 0; i < ASKS_PER_HOUR; i += 1) expect(errorOf(await tool('ask_assistant', { message: `hi ${i}`, wait_seconds: 0 }, bob)).code).toBe('workspace_offline');
+    const over = errorOf(await tool('ask_assistant', { message: 'one more', wait_seconds: 0 }, bob));
+    expect(over.code).toBe('too_many_messages');
+    // Another app of his is the same account; Alice's apps are not.
+    expect(errorOf(await tool('ask_assistant', { message: 'one more', wait_seconds: 0 }, accessFor(world, 'bob', ALL).accessToken)).code).toBe('too_many_messages');
+    expect((await tool('ask_assistant', { message: 'hi', wait_seconds: 0 })).isError).toBeUndefined();
+  });
+
+  it(`holds a call at most ${MAX_WAIT_SECONDS} seconds in all: a slow wake leaves the wait for the answer only what is left`, async () => {
+    const wakes: (number | undefined)[] = [];
+    const waits: number[] = [];
+    vi.spyOn(server().sleep, 'awake').mockImplementation(async (_user, _reason, waitMs) => {
+      wakes.push(waitMs);
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return true;
+    });
+    vi.spyOn(server().mcpWaits!, 'wait').mockImplementation(async (_user, _run, ms) => {
+      waits.push(ms);
+      return 'timeout';
+    });
+    const started = Date.now();
+    const result = await tool('ask_assistant', { message: 'Slowly', wait_seconds: MAX_WAIT_SECONDS });
+    expect(result.structuredContent).toEqual({ run: expect.stringMatching(/^run_/), status: expect.stringMatching(/^(queued|running)$/) });
+    // The wake was given what the call had, and the wait what the wake left of it.
+    expect(wakes).toHaveLength(1);
+    expect(wakes[0]).toBeLessThanOrEqual(MAX_WAIT_SECONDS * 1000);
+    expect(wakes[0]).toBeGreaterThan(MAX_WAIT_SECONDS * 1000 - 1000);
+    expect(waits).toHaveLength(1);
+    expect(1500 + waits[0]!).toBeLessThanOrEqual(MAX_WAIT_SECONDS * 1000);
+    expect(Date.now() - started).toBeLessThan(10_000);
+  });
+
+  it('refuses a message while the workspace is still waking when the call\'s time is up, and posts it never', async () => {
+    vi.spyOn(server().sleep, 'awake').mockImplementation(async () => false);
+    vi.spyOn(server().sleep, 'state').mockReturnValue('waking');
+    const result = errorOf(await tool('ask_assistant', { message: 'Too early', key: 'early-0001', wait_seconds: 10 }));
+    expect(result.code).toBe('workspace_waking');
+    expect(result.message).toBe('the workspace is waking up; try again in a moment');
+    vi.restoreAllMocks();
+    const chat = (await world.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body;
+    expect(chat.messages.filter((m) => m.role === 'user')).toEqual([]);
+    expect(runTriggers()).toEqual([]);
+  });
 });
 
 describe('Rule R, end to end', () => {
@@ -370,6 +438,21 @@ describe('Rule R, end to end', () => {
     expect((await tool('list_tiles')).isError).toBeUndefined();
   });
 
+  it('a run of a page account she manages holds her shared tile, a tile others share, and messages', async () => {
+    expect(server().accounts.createPageAccount('club', 'Club Example', 'alice', 5).ok).toBe(true);
+    server()
+      .db.prepare(
+        "INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation, origin, routine_id) VALUES ('run_clubRoutine01', 'club', 'running', 'claude', 'msg_club', 'cv_club', 0, ?, 'assistant', 'routine', 'rt_club')",
+      )
+      .run(new Date().toISOString());
+    expect(server().chat.runningRuns('alice')).toEqual([]);
+    expect(errorOf(await tool('write_tile_data', { tile: 'notes', data: { text: 'hi' }, base: null })).code).toBe('held_by_run');
+    expect(errorOf(await tool('read_tile_data', { tile: '@bob/shop' })).code).toBe('held_by_run');
+    expect(errorOf(await tool('ask_assistant', { message: 'hi', wait_seconds: 0 })).code).toBe('assistant_busy');
+    expect(world.hub.context.store.get('alice', 'notes')).toBeNull();
+    expect((await tool('write_tile_data', { tile: 'todo', data: { a: 1 }, base: null })).isError).toBeUndefined();
+  });
+
   it('a builder\'s run holds the note and a tile others share', async () => {
     expect((await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'Build a clock', conversation: 'builder' } })).status).toBe(202);
     await waitFor(() => (server().chat.runningRuns('alice').length > 0 ? true : undefined));
@@ -377,6 +460,20 @@ describe('Rule R, end to end', () => {
     expect(errorOf(await tool('write_tile_data', { tile: '@bob/shop', data: {}, base: null })).code).toBe('held_by_run');
     expect((await tool('write_tile_data', { tile: 'notes', data: { text: 'hi' }, base: null })).isError).toBeUndefined();
     expect((await tool('read_today')).isError).toBeUndefined();
+  });
+});
+
+describe('arguments nested too deep', () => {
+  it(`are refused as invalid_arguments past ${ARGS_DEPTH_MAX} levels, and data nested less is written`, async () => {
+    const depth = 200_000;
+    const deep = await tool('write_tile_data', {}, alice, `{"tile":"todo","base":null,"data":${'['.repeat(depth)}1${']'.repeat(depth)}}`);
+    expect(errorOf(deep).code).toBe('invalid_arguments');
+    expect(world.hub.context.store.get('alice', 'todo')).toBeNull();
+    // The arguments are a level, so data may have one fewer.
+    const over = ARGS_DEPTH_MAX;
+    expect(errorOf(await tool('write_tile_data', {}, alice, `{"tile":"todo","base":null,"data":${'['.repeat(over)}1${']'.repeat(over)}}`)).code).toBe('invalid_arguments');
+    const fits = ARGS_DEPTH_MAX - 1;
+    expect((await tool('write_tile_data', {}, alice, `{"tile":"todo","base":null,"data":${'['.repeat(fits)}1${']'.repeat(fits)}}`)).isError).toBeUndefined();
   });
 });
 

@@ -17,7 +17,8 @@
 // markers when it holds anything from the board (mcp-text.ts), as plain JSON for the confirmation of
 // a write. A refusal of the board (`{ error: { code, message } }`) becomes a result with `isError`,
 // the text `<message> [<code>]` and the same in `structuredContent.error`; `held_by_run` (Rule R) says
-// in a sentence that one of the board's own runs is going. Arguments that do not fit the schema are
+// in a sentence that one of the board's own runs, or one of a page account the person manages, is
+// going. Arguments that do not fit the schema, or that are nested more than ARGS_DEPTH_MAX deep, are
 // such a result too (`invalid_arguments`), never a protocol error. No payload is larger than
 // RESULT_MAX_CHARS: lists are cut and say how many they left out (`left_out`), a tile's data too
 // large to send gives its outline (`too_large`), and anything still too large is refused.
@@ -28,20 +29,23 @@
 //
 // Messages to the assistant (board:assistant) go to the board's assistant conversation alone, never
 // a tile chat, marked with the app's name. Refused: a message that starts with `/` (the board's
-// commands are the person's), any message while one of the account's runs is going or a "Check"
-// (Rule R for messages: that run could be the one sending it, through the same vendor account), an
-// account without a workspace of its own, and more than ASKS_PER_HOUR an hour. A key makes a message
-// idempotent: the same key again, from the same grant, returns the run it started. A call waits for
-// the run's end at most the seconds it names (MAX_WAIT_SECONDS at most) and then says the run's
-// status; get_assistant_reply reads the same report later, only of runs whose message came through an
-// app.
+// commands are the person's), any message while one of the account's runs is going or a "Check", or
+// one of a page account the person manages (Rule R for messages: that run could be the one sending
+// it, through the same vendor account), an account without a workspace of its own, and more than
+// ASKS_PER_HOUR an hour. A key makes a message idempotent: the same key again, from the same grant,
+// returns the run it started. A call is held at most MAX_WAIT_SECONDS in all, counted from its start:
+// a sleeping workspace is waited for only within that time, and when it is still waking then, the
+// message is refused (`workspace_waking`) and never posted later; the run's end is then waited for
+// at most the seconds the call names and what is left of that time, and the run's status said.
+// get_assistant_reply reads the same report later, only of runs whose message this grant sent. An app
+// whose access ended while it waited gets no answer (`invalid_token`).
 //
 // Nothing is kept here: the limiter of messages is the endpoint's, passed in with every call.
 
 import { randomBytes } from 'node:crypto';
 import type { Hono } from 'hono';
 import { z } from 'zod';
-import type { Env } from './auth.ts';
+import { managedRunGoing, type Env } from './auth.ts';
 import { submitMessage } from './chat-api.ts';
 import { RUN_ID_PATTERN } from './chat.ts';
 import type { HubContext, ServerParts } from './context.ts';
@@ -83,10 +87,14 @@ const NOTE_MAX = 2000;
 const PAGE_MAX = 200;
 /** A key of ask_assistant. */
 const KEY_PATTERN = /^[A-Za-z0-9_-]{8,40}$/;
+/** Arguments nested deeper than this are refused: the validators recurse. */
+export const ARGS_DEPTH_MAX = 100;
+/** What a call is told when the app's access ended. */
+const ACCESS_ENDED = 'this app\'s access has ended';
 
 /** What a tool says when Rule R held its call. */
 export const HELD_BY_RUN =
-  'One of your board\'s own agent runs is going right now; while it runs, a connected app may only do what that run may, so this was not done. Try again when it has finished.';
+  'One of your board\'s own agent runs, or one of a page account you manage, is going right now; while it runs, a connected app may only do what that run may, so this was not done. Try again when it has finished.';
 
 /** A tile: an own tile's name, or `@owner/name` of one another person shares. */
 const TILE_PATTERN = new RegExp(`^(?:${WIDGET_NAME_PATTERN.source.slice(1, -1)}|${WIDGET_REF_PATTERN.source.slice(1, -1)})$`);
@@ -254,16 +262,23 @@ const entryOf = (e: NowItemView) => ({ tile: e.widget, reason: e.reason, until: 
 
 // --- the assistant --------------------------------------------------------------------------------
 
-/** The report of a run of a message from an app, after waiting at most `seconds` for its end. */
-async function replyOf(env: ToolEnv, run: string, seconds: number): Promise<ToolResult> {
+/** What the stored key of a message of this grant starts with. */
+const keyPrefix = (act: McpAct): string => `mcp-${act.grant.slice(-8)}-`;
+
+/**
+ * The report of a run of a message this grant sent, after waiting at most `ms` (and never more than
+ * MAX_WAIT_SECONDS) for its end; nothing when the app's access ended meanwhile.
+ */
+async function replyOf(env: ToolEnv, run: string, ms: number): Promise<ToolResult> {
   const { server, act } = env;
   let report = server.chat.runReport(act.user, run);
-  if (!report || report.app === null) return refused('unknown_run', 'there is no run of a message sent through an app with this id');
+  if (!report || report.app === null || !report.key?.startsWith(keyPrefix(act))) return refused('unknown_run', 'there is no run of a message this app sent with this id');
   const ended = (status: string) => status === 'done' || status === 'failed' || status === 'cancelled';
-  if (!ended(report.run.status) && seconds > 0 && server.mcpWaits) {
-    await server.mcpWaits.wait(act.user, run, Math.min(seconds, MAX_WAIT_SECONDS) * 1000, env.signal);
+  if (!ended(report.run.status) && ms > 0 && server.mcpWaits) {
+    await server.mcpWaits.wait(act.user, run, Math.min(ms, MAX_WAIT_SECONDS * 1000), env.signal);
     report = server.chat.runReport(act.user, run) ?? report;
   }
+  if (!act.still()) return refused('invalid_token', ACCESS_ENDED);
   const { status } = report.run;
   if (!ended(status)) return marked({ run, status });
   return marked({
@@ -686,19 +701,22 @@ export const TOOLS: readonly Tool[] = [
     async run(env, args) {
       const { server, act } = env;
       const user = act.user;
-      const wait = args.wait_seconds ?? DEFAULT_WAIT_SECONDS;
+      // The whole call, the wake and the wait for the answer together, is held at most MAX_WAIT_SECONDS.
+      const deadline = Date.now() + MAX_WAIT_SECONDS * 1000;
+      const left = () => Math.max(0, deadline - Date.now());
+      const wait = (args.wait_seconds ?? DEFAULT_WAIT_SECONDS) * 1000;
       const text = args.message.trim();
       if (text === '') return refused('empty_message', 'the message is empty');
       if (text.startsWith('/')) return refused('commands_on_board_only', 'a message that starts with "/" is a command of the board, which the person gives on the board itself');
-      const prefix = `mcp-${act.grant.slice(-8)}-`;
+      const prefix = keyPrefix(act);
       // The same key again: the run it started, whatever goes on now.
       const taken = args.key ? server.chat.byKey(user, prefix + args.key) : null;
-      if (taken?.run) return replyOf(env, taken.run.id, wait);
+      if (taken?.run) return replyOf(env, taken.run.id, Math.min(wait, left()));
       if (server.accounts.user(user)?.workspaceMode === 'hub') return refused('no_workspace', 'this board has no workspace of its own, so no assistant answers there; its data and Today still work');
-      if (server.chat.runningRuns(user).length > 0 || server.checks.going(user)) {
+      if (server.chat.runningRuns(user).length > 0 || server.checks.going(user) || managedRunGoing(server, user)) {
         return refused('assistant_busy', 'one of the board\'s own runs is going right now; while it runs an app cannot message the assistant. Try again when it has finished');
       }
-      if (!act.still()) return refused('invalid_token', 'this app\'s access has ended');
+      if (!act.still()) return refused('invalid_token', ACCESS_ENDED);
       if (!env.asks.take(user)) return refused('too_many_messages', `apps may send the assistant at most ${ASKS_PER_HOUR} messages an hour; try again later`);
       const sent = await submitMessage(server, user, {
         conversation: 'assistant',
@@ -706,10 +724,11 @@ export const TOOLS: readonly Tool[] = [
         attachments: [],
         key: prefix + (args.key ?? randomBytes(12).toString('base64url')),
         app: env.clientName,
+        wakeMs: left(),
       });
       if (!sent.ok) return refused(sent.code, sent.message);
       if (!sent.body.run) return refused('not_sent', 'the board took this message as a command of its own; nothing went to the assistant');
-      return replyOf(env, sent.body.run.id, wait);
+      return replyOf(env, sent.body.run.id, Math.min(wait, left()));
     },
   }),
 
@@ -727,7 +746,7 @@ export const TOOLS: readonly Tool[] = [
     },
     args: z.strictObject({ run: z.string().regex(RUN_ID_PATTERN), wait_seconds: waitArg }),
     async run(env, args) {
-      return replyOf(env, args.run, args.wait_seconds ?? DEFAULT_WAIT_SECONDS);
+      return replyOf(env, args.run, (args.wait_seconds ?? DEFAULT_WAIT_SECONDS) * 1000);
     },
   }),
 ];
@@ -742,8 +761,21 @@ export function listing(tool: Tool): Record<string, unknown> {
   return { name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema, annotations: { title: tool.title, ...tool.annotations } };
 }
 
+/** Whether `value` is nested more than `max` deep (an object or a list is one level), looked at without recursion. */
+export function nestedDeeper(value: unknown, max: number): boolean {
+  const stack: [unknown, number][] = [[value, 1]];
+  while (stack.length > 0) {
+    const [at, depth] = stack.pop()!;
+    if (at === null || typeof at !== 'object') continue;
+    if (depth > max) return true;
+    for (const item of Array.isArray(at) ? at : Object.values(at)) stack.push([item, depth + 1]);
+  }
+  return false;
+}
+
 /** Runs a tool with the arguments an app sent: checked first, and never a payload over RESULT_MAX_CHARS. */
 export async function callTool(tool: Tool, env: ToolEnv, raw: unknown): Promise<ToolResult> {
+  if (nestedDeeper(raw, ARGS_DEPTH_MAX)) return refused('invalid_arguments', `the arguments are nested more than ${ARGS_DEPTH_MAX} deep`);
   const parsed = tool.args.safeParse(raw ?? {});
   if (!parsed.success) {
     const issue = parsed.error.issues[0];

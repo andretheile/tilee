@@ -21,6 +21,8 @@
 // Data notes. A tile's own page may say how its data is shaped in the leading comment of its first
 // inline script (dataNotes): a block comment, or a run of line comments, at the top of the first
 // <script> without `src`, read from the first 200 KB of its index.html and kept to 1,500 characters.
+// Comments of the page and its scripts are found by plain scans, each place looked at a bounded number
+// of times, never by a pattern that backtracks, so that no page can hold the hub's thread up.
 //
 // Nothing is kept here: every function works on what it is given.
 
@@ -194,6 +196,54 @@ export function pageOf(value: unknown, offset: number, limit: number | undefined
   return { value, returned: 1, total: 1 };
 }
 
+/** `html` without its comments `<!-- … -->`; one that is not closed takes the rest with it. One pass. */
+function withoutComments(html: string): string {
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const open = html.indexOf('<!--', at);
+    if (open < 0) return out + html.slice(at);
+    out += html.slice(at, open);
+    const close = html.indexOf('-->', open + 4);
+    if (close < 0) return out;
+    at = close + 3;
+  }
+}
+
+/**
+ * The bodies of the inline scripts of `html` (those whose tag has no `src`), in their order: a
+ * `<script` that a letter, digit or `_` does not follow, its tag to the next `>`, its body to the
+ * next `</script>` (spaces allowed before its `>`) or to the end. A tag without its `>` ends the
+ * search. One pass over a copy with only A to Z lowered, so that its places are those of `html`.
+ */
+function* inlineScripts(html: string): Generator<string> {
+  const lower = html.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+  let at = 0;
+  for (;;) {
+    const open = lower.indexOf('<script', at);
+    if (open < 0) return;
+    at = open + 7;
+    if (/\w/.test(lower[at] ?? '')) continue;
+    const tagEnd = lower.indexOf('>', at);
+    if (tagEnd < 0) return;
+    const attributes = html.slice(at, tagEnd);
+    let close = lower.indexOf('</script', tagEnd + 1);
+    let after = -1;
+    while (close >= 0) {
+      let i = close + 8;
+      while (/\s/.test(lower[i] ?? '')) i += 1;
+      if (lower[i] === '>') {
+        after = i + 1;
+        break;
+      }
+      close = lower.indexOf('</script', close + 8);
+    }
+    if (!/\bsrc\s*=/i.test(attributes)) yield html.slice(tagEnd + 1, close < 0 ? html.length : close);
+    if (close < 0) return;
+    at = after;
+  }
+}
+
 /**
  * The leading comment of the first inline script of a tile's page, as plain text: a block comment
  * without its `/*`, `*\/` and the stars at the start of its lines, or a run of line comments without
@@ -201,11 +251,8 @@ export function pageOf(value: unknown, offset: number, limit: number | undefined
  */
 export function dataNotes(html: string | null): string | null {
   if (!html) return null;
-  const head = html.slice(0, DATA_NOTES_READ).replace(/<!--[\s\S]*?-->/g, '');
-  for (const match of head.matchAll(/<script\b([^>]*)>([\s\S]*?)(?:<\/script\s*>|$)/gi)) {
-    const attributes = match[1] ?? '';
-    if (/\bsrc\s*=/i.test(attributes)) continue;
-    const body = (match[2] ?? '').trimStart();
+  for (const script of inlineScripts(withoutComments(html.slice(0, DATA_NOTES_READ)))) {
+    const body = script.trimStart();
     let text: string | null = null;
     if (body.startsWith('/*')) {
       const end = body.indexOf('*/', 2);

@@ -26,14 +26,16 @@
 // header looked at. What it may do is decided by mcp-rights.ts alone: a listed path that an
 // assistant's run may use (mcpMay), the scope the person allowed for it (mcpScopeFor), and while runs
 // of the account are going (or a "Check"), only what each of those runs' kinds may do too
-// (heldByRuns, 409 `held_by_run`). It acts as a token does: never on a path of a session or of
-// signing in.
+// (heldByRuns, 409 `held_by_run`). A run or a "Check" of a page account the person manages counts
+// too, as a routine's and a builder's run at once (managedRunGoing): its agent's CLI is typically
+// signed in with the same vendor account, and so carries the same app. It acts as a token does:
+// never on a path of a session or of signing in.
 
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { SESSION_TTL_MS, TOKEN_PREFIX } from './accounts.ts';
 import { LOCAL_USER, type HubConfig } from './config.ts';
-import type { HubContext } from './context.ts';
+import type { HubContext, ServerParts } from './context.ts';
 import { OPERATOR_TEXT_PATHS } from './operator-texts.ts';
 import { addressKey, resolveClientAddress } from './proxies.ts';
 import { RUN_TOKEN_PREFIX } from './chat.ts';
@@ -93,8 +95,6 @@ export type Env = {
     run: RunInfo | undefined;
     /** The connector of a connector's token, for requests authenticated by one. */
     connector: { id: string; name: string } | undefined;
-    /** The grant and the app of an app's internal call (auth `mcp`). */
-    mcp?: { grant: string; client: string };
     /** The hash of the session, for requests authenticated by one: its event streams belong to it. */
     session: string | undefined;
     /**
@@ -383,7 +383,6 @@ export function authMiddleware(ctx: HubContext, apiError: ErrorFn): MiddlewareHa
       // Nothing acts for a suspended account.
       if (server.accounts.suspended(user)) return apiError(c, 401, 'invalid_token', APP_ACCESS_ENDED);
       auth = 'mcp';
-      c.set('mcp', { grant: act.grant, client: act.client });
       still = act.still;
     } else if (authorization !== undefined) {
       // A request that carries a token is judged by the token alone; a cookie next to it is ignored.
@@ -473,6 +472,8 @@ export function authMiddleware(ctx: HubContext, apiError: ErrorFn): MiddlewareHa
       if (server.checks.going(user)) kinds.push('builder', 'assistant');
       const held = heldByRuns(kinds, c.req.method, c.req.path);
       if (held) return apiError(c, 409, 'held_by_run', heldByRunMessage(held));
+      // The page accounts the person manages are looked at only for a call that such a run would hold.
+      if (heldByRuns(MANAGED_RUN_KINDS, c.req.method, c.req.path) && managedRunGoing(server, user)) return apiError(c, 409, 'held_by_run', MANAGED_RUN_HELD);
     }
     switch (access) {
       case 'public':
@@ -541,6 +542,22 @@ export function authEnded(ctx: HubContext, c: Context<Env>): Response {
 
 /** What an app's call is told when its access ended while it was on its way, or never held. */
 const APP_ACCESS_ENDED = "the app's access has ended (the person removed it, or a new password ended it)";
+
+/** What a run of a page account the person manages counts as for Rule R: a routine's and a builder's run. */
+const MANAGED_RUN_KINDS: readonly RunTokenKind[] = ['routine', 'builder'];
+
+/** The 409 of Rule R for a run of a page account the person manages. */
+export const MANAGED_RUN_HELD =
+  'a run of a page account you manage is going, and while it runs an app may only do what that run may; nothing was done: try again when it has ended';
+
+/**
+ * Whether a run or a "Check" of a page account that `user` manages is going (Rule R for an app's call
+ * to `user`'s board). One query for the accounts, then one for each of them; the callers ask it only
+ * when such a run would hold what the call does.
+ */
+export function managedRunGoing(server: ServerParts, user: string): boolean {
+  return server.accounts.managedBy(user).some((account) => server.checks.going(account.id) !== null || server.chat.runningRuns(account.id).length > 0);
+}
 
 /** The 409 of Rule R: a run of the board's own agents is going, and may not do this. */
 function heldByRunMessage(kind: RunTokenKind): string {

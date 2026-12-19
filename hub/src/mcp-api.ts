@@ -53,7 +53,11 @@
 // error="insufficient_scope"`, the resource document, and the scopes the grant has together with the
 // one it lacks. Arguments that do not fit, and every refusal of the board, are a tool result with
 // `isError`, never a protocol error. A tool call that waits for the assistant holds the request
-// open at most 55 seconds (mcp-tools.ts), under the idle cut of a CDN in front of the hub.
+// open at most 55 seconds in all, the wake of a sleeping workspace included (mcp-tools.ts), under the
+// idle cut of a CDN in front of the hub.
+//
+// The address with a "/" at its end (`/api/mcp/`) is no endpoint: it answers 404 with a body that
+// names the endpoint's address, whatever the request carries, so that a person who typed it sees why.
 //
 // HTTP refusals (403, 404, 401, 405, 413, 415, 429) carry the hub's own error body
 // (`{ error: { code, message } }`); protocol errors (400, the 404 of a method) a JSON-RPC error with
@@ -131,6 +135,8 @@ export function registerMcpIntake(app: Hono<Env>, ctx: HubContext): void {
     c.header('Retry-After', String(Math.max(1, Math.ceil(limiter.retryAfterMs(key) / 1000))));
     return apiError(c, 429, 'too_many_requests', message);
   };
+
+  app.all(`${MCP_PATH}/`, (c) => apiError(c, 404, 'not_found', `the MCP endpoint is ${ctx.config.publicOrigin}${MCP_PATH}, without "/" at its end`));
 
   app.all(MCP_PATH, async (c) => {
     const origin = c.req.header('origin');

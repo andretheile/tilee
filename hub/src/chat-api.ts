@@ -115,12 +115,15 @@ const NO_TILE_CHAT = 'there is no tile chat of yours for this tile; open one fir
  * The board's route and a channel (as if typed on the board) both come
  * here, so that what holds for one holds for the other. `channel` marks where it came from;
  * `person` is who signed in (the account's own person unless they act for the page account `user`);
- * `app` is the name of the app it came through (apps with access, mcp-tools.ts).
+ * `app` is the name of the app it came through (apps with access, mcp-tools.ts). `wakeMs` is how long
+ * a caller that must answer in time waits for a wake (otherwise the wake's own time): when the workspace
+ * is still waking then, the message is refused as `workspace_waking` and nothing is stored, so that
+ * nothing is posted later behind the caller's back.
  */
 export async function submitMessage(
   server: ServerParts,
   user: string,
-  input: { conversation: Conversation; text: string; attachments: ChatAttachment[]; key: string | null; channel?: ChannelName; person?: string; app?: string },
+  input: { conversation: Conversation; text: string; attachments: ChatAttachment[]; key: string | null; channel?: ChannelName; person?: string; app?: string; wakeMs?: number },
 ): Promise<Submitted> {
   const { conversation: chat, text, attachments, key } = input;
   const channel = input.channel ?? null;
@@ -136,7 +139,10 @@ export async function submitMessage(
     return { ok: false, status: 400, code: 'command_with_attachments', message: 'a command of the board takes no files; send the files in a message of their own' };
   }
   // A sleeping workspace is woken, and the message waits for it.
-  await server.sleep.awake(user, 'chat');
+  const awoke = await server.sleep.awake(user, 'chat', input.wakeMs);
+  if (!awoke && input.wakeMs !== undefined && ['waking', 'falling_asleep'].includes(server.sleep.state(user))) {
+    return { ok: false, status: 409, code: 'workspace_waking', message: 'the workspace is waking up; try again in a moment' };
+  }
   // The same message sent again while it waited (the page lost its answer) was taken by
   // the copy that went first; this one gets its answer, as after a restart.
   const taken = key ? server.chat.byKey(user, key) : null;

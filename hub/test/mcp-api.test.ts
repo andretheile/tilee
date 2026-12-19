@@ -1,7 +1,7 @@
 // The MCP endpoint's transport (mcp-api.ts): who may reach it and how it is refused (Origin, Host,
-// the access token, methods, media type, size, rate), the two eras of the protocol with their headers
-// and their errors, the scopes that filter tools/list, and that nothing of it exists on the widgets'
-// origin or with MCP off.
+// the access token, methods, media type, size, rate), the address with a "/" at its end, the two eras
+// of the protocol with their headers and their errors, the scopes that filter tools/list, and that
+// nothing of it exists on the widgets' origin or with MCP off.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CALLS_PER_MINUTE, decodeMcpName, INSTRUCTIONS, LEGACY_VERSIONS, MODERN_VERSION, SUPPORTED_VERSIONS } from '../src/mcp-api.ts';
@@ -108,6 +108,20 @@ describe('who reaches the endpoint', () => {
     expect(plainText.status).toBe(415);
     expect((await send({ headers: { 'content-type': 'application/json; charset=utf-8' } })).status).toBe(200);
     expect((await send({ raw: `{"jsonrpc":"2.0","id":1,"method":"ping","x":"${'a'.repeat(1_400_000)}"}` })).status).toBe(413);
+  });
+
+  it('the address with a "/" at its end is no endpoint: 404 that names the address, with a token or without', async () => {
+    for (const bearer of [token, null, 'bma_nothing']) {
+      for (const method of ['POST', 'GET']) {
+        const res = await send({ url: `${BASE}/api/mcp/`, token: bearer, method });
+        expect(res.status, `${method} ${bearer}`).toBe(404);
+        expect(res.body.error).toEqual({ code: 'not_found', message: `the MCP endpoint is ${BASE}/api/mcp, without "/" at its end` });
+        expect(res.headers.get('www-authenticate')).toBeNull();
+      }
+    }
+    // A token of the board too.
+    const res = await world.api('POST', '/api/mcp/', { token: 'alice', body: {} });
+    expect(res.status).toBe(404);
   });
 
   it('answers bad JSON, a batch and a message that is no JSON-RPC with their codes', async () => {

@@ -126,4 +126,30 @@ describe('a tile\'s data notes', () => {
     // Read from the first 200 KB of the page only.
     expect(dataNotes(`${' '.repeat(210_000)}<script>/* late */</script>`)).toBeNull();
   });
+
+  it('are found as the patterns found them: tags in any case, a closing tag with spaces, a tag without its end', () => {
+    expect(dataNotes('<SCRIPT Type="module">/* upper */</SCRIPT >')).toBe('upper');
+    expect(dataNotes('<script SRC="/a.js"></script><Script>// second\nx()</script>')).toBe('second');
+    // <scripts> is no script.
+    expect(dataNotes('<scripts>/* no */</scripts><script>/* yes */</script>')).toBe('yes');
+    expect(dataNotes('<scriptx>/* no */')).toBeNull();
+    expect(dataNotes('<script>run()</script  ><script>/* after */</script>')).toBeNull();
+    // A script that is not closed runs to the end; a tag without its ">" is none.
+    expect(dataNotes('<script>/* open')).toBe('open');
+    expect(dataNotes('<p><script type="module"')).toBeNull();
+    // A comment that is not closed takes the rest with it.
+    expect(dataNotes('<!-- <script>/* hidden */</script>')).toBeNull();
+    // A character whose lower case is longer does not shift what is read.
+    expect(dataNotes('İİİİ<script>/* after İ */</script>')).toBe('after İ');
+  });
+
+  it('take no time on a hostile page', () => {
+    for (const page of ['<!--'.repeat(50_000), '<script '.repeat(25_000), '</script'.repeat(25_000), `<script>${'</script '.repeat(20_000)}`, `<script ${'src '.repeat(50_000)}>`]) {
+      const started = performance.now();
+      dataNotes(page);
+      expect(performance.now() - started, page.slice(0, 20)).toBeLessThan(500);
+    }
+    expect(dataNotes('<!--'.repeat(50_000))).toBeNull();
+    expect(dataNotes('<script '.repeat(25_000))).toBeNull();
+  });
 });

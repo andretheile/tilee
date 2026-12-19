@@ -778,15 +778,15 @@ export class ChatHub {
 
   /**
    * A run of the user as an app reads it (get_assistant_reply, mcp-tools.ts): the run, the app its
-   * message came through (null: typed on the board, a channel's, or a routine's), and once it ended
-   * its answer, the sentence of a failure that left none, and its build suggestion. Null when there is
-   * no such run.
+   * message came through (null: typed on the board, a channel's, or a routine's), the key its message
+   * was sent with, and once it ended its answer, the sentence of a failure that left none, and its build
+   * suggestion. Null when there is no such run.
    */
-  runReport(user: string, id: string): { run: ChatRun; app: string | null; answer: string | null; failure: string | null; suggestion: string | null } | null {
+  runReport(user: string, id: string): { run: ChatRun; app: string | null; key: string | null; answer: string | null; failure: string | null; suggestion: string | null } | null {
     const row = this.#run(user, id);
     if (!row) return null;
     const message = row.message_id
-      ? (this.#db.prepare('SELECT app FROM chat_messages WHERE id = ? AND user_id = ?').get(row.message_id, user) as { app: string | null } | undefined)
+      ? (this.#db.prepare('SELECT app, client_key FROM chat_messages WHERE id = ? AND user_id = ?').get(row.message_id, user) as { app: string | null; client_key: string | null } | undefined)
       : undefined;
     const answer = this.#db
       .prepare("SELECT text, suggestion FROM chat_messages WHERE user_id = ? AND run = ? AND role = 'agent' ORDER BY seq DESC LIMIT 1")
@@ -795,7 +795,7 @@ export class ChatHub {
       .prepare("SELECT text FROM chat_messages WHERE user_id = ? AND run = ? AND role = 'notice' AND notice IN ('failed', 'auth', 'cancelled', 'unavailable') ORDER BY seq DESC LIMIT 1")
       .get(user, id) as { text: string } | undefined;
     const suggestion = suggestionOf(answer?.suggestion ?? null) ?? suggestionOf(row.suggestion);
-    return { run: toRun(row), app: message?.app ?? null, answer: answer?.text ?? null, failure: failure?.text ?? null, suggestion: suggestion?.request ?? null };
+    return { run: toRun(row), app: message?.app ?? null, key: message?.client_key ?? null, answer: answer?.text ?? null, failure: failure?.text ?? null, suggestion: suggestion?.request ?? null };
   }
 
   /** The conversation a run of the user belongs to, or null when there is no such run. */

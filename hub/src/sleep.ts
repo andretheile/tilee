@@ -15,7 +15,8 @@
 // again right before `stop` is queued, and the runner itself answers no while it is in the middle of
 // something. Whatever is asked for while a workspace sleeps or falls asleep waits for its runner, at
 // most 60 seconds (`awake`), and is then carried out by the route that asked; that route answers
-// `workspace_offline` only when the wake failed or the server has no sleeping. A chat run, a
+// `workspace_offline` only when the wake failed or the server has no sleeping. A caller that must
+// answer sooner (an app's message, mcp-tools.ts) waits less, and the wake goes on without it. A chat run, a
 // routine's run and a job's start that wait are kept in the database already; a request that waits
 // is held in memory (`#waiters`), and a restart of the hub ends it with its connection, as every
 // request.
@@ -702,11 +703,12 @@ export class SleepHub {
   // --- waking -----------------------------------------------------------------------
 
   /**
-   * Whatever needs the runner waits here for it, at most 60 seconds, and a sleeping workspace
-   * is woken for it. True when the workspace is awake with its runner connected; false when the wake
-   * failed, the time is up, or the server has no sleeping for it (then the route answers `workspace_offline`).
+   * Whatever needs the runner waits here for it, at most 60 seconds (or `waitMs`, for a caller that
+   * must answer sooner; the wake itself goes on), and a sleeping workspace is woken for it. True when
+   * the workspace is awake with its runner connected; false when the wake failed, the time is up, or
+   * the server has no sleeping for it (then the route answers `workspace_offline`).
    */
-  awake(user: string, reason: WakeReason): Promise<boolean> {
+  awake(user: string, reason: WakeReason, waitMs?: number): Promise<boolean> {
     const row = this.#row(user);
     const online = this.#options.triggers.isOnline(user);
     if (row.state === 'awake') return Promise.resolve(online);
@@ -717,7 +719,7 @@ export class SleepHub {
     const now = this.#row(user);
     if (now.state === 'awake') return Promise.resolve(this.#options.triggers.isOnline(user));
     if (now.state === 'asleep' && now.failed) return Promise.resolve(false);
-    return this.#wait(user);
+    return this.#wait(user, waitMs ?? this.#times.wakeMs);
   }
 
   /** "Try again" (POST /api/wake): wakes, and answers at once. */
@@ -767,7 +769,7 @@ export class SleepHub {
     return true;
   }
 
-  #wait(user: string): Promise<boolean> {
+  #wait(user: string, ms: number): Promise<boolean> {
     return new Promise((resolve) => {
       let set = this.#waiters.get(user);
       if (!set) {
@@ -782,7 +784,7 @@ export class SleepHub {
           if (waiters.size === 0 && this.#waiters.get(user) === waiters) this.#waiters.delete(user);
           resolve(awake);
         },
-        timer: setTimeout(() => waiter.resolve(this.#options.triggers.isOnline(user) && this.#row(user).state === 'awake'), this.#times.wakeMs),
+        timer: setTimeout(() => waiter.resolve(this.#options.triggers.isOnline(user) && this.#row(user).state === 'awake'), Math.max(0, ms)),
       };
       waiter.timer.unref();
       waiters.add(waiter);
