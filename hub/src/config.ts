@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseAddress, parseMailbox } from './addresses.ts';
 import { readPasswordFile, type MailSettings } from './mail.ts';
+import { parseMcpSettings, type McpSettings } from './mcp-settings.ts';
 import { parseMetricsSettings } from './metrics-settings.ts';
 import type { OperatorFileSetting } from './operator-texts.ts';
 import { parseOidcFile, type OidcSettings } from './oidc-settings.ts';
@@ -226,6 +227,12 @@ export interface HubConfig {
    */
   oidc?: OidcSettings | null;
   /**
+   * MCP=on and MCP_REDIRECT_HOSTS: people may let an AI app of their own use their board through the
+   * hub's MCP endpoint, with a sign-in at the hub (mcp-settings.ts); null (or left out, as in a
+   * config made by hand) while it is off, which is the default. Server mode only.
+   */
+  mcp?: McpSettings | null;
+  /**
    * MAILBOXES=on: a person may connect a mailbox for their assistant to read in their workspace
    * (mailboxes-api.ts). Off (or left out, as in a config made by hand) unless the administrator
    * switches it on. Server mode only.
@@ -372,6 +379,8 @@ export function loadConfig(
     ...passkeySettings(mode === 'server' && parseSwitch('PASSKEYS', env.PASSKEYS), env.PASSKEY_ALGORITHMS, publicOrigin),
     // Off unless the administrator names a file of providers, in server mode only.
     oidc: mode === 'server' ? parseOidcFile(env.OIDC_FILE, publicOrigin) : null,
+    // Off unless the administrator switches it on, in server mode only.
+    mcp: parseMcpSettings(mode === 'server' && parseSwitch('MCP', env.MCP), env.MCP_REDIRECT_HOSTS, publicOrigin),
     // Off unless the administrator switches it on, in server mode only.
     mailboxes: mode === 'server' && parseSwitch('MAILBOXES', env.MAILBOXES),
     // On unless the administrator switches it off, in server mode only.

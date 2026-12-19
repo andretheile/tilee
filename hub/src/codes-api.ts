@@ -131,6 +131,8 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       ...(config.pages ? { pages: true as const } : {}),
       // The server's switch, never whether anyone connected a mailbox.
       ...(server.mailboxes ? { mailboxes: true as const } : {}),
+      // The server's switch for apps with access (MCP), never whether anyone let one in.
+      ...(config.mcp ? { apps: true as const } : {}),
       ...(server.proposals ? { galleryProposals: true as const } : {}),
       // Left out on a server without terms.
       ...(server.texts.terms ? { terms: true as const } : {}),

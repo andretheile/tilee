@@ -98,12 +98,15 @@ const nowSchema = z.object({
  * assistant, or a routine when the run is a routine's; the workspace token is the builder while a
  * builder run is going, and a script (a refresh script, or bin/board by hand) otherwise. A refresh
  * script that writes with the workspace token during a builder run counts as the builder: the hub
- * cannot tell the two apart.
+ * cannot tell the two apart. An app the person let in (mcp-api.ts) has the assistant's rights, and
+ * counts as the assistant.
  */
 function actorOf(c: Context<Env>, ctx: HubContext): NowBy {
   switch (c.get('auth')) {
     case 'session':
       return 'user';
+    case 'mcp':
+      return 'assistant';
     case 'run': {
       const run = c.get('run');
       return run?.mode === 'builder' ? 'builder' : run?.origin === 'routine' ? 'routine' : 'assistant';
@@ -165,8 +168,10 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
   });
 
   // The assistant's note at the top of Today (bin/board now note, now remove-note): written by a run
-  // of the assistant alone, a chat's or a routine's; taken away by that run or by the person.
+  // of the assistant alone, a chat's or a routine's, or by an app the person let in, which writes it as
+  // the assistant; taken away by that run, that app or the person.
   const assistantRun = (c: Context<Env>): NowNote['by'] | null => {
+    if (c.get('auth') === 'mcp') return 'assistant';
     const run = c.get('run');
     if (c.get('auth') !== 'run' || !run || run.mode === 'builder') return null;
     return run.origin === 'routine' ? 'routine' : 'assistant';

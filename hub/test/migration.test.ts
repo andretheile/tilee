@@ -126,7 +126,7 @@ describe('the schema version', () => {
   });
 
   it('a new folder, and an empty database file, are made at this hub\'s version, 64', async () => {
-    expect(SCHEMA_VERSION).toBe(66);
+    expect(SCHEMA_VERSION).toBe(67);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -864,6 +864,52 @@ describe('step 66: a notification when something waits', () => {
     expect(after.prepare('SELECT user_id FROM device_waits').all()).toEqual([{ user_id: 'bob' }]);
     after.close();
     const fresh = await tempDir('hub-step-66-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 67: apps with access', () => {
+  it('a database at 66 gets the four tables empty and chat_messages.app; grants and codes go with the account, tokens with their grant; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-67-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 19));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 66 });
+    for (const id of ['alice', 'bob']) db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, ?, 'x', '2026-12-01T00:00:00Z')").run(id, `${id} Example`);
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
+    for (const table of ['oauth_clients', 'oauth_grants', 'oauth_codes', 'oauth_tokens']) expect(rows(dataDir, `SELECT * FROM ${table}`), table).toEqual([]);
+    expect(rows<{ name: string }>(dataDir, 'PRAGMA table_info(chat_messages)').map((c) => c.name)).toContain('app');
+    const after = openHubDb(dataDir);
+    // An app without a secret has no secret's hash, one with a secret has one.
+    const client = after.prepare('INSERT INTO oauth_clients (id, kind, name, redirect_uris, auth_method, secret_hash, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?, 1, 1)');
+    client.run('mc_public', 'registered', 'Claude', '["https://claude.ai/api/mcp/auth_callback"]', 'none', null);
+    client.run('mc_secret', 'registered', 'Gemini', '["https://oauth-redirect.googleusercontent.com/r/x"]', 'client_secret_post', 'h');
+    expect(() => client.run('mc_bad', 'registered', 'X', '[]', 'none', 'h')).toThrow(/CHECK/);
+    expect(() => client.run('mc_bad', 'registered', 'X', '[]', 'client_secret_basic', null)).toThrow(/CHECK/);
+    expect(() => client.run('mc_bad', 'other', 'X', '[]', 'none', null)).toThrow(/CHECK/);
+    const grant = after.prepare("INSERT INTO oauth_grants (id, user_id, client_id, client_name, redirect_host, scope, rotates, created_at) VALUES (?, ?, 'mc_public', 'Claude', 'claude.ai', 'board:read', 1, 1)");
+    grant.run('mg_alice', 'alice');
+    grant.run('mg_bob', 'bob');
+    const token = after.prepare("INSERT INTO oauth_tokens (hash, grant_id, kind, expires_at) VALUES (?, ?, 'access', 1)");
+    token.run('t_alice', 'mg_alice');
+    token.run('t_bob', 'mg_bob');
+    const code = after.prepare("INSERT INTO oauth_codes (hash, user_id, client_id, client_name, redirect_uri, redirect_host, challenge, scope, rotates, expires_at) VALUES (?, ?, 'mc_public', 'Claude', 'https://claude.ai/cb', 'claude.ai', 'c', 'board:read', 1, 1)");
+    code.run('c_alice', 'alice');
+    code.run('c_bob', 'bob');
+    after.prepare("DELETE FROM users WHERE id = 'alice'").run();
+    expect(after.prepare('SELECT id FROM oauth_grants').all()).toEqual([{ id: 'mg_bob' }]);
+    expect(after.prepare('SELECT hash FROM oauth_tokens').all()).toEqual([{ hash: 't_bob' }]);
+    expect(after.prepare('SELECT hash FROM oauth_codes').all()).toEqual([{ hash: 'c_bob' }]);
+    after.prepare("DELETE FROM oauth_grants WHERE id = 'mg_bob'").run();
+    expect(after.prepare('SELECT hash FROM oauth_tokens').all()).toEqual([]);
+    // No account names an app: both stay until the store takes them away.
+    expect(after.prepare('SELECT id FROM oauth_clients ORDER BY id').all()).toEqual([{ id: 'mc_public' }, { id: 'mc_secret' }]);
+    after.close();
+    const fresh = await tempDir('hub-step-67-new-');
     openHubDb(fresh).close();
     const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
     expect(objects(dataDir)).toEqual(objects(fresh));

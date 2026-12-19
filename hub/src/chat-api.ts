@@ -114,12 +114,13 @@ const NO_TILE_CHAT = 'there is no tile chat of yours for this tile; open one fir
  * refused while nothing could run it or its queue is full; otherwise it is stored and its run queued.
  * The board's route and a channel (as if typed on the board) both come
  * here, so that what holds for one holds for the other. `channel` marks where it came from;
- * `person` is who signed in (the account's own person unless they act for the page account `user`).
+ * `person` is who signed in (the account's own person unless they act for the page account `user`);
+ * `app` is the name of the app it came through (apps with access, mcp-tools.ts).
  */
 export async function submitMessage(
   server: ServerParts,
   user: string,
-  input: { conversation: Conversation; text: string; attachments: ChatAttachment[]; key: string | null; channel?: ChannelName; person?: string },
+  input: { conversation: Conversation; text: string; attachments: ChatAttachment[]; key: string | null; channel?: ChannelName; person?: string; app?: string },
 ): Promise<Submitted> {
   const { conversation: chat, text, attachments, key } = input;
   const channel = input.channel ?? null;
@@ -159,7 +160,7 @@ export async function submitMessage(
   if (server.chat.queuedInMode(user, conversationMode(chat)) >= QUEUE_MAX) {
     return { ok: false, status: 429, code: 'queue_full', message: `${QUEUE_MAX} messages are already waiting; send this one when the agent has caught up` };
   }
-  const posted = server.chat.post(user, chat, text, ready.agent, key, attachments, channel, person);
+  const posted = server.chat.post(user, chat, text, ready.agent, key, attachments, channel, person, input.app ?? null);
   // The files wait for the runner now, a day at most (uploads.ts).
   if (attachments.length > 0) server.uploads.name(user, attachments.map((a) => a.id), posted.message.id);
   return { ok: true, status: 202, body: posted satisfies PostMessageResponse };

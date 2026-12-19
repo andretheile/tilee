@@ -57,6 +57,7 @@ export const NAMES_NO_ACCOUNT: Record<string, string> = {
   tile_library_files: 'the scripts the hub fetched from the two code hosts, by their path there; which account names one is tile_library_names\', which goes with the account, and a file nobody names any more goes at the collector\'s next round',
   tile_library_parts: 'what such a script names in turn, by path at its host: nobody\'s',
   tile_library_hub_days: 'what the hub fetched in a day, everyone\'s together; an account\'s deletion does not lower it',
+  oauth_clients: 'the apps as they identified themselves to the hub\'s authorization server; an app names no account, and goes when no grant names it',
 };
 
 /** Columns that name an account by their name, besides a foreign key to `users`. */
