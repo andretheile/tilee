@@ -14,6 +14,7 @@ For a contributor: the parts of Tilee, what talks to what, where trust ends, and
 | Workspace helpers | The start program, the services that run things as each Unix user, the shell shim, the database supervisor, the volume preparation | `runner/exec/` |
 | Workspace template | What a new workspace's repository starts from: the agents' manuals (`AGENTS.md`, `manual/`, `ASSISTANT.md`), `bin/board`, example tiles | `workspace-template/` |
 | Provisioner | Makes, stops and starts workspace containers for the hub; the only part that holds the Docker socket | `provisioner/src/` |
+| Apps with access | The hub as a remote MCP server for an AI app a person lets in (Claude, ChatGPT, Gemini), with its own OAuth authorization server: the consent page, the tokens, the tools, and the list that holds an app to at most an assistant chat run's rights. Only in server mode with `MCP=on` | `hub/src/mcp-*.ts`, `hub/src/oauth-*.ts`; the page's `shell/src/components/Authorize.tsx` and `Apps.tsx` |
 | Embedding service | Turns tiles and searches into vectors, for search by meaning | `embed/` |
 | Gallery | The starters, ideas in words, and the copy of the shared gallery | `gallery/` |
 | Publishing tools | Check and send a tile or site from another repository | `tools/publish/` |
@@ -38,13 +39,15 @@ flowchart LR
     Page -->|internal network| Embed["Embedding service"]
     Page -->|outbound| Outside["Mail relay, Telegram,<br/>galleries"]
     CI["Another repository's CI"] -->|"PUT /api/publish/…"| Proxy
+    Vendor["An AI app's vendor<br/>(an app a person let in)"] -->|"POST /api/mcp, /api/oauth/…"| Proxy
 ```
 
 - **The page** talks to the hub's API with its session cookie, and gets live updates on one event stream (`GET /api/events`). It never talks to a workspace.
 - **A tile** runs in a sandboxed frame from the second origin. It talks only to the page, by `postMessage`, through the SDK; the page reads and writes its data at the hub. The tile never sees the session or who is looking.
 - **A runner** always connects to the hub, never the other way round. It holds a stream open (`GET /api/workspace/triggers`) on which the hub sends requests (a chat message, a sign-in, a restore, a query of a tile), answers each (`POST /api/workspace/triggers/:id/result`), and uploads the board's files (`PUT /api/workspace/snapshot/draft` and `…/published`) and its history. While the stream is open, the workspace is online. On a server a workspace reaches the hub at `http://hub:4400` on its own Docker network; a workspace on a person's own computer uses HTTPS.
 - **The provisioner** connects to the hub's third listener, a Unix socket in a volume only the two share, receives jobs, and runs `scripts/add-workspace` and the like with the Docker socket.
-- **The hub** reaches out only to the embedding service on an internal network, to a mail relay, to Telegram, and to the galleries it follows.
+- **The hub** reaches out only to the embedding service on an internal network, to a mail relay, to Telegram, to the galleries it follows, and, with `MCP=on`, to the https address of an app's metadata document when a signed-in person opens that app's consent page.
+- **An AI app a person let in** calls the hub from its vendor's servers, never from the browser: discovery at `/.well-known/oauth-*`, sign-in through the consent page `/oauth/authorize` in the person's browser, tokens at `/api/oauth/token`, and its tool calls at `POST /api/mcp`. The hub never calls the app.
 
 ## Where the data is
 
@@ -66,7 +69,7 @@ An account's board lives in one of three places: on the hub alone, with no works
 2. **The hub and every workspace.** What a runner sends is input from a machine the hub does not control, possibly a stranger's computer. A workspace token acts for one account and reaches only the workspace's paths; an agent run gets a run token that ends with the run and may only what its kind of run may (`hub/src/auth.ts`): in a chat, the assistant changes the data its person may change, no more. Who sees what is decided in one place (`hub/src/shares.ts` with `hub/src/sharing.ts`), and only a person with a session can change it (`hub/src/auth.ts`).
 3. **Inside a workspace.** The runner, each agent CLI, the commands of builder and assistant runs, the scripts, the jobs, the database and each project run as Unix users of their own, so that a steered agent reaches only what its user reaches. The start program (`runner/exec/board-start`) gives up every right before anything else runs; the services in `runner/exec/board_exec.py` are the only way from one user to another. [`operator-guide.md`](operator-guide.md) describes it for operators.
 4. **The hub and the provisioner.** The provisioner holds the Docker socket and takes from the hub only a job's kind, a handle and a token; image, limits, mounts and commands come from its own settings and scripts.
-5. **The hub and the outside.** A gallery's ideas, a publish from another repository, a mail address and a Telegram message are a stranger's input: each is checked before the hub keeps or shows it.
+5. **The hub and the outside.** A gallery's ideas, a publish from another repository, a mail address and a Telegram message are a stranger's input: each is checked before the hub keeps or shows it. An app a person let in (`MCP=on`) reaches the board from its vendor's servers with a token that works only at `/api/mcp`, and only for what that person allowed and what an assistant chat run may (`hub/src/mcp-rights.ts`); what it reads then leaves the server for that vendor, and the hub cannot see what the vendor does with it.
 6. **The server's operator** can read everything on the server. Nothing in the product protects people from the person who runs their server.
 
 ## Two flows
