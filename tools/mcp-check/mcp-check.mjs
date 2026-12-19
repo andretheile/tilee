@@ -8,8 +8,10 @@
 //
 // The steps of the plan's verification (section 7, item 6), one line each (`ok` or `FAIL`):
 //
-//  1. the hub starts (MODE=server MCP=on PUBLIC_ORIGIN=http://localhost:<port>), with an environment
-//     of its own: nothing of the caller's environment but PATH and HOME reaches it;
+//  1. the hub starts (MODE=server MCP=on PUBLIC_ORIGIN=http://localhost:<port>, MCP_REDIRECT_HOSTS
+//     the default and Google's relay host with the path of one project, as an owner adds it for
+//     Gemini), with an environment of its own: nothing of the caller's environment but PATH and HOME
+//     reaches it;
 //  2. an invite (hub:admin invite), its acceptance with a password, and a sign-in (the session cookie);
 //  3. a workspace token (hub:admin workspace-token), and a board of one tile, published and draft,
 //     with some data;
@@ -26,7 +28,10 @@
 //     refresh token again is refused and ends the grant, the newest refresh and access tokens are
 //     dead, and the hub logs `oauth.reuse grant=…`;
 // 11. a fresh grant, its revocation, POST /api/mcp with its access token answering 401, and Settings
-//     listing no app.
+//     listing no app;
+// 12. Gemini: a registration returning to another project on Google's relay host is refused, one
+//     returning to the listed project gets a secret; the consent, the token endpoint with
+//     client_secret_post, a refresh that keeps the refresh token, its revocation and 401 after it.
 //
 // Exit code 0 when every step holds; 1 at the first that does not, after the hub's last lines of
 // output; 2 when the hub does not start.
@@ -44,6 +49,9 @@ const NODE_FLAGS = ['--disable-warning=ExperimentalWarning'];
 const MODERN = '2026-07-28';
 const LEGACY = '2025-06-18';
 const REDIRECT = 'https://claude.ai/api/mcp/auth_callback';
+/** Gemini's return address: Google's relay host, with the path of the project the owner listed. */
+const GEMINI_REDIRECT = 'https://oauth-redirect.googleusercontent.com/r/mcp-check-project';
+const REDIRECT_HOSTS = 'claude.ai,claude.com,chatgpt.com,oauth-redirect.googleusercontent.com/r/mcp-check-project';
 const PASSWORD = 'a password made up for this check';
 const HANDLE = 'checker';
 /** The store's grace for a rotating refresh token (oauth-store.ts, REFRESH_GRACE_MS), and a margin. */
@@ -90,7 +98,7 @@ async function main() {
   const port = await freePort();
   const widgetPort = await freePort();
   const origin = `http://localhost:${port}`;
-  const env = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? os.homedir(), MODE: 'server', MCP: 'on', DATA_DIR: dataDir, PORT: String(port), WIDGET_PORT: String(widgetPort), PUBLIC_ORIGIN: origin };
+  const env = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? os.homedir(), MODE: 'server', MCP: 'on', MCP_REDIRECT_HOSTS: REDIRECT_HOSTS, DATA_DIR: dataDir, PORT: String(port), WIDGET_PORT: String(widgetPort), PUBLIC_ORIGIN: origin };
   const output = [];
   const hub = spawn(process.execPath, [...NODE_FLAGS, path.join(ROOT, 'hub/src/main.ts')], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const stream of [hub.stdout, hub.stderr]) stream.on('data', (chunk) => output.push(...String(chunk).split('\n').filter(Boolean)));
@@ -316,6 +324,31 @@ async function main() {
       const grants = await call('GET', '/api/oauth/grants', { browser: true });
       expect(grants.status === 200 && grants.body?.grants?.length === 0, `Settings lists ${JSON.stringify(grants.body).slice(0, 300)}`);
       return '401';
+    });
+
+    await run('Gemini: its own project only, a secret, client_secret_post, a refresh that keeps its token, revocation', async () => {
+      const foreign = await call('POST', serverDoc.registration_endpoint, { json: { client_name: 'Gemini', redirect_uris: ['https://oauth-redirect.googleusercontent.com/r/someone-elses-project'] } });
+      expect(foreign.status === 400 && foreign.body?.error === 'invalid_redirect_uri', `another project's return address answered ${foreign.status} ${foreign.text.slice(0, 300)}`);
+      const made = await call('POST', serverDoc.registration_endpoint, { json: { client_name: 'Gemini', redirect_uris: [GEMINI_REDIRECT], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] } });
+      expect(made.status === 201 && made.body?.client_secret?.startsWith('bmk_'), `the registration answered ${made.status} ${made.text.slice(0, 300)}`);
+      const secret = { client_id: made.body.client_id, client_secret: made.body.client_secret };
+      const { verifier, challenge } = pkce();
+      const query = new URLSearchParams({ response_type: 'code', client_id: secret.client_id, redirect_uri: GEMINI_REDIRECT, code_challenge: challenge, code_challenge_method: 'S256', state: 'g-state' }).toString();
+      const look = await call('GET', `/api/oauth/authorization?${query}`, { browser: true });
+      expect(look.status === 200 && look.body?.ok === true && look.body.returnsTo?.host === 'oauth-redirect.googleusercontent.com', `the look answered ${look.status} ${look.text.slice(0, 300)}`);
+      const decided = await call('POST', '/api/oauth/authorization', { browser: true, json: { query, allow: true, scopes: ['board:read'], password: PASSWORD } });
+      expect(decided.status === 200 && typeof decided.body?.back === 'string', `the decision answered ${decided.status} ${decided.text.slice(0, 300)}`);
+      const back = new URL(decided.body.back);
+      expect(`${back.origin}${back.pathname}` === GEMINI_REDIRECT && back.searchParams.get('state') === 'g-state', `back goes to ${back.origin}${back.pathname}`);
+      const tokens = await call('POST', serverDoc.token_endpoint, { form: { grant_type: 'authorization_code', code: back.searchParams.get('code'), code_verifier: verifier, redirect_uri: GEMINI_REDIRECT, ...secret } });
+      expect(tokens.status === 200 && tokens.body?.access_token?.startsWith('bma_'), `the token endpoint answered ${tokens.status} ${tokens.text.slice(0, 300)}`);
+      const next = await call('POST', serverDoc.token_endpoint, { form: { grant_type: 'refresh_token', refresh_token: tokens.body.refresh_token, ...secret } });
+      expect(next.status === 200 && next.body.refresh_token === tokens.body.refresh_token, `the refresh answered ${next.status} ${next.text.slice(0, 300)}`);
+      expect((await legacy(next.body.access_token, 'ping')).status === 200, 'the refreshed access token does not work');
+      const revoked = await call('POST', serverDoc.revocation_endpoint, { form: { token: tokens.body.refresh_token, token_type_hint: 'refresh_token', ...secret } });
+      expect(revoked.status === 200, `the revocation answered ${revoked.status} ${revoked.text.slice(0, 300)}`);
+      expect((await legacy(next.body.access_token, 'ping')).status === 401, 'the access token still works after the revocation');
+      return 'revoked';
     });
     console.log('every step holds');
     return 0;

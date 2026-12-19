@@ -13,7 +13,8 @@
 //   the singular private_key_jwt) and `client_id` alone at the token endpoint, `iss` on the answer,
 //   `resource` on both requests; the modern revision
 //   (server/discover, tools/call with its headers); a rotating refresh; revocation of the access token.
-// - Gemini: the root server document, registration without an auth method (a secret is issued),
+// - Gemini: on a server whose owner added Google's relay host with the paths of their project; the
+//   root server document, registration without an auth method (a secret is issued),
 //   `client_secret_post`, no `resource`, no `scope`; the legacy era without a session; refreshes
 //   that keep the refresh token; revocation with HTTP Basic, as at unlinking.
 
@@ -23,7 +24,7 @@ import { ACCESS_TTL_MS } from '../src/oauth-store.ts';
 import { hashPassword } from '../src/secrets.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
 import { boardFiles, removeTempDirs } from './helpers.ts';
-import { createMcpWorld, oauthOf, pkce } from './mcp-world.ts';
+import { createMcpWorld, oauthOf, pkce, WITH_GEMINI } from './mcp-world.ts';
 import { BASE, type World } from './world.ts';
 
 const PASSWORD = 'a made-up password for these tests';
@@ -47,7 +48,7 @@ beforeEach(async () => {
   world = await createMcpWorld({
     now: () => Date.now() + shift,
     clientMetadataFetch: { ca: standIn.ca, policy: allowOnly('127.0.0.1'), lookup: testLookup({ 'claude.ai': ['127.0.0.1'], 'chatgpt.com': ['127.0.0.1'] }) },
-  });
+  }, WITH_GEMINI);
   world.addUser('ann');
   world.hub.context.server!.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(HASH, 'ann');
   for (const kind of ['published', 'draft']) {

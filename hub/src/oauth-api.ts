@@ -45,7 +45,7 @@
 // - `client_id` once: an `mc_` id of a registered app, or the https address of the app's metadata
 //   document, fetched now (oauth-clients.ts). Problems with the app (`unknown_app`,
 //   `app_unreadable`) and then with `redirect_uri` (`return_address`: not one the app named, more
-//   than one, left out while the app names several, or a host MCP_REDIRECT_HOSTS does not allow) are
+//   than one, left out while the app names several, or an address MCP_REDIRECT_HOSTS does not allow) are
 //   shown on the page and never sent back: an address the hub cannot trust gets nothing.
 // - From then on a problem goes back to the app, as a `back` address the page offers: the return
 //   address with `error`, `error_description`, `state` (when it was one of at most 2,000

@@ -10,8 +10,9 @@
 //   none and private_key_jwt, the singular private_key_jwt), and `client_id` alone at the token
 //   endpoint; the resource document at the root; `iss` on success and on `access_denied`, equal to
 //   the issuer character for character; `resource` on both requests; a read-only grant.
-// - Gemini: the root server document first; registration without an auth method, so a secret is
-//   issued; `client_secret_post`; no `resource`, no `scope`; refreshes return the same token;
+// - Gemini: on a server whose owner added Google's relay host with the paths of their project
+//   (another project's address is refused); the root server document first; registration without
+//   an auth method, so a secret is issued; `client_secret_post`; no `resource`, no `scope`; refreshes return the same token;
 //   revocation ends the grant.
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -19,7 +20,7 @@ import { ACCESS_TTL_MS, REFRESH_GRACE_MS } from '../src/oauth-store.ts';
 import { hashPassword } from '../src/secrets.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
 import { removeTempDirs } from './helpers.ts';
-import { createMcpWorld, oauthOf, pkce } from './mcp-world.ts';
+import { createMcpWorld, oauthOf, pkce, WITH_GEMINI } from './mcp-world.ts';
 import { BASE, type World } from './world.ts';
 
 const PASSWORD = 'a made-up password for these tests';
@@ -42,7 +43,7 @@ beforeEach(async () => {
   world = await createMcpWorld({
     now: () => Date.now() + shift,
     clientMetadataFetch: { ca: standIn.ca, policy: allowOnly('127.0.0.1'), lookup: testLookup({ 'claude.ai': ['127.0.0.1'], 'chatgpt.com': ['127.0.0.1'] }) },
-  });
+  }, WITH_GEMINI);
   world.addUser('ann');
   world.hub.context.server!.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(HASH, 'ann');
 });
@@ -180,6 +181,16 @@ describe('Gemini', () => {
     expect((await world.hub.shellApp.request(`${BASE}/.well-known/openid-configuration`)).status).toBe(404);
     expect(server).toMatchObject({ response_types_supported: ['code'], grant_types_supported: ['authorization_code', 'refresh_token'] });
     expect(server.revocation_endpoint).toBe(`${BASE}/api/oauth/revoke`);
+
+    // The server's owner added Google's relay host with the paths of their own project: another
+    // project's return address on the same host is refused, and the log names its path.
+    const foreign = await world.hub.shellApp.request(server.registration_endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ client_name: 'Gemini', redirect_uris: ['https://oauth-redirect.googleusercontent.com/r/someone-elses-project'] }),
+    });
+    expect([foreign.status, ((await foreign.json()) as { error: string }).error]).toEqual([400, 'invalid_redirect_uri']);
+    expect(world.log).toContain('oauth.redirect-host-refused host=oauth-redirect.googleusercontent.com path=/r/someone-elses-project');
 
     const redirect = 'https://oauth-redirect.googleusercontent.com/r/tilee-project';
     const registered = await world.hub.shellApp.request(server.registration_endpoint, {

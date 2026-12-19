@@ -20,15 +20,15 @@
 //   Grants made earlier go on working; their tokens never fetch.
 // - An app that registered (POST /api/oauth/register, RFC 7591) is known by its `mc_` id alone.
 //
-// A registration is read here too (registration): `redirect_uris` (1 to 5; each https on a host
+// A registration is read here too (registration): `redirect_uris` (1 to 5; each https at an address
 // MCP_REDIRECT_HOSTS allows, or http on this machine with `loopback`; no fragment), `client_name`,
 // `token_endpoint_auth_method` (none, client_secret_basic, client_secret_post; absent is
 // client_secret_basic, as the RFC says), `grant_types` (its values other than authorization_code and
 // refresh_token are dropped; at least one of the two is left) and `response_types` (holding code;
 // the others are dropped). The answer names what was taken (RFC 7591 3.2.1). Everything else is
-// ignored; `logo_uri` and `client_uri` are never fetched. A return address on a host that is not
-// allowed is logged by its host (`oauth.redirect-host-refused host=…`), so that the operator learns
-// which one to add.
+// ignored; `logo_uri` and `client_uri` are never fetched. A return address that is not allowed is
+// logged by its host (`oauth.redirect-host-refused host=…`), and by its path too when the host is
+// listed with paths only (`path=…`), so that the operator learns which entry to add.
 //
 // The return address of an authorization (returnAddress): the one asked, which must be one the app
 // named, character for character; on this machine its port may differ (RFC 8252); left out only
@@ -316,6 +316,9 @@ export class ClientDocuments {
   }
 
   #refusedHost(url: URL): void {
-    this.#log(`oauth.redirect-host-refused host=${url.host}`);
+    // On a host listed with paths only, the path says which entry is missing (such as Gemini's project).
+    const entries = this.#settings.redirectHosts.filter((entry) => entry.host === url.hostname.toLowerCase());
+    const byPath = entries.length > 0 && entries.every((entry) => entry.path !== null);
+    this.#log(`oauth.redirect-host-refused host=${url.host}${byPath ? ` path=${url.pathname.slice(0, 200)}` : ''}`);
   }
 }

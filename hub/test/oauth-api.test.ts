@@ -199,6 +199,7 @@ describe('registration', () => {
       [{ redirect_uris: ['not an address'] }, 'invalid_redirect_uri'],
       [{ redirect_uris: [42] }, 'invalid_redirect_uri'],
       [{ redirect_uris: ['https://grok.example/callback'] }, 'invalid_redirect_uri'],
+      [{ redirect_uris: ['https://oauth-redirect.googleusercontent.com/r/p'] }, 'invalid_redirect_uri'],
       [{ redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'private_key_jwt' }, 'invalid_client_metadata'],
       [{ redirect_uris: [APP_REDIRECT], grant_types: ['implicit'] }, 'invalid_client_metadata'],
       [{ redirect_uris: [APP_REDIRECT], grant_types: 'authorization_code' }, 'invalid_client_metadata'],
@@ -211,6 +212,7 @@ describe('registration', () => {
     }
     expect(world.log).toContain('oauth.redirect-host-refused host=grok.example');
     expect(world.log).toContain('oauth.redirect-host-refused host=claude.ai:8443');
+    expect(world.log).toContain('oauth.redirect-host-refused host=oauth-redirect.googleusercontent.com');
     expect((await register({ redirect_uris: [APP_REDIRECT] }, { 'content-type': 'text/plain' })).status).toBe(415);
     expect((await register(JSON.stringify({ redirect_uris: [APP_REDIRECT], client_name: 'x'.repeat(17 * 1024) }))).status).toBe(413);
     expect((await world.request('GET', '/api/oauth/register')).status).toBe(405);
@@ -226,12 +228,12 @@ describe('registration', () => {
     const again = await register({ client_name: 'Claude', redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none' });
     expect(again.body.client_id).toBe(first.body.client_id);
 
-    const secret = await register({ client_name: 'Gemini', redirect_uris: ['https://oauth-redirect.googleusercontent.com/r/p'] });
+    const secret = await register({ client_name: 'Gemini', redirect_uris: [APP_REDIRECT] });
     expect(secret.status).toBe(201);
     expect(secret.body.token_endpoint_auth_method).toBe('client_secret_basic');
     expect(secret.body.client_secret).toMatch(/^bmk_/);
     expect(secret.body.client_secret_expires_at).toBe(0);
-    const other = await register({ client_name: 'Gemini', redirect_uris: ['https://oauth-redirect.googleusercontent.com/r/p'] });
+    const other = await register({ client_name: 'Gemini', redirect_uris: [APP_REDIRECT] });
     expect(other.body.client_id).not.toBe(secret.body.client_id);
     expect(other.body.client_secret).not.toBe(secret.body.client_secret);
     // A name without one is the return address's host; a long or broken one is one line of 80.

@@ -12,9 +12,12 @@ import { BASE, createWorld, type World } from './world.ts';
 /** Where the test apps send a person back. */
 export const APP_REDIRECT = 'https://claude.ai/api/mcp/auth_callback';
 
-/** createWorld with MCP on. */
-export async function createMcpWorld(options: Parameters<typeof createWorld>[0] = {}): Promise<World> {
-  return createWorld({ ...options, config: { ...options.config, mcp: parseMcpSettings(true, undefined, BASE) } });
+/** MCP_REDIRECT_HOSTS of a server whose owner added Gemini's return addresses, those of the project `tilee-project`. */
+export const WITH_GEMINI = 'claude.ai,claude.com,chatgpt.com,oauth-redirect.googleusercontent.com/r/tilee-project,oauth-redirect.googleusercontent.com/a/tilee-project';
+
+/** createWorld with MCP on, with the default return hosts or `redirectHosts` as MCP_REDIRECT_HOSTS. */
+export async function createMcpWorld(options: Parameters<typeof createWorld>[0] = {}, redirectHosts?: string): Promise<World> {
+  return createWorld({ ...options, config: { ...options.config, mcp: parseMcpSettings(true, redirectHosts, BASE) } });
 }
 
 /** The store of a world made by createMcpWorld. */

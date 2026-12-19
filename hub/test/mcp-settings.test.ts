@@ -15,12 +15,12 @@ describe('MCP and MCP_REDIRECT_HOSTS', () => {
     expect(parseMcpSettings(false, 'not a host', 'http://192.168.1.5')).toBeNull();
   });
 
-  it('default to the four hosts the vendors return to, with the origin as issuer and /api/mcp as resource', () => {
-    expect(DEFAULT_REDIRECT_HOSTS).toEqual(['claude.ai', 'claude.com', 'chatgpt.com', 'oauth-redirect.googleusercontent.com']);
+  it('default to the three hosts Claude and ChatGPT return to, with the origin as issuer and /api/mcp as resource', () => {
+    expect(DEFAULT_REDIRECT_HOSTS).toEqual(['claude.ai', 'claude.com', 'chatgpt.com']);
     expect(parseMcpSettings(true, undefined, ORIGIN)).toEqual({
       issuer: ORIGIN,
       resource: `${ORIGIN}${MCP_PATH}`,
-      redirectHosts: DEFAULT_REDIRECT_HOSTS,
+      redirectHosts: DEFAULT_REDIRECT_HOSTS.map((host) => ({ host, path: null })),
       anyHost: false,
       loopback: false,
     });
@@ -30,9 +30,16 @@ describe('MCP and MCP_REDIRECT_HOSTS', () => {
   });
 
   it('take a list of their own, with `loopback` and `*`, in any case and with spaces', () => {
-    expect(parseMcpSettings(true, ' Claude.AI , loopback,claude.ai ', ORIGIN)).toMatchObject({ redirectHosts: ['claude.ai'], loopback: true, anyHost: false });
+    expect(parseMcpSettings(true, ' Claude.AI , loopback,claude.ai ', ORIGIN)).toMatchObject({ redirectHosts: [{ host: 'claude.ai', path: null }], loopback: true, anyHost: false });
     expect(parseMcpSettings(true, '*', ORIGIN)).toMatchObject({ redirectHosts: [], loopback: false, anyHost: true });
-    for (const bad of ['claude.ai/x', 'https://claude.ai', 'claude.ai:443', 'localhost', '*.claude.ai', ',', 'exa mple.org']) {
+    // A host with a path: the host in lower case, the path as written, without a slash at its end.
+    expect(parseMcpSettings(true, 'OAuth-Redirect.googleusercontent.com/r/My-Project/, claude.ai/, oauth-redirect.googleusercontent.com/r/My-Project', ORIGIN)).toMatchObject({
+      redirectHosts: [
+        { host: 'oauth-redirect.googleusercontent.com', path: '/r/My-Project' },
+        { host: 'claude.ai', path: null },
+      ],
+    });
+    for (const bad of ['https://claude.ai', 'claude.ai:443', 'claude.ai:443/x', 'localhost', 'localhost/x', '*.claude.ai', ',', 'exa mple.org', 'claude.ai/a//b', 'claude.ai/a/../b', 'claude.ai/./a', 'claude.ai/a%2fb', 'claude.ai/a?b', 'claude.ai/a#b', 'claude.ai/a b']) {
       expect(() => parseMcpSettings(true, bad, ORIGIN), bad).toThrow(/MCP_REDIRECT_HOSTS/);
     }
   });
@@ -50,7 +57,8 @@ describe('MCP and MCP_REDIRECT_HOSTS', () => {
     expect(allowed(undefined, 'https://claude.ai/api/mcp/auth_callback')).toBe(true);
     expect(allowed(undefined, 'https://CLAUDE.ai/api/mcp/auth_callback')).toBe(true);
     expect(allowed(undefined, 'https://chatgpt.com/connector_platform_oauth_redirect')).toBe(true);
-    expect(allowed(undefined, 'https://oauth-redirect.googleusercontent.com/r/abc')).toBe(true);
+    // Google's relay host passes a code on to whichever project the path names: not by default.
+    expect(allowed(undefined, 'https://oauth-redirect.googleusercontent.com/r/abc')).toBe(false);
     // Not a subdomain, not a look-alike, not plain http, not another port, not a user name in front.
     expect(allowed(undefined, 'https://evil.claude.ai/cb')).toBe(false);
     expect(allowed(undefined, 'https://claude.ai.evil.example/cb')).toBe(false);
@@ -60,6 +68,37 @@ describe('MCP and MCP_REDIRECT_HOSTS', () => {
     expect(allowed(undefined, 'https://evil.example/cb')).toBe(false);
     // Another scheme is never a return address.
     expect(allowed('*', 'javascript://claude.ai/x')).toBe(false);
+  });
+
+  it('with a path in an entry, allow that path and what lies below it, in whole segments, as the URL parser reads it', () => {
+    const google = 'oauth-redirect.googleusercontent.com/r/my-project';
+    const at = (uri: string) => allowed(google, uri);
+    expect(at('https://oauth-redirect.googleusercontent.com/r/my-project')).toBe(true);
+    expect(at('https://OAUTH-REDIRECT.googleusercontent.com/r/my-project/')).toBe(true);
+    expect(at('https://oauth-redirect.googleusercontent.com/r/my-project/callback')).toBe(true);
+    expect(at('https://oauth-redirect.googleusercontent.com/r/my-project?x=1')).toBe(true);
+    // A sibling that only starts alike, another project, the host alone, the path in another case.
+    expect(at('https://oauth-redirect.googleusercontent.com/r/my-project-2')).toBe(false);
+    expect(at('https://oauth-redirect.googleusercontent.com/r/my-projectx/cb')).toBe(false);
+    expect(at('https://oauth-redirect.googleusercontent.com/r/someone-elses-project')).toBe(false);
+    expect(at('https://oauth-redirect.googleusercontent.com/')).toBe(false);
+    expect(at('https://oauth-redirect.googleusercontent.com/r')).toBe(false);
+    expect(at('https://oauth-redirect.googleusercontent.com/R/my-project')).toBe(false);
+    // Dot segments, plain or encoded, and a backslash do not step out; an encoded slash or dot below is refused.
+    for (const out of ['/r/my-project/../other', '/r/my-project/%2e%2e/other', '/r/my-project/.%2E/other', '/r/my-project\\..\\other', '/r/my-project/./../../a/other']) {
+      expect(at(`https://oauth-redirect.googleusercontent.com${out}`), out).toBe(false);
+    }
+    for (const encoded of ['/r/my-project/%2e%2e%2fother', '/r/my-project/x%2F..%2F..%2Fother', '/r/my-project/%5c..', '/r/my-project%2f..%2fother']) {
+      expect(at(`https://oauth-redirect.googleusercontent.com${encoded}`), encoded).toBe(false);
+    }
+    expect(at('https://oauth-redirect.googleusercontent.com/r/my-project/./cb')).toBe(true);
+    // The rest holds as for a host: https, no port, no user name; and another host is not let in.
+    expect(at('http://oauth-redirect.googleusercontent.com/r/my-project')).toBe(false);
+    expect(at('https://oauth-redirect.googleusercontent.com:8443/r/my-project')).toBe(false);
+    expect(at('https://u@oauth-redirect.googleusercontent.com/r/my-project')).toBe(false);
+    expect(at('https://claude.ai/r/my-project')).toBe(false);
+    // A host listed alone as well admits any path on it.
+    expect(allowed(`${google},oauth-redirect.googleusercontent.com`, 'https://oauth-redirect.googleusercontent.com/r/other')).toBe(true);
   });
 
   it('let apps on the person\'s own computer return only with `loopback`, on any port', () => {
@@ -82,7 +121,7 @@ describe('MCP and MCP_REDIRECT_HOSTS', () => {
     expect(loadConfig({ MODE: 'server', MCP: 'on', MCP_REDIRECT_HOSTS: 'claude.ai,loopback' }, []).mcp).toEqual({
       issuer: 'http://localhost:4400',
       resource: 'http://localhost:4400/api/mcp',
-      redirectHosts: ['claude.ai'],
+      redirectHosts: [{ host: 'claude.ai', path: null }],
       anyHost: false,
       loopback: true,
     });
