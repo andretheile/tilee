@@ -14,6 +14,16 @@ import { StandInRunner, recordedRun } from '../load/runner.mjs';
 import { addressOf, eachLimited } from '../load/seed.mjs';
 import { SleepDriver } from '../load/sleep.mjs';
 import { Recorder } from '../load/stats.mjs';
+import { PROBE } from './drivers.mjs';
+
+/**
+ * The tile the scenarios' own writes go to (drivers.mjs, DataWriter): in the workspace, not on the
+ * board, so that the load benchmark's activity never touches it. A runner uploads it with its board.
+ */
+const PROBE_FILES = {
+  [`widgets/${PROBE}/index.html`]: '<!doctype html>\n<html><head><meta charset="utf-8"><title>Probe</title></head><body><p id="seq"></p></body></html>\n',
+  [`widgets/${PROBE}/widget.json`]: `${JSON.stringify({ version: 1, title: 'Probe', description: 'Where the stress scenarios write.', size: { w: 3, h: 2 } }, null, 2)}\n`,
+};
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -62,10 +72,11 @@ export class World {
     return new StageMeter(this.hub, this.dataDir, name, this.recorder);
   }
 
-  /** The runner of account number `i`, not started. */
+  /** The runner of account number `i`, not started; its board has the probe tile too. */
   runnerOf(i, { runMs = this.options.runMs, recorder = this.recorder } = {}) {
     const board = boardOf(i, this.options.tiles, { query: this.accounts[i].query });
-    const account = { ...this.accounts[i], files: board.files, commit: board.commit, history: board.history };
+    const files = { ...board.files, ...PROBE_FILES };
+    const account = { ...this.accounts[i], files, commit: board.commit, history: board.history };
     return new StandInRunner({ origin: this.hub.origin, account, address: addressOf(i, 'runner'), recorder, run: this.run, runMs });
   }
 

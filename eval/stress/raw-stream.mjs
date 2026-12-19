@@ -116,6 +116,16 @@ export class RawStream {
     }
   }
 
+  /**
+   * A stream that does not read learns that the hub cut it only when it reads again: this reads what
+   * waited and throws it away, and resolves after `ms` with whether the stream has ended.
+   */
+  async drain(ms = 2000) {
+    this.socket?.resume();
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    return this.ended;
+  }
+
   close() {
     this.closed = true;
     this.socket?.destroy();

@@ -43,7 +43,7 @@ export async function restartScenario(world, o, { signal, restarts, bounds }) {
   const activity = world.activity(loaded, { rate: o.rate });
   const chats = new ChatLoop(chatPages, { pauseMs: bounds.chatPauseMs });
   chats.start();
-  const writer = new DataWriter(loaded, { everyMs: bounds.writeEveryMs });
+  const writer = new DataWriter(chatPages, { everyMs: bounds.writeEveryMs });
   writer.start();
 
   const stageMs = o.seconds * 1000;
@@ -162,7 +162,7 @@ export async function restartScenario(world, o, { signal, restarts, bounds }) {
   const pageLast = Math.max(...restartsDone.map((r) => r.pages.last ?? Infinity));
   const allBack = restartsDone.every((r) => r.allBack);
   const writesLost = restartsDone.reduce((sum, r) => sum + r.writes.lost.length, 0) + lastWrites.lost.length;
-  const writesChecked = restartsDone.reduce((sum, r) => sum + r.writes.pages - r.writes.unread, 0);
+  const writesChecked = restartsDone.reduce((sum, r) => sum + r.writes.checked, 0);
   const unread = restartsDone.reduce((sum, r) => sum + r.writes.unread, 0);
   const logErrors = restartsDone.reduce((sum, r) => sum + r.logErrors, 0);
   if (unread > 0) notes.push(`${unread} read-backs of a page's entry failed after a start and were not checked`);

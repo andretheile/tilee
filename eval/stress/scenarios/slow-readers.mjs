@@ -23,7 +23,7 @@ const WRITE_BYTES = 64 * 1024;
 /** What the hub keeps at most for one stream that is not read (STREAM_BACKLOG_BYTES in hub/src/sse.ts). */
 const STREAM_BACKLOG_BYTES = 2 * 1024 * 1024 + 64 * 1024;
 /** Room above the backlogs for everything else the stage costs: the loud chats and writes themselves. */
-const MEMORY_ROOM_BYTES = 100 * 1024 * 1024;
+const MEMORY_ROOM_BYTES = 100 * 1e6;
 
 export default {
   name: 'slow-readers',
@@ -40,7 +40,8 @@ export default {
     const otherIndices = [...Array(Math.min(o.runners, world.accounts.length)).keys()].slice(loud);
     await world.addRunners([...loudIndices, ...otherIndices]);
     // The loud pages' own requests are kept apart: the others' are compared with the baseline.
-    const loudPages = (await world.addPages(loudIndices, { trackRuns: true, recorder: new Recorder() })).filter((p) => p.board);
+    const loudRecorder = new Recorder();
+    const loudPages = (await world.addPages(loudIndices, { trackRuns: true, recorder: loudRecorder })).filter((p) => p.board);
     const pageCount = Math.max(0, Math.min(o.pages, world.accounts.length - loud));
     const others = (await world.addPages([...Array(pageCount).keys()].map((i) => i + loud))).filter((p) => p.board);
     world.log(`  ${loudPages.length} loud accounts, ${others.length} other pages`);
@@ -62,6 +63,7 @@ export default {
     world.onEnd(() => slow.forEach((s) => s.stream.close()));
     await Promise.all(slow.map((s) => s.stream.open()));
     world.log(`  ${slow.length} slow streams open; the loud accounts chat and write`);
+    loudRecorder.reset();
     const meter = world.meter('slow readers');
     activity = world.activity(others, { rate: o.rate });
     const chats = new ChatLoop(loudPages, { pauseMs: 0, waitMs: o.runMs + 60_000 });
@@ -72,8 +74,10 @@ export default {
     await writer.stop();
     await chats.stop();
     await world.stopActivity(activity);
-    const stage = meter.finish();
-    const cut = slow.filter((s) => s.stream.ended).length;
+    const stage = meter.finish({ loud: loudRecorder.summary() });
+    const hubStreamsAtEnd = world.hub.loadReport()?.streams ?? null;
+    const cut = (await Promise.all(slow.map((s) => s.stream.drain()))).filter(Boolean).length;
+    const loudWrites = [...writer.state.values()].reduce((sum, st) => sum + st.acked, 0);
 
     // The hub's memory over the stage, from its observer: the most, and the growth in its last half.
     const lines = world.hub.observed(0).lines.filter((l) => l.at >= Date.now() - stage.seconds * 1000);
@@ -107,7 +111,9 @@ export default {
       numbers: {
         slow: slow.length,
         cut,
-        hubStreams: stage.hubReport?.streams ?? null,
+        loudWrites,
+        loudEventMB: Math.round((loudWrites * WRITE_BYTES) / 1e6),
+        hubStreams: hubStreamsAtEnd,
         rssBaselineMB: rssBaseline === null ? null : Math.round(rssBaseline / 1e6),
         rssMaxMB: rssMax === null ? null : Math.round(rssMax / 1e6),
         growthMBPerMinute,

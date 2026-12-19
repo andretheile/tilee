@@ -12,7 +12,7 @@
 
 import { sleep } from './world.mjs';
 
-/** The data entry the writer writes: a name no tile of the seeded boards has. */
+/** The tile whose data the writer writes: the runners of the scenarios upload it with their boards (world.mjs). */
 export const PROBE = 'stress-probe';
 
 export class ChatLoop {
@@ -61,7 +61,7 @@ export class ChatLoop {
 
 export class DataWriter {
   /**
-   * @param {import('../load/page.mjs').StandInPage[]} pages
+   * @param {import('../load/page.mjs').StandInPage[]} pages pages of accounts whose runner is connected (its board has the tile)
    * @param {{ everyMs: number, padBytes?: number }} options the pause between a page's writes (random, up to twice), and text added to each write to make it this much larger
    */
   constructor(pages, { everyMs, padBytes = 0 }) {
@@ -106,11 +106,12 @@ export class DataWriter {
 
   /**
    * Reads every page's entry back (while paused): a page whose hub holds less than its last
-   * acknowledged write lost it. Returns the pages checked, the writes acknowledged, and the losses.
+   * acknowledged write lost it. Returns the pages checked (those with a write acknowledged), the writes acknowledged, and the losses.
    * A page whose read fails counts as unread, not as lost.
    */
   async check() {
     let acked = 0;
+    let checked = 0;
     let unread = 0;
     const lost = [];
     await Promise.all(
@@ -123,11 +124,12 @@ export class DataWriter {
           unread += 1;
           return;
         }
+        checked += 1;
         const seq = entry.data?.seq ?? 0;
         if (seq < state.acked || seq > state.sent) lost.push({ acked: state.acked, sent: state.sent, read: seq });
       }),
     );
-    return { pages: this.pages.length, acked, unread, lost };
+    return { pages: this.pages.length, checked, acked, unread, lost };
   }
 
   async stop() {
