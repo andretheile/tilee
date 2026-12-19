@@ -62,6 +62,8 @@ export interface HelpFacts {
   terms: boolean | null;
   /** The server proposes tiles to the product's gallery through its App, after an administrator looked. */
   galleryProposals: boolean | null;
+  /** A person can let an AI app of their own use their board through MCP (MCP). */
+  apps: boolean | null;
 }
 
 /** What the page knows when it could not ask. */
@@ -80,6 +82,7 @@ export const UNKNOWN_FACTS: HelpFacts = {
   imprint: null,
   terms: null,
   galleryProposals: null,
+  apps: null,
 };
 
 /** The facts of the sign-in options; all unknown without an answer. */
@@ -102,6 +105,7 @@ export function helpFacts(options: SigninOptions | null): HelpFacts {
     imprint: options.imprint,
     terms: options.terms === true,
     galleryProposals: options.galleryProposals === true,
+    apps: options.apps === true,
   };
 }
 
@@ -117,7 +121,7 @@ export const HELP_DEPENDS: Record<HelpPartId, readonly (keyof HelpFacts)[]> = {
   notices: ['devices'],
   sharing: ['pages'],
   look: [],
-  account: ['mail', 'telegram', 'devices', 'passkeys', 'registration', 'ownComputer', 'terms'],
+  account: ['mail', 'telegram', 'devices', 'passkeys', 'registration', 'ownComputer', 'terms', 'apps'],
   'own-computer': ['ownComputer', 'managedOnRequest'],
   keyboard: [],
   'who-reads-what': ['mail', 'telegram', 'devices', 'ownComputer'],

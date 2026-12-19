@@ -93,6 +93,20 @@
 //     summary after a compaction points to, and a subagent's memory folder (program; docs: mcp,
 //     tools-reference, settings-reference). Per run, the other kind's temporary folder is denied
 //     with `--disallowedTools Read(//<folder>/**)`.
+//   - The hub's own MCP endpoint, where the server has apps with access (MCP=on): a person who
+//     added the board as a connector to the same claude.ai account would otherwise hand every run
+//     the board with the person's assistant's rights, past the run's token. When the trigger names
+//     the endpoint (`ownMcp`), every run but one of "Check" gets `--settings
+//     '{"deniedMcpServers":[{"serverUrl":"<scheme>://<host>:*/*"}]}'`, any port and path of that
+//     host, directly after `--setting-sources user` (`--disallowedTools` further on takes every
+//     argument up to the next flag). The docs (managed-mcp, settings-reference): the deny list
+//     also applies to claude.ai connectors and matches a `serverUrl` entry against the server's
+//     URL, with `*` wildcards; `serverName` is a name and no security control, which is why it is
+//     not used here (nor
+//     `--disallowedTools mcp__<name>`, which depends on that same name). Not tried with a signed-in
+//     run with such a connector. What holds either way is the hub's rule: while runs of the account
+//     are going, a call through an app is held to the rights of each of those runs, and messaging
+//     the assistant is refused (hub/src/mcp-rights.ts, heldByRuns).
 //   - Not confirmed by a signed-in run; that is what "Check" (check.ts) is for.
 //
 // Not tried for real here: the sign-in in a pseudo-terminal, and a run in this image.
@@ -140,6 +154,27 @@ export const MANUAL_HEADING = "The workspace's manual, AGENTS.md (CLAUDE.md impo
 /** `/tmp/board/assistant` -> `Read(//tmp/board/assistant/**)`: the folder and everything in it. */
 function readDenyRule(folder: string): string {
   return `Read(/${folder.replace(/\/+$/, '')}/**)`;
+}
+
+/**
+ * The `deniedMcpServers` URL patterns for the hub's own MCP endpoints: scheme and host name, then
+ * `:*` for any port and `/*` for any path (https://board.example.org/api/mcp becomes the pattern
+ * for https://board.example.org on every port and path). Anything but an http(s) URL is left out;
+ * duplicates once.
+ */
+export function mcpDenyPatterns(urls: readonly string[]): string[] {
+  const patterns = new Set<string>();
+  for (const raw of urls) {
+    let url: URL;
+    try {
+      url = new URL(raw);
+    } catch {
+      continue;
+    }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') continue;
+    patterns.add(`${url.protocol}//${url.hostname}:*/*`);
+  }
+  return [...patterns];
 }
 
 /** Claude Code's file tools, whose refusal text "Check" reads. */
@@ -375,6 +410,9 @@ export const claude: Adapter = {
       // Nothing from the repo's .claude/ or .mcp.json, which work can write.
       '--setting-sources', 'user',
     ];
+    // Directly after `--setting-sources`: `--disallowedTools` further on takes every argument up to the next flag.
+    const deniedMcp = mcpDenyPatterns(opts.denyMcpUrls ?? []);
+    if (deniedMcp.length) args.push('--settings', JSON.stringify({ deniedMcpServers: deniedMcp.map((serverUrl) => ({ serverUrl })) }));
     if (opts.instructions) args.push('--append-system-prompt', `${MANUAL_HEADING}\n\n${opts.instructions}`);
     if (opts.model) args.push('--model', opts.model);
     if (opts.effort) args.push('--effort', opts.effort);

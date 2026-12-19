@@ -18,6 +18,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  APP_PROPOSED,
   AGENT_LABELS,
   CHANNEL_NAMES,
   EVENT_GAP_MINUTES,
@@ -329,7 +330,9 @@ export function RoutineProposal({ routine, client, titleOf = (name) => name, pla
               : t('Your agent changed this routine after you allowed it.')
             : place === 'chat'
               ? tx('This run proposed the routine {title}, or changed it.', { title: <strong>{routine.title}</strong> })
-              : routine.proposedRun
+              : routine.proposedRun === APP_PROPOSED
+                ? t('An app you connected proposed this routine.')
+                : routine.proposedRun
                 ? t('Your agent proposed this routine, or changed it.')
                 : t('Your agent may have made this routine, or it was made before routines needed your consent.')}{' '}
           {t('It does not run until you allow it. Its runs can read what your assistant reads, such as mail and web pages.')}

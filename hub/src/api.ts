@@ -13,7 +13,7 @@ import { registerCheckRoutes } from './checks-api.ts';
 import { registerAssetRoutes } from './assets-api.ts';
 import { registerGivenFileRoutes } from './given-files-api.ts';
 import { registerEditRoutes } from './edit-api.ts';
-import { authEnded, authMiddleware, boardTokenGuard, runTokenMayWriteShared, sourceTokenGuard, type Env } from './auth.ts';
+import { authEnded, authMiddleware, boardTokenGuard, MANAGED_RUN_HELD, managedRunGoing, runTokenMayWriteShared, sourceTokenGuard, type Env } from './auth.ts';
 import { registerPublishIntake, registerSourceRoutes } from './publish-api.ts';
 import { registerChatRoutes } from './chat-api.ts';
 import { registerConnectRoutes } from './connect-api.ts';
@@ -78,6 +78,8 @@ import { registerNoticeRoutes } from './notices-api.ts';
 import { registerPlaybookRoutes } from './playbooks-api.ts';
 import { isHubNativeBoard } from './hub-board.ts';
 import { newerVersions } from './tile-updates.ts';
+import { registerOauthIntake, registerOauthRoutes } from './oauth-api.ts';
+import { registerMcpIntake } from './mcp-api.ts';
 
 const MAX_ERROR_REPORT_BYTES = 64 * 1024;
 /** What `GET /api/check` says of an error a published widget's page reported. */
@@ -141,6 +143,10 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   // The gallery for visitors, on a hub with open registration: before the sign-in check, so that no
   // cookie is read or set on its paths.
   registerVisitorGallery(app, ctx, guard);
+  // Apps with access, only while MCP is on: the authorization server's documents and endpoints for
+  // apps, and the MCP endpoint, each judged by its own credentials, before the sign-in check.
+  registerOauthIntake(app, ctx);
+  registerMcpIntake(app, ctx);
   app.use('/api/*', authMiddleware(ctx, apiError));
 
   // Healthy while the hub answers; it says no more than that to anyone, and the commit the image was
@@ -149,6 +155,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   app.get('/api/health', (c) => c.json(healthy));
 
   registerAccountRoutes(app, ctx);
+  // Letting an app in, and the apps a person let in: a session's (apps with access).
+  registerOauthRoutes(app, ctx);
   // Invitations from the page and the first visit.
   registerAdminRoutes(app, ctx);
   registerOnboardingRoutes(app, ctx);
@@ -164,13 +172,13 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   // The tables an assistant may write, and the kept originals.
   registerTablesAndKeptRoutes(app, ctx);
   registerJobRoutes(app, ctx);
-  // What a workspace (its token or a run's) writes is held to a rate, its own widgets' data and the
-  // data of widgets others share with its user in one count, taken before the body is read; a
-  // person's own writes are not.
+  // What a workspace (its token or a run's), a connector or an app the person let in writes is held to
+  // a rate, its own widgets' data and the data of widgets others share with its user in one count,
+  // taken before the body is read; a person's own writes are not.
   const workspaceDataWrites = new RateLimiter(WORKSPACE_DATA_WRITES_PER_MINUTE, 60_000, Date.now, 10_000, 'forget');
   const workspaceWriteRate = (c: Context<Env>): Response | null => {
     const writer = c.get('auth');
-    if ((writer !== 'token' && writer !== 'run' && writer !== 'connector') || workspaceDataWrites.take(c.get('user'))) return null;
+    if ((writer !== 'token' && writer !== 'run' && writer !== 'connector' && writer !== 'mcp') || workspaceDataWrites.take(c.get('user'))) return null;
     c.header('Retry-After', String(Math.max(1, Math.ceil(workspaceDataWrites.retryAfterMs(c.get('user')) / 1000))));
     return apiError(c, 429, 'too_many_requests', `a workspace writes widget data at most ${WORKSPACE_DATA_WRITES_PER_MINUTE} times a minute; try again in a moment`);
   };
@@ -346,11 +354,23 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
    * Whether the request may write `name` of its own user, right now:
    * its authentication still holds, and a run token may write a widget that is shared only as
    * auth.ts decides: a builder's and an assistant's in a chat may, a routine's only where the user
-   * let it. Asked before the body is read and again at the moment of the write.
+   * let it. An app the person let in writes a shared one only while every run of the account that
+   * is going may (Rule R, mcp-rights.ts): it could be that run, through the same vendor account; and
+   * never while a run or a "Check" of a page account the person manages is going, which may not
+   * write the person's tiles at all (auth.ts, managedRunGoing).
+   * Asked before the body is read and again at the moment of the write.
    */
   const ownRight = (c: Context<Env>, name: string): Response | null => {
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
     const user = c.get('user');
+    if (c.get('auth') === 'mcp' && ctx.server && !isEmptyAudience(ctx.server.sharing.audience(user, name))) {
+      const server = ctx.server;
+      const held = server.chat.runningRuns(user).find((run) => !runTokenMayWriteShared(run, run.routine ? server.routines.get(user, run.routine) : null, name));
+      if (held) {
+        return apiError(c, 409, 'held_by_run', `"${name}" is shared, and a routine's run of this board is going that may not change it; while it runs an app may only do what that run may, so nothing was done: try again when it has ended`);
+      }
+      if (managedRunGoing(server, user)) return apiError(c, 409, 'held_by_run', MANAGED_RUN_HELD);
+    }
     if (c.get('auth') === 'run' && ctx.server && !isEmptyAudience(ctx.server.sharing.audience(user, name))) {
       const run = c.get('run');
       const routine = run?.routine ? ctx.server.routines.get(user, run.routine) : null;

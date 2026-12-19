@@ -1836,6 +1836,12 @@ function Message({ message, onSuggest, waiting, onSignIn, unavailableAction, tak
           {t('Written on Telegram')}
         </p>
       )}
+      {/* A message an app of the person's sent (apps with access) names the app. */}
+      {message.role === 'user' && message.app && (
+        <p className="chat-msg-via" data-testid="chat-via-app">
+          {t('Sent from {app}', { app: message.app })}
+        </p>
+      )}
       {/* The files it carried: name and size, and a picture's preview; never the file. */}
       {message.attachments && message.attachments.length > 0 && (
         <ul className="chat-msg-files" aria-label={t('Attached files')} title={message.text ? undefined : time}>

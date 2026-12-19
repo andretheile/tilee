@@ -108,6 +108,8 @@ export const SERVER_HANDLES: readonly string[] = [
   'administrator', 'root', 'support', 'security', 'abuse', 'info', 'postmaster', 'hostmaster', 'webmaster',
   'tilee', 'www', 'app', 'status', 'team', 'staff', 'official', 'register', 'join', 'mail',
   'noreply', 'no-reply', 'contact', 'legal', 'imprint', 'impressum', 'terms', 'system', 'operator', 'moderator',
+  // The paths of apps with access (/oauth/authorize, /api/mcp), so that no page reads as one of them.
+  'oauth', 'mcp',
 ];
 
 export function isServerHandle(handle: string): boolean {
@@ -2342,6 +2344,8 @@ export interface SigninOptions {
   pages?: true;
   /** There, and true, only where the administrator switched mailboxes on (MAILBOXES). Never whether anyone connected one. */
   mailboxes?: true;
+  /** There, and true, only where the administrator let people's own apps in (MCP). Never whether anyone did. */
+  apps?: true;
   /** There, and true, only where the server proposes tiles to the gallery through its account there. */
   galleryProposals?: true;
   /**
@@ -2416,6 +2420,8 @@ export const CONFIRM_RETURNS = {
   'page-accounts': '/settings/page-accounts',
   accounts: '/settings/accounts',
   account: '/settings/account',
+  // Letting an app in: the consent page, which takes its request back from the browser's storage.
+  apps: '/oauth/authorize',
 } as const;
 
 export type ConfirmReturn = keyof typeof CONFIRM_RETURNS;
@@ -3598,6 +3604,8 @@ export interface ChatMessage {
    * for a picture the small preview the page made. The files themselves are not shown again.
    */
   attachments?: ChatAttachment[];
+  /** On a user's message: the name of the app it came through (apps with access); left out for any other. */
+  app?: string;
   /**
    * On a builder's answer: the library's entries it offers
    * instead of building, at most three, each with one sentence of the builder's, shown as text. The
@@ -5472,3 +5480,42 @@ export interface GivenFilesResponse {
   files: GivenFileInfo[];
 }
 
+// --- Apps with access (server mode, MCP) -------------------------------------------------------
+
+/**
+ * What a person may let an app of their own have (mcp-api.ts, oauth-api.ts): reading the board,
+ * changing it, and messaging their assistant.
+ */
+export const APP_SCOPES = ['board:read', 'board:write', 'board:assistant'] as const;
+export type AppScope = (typeof APP_SCOPES)[number];
+/** What stands in `proposedRun` of a routine an app proposed. */
+export const APP_PROPOSED = 'app';
+/** Why the consent page cannot ask: the app, its return address, the request, a page account's session, or too many apps. */
+export type AuthorizationProblem = 'unknown_app' | 'app_unreadable' | 'return_address' | 'request' | 'page_account' | 'too_many';
+/** GET /api/oauth/authorization */
+export type AuthorizationView =
+  | { ok: true; app: { name: string; confirmedHost: string | null }; returnsTo: { host: string; loopback: boolean }; asked: AppScope[] }
+  | { ok: false; problem: AuthorizationProblem; message: string; back: string | null };
+/** POST /api/oauth/authorization */
+export interface AuthorizationDecision {
+  query: string;
+  allow: boolean;
+  scopes?: AppScope[];
+  password?: string;
+}
+export interface AuthorizationAnswer {
+  back: string;
+}
+/** GET /api/oauth/grants */
+export interface AppGrant {
+  id: string;
+  app: string;
+  returnsTo: string;
+  scopes: AppScope[];
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+export interface AppGrantsResponse {
+  address: string;
+  grants: AppGrant[];
+}

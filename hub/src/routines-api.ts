@@ -18,6 +18,9 @@
 //
 // Whether a routine arranges the board (`arranges`) is the user's alone, like `writes`: a token that
 // sends it, true or false, is refused. Marking one takes the mark off the user's other routines.
+//
+// An app the person let in (mcp-api.ts) proposes as an assistant's run does: what it makes waits for
+// the user, its `proposedRun` is APP_PROPOSED, and it asks for nothing more than an assistant may.
 
 import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
@@ -36,6 +39,7 @@ import {
   type RoutineFields,
 } from './routines.ts';
 import {
+  APP_PROPOSED,
   CHANNEL_NAMES,
   cleanEventNote,
   EVENT_DAILY_SHARE,
@@ -202,9 +206,22 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
    * for the workspace token the run going at the moment (a builder run first).
    */
   const proposingRun = (c: Context<Env>): string | null => {
+    // An app the person let in names no run: its proposal is marked as an app's (APP_PROPOSED).
+    if (c.get('auth') === 'mcp') return APP_PROPOSED;
     const run = c.get('run');
     if (run) return run.id;
     return server.chat.currentRun(c.get('user'));
+  };
+
+  /**
+   * Whether a token's request asks as the assistant does, which may not ask the user for more: an
+   * assistant's or a routine's run, or an app the person let in (it has the assistant's rights at
+   * most). A builder's run and the workspace token ask as the builder.
+   */
+  const asksAsAssistant = (c: Context<Env>): boolean => {
+    if (c.get('auth') === 'mcp') return true;
+    const run = c.get('run');
+    return run !== undefined && run.mode !== 'builder';
   };
 
   /**
@@ -277,8 +294,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
       return apiError(c, 403, 'on_event_needs_user', 'only the user lets a widget start its routine; ask with "wantsOnEvent": true and the user answers in the routines panel');
     }
     if (body.wantsOnEvent === true) {
-      const run = c.get('run');
-      if (run && run.mode !== 'builder') return apiError(c, 403, 'on_event_needs_builder', "only the builder asks for a widget to start its routine; an assistant's or a routine's run does not");
+      if (asksAsAssistant(c)) return apiError(c, 403, 'on_event_needs_builder', "only the builder asks for a widget to start its routine; an assistant's or a routine's run does not");
       out.wantsOnEvent = true;
     }
     if (body.wantsOnEvent === false) out.wantsOnEvent = false;
@@ -311,8 +327,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
       out.tell = body.tell;
     }
     if (body.wantsTell !== undefined && body.wantsTell.length > 0) {
-      const run = c.get('run');
-      if (run && run.mode !== 'builder') return apiError(c, 403, 'tell_needs_builder', "only the builder asks for a routine to tell its result outside the board; an assistant's or a routine's run does not");
+      if (asksAsAssistant(c)) return apiError(c, 403, 'tell_needs_builder', "only the builder asks for a routine to tell its result outside the board; an assistant's or a routine's run does not");
       out.wantsTell = [...new Set([...(current?.wantsTell ?? []), ...body.wantsTell])];
     } else if (body.wantsTell !== undefined) {
       out.wantsTell = [];
@@ -404,12 +419,12 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
         // now, a builder's change asks them again; an assistant's, which may not ask, switches it off.
         if (current.onEvent && patch.onEvent !== false) {
           patch.onEvent = false;
-          patch.wantsOnEvent = c.get('run')?.mode !== 'assistant';
+          patch.wantsOnEvent = !asksAsAssistant(c);
         }
         // The same for where its result is told, which the user allowed for what it was.
         const telling = patch.tell ?? current.tell;
         if (telling.length > 0) {
-          patch.wantsTell = c.get('run')?.mode !== 'assistant' ? [...new Set([...telling, ...(patch.wantsTell ?? current.wantsTell)])] : [];
+          patch.wantsTell = !asksAsAssistant(c) ? [...new Set([...telling, ...(patch.wantsTell ?? current.wantsTell)])] : [];
           patch.tell = [];
         }
       }
@@ -420,7 +435,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
       // the person again; an assistant's or a routine's run, which may not ask, takes it away.
       if (patch.enabled === true && !current.enabled && current.onEvent && patch.onEvent !== false) {
         patch.onEvent = false;
-        patch.wantsOnEvent = c.get('run')?.mode !== 'assistant';
+        patch.wantsOnEvent = !asksAsAssistant(c);
       }
     }
     const routine = routines.update(c.get('user'), id, { ...extra, ...patch });

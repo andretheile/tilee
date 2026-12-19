@@ -1203,6 +1203,15 @@ export class AccountStore {
   }
 
   /**
+   * Ends every app the person let in (apps with access, oauth-store.ts): the grants, whose tokens go
+   * with them, and the codes not yet redeemed. Inside the caller's transaction.
+   */
+  #endAppGrants(userId: string): void {
+    this.#db.prepare('DELETE FROM oauth_grants WHERE user_id = ?').run(userId);
+    this.#db.prepare('DELETE FROM oauth_codes WHERE user_id = ?').run(userId);
+  }
+
+  /**
    * Sets a new password and signs the person out everywhere, as a reset link does; earlier reset
    * links stop working, and the account's passkeys and identities are removed. Null for an account
    * that is not a person.
@@ -1218,6 +1227,8 @@ export class AccountStore {
       const move = this.#endOwnToken(userId);
       // And the tokens of its connectors; each keeps its tiles' yes, and gets a new token in its settings.
       this.#db.prepare('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE user_id = ?').run(userId);
+      // And every app the person let in (apps with access): its grant, its tokens with it, and its codes.
+      this.#endAppGrants(userId);
       // A reset ends the passkeys and the identities with the sessions.
       const passkeysRemoved = Number(this.#db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(userId).changes);
       const identitiesRemoved = Number(this.#db.prepare('DELETE FROM account_identities WHERE user_id = ?').run(userId).changes);
@@ -1260,6 +1271,7 @@ export class AccountStore {
       this.#endSessions(reset.userId);
       const move = this.#endOwnToken(reset.userId);
       this.#db.prepare('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE user_id = ?').run(reset.userId);
+      this.#endAppGrants(reset.userId);
       // A reset ends the passkeys and the identities with the sessions.
       const passkeysRemoved = Number(this.#db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(reset.userId).changes);
       const identitiesRemoved = Number(this.#db.prepare('DELETE FROM account_identities WHERE user_id = ?').run(reset.userId).changes);
