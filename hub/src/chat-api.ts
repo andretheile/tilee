@@ -138,8 +138,9 @@ export async function submitMessage(
   } else if (server.chat.isCommand(text)) {
     return { ok: false, status: 400, code: 'command_with_attachments', message: 'a command of the board takes no files; send the files in a message of their own' };
   }
-  // A sleeping workspace is woken, and the message waits for it.
-  const awoke = await server.sleep.awake(user, 'chat', input.wakeMs);
+  // A sleeping workspace is woken, and the message waits for it. Only a caller that names how long
+  // it may wait (an app's message) passes that on: the board and the channels wake as they always did.
+  const awoke = input.wakeMs === undefined ? await server.sleep.awake(user, 'chat') : await server.sleep.awake(user, 'chat', input.wakeMs);
   if (!awoke && input.wakeMs !== undefined && ['waking', 'falling_asleep'].includes(server.sleep.state(user))) {
     return { ok: false, status: 409, code: 'workspace_waking', message: 'the workspace is waking up; try again in a moment' };
   }
