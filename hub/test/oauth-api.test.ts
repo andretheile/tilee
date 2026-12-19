@@ -5,7 +5,7 @@
 // origin. The app's side is played here by hand, with a clock the tests move.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { GRANTS_PER_ACCOUNT, REFRESH_GRACE_MS } from '../src/oauth-store.ts';
+import { CLIENTS_MAX, GRANTS_PER_ACCOUNT, REFRESH_GRACE_MS } from '../src/oauth-store.ts';
 import { hashPassword } from '../src/secrets.ts';
 import { removeTempDirs } from './helpers.ts';
 import { accessFor, APP_REDIRECT, createMcpWorld, oauthOf, pkce } from './mcp-world.ts';
@@ -239,6 +239,43 @@ describe('registration', () => {
     const refused = await register({ client_name: 'One more', redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none' });
     expect(refused.status).toBe(429);
   });
+
+  it('takes at most 300 a day in the whole hub, whatever the addresses', async () => {
+    const from = async (address: string, name: string) =>
+      world.hub.shellApp.request(
+        `${BASE}/api/oauth/register`,
+        { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: name, redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none' }) },
+        { incoming: { socket: { remoteAddress: address } } },
+      );
+    for (let a = 0; a < 10; a++) for (let i = 0; i < 30; i++) expect((await from(`203.0.113.${a + 1}`, `App ${a}-${i}`)).status).toBe(201);
+    const refused = await from('203.0.113.99', 'One more');
+    expect(refused.status).toBe(429);
+    expect(((await refused.json()) as { error: { message: string } }).error.message).toMatch(/300 registrations a day/);
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
+  });
+
+  it('at 1,000 apps drops one that no grant names, and with every one in use answers 429', async () => {
+    const db = world.hub.context.server!.db;
+    const now = Date.now();
+    const insertClient = db.prepare("INSERT INTO oauth_clients (id, kind, name, redirect_uris, auth_method, secret_hash, metadata_hash, fetched_at, created_at, last_used_at) VALUES (?, 'registered', ?, ?, 'none', NULL, NULL, NULL, ?, ?)");
+    const insertGrant = db.prepare("INSERT INTO oauth_grants (id, user_id, client_id, client_name, redirect_host, scope, rotates, created_at, last_used_at) VALUES (?, 'ann', ?, ?, 'claude.ai', 'board:read', 1, ?, NULL)");
+    db.exec('BEGIN');
+    for (let i = 0; i < CLIENTS_MAX; i++) {
+      insertClient.run(`mc_filler${i}`, `Filler ${i}`, JSON.stringify([APP_REDIRECT]), now, now - i);
+      insertGrant.run(`mg_filler${i}`, `mc_filler${i}`, `Filler ${i}`, now);
+    }
+    db.exec('COMMIT');
+    const full = await register({ client_name: 'No room', redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none' });
+    expect([full.status, full.body.error.code]).toEqual([429, 'too_many_apps']);
+    expect((await register({ client_name: 'No room', redirect_uris: [APP_REDIRECT] })).status).toBe(429);
+    // One whose grant ended can go: the newcomer takes its place.
+    db.prepare("DELETE FROM oauth_grants WHERE id = 'mg_filler7'").run();
+    const made = await register({ client_name: 'Room', redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none' });
+    expect(made.status).toBe(201);
+    expect(oauthOf(world).client('mc_filler7')).toBeNull();
+    expect(oauthOf(world).client(made.body.client_id)).not.toBeNull();
+    expect((db.prepare('SELECT COUNT(*) AS n FROM oauth_clients').get() as { n: number }).n).toBe(CLIENTS_MAX);
+  });
 });
 
 describe('the authorization the page looks at and decides', () => {
@@ -336,6 +373,21 @@ describe('the authorization the page looks at and decides', () => {
     expect((await decide('bob', { query, allow: true, password: PASSWORD })).status).toBe(429);
   });
 
+  it('asks an account without a password to confirm through its provider, whatever password it sends', async () => {
+    world.addUser('cleo');
+    world.hub.context.server!.db.prepare("UPDATE users SET password = '' WHERE id = ?").run('cleo');
+    const client = await publicApp();
+    const query = request(client, pkce().challenge);
+    expect((await look('cleo', query)).body.ok).toBe(true);
+    for (const password of [undefined, PASSWORD, 'anything']) {
+      const refused = await decide('cleo', { query, allow: true, ...(password === undefined ? {} : { password }) });
+      expect([refused.status, refused.body.error.code]).toEqual([401, 'confirmation_required']);
+    }
+    // Saying no needs no confirmation.
+    expect(paramsOf((await decide('cleo', { query, allow: false })).body.back).error).toBe('access_denied');
+    expect((world.hub.context.server!.db.prepare("SELECT COUNT(*) AS n FROM oauth_codes WHERE user_id = 'cleo'").get() as { n: number }).n).toBe(0);
+  });
+
   it('refuses a page account\'s session and an account with ten apps, and limits looks per account', async () => {
     const client = await publicApp();
     const { challenge } = pkce();
@@ -422,10 +474,11 @@ describe('the token endpoint', () => {
     expect(issued.headers.get('pragma')).toBe('no-cache');
     expect(issued.body).toEqual({ access_token: expect.stringMatching(/^bma_/), token_type: 'Bearer', expires_in: 3600, refresh_token: expect.stringMatching(/^bmr_/), scope: 'board:read board:write board:assistant' });
     // A second use ends the grant it made, and is logged without the code.
+    const grant = oauthOf(world).access(issued.body.access_token)!.grant;
     const again = await form('/api/oauth/token', base);
     expect([again.status, again.body.error]).toEqual([400, 'invalid_grant']);
     expect(oauthOf(world).access(issued.body.access_token)).toBeNull();
-    expect(world.log).toContain(`oauth.reuse client=${client} via=code`);
+    expect(world.log).toContain(`oauth.reuse grant=${grant} via=code`);
     const all = world.log.join('\n');
     for (const secret of [code, verifier, issued.body.access_token, issued.body.refresh_token, secretApp.body.client_secret]) expect(all).not.toContain(secret);
   });
@@ -455,9 +508,10 @@ describe('the token endpoint', () => {
     expect(retry.status).toBe(200);
     expect(retry.body.refresh_token).not.toBe(second.body.refresh_token);
     shift += REFRESH_GRACE_MS + 1_000;
+    const grant = oauthOf(world).grants('ann')[0]!.id;
     const reuse = await refresh(first.body.refresh_token);
     expect([reuse.status, reuse.body.error]).toEqual([400, 'invalid_grant']);
-    expect(world.log).toContain(`oauth.reuse client=${client} via=refresh_token`);
+    expect(world.log).toContain(`oauth.reuse grant=${grant} via=refresh_token`);
     expect((await refresh(second.body.refresh_token)).body.error).toBe('invalid_grant');
     expect(oauthOf(world).grants('ann')).toEqual([]);
   });

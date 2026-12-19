@@ -96,6 +96,12 @@ export interface Issued {
   scope: string;
 }
 
+/**
+ * What a redemption or a refresh gives: the tokens, or why not. A reuse names the grant it ended, so
+ * that the caller can log which (its id is no secret).
+ */
+export type Redeemed = { ok: true; issued: Issued } | { ok: false; reason: 'invalid' } | { ok: false; reason: 'reused'; grant: string };
+
 /** A grant as Settings lists it. */
 export interface GrantRow {
   id: string;
@@ -311,10 +317,11 @@ export class OauthStore {
 
   /**
    * Exchanges a code for the grant's first tokens. `reused` when the code made a grant already (that
-   * grant ends); `invalid` for an unknown or expired code, another client, another return address
-   * (when one is given), a verifier that does not fit, a suspended account, or one at the grants' limit.
+   * grant ends, and is named); `invalid` for an unknown or expired code, another client, another
+   * return address (when one is given), a verifier that does not fit, a suspended account, or one at
+   * the grants' limit.
    */
-  redeemCode(code: string, c: { client: string; redirectUri: string | null; verifier: string }): { ok: true; issued: Issued } | { ok: false; reason: 'invalid' | 'reused' } {
+  redeemCode(code: string, c: { client: string; redirectUri: string | null; verifier: string }): Redeemed {
     return transaction(this.#db, () => {
       const now = this.#now();
       const hash = hashSecret(code);
@@ -322,7 +329,7 @@ export class OauthStore {
       if (!row) return { ok: false, reason: 'invalid' } as const;
       if (row.grant_id !== null) {
         this.#endGrant(row.grant_id, row.client_id);
-        return { ok: false, reason: 'reused' } as const;
+        return { ok: false, reason: 'reused', grant: row.grant_id } as const;
       }
       if (row.expires_at <= now) return { ok: false, reason: 'invalid' } as const;
       const fits =
@@ -371,11 +378,11 @@ export class OauthStore {
 
   /**
    * A refresh by `client`. Rotating: a new pair, also for the same token again within
-   * REFRESH_GRACE_MS of its first use; later `reused`, and the grant ends. Not rotating: a new access
-   * token, and the same refresh token with its expiry moved ahead. `invalid` for an unknown or expired
-   * token, or another client's.
+   * REFRESH_GRACE_MS of its first use; later `reused`, and the grant ends (and is named). Not
+   * rotating: a new access token, and the same refresh token with its expiry moved ahead. `invalid`
+   * for an unknown or expired token, or another client's.
    */
-  refresh(token: string, client: string): { ok: true; issued: Issued } | { ok: false; reason: 'invalid' | 'reused' } {
+  refresh(token: string, client: string): Redeemed {
     return transaction(this.#db, () => {
       const now = this.#now();
       const hash = hashSecret(token);
@@ -387,7 +394,7 @@ export class OauthStore {
       if (row.rotates === 1) {
         if (row.used_at !== null && now - row.used_at > REFRESH_GRACE_MS) {
           this.#endGrant(row.grant_id, row.client_id);
-          return { ok: false, reason: 'reused' } as const;
+          return { ok: false, reason: 'reused', grant: row.grant_id } as const;
         }
         if (row.used_at === null) this.#db.prepare('UPDATE oauth_tokens SET used_at = ? WHERE hash = ?').run(now, hash);
         refreshToken = this.#refreshToken(row.grant_id, true);

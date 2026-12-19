@@ -75,7 +75,7 @@
 //   token again within 60 seconds gets another pair, later it ends the grant. An app with a secret
 //   gets a new access token and the same refresh token, whose 90 days start again.
 // - Any refusal of a code or a refresh token is `invalid_grant`; a reuse is logged as
-//   `oauth.reuse client=… via=…` and nothing else of it.
+//   `oauth.reuse grant=… via=…` (the grant it ended; code or refresh_token) and nothing else of it.
 //
 // Revocation takes `token`, either kind, and ends its whole grant; it answers 200 for an unknown
 // token, and refuses only a failed client authentication. Sent with a client, only that client's
@@ -92,7 +92,7 @@ import { apiError, bodyMax, readBody, readCapped } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import { AUTHORIZE_PATH, MCP_PATH, type McpSettings } from './mcp-settings.ts';
 import type { ClientDocuments } from './oauth-clients.ts';
-import { GRANTS_PER_ACCOUNT, type OauthClient, type OauthStore } from './oauth-store.ts';
+import { GRANTS_PER_ACCOUNT, type OauthClient, type OauthStore, type Redeemed } from './oauth-store.ts';
 import {
   APP_SCOPES,
   type AppGrantsResponse,
@@ -356,7 +356,7 @@ export function registerOauthIntake(app: Hono<Env>, ctx: HubContext): void {
     if (grantType === undefined) return oauthError(c, 400, 'invalid_request', 'grant_type is authorization_code or refresh_token');
     if (grantType !== 'authorization_code' && grantType !== 'refresh_token') return oauthError(c, 400, 'unsupported_grant_type', 'grant_type is authorization_code or refresh_token');
     if (resource !== undefined && !resourceFits(settings, resource)) return oauthError(c, 400, 'invalid_target', `this server's tokens are for ${settings.resource} only`);
-    let result: ReturnType<OauthStore['refresh']>;
+    let result: Redeemed;
     if (grantType === 'authorization_code') {
       const code = form.get('code');
       const verifier = form.get('code_verifier');
@@ -368,7 +368,7 @@ export function registerOauthIntake(app: Hono<Env>, ctx: HubContext): void {
       result = store.refresh(token, client.id);
     }
     if (!result.ok) {
-      if (result.reason === 'reused') documents.log(`oauth.reuse client=${client.id} via=${grantType === 'authorization_code' ? 'code' : 'refresh_token'}`);
+      if (result.reason === 'reused') documents.log(`oauth.reuse grant=${result.grant} via=${grantType === 'authorization_code' ? 'code' : 'refresh_token'}`);
       return oauthError(
         c,
         400,

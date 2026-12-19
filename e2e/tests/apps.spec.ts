@@ -6,7 +6,8 @@
 // code, the state and the issuer (the navigation is caught, claude.ai is never reached). A request
 // that waits comes back once after a sign-in that lands on the board. "Not now" leads to the board
 // and sends nothing; "Don't allow" goes back with access_denied. An app the server does not know is
-// shown, never followed. Settings, Apps with access lists the app with its rights and removes it.
+// shown, never followed. Settings, Apps with access lists the app, once its server redeemed the
+// code, with its rights, and removes it.
 // And the page in German, at a phone's width.
 
 import { createHash, randomBytes } from 'node:crypto';
@@ -53,10 +54,11 @@ async function registerApp(server: ServerHub, name = 'Claude'): Promise<string> 
   return client_id;
 }
 
-/** The address an app opens: its request, with a fresh state and challenge. */
-function authorizeAddress(server: ServerHub, client: string, scope = 'board:read board:write'): { path: string; state: string } {
+/** The address an app opens: its request, with a fresh state and challenge (and the challenge's verifier). */
+function authorizeAddress(server: ServerHub, client: string, scope = 'board:read board:write'): { path: string; state: string; verifier: string } {
   const state = randomBytes(12).toString('base64url');
-  const challenge = createHash('sha256').update(randomBytes(32).toString('base64url')).digest('base64url');
+  const verifier = randomBytes(32).toString('base64url');
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
   const query = new URLSearchParams({
     response_type: 'code',
     client_id: client,
@@ -67,7 +69,20 @@ function authorizeAddress(server: ServerHub, client: string, scope = 'board:read
     scope,
     resource: `${server.url}/api/mcp`,
   });
-  return { path: `/oauth/authorize?${query}`, state };
+  return { path: `/oauth/authorize?${query}`, state, verifier };
+}
+
+/**
+ * What the app's server does with the code it got back: the token endpoint makes the grant (Allow
+ * alone makes only the code, and Settings lists grants).
+ */
+async function redeem(server: ServerHub, client: string, back: URL, verifier: string): Promise<void> {
+  const res = await fetch(`${server.url}/api/oauth/token`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'authorization_code', code: back.searchParams.get('code') ?? '', code_verifier: verifier, client_id: client, redirect_uri: CALLBACK, resource: `${server.url}/api/mcp` }).toString(),
+  });
+  expect(res.status, await res.clone().text()).toBe(200);
 }
 
 /** claude.ai is never reached: a navigation there gets a small page of the test's own. */
@@ -190,10 +205,11 @@ test('Settings, Apps with access: the address to copy, the app with its rights a
   const client = await registerApp(server);
   const page = await world.page(handle);
   await catchTheApp(page);
-  await page.goto(authorizeAddress(server, client).path);
+  const { path, verifier } = authorizeAddress(server, client);
+  await page.goto(path);
   await page.getByLabel('Current password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Allow', exact: true }).click();
-  await arrivedAtApp(page);
+  await redeem(server, client, await arrivedAtApp(page), verifier);
 
   await page.goto('/settings/apps-with-access');
   const settings = page.getByTestId('app-settings');

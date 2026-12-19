@@ -156,7 +156,7 @@ describe('codes', () => {
     expect(text).not.toContain(redeemed.issued.accessToken.slice(4));
     expect(text).not.toContain(redeemed.issued.refreshToken.slice(4));
     // A second use ends the grant it made, with its tokens.
-    expect(store.redeemCode(c, { client: client.id, redirectUri: APP_REDIRECT, verifier })).toEqual({ ok: false, reason: 'reused' });
+    expect(store.redeemCode(c, { client: client.id, redirectUri: APP_REDIRECT, verifier })).toEqual({ ok: false, reason: 'reused', grant: info.grant });
     expect(store.access(redeemed.issued.accessToken)).toBeNull();
     expect(store.grants('ann')).toEqual([]);
     expect(count('oauth_tokens')).toBe(0);
@@ -266,7 +266,7 @@ describe('refresh', () => {
     const second = store.refresh(first.issued.refreshToken, a.client);
     expect(second.ok).toBe(true);
     now += 1;
-    expect(store.refresh(a.refreshToken, a.client)).toEqual({ ok: false, reason: 'reused' });
+    expect(store.refresh(a.refreshToken, a.client)).toEqual({ ok: false, reason: 'reused', grant: a.grant });
     expect(store.grants('ann')).toEqual([]);
     expect(store.access(first.issued.accessToken)).toBeNull();
     expect(count('oauth_tokens')).toBe(0);
