@@ -36,8 +36,8 @@
 // registering again makes nothing new; any other gets a random id and a secret (`bmk_…`) shown in this
 // answer and never again, with `client_secret_expires_at: 0`. 201 with the metadata as it was taken;
 // 400 `invalid_redirect_uri` or `invalid_client_metadata`; 429 when the hub keeps as many apps as it
-// may and none can go. The whole hub takes 300 registrations a day, and only one that makes a new app
-// counts: a refused body or the same public registration again takes nothing from the day's.
+// may and none can go (the store drops the oldest unused ones first). Beside the 30 an hour from one
+// address there is no limit for the hub as a whole.
 //
 // The authorization request is read twice from scratch, for the page's look and for its decision,
 // as the page sends its own query unchanged:
@@ -112,7 +112,6 @@ const BODY_MAX_BYTES = 16 * 1024;
 /** Requests to the documents, the token and the revocation endpoint per client address and minute. */
 const REQUESTS_PER_MINUTE = 600;
 const REGISTRATIONS_PER_HOUR = 30;
-const REGISTRATIONS_PER_DAY = 300;
 /** Looks at and decisions of an app's request per account and minute. */
 const AUTHORIZATIONS_PER_MINUTE = 20;
 /** `state` is echoed when it has at most this many characters. */
@@ -286,7 +285,6 @@ export function registerOauthIntake(app: Hono<Env>, ctx: HubContext): void {
   const documents = server.oauthClients;
   const requests = new RateLimiter(REQUESTS_PER_MINUTE, 60_000, Date.now, 10_000, 'forget');
   const registrations = new RateLimiter(REGISTRATIONS_PER_HOUR, 3_600_000, Date.now, 10_000, 'forget');
-  const registrationsToday = new RateLimiter(REGISTRATIONS_PER_DAY, 86_400_000, Date.now, 1, 'forget');
   const serverDocument = serverMetadata(settings);
   const resourceDocument = resourceMetadata(settings, ctx.config.appName);
 
@@ -326,9 +324,7 @@ export function registerOauthIntake(app: Hono<Env>, ctx: HubContext): void {
     const read = documents.registration(raw);
     if (!read.ok) return oauthError(c, 400, read.error, read.description);
     const { registration } = read;
-    // Only a registration that makes a new app takes from the day's.
-    const made = store.register({ name: registration.name, redirectUris: registration.redirectUris, authMethod: registration.authMethod }, () => registrationsToday.take('hub'));
-    if (made === 'limited') return tooMany(c, registrationsToday, 'hub', `this server takes at most ${REGISTRATIONS_PER_DAY} new apps a day; try again later`);
+    const made = store.register({ name: registration.name, redirectUris: registration.redirectUris, authMethod: registration.authMethod });
     if (made === 'full') return apiError(c, 429, 'too_many_apps', 'this server keeps as many apps as it may; try again later');
     return c.json(
       {

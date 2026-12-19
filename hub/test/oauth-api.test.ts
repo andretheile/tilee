@@ -259,38 +259,17 @@ describe('registration', () => {
     expect(refused.status).toBe(429);
   });
 
-  it('takes at most 300 a day in the whole hub, whatever the addresses', async () => {
+  it('has no limit of new apps for the whole hub: many addresses register as many as each may', async () => {
     const from = async (address: string, name: string) =>
       world.hub.shellApp.request(
         `${BASE}/api/oauth/register`,
         { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: name, redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none' }) },
         { incoming: { socket: { remoteAddress: address } } },
       );
-    for (let a = 0; a < 10; a++) for (let i = 0; i < 30; i++) expect((await from(`203.0.113.${a + 1}`, `App ${a}-${i}`)).status).toBe(201);
-    const refused = await from('203.0.113.99', 'One more');
-    expect(refused.status).toBe(429);
-    expect(((await refused.json()) as { error: { message: string } }).error.message).toMatch(/300 new apps a day/);
-    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
-  });
-
-  it('takes from the day\'s 300 only a registration that makes a new app', async () => {
-    const from = (address: string, init: { type?: string; body: unknown }) =>
-      world.hub.shellApp.request(
-        `${BASE}/api/oauth/register`,
-        { method: 'POST', headers: { 'content-type': init.type ?? 'application/json' }, body: typeof init.body === 'string' ? init.body : JSON.stringify(init.body) },
-        { incoming: { socket: { remoteAddress: address } } },
-      );
-    const same = { client_name: 'Claude', redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none' };
-    // Ten addresses, 30 each: a third the wrong type, a third refused bodies, a third the same public registration.
-    for (let a = 0; a < 10; a++) {
-      for (let i = 0; i < 30; i++) {
-        const address = `198.51.100.${a + 1}`;
-        const status = (await from(address, i % 3 === 0 ? { type: 'text/plain', body: same } : i % 3 === 1 ? { body: { redirect_uris: ['https://evil.example/cb'] } } : { body: same })).status;
-        expect(status).toBe(i % 3 === 0 ? 415 : i % 3 === 1 ? 400 : 201);
-      }
-    }
-    const fresh = await from('198.51.100.99', { body: { client_name: 'New app', redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none' } });
-    expect(fresh.status).toBe(201);
+    for (let a = 0; a < 11; a++) for (let i = 0; i < 30; i++) expect((await from(`203.0.113.${a + 1}`, `App ${a}-${i}`)).status).toBe(201);
+    expect((await from('203.0.113.99', 'One more')).status).toBe(201);
+    // Each address still has its 30 an hour.
+    expect((await from('203.0.113.1', 'Thirty-first')).status).toBe(429);
   });
 
   it('at 1,000 apps drops one that no grant names, and with every one in use answers 429', async () => {

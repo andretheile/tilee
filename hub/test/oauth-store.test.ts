@@ -75,23 +75,6 @@ describe('clients', () => {
     expect(store.client('mc_unknown')).toBeNull();
   });
 
-  it('asks mayCreate only before a new row, and a no makes nothing', () => {
-    let asked = 0;
-    const no = () => {
-      asked++;
-      return false;
-    };
-    expect(store.register({ name: 'Claude', redirectUris: [APP_REDIRECT], authMethod: 'none' }, no)).toBe('limited');
-    expect(store.register({ name: 'Gemini', redirectUris: [APP_REDIRECT], authMethod: 'client_secret_post' }, no)).toBe('limited');
-    expect([asked, count('oauth_clients')]).toEqual([2, 0]);
-    const made = store.register({ name: 'Claude', redirectUris: [APP_REDIRECT], authMethod: 'none' });
-    // The same public registration again makes nothing new, so it does not ask.
-    const again = store.register({ name: 'Claude', redirectUris: [APP_REDIRECT], authMethod: 'none' }, no);
-    if (made === 'full' || again === 'full' || again === 'limited') throw new Error('not made');
-    expect(again.client.id).toBe(made.client.id);
-    expect([asked, count('oauth_clients')]).toEqual([2, 1]);
-  });
-
   it('a confidential registration gets a random id and a secret shown once, kept as its hash', () => {
     const a = store.register({ name: 'Gemini', redirectUris: ['https://oauth-redirect.googleusercontent.com/r/x'], authMethod: 'client_secret_post' });
     const b = store.register({ name: 'Gemini', redirectUris: ['https://oauth-redirect.googleusercontent.com/r/x'], authMethod: 'client_secret_post' });
