@@ -4409,7 +4409,7 @@ export type ShellToWidgetMessage =
    */
   | ({ type: 'board:data'; again?: true } & WidgetDataState)
   | { type: 'board:theme'; theme: ThemeTokens }
-  // `no_gesture`: the write came while the user had not just acted on the page.
+  // `no_gesture`: the write came while the user had not just acted in the widget's frame.
   | ({ type: 'board:set-data-result'; id: number | string; ok: boolean; error?: string; code?: 'changed' | 'no_gesture' } & Partial<WidgetDataState>)
   /** The answer to board:query, or why there is none. */
   | { type: 'board:query-result'; id: number | string; ok: true; result: QueryAnswer }

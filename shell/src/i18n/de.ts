@@ -547,8 +547,8 @@ export const de = {
   'Shared with you by {name} (@{handle}). You can change its data.': 'Von {name} (@{handle}) mit dir geteilt. Du kannst seine Daten ändern.',
   'Shared with you by {name} (@{handle}). Read-only.': 'Von {name} (@{handle}) mit dir geteilt. Nur zum Ansehen.',
   'It tried to open another page, so the board stopped it.': 'Es wollte eine andere Seite öffnen, deshalb hat das Board es angehalten.',
-  'A change was not saved. The board did not save this change: a tile saves only right after the person looking at it clicked, tapped or typed on the page. Save in answer to what they do, in a click, change, input or submit handler.':
-    'Eine Änderung wurde nicht gespeichert. Eine Kachel speichert nur direkt, nachdem die Person, die sie ansieht, auf der Seite geklickt, getippt oder geschrieben hat. Sie sollte also nur als Antwort darauf speichern, in einem Click-, Change-, Input- oder Submit-Handler.',
+  'A change was not saved. The board did not save this change: a tile saves only right after the person looking at it clicked, tapped or typed in it. Save in answer to what they do, in a click, change, input or submit handler.':
+    'Eine Änderung wurde nicht gespeichert. Eine Kachel speichert nur direkt, nachdem die Person, die sie ansieht, in ihr geklickt, getippt oder geschrieben hat. Sie sollte also nur als Antwort darauf speichern, in einem Click-, Change-, Input- oder Submit-Handler.',
 
   // --- Who sees a widget: the badge on its tile (Tile) ---------------------------------------------
   'everyone on this server': 'alle auf diesem Server',

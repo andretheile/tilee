@@ -2,6 +2,7 @@
 // contentWindow of the frame the shell created for that widget.
 
 import type { QueryParam, WidgetToShellMessage } from '@tilee/hub/shared';
+import { keyboardSeenAt } from './focus-guard.ts';
 
 type Handler = (message: WidgetToShellMessage) => void;
 
@@ -130,10 +131,30 @@ export function openWidgetLink(raw: string, frame: HTMLIFrameElement | null): bo
  * Whether the person has just pressed, tapped or typed in this frame: the browser still counts their
  * action as active, and the frame is the focused element, which a press inside a frame makes it. A
  * press on another tile, on the page around it or in a second frame of the same tile is not one.
- * Opening a link (above) and setting a mark ask this.
+ * Opening a link (above) and setting a mark ask this, and a write of another account's tile (below).
  */
 export function pressedOn(frame: HTMLIFrameElement | null): boolean {
   const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
   if (!activation?.isActive) return false;
   return frame !== null && document.activeElement === frame;
+}
+
+/**
+ * How long after the keyboard left a frame a write of its still comes from the person's action in it:
+ * a field that saves when it is left (a `change` or `blur` handler) sends its write only after the
+ * press elsewhere that took the keyboard out of the frame, a few milliseconds later.
+ */
+const LEFT_MS = 1000;
+
+/**
+ * Whether a write of another account's tile comes from the person's own action in this very frame:
+ * they just pressed, tapped or typed in it (pressedOn), or the browser counts an action of theirs and
+ * the frame had the keyboard until a moment ago, as when they leave a field that saves on leaving. A
+ * press on another tile or on the page around it is not one, so that such a tile cannot wait for the
+ * person's next press anywhere on the board to save, which would tell its owner when they look.
+ */
+export function actedIn(frame: HTMLIFrameElement | null, at: number = performance.now()): boolean {
+  if (pressedOn(frame)) return true;
+  const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+  return frame !== null && activation?.isActive === true && at - keyboardSeenAt(frame) <= LEFT_MS;
 }
