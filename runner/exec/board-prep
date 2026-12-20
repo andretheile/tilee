@@ -51,7 +51,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from board_fs import DIR_FLAGS, Refused, keep_memory, mounted  # noqa: E402
+from board_fs import DIR_FLAGS, Refused, free_name, keep_memory, mounted  # noqa: E402
 
 HOME = '/home'
 REPO = '/workspace'
@@ -507,12 +507,10 @@ def prepare_kept(files_fd):
         st = None
     if st is not None and not (stat.S_ISDIR(st.st_mode) and st.st_uid == runner):
         stamp = time.strftime('%Y%m%d-%H%M%S', time.gmtime())
-        for i in range(1, 1000):
-            aside = f'{KEPT}.moved-aside-{stamp}' + (f'-{i}' if i > 1 else '')
-            try:
-                os.stat(aside, dir_fd=files_fd, follow_symlinks=False)
-            except FileNotFoundError:
-                break
+        try:
+            aside = free_name(files_fd, f'{KEPT}.moved-aside-{stamp}')
+        except Refused as e:
+            fail(f'{FILES}/{KEPT} is not the folder of kept originals and could not be moved aside: in {FILES}, {e}')
         os.rename(KEPT, aside, src_dir_fd=files_fd, dst_dir_fd=files_fd)
         say(f'note: {FILES}/{KEPT} was not the folder of kept originals; it was moved to {FILES}/{aside}, unchanged')
         st = None

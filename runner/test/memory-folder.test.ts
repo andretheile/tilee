@@ -157,6 +157,20 @@ describe('board-repo memory (board_fs.keep_memory), as the runner', () => {
     expect(fs.readdirSync(path.join(several, 'memory'))).toEqual([]);
   });
 
+  it('refuses, and moves nothing, when every name for the folder moved aside is taken', () => {
+    const root = tmpDir('repo-');
+    fs.mkdirSync(path.join(root, 'memory'));
+    fs.utimesSync(path.join(root, 'memory'), 1_000_000_000, 1_000_000_000);
+    const base = 'memory.not-the-runners-1000000000';
+    fs.mkdirSync(path.join(root, base));
+    for (let n = 2; n < 1000; n++) fs.mkdirSync(path.join(root, `${base}-${n}`));
+    write(root, `${base}-999/theirs.md`, 'theirs');
+    const r = keep(root, { foreign: [path.join(root, 'memory')] });
+    expect(r).toEqual({ ok: false, code: 'EEXIST', message: `${base} and ${base}-2 to ${base}-999 are all taken; remove those that are no longer needed` });
+    expect(fs.readdirSync(path.join(root, `${base}-999`))).toEqual(['theirs.md']);
+    expect(fs.lstatSync(path.join(root, 'memory')).isDirectory()).toBe(true);
+  });
+
   it('a folder of work\'s put under the name while the new one is being made is refused, and given nothing', () => {
     const root = tmpDir('repo-');
     fs.mkdirSync(path.join(root, 'memory'));
@@ -207,6 +221,39 @@ describe('board-prep: memory/ when the volumes are prepared', () => {
     expect(mode(path.join(repo, 'memory'))).toBe('2770');
     // The folder work made is now just another of the repo's: never the group memory's.
     expect(fs.readdirSync(path.join(repo, aside))).toEqual(['planted.md']);
+  });
+
+  it('kept/ of the file space that is not the runner\'s: moved aside under a free name, and refused when none is free', () => {
+    const files = tmpDir('prep-files-');
+    /** prepare_kept() on `files`, the stamp of its name fixed; `kept` another user's. */
+    const keptPrep = () => spawnSync('python3', ['-I', '-B', '-c', [
+      pretend([path.join(files, 'kept')]),
+      'import importlib.machinery, importlib.util, types',
+      `loader = importlib.machinery.SourceFileLoader('board_prep', ${JSON.stringify(path.join(RUNNER_DIR, 'exec', 'board-prep'))})`,
+      'spec = importlib.util.spec_from_loader(loader.name, loader); m = importlib.util.module_from_spec(spec); loader.exec_module(m)',
+      `m.FILES = ${JSON.stringify(files)}; m.gid = lambda name: os.getgid(); m.uid = lambda name: os.getuid()`,
+      "m.time = types.SimpleNamespace(strftime=lambda *a: '20260101-000000', gmtime=lambda: None)",
+      'fd = os.open(m.FILES, m.DIR_FLAGS)',
+      'm.prepare_kept(fd)',
+    ].join('\n')], { encoding: 'utf8' });
+    const base = 'kept.moved-aside-20260101-000000';
+    write(files, 'kept/mine.txt', 'mine');
+    fs.mkdirSync(path.join(files, base));
+    const moved = keptPrep();
+    expect(moved.status, moved.stderr).toBe(0);
+    expect(moved.stdout).toContain(`note: ${files}/kept was not the folder of kept originals; it was moved to ${files}/${base}-2, unchanged`);
+    expect(fs.readdirSync(path.join(files, `${base}-2`))).toEqual(['mine.txt']);
+    expect(mode(path.join(files, 'kept'))).toBe('2755');
+
+    fs.rmSync(path.join(files, 'kept'), { recursive: true });
+    write(files, 'kept/mine.txt', 'mine');
+    for (let n = 3; n < 1000; n++) fs.mkdirSync(path.join(files, `${base}-${n}`));
+    write(files, `${base}-999/theirs.txt`, 'theirs');
+    const refused = keptPrep();
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toBe(`board-prep: ${files}/kept is not the folder of kept originals and could not be moved aside: in ${files}, ${base} and ${base}-2 to ${base}-999 are all taken; remove those that are no longer needed\n`);
+    expect(fs.readdirSync(path.join(files, 'kept'))).toEqual(['mine.txt']);
+    expect(fs.readdirSync(path.join(files, `${base}-999`))).toEqual(['theirs.txt']);
   });
 
   it('with several folders of the runner\'s notes and none by the name, a new memory/ is made and the others stay closed', () => {

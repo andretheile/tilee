@@ -1,10 +1,10 @@
 #!/usr/bin/python3 -IB
 # The file helpers that the image's scripts in runner/exec share: the flags a folder is opened with
 # (never through a symbolic link), the refusal a script reports, a look at a name without following
-# it, the removal of a folder without recursion and without following a link, memory/ of the repo
-# made the runner's again where another user put a folder of theirs in its place (keep_memory), and
-# whether a path is a mount point. A script imports it from its own folder, as it imports
-# board_home.py:
+# it, the removal of a folder without recursion and without following a link, a free name for what
+# is moved aside (free_name), memory/ of the repo made the runner's again where another user put a
+# folder of theirs in its place (keep_memory), and whether a path is a mount point. A script imports
+# it from its own folder, as it imports board_home.py:
 #
 #   sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 #   from board_fs import DIR_FLAGS, Refused  # noqa: E402
@@ -69,6 +69,18 @@ def remove_tree(parent, name):
         os.rmdir(own, dir_fd=stack[-1][0] if stack else parent)
 
 
+def free_name(parent, base):
+    """
+    The first of `base`, `base`-2 to `base`-999 that names nothing in the folder `parent`, for what
+    is moved aside there. Refused when every one is taken: a rename onto a taken name would replace
+    what has it, or fail halfway.
+    """
+    for name in (base, *(f'{base}-{n}' for n in range(2, 1000))):
+        if lstat_at(parent, name) is None:
+            return name
+    raise Refused('EEXIST', f'{base} and {base}-2 to {base}-999 are all taken; remove those that are no longer needed')
+
+
 MEMORY = 'memory'
 MEMORY_MODE = 0o2770
 
@@ -109,11 +121,7 @@ def keep_memory(repo, owner, group):
     st = lstat_at(repo, MEMORY)
     if st is not None:
         kind = 'not-the-runners' if stat.S_ISDIR(st.st_mode) else 'not-a-folder'
-        aside = f'{MEMORY}.{kind}-{int(st.st_mtime)}'
-        for n in range(2, 1000):
-            if lstat_at(repo, aside) is None:
-                break
-            aside = f'{MEMORY}.{kind}-{int(st.st_mtime)}-{n}'
+        aside = free_name(repo, f'{MEMORY}.{kind}-{int(st.st_mtime)}')
         os.rename(MEMORY, aside, src_dir_fd=repo, dst_dir_fd=repo)
         done['aside'] = aside
     own = []
