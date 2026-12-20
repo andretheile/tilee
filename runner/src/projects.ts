@@ -929,14 +929,14 @@ export class ProjectManager {
   }
 
   /**
-   * The service of a slot's user went. Its project fails, the
+   * The service of a slot's user or command user went. Its project fails, the
    * runner goes on; the service's keeper starts it again, and the record is followed once more a
    * little later, which finds the project ready when it is.
    */
-  serviceGone(slot: number): void {
+  serviceGone(slot: number, user: string): void {
     const name = this.nameOf(slot);
     if (!name) return;
-    this.failKeeping(name, 'the service of its user ended; it is being started again');
+    this.failKeeping(name, `the service of its user ${user} ended; it is being started again`);
     this.recheckIn(SERVICE_RECHECK_MS);
   }
 
@@ -2258,10 +2258,9 @@ export class RunnerProjects {
     return jsonAnswer(404, { error: { code: 'not_found', message: `no such project path: ${method} ${pathname.slice(0, 80)}` } });
   }
 
-  /** A project's service went; that project fails for now. */
-  serviceGone(user: string): void {
-    const slot = Number(/^project(\d+)$/.exec(user)?.[1]);
-    if (Number.isInteger(slot)) this.o.projects.serviceGone(slot);
+  /** The service of a project's user or command user went; that project fails for now. */
+  serviceGone(slot: number, user: string): void {
+    this.o.projects.serviceGone(slot, user);
   }
 
   /** The trigger `project-apply`: the person said yes to a request; its answer goes on its own path. */

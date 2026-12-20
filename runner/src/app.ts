@@ -93,8 +93,8 @@ export async function runApp(opts: AppOptions = {}): Promise<number> {
       log.error('db.unavailable', { reason: `the runner cannot hear the database's supervisor (${errorText(error)})` });
     }
   }
-  // The runner, once it is made, for a project's service gone.
-  let projectGone: (user: string) => void = () => {};
+  // The runner, once it is made, for a service of a project's user or command user gone.
+  let projectGone: (slot: number, user: string) => void = () => {};
   if (execDir) {
     let ids;
     try {
@@ -110,15 +110,14 @@ export async function runApp(opts: AppOptions = {}): Promise<number> {
     exec = containerExec({
       dir: execDir,
       ids,
+      // A project's services have a keeper that starts them again (board-start); what goes
+      // meanwhile fails that project, not the workspace.
+      onProjectGone: (slot, user, message) => {
+        log.error('exec.project-service-gone', { user, message, effect: 'the project fails until its service is back; the runner goes on' });
+        projectGone(slot, user);
+      },
+      // Nothing in the container can start any other service again: the container restarts instead.
       onUnreachable: (user, message) => {
-        // A project's service has a keeper that starts it again (board-start); what goes meanwhile
-        // fails that project, not the workspace.
-        if (/^project\d+$/.test(user)) {
-          log.error('exec.project-service-gone', { user, message, effect: 'the project fails until its service is back; the runner goes on' });
-          projectGone(user);
-          return;
-        }
-        // Nothing in the container can start a service again: the container restarts instead.
         log.error('exec.service-gone', { user, message, effect: 'the runner stops, and the container restarts' });
         gone();
       },
@@ -189,7 +188,7 @@ export async function runApp(opts: AppOptions = {}): Promise<number> {
     projects: { stateFile: path.join(config.stateDir, 'projects-slots.json'), ...(execDir ? { secretsOutRoot: path.join(execDir, 'project-out') } : {}), ...projectTestSettings(env, log) },
     mail: { file: path.join(config.homeDir, '.board', 'mail.json'), ...mailTestSettings(env, log) },
   });
-  projectGone = (user) => runner.projectServiceGone(user);
+  projectGone = (slot, user) => runner.projectServiceGone(slot, user);
   try {
     await runner.start();
   } catch (error) {

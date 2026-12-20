@@ -374,6 +374,11 @@ interface ContainerExecOptions {
    * has died or was stopped, and nothing in the container can start it again.
    */
   onUnreachable?: (user: ExecUser, message: string) => void;
+  /**
+   * The service of a project's user or command user (keptSlot) could not be reached or did not
+   * answer: its keeper starts it again, and meanwhile that project fails.
+   */
+  onProjectGone?: (slot: number, user: ExecUser, message: string) => void;
   /** board-sh's folder (default the image's). */
   shim?: string;
   /**
@@ -433,12 +438,16 @@ const END_ALL_WAIT_MS = 35_000;
  */
 const ANSWER_WAIT_MS = 30_000;
 /**
- * The users whose service a keeper starts again when it goes (board-start, RESTARTED): an end of
- * their processes that fails fails the project, not the workspace. (The services of work, quiet,
+ * The slot of a project's user or command user, whose service a keeper starts again when it goes
+ * (board-start, RESTARTED); null for every other user. Such a service that is gone, or an end of its
+ * user's processes that fails, fails that project, not the workspace. (The services of work, quiet,
  * script and job also run with a keeper's id, which their own processes cannot stop, but nothing
- * starts them again: an end of theirs that fails still restarts the container.)
+ * starts them again: one of them gone restarts the container.)
  */
-const KEPT_SERVICE = /^(?:project|projcmd)\d+$/;
+export function keptSlot(user: string): number | null {
+  const slot = /^(?:project|projcmd)(\d+)$/.exec(user)?.[1];
+  return slot === undefined ? null : Number(slot);
+}
 
 /** The image's Python, which runs the services' client and the helpers. */
 const pythonOf = (opts: ContainerExecOptions) => opts.python ?? '/usr/bin/python3';
@@ -448,14 +457,17 @@ export function containerExec(opts: ContainerExecOptions): Exec {
   // The client checks that root set up every listener under /run/board; it
   // is told another folder only in tests, where the folder's owner must have.
   const dirArgs = opts.dir === '/run/board' ? [] : ['--dir', opts.dir];
-  const setup = (user: ExecUser) => ({
-    python: opts.python ?? '/usr/bin/python3',
-    script: opts.script ?? EXEC_SCRIPT,
-    dir: opts.dir,
-    user,
-    onUnreachable: opts.onUnreachable ?? (() => {}),
-    answerWaitMs: opts.answerWaitMs ?? ANSWER_WAIT_MS,
-  });
+  const setup = (user: ExecUser) => {
+    const slot = keptSlot(user);
+    return {
+      python: opts.python ?? '/usr/bin/python3',
+      script: opts.script ?? EXEC_SCRIPT,
+      dir: opts.dir,
+      user,
+      onUnreachable: slot === null ? (opts.onUnreachable ?? (() => {})) : (gone: ExecUser, message: string) => opts.onProjectGone?.(slot, gone, message),
+      answerWaitMs: opts.answerWaitMs ?? ANSWER_WAIT_MS,
+    };
+  };
   /**
    * A control request (roots, bridged) is answered by the listener itself, at once; one that gets
    * no answer in time ends its client, fails, and the service is taken for gone.
@@ -526,7 +538,7 @@ export function containerExec(opts: ContainerExecOptions): Exec {
           // the service itself), and what is left of a run, a script or a job would then outlive it.
           // Only a restart of the container ends them now. (For a project's users the project fails
           // instead.)
-          if (!KEPT_SERVICE.test(user)) config.onUnreachable(user, `ending every process of ${user} failed: ${error instanceof Error ? error.message : String(error)}`);
+          if (keptSlot(user) === null) config.onUnreachable(user, `ending every process of ${user} failed: ${error instanceof Error ? error.message : String(error)}`);
           throw error;
         }
         if (opts.endSessions && dbUser(user)) await opts.endSessions(user);

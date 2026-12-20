@@ -736,7 +736,7 @@ describe('the checkout, its diff, its requirements file, projects.json, the prox
     expect([...inner.pass(1).hosts]).toEqual(['api.example.com']);
   }, 120_000);
 
-  it('a project whose service went fails, and is ready again once its service is back; the runner goes on', async () => {
+  it('a project whose service (here its command user\'s) went fails, and is ready again once its service is back; the runner goes on', async () => {
     const repos = tmpDir('repos-');
     const up = upstream(repos, 'alice', 'coach');
     const v1 = up.commit('v1', COACH_FILES);
@@ -744,10 +744,10 @@ describe('the checkout, its diff, its requirements file, projects.json, the prox
     const w = await world();
     w.hub.record.push({ source: 'repository', name: 'coach', url: URL_OF('coach'), commit: v1, hosts: [], fetchSecret: null, purpose: 'coach' });
     await w.manager.sync();
-    w.manager.serviceGone(1);
-    expect(w.manager.status()).toMatchObject([{ name: 'coach', state: 'failed', message: expect.stringContaining('being started again') }]);
+    w.manager.serviceGone(1, 'projcmd1');
+    expect(w.manager.status()).toMatchObject([{ name: 'coach', state: 'failed', message: 'the service of its user projcmd1 ended; it is being started again' }]);
     expect(w.manager.scriptPlace('coach')).toHaveProperty('refused');
-    w.manager.serviceGone(3); // a slot without a project: nothing
+    w.manager.serviceGone(3, 'project3'); // a slot without a project: nothing
     await w.manager.sync();
     expect(w.manager.status()).toMatchObject([{ name: 'coach', state: 'ready', commit: v1 }]);
   }, 120_000);
@@ -1037,7 +1037,7 @@ describe('the build\'s own output, and the runner\'s time for the helper', () =>
     const first = await w.manager.measure();
     expect(first.skipped).toEqual([]);
     expect(first.bytes).toBeGreaterThan(0);
-    w.manager.serviceGone(1);
+    w.manager.serviceGone(1, 'project1');
     let helperCalls = 0;
     const inner = w.manager as unknown as { helper: (...args: unknown[]) => Promise<unknown> };
     const real = inner.helper.bind(w.manager);

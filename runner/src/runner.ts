@@ -1305,9 +1305,9 @@ export class Runner {
     return result;
   }
 
-  /** A project's service went; that project fails for now. */
-  projectServiceGone(user: string): void {
-    this.projectRuns.serviceGone(user);
+  /** The service of a project's user or command user went; that project fails for now. */
+  projectServiceGone(slot: number, user: string): void {
+    this.projectRuns.serviceGone(slot, user);
   }
 
   // ------------------------------------------------------------ the database
