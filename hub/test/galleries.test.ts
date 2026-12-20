@@ -301,11 +301,45 @@ describe('a gallery served by a stand-in', () => {
     const stale = await s.world.api('POST', `/api/library/${rain}/take`, { as: 'bob', body: { version: 2, script: 'seen' } });
     expect(stale.status).toBe(409);
     expect(stale.body.error.code).toBe('changed');
-    const seen = await s.world.api('POST', `/api/library/${rain}/take`, { as: 'bob', body: { version: 1, script: 'seen' } });
+    // With "seen", the hash of the files the step showed, which the copy records as its own.
+    const shown = (await s.world.api<LibraryEntryFull>('GET', `/api/library/${rain}`, { as: 'bob' })).body;
+    const seen = await s.world.api('POST', `/api/library/${rain}/take`, { as: 'bob', body: { version: 1, script: 'seen', hash: shown.hash } });
     expect(seen.status, seen.text).toBe(202);
     const second = await waitFor(() => runner.events.map((e) => e.data as Record<string, any>).find((t) => t?.type === 'library-take' && t.entry === rain));
     expect(second.files.map((f: { path: string }) => f.path)).toEqual(['index.html', 'widget.json', 'refresh.mjs']);
-    expect(JSON.parse(second.files[1].content).from).toEqual({ entry: rain, version: 1, by: 'gallery.test', hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(JSON.parse(second.files[1].content).from).toEqual({ entry: rain, version: 1, by: 'gallery.test', hash: shown.hash });
+  });
+
+  it('takes an idea with a script only with the files shown: a script its gallery changed under the same version is shown again, never taken', async () => {
+    const s = await setUp();
+    await galleries(s.world).round();
+    const runner = await s.world.runner('bob');
+    const rain = s.id(s.stranger, 'rain-today');
+    const shown = (await s.world.api<LibraryEntryFull>('GET', `/api/library/${rain}`, { as: 'bob' })).body;
+    expect(shown.files.find((f) => f.path === 'refresh.mjs')!.content).toBe(SCRIPT);
+    // The gallery changes the script and keeps the version; the hub fetches it.
+    const swapped = "#!/usr/bin/env node\nconsole.log('another script, never shown');\n";
+    writeGallery(s.strangerDir, { ...strangerIdeas(), 'rain-today': { ...WITH_SCRIPT, 'refresh.mjs': swapped } }, wrongHash);
+    s.standIn.serveFolder(s.strangerDir, '/gallery');
+    await galleries(s.world).round();
+    expect((await listed(s.world)).find((e) => e.id === rain)!.version).toBe(1);
+    // The take of what was shown: the same version and "seen", but not these files.
+    const stale = await s.world.api('POST', `/api/library/${rain}/take`, { as: 'bob', body: { version: shown.version, script: 'seen', hash: shown.hash } });
+    expect(stale.status, stale.text).toBe(409);
+    expect(stale.body.error.code).toBe('changed');
+    // It answers with the idea as it is now, to show again.
+    expect(stale.body.entry.files.find((f: { path: string }) => f.path === 'refresh.mjs').content).toBe(swapped);
+    expect(stale.body.entry.hash).not.toBe(shown.hash);
+    // Without the hash of what was shown, an idea with a script is not taken either.
+    const unnamed = await s.world.api('POST', `/api/library/${rain}/take`, { as: 'bob', body: { version: shown.version, script: 'seen' } });
+    expect(unnamed.status).toBe(409);
+    expect(unnamed.body.error.code).toBe('changed');
+    expect(runner.events.some((e) => (e.data as { type?: string } | null)?.type === 'library-take')).toBe(false);
+    // Shown again and taken: the script that runs is the one shown.
+    const again = await s.world.api('POST', `/api/library/${rain}/take`, { as: 'bob', body: { version: stale.body.entry.version, script: 'seen', hash: stale.body.entry.hash } });
+    expect(again.status, again.text).toBe(202);
+    const trigger = await waitFor(() => runner.events.map((e) => e.data as Record<string, any>).find((t) => t?.type === 'library-take' && t.entry === rain));
+    expect(trigger.files.find((f: { path: string }) => f.path === 'refresh.mjs').content).toBe(swapped);
   });
 
   it('takes an idea into a board on the hub, and none with a script', async () => {

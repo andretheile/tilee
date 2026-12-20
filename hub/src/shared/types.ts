@@ -4658,6 +4658,11 @@ export interface LibraryEntryFull extends LibraryEntry {
    * for the person's yes (TakeRequest `playbook`). Only in an answer to the page's session.
    */
   instructions?: { text: string; sha256: string };
+  /**
+   * The hash of the files a take writes, as `from.hash` of the taken widget.json records it
+   * (takenHash): what a take names for the files the page showed (TakeRequest `hash`).
+   */
+  hash: string;
 }
 
 /** `GET /api/library`: every entry; with `q`, the matching ones, best first, at most 24, and how they were found. */
@@ -4802,6 +4807,12 @@ export interface TakeRequest {
   place?: boolean;
   /** Required for another person's entry with a script, once the page showed it. */
   script?: 'seen';
+  /**
+   * The hash of the files the page showed (LibraryEntryFull `hash`). Required for an idea of a
+   * gallery with a script, whose files can change under the same version; another one, or none
+   * where it is required, is 409 `changed`.
+   */
+  hash?: string;
   /**
    * Required for an entry that goes with a project of packages, also one's own: the project's
    * `digest` as the page showed it (EntryProjectView). Another one is 409 `changed`.

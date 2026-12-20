@@ -18,6 +18,7 @@ import type { PlaybookDelivery } from './playbooks.ts';
 import { projectYes } from './projects.ts';
 import { say } from './said.ts';
 import { takeFilesProblem, takeHasScript } from '@tilee/rules/board-rules';
+import { takenHash } from '@tilee/rules/taken';
 import {
   isLibraryId,
   LIBRARY_LIMITS,
@@ -45,12 +46,14 @@ const takeSchema = z.object(
     as: z.string().regex(WIDGET_NAME_PATTERN, { error: 'as must be a widget name, or null' }).nullable().optional(),
     place: z.boolean({ error: 'place must be true or false' }).optional(),
     script: z.literal('seen', { error: 'script is "seen", once the page showed the script' }).optional(),
+    // The hash of the files the page showed (LibraryEntryFull `hash`); another one is 409 `changed`.
+    hash: z.string().regex(/^[0-9a-f]{64}$/, { error: 'hash is the hash of the files shown, a SHA-256 in hex' }).optional(),
     // The yes to the project of packages the page showed: its `digest` (projectYes).
     project: z.string().regex(/^[0-9a-f]{64}$/, { error: 'project is the digest of the project the page showed' }).optional(),
     // The yes to the instructions for the assistant the page showed (their SHA-256), or no.
     playbook: z.string().regex(/^(?:[0-9a-f]{64}|no)$/, { error: 'playbook is the SHA-256 of the instructions shown, or "no"' }).optional(),
   },
-  { error: 'expected { "version": <the version shown>, "as": "<name>" or null, "place": true, "script": "seen", "project": "<sha256 of the lock shown>", "playbook": "<sha256 of the instructions shown>" or "no" }' },
+  { error: 'expected { "version": <the version shown>, "as": "<name>" or null, "place": true, "script": "seen", "hash": "<the hash of the files shown>", "project": "<sha256 of the lock shown>", "playbook": "<sha256 of the instructions shown>" or "no" }' },
 );
 
 /** A take that waits for its project's packages, by the id of the request that sets them up. */
@@ -232,6 +235,13 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
     name = starter.name;
     version = starter.version;
     hasScript = starter.hasScript;
+  }
+  // Exactly the files the page showed, when it names them; and always for an idea with a script: a
+  // gallery may change an idea's files under the same version, and the script read must be the one
+  // that runs.
+  if ((body.hash !== undefined || (found.idea && hasScript)) && body.hash !== takenHash(files)) {
+    const changed: TakeChangedResponse = { error: { code: 'changed', message: 'the files of the entry are not the ones shown; show it again before it is taken' }, entry: full(c, id) };
+    return c.json(changed, 409);
   }
   const toWrite = takenFiles(files);
   let counted = false;
