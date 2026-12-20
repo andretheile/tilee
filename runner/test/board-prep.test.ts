@@ -3,7 +3,7 @@
 // with its home folder in a temporary one; preparing the volumes, which needs root and the image's
 // users, is in containers.test.ts.
 
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -78,6 +78,78 @@ describe('board-prep: a home volume without a marker', () => {
     const linked = tmpDir('prep-home-');
     fs.symlinkSync(home, path.join(linked, ME));
     expect(JSON.parse(foreign(linked).stdout)).toEqual([ME]);
+  });
+});
+
+describe('board-prep: the walk of /workspace, which a running workspace\'s users may change meanwhile', () => {
+  /**
+   * repo_groups() on `repo` (its groups the test's own, so that it runs without root). With `swap`,
+   * the folder zz is swapped for a link to `outside` ('link') or for the folder `outside` itself
+   * ('folder') once the walk has looked at it and before it is listed (when the folder a, which the
+   * walk lists before zz, is listed), as a user of a running workspace could at the right moment.
+   * Prints the walk's notes.
+   */
+  const groups = (repo: string, outside: string, swap?: 'link' | 'folder') => withPrep(repo, [
+    'm.REPO = sys.argv[1]; m.gid = lambda name: os.getgid(); m.uid = lambda name: os.getuid()',
+    `outside = ${JSON.stringify(outside)}; a = os.stat(os.path.join(m.REPO, "a")).st_ino; listdir = os.listdir; swapped = []`,
+    'def listing(folder):',
+    `    if ${swap ? 'True' : 'False'} and not swapped and os.stat(folder).st_ino == a:`,
+    '        os.rename(os.path.join(m.REPO, "zz"), os.path.join(m.REPO, "zz.old")); swapped.append(1)',
+    `        ${swap === 'folder' ? 'os.rename' : 'os.symlink'}(outside, os.path.join(m.REPO, "zz"))`,
+    '    return listdir(folder)',
+    'os.listdir = listing',
+    'm.repo_groups()',
+    'print(json.dumps(m.WALK_NOTES))',
+  ].join('\n'));
+  const mode = (file: string) => (fs.lstatSync(file).mode & 0o7777).toString(8);
+
+  function tree() {
+    const repo = tmpDir('prep-repo-');
+    const outside = tmpDir('prep-outside-');
+    write(outside, '.board/workspace-token', 'bw_x\n', 0o600);
+    fs.chmodSync(path.join(outside, '.board'), 0o700);
+    write(repo, 'board.json', '{}', 0o644);
+    write(repo, 'bin/run', '#!/bin/sh\n', 0o755);
+    write(repo, '.git/HEAD', 'ref: refs/heads/main\n', 0o644);
+    write(repo, 'a/f', 'a', 0o600);
+    write(repo, 'zz/x', 'x', 0o600);
+    fs.mkdirSync(path.join(repo, 'memory'), { mode: 0o700 });
+    fs.symlinkSync(outside, path.join(repo, 'elsewhere'));
+    execFileSync('mkfifo', ['-m', '600', path.join(repo, 'bin/pipe')]);
+    for (const folder of ['.', 'bin', '.git', 'a', 'zz']) fs.chmodSync(path.join(repo, folder), 0o755);
+    return { repo, outside };
+  }
+
+  it('gives the repository\'s entries group read and write and its folders setgid, follows no link, and touches nothing outside', () => {
+    const { repo, outside } = tree();
+    const r = groups(repo, outside);
+    expect(r.status, r.stderr).toBe(0);
+    expect(JSON.parse(r.stdout)).toEqual([]);
+    expect(Object.fromEntries(['.', 'board.json', 'bin', 'bin/run', 'bin/pipe', '.git', '.git/HEAD', 'a', 'a/f', 'zz', 'zz/x', 'memory'].map((p) => [p, mode(path.join(repo, p))]))).toEqual({
+      '.': '2775', 'board.json': '664', bin: '2775', 'bin/run': '775', 'bin/pipe': '660', '.git': '2770', '.git/HEAD': '664', a: '2775', 'a/f': '660', zz: '2775', 'zz/x': '660', memory: '2770',
+    });
+    expect([mode(outside), mode(path.join(outside, '.board')), mode(path.join(outside, '.board/workspace-token'))]).toEqual(['700', '700', '600']);
+  });
+
+  it('a folder swapped for a link between the look at it and its listing is never followed: nothing outside the tree changes, and a note says so', () => {
+    const { repo, outside } = tree();
+    const r = groups(repo, outside, 'link');
+    expect(r.status, r.stderr).toBe(0);
+    expect(fs.lstatSync(path.join(repo, 'zz')).isSymbolicLink()).toBe(true);
+    expect([mode(outside), mode(path.join(outside, '.board')), mode(path.join(outside, '.board/workspace-token'))]).toEqual(['700', '700', '600']);
+    expect(JSON.parse(r.stdout)).toEqual([`${repo}/zz is no folder any more (it changed while this ran); left as it is`]);
+    // The rest of the walk went on.
+    expect([mode(path.join(repo, 'a/f')), mode(path.join(repo, 'board.json'))]).toEqual(['660', '664']);
+  });
+
+  it('a folder swapped for another folder between the look at it and its listing is not entered', () => {
+    const { repo, outside } = tree();
+    write(outside, 'other/y', 'y', 0o600);
+    fs.chmodSync(path.join(outside, 'other'), 0o700);
+    const r = groups(repo, path.join(outside, 'other'), 'folder');
+    expect(r.status, r.stderr).toBe(0);
+    expect([mode(path.join(repo, 'zz')), mode(path.join(repo, 'zz/y'))]).toEqual(['700', '600']);
+    expect(JSON.parse(r.stdout)).toEqual([`${repo}/zz is not the folder that was looked at (it changed while this ran); left as it is`]);
   });
 });
 

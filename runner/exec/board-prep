@@ -22,7 +22,10 @@
 # is in it is the workspace's and is neither walked nor changed, but for the folder of kept
 # originals, kept/, which is made the runner's) are prepared on every run, the latter two when they
 # are mounted. What they hold keeps its content; only owners and modes are put right. Running this
-# again is always safe.
+# again is always safe, also while the workspace runs (compose.workspace.yaml's `up -d` again, for a
+# new token or an update, starts it beside the running container): what the workspace's users may
+# rename is walked and changed only through descriptors, each checked to be what was looked at, so a
+# folder swapped for a link mid-walk is never followed.
 #
 #   board-prep forward [--connector] [--token-stdin | --token-file FILE]
 #       prepare; with --token-stdin also write the workspace token (one line on stdin) into the
@@ -92,42 +95,136 @@ def lexists(path):
 MAX_DEPTH = 256
 MAX_ENTRIES = 2_000_000
 WALK_NOTES = []
+# A file is opened only to change it through its descriptor: never through a link, never waiting
+# (for a FIFO put in its place, or a lease someone holds on it).
+FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY | os.O_CLOEXEC
 
 
 def walk(top):
-    """Every path below top (top included), never following a symbolic link, without recursion."""
-    yield top
+    """
+    Every entry below top (top included), never following a symbolic link, without recursion, as
+    (folder, name, status, path): `folder` a descriptor of the folder the entry is in (None for top,
+    whose name is its path), `status` the entry's own (a link's own) and `path` to name it. The
+    workspace may run while this does (compose.workspace.yaml's `up -d` again), and its users may
+    rename what is in /workspace: so every folder is opened in its parent without following a link,
+    checked to be the very folder that was looked at, and listed through that descriptor, and a
+    folder on another file system is not entered. A folder swapped for a link is never followed.
+    """
     try:
         st = os.lstat(top)
     except FileNotFoundError:
         return
+    yield None, top, st, top
     if not stat.S_ISDIR(st.st_mode):
         return
-    stack = [(top, 0)]
+    device = st.st_dev
+    # Each entry: the parent's [descriptor, folders of it still on the stack], the folder's name in
+    # it, its status when it was looked at, its path and its depth. A parent's descriptor is closed
+    # once the last of its folders has been opened, so that at most one per depth stays open.
+    stack = [(None, top, st, top, 0)]
+    held = set()
     count = 0
-    while stack:
-        folder, depth = stack.pop()
-        try:
-            names = sorted(os.listdir(folder), reverse=True)
-        except OSError as e:
-            WALK_NOTES.append(f'could not list {folder} ({e.strerror}); left as it is')
-            continue
-        for name in names:
-            path = os.path.join(folder, name)
-            count += 1
-            if count > MAX_ENTRIES:
-                WALK_NOTES.append(f'gave up on {top}: more than {MAX_ENTRIES} entries (the last one looked at: {path})')
-                return
-            yield path
+    try:
+        while stack:
+            parent, name, looked, folder, depth = stack.pop()
             try:
-                child = os.lstat(path)
-            except FileNotFoundError:
+                fd = os.open(name, DIR_FLAGS, dir_fd=parent[0] if parent else None)
+            except OSError as e:
+                fd, error = None, e
+            if parent:
+                parent[1] -= 1
+                if parent[1] == 0:
+                    os.close(parent[0])
+                    held.discard(parent[0])
+            if fd is None:
+                if error.errno in (errno.ELOOP, errno.ENOTDIR):
+                    WALK_NOTES.append(f'{folder} is no folder any more (it changed while this ran); left as it is')
+                else:
+                    WALK_NOTES.append(f'could not list {folder} ({error.strerror}); left as it is')
                 continue
-            if stat.S_ISDIR(child.st_mode):
-                if depth + 1 >= MAX_DEPTH:
-                    WALK_NOTES.append(f'too deep: {path} is more than {MAX_DEPTH} folders below {top}; what is in it is left as it is')
+            held.add(fd)
+            here = [fd, 0]
+            try:
+                now = os.fstat(fd)
+                if (now.st_dev, now.st_ino) != (looked.st_dev, looked.st_ino):
+                    WALK_NOTES.append(f'{folder} is not the folder that was looked at (it changed while this ran); left as it is')
+                    names = []
+                else:
+                    names = sorted(os.listdir(fd), reverse=True)
+            except OSError as e:
+                WALK_NOTES.append(f'could not list {folder} ({e.strerror}); left as it is')
+                names = []
+            for entry in names:
+                path = os.path.join(folder, entry)
+                count += 1
+                if count > MAX_ENTRIES:
+                    WALK_NOTES.append(f'gave up on {top}: more than {MAX_ENTRIES} entries (the last one looked at: {path})')
+                    return
+                try:
+                    child = os.stat(entry, dir_fd=fd, follow_symlinks=False)
+                except FileNotFoundError:
                     continue
-                stack.append((path, depth + 1))
+                yield fd, entry, child, path
+                if stat.S_ISDIR(child.st_mode):
+                    if depth + 1 >= MAX_DEPTH:
+                        WALK_NOTES.append(f'too deep: {path} is more than {MAX_DEPTH} folders below {top}; what is in it is left as it is')
+                        continue
+                    if child.st_dev != device:
+                        WALK_NOTES.append(f'{path} is on another file system; what is in it is left as it is')
+                        continue
+                    here[1] += 1
+                    stack.append((here, entry, child, path, depth + 1))
+            if here[1] == 0:
+                os.close(fd)
+                held.discard(fd)
+    finally:
+        for fd in held:
+            os.close(fd)
+
+
+def change(folder, name, looked, path, owner=-1, group=-1, mode=None):
+    """
+    Gives an entry walk() yielded an owner and a group (-1 keeps one) and, unless None, a mode, through
+    a descriptor of that very entry: opened in its folder without following a link and checked to be
+    what was looked at. A link gets only an owner, its own. What is gone is left; what is something
+    else by now is left as it is, with a note.
+    """
+    if stat.S_ISLNK(looked.st_mode):
+        try:
+            os.chown(name, owner, group, dir_fd=folder, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        return
+    kind = stat.S_IFMT(looked.st_mode)
+    # A FIFO, a socket or a device is opened only as a path, and changed through /proc's name of
+    # that descriptor: opening it for reading could wait or act on a device.
+    by_path = kind not in (stat.S_IFDIR, stat.S_IFREG)
+    flags = DIR_FLAGS if kind == stat.S_IFDIR else FILE_FLAGS if kind == stat.S_IFREG else os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC
+    try:
+        fd = os.open(name, flags, dir_fd=folder)
+    except FileNotFoundError:
+        return
+    except OSError as e:
+        WALK_NOTES.append(f'could not open {path} ({e.strerror}); left as it is')
+        return
+    try:
+        now = os.fstat(fd)
+        if (now.st_dev, now.st_ino, stat.S_IFMT(now.st_mode)) != (looked.st_dev, looked.st_ino, kind):
+            WALK_NOTES.append(f'{path} is not what was looked at (it changed while this ran); left as it is')
+            return
+        if by_path:
+            proc = f'/proc/self/fd/{fd}'
+            if (owner, group) != (-1, -1):
+                os.chown(proc, owner, group)
+            if mode is not None:
+                os.chmod(proc, mode)
+        else:
+            if (owner, group) != (-1, -1):
+                os.fchown(fd, owner, group)
+            if mode is not None:
+                os.fchmod(fd, mode)
+    finally:
+        os.close(fd)
 
 
 def write_marker():
@@ -201,14 +298,11 @@ def repo_groups():
         os.chown(REPO, uid('work'), repo)
         os.chmod(REPO, 0o2775)
         return
-    for path in walk(REPO):
-        st = os.lstat(path)
+    for folder, name, st, path in walk(REPO):
         if stat.S_ISLNK(st.st_mode):
             continue
         rel = os.path.relpath(path, REPO)
         group = memory if rel == 'memory' or rel.startswith('memory/') else repo
-        if st.st_gid != group:
-            os.lchown(path, -1, group)
         mode = stat.S_IMODE(st.st_mode)
         if stat.S_ISDIR(st.st_mode):
             wanted = mode | 0o2070
@@ -216,8 +310,8 @@ def repo_groups():
                 wanted &= ~0o007
         else:
             wanted = mode | 0o060 | (0o010 if mode & 0o100 else 0)
-        if wanted != mode:
-            os.chmod(path, wanted)
+        if st.st_gid != group or wanted != mode:
+            change(folder, name, st, path, group=group if st.st_gid != group else -1, mode=wanted if wanted != mode else None)
     os.chmod(REPO, stat.S_IMODE(os.lstat(REPO).st_mode) | 0o2075)
 
 
@@ -235,9 +329,18 @@ def ensure_memory(memory_gid):
         say(f'note: {path} was no folder; moved it to {aside}')
         st = None
     if st is None:
-        os.mkdir(path, 0o2770)
-        os.lchown(path, uid('runner'), memory_gid)
-        os.chmod(path, 0o2770)
+        # Set through a descriptor: a user of a running workspace may put a link in its place.
+        repo_fd = os.open(REPO, DIR_FLAGS)
+        try:
+            os.mkdir('memory', 0o2770, dir_fd=repo_fd)
+            fd = open_folder(repo_fd, 'memory')
+            try:
+                os.fchown(fd, uid('runner'), memory_gid)
+                os.fchmod(fd, 0o2770)
+            finally:
+                os.close(fd)
+        finally:
+            os.close(repo_fd)
 
 
 # --------------------------------------------------------------------------- forward
@@ -391,12 +494,11 @@ def prepare_database():
     finally:
         os.close(fd)
     given = 0
-    for path in walk(DB_VOLUME):
-        if path == DB_VOLUME:
+    for folder, name, st, path in walk(DB_VOLUME):
+        if folder is None:
             continue
-        st = os.lstat(path)
         if (st.st_uid, st.st_gid) != (db.pw_uid, db.pw_gid):
-            os.lchown(path, db.pw_uid, db.pw_gid)
+            change(folder, name, st, path, db.pw_uid, db.pw_gid)
             given += 1
     if given:
         say(f'note: gave {given} entries of the database volume back to db')
