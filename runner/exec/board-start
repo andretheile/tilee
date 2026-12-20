@@ -65,7 +65,18 @@ KEEPER_UID_BASE = 1300
 # user does not end the service.
 COMMAND_USERS = ('projcmd1', 'projcmd2', 'projcmd3', 'projcmd4')
 COMMAND_KEEPER_UID_BASE = 1320
-KEEPERS = {**{u: KEEPER_UID_BASE + i for i, u in enumerate(PROJECT_USERS, 1)}, **{u: COMMAND_KEEPER_UID_BASE + i for i, u in enumerate(COMMAND_USERS, 1)}}
+# The services of the users that run a run's commands, the tiles' scripts and the jobs (and, in a
+# connector, of work and of each tile's user, home1 to home4) keep a keeper's id too (1340 + n), so
+# that what such a run, script or job starts can neither stop its service nor trace it, and so
+# outlive its end: the service ends every process of its user when the runner asks. Unlike a
+# project's, nothing starts one of these again: a service that goes still takes the workspace with
+# it (runner/src/exec.ts). The CLIs' users' services and the mail helper's keep their user's ids.
+SERVICE_KEEPER_UID_BASE = 1340
+KEPT_SERVICES = ('work', 'quiet', 'script', 'job', 'home1', 'home2', 'home3', 'home4')
+KEEPERS = {**{u: KEEPER_UID_BASE + i for i, u in enumerate(PROJECT_USERS, 1)}, **{u: COMMAND_KEEPER_UID_BASE + i for i, u in enumerate(COMMAND_USERS, 1)},
+           **{u: SERVICE_KEEPER_UID_BASE + i for i, u in enumerate(KEPT_SERVICES, 1)}}
+# The services whose keeper starts them again when they go (keep_project_service).
+RESTARTED = (*PROJECT_USERS, *COMMAND_USERS)
 PR_SET_DUMPABLE = 4
 SERVICES = (*CLI_USERS, 'script', 'job', 'work', 'quiet', 'imap', *PROJECT_USERS, *COMMAND_USERS)
 # The mail helper's user reaches TCP port 993 of public addresses and nothing else: every range
@@ -388,11 +399,11 @@ def drop_to(user):
     return pw
 
 
-def drop_to_project(user):
+def drop_to_kept(user):
     """
-    The project's (or its command user's) user as the effective id, its keeper's id as the real and
-    saved one, that user's groups; no capability, and not dumpable (no process of that user may trace
-    it, whatever Yama says).
+    The service's user (a project's, its command user's, or one of KEPT_SERVICES) as the effective
+    id, its keeper's id as the real and saved one, that user's groups; no capability, and not
+    dumpable (no process of that user may trace it, whatever Yama says).
     """
     import ctypes
     pw = pwd.getpwnam(user)
@@ -576,9 +587,8 @@ def start_services(sockets, services=SERVICES, rules=None):
                 for other, sock in sockets.items():
                     if other != service:
                         sock.close()
-                project = service in KEEPERS
-                if project:
-                    drop_to_project(service)
+                if service in KEEPERS:
+                    drop_to_kept(service)
                 else:
                     drop_to(service)
                 os.chdir('/')
@@ -590,7 +600,7 @@ def start_services(sockets, services=SERVICES, rules=None):
                     os.write(w, b'1')
                     os.close(w)
 
-                if project:
+                if service in RESTARTED:
                     keep_project_service(service, rules[service], sockets[service], ready, w)
                 board_exec.serve(service, rules[service], ready=ready, listener=sockets[service])
             except BaseException as e:  # noqa: BLE001

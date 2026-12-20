@@ -198,6 +198,34 @@ describe.skipIf(!ON)('a connector at home, in containers', () => {
     expect(read.stderr).toMatch(/Permission denied/);
   });
 
+  it('runs the services of work and of each tile\'s user with a keeper\'s id, which a process of that user can neither signal nor stop', () => {
+    /** Each service (a child of the init process started by board-start): effective id to [pid, real id]; a stopped one counts as none. */
+    const services = () => Object.fromEntries(must(['exec', C, 'ps', '-eo', 'pid=,ppid=,ruid=,euid=,stat=,args='])
+      .split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(l))
+      .filter((m) => m !== null && Number(m[2]) === 1 && m[6]!.includes('board-start') && !m[5]!.startsWith('T'))
+      .map((m) => [Number(m![4]), [Number(m![1]), Number(m![3])]]));
+    const before = services();
+    expect(Object.fromEntries(Object.entries(before).map(([euid, [, ruid]]) => [euid, ruid]))).toEqual({ 1006: 1341, 1401: 1345, 1402: 1346, 1403: 1347, 1404: 1348 });
+    const restartsBefore = restarts();
+    for (const user of ['home1', 'home2', 'work']) {
+      const r = docker(['exec', '--user', user, C, 'python3', '-I', '-c', [
+        'import os, signal, sys',
+        'try:',
+        '    os.kill(int(sys.argv[1]), 0); print("signalled")',
+        'except PermissionError:',
+        '    print("EPERM")',
+        'for s in (signal.SIGSTOP, signal.SIGKILL):',
+        '    try:',
+        '        os.kill(-1, s)',
+        '    except OSError:',
+        '        pass',
+      ].join('\n'), String(before[user === 'work' ? 1006 : 1400 + Number(user.slice(4))]![0])]);
+      expect(r.stdout.trim(), `${user}: ${r.stderr}`).toBe('EPERM');
+    }
+    expect(services()).toEqual(before);
+    expect(restarts()).toBe(restartsBefore);
+  });
+
   it('has no token in its environment, and the token only in the runner\'s file', () => {
     const env = must(['inspect', '-f', '{{json .Config.Env}}', C]);
     expect(env).not.toContain(TOKEN);

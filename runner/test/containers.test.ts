@@ -342,10 +342,10 @@ if curl -s -m 5 -o /dev/null http://${HUB}:4400/api/health; then echo "net=yes";
         '        cmd = open(f"/proc/{p}/cmdline", "rb").read().replace(b"\\0", b" ").decode().strip()',
         '    except OSError:',
         '        continue',
-        '    out.append({"pid": int(p), "ppid": int(st["PPid"]), "uid": int(st["Uid"].split()[0]), "cap": st["CapEff"], "cmd": cmd})',
+        '    out.append({"pid": int(p), "ppid": int(st["PPid"]), "uid": int(st["Uid"].split()[0]), "euid": int(st["Uid"].split()[1]), "cap": st["CapEff"], "cmd": cmd})',
         'print(json.dumps(out))',
       ].join('\n')]);
-      const procs = JSON.parse(table) as Array<{ pid: number; ppid: number; uid: number; cap: string; cmd: string }>;
+      const procs = JSON.parse(table) as Array<{ pid: number; ppid: number; uid: number; euid: number; cap: string; cmd: string }>;
       const byPid = new Map(procs.map((p) => [p.pid, p]));
       // A docker exec has no parent in the container (ppid 0): it and what it starts are the administrator's.
       const viaExec = (p: { pid: number; ppid: number }): boolean => {
@@ -359,9 +359,10 @@ if curl -s -m 5 -o /dev/null http://${HUB}:4400/api/health; then echo "net=yes";
       expect(byPid.get(1)).toMatchObject({ uid: 1001, cmd: expect.stringContaining('tini') });
       expect(own.find((p) => p.cmd.includes('/opt/fake-cli/claude -p'))?.uid).toBe(1002);
       expect(own.find((p) => p.cmd.startsWith('node ') && p.cmd.includes('dist/main.js'))?.uid).toBe(1001);
-      // The exec services, each as its user.
-      for (const [user, uid] of [['claude', 1002], ['codex', 1003], ['grok', 1013], ['agy', 1005], ['copilot', 1011], ['script', 1008], ['job', 1010], ['work', 1006], ['quiet', 1007]] as const) {
-        expect(own.some((p) => p.uid === uid && p.ppid === 1 && p.cmd.includes('board-start')), user).toBe(true);
+      // The exec services, each as its user: a CLI user's with its user's ids, those of script, job,
+      // work and quiet with their user as the effective id and a keeper's (1340 + n) as the real one.
+      for (const [user, uid, real] of [['claude', 1002, 1002], ['codex', 1003, 1003], ['grok', 1013, 1013], ['agy', 1005, 1005], ['copilot', 1011, 1011], ['script', 1008, 1343], ['job', 1010, 1344], ['work', 1006, 1341], ['quiet', 1007, 1342]] as const) {
+        expect(own.some((p) => p.uid === real && p.euid === uid && p.ppid === 1 && p.cmd.includes('board-start')), user).toBe(true);
       }
       expect(as(W, 'claude', ['touch', '/home/claude/.fake-agents/go']).code).toBe(0);
       expect((await answer(run)).ok).toBe(true);
@@ -536,6 +537,75 @@ setsid sh -c 'sleep 2; node /workspace/bin/board data get todo > "$TMPDIR/detach
       // Ended before the run starts (a run starts only once nothing of the one before is left) or after it.
       expect(logs(W)).toMatch(/run\.(leftovers|commands)-ended .*user=work/);
     }, 120_000);
+
+    it('work, quiet, script and job can neither trace, signal, stop nor end their own exec service, from a run\'s command, a script or a docker exec; the services and the runner live on', async () => {
+      /** Each user's exec service: its process and real id, from root's ps; one that is stopped (T) counts as none. */
+      const services = () => {
+        const rows = must(['exec', W, 'ps', '-eo', 'pid=,ppid=,ruid=,euid=,stat=,args=']).split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(l)).filter((m) => m !== null);
+        const of = (uid: number) => rows.filter((m) => Number(m[2]) === 1 && Number(m[4]) === uid && m[6]!.includes('board-start') && !m[5]!.startsWith('T')).map((m) => ({ pid: Number(m[1]), ruid: Number(m[3]) }));
+        return { work: of(1006), quiet: of(1007), script: of(1008), job: of(1010) };
+      };
+      const first = services();
+      expect(first).toEqual({
+        work: [{ pid: expect.any(Number), ruid: 1341 }],
+        quiet: [{ pid: expect.any(Number), ruid: 1342 }],
+        script: [{ pid: expect.any(Number), ruid: 1343 }],
+        job: [{ pid: expect.any(Number), ruid: 1344 }],
+      });
+      const restarts = Number(must(['inspect', '-f', '{{.RestartCount}}', W]).trim());
+      const goneBefore = logs(W).split('\n').filter((l) => /exec\.service-gone/.test(l)).length;
+      // As each user: attach to its service (ptrace), signal it (0, a check that sends nothing), read
+      // what /proc holds of it beyond its status. Each is refused (the service is not dumpable either).
+      // Yama is not needed for it: the ids alone refuse the attach.
+      const probe = [
+        'import ctypes, os, sys',
+        'libc = ctypes.CDLL(None, use_errno=True)',
+        'pid = int(sys.argv[1])',
+        'r = libc.ptrace(16, pid, 0, 0)',
+        'err = ctypes.get_errno()',
+        'if r == 0: libc.ptrace(17, pid, 0, 0)',
+        'try:',
+        '    os.kill(pid, 0); signalled = "signalled"',
+        'except PermissionError:',
+        '    signalled = "EPERM"',
+        'try:',
+        '    open(f"/proc/{pid}/environ", "rb").read(1); environ = "read"',
+        'except PermissionError:',
+        '    environ = "EACCES"',
+        'print(r, err, signalled, environ)',
+      ].join('\n');
+      for (const user of ['work', 'quiet', 'script', 'job'] as const) {
+        const r = as(W, user, ['python3', '-I', '-c', probe, String(first[user][0]!.pid)]);
+        expect(r.stdout.trim(), `${user}: ${r.stderr}`).toBe('-1 1 EPERM EACCES');
+      }
+      // A process of each user stops and then ends every process of its user it may signal (kill(-1)
+      // spares the caller): its service is not among them.
+      for (const user of ['work', 'quiet', 'script', 'job'] as const) {
+        const r = as(W, user, ['python3', '-I', '-c', 'import os, signal\nfor s in (signal.SIGSTOP, signal.SIGKILL):\n    try:\n        os.kill(-1, s)\n    except OSError:\n        pass\nprint("done")']);
+        expect(r.stdout.trim(), `${user}: ${r.stderr}`).toBe('done');
+      }
+      expect(services()).toEqual(first);
+      // A builder's and an assistant's command, and a refresh script, that do the same.
+      writeRepo(W, 'stopall.sh', '#!/bin/sh\nkill -STOP -1 2>/dev/null\nkill -9 -1 2>/dev/null\necho "stopped all as $(id -un)"\n', '775');
+      writeRepo(W, 'who.sh', '#!/bin/sh\nid -un\n', '775');
+      writeRepo(W, 'widgets/stopall/index.html', '<!doctype html><p>stopall</p>');
+      writeRepo(W, 'widgets/stopall/refresh.sh', '#!/bin/sh\nkill -STOP -1 2>/dev/null\nkill -9 -1 2>/dev/null\necho "{\\"by\\": \\"$(id -un)\\"}" | node /workspace/bin/board data set stopall -\n', '775');
+      try {
+        for (const conversation of ['builder', 'assistant'] as const) await answer(await chat('Stop all [fake:run stopall.sh]', conversation));
+        writeRepo(W, 'widgets/stopall/widget.json', JSON.stringify({ version: 1, title: 'Stop all', refresh: { command: './refresh.sh', every: '1h' } }));
+        expect(await until('the stopping script', async () => (await state('ann')).data.stopall?.data, 90_000)).toEqual({ by: 'script' });
+        await sleep(3000);
+        expect(services()).toEqual(first);
+        // Each service still serves: a command of each kind of run, as its user.
+        expect((await answer(await chat('Who [fake:run who.sh]', 'builder'))).text).toContain('who.sh: exit 0: work');
+        expect((await answer(await chat('Who [fake:run who.sh]', 'assistant'))).text).toContain('who.sh: exit 0: quiet');
+        expect(running(W)).toBe(true);
+        expect(Number(must(['inspect', '-f', '{{.RestartCount}}', W]).trim())).toBe(restarts);
+        expect(logs(W).split('\n').filter((l) => /exec\.service-gone/.test(l)).length).toBe(goneBefore);
+      } finally {
+        must(['exec', '--user', 'work', W, 'rm', '-rf', '/workspace/widgets/stopall', '/workspace/stopall.sh', '/workspace/who.sh']);
+      }
+    }, 300_000);
 
     it('a CLI\'s own git refuses the repo, and the runner\'s git, as work, commits', async () => {
       const r = as(W, 'claude', ['git', '-C', '/workspace', 'status'], { cwd: '/workspace' });

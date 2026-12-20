@@ -637,6 +637,10 @@ RUN groupadd --gid 1123 ask-imap \
  && install -d -m 2750 -o root -g ask-imap /run/board/imap \
  && usermod --append --groups ask-imap runner \
  && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
+# The services of work, quiet, script and job, and a connector's of work and home1 to home4, run
+# with a keeper's id (1341 to 1348) as their real and saved one (board-start, KEEPERS), so that no
+# process of their user can stop them: no user of the image may have it. (Every user is made by now.)
+RUN for k in 1341 1342 1343 1344 1345 1346 1347 1348; do if getent passwd "$k" >/dev/null; then echo "uid $k is a service's keeper's" >&2; exit 1; fi; done
 # The projects' own commands on an assistant's search path also in a login shell (a CLI's
 # commands run as `bash -l -c`, and /etc/profile sets PATH anew): only the runner's folders of them
 # (/var/lib/board/project-commands/project<n>, one small script per declared command), never an environment.

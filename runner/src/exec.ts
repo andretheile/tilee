@@ -127,7 +127,7 @@ class ServiceChild extends EventEmitter implements ExecChild {
     let exitEmitted = false;
     // The service answers a request at once: the program's id once it runs, or why it does not. The
     // program may then take as long as it takes. A service that gives no answer in time has been
-    // stopped (a process of its own user can do that) or hangs, and is taken for gone.
+    // stopped (a process of a CLI's user can do that to its service) or hangs, and is taken for gone.
     let answered = false;
     const unanswered = setTimeout(() => {
       if (answered || exitEmitted) return;
@@ -433,8 +433,10 @@ const END_ALL_WAIT_MS = 35_000;
  */
 const ANSWER_WAIT_MS = 30_000;
 /**
- * The users whose service runs with a keeper's id as its real and saved one (board-start, KEEPERS):
- * their own processes cannot stop it. Every other service runs with its user's ids.
+ * The users whose service a keeper starts again when it goes (board-start, RESTARTED): an end of
+ * their processes that fails fails the project, not the workspace. (The services of work, quiet,
+ * script and job also run with a keeper's id, which their own processes cannot stop, but nothing
+ * starts them again: an end of theirs that fails still restarts the container.)
  */
 const KEPT_SERVICE = /^(?:project|projcmd)\d+$/;
 
@@ -520,9 +522,10 @@ export function containerExec(opts: ContainerExecOptions): Exec {
           ended = await end();
         } catch (error) {
           // A service that could not end every process of its user can no longer be trusted to: a
-          // process of that user may have stopped it, and what is left of a run, a script or a job
-          // would then outlive it. Only a restart of the container ends them now. (A project's service
-          // cannot be stopped by its user; the project fails instead.)
+          // process of that user may have stopped the child that sends the end (or, for a CLI's user,
+          // the service itself), and what is left of a run, a script or a job would then outlive it.
+          // Only a restart of the container ends them now. (For a project's users the project fails
+          // instead.)
           if (!KEPT_SERVICE.test(user)) config.onUnreachable(user, `ending every process of ${user} failed: ${error instanceof Error ? error.message : String(error)}`);
           throw error;
         }

@@ -60,6 +60,17 @@
 # "pids"}`: the builder run's for work, the assistant or routine run's for quiet), and a CLI user's
 # request is taken only from a process that descends from one of them. Without it the commands of an
 # assistant run could run as work, and so with the builder run's rights.
+#
+# Most services (work, quiet, script, job, a connector's tile users, a project's users and its
+# command users; board-start, KEEPERS) run with their user as the effective id only and a keeper's id
+# as the real and saved one, so that no process of their user can signal, stop or trace them or their
+# handlers; what they start is their user alone (spawn), and a child that is their user alone ends
+# every process of it (end_everything_apart). A handler therefore outlives such an end, and one that
+# was still reading its request when the end came could start the program after it. So every end is
+# written into a pipe of its own (one per stretch between two ends, which every handler started in it
+# holds), and a program is started only after it is its user alone and that pipe holds no end yet:
+# a start that comes after an end is refused (ECANCELED), and one that came before is ended by it.
+# The services of the CLIs' users and the mail helper's run with their user's ids.
 
 import errno
 import fcntl
@@ -248,8 +259,8 @@ def others_of_my_user():
     """
     The living processes of this process's user, this one aside (zombies are already ended): those
     whose real or saved user id is this process's effective one, which are those kill(-1) reaches.
-    (A project's service and its handlers have the project's user only as their effective id: they
-    are not among the project's processes.)
+    (A service with a keeper's id and its handlers have the service's user only as their effective
+    id: they are not among that user's processes.)
     """
     me, mine = os.getpid(), os.geteuid()
     out = []
@@ -334,15 +345,16 @@ def end_everything(seconds=END_ALL_SECONDS, refused=None):
 
 def end_everything_apart(seconds):
     """
-    A project's service runs with the project's user as its effective id only, and an id of its own
+    A service with a keeper's id (a project's, its command user's, work's, quiet's, script's, job's,
+    a connector's tile user's) runs with its user as its effective id only, and an id of its own
     (its keeper's, which no file and no other process has) as its real and saved one, so that no
-    process of the project can signal or trace it, nor its handlers. kill(-1) from the service would
-    reach those too (they share its real id); so a child that is the project's user alone sends it,
-    which reaches the project's processes and nothing else. That child can be signalled by the
-    project's processes: ended or stopped before its signal goes. So the service never waits for it
-    without a bound: it watches the child (a stop too), ends a child that was stopped or took too
-    long, and tries with a new one until the time is up. Returns (ended, left) as end_everything;
-    left > 0 when the project's processes kept every child from its signal.
+    process of its user can signal or trace it, nor its handlers. kill(-1) from the service would
+    reach those too (they share its real id); so a child that is the user alone sends it, which
+    reaches the user's processes and nothing else. That child can be signalled by the user's
+    processes: ended or stopped before its signal goes. So the service never waits for it without a
+    bound: it watches the child (a stop too), ends a child that was stopped or took too long, and
+    tries with a new one until the time is up. Returns (ended, left) as end_everything; left > 0 when
+    the user's processes kept every child from its signal.
     """
     deadline = time.monotonic() + seconds
     before = len(others_of_my_user())
@@ -376,7 +388,7 @@ def end_everything_apart(seconds):
         got, reaped = _answer_of(pid, r, deadline)
         os.close(r)
         if not reaped:
-            # Stopped, or not done in time: it goes (the service may signal it, it is the project's user).
+            # Stopped, or not done in time: it goes (the service may signal it, it is the user alone).
             try:
                 os.kill(pid, signal.SIGKILL)
             except OSError:
@@ -476,10 +488,12 @@ def close_all_but(keep):
     os.closerange(low, 65536)
 
 
-def spawn(argv, env, cwd, fds, targets=(0, 1, 2)):
+def spawn(argv, env, cwd, fds, targets=(0, 1, 2), ends=None):
     """
     Starts argv in a session of its own, with each descriptor of `fds` as the number at the same
-    place in `targets`, and nothing else open. Raises OSError when it cannot start.
+    place in `targets`, and nothing else open. Raises OSError when it cannot start, ECANCELED when
+    `ends` (the read end of the listener's pipe of ends, serve) holds an end: every process of the
+    user was ended after the handler was started.
     """
     r, w = os.pipe2(os.O_CLOEXEC)
     pid = os.fork()
@@ -488,11 +502,17 @@ def spawn(argv, env, cwd, fds, targets=(0, 1, 2)):
         try:
             os.close(r)
             if os.getuid() != os.geteuid():
-                # A project's service has the project's user as its effective id only; what it
+                # A service with a keeper's id has its user as its effective id only; what it
                 # starts is that user and nothing else.
                 step = 'setresuid'
                 uid = os.geteuid()
                 os.setresuid(uid, uid, uid)
+            if ends is not None:
+                # Only now, as the user alone, which an end's signal reaches: an end that comes
+                # after this look ends the program; one that came before is in the pipe.
+                step = 'start'
+                if select.select([ends], [], [], 0)[0]:
+                    raise OSError(errno.ECANCELED, 'every process of the user was ended meanwhile')
             os.setsid()
             # Every descriptor that is still needed moves above every number it may become, so that
             # no dup2 below overwrites one that comes later; the error pipe moves too.
@@ -783,6 +803,10 @@ def serve(service, policy, base=DIR, ready=None, listener=None):
 
     # What the last clearing could not remove from the home (None when it did not clear).
     home_left = [None]
+    # The pipe of ends (the top of this file): every end writes a byte into the current one, which
+    # nobody reads, and the next handlers get a new one. A handler keeps the read end of its own; its
+    # program starts only while that holds nothing (spawn).
+    ends = list(os.pipe2(os.O_CLOEXEC))
 
     def clear(why):
         """Empties the home and the user's entries in the shared folders; returns the home's problems."""
@@ -795,6 +819,18 @@ def serve(service, policy, base=DIR, ready=None, listener=None):
         return in_home
 
     def end_now(why, by=None):
+        # First the pipe, then the signal: a start that looks after this is refused, and one that
+        # looked before is already its user's alone, which the signal reaches. Without a new pipe
+        # (no descriptor left) the marked one stays, and every start is refused until an end has one.
+        try:
+            following = os.pipe2(os.O_CLOEXEC)
+        except OSError:
+            following = None
+        os.write(ends[1], b'e')
+        if following is not None:
+            for fd in ends:
+                os.close(fd)
+            ends[:] = following
         refused = []
         try:
             ended, left = end_everything(refused=refused) if handed else (0, 0)
@@ -936,8 +972,9 @@ def serve(service, policy, base=DIR, ready=None, listener=None):
                 listener.close()
                 if notes_r is not None:
                     os.close(notes_r)
+                os.close(ends[1])
                 try:
-                    handle(service, conn, uid, allowed, early, None if roots is None else (peer, list(roots)), notes_w, fresh)
+                    handle(service, conn, uid, allowed, early, None if roots is None else (peer, list(roots)), notes_w, fresh, ends[0])
                 except Exception as e:  # noqa: BLE001
                     log(service, 'handler-failed', uid=uid, error=json.dumps(failure_text(e)))
                     send(conn, {'refused': f'the {service} service failed: {e}'})
@@ -1016,7 +1053,7 @@ def is_exec_server(argv):
     return list(argv) == CODEX_EXEC_SERVER
 
 
-def handle(service, conn, uid, allowed, early=None, roots=None, notes=None, fresh=False):
+def handle(service, conn, uid, allowed, early=None, roots=None, notes=None, fresh=False, ends=None):
     me = pwd.getpwuid(os.geteuid())
     raw, fds = early if early else read_request(conn)
     try:
@@ -1077,7 +1114,7 @@ def handle(service, conn, uid, allowed, early=None, roots=None, notes=None, fres
             return
     set_subreaper()
     try:
-        pid = spawn(req['argv'], env, req['cwd'], fds, targets)
+        pid = spawn(req['argv'], env, req['cwd'], fds, targets, ends)
     except OSError as e:
         for fd in fds:
             os.close(fd)
