@@ -55,10 +55,14 @@
 # slot that holds the project end and its schema is set aside (renamed <name>-before-restore); the
 # set-up makes the schema anew; the dump's is put back in one transaction, as restore acting as
 # proj_<name>; and the schema set aside is dropped (with what of the workspace's depends on it, a view
-# of the builder's over its tables, which the script names before you confirm). When the putting back
-# fails (a run of the project made something in the new schema meanwhile, or the dump holds what the
-# project cannot make), the new schema is dropped and the one set aside is renamed back: nothing was
-# changed, and the script says so.
+# of the builder's over its tables or a trigger whose condition calls one of its functions, which the
+# script names before you confirm). What of the workspace's would run a function of the schema
+# without EXECUTE being asked for while it is aside (a trigger whose function is the project's, a
+# range type whose subtype_diff is) stops the restore before anything is changed, named: the builder
+# drops it first and makes it again afterwards. When the putting back fails (a run of the project
+# made something in the new schema meanwhile, or the dump holds what the project cannot make), the
+# new schema is dropped and the one set aside is renamed back: nothing was changed, and the script
+# says so.
 #
 # Needs the workspace running and its database ready.
 set -euo pipefail
@@ -483,8 +487,12 @@ SQL
   # closed while it is aside: the schema db's, so that the project can neither reach it nor make or
   # replace anything in it, and nothing in it open to anyone, so that what of the workspace's still
   # depends on it (a view of the builder's over the project's view) fails with "permission denied"
-  # instead of running the project's functions with the reader's rights. Renamed back when the
-  # putting back fails; board-db schema then gives the schema, its objects and its rights back.
+  # instead of running the project's functions with the reader's rights. PostgreSQL asks for EXECUTE
+  # on a trigger's function only when the trigger is made, and never on a range type's subtype_diff
+  # (a GiST index, an ANALYZE and a query's plan call it): what of the workspace's outside the schema
+  # would call one of its functions so stops the set-aside first, before any session is ended.
+  # Renamed back when the putting back fails; board-db schema then gives the schema, its objects and
+  # its rights back.
   # Returns 1 when the schema is still set aside (in "$aside", which it keeps), 2 when it has its name
   # again but board-db schema failed (still closed).
   put_back_by_hand="as db: drop schema $project cascade; alter schema \"$aside_name\" rename to $project; then runner/exec/board-db schema $project (scripts/ws $handle --as db ...)"
@@ -500,7 +508,35 @@ SQL
   if [[ "$there" == 1 ]]; then
     set_aside="$(as_db --single-transaction -v name="$project" -v aside="$aside_name" -v slot="${slot:-0}" 2>&1 <<'SQL'
 SET lock_timeout = '30s';
-SELECT set_config('board_restore.aside', :'aside', true) IS NULL;
+SELECT set_config('board_restore.aside', :'aside', true) IS NULL, set_config('board_restore.name', :'name', true) IS NULL;
+DO $$
+DECLARE
+  sid oid := (SELECT n.oid FROM pg_namespace n WHERE n.nspname = current_setting('board_restore.name'));
+  bad text;
+BEGIN
+  -- Every trigger outside the schema whose function is in it, on any relation, on or off (the builder
+  -- could switch one on); a range type whose subtype_diff is in it, when the type is outside the
+  -- schema or a column outside it is of the type, its multirange or a domain over either.
+  WITH RECURSIVE kin(t) AS (
+    SELECT r.rngtypid FROM pg_range r JOIN pg_proc p ON p.oid = r.rngsubdiff WHERE p.pronamespace = sid
+    UNION
+    SELECT d.objid FROM kin JOIN pg_depend d ON d.refclassid = 'pg_type'::regclass AND d.refobjid = kin.t AND d.classid = 'pg_type'::regclass
+    JOIN pg_type t ON t.oid = d.objid WHERE t.typtype IN ('m', 'd'))
+  SELECT string_agg(x.what, ', ' ORDER BY x.what) INTO bad FROM (
+    SELECT pg_describe_object('pg_trigger'::regclass, g.oid, 0) AS what
+    FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid JOIN pg_proc p ON p.oid = g.tgfoid
+    WHERE p.pronamespace = sid AND c.relnamespace <> sid
+    UNION ALL
+    SELECT pg_describe_object('pg_type'::regclass, t.oid, 0) FROM kin JOIN pg_type t ON t.oid = kin.t WHERE t.typnamespace <> sid
+    UNION ALL
+    SELECT pg_describe_object(d.classid, d.objid, d.objsubid)
+    FROM kin JOIN pg_depend d ON d.refclassid = 'pg_type'::regclass AND d.refobjid = kin.t AND d.classid = 'pg_class'::regclass
+    JOIN pg_class c ON c.oid = d.objid WHERE c.relnamespace <> sid) x;
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'outside the project''s schema, these would run its functions while the dump is put back: %; the builder drops them first and makes them again afterwards', bad;
+  END IF;
+END
+$$;
 SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
 WHERE datname = 'board' AND usename IN ('project' || :'slot', 'projcmd' || :'slot') AND backend_type = 'client backend';
 ALTER SCHEMA :"name" RENAME TO :"aside";

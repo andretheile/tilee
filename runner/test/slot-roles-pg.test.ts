@@ -686,17 +686,19 @@ select string_agg(distinct proowner::regrole::text || ' ' || prosecdef || ' ' ||
     expect(ok(proj('select count(*) from vault.counted;', 'project2'))).toBe('1000');
   });
 
+  // The set-aside and put-back steps of scripts/restore-database --project, word for word from the
+  // script, run as it runs them (as db, with its variables).
+  const restoreScript = fs.readFileSync(path.join(HERE, '..', '..', 'scripts', 'restore-database'), 'utf8');
+  const setAside = /set_aside="\$\(as_db --single-transaction [^\n]*<<'SQL'\n([\s\S]*?)\nSQL\n/.exec(restoreScript)?.[1];
+  const putAsideBack = /put_aside_back\(\) \{\n {4}as_db --single-transaction [^\n]*<<'SQL'[^\n]*\n([\s\S]*?)\nSQL\n/.exec(restoreScript)?.[1];
+  const asDb = (sql: string, vars: Record<string, string>) => {
+    const res = spawnSync('docker', ['exec', '-i', '-e', 'PGOPTIONS=-c search_path=pg_catalog,pg_temp', NAME, 'psql', '-X', '-At', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', ...Object.entries(vars).flatMap(([k, v]) => ['-v', `${k}=${v}`]), '-U', 'db', '-d', 'board'], { input: sql, encoding: 'utf8', timeout: 120_000 });
+    return { ok: res.status === 0, out: `${res.stdout}${res.stderr}` };
+  };
+
   it('scripts/restore-database --project sets the project\'s schema aside closed: what depends on it fails instead of running the project\'s functions with the reader\'s rights, the project reaches nothing there; put back, everything is as before', () => {
-    // The two steps' SQL, word for word from the script, run as it runs them (as db, with its variables).
-    const script = fs.readFileSync(path.join(HERE, '..', '..', 'scripts', 'restore-database'), 'utf8');
-    const setAside = /set_aside="\$\(as_db --single-transaction [^\n]*<<'SQL'\n([\s\S]*?)\nSQL\n/.exec(script)?.[1];
-    const putAsideBack = /put_aside_back\(\) \{\n {4}as_db --single-transaction [^\n]*<<'SQL'[^\n]*\n([\s\S]*?)\nSQL\n/.exec(script)?.[1];
     expect(setAside, 'the set-aside step in scripts/restore-database').toBeTruthy();
     expect(putAsideBack, 'the put-back step in scripts/restore-database').toBeTruthy();
-    const asDb = (sql: string, vars: Record<string, string>) => {
-      const res = spawnSync('docker', ['exec', '-i', '-e', 'PGOPTIONS=-c search_path=pg_catalog,pg_temp', NAME, 'psql', '-X', '-At', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', ...Object.entries(vars).flatMap(([k, v]) => ['-v', `${k}=${v}`]), '-U', 'db', '-d', 'board'], { input: sql, encoding: 'utf8', timeout: 120_000 });
-      return { ok: res.status === 0, out: `${res.stdout}${res.stderr}` };
-    };
     const slot = ok(db("select slot from board.slots where schema = 'coach';"));
     expect(slot).toMatch(/^[1-4]$/);
     const user = `project${slot}`;
@@ -730,6 +732,56 @@ create view coach.aside_view as select coach.aside_who() as who;`, user));
     expect(ok(work('select who from public.over_aside;'))).toBe('proj_coach');
     ok(work('drop view public.over_aside;'));
     ok(proj('drop view coach.aside_view; drop function coach.aside_who();', user));
+  });
+
+  it('what of the builder\'s outside a project\'s schema would run its functions without EXECUTE being asked for (a trigger whose function is the project\'s, on or off, on a table, a partition or a view; a range type with its subtype_diff) stops the set-aside, named, and nothing changes; dropped, the set-aside goes through', () => {
+    // A project of its own here, so that coach stays as the tests after it expect.
+    projectSchema('tally');
+    ok(db(`set role proj_tally;
+create function tally.touch() returns trigger language plpgsql as $$ begin new.touched := current_user; return new; end $$;
+create function tally.diff(a int4, b int4) returns float8 language sql immutable as 'select (a - b)::float8';
+create type tally.reach as range (subtype = int4, subtype_diff = tally.diff);
+reset role;`));
+    projectSchema('tally');
+    ok(work(`create table public.notes (id int, touched text);
+create trigger t_on before insert on public.notes for each row execute function tally.touch();
+create trigger t_off before insert on public.notes for each row execute function tally.touch();
+alter table public.notes disable trigger t_off;
+create table public.parts (id int, touched text) partition by range (id);
+create table public.parts_1 partition of public.parts for values from (0) to (100);
+create trigger t_part before insert on public.parts for each row execute function tally.touch();
+create view public.notes_v as select id, touched from public.notes;
+create trigger t_view instead of insert on public.notes_v for each row execute function tally.touch();
+create type public.width as range (subtype = int4, subtype_diff = tally.diff);
+create table public.widths (w public.width);
+create table public.reaches (r tally.reach);`));
+    const touched = (id: number) => ok(work(`insert into public.notes (id) values (${id}) returning touched; insert into public.parts (id) values (${id}) returning touched;`));
+    const state = () => ok(db(`select nspowner::regrole from pg_namespace where nspname = 'tally';
+select count(*) from pg_namespace where nspname like 'tally-%';
+select string_agg(proname || '=' || prosecdef, ',' order by proname) from pg_proc where pronamespace = 'tally'::regnamespace and proname in ('touch', 'diff');
+select string_agg(c.relname || '.' || g.tgname || '=' || g.tgenabled::text, ',' order by c.relname, g.tgname) from pg_trigger g join pg_class c on c.oid = g.tgrelid where c.relnamespace = 'public'::regnamespace and not g.tgisinternal;`));
+    const before = state();
+    expect(before).toBe('proj_tally\n0\ndiff=true,touch=true\nnotes.t_off=D,notes.t_on=O,notes_v.t_view=O,parts.t_part=O,parts_1.t_part=O');
+    expect(touched(1)).toBe('proj_tally\nproj_tally');
+    const vars = { name: 'tally', aside: 'tally-before-restore', slot: '0' };
+
+    const stopped = refusal(asDb(setAside!, vars));
+    expect(stopped).toMatch(/outside the project's schema, these would run its functions while the dump is put back: .*; the builder drops them first and makes them again afterwards/);
+    for (const what of ['trigger t_on on table public.notes', 'trigger t_off on table public.notes', 'trigger t_part on table public.parts', 'trigger t_part on table public.parts_1',
+      'trigger t_view on view public.notes_v', 'type public.width', 'column w of table public.widths', 'column r of table public.reaches']) expect(stopped).toContain(what);
+    // Nothing changed: the schema under its name with its owner, its functions the project's, the triggers as they were and firing as the project.
+    expect(state()).toBe(before);
+    expect(touched(2)).toBe('proj_tally\nproj_tally');
+
+    // The builder drops them; the set-aside goes through, and the put-back gives everything back.
+    ok(work('drop view public.notes_v; drop table public.notes, public.parts, public.widths, public.reaches; drop type public.width;'));
+    ok(asDb(setAside!, vars));
+    expect(ok(db("select string_agg(nspname || ' ' || nspowner::regrole, ',') from pg_namespace where nspname like 'tally%';"))).toBe('tally-before-restore db');
+    projectSchema('tally');
+    ok(asDb(putAsideBack!, vars));
+    projectSchema('tally');
+    expect(ok(db("select string_agg(nspname || ' ' || nspowner::regrole, ',') from pg_namespace where nspname like 'tally%';"))).toBe('tally proj_tally');
+    ok(db('drop schema tally cascade; drop owned by proj_tally; drop role proj_tally;'));
   });
 
   it('a dump from before the owner roles (its objects board_rw\'s) comes back into the project\'s owner role, its functions made definer as they come', () => {
