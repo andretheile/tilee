@@ -45,7 +45,7 @@ A state-changing request with the session cookie must carry the page's own `Orig
 
 ### Tiles and their origin
 
-Tiles are code that an agent wrote, or that someone else wrote, so they never run on the page's origin. Each runs in a sandboxed frame (`allow-scripts allow-forms`) from the second origin (`WIDGET_ORIGIN`), with a policy that refuses `fetch`, XHR, WebSockets, remote images and fonts, and browser storage. Its document is served only at an address the hub signed (valid 12 hours); a tile shared with someone else has an address the hub sealed (AES-256-GCM), so that the tile cannot learn who is looking. The tiles' origin answers 403 to any request to show a document as a page or tab, and sends a `Permissions-Policy` that denies camera, microphone, location, payment, USB, clipboard reading and screen capture.
+Tiles are code that an agent wrote, or that someone else wrote, so they never run on the page's origin. Each runs in a sandboxed frame (`allow-scripts allow-forms`) from the second origin (`WIDGET_ORIGIN`), with a policy that refuses `fetch`, XHR, WebSockets, remote images and fonts, and browser storage. Its document is served only at an address the hub signed (valid 12 hours); a tile shared with someone else has an address the hub sealed (AES-256-GCM), so that the tile cannot learn who is looking, and gets of that person's theme only light or dark, the style and the text size, not the accent, radius, font, colour plate or opacity they chose, which together would tell people apart. The tiles' origin answers 403 to any request to show a document as a page or tab, and sends a `Permissions-Policy` that denies camera, microphone, location, payment, USB, clipboard reading and screen capture.
 
 What a tile can still do:
 

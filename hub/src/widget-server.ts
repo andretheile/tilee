@@ -49,7 +49,7 @@ import { readCopy } from './library-check.ts';
 import { PREVIEW_PURPOSE } from './library-api.ts';
 import { VISITOR_PREVIEW_MAX_AGE_S, visitorPreviewPage, visitorsWelcome } from './visitors-gallery.ts';
 import { pageTheme, sharedWidget } from './shares.ts';
-import { DEFAULT_THEME, themeTokenSet, themeWithoutBackground } from './shared/theme.ts';
+import { DEFAULT_THEME, themeForAnotherAccount, themeTokenSet, themeWithoutBackground } from './shared/theme.ts';
 import { BOARD_VIEWS, frameLanguage, WIDGET_NAME_PATTERN, type BoardView, type ThemeFile } from './shared/types.ts';
 import { renderTolerant } from '../../gallery/render.mjs';
 import { isPublicSitePath, isSitePath, registerSiteServing, siteHostRequests, siteLimiter, siteRefusals } from './site-server.ts';
@@ -533,7 +533,8 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
   registerSiteServing(app, ctx, sites, siteLimiter());
 
   // Someone else's widget, for the viewer the address was sealed for. The
-  // viewer's own theme is used, so the widget matches the board it sits on.
+  // viewer's light or dark, style and text size are used, so the widget matches the board it sits on,
+  // and nothing else of their theme, which would tell its owner who looks (themeForAnotherAccount).
   app.get('/s/:sealed/', async (c) => {
     const fields = server.sealer.open('shared', c.req.param('sealed'));
     if (!fields?.o || !fields.w || !fields.u) return forbidden(c);
@@ -545,7 +546,7 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     const html = documentOf(loaded, target.name);
     if (html === null) return notFound(c);
     const pictures = server.givenFiles.sealWidgetPictures(target.owner.id, target.name, server.sealer, config.widgetOrigin, { kind: 'shared', viewer: fields.u });
-    return serve(c, html, target.name, await ctx.boards.theme(fields.u, 'draft'), target.owner.id, `published:${loaded!.digest}`, pictures);
+    return serve(c, html, target.name, themeForAnotherAccount(await ctx.boards.theme(fields.u, 'draft')), target.owner.id, `published:${loaded!.digest}`, pictures);
   });
 
   // The owner's background picture: only at an address signed for its owner,

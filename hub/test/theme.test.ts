@@ -13,9 +13,11 @@ import {
   STYLE_PRESETS,
   themeCssVariables,
   themeBase,
+  themeForAnotherAccount,
   themeTokenSet,
   themeWithoutBackground,
   TILE_BACKDROP,
+  tokensForAnotherAccount,
   worstTileColour,
   type ThemeTokens,
 } from '../src/shared/theme.ts';
@@ -371,6 +373,44 @@ describe('styles, colour plates, fonts and sizes', () => {
   it('never gives a public page the background', () => {
     const withImage: ThemeFile = { ...DEFAULT_THEME, style: 'atelier', palette: 'clay', background: { kind: 'image', dim: 0.3 }, tileOpacity: 0.7 };
     expect(themeWithoutBackground(withImage)).toEqual({ ...withImage, background: { kind: 'none' }, tileOpacity: 1 });
+  });
+
+  it('gives a tile of another account the viewer\'s light or dark, style and text size, and of everything else the style\'s own, from the hub and from the page alike', () => {
+    for (const style of THEME_STYLES) {
+      for (const mode of ['auto', 'light', 'dark'] as const) {
+        // Two people who chose the same three and differ in every other choice: the tile cannot tell them apart.
+        const plain: ThemeFile = { ...themeBase(style), mode, fontSize: 'large' };
+        const own: ThemeFile = {
+          ...plain,
+          palette: 'sage',
+          accent: '#12ab34',
+          radius: 3,
+          font: 'mono',
+          density: 'compact',
+          background: { kind: 'image', dim: 0.2 },
+          tileOpacity: 0.7,
+        };
+        const given = themeTokenSet(themeForAnotherAccount(own));
+        expect(given).toEqual(themeTokenSet(themeForAnotherAccount(plain)));
+        // What the style has of its own; the three that pass do.
+        expect(given).toEqual(themeTokenSet(plain));
+        for (const tokens of [given.light, given.dark]) {
+          expect(tokens).toMatchObject({ style, fontSize: 'large', radius: STYLE_PRESETS[style].radius, font: FONT_STACKS[STYLE_PRESETS[style].font], density: 'comfortable', tileOpacity: 1 });
+          expect(JSON.stringify(tokens)).not.toContain('12ab34');
+        }
+        // The page gives the frame the same, in the scheme in effect, from the person's own tokens.
+        for (const dark of [false, true]) {
+          const shown = resolveTheme(own, dark);
+          expect(tokensForAnotherAccount(shown)).toEqual(shown.mode === 'dark' ? given.dark : given.light);
+        }
+      }
+    }
+    // Light or dark, the style and the text size do pass.
+    const base: ThemeFile = { ...themeBase('soft'), mode: 'light' };
+    const one = themeTokenSet(themeForAnotherAccount(base));
+    expect(themeTokenSet(themeForAnotherAccount({ ...base, mode: 'dark' }))).not.toEqual(one);
+    expect(themeTokenSet(themeForAnotherAccount({ ...base, style: 'paper' }))).not.toEqual(one);
+    expect(themeTokenSet(themeForAnotherAccount({ ...base, fontSize: 'xlarge' }))).not.toEqual(one);
   });
 
   it('gives a widget, one\'s own or another account\'s, its fixed set of fields and never the name of a colour plate', () => {
