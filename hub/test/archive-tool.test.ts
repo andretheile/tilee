@@ -143,6 +143,66 @@ describe('what the export writes, the import takes', () => {
     expect(JSON.parse(r.stdout).excluded).toEqual(['runner/.board/secrets.json', 'runner/.board/workspace-token']);
   });
 
+  it('with --live, a folder or file a user swaps for a link after it was looked at is never followed: what is excluded does not come in under another name', async () => {
+    const dir = await tempDir('archive-tool-swap-');
+    const home = path.join(dir, 'home');
+    write(path.join(home, 'runner/.board/workspace-token'), 'bw_SECRET\n');
+    write(path.join(home, 'claude/.claude/.credentials.json'), '{"refresh":"SECRET"}\n');
+    write(path.join(home, 'script/x/aaa/f'), 'mine');
+    write(path.join(home, 'script/x/note'), 'mine');
+    fs.mkdirSync(path.join(home, 'script/x/runner/.board'), { recursive: true });
+    fs.mkdirSync(path.join(home, 'script/x/claude'));
+    // The tool itself, with the look at an entry wrapped: right after it, the entry is swapped for a
+    // link (the folder x/runner for the volume's runner/, the file x/note for the workspace token),
+    // as the user script could at that moment while the workspace runs.
+    const swaps = { 'script/x/runner': path.join(home, 'runner'), 'script/x/note': path.join(home, 'runner/.board/workspace-token') };
+    const swapping = (live: boolean, out: string) => spawnSync('python3', ['-I', '-B', '-c', [
+      'import importlib.machinery, importlib.util, json, os, sys',
+      `loader = importlib.machinery.SourceFileLoader('archive_tool', ${JSON.stringify(TOOL)})`,
+      'spec = importlib.util.spec_from_loader(loader.name, loader); m = importlib.util.module_from_spec(spec); loader.exec_module(m)',
+      `src, swaps, done = ${JSON.stringify(home)}, json.loads(${JSON.stringify(JSON.stringify(swaps))}), set()`,
+      'real_stat, real_lstat = os.stat, os.lstat',
+      'def looked(p, dir_fd):',
+      '    p = os.fsdecode(p)',
+      '    full = os.path.join(os.readlink(f"/proc/self/fd/{dir_fd}"), p) if dir_fd is not None else p',
+      '    rel = os.path.relpath(full, src)',
+      '    if rel in swaps and rel not in done:',
+      '        done.add(rel); os.rename(full, full + ".old"); os.symlink(swaps[rel], full)',
+      'def stat_(p, *a, dir_fd=None, follow_symlinks=True, **k):',
+      '    st = real_stat(p, *a, dir_fd=dir_fd, follow_symlinks=follow_symlinks, **k)',
+      '    if not follow_symlinks: looked(p, dir_fd)',
+      '    return st',
+      'def lstat_(p, *a, dir_fd=None, **k):',
+      '    st = real_lstat(p, *a, dir_fd=dir_fd, **k); looked(p, dir_fd); return st',
+      'os.stat, os.lstat = stat_, lstat_',
+      `sys.exit(m.main(['pack-part', '--part', 'home', '--source', src, '--output', ${JSON.stringify(out)}, '--allowance', '${ALLOWANCE}', ${live ? "'--live', " : ''}`
+        + `'--exclude', 'runner/.board/workspace-token', '--exclude', 'claude']))`,
+    ].join('\n')], { encoding: 'utf8' });
+    const reset = () => {
+      for (const rel of Object.keys(swaps)) {
+        const at = path.join(home, rel);
+        if (fs.existsSync(`${at}.old`)) {
+          fs.unlinkSync(at);
+          fs.renameSync(`${at}.old`, at);
+        }
+      }
+    };
+
+    const live = swapping(true, path.join(dir, 'live.tgz'));
+    expect(live.status, live.stderr).toBe(0);
+    expect(JSON.parse(live.stdout).changed).toEqual(['script/x/note', 'script/x/runner']);
+    const listed = spawnSync('tar', ['-tzf', path.join(dir, 'live.tgz')], { encoding: 'utf8' }).stdout.trim().split('\n');
+    expect(listed.filter((n) => n.startsWith('script/'))).toEqual(['script/', 'script/x/', 'script/x/aaa/', 'script/x/aaa/f', 'script/x/claude/', 'script/x/runner/']);
+    expect(spawnSync('tar', ['-xzOf', path.join(dir, 'live.tgz')], { encoding: 'utf8' }).stdout).not.toContain('SECRET');
+
+    // Without --live the workspace was to be stopped: the part is refused, and nothing is kept.
+    reset();
+    const stopped = swapping(false, path.join(dir, 'stopped.tgz'));
+    expect(stopped.status).toBe(1);
+    expect(stopped.stderr).toContain('archive-tool: home: script/x/note changed while it was read; stop the workspace, or give --live');
+    expect(fs.existsSync(path.join(dir, 'stopped.tgz'))).toBe(false);
+  });
+
   it('a part beyond the allowance is refused by the export already', async () => {
     const dir = await tempDir('archive-tool-big-');
     write(path.join(dir, 'a'), 'x'.repeat(5000));
