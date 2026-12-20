@@ -585,12 +585,32 @@ def _count(budget):
         raise OSError(errno.E2BIG, f'more than {CLEAR_MAX_ENTRIES} entries')
 
 
+def _open_listing(parent, name):
+    """
+    The folder `name` in `parent`, opened without following a link, and the entries it holds, read a
+    few at a time as they are walked (os.scandir on the descriptor), never all of them at once:
+    (descriptor, entries). The caller closes both.
+    """
+    fd = os.open(name, _OPEN_DIR, dir_fd=parent)
+    try:
+        return fd, os.scandir(fd)
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def _remove(top, parent, name, budget):
     """
     Removes `name` in the folder `parent` and everything below it, without following a link and
     without recursion; a folder its user closed is opened first. A folder deeper than
     CLEAR_MAX_DEPTH moves up into `top` under a new name, for a later pass. Returns whether
     something moved up.
+
+    Each entry is removed as soon as the walk has read it. That misses none: an entry removed from a
+    folder after it was read changes nothing about which of the others a later read returns (POSIX
+    leaves open only whether an entry added or removed meanwhile is returned itself), so each entry
+    that was there when the folder was opened is returned once. What moves up into `top` meanwhile
+    may be returned or not, which is why the caller makes another pass when something moved.
     """
     try:
         st = os.lstat(name, dir_fd=parent)
@@ -602,12 +622,12 @@ def _remove(top, parent, name, budget):
         return False
     moved = False
     os.chmod(name, 0o700, dir_fd=parent, follow_symlinks=False)
-    first = os.open(name, _OPEN_DIR, dir_fd=parent)
-    stack = [(parent, name, first, iter(os.listdir(first)))]
+    stack = [(parent, name, *_open_listing(parent, name))]
     try:
         while stack:
             up, own, fd, entries = stack[-1]
-            for entry in entries:
+            for found in entries:
+                entry = found.name
                 try:
                     est = os.lstat(entry, dir_fd=fd)
                 except FileNotFoundError:
@@ -622,21 +642,26 @@ def _remove(top, parent, name, budget):
                     continue
                 _count(budget)
                 os.chmod(entry, 0o700, dir_fd=fd, follow_symlinks=False)
-                child = os.open(entry, _OPEN_DIR, dir_fd=fd)
-                stack.append((fd, entry, child, iter(os.listdir(child))))
+                stack.append((fd, entry, *_open_listing(fd, entry)))
                 break
             else:
                 stack.pop()
+                entries.close()
                 os.close(fd)
                 os.rmdir(own, dir_fd=up)
     finally:
-        for _up, _own, fd, _entries in stack:
+        for _up, _own, fd, entries in stack:
+            entries.close()
             os.close(fd)
     return moved
 
 
 def _clear_folder(folder, uid, mine_only, budget):
-    """Removes every entry in `folder` (with `mine_only`, every one that belongs to `uid`). Returns the problems."""
+    """
+    Removes every entry in `folder` (with `mine_only`, every one that belongs to `uid`; another
+    user's is passed and costs nothing of the budget), walking it as _remove walks a folder, and
+    stops where the budget ends (E2BIG). Returns the problems.
+    """
     try:
         fd = os.open(folder, _OPEN_DIR)
     except FileNotFoundError:
@@ -655,17 +680,19 @@ def _clear_folder(folder, uid, mine_only, budget):
         for _ in range(CLEAR_PASSES):
             again = False
             problems = []
-            for name in os.listdir(fd):
-                try:
-                    if mine_only and os.lstat(name, dir_fd=fd).st_uid != uid:
-                        continue
-                    again = _remove(fd, fd, name, budget) or again
-                except FileNotFoundError:
-                    pass
-                except OSError as e:
-                    problems.append(f'{os.path.join(folder, name)}: {e.strerror or e}')
-                    if e.errno == errno.E2BIG:
-                        return problems
+            with os.scandir(fd) as entries:
+                for found in entries:
+                    name = found.name
+                    try:
+                        if mine_only and os.lstat(name, dir_fd=fd).st_uid != uid:
+                            continue
+                        again = _remove(fd, fd, name, budget) or again
+                    except FileNotFoundError:
+                        pass
+                    except OSError as e:
+                        problems.append(f'{os.path.join(folder, name)}: {e.strerror or e}')
+                        if e.errno == errno.E2BIG:
+                            return problems
             if not again:
                 return problems
         return problems or [f'{folder} still holds folders after {CLEAR_PASSES} passes']
