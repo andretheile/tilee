@@ -89,6 +89,12 @@ const ADMIN_USAGE = `Usage: node hub/dist/admin.js <command>   (or: pnpm hub:adm
                                disconnected and refused; it gets no mail and its channels are
                                silent. Nothing of it is deleted.
   unsuspend <handle>           Lift the suspension: everything is as it was.
+  sign-out-everyone            After restoring the hub's data from an older backup: end every
+                               session of every account, with the devices they allowed
+                               notifications on, every link for a new password, every app's access
+                               (Settings, Apps with access) and every connector's token. Everybody
+                               signs in again, lets their apps in again and makes their connectors a
+                               new token. The workspaces' tokens stay: runners stay connected.
   delete-account <handle> [--with-page-accounts]
                                Delete an account and everything in it, for good: a person or a
                                page account, a suspended one too, never one named in ADMINS. Asks
@@ -816,6 +822,16 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         } else {
           io.err(changed ? `Lifted the suspension of "${handle}": everything is as it was before.` : `"${handle}" is not suspended.`);
         }
+        return 0;
+      }
+      case 'sign-out-everyone': {
+        // The running hub follows within seconds: every request looks at its session or token, and
+        // every stream at each keepalive.
+        if (rest.length > 0) throw new UsageError('sign-out-everyone takes no arguments');
+        const ended = accounts.endAllSessions();
+        io.err(
+          `Signed everyone out: ended ${ended.sessions} ${ended.sessions === 1 ? 'session' : 'sessions'}, the notifications of ${ended.devices} ${ended.devices === 1 ? 'device' : 'devices'}, ${ended.resets} ${ended.resets === 1 ? 'link' : 'links'} for a new password, the access of ${ended.apps} ${ended.apps === 1 ? 'app' : 'apps'} and the tokens of ${ended.connectors} ${ended.connectors === 1 ? 'connector' : 'connectors'}. Everybody signs in again, allows notifications again, lets their apps in again (Settings, Apps with access) and makes their connectors a new token. The workspaces' tokens stay.`,
+        );
         return 0;
       }
       case 'reset-password': {
