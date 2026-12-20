@@ -975,15 +975,20 @@ test('the take of a changed entry is refused and shown again, its script step to
   await expect(dialog.getByTestId('script-changed')).toHaveText('Its owner changed it since you looked at it, and nothing was taken. This is it as it is now: read it again.');
   await expect(dialog.locator('pre.code-file-text')).toHaveText(changedScript);
   await page.waitForTimeout(800);
-  expect(takes().map((r) => r.postDataJSON())).toEqual([{ version: 1, place: true, script: 'seen' }]);
+  // A take names the hash of the files its step showed.
+  const shownHash = expect.stringMatching(/^[0-9a-f]{64}$/);
+  expect(takes().map((r) => r.postDataJSON())).toEqual([{ version: 1, place: true, script: 'seen', hash: shownHash }]);
   expect(viewer.runner.received.filter((t) => t.type === 'library-take')).toEqual([]);
   // Taken only from the step that showed version 2.
   await dialog.getByRole('button', { name: 'Add to my board' }).click();
   await viewer.runner.waitForTrigger('library-take', (t) => t.entry === tally);
-  expect(takes().map((r) => r.postDataJSON())).toEqual([
-    { version: 1, place: true, script: 'seen' },
-    { version: 2, place: true, script: 'seen' },
+  const bodies = takes().map((r) => r.postDataJSON() as { hash?: string });
+  expect(bodies).toEqual([
+    { version: 1, place: true, script: 'seen', hash: shownHash },
+    { version: 2, place: true, script: 'seen', hash: shownHash },
   ]);
+  // The second step showed other files, so its take names another hash.
+  expect(bodies[1]?.hash).not.toBe(bodies[0]?.hash);
 });
 
 test('one take at a time: while one waits every take button waits; a take the hub refuses as pending or too many says so', async ({ world }) => {
