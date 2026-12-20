@@ -156,6 +156,8 @@ if me == 'psql':
         if os.path.exists(os.path.join(S, 'put-back-fails')):
             print('ERROR:  canceling statement due to lock timeout', file=sys.stderr)
             sys.exit(3)
+    elif 'backup IN DATABASE board RESET ALL' in query and 'temp_file_limit' in query:
+        log('unlimit')
     elif 'DROP SCHEMA :"aside"' in query:
         log('drop aside ' + (option('aside') or ''))
     elif 'DROP SCHEMA IF EXISTS :"name"' in query:

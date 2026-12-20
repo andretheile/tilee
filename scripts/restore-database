@@ -171,8 +171,9 @@ fi
 # restore is what it must be (logged in as itself, a member of nothing once a loan a run cut off
 # left behind is taken back).
 # What backup set for itself in the database board (a dump put back as backup can: ALTER ROLE
-# backup IN DATABASE board SET ...) goes first; roles.sql leaves it to this step (a restore limits
-# backup's temporary files there while it runs).
+# backup IN DATABASE board SET ...) goes first, and again where the restore ends, also when it fails
+# or is interrupted (unlimit_temp); roles.sql leaves it to these steps (a restore limits backup's
+# temporary files there while it runs).
 as_db -c "ALTER ROLE backup IN DATABASE board RESET ALL" >/dev/null 2>&1 || true
 who="$(as_backup -c "select session_user || ' ' || current_user" 2>&1)" \
   || die "the database of $handle is not ready: $(printf '%s' "$who" | head -c 300 | terminal_safe)"
@@ -274,7 +275,11 @@ limit_temp() {
     || { limit_note="temp_file_limit could not be set: $(printf '%s' "$limits" | head -c 300)"; return 1; }
   limit_note="Temporary files of the restore are limited to $temp_kb kB (temp_file_limit of the roles backup and restore: what the bound of $max_bytes bytes leaves beside the database's $size_now, less a sixteenth; the dump cannot change it)"
 }
-unlimit_temp() { as_db -c "ALTER ROLE backup IN DATABASE board RESET temp_file_limit" -c "ALTER ROLE restore IN DATABASE board RESET temp_file_limit"; }
+# The bound taken back, and with it whatever backup set for itself in the database board while the
+# dump was put back as backup (an entry of the dump can: ALTER ROLE backup IN DATABASE board SET ...),
+# so that none of it reaches the next backup. What restore set for itself goes with each loan
+# (board.lend_restore).
+unlimit_temp() { as_db -c "ALTER ROLE backup IN DATABASE board RESET ALL" -c "ALTER ROLE restore IN DATABASE board RESET temp_file_limit"; }
 # The project's owner role lent to restore (null: taken back), its temporary files limited again.
 lend() {
   if [[ "$1" == null ]]; then
