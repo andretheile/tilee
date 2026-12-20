@@ -690,7 +690,7 @@ select string_agg(distinct proowner::regrole::text || ' ' || prosecdef || ' ' ||
     // The two steps' SQL, word for word from the script, run as it runs them (as db, with its variables).
     const script = fs.readFileSync(path.join(HERE, '..', '..', 'scripts', 'restore-database'), 'utf8');
     const setAside = /set_aside="\$\(as_db --single-transaction [^\n]*<<'SQL'\n([\s\S]*?)\nSQL\n/.exec(script)?.[1];
-    const putAsideBack = /put_aside_back\(\) \{\n {4}as_db --single-transaction [^\n]*<<'SQL'\n([\s\S]*?)\nSQL\n/.exec(script)?.[1];
+    const putAsideBack = /put_aside_back\(\) \{\n {4}as_db --single-transaction [^\n]*<<'SQL'[^\n]*\n([\s\S]*?)\nSQL\n/.exec(script)?.[1];
     expect(setAside, 'the set-aside step in scripts/restore-database').toBeTruthy();
     expect(putAsideBack, 'the put-back step in scripts/restore-database').toBeTruthy();
     const asDb = (sql: string, vars: Record<string, string>) => {

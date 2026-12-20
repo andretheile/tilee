@@ -129,8 +129,15 @@ temp_limited=0
 lent=0
 aside=""
 cleanup() {
-  if [[ -n "$aside" ]]; then put_aside_back >/dev/null 2>&1 && echo "Interrupted: the project's schema $project is as it was before." >&2 \
-    || echo "Interrupted: the project's schema $project could not be put back as it was; it is in the schema \"$aside\" (scripts/restore-database $handle <the dump in $BOARD_REMOVED_DIR> --project $project puts it back)." >&2; fi
+  if [[ -n "$aside" ]]; then
+    local back=0 was="$aside"
+    put_aside_back >/dev/null 2>&1 || back=$?
+    case "$back" in
+      0) echo "Interrupted: the project's schema $project is as it was before." >&2 ;;
+      2) echo "Interrupted: the project's schema $project has its name again, but it is still closed: runner/exec/board-db schema $project, as db in $CONTAINER, gives it its owner and rights back; $before holds it as it was." >&2 ;;
+      *) echo "Interrupted: the project's schema $project could not be put back as it was; it is in the schema \"$was\", and $before holds it (to put it back, $put_back_by_hand)." >&2 ;;
+    esac
+  fi
   if [[ ${#lists_in[@]} -gt 0 ]]; then docker exec --user db "$CONTAINER" sh -c 'for f; do rm -f -- "$f" "$f.pid" "$f.pid.end"; done' sh "${lists_in[@]}" >/dev/null 2>&1 || true; fi
   if [[ "$temp_limited" == 1 ]]; then unlimit_temp >/dev/null 2>&1 || true; fi
   if [[ "$lent" == 1 ]]; then as_db -c "select board.lend_restore(null)" >/dev/null 2>&1 || true; fi
@@ -248,19 +255,24 @@ keep_dir() {
 # has no such limit (tables, a materialized view's data). The setting is taken back when the restore
 # ends, however it ends; one a killed run left behind only limits those roles' temporary files to
 # that bound, and the next restore sets its own (a loan to restore takes restore's back).
+# Run in this shell, not in a $(...): temp_kb (which each loan to restore sets again) and temp_limited
+# (which the way out looks at) are this shell's. limit_note says what was set, or why nothing was.
 temp_kb=""
+limit_note=""
 limit_temp() {
   local limits size_now server_temp_kb
   limits="$(as_db -c "select pg_database_size('board') || ' ' || setting from pg_settings where name = 'temp_file_limit'" 2>&1)" \
-    || { printf '%s' "$limits" | head -c 300; return 1; }
+    || { limit_note="the database's size could not be read: $(printf '%s' "$limits" | head -c 300)"; return 1; }
   read -r size_now server_temp_kb <<<"$limits"
-  [[ "$size_now" =~ ^[0-9]+$ && "$server_temp_kb" =~ ^-?[0-9]+$ ]] || { printf '%s' "$limits" | head -c 100; return 1; }
+  [[ "$size_now" =~ ^[0-9]+$ && "$server_temp_kb" =~ ^-?[0-9]+$ ]] \
+    || { limit_note="the database's size could not be read: $(printf '%s' "$limits" | head -c 100)"; return 1; }
   temp_kb=$(( (max_bytes - size_now) / 16 * 15 / 1024 ))
   (( temp_kb > 0 )) || temp_kb=0
   if (( server_temp_kb >= 0 && server_temp_kb < temp_kb )); then temp_kb=$server_temp_kb; fi
   temp_limited=1
-  as_db -c "ALTER ROLE backup IN DATABASE board SET temp_file_limit = '${temp_kb}kB'" -c "ALTER ROLE restore IN DATABASE board SET temp_file_limit = '${temp_kb}kB'" 2>&1 | head -c 300
-  echo "Temporary files of the restore are limited to $temp_kb kB (temp_file_limit of the roles backup and restore: what the bound of $max_bytes bytes leaves beside the database's $size_now, less a sixteenth; the dump cannot change it)"
+  limits="$(as_db -c "ALTER ROLE backup IN DATABASE board SET temp_file_limit = '${temp_kb}kB'" -c "ALTER ROLE restore IN DATABASE board SET temp_file_limit = '${temp_kb}kB'" 2>&1)" \
+    || { limit_note="temp_file_limit could not be set: $(printf '%s' "$limits" | head -c 300)"; return 1; }
+  limit_note="Temporary files of the restore are limited to $temp_kb kB (temp_file_limit of the roles backup and restore: what the bound of $max_bytes bytes leaves beside the database's $size_now, less a sixteenth; the dump cannot change it)"
 }
 unlimit_temp() { as_db -c "ALTER ROLE backup IN DATABASE board RESET temp_file_limit" -c "ALTER ROLE restore IN DATABASE board RESET temp_file_limit"; }
 # The project's owner role lent to restore (null: taken back), its temporary files limited again.
@@ -468,14 +480,17 @@ SQL
   # depends on it (a view of the builder's over the project's view) fails with "permission denied"
   # instead of running the project's functions with the reader's rights. Renamed back when the
   # putting back fails; board-db schema then gives the schema, its objects and its rights back.
+  # Returns 1 when the schema is still set aside (in "$aside", which it keeps), 2 when it has its name
+  # again but board-db schema failed (still closed).
+  put_back_by_hand="as db: drop schema $project cascade; alter schema \"$aside_name\" rename to $project; then runner/exec/board-db schema $project (scripts/ws $handle --as db ...)"
   put_aside_back() {
-    as_db --single-transaction -v name="$project" -v aside="$aside" >/dev/null <<'SQL'
+    as_db --single-transaction -v name="$project" -v aside="$aside" >/dev/null <<'SQL' || return 1
 SET lock_timeout = '30s';
 DROP SCHEMA IF EXISTS :"name" CASCADE;
 ALTER SCHEMA :"aside" RENAME TO :"name";
 SQL
     aside=""
-    board_db schema "$project" >/dev/null
+    board_db schema "$project" >/dev/null || return 2
   }
   if [[ "$there" == 1 ]]; then
     set_aside="$(as_db --single-transaction -v name="$project" -v aside="$aside_name" -v slot="${slot:-0}" 2>&1 <<'SQL'
@@ -508,7 +523,7 @@ SQL
     failed="the set-up could not make the schema anew: $(printf '%s' "$out" | head -c 300)"
   fi
   if [[ -z "$failed" ]]; then
-    limit_note="$(limit_temp)" || failed="the database's size could not be read: $limit_note"
+    limit_temp || failed="$limit_note"
   fi
   if [[ -z "$failed" ]]; then
     echo "$limit_note"
@@ -534,7 +549,15 @@ SQL
   # Nothing of it stays: the schema made anew goes, the one set aside comes back.
   report_restore
   if [[ "$there" == 1 ]]; then
-    put_aside_back 2>"$work/err" || die "The dump's schema $project could not be put back, and the project's schema as it was could not be put back in its place either: it is in the schema \"$aside_name\", and $before holds it. $(head -c 300 "$work/err" | terminal_safe)"
+    back=0
+    put_aside_back 2>"$work/err" || back=$?
+    # Said here, and not tried again on the way out.
+    aside=""
+    if [[ "$back" == 2 ]]; then
+      die "The dump's schema $project could not be put back. The project's schema as it was has its name again, but it is still closed: runner/exec/board-db schema $project, as db in $CONTAINER, gives it its owner and rights back; $before holds it as it was. $(head -c 300 "$work/err" | terminal_safe)"
+    elif [[ "$back" != 0 ]]; then
+      die "The dump's schema $project could not be put back, and the project's schema as it was could not be put back in its place either: it is in the schema \"$aside_name\", and $before holds it (to put it back, $put_back_by_hand). $(head -c 300 "$work/err" | terminal_safe)"
+    fi
   else
     as_db -v name="$project" <<<'DROP SCHEMA IF EXISTS :"name" CASCADE' >/dev/null 2>&1 || true
   fi
@@ -759,7 +782,7 @@ $failed"
   echo "Made the projects' schemas: $(IFS=,; echo "${made_projects[*]}" | sed 's/,/, /g')"
 fi
 
-limit_note="$(limit_temp)" \
+limit_temp \
   || die "the temporary files of the restore could not be limited, so it was not begun; the database is now empty, and $before holds what was in it: $(printf '%s' "$limit_note" | terminal_safe)"
 echo "$limit_note"
 

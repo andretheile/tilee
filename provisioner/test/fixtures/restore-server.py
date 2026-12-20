@@ -12,6 +12,9 @@
 #   slot          the slot that holds the project (--project)
 #   dependents    what depends on the project's schema (--project)
 #   restore-fails pg_restore fails, as when a run made a table meanwhile
+#   put-back-fails  the transaction that puts the schema set aside back fails (--project)
+#   lend-fails    lending restore a project's owner role fails
+#   restore-temp  written: the temp_file_limit a loan gives restore
 #   log           one line per thing asked
 import os
 import re
@@ -137,6 +140,11 @@ if me == 'psql':
         sys.exit(0)
     if 'lend_restore(:' in query:
         log('lend ' + (option('name') or ''))
+        with open(os.path.join(S, 'restore-temp'), 'w') as f:
+            f.write(option('kb') or '')
+        if os.path.exists(os.path.join(S, 'lend-fails')):
+            print('ERROR:  the loan failed (stand-in)', file=sys.stderr)
+            sys.exit(3)
     elif 'lend_restore(null)' in query:
         log('lend back')
     elif 'DROP SCHEMA %I' in query:
@@ -145,6 +153,9 @@ if me == 'psql':
         log('set aside ' + (option('name') or '') + ' slot=' + (option('slot') or ''))
     elif 'RENAME TO :"name"' in query:
         log('put aside back ' + (option('aside') or ''))
+        if os.path.exists(os.path.join(S, 'put-back-fails')):
+            print('ERROR:  canceling statement due to lock timeout', file=sys.stderr)
+            sys.exit(3)
     elif 'DROP SCHEMA :"aside"' in query:
         log('drop aside ' + (option('aside') or ''))
     elif 'DROP SCHEMA IF EXISTS :"name"' in query:
