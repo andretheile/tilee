@@ -11,8 +11,10 @@
 //   ahead, `sub` the hub's public address).
 // - The address a device names is not trusted: the hub posts only to an https address of a known
 //   push service (PUSH_SERVICES, the one list), and only to a public address (net-guard.ts), the
-//   address it checked, as the gallery's fetches do (gallery-fetch.ts). Checked when the device is
-//   allowed and again at each send.
+//   address it checked, as the gallery's fetches do (gallery-fetch.ts). The push service is checked
+//   when the device is allowed (devices.ts) and again at each send; the address is looked up and
+//   checked to be public only at each send, right before the post, as a look when the device is
+//   allowed would say nothing about the address a later send reaches.
 // - What the push service learns: the device's address, the time and size of each message, its
 //   TTL, Urgency and Topic, the hub's public key and address (`sub`), and the hub's IP address. Not
 //   what the message says.
