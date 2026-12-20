@@ -8,8 +8,9 @@ A board belongs to one person. Its richness is in that person's tiles and what t
 - **Calm chrome.** When the board is healthy and connected, its status stays quiet: a small dot and small text that keeps its contrast. No glowing status dots, rows of pills or pulsing badges. Alerts (unpublished changes, problems, a workspace offline) show only while there is one.
 - **Contrast.** Every style keeps every text colour at WCAG AA (4.5:1), `calm` and `contrast` at AAA (7:1), with any accent, in light and dark, on solid and translucent tiles, and on every colour plate. The accent's shade is moved until it reads; its hue stays. `clean` is the one exception: its neutral text keeps 4.5:1, its accent is used as given.
 - **Tiles never move.** Under the pointer a tile shows a deeper shadow and a darker border only.
-- **Motion is a reply to the person.** A change made in the Look settings may reveal itself (only with `prefers-reduced-motion: no-preference`); a page load and a change from elsewhere apply at once.
+- **Motion is a reply to the person.** A change made in the Look settings may reveal itself (only with `prefers-reduced-motion: no-preference` and not in lite); a page load and a change from elsewhere apply at once.
 - **Nothing from another site.** The page's fonts are bundled (`shell/src/fonts/`). Inside a tile they do not load (the tiles' origin allows fonts only as `data:`), so a tile's text falls to the next font of the same stack.
+- **Lite drawing for slow devices.** In lite (`shell/src/lite.ts`, `shell/src/lite.css`) a board has no background, nothing blurred, no soft shadows or glow, on the page and in every tile, solid tiles and no animations. Every mark stays as it is: rings, lines, the focus, the chosen accent. Lite belongs to a browser: `?lite=1` in the address keeps it there, `?lite=0` drops it, and "Drawing" in the Look settings does the same. It changes what this browser draws and nothing that is stored: `theme.json` keeps the board's look.
 - **Reach.** At least 44 by 44 pixels to touch on a phone; `⌘K` opens the chat on Apple systems, and `Ctrl+K` stays the browser's.
 
 ## The standard look
