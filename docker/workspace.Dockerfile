@@ -545,7 +545,8 @@ RUN install -d -m 0755 /opt/board/runner/node_modules /opt/board/runner/node_mod
 # (project1 to project4, uids 1201 to 1204; runner/src/projects.ts, PROJECT_SLOTS), each with the
 # folder its checkout, environment and home are in (/var/lib/board/projects/project<n>, its own,
 # outside the repo: none of work, script, job, the CLI users or another project's user can write
-# it, and of them only work and quiet, through the group project-read, can read it), an exec
+# it, and of them only work, quiet and the slot's command user projcmd<n>, through the slot's group
+# project-read<n> (gid 1240 + n), can read it: another slot's command user cannot), an exec
 # service only the runner may ask (ask-project<n>), and through board-start's packet filter a way
 # out only through the runner's proxy (port 4600 + n). Like script and job, it reaches the
 # database as the writing role, the file space, and the runner's socket for its widgets' scripts.
@@ -555,28 +556,29 @@ RUN install -d -m 0755 /opt/board/runner/node_modules /opt/board/runner/node_mod
 # The folders are in the container's own layer: a workspace made again fetches its projects again
 # from the hub's record. A project's service runs with its keeper's id (1300 + n) as its real and
 # saved one (board-start): no user of the image may have it.
-RUN groupadd --gid 1200 project-read \
- && install -d -m 0711 -o root -g root /run/board/project-out \
+RUN install -d -m 0711 -o root -g root /run/board/project-out \
  && for n in 1 2 3 4; do \
       groupadd --gid "$((1210 + n))" "ask-project${n}" \
+   && groupadd --gid "$((1240 + n))" "project-read${n}" \
    && useradd --uid "$((1200 + n))" --user-group --no-create-home --home-dir "/var/lib/board/projects/project${n}/home" --shell /usr/sbin/nologin --groups ask-runner,ask-db,files,shell "project${n}" \
    && test "$(id -g "project${n}")" = "$((1200 + n))" \
    && install -d -m 2750 -o root -g "ask-project${n}" "/run/board/project${n}" \
    && install -d -m 2710 -o runner -g "project${n}" "/run/board/project-out/project${n}" \
    && test "$(getent group "project${n}" | cut -d: -f4)" = ""; \
     done \
- && usermod --append --groups project-read work \
- && usermod --append --groups project-read quiet \
+ && usermod --append --groups project-read1,project-read2,project-read3,project-read4 work \
+ && usermod --append --groups project-read1,project-read2,project-read3,project-read4 quiet \
  && usermod --append --groups ask-project1,ask-project2,ask-project3,ask-project4 runner \
  && install -d -m 0755 -o root -g root /var/lib/board/projects \
  && install -d -m 0755 -o runner -g runner /var/lib/board/project-commands \
- && for n in 1 2 3 4; do install -d -m 0750 -o "project${n}" -g project-read "/var/lib/board/projects/project${n}"; done \
+ && for n in 1 2 3 4; do install -d -m 0750 -o "project${n}" -g "project-read${n}" "/var/lib/board/projects/project${n}"; done \
  && for n in 1 2 3 4; do if getent passwd "$((1300 + n))" >/dev/null; then echo "uid $((1300 + n)) is a project service's keeper's" >&2; exit 1; fi; done \
  && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
 # The fenced user of each project slot, for the commands of a project that the runner runs on the
 # assistant's behalf (runner/exec/board-command): projcmd1 to projcmd4 (uids 1221 to 1224, each with
-# its own group of that number). Each reads the projects' folders (project-read: its slot's env/) and
-# reaches the database's socket (ask-db), as the login role of its own name, which the runner binds
+# its own group of that number). Each reads its own slot's folder and no other slot's
+# (project-read<n>: its slot's env/), so one project's command cannot copy another project's code or
+# environment into its own schema, and reaches the database's socket (ask-db), as the login role of its own name, which the runner binds
 # to the slot's project schema alone (board.sql). It is in no other group: not ask-runner (no
 # bin/board), not files (no writes to /files), not shell (no /bin/bash, no /bin/sh). Its home and
 # temporary folder is a run folder of its own (/var/lib/board/project-runs/projcmd<n>, 0700), which
@@ -586,9 +588,10 @@ RUN groupadd --gid 1200 project-read \
 RUN install -d -m 0755 -o root -g root /var/lib/board/project-runs \
  && for n in 1 2 3 4; do \
       groupadd --gid "$((1230 + n))" "ask-projcmd${n}" \
-   && useradd --uid "$((1220 + n))" --user-group --no-create-home --home-dir "/var/lib/board/project-runs/projcmd${n}" --shell /usr/sbin/nologin --groups ask-db,project-read "projcmd${n}" \
+   && useradd --uid "$((1220 + n))" --user-group --no-create-home --home-dir "/var/lib/board/project-runs/projcmd${n}" --shell /usr/sbin/nologin --groups "ask-db,project-read${n}" "projcmd${n}" \
    && test "$(id -g "projcmd${n}")" = "$((1220 + n))" \
-   && test "$(id -nG "projcmd${n}" | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ')" = "ask-db projcmd${n} project-read " \
+   && test "$(id -nG "projcmd${n}" | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ')" = "ask-db projcmd${n} project-read${n} " \
+   && test "$(getent group "project-read${n}" | cut -d: -f4 | tr ',' '\n' | LC_ALL=C sort | tr '\n' ' ')" = "projcmd${n} quiet work " \
    && test "$(getent group "projcmd${n}" | cut -d: -f4)" = "" \
    && install -d -m 2750 -o root -g "ask-projcmd${n}" "/run/board/projcmd${n}" \
    && install -d -m 0700 -o "projcmd${n}" -g "projcmd${n}" "/var/lib/board/project-runs/projcmd${n}" \

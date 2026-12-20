@@ -8,7 +8,7 @@
 #                             standard output (its answer); exit 0 when the answer says what happened
 #
 # The slot: the folder of the project's user (/var/lib/board/projects/project<n>, that user's own, and
-# the group project-read's to read, which work and quiet are in). In it:
+# the slot's group project-read<n>'s to read, which work, quiet and the slot's command user are in). In it:
 #
 #   repo/    the checkout at the commit the person agreed to, without a git folder (no git
 #            configuration lies where work or quiet could read it, so that

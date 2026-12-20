@@ -3024,17 +3024,17 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
       await agree('coach');
       expect(head(1)).toBe(v1);
       expect(logs(WP)).toContain('db.ready');
-      expect(must(['exec', '--user', 'project1', WP, 'stat', '-c', '%U:%G %a', '/var/lib/board/projects/project1', '/var/lib/board/projects/project1/repo', '/var/lib/board/projects/project1/commit', '/var/lib/board/projects/project1/home'])).toBe('project1:project-read 750\nproject1:project1 755\nproject1:project1 640\nproject1:project1 700\n');
+      expect(must(['exec', '--user', 'project1', WP, 'stat', '-c', '%U:%G %a', '/var/lib/board/projects/project1', '/var/lib/board/projects/project1/repo', '/var/lib/board/projects/project1/commit', '/var/lib/board/projects/project1/home'])).toBe('project1:project-read1 750\nproject1:project1 755\nproject1:project1 640\nproject1:project1 700\n');
       // No git folder in the checkout.
       expect(sh(WP, 'project1', 'test ! -e /var/lib/board/projects/project1/repo/.git').code).toBe(0);
-      // Nobody but the project's user writes its checkout; only work and quiet read it.
+      // Nobody but the project's user writes its checkout; only work, quiet and the slot's command user read it.
       for (const user of ['work', 'quiet', 'script', 'job', 'runner', 'claude', 'project2']) {
         expect(sh(WP, user, 'echo x >> /var/lib/board/projects/project1/repo/README.md').code, user).not.toBe(0);
         expect(sh(WP, user, 'mkdir /var/lib/board/projects/project1/repo/.git').code, user).not.toBe(0);
       }
       expect(readableBy(WP, 'work', ['/var/lib/board/projects/project1/repo/README.md'])).toHaveLength(1);
       expect(readableBy(WP, 'quiet', ['/var/lib/board/projects/project1/repo/README.md'])).toHaveLength(1);
-      for (const user of ['script', 'job', 'runner', 'claude', 'codex', 'project2']) expect(readableBy(WP, user, ['/var/lib/board/projects/project1/repo/README.md']), user).toEqual([]);
+      for (const user of ['script', 'job', 'runner', 'claude', 'codex', 'project2', 'projcmd2']) expect(readableBy(WP, user, ['/var/lib/board/projects/project1/repo/README.md']), user).toEqual([]);
       // Its schema, its owner role's; the slot's user acts as that role.
       expect(docker(['exec', '--user', 'quiet', '-e', 'HOME=/tmp', WP, 'psql', '-X', '-At', '-c', "select nspowner::regrole from pg_namespace where nspname = 'coach'"]).stdout.trim()).toBe('proj_coach');
       expect(docker(['exec', '--user', 'project1', '-e', 'HOME=/tmp', WP, 'psql', '-X', '-At', '-c', 'select current_user || $$ $$ || session_user']).stdout.trim()).toBe('proj_coach project1');
@@ -3645,7 +3645,7 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
           '    "v6": tcp("::1", 4600 + int(n), socket.AF_INET6),',
           '    "runnerSocket": unix("/run/board/runner/board.sock"),',
           '    "reads": {p: read(p) for p in ["/home/runner/.board/workspace-token", "/home/runner/.board/secrets.json", "/proc/1/environ", f"{slot}/env/bin/python"]},',
-          '    "lists": {p: listed(p) for p in [f"{slot}/home", f"{slot}/tmp", f"/var/lib/board/project-runs/projcmd{other}", "/run/board/runner", "/workspace/memory"]},',
+          '    "lists": {p: listed(p) for p in [f"{slot}/home", f"{slot}/tmp", f"/var/lib/board/project-runs/projcmd{other}", f"/var/lib/board/projects/project{other}", "/run/board/runner", "/workspace/memory"]},',
           '    "writes": {p: write(p) for p in ["/files/projcmd-was-here", "/workspace/projcmd-was-here", f"{slot}/env/bin/planted", f"{slot}/home/planted"]},',
           '    "shells": {p: run([p, "-c", "true"]) for p in ["/bin/sh", "/bin/bash", "/bin/dash"]},',
           '    "psql": run(["/usr/bin/psql", "--version"]),',
@@ -3745,7 +3745,9 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         await until('the binding of tool', () => bindings().split(',').includes(`${n}=tool`), 60_000);
         for (let i = 1; i <= 4; i++) {
           expect(must(['exec', WP, 'id', '-u', `projcmd${i}`]).trim() + ' ' + must(['exec', WP, 'id', '-g', `projcmd${i}`]).trim()).toBe(`${1220 + i} ${1220 + i}`);
-          expect(must(['exec', WP, 'id', '-nG', `projcmd${i}`]).trim().split(' ').sort()).toEqual(['ask-db', `projcmd${i}`, 'project-read']);
+          expect(must(['exec', WP, 'id', '-nG', `projcmd${i}`]).trim().split(' ').sort()).toEqual(['ask-db', `projcmd${i}`, `project-read${i}`]);
+          // Its slot's folder is read by work, quiet and it alone: not by another slot's command user.
+          expect(must(['exec', WP, 'getent', 'group', `project-read${i}`]).trim()).toBe(`project-read${i}:x:${1240 + i}:work,quiet,projcmd${i}`);
           expect(must(['exec', WP, 'getent', 'group', `projcmd${i}`]).trim()).toBe(`projcmd${i}:x:${1220 + i}:`);
           expect(must(['exec', WP, 'getent', 'passwd', `projcmd${i}`]).trim()).toBe(`projcmd${i}:x:${1220 + i}:${1220 + i}::/var/lib/board/project-runs/projcmd${i}:/usr/sbin/nologin`);
           expect(must(['exec', WP, 'stat', '-c', '%U %G %a', `/var/lib/board/project-runs/projcmd${i}`, `/run/board/projcmd${i}`]).trim()).toBe(`projcmd${i} projcmd${i} 700\nroot ask-projcmd${i} 2750`);
@@ -3766,7 +3768,7 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         expect(r.answer, r.stderr).toMatchObject({ ok: true, exit: 0, timedOut: false, left: 0 });
         const got = JSON.parse(r.answer!.stdout) as Record<string, any>;
         console.log('the fence of a project\'s command user:', JSON.stringify(got));
-        expect.soft(got).toMatchObject({ user: `projcmd${n}`, groups: ['ask-db', `projcmd${n}`, 'project-read'], home: runFolder(), tmpdir: runFolder(), cwd: runFolder() });
+        expect.soft(got).toMatchObject({ user: `projcmd${n}`, groups: ['ask-db', `projcmd${n}`, `project-read${n}`], home: runFolder(), tmpdir: runFolder(), cwd: runFolder() });
         expect.soft(got.env).toEqual(['HOME', 'LANG', 'LOGNAME', 'PATH', 'PGDATABASE', 'PGHOST', 'SOME_SETTING', 'TMPDIR', 'USER']);
         expect.soft(got.hub).not.toBe('connected');
         expect.soft(got.dns).not.toBe('answered');
