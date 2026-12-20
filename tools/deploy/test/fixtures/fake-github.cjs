@@ -43,4 +43,8 @@ const server = http.createServer((req, res) => {
   if (m) return send(200, { jobs: github.jobs?.[m[1]] ?? [] });
   send(404, { message: 'Not Found' });
 });
-server.listen(0, '127.0.0.1', () => fs.writeFileSync(path.join(dir, 'port'), String(server.address().port)));
+// The port, written whole (a file renamed into place): the test reads it as soon as it is there.
+server.listen(0, '127.0.0.1', () => {
+  fs.writeFileSync(path.join(dir, 'port.new'), String(server.address().port));
+  fs.renameSync(path.join(dir, 'port.new'), path.join(dir, 'port'));
+});
