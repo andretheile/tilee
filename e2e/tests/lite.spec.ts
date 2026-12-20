@@ -58,7 +58,7 @@ test('?lite=1 keeps lite in this browser: no background, solid tiles without blu
   expect(blurs(await css(tile, 'box-shadow')).every((blur) => blur === 0)).toBe(true);
   // The tile's own page: no shadow, no glow, its surface solid and the shell's.
   await expect.poll(() => css(tilePage, '--board-shadow')).toBe('0 0 0 0 transparent');
-  expect(await css(tilePage, '--board-glow')).toBe('0 0 0 0 transparent');
+  expect(await css(tilePage, '--board-glow')).toBe('none');
   const surface = await css(root, '--board-surface');
   expect(surface).toMatch(/^#[0-9a-f]{6}$/);
   expect(await css(tilePage, '--board-surface')).toBe(surface);

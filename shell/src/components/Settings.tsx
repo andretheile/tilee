@@ -571,7 +571,7 @@ function StyleCard({ style, selected, theme, onPick }: { style: ThemeStyle; sele
           </span>
           <span className="style-line" style={{ background: look.fg }} />
           <span className="style-line style-line-short" style={{ background: look.muted }} />
-          <span className="style-chip" style={{ background: look.accent, boxShadow: look.glow !== 'none' && !lite ? `0 0 8px ${look.accent}` : undefined }} />
+          <span className="style-chip" style={{ background: look.accent, boxShadow: look.glow !== 'none' ? `0 0 8px ${look.accent}` : undefined }} />
         </span>
         <span className="style-tile style-tile-small" style={tile}>
           <span className="style-dot" style={{ background: look.accent }} />

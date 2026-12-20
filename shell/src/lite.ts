@@ -32,17 +32,17 @@ export function chooseLite(on: boolean): void {
   window.location.replace(url);
 }
 
-/** No shadow at all, valid alone and inside a comma list of shadows (`--tile-shadow` adds a rim). */
+/** No shadow at all, valid alone and inside a comma list of shadows (atelier's `--tile-shadow` adds a rim to it). */
 const NO_SHADOW = '0 0 0 0 transparent';
 
 /**
  * The tokens a theme is drawn with on this device. In lite, tiles are solid (their text colours then
- * need no help against what shows through) and have neither shadow nor glow; the shell and every
- * tile's page get these, never theme.json.
+ * need no help against what shows through) and have neither shadow nor glow (`none`, as in every
+ * style that has no glow); the shell and every tile's page get these, never theme.json.
  */
 export function drawnTheme(theme: ThemeFile, systemPrefersDark: boolean): ThemeTokens {
   if (!lite) return resolveTheme(theme, systemPrefersDark);
-  return { ...resolveTheme({ ...theme, tileOpacity: 1 }, systemPrefersDark), shadow: NO_SHADOW, glow: NO_SHADOW };
+  return { ...resolveTheme({ ...theme, tileOpacity: 1 }, systemPrefersDark), shadow: NO_SHADOW, glow: 'none' };
 }
 
 /** Whether motion made in code (smooth scrolling, the look's reveal) is left out: lite, or the system asks. */
