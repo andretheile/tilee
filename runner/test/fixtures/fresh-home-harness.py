@@ -177,6 +177,9 @@ status, printed, heard = run('kept', NEXT)
 say('kept', status=status, printed=printed, heard=heard)
 os.kill(svc, signal.SIGKILL)
 os.waitpid(svc, 0)
+# The folder that run closed is still in this home, which nothing clears: opened again, so that the
+# test's folder can be removed afterwards by a user who is not root.
+os.chmod(os.path.join(kept, 'closed'), 0o700)
 
 # A service whose home cannot be emptied refuses the run.
 gone = start_service('nohome', lambda: os.path.join(base, 'no-such-home'))
