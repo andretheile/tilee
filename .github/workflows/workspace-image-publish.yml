@@ -19,7 +19,8 @@
 # `v*` that lets only its maintainers create one, and nobody move or delete one.
 #
 # Only the jobs that push have `packages: write`; nothing else is written, no other secret is used.
-# Every action is pinned to a commit, its tag beside it.
+# Every action is pinned to a commit, its tag beside it, and BuildKit, the builder's own image, by
+# its digest, its version beside it (docker/README.md, "Raising a version").
 name: Publish the workspace image
 
 on:
@@ -112,6 +113,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -170,6 +173,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       - name: Tag the two architectures as one
         env:
           IMAGE: ${{ needs.names.outputs.image }}
