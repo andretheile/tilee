@@ -95,6 +95,25 @@ export function addressKey(address: string): string {
   return groups ? `${groups.slice(0, 4).map((g) => g.toString(16)).join(':')}::/64` : normalized;
 }
 
+/**
+ * The two networks around a key of addressKey, the narrow one first: an IPv6 /64 lies in its /48
+ * (what one site or customer is usually given) and its /32 (what a provider usually holds); an IPv4
+ * address in its /24 and its /16. Null for anything that is not an address (no address at all, a
+ * handle, a hash). A table that refuses when full lets no such network take more than its share
+ * (limiter.ts).
+ */
+export function addressNetworks(key: string): [string, string] | null {
+  const bare = key.endsWith('/64') ? key.slice(0, -3) : key;
+  if (net.isIP(bare) === 4) {
+    const [a, b, c] = bare.split('.');
+    return [`${a}.${b}.${c}.0/24`, `${a}.${b}.0.0/16`];
+  }
+  const groups = net.isIP(bare) === 6 ? ipv6Groups(bare) : null;
+  if (!groups) return null;
+  const prefix = (count: number) => groups.slice(0, count).map((g) => g.toString(16)).join(':');
+  return [`${prefix(3)}::/48`, `${prefix(2)}::/32`];
+}
+
 /** HTTP field names (RFC 9110, "token"). */
 const FIELD_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 

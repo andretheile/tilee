@@ -372,7 +372,8 @@ const OIDC_EXCHANGES = 8;
  * here and nowhere else.
  *
  * - `starts`: flows started without a session, per client address, bounded by refusing as the
- *   password's (a known limit: 10,000 addresses inside their window keep new ones out).
+ *   password's (a known limit: 10,000 addresses inside their window keep new ones out; with each
+ *   network's share, those take at least 16 IPv6 /32s or IPv4 /16s).
  * - `callbacks`: callbacks per client address, the same way, counted only once the flow's cookie
  *   passed its checks (a request without a flow of the hub's own spends no address's allowance).
  * - `exchanges`: token exchanges at once, in the whole hub; more are refused at once.

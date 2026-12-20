@@ -601,8 +601,9 @@ describe('pushes have their own limit, and the public limit forgets', () => {
     // 'a' was the oldest and is forgotten; the newest three are still counted.
     expect(publicTable.take('d')).toBe(true);
     expect(publicTable.take('d')).toBe(false);
+    // Three visitors from three /16s and /32s, so that no network's share (limiter.ts) refuses first.
     const signIn = new RateLimiter(30, 60_000, () => now, 3);
-    for (const key of visitors(3)) expect(signIn.take(key)).toBe(true);
+    for (const key of ['192.0.2.1', '203.0.113.1', visitors(1)[0]!]) expect(signIn.take(key)).toBe(true);
     expect(signIn.take('198.51.100.7')).toBe(false);
   });
 });

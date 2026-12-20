@@ -577,7 +577,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     pageClients: new OpenCounts(),
     maxPageAccounts: config.maxPageAccounts,
     // The sign-in limits, bounded by refusing, never by forgetting (limiter.ts): at most
-    // 10,000 addresses and 50,000 handle-and-address pairs inside their window at once.
+    // 10,000 addresses and 50,000 handle-and-address pairs inside their window at once, no network
+    // more than its share of them.
     signInAttempts: new RateLimiter(SIGN_IN_ATTEMPTS, SIGN_IN_WINDOW_MS, Date.now, 10_000),
     signInFailures: new FailureLimiter(5, SIGN_IN_WINDOW_MS, Date.now, 50_000),
     passwordChecks: new ConcurrencyLimit(PASSWORD_CHECKS),

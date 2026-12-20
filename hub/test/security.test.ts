@@ -10,6 +10,7 @@ import { renderMarkdown } from '../../shell/src/markdown-render.ts';
 import { createHub, PASSWORD_CHECKS, SIGN_IN_ATTEMPTS } from '../src/hub.ts';
 import { ConcurrencyLimit, FailureLimiter, RateLimiter } from '../src/limiter.ts';
 import { allowedSignInLink, SIGN_IN_HOSTS } from '../src/logins.ts';
+import { addressKey } from '../src/proxies.ts';
 import { checkDisplayName, cleanDisplayName } from '../src/shared/names.ts';
 import type { ChatResponse, Routine, RoutinesResponse } from '../src/shared/types.ts';
 import { boardFiles, freePort, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
@@ -274,6 +275,83 @@ describe('signing in', { timeout: 90_000 }, () => {
     expect(hashed).toBe(0);
     // Another address is not affected.
     expect((await signIn('alice', PASSWORD, '198.51.100.8')).status).toBe(200);
+  });
+
+  it('one visitor with a whole /48 kept fresh cannot fill the sign-in tables and keep others out; the limits per address and per login and address hold', () => {
+    let now = Date.parse('2026-11-25T12:00:00Z');
+    const server = hub.context.server!;
+    // The hub's own tables, with a clock of the test's.
+    server.signInAttempts = new RateLimiter(SIGN_IN_ATTEMPTS, 15 * 60_000, () => now, 10_000);
+    server.signInFailures = new FailureLimiter(5, 15 * 60_000, () => now, 50_000);
+    const attacker = (i: number) => addressKey(`2001:db8:7:${i.toString(16)}::1`);
+    /** One attempt from each of 10,000 /64s of the /48, a made-up login from each, as the route counts them. */
+    const flood = () => {
+      let allowed = 0;
+      for (let i = 0; i < 10_000; i++) {
+        const address = attacker(i);
+        if (!server.signInAttempts.take(address)) continue;
+        allowed++;
+        const key = `made-up-${i}\n${address}`;
+        if (!server.signInFailures.blocked(key, address)) server.signInFailures.fail(key, address);
+      }
+      return allowed;
+    };
+    // The /48 gets 1/64 of the room, and keeps it fresh every few minutes.
+    expect(flood()).toBe(156);
+    for (let minute = 0; minute < 20; minute += 5) {
+      now += 5 * 60_000;
+      flood();
+      // A new visitor from elsewhere, over IPv4 and over IPv6, in another /48 of the same /32 too.
+      for (const visitor of ['203.0.113.9', addressKey('2a00:1450:4001:81c::1'), addressKey(`2001:db8:8:${minute}::1`)]) {
+        expect(server.signInAttempts.allows(visitor), visitor).toBe(true);
+        expect(server.signInFailures.blocked(`alice\n${visitor}`, visitor), visitor).toBe(false);
+      }
+    }
+    // Made-up logins from a few addresses of the /48 cannot fill the table of logins and addresses
+    // either: the /48 holds at most 1/64 of its 50,000 keys.
+    now += 15 * 60_000 + 1;
+    let pairs = 0;
+    for (let i = 0; i < 100; i++) {
+      const address = attacker(i);
+      for (let n = 0; n < SIGN_IN_ATTEMPTS; n++) {
+        const key = `made-up-${n}\n${address}`;
+        if (!server.signInAttempts.take(address)) break;
+        if (server.signInFailures.blocked(key, address)) continue;
+        server.signInFailures.fail(key, address);
+        pairs++;
+      }
+    }
+    expect(pairs).toBe(781);
+    expect(server.signInFailures.blocked('alice\n203.0.113.9', '203.0.113.9')).toBe(false);
+    // Five /48s of one /32 fill the /32's 1/16; a sixth /48 there waits, any other network does not.
+    now += 15 * 60_000 + 1;
+    for (let site = 0; site < 5; site++) for (let i = 0; i < 200; i++) server.signInAttempts.take(addressKey(`2001:db8:${(16 + site).toString(16)}:${i.toString(16)}::1`));
+    expect(server.signInAttempts.allows(addressKey('2001:db8:99:1::1'))).toBe(false);
+    expect(server.signInAttempts.retryAfterMs(addressKey('2001:db8:99:1::1'))).toBe(15 * 60_000);
+    expect(server.signInAttempts.allows(addressKey('2001:db9:1:1::1'))).toBe(true);
+    expect(server.signInAttempts.allows('203.0.113.9')).toBe(true);
+    // The limits that make guessing slow are as before: 30 attempts per address, 5 failures per
+    // login and address.
+    now += 15 * 60_000 + 1;
+    const guesser = addressKey('2001:db8:7:1::1');
+    for (let i = 0; i < SIGN_IN_ATTEMPTS; i++) expect(server.signInAttempts.take(guesser)).toBe(true);
+    expect(server.signInAttempts.take(guesser)).toBe(false);
+    for (let i = 0; i < 5; i++) {
+      expect(server.signInFailures.blocked(`alice\n${guesser}`, guesser)).toBe(false);
+      server.signInFailures.fail(`alice\n${guesser}`, guesser);
+    }
+    expect(server.signInFailures.blocked(`alice\n${guesser}`, guesser)).toBe(true);
+  });
+
+  it('a made-up login counts toward the share of its address networks at POST /api/session', async () => {
+    // A small table, so that the /48's share is 2 pairs.
+    hub.context.server!.signInFailures = new FailureLimiter(5, 15 * 60_000, Date.now, 128);
+    await signUp('alice');
+    const statuses: number[] = [];
+    for (let i = 0; i < 4; i++) statuses.push((await signIn(`made-up-${i}`, 'wrong password!', `2001:db8:7:${i}::1`)).status);
+    expect(statuses).toEqual([401, 401, 429, 429]);
+    expect((await signIn('alice', PASSWORD, '2001:db8:8::1')).status).toBe(200);
+    expect((await signIn('alice', PASSWORD, '203.0.113.9')).status).toBe(200);
   });
 
   it('never forgets a count inside its window; memory is bounded by refusing new keys while full', () => {

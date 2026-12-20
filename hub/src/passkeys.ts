@@ -225,7 +225,8 @@ const PASSKEY_CHECKS = 4;
  * nowhere else.
  *
  * - `tries`: per client address, as the password's, bounded by refusing as theirs is (a
- *   known limit: 10,000 addresses inside their window keep new ones out).
+ *   known limit: 10,000 addresses inside their window keep new ones out; with each network's share,
+ *   those take at least 16 IPv6 /32s or IPv4 /16s).
  * - `failures`: per credential and address, counted only for an answer that carried the hub's own
  *   challenge and reached the check of a signature, keyed by the hash of the credential id (so that
  *   answers without a challenge cannot fill it, and a long id sent takes no more room). A passkey
