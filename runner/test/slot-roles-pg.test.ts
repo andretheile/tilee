@@ -379,6 +379,33 @@ create view coach.via_view as select coach.via_view_inner() as n;`));
     ok(proj('drop view coach.via_view; drop function coach.plant(), coach.table_as(), coach.in_do(), coach.in_own_schema(), coach.via_view_inner();'));
   });
 
+  it('what manual/package-tiles.md says a project\'s function called by someone else is refused, it is; what it says passes, passes', () => {
+    const manual = fs.readFileSync(path.join(HERE, '..', '..', 'workspace-template', 'manual', 'package-tiles.md'), 'utf8');
+    const said = /and also (.+?) of a table that exists\. Rows, (.+?) pass\./.exec(manual);
+    expect(said, 'the sentence in manual/package-tiles.md, "Its migrations"').toBeTruthy();
+    const named = (list: string) => [...list.matchAll(/`([^`]+)`/g)].map((m) => m[1]).sort();
+    const refused: Record<string, string> = {
+      'REFRESH MATERIALIZED VIEW': 'refresh materialized view coach.shape_mv',
+      'CREATE INDEX': 'create index on coach.shape_t (x)',
+      GRANT: 'grant select on coach.shape_t to board_ro',
+      COMMENT: "comment on table coach.shape_t is ''c''",
+      'ALTER SEQUENCE': 'alter sequence coach.shape_s restart',
+      'CREATE TABLE IF NOT EXISTS': 'create table if not exists coach.shape_t (x int)',
+    };
+    const passes: Record<string, string> = { rows: 'insert into coach.shape_t values (1)', TRUNCATE: 'truncate coach.shape_t', ANALYZE: 'analyze coach.shape_t' };
+    expect(named(said![1]!)).toEqual(Object.keys(refused).sort());
+    expect(named(said![2]!)).toEqual(Object.keys(passes).filter((k) => k !== 'rows').sort());
+    ok(proj(`create table coach.shape_t (x int);
+create materialized view coach.shape_mv as select 1 as x;
+create sequence coach.shape_s;
+create function coach.when_called(statement text) returns int language plpgsql as $f$ begin execute statement; return 1; end $f$;`));
+    for (const [what, sql] of Object.entries(refused)) {
+      expect(refusal(work(`select coach.when_called('${sql}');`)), what).toMatch(/a project's code changes the database only in its own runs: [A-Z ]+ as proj_coach is not allowed in a session of work/);
+    }
+    for (const [what, sql] of Object.entries(passes)) expect(ok(work(`select coach.when_called('${sql}');`)), what).toBe('1');
+    ok(proj('drop function coach.when_called(text); drop materialized view coach.shape_mv; drop table coach.shape_t; drop sequence coach.shape_s;'));
+  });
+
   it('a view, rule, default, check or trigger condition of a project that calls a function that would act with the reader\'s rights is refused; an aggregate or operator over one too', () => {
     const sentence = /not allowed in this workspace: .* of the project's schema coach calls .*, which would run with the rights of whoever reads or writes it/;
     for (const sql of [
