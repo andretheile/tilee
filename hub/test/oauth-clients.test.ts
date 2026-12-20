@@ -43,7 +43,7 @@ afterEach(async () => {
 const idOf = (path = '/client.json') => `https://${HOST}:${standIn.port}${path}`;
 
 /** The documents as the hub's wiring makes them, but reaching the stand-in. */
-function documents(options: { publicOnly?: boolean; hosts?: string; timeoutMs?: number } = {}): ClientDocuments {
+function documents(options: { publicOnly?: boolean; hosts?: string; timeoutMs?: number; own?: string } = {}): ClientDocuments {
   return new ClientDocuments({
     store,
     settings: parseMcpSettings(true, options.hosts, BASE)!,
@@ -55,6 +55,7 @@ function documents(options: { publicOnly?: boolean; hosts?: string; timeoutMs?: 
     },
     log: (line) => log.push(line),
     now: () => Date.now() + shift,
+    ownHost: (name) => name === options.own,
   });
 }
 
@@ -182,6 +183,18 @@ describe('a metadata document', () => {
     }
     for (const result of await rest) expect(result.ok).toBe(true);
     expect(standIn.requests.filter((r) => r.path === '/slow0.json')).toHaveLength(1);
+  });
+
+  it("is not on one of the hub's own hosts, also with a dot at its end or on another port", async () => {
+    serve({ client_id: idOf(), redirect_uris: [APP_REDIRECT] });
+    const docs = documents({ own: HOST });
+    for (const id of [idOf(), `https://${HOST}./client.json`, `https://${HOST}:8443/client.json`]) {
+      const result = await docs.resolve(id, ME);
+      expect(result, id).toMatchObject({ ok: false, problem: 'unknown_app' });
+      if (!result.ok) expect(result.detail).toContain("this server's own host");
+    }
+    expect(standIn.requests).toHaveLength(0);
+    expect((await documents({ own: 'other.test' }).resolve(idOf(), ME)).ok).toBe(true);
   });
 
   it('has an address that is https, with a path, written as an address is, and nothing more', async () => {

@@ -3,7 +3,9 @@
 // - An app whose client id is an https address identifies itself by the metadata document at that
 //   address (OAuth Client ID Metadata Document). The address has a path, and no user name, query,
 //   fragment or dot segment; it is written as the URL parser writes it; at most 300 characters.
-//   The document is fetched only while a signed-in person looks at or decides an app's request
+//   Its host is none of the hub's own (the page's, the tiles', a site's host name of its own, by name
+//   whatever the port), where any account can publish a file: the consent page would show the
+//   server's own name as the app's. The document is fetched only while a signed-in person looks at or decides an app's request
 //   (GET and POST /api/oauth/authorization), so that only an account can make the hub fetch: with
 //   fetchBounded (gallery-fetch.ts), from public addresses only, pinned to the address checked, no
 //   redirect, no credentials, 5 seconds, 16 KB, client name Tilee-client-metadata/1. One fetch per
@@ -78,6 +80,11 @@ const BUSY: Resolved = { ok: false, problem: 'app_unreadable', detail: 'other ap
 /** The host names of this machine, as URL.hostname writes them. */
 export function isLoopbackHost(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
+/** A host name as the hub compares hosts (hosts.ts, site-hosts.ts): lower case, without a dot at its end. */
+export function hostName(hostname: string): string {
+  return hostname.toLowerCase().replace(/\.$/, '');
 }
 
 /** Letters a name shows as nothing or that turn the text around, and the line breaks of Unicode. */
@@ -177,6 +184,8 @@ export class ClientDocuments {
   readonly #timeoutMs: number;
   readonly #log: (line: string) => void;
   readonly #now: () => number;
+  /** Whether a host name (hostName) is one of the hub's own. */
+  readonly #ownHost: (name: string) => boolean;
   /** The fetches going on, by address: a second look at the same address waits for the first. */
   readonly #fetching = new Map<string, Promise<Resolved>>();
   /** The accounts whose look fetches or waits for a fetch now: one each. */
@@ -185,7 +194,7 @@ export class ClientDocuments {
   #running = 0;
   readonly #waiting: (() => void)[] = [];
 
-  constructor(options: { store: OauthStore; settings: McpSettings; fetch?: ClientFetchOptions; log: (line: string) => void; now?: () => number }) {
+  constructor(options: { store: OauthStore; settings: McpSettings; fetch?: ClientFetchOptions; log: (line: string) => void; now?: () => number; ownHost: (name: string) => boolean }) {
     this.#store = options.store;
     this.#settings = options.settings;
     this.#policy = options.fetch?.policy ?? PUBLIC_ONLY;
@@ -194,6 +203,7 @@ export class ClientDocuments {
     this.#timeoutMs = options.fetch?.timeoutMs ?? FETCH_TIMEOUT_MS;
     this.#log = options.log;
     this.#now = options.now ?? Date.now;
+    this.#ownHost = options.ownHost;
   }
 
   /**
@@ -210,6 +220,7 @@ export class ClientDocuments {
     }
     const problem = metadataAddressProblem(clientId);
     if (problem) return { ok: false, problem: 'unknown_app', detail: problem };
+    if (this.#ownHost(hostName(new URL(clientId).hostname))) return { ok: false, problem: 'unknown_app', detail: "its address is on this server's own host, where people publish files of their own" };
     const kept = this.#store.client(clientId);
     if (kept && kept.kind === 'metadata' && kept.fetchedAt !== null && this.#now() - kept.fetchedAt < METADATA_KEEP_MS) return { ok: true, client: kept };
     const going = this.#fetching.get(clientId);
