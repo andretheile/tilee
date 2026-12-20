@@ -40,7 +40,7 @@ import type { Env } from './auth.ts';
 import { publishPath } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { megabytes } from './data-write.ts';
-import { apiError, MAX_DATA_BYTES, readCapped, workspaceOffline } from './http.ts';
+import { apiError, bodyMax, MAX_DATA_BYTES, readCapped, workspaceOffline } from './http.ts';
 import { checkSiteHeader, PUBLISH_WIDGET_BODY_MAX_BYTES, type SiteHeaderCheck, type WidgetFileCheck } from './publish-check.ts';
 import type { Arrival, Pending, PublishEnd, PublishKind } from './publish.ts';
 import { dataChanged } from './shares.ts';
@@ -580,7 +580,7 @@ export function registerSourceRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.get('/api/sources', (c) => c.json({ sources: sources.list(c.get('user')), limits: PUBLISH_LIMITS } satisfies SourcesResponse));
 
-  app.post('/api/sources', async (c) => {
+  app.post('/api/sources', bodyMax(16 * 1024, 'the body may have at most 16 KB'), async (c) => {
     let raw: unknown;
     try {
       raw = await c.req.json();

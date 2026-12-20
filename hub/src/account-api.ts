@@ -453,7 +453,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   // the session acts for a page account, and is kept as one given when an account is made (when,
   // and the text's hash). A session's only (auth.ts). A body that is not JSON is as one without the
   // hash.
-  app.post('/api/me/terms', async (c) => {
+  app.post('/api/me/terms', bodyMax(1024, 'the body is too large'), async (c) => {
     const terms = server.texts.terms;
     if (!terms) return apiError(c, 404, 'no_terms', 'this server has no terms of use (TERMS_FILE)');
     const body: unknown = await c.req.json().catch(() => null);
