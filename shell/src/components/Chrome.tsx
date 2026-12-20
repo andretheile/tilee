@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { DEFAULT_BOARD_TITLE, type BoardResponse, type WorkspaceStatus } from '@tilee/hub/shared';
 import { askSigninOptionsOnce, isWaking, knownSigninOptions, subscribeSigninOptions, type BoardClient, type ClientState, type Connection } from '../client.ts';
 import { linkTo, navigate, SETTINGS_ENTRY, useDismiss } from '../hooks.ts';
+import { still } from '../lite.ts';
 import { t, tx } from '../i18n/index.ts';
 import { pageOutdated, subscribePageBuild } from '../page-build.ts';
 import { hubDown, subscribeReach } from '../reach.ts';
@@ -309,8 +310,7 @@ export function ToTop({ bar }: { bar: React.RefObject<HTMLElement | null> }) {
     };
   }, [bar]);
   const toTop = () => {
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
+    window.scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' });
     bar.current?.querySelector<HTMLElement>('h1[tabindex], a[href], button')?.focus({ preventScroll: true });
   };
   return (
