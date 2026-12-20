@@ -501,7 +501,7 @@ BEGIN
     RETURN pg_catalog.format('not allowed in this workspace: a foreign key or a table family between the project''s schema %s and %s', nsp_name, bad.other);
   END IF;
   -- What runs as the reader or the writer: a view's query and a rule's action, a column's default or
-  -- generated expression, a check (also a domain's), a trigger's condition. A materialized view's
+  -- generated expression, a domain's default, a check (also a domain's), a trigger's condition. A materialized view's
   -- query runs as its owner. The functions an expression calls are read from its stored tree (a call,
   -- an operator's function, an aggregate or a window function): PostgreSQL records no dependency on a
   -- built-in function. A default may name nextval only with a sequence written out.
@@ -516,6 +516,9 @@ BEGIN
     FROM pg_catalog.pg_attrdef a JOIN pg_catalog.pg_class r ON r.oid = a.adrelid
     WHERE r.relnamespace = sid AND (touched IS NULL OR r.oid = ANY (touched))
     UNION ALL
+    SELECT pg_catalog.format('the default of the domain %s', t.oid::regtype), t.typdefaultbin::text, pg_catalog.pg_get_expr(t.typdefaultbin, 0)
+    FROM pg_catalog.pg_type t
+    WHERE t.typnamespace = sid AND t.typdefaultbin IS NOT NULL AND (touched IS NULL OR t.oid = ANY (touched))    UNION ALL
     SELECT pg_catalog.format('the check %I of %s', k.conname, CASE WHEN k.conrelid <> 0 THEN k.conrelid::regclass::text ELSE 'the domain ' || k.contypid::regtype::text END), k.conbin::text, NULL
     FROM pg_catalog.pg_constraint k
     WHERE k.connamespace = sid AND k.conbin IS NOT NULL AND (touched IS NULL OR k.conrelid = ANY (touched) OR k.contypid = ANY (touched))

@@ -389,6 +389,8 @@ create view coach.via_view as select coach.via_view_inner() as n;`));
       "create table coach.d (a text default set_config('a.b', 'c', false));",
       "create table coach.c (a text check (pg_notify('a', a) is null));",
       "create domain coach.dm as text check (set_config('a.b', value, false) is not null);",
+      "create domain coach.dd as text default set_config('a.b', 'c', false);",
+      "create domain coach.da as text; alter domain coach.da set default query_to_xml('select 1', true, true, '')::text;",
       "create table coach.tw (a int); create function coach.tf() returns trigger language plpgsql as $$ begin return new; end $$; create trigger tt before insert on coach.tw for each row when (set_config('a.b', 'c', false) is not null) execute function coach.tf();",
       "create table coach.rr (a int); create rule r1 as on insert to coach.rr do also select set_config('a.b', 'c', false);",
       "create table coach.dx (a bigint default nextval(('coach.' || 'runs_id_seq')::regclass));",
@@ -401,6 +403,7 @@ create view coach.via_view as select coach.via_view_inner() as n;`));
     // A sequence of its own as a column's default, a materialized view (its query runs as its owner),
     // and the project's own functions are its business.
     ok(proj(`create table coach.counted (id bigint default nextval('coach.runs_id_seq'), n bigserial, i int generated always as identity);
+create domain coach.numbered as bigint default nextval('coach.runs_id_seq');
 create materialized view coach.settings as select set_config('a.b', 'c', false) as v;
 create view coach.own as select coach.who();`));
   });
