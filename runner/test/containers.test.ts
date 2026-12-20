@@ -173,8 +173,9 @@ function startNew(name: string, home: string, repo: string, image = NEW, extra: 
 }
 
 const as = (c: string, user: string, cmd: readonly string[], opts: { input?: string; cwd?: string } = {}): Run => {
-  // A project's user has its home in its own folder, which may not be made yet.
-  const home = user === 'root' ? '/root' : /^project\d+$/.test(user) ? '/tmp' : `/home/${user}`;
+  // A project's user has its home in its own folder, which may not be made yet, and a slot's
+  // command user has its run folder for a home: neither has a folder under /home.
+  const home = user === 'root' ? '/root' : /^proj(ect|cmd)\d+$/.test(user) ? '/tmp' : `/home/${user}`;
   return docker(['exec', '-i', '--user', user, '--workdir', opts.cwd ?? (user === 'root' ? '/workspace' : home), '-e', `HOME=${home}`, c, ...cmd], { input: opts.input });
 };
 const sh = (c: string, user: string, script: string, opts: { cwd?: string } = {}) => as(c, user, ['sh', '-c', script], opts);
