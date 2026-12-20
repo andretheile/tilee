@@ -103,7 +103,7 @@ class ServiceChild extends EventEmitter implements ExecChild {
   readonly stderr: Readable | null;
   readonly started: Promise<number | null>;
 
-  constructor(setup: { python: string; script: string; dir: string; user: ExecUser; onUnreachable: (user: ExecUser, message: string) => void }, command: string, args: readonly string[], opts: SpawnOptions) {
+  constructor(setup: { python: string; script: string; dir: string; user: ExecUser; onUnreachable: (user: ExecUser, message: string) => void; answerWaitMs: number }, command: string, args: readonly string[], opts: SpawnOptions) {
     super();
     let resolveStarted!: (pid: number | null) => void;
     this.started = new Promise((resolve) => {
@@ -125,6 +125,18 @@ class ServiceChild extends EventEmitter implements ExecChild {
     let exitArgs: [number | null, NodeJS.Signals | null] | null = null;
     let controlClosed = control === null;
     let exitEmitted = false;
+    // The service answers a request at once: the program's id once it runs, or why it does not. The
+    // program may then take as long as it takes. A service that gives no answer in time has been
+    // stopped (a process of its own user can do that) or hangs, and is taken for gone.
+    let answered = false;
+    const unanswered = setTimeout(() => {
+      if (answered || exitEmitted) return;
+      const message = `the ${setup.user} service did not answer within ${setup.answerWaitMs / 1000} seconds`;
+      spawnError = Object.assign(new Error(`${command}: ${message}`), { code: 'ESERVICE' });
+      helper.kill('SIGKILL');
+      setup.onUnreachable(setup.user, message);
+    }, setup.answerWaitMs);
+    unanswered.unref?.();
     const flushExit = () => {
       if (exitEmitted || !exitArgs || !controlClosed) return;
       exitEmitted = true;
@@ -147,8 +159,11 @@ class ServiceChild extends EventEmitter implements ExecChild {
           } catch {
             continue;
           }
-          if (typeof msg.started === 'number') resolveStarted(msg.started);
-          else if (typeof msg.error === 'string') {
+          if (typeof msg.started === 'number') {
+            answered = true;
+            resolveStarted(msg.started);
+          } else if (typeof msg.error === 'string') {
+            answered = true;
             const message = typeof msg.message === 'string' ? msg.message : msg.error;
             spawnError = Object.assign(new Error(`${command}: ${message}`), { code: msg.error });
             if (msg.error === 'ESERVICE') setup.onUnreachable(setup.user, message);
@@ -163,11 +178,13 @@ class ServiceChild extends EventEmitter implements ExecChild {
       control.end(`${JSON.stringify({ argv: [command, ...args], env: opts.env, cwd: opts.cwd })}\n`);
     }
     helper.on('error', (error) => {
+      clearTimeout(unanswered);
       resolveStarted(null);
       exitEmitted = true;
       this.emit('error', error);
     });
     helper.on('exit', (code, signal) => {
+      clearTimeout(unanswered);
       exitArgs = [code, signal];
       flushExit();
     });
@@ -254,7 +271,8 @@ export interface Exec {
   /**
    * Ends every process of `user` with one signal, sent by that user's service:
    * before and after a run of that kind for work and quiet, after a script for script. Resolves to
-   * how many there were; rejects when any is left. Nothing without users.
+   * how many there were; rejects when any is left, and then, but for a project's user, takes the
+   * service for gone (its user's processes may have stopped it). Nothing without users.
    */
   endAll(user: 'work' | 'quiet' | 'script' | 'job' | CliUser | ProjectUser | HomeUser): Promise<number>;
   /**
@@ -344,7 +362,10 @@ interface ContainerExecOptions {
   ids: UserIds;
   python?: string;
   script?: string;
-  /** A service could not be reached: it has died, and nothing in the container can start it again. */
+  /**
+   * A service could not be reached, did not answer, or could not end every process of its user: it
+   * has died or was stopped, and nothing in the container can start it again.
+   */
   onUnreachable?: (user: ExecUser, message: string) => void;
   /** board-sh's folder (default the image's). */
   shim?: string;
@@ -355,6 +376,8 @@ interface ContainerExecOptions {
   endSessions?: (user: string) => Promise<void>;
   /** How long an end of every process of a user may take (END_ALL_WAIT_MS; tests give less). */
   endAllWaitMs?: number;
+  /** How long a service may take to answer a request (ANSWER_WAIT_MS; tests give less). */
+  answerWaitMs?: number;
 }
 
 /**
@@ -396,6 +419,17 @@ class Gate {
 
 /** How long the runner waits for a service's end of every process of its user (board_exec: 10 s, its client 30 s). */
 const END_ALL_WAIT_MS = 35_000;
+/**
+ * How long the runner waits for a service to answer a request: the program's id, or the answer to a
+ * control request. A service's listener answers at once, but for the 10 seconds an end of every
+ * process of its user may take, and the 5 in which it reads the runner's request.
+ */
+const ANSWER_WAIT_MS = 30_000;
+/**
+ * The users whose service runs with a keeper's id as its real and saved one (board-start, KEEPERS):
+ * their own processes cannot stop it. Every other service runs with its user's ids.
+ */
+const KEPT_SERVICE = /^(?:project|projcmd)\d+$/;
 
 /** The image's Python, which runs the services' client and the helpers. */
 const pythonOf = (opts: ContainerExecOptions) => opts.python ?? '/usr/bin/python3';
@@ -411,7 +445,23 @@ export function containerExec(opts: ContainerExecOptions): Exec {
     dir: opts.dir,
     user,
     onUnreachable: opts.onUnreachable ?? (() => {}),
+    answerWaitMs: opts.answerWaitMs ?? ANSWER_WAIT_MS,
   });
+  /**
+   * A control request (roots, bridged) is answered by the listener itself, at once; one that gets
+   * no answer in time ends its client, fails, and the service is taken for gone.
+   */
+  const answerWithin = (user: ExecUser, child: ChildProcess, what: string, fail: (error: Error) => void) => {
+    const config = setup(user);
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      const message = `the ${user} service did not answer within ${config.answerWaitMs / 1000} seconds (${what})`;
+      config.onUnreachable(user, message);
+      fail(new Error(message));
+    }, config.answerWaitMs);
+    timer.unref?.();
+    child.on('close', () => clearTimeout(timer));
+  };
   const spawners = new Map<ExecUser, Spawner>();
   return {
     ids: opts.ids,
@@ -458,7 +508,17 @@ export function containerExec(opts: ContainerExecOptions): Exec {
         });
       });
       const all = async () => {
-        const ended = await end();
+        let ended: number;
+        try {
+          ended = await end();
+        } catch (error) {
+          // A service that could not end every process of its user can no longer be trusted to: a
+          // process of that user may have stopped it, and what is left of a run, a script or a job
+          // would then outlive it. Only a restart of the container ends them now. (A project's service
+          // cannot be stopped by its user; the project fails instead.)
+          if (!KEPT_SERVICE.test(user)) config.onUnreachable(user, `ending every process of ${user} failed: ${error instanceof Error ? error.message : String(error)}`);
+          throw error;
+        }
         if (opts.endSessions && dbUser(user)) await opts.endSessions(user);
         return ended;
       };
@@ -471,6 +531,7 @@ export function containerExec(opts: ContainerExecOptions): Exec {
       const config = setup(user);
       return new Promise((resolve, reject) => {
         const child = spawn(config.python, ['-I', config.script, 'roots', ...dirArgs, user, ...pids.map(String)], { cwd: '/', env: { PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'ignore', 'pipe'] });
+        answerWithin(user, child, 'roots', reject);
         let err = '';
         child.stderr.setEncoding('utf8').on('data', (c: string) => (err += c));
         child.on('error', reject);
@@ -481,6 +542,7 @@ export function containerExec(opts: ContainerExecOptions): Exec {
       const config = setup(user);
       return new Promise((resolve, reject) => {
         const child = spawn(config.python, ['-I', config.script, 'bridged', ...dirArgs, user], { cwd: '/', env: { PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'pipe', 'pipe'] });
+        answerWithin(user, child, 'bridged', reject);
         let out = '';
         let err = '';
         child.stdout.setEncoding('utf8').on('data', (c: string) => (out += c));

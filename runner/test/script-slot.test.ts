@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ScriptSlot } from '../src/process.ts';
+import { ScriptSlot, oneAtATime } from '../src/process.ts';
 import { agentWorkspace, call, pageEncrypt, startAgentRunner, type Jwk } from './agents-helpers.ts';
 import { TEMPLATE_DIR, cleanupTmp, commitAll, memoryLogger, until, write } from './helpers.ts';
 import { MockHub, type ConnectRecord } from './mock-hub.ts';
@@ -49,13 +49,24 @@ describe('the one turn of the user script', () => {
     expect(order.filter((o) => o === 'settle')).toHaveLength(3);
   });
 
-  it('a settle that fails still frees the turn', async () => {
+  it('a settle that fails gives the turn to nobody: whoever waits for it and whoever asks later is refused at once, and no script in line starts', async () => {
+    // What is left of the script before could read the next one's environment and secrets.
     const slot = new ScriptSlot(async () => {
-      throw new Error('left');
+      throw new Error('1 processes of script are still there after ending them');
     });
-    await (await slot.acquire(false))();
-    const next = await Promise.race([slot.acquire(false), new Promise((r) => setTimeout(() => r('stuck'), 500))]);
-    expect(next).not.toBe('stuck');
+    const first = await slot.acquire(false);
+    const waiting = [slot.acquire(false), slot.acquire(true)].map((p) => p.then(() => 'granted', (e: Error) => e.message));
+    const launched: string[] = [];
+    const inLine = oneAtATime((spec) => {
+      launched.push(spec.script);
+      return { done: Promise.resolve({ code: 0, signal: null, stderr: '' }), kill() {}, started: Promise.resolve(1) };
+    }, slot)({ script: './refresh.sh' } as never);
+    await first();
+    for (const w of waiting) expect(await w).toMatch(/^not every process of script could be ended \(1 processes of script are still there after ending them\); the workspace restarts/);
+    await expect(slot.acquire(false)).rejects.toThrow(/the workspace restarts/);
+    expect(await inLine.done).toMatchObject({ code: null, error: expect.stringContaining('the workspace restarts') });
+    expect(await inLine.started).toBeNull();
+    expect(launched).toEqual([]);
   });
 });
 
