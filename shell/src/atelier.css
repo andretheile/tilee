@@ -773,39 +773,3 @@
     transition: none !important;
   }
 }
-
-/* Low-GPU mode (?lite=1): solid opaque surfaces, no backdrop-filter blur, no shadows or animations. */
-:root[data-lite='1'] {
-  --tile-backdrop: none;
-  --tile-fill: var(--board-surface);
-  --tile-shadow: none;
-  --shadow: none;
-  --shadow-raised: none;
-}
-
-:root[data-lite='1'],
-:root[data-lite='1'] *,
-:root[data-lite='1'] *::before,
-:root[data-lite='1'] *::after,
-:root[data-lite='1'] ::backdrop {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  box-shadow: none !important;
-  animation-duration: 0.001ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.001ms !important;
-  scroll-behavior: auto !important;
-}
-
-:root[data-lite='1'] :is(.board-bar, .board-dock, .chat-panel, .topbar-actions .button, .dialog, .tile) {
-  background: var(--board-surface) !important;
-}
-
-:root[data-lite='1'] .board-bar[data-scrolled] {
-  background: var(--board-bg) !important;
-  border-bottom: 1px solid var(--board-border);
-}
-
-:root[data-lite='1'] .dialog::backdrop {
-  background: rgb(0 0 0 / 0.55) !important;
-}

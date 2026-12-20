@@ -5,6 +5,7 @@
 import { useLayoutEffect, useState } from 'react';
 import { DEFAULT_THEME, type GradientPreset, type ThemeBackground, type ThemeTokens } from '@tilee/hub/shared';
 import { useApplyTheme, useThemeTokens } from '../hooks.ts';
+import { lite } from '../lite.ts';
 
 type Scheme = 'light' | 'dark';
 
@@ -75,9 +76,8 @@ interface BackdropProps {
   pictureUrl: string | null;
 }
 
-/** The layer behind the page. It marks the root while it shows, so text on the page gets plates. */
+/** The layer behind the page, never in lite. It marks the root while it shows, so text on the page gets plates. */
 export function Backdrop({ background, tokens, pictureUrl }: BackdropProps) {
-  const lite = typeof document !== 'undefined' && document.documentElement.dataset.lite === '1';
   const image = lite ? null : backdropImage(background, tokens.mode, pictureUrl);
   useLayoutEffect(() => {
     const root = document.documentElement;

@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   DEFAULT_THEME,
-  resolveTheme,
   themeCssVariables,
   TILE_BACKDROP,
   withAlpha,
@@ -9,6 +8,7 @@ import {
   type ThemeTokens,
 } from '@tilee/hub/shared';
 import { formatDate, formatRelative, t } from './i18n/index.ts';
+import { drawnTheme, still } from './lite.ts';
 
 // --- theme --------------------------------------------------------------------------------
 
@@ -20,12 +20,12 @@ function subscribeDark(callback: () => void): () => void {
   return () => media.removeEventListener('change', callback);
 }
 
-/** Theme tokens for theme.json, following the system colour scheme when the mode is `auto`. */
+/** Theme tokens for theme.json as this device draws them (lite.ts), following the system colour scheme when the mode is `auto`. */
 export function useThemeTokens(theme: ThemeFile | undefined): ThemeTokens {
   const prefersDark = useSyncExternalStore(subscribeDark, () => window.matchMedia(darkQuery).matches);
   const key = JSON.stringify(theme ?? DEFAULT_THEME);
   // Keyed on content: a board refresh with an unchanged theme must not restyle every widget.
-  return useMemo(() => resolveTheme(JSON.parse(key) as ThemeFile, prefersDark), [key, prefersDark]);
+  return useMemo(() => drawnTheme(JSON.parse(key) as ThemeFile, prefersDark), [key, prefersDark]);
 }
 
 /**
@@ -48,8 +48,8 @@ export function revealNextLook(): void {
  * page does not know the board's own theme yet (it loads): the root then says so (`data-look`
  * "pending"), and the stylesheet shows the plain background of the system's light or dark and nothing
  * of a style. A change of the light or dark scheme, the style or the colour plate that the person made
- * on this page animates with the View Transitions API where the browser has it and reduced motion is
- * not asked for; nothing else does. `standard` says that the tokens are the standard look's, shown
+ * on this page animates with the View Transitions API where the browser has it and the page is not
+ * still (lite.ts); nothing else does. `standard` says that the tokens are the standard look's, shown
  * because no board's look is there (`data-standard` on the root), so that a page opened next keeps
  * the standard look whole (StandardLookUnlessBoard).
  */
@@ -85,9 +85,8 @@ export function useApplyTheme(tokens: ThemeTokens, known = true, standard = fals
 
     const asked = performance.now() < revealUntil;
     revealUntil = 0;
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const startViewTransition = (document as Document & { startViewTransition?: (cb: () => void) => unknown }).startViewTransition;
-    if (asked && known && prevKey && prevKey !== nextKey && !reducedMotion && typeof startViewTransition === 'function') {
+    if (asked && known && prevKey && prevKey !== nextKey && !still() && typeof startViewTransition === 'function') {
       try {
         startViewTransition.call(document, apply);
         return;
