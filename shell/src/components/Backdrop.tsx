@@ -77,7 +77,8 @@ interface BackdropProps {
 
 /** The layer behind the page. It marks the root while it shows, so text on the page gets plates. */
 export function Backdrop({ background, tokens, pictureUrl }: BackdropProps) {
-  const image = backdropImage(background, tokens.mode, pictureUrl);
+  const lite = typeof document !== 'undefined' && document.documentElement.dataset.lite === '1';
+  const image = lite ? null : backdropImage(background, tokens.mode, pictureUrl);
   useLayoutEffect(() => {
     const root = document.documentElement;
     if (image) root.dataset.backdrop = background.kind;
