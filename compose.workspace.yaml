@@ -80,6 +80,13 @@ services:
       BOARD_ALLOWANCE: ${BOARD_WS_ALLOWANCE:-8g}
     volumes:
       - workspace-repo:/workspace
+      # The assistant's notes, the sub-folder memory that workspace-prep makes the runner's, mounted on
+      # its own: work, who owns the repo, can then not rename it or put a folder of its own in its place.
+      - type: volume
+        source: workspace-repo
+        target: /workspace/memory
+        volume:
+          subpath: memory
       - workspace-home:/home
       - workspace-db:/var/lib/board/db
       - workspace-files:/files

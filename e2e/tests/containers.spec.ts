@@ -1001,9 +1001,11 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       // Four volumes: the repository's, the home's, the database's and the file space.
       for (const volume of [W.repo, W.home, W.db, W.files]) expect(docker(['volume', 'inspect', volume]).code, volume).toBe(0);
       const mounts = JSON.parse(must(['inspect', '-f', '{{json .Mounts}}', W.container])) as Array<{ Name: string; Destination: string }>;
-      // Every place each volume is mounted, in a fixed order: the file space is mounted twice (its
-      // sub-folder kept at /files/kept), and Docker lists the two in no fixed order.
+      // Every place each volume is mounted, in a fixed order: the repo and the file space are mounted
+      // twice (their sub-folders memory at /workspace/memory and kept at /files/kept), and Docker lists
+      // the two in no fixed order.
       const at = (volume: string) => mounts.filter((m) => m.Name === volume).map((m) => m.Destination).sort();
+      expect(at(W.repo)).toEqual(['/workspace', '/workspace/memory']);
       expect(at(W.db)).toEqual(['/var/lib/board/db']);
       expect(at(W.files)).toEqual(['/files', '/files/kept']);
       // No database yet: its volume is empty, no server runs, and a direct

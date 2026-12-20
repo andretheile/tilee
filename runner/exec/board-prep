@@ -29,7 +29,8 @@
 # only through descriptors, each checked to be what was looked at, so a folder swapped for a link
 # mid-walk is never followed. The repo's memory/ must be the runner's folder: work, who owns the
 # repo, can rename it and put a folder of its own by that name, which is moved aside (never given
-# the group memory), and the runner's own gets its name back (ensure_memory).
+# the group memory), and the runner's own gets its name back (ensure_memory); the workspace's
+# container mounts it on its own, as kept/, so that it must be there before the container is made.
 #
 #   board-prep forward [--connector] [--token-stdin | --token-file FILE]
 #       prepare; with --token-stdin also write the workspace token (one line on stdin) into the
@@ -331,6 +332,11 @@ def ensure_memory(memory_gid):
     (memory.not-a-folder-<time>, memory.not-the-runners-<time>), and the runner's folder that work
     renamed gets its name back (board_fs.keep_memory). Returns the names of other folders of the
     runner and the group memory in the top level, when there were several and none was taken.
+
+    The workspace's container mounts this folder, the repo volume's sub-folder memory, at
+    /workspace/memory on its own, as it mounts kept/ (prepare_kept), so that work cannot rename it
+    there at all; it is made here before the container exists, which Docker needs. A container made
+    before that mount keeps only the putting right here and before each assistant or routine run.
     """
     repo_fd = os.open(REPO, DIR_FLAGS)
     try:

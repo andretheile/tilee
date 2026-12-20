@@ -11,7 +11,8 @@
 // work (git.files), never with the runner's own rights and through no link. memory/ itself is made
 // by preparing the volumes (board-prep, as root), because work may not make a folder of the group
 // memory; at the start the runner only says when it is missing, someone else's or open (before each
-// assistant or routine run it puts a folder that is not its own right, chat.ts).
+// assistant or routine run it puts a folder that is not its own right, chat.ts), and when it is not
+// the mount of its own that the workspace's container gets (scripts/add-workspace).
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -19,6 +20,7 @@ import type { Git } from './git.ts';
 import { FALLBACK_IDENTITY } from './git.ts';
 import type { Logger } from './log.ts';
 import { excludeMemory, updateTooling } from './tooling.ts';
+import { isMounted } from './usage.ts';
 import { handoverFiles, isHandoverPath } from '@tilee/rules/board-rules';
 import { foldersInBoard } from './folders.ts';
 import { fetchHandover, readTaken, takeHandover, type Handover } from './handover.ts';
@@ -39,6 +41,8 @@ interface PrepareOptions {
   log: Logger;
   /** The groups of the repo and of memory/, and memory/'s owner (the runner), in a workspace container. */
   groups?: { repo: number; memory: number; runner?: number };
+  /** Where the runner's mounts are listed (tests); /proc/self/mountinfo. */
+  mountinfo?: string;
   /**
    * The board the hub holds for this workspace, or null for none; it throws for
    * anything else, and is then asked again (handover.ts) before anything is committed.
@@ -72,9 +76,11 @@ async function ensureIdentity(git: Git, log: Logger): Promise<void> {
  * runner's: work, which owns the repo, could otherwise have put a folder of its own in its place.
  * Preparing the volumes makes it and puts it right, and so does the runner before each assistant
  * or routine run (chat.ts, keepMemory); at the start the runner says when it is missing, someone
- * else's or open.
+ * else's or open. The workspace's container mounts it on its own (scripts/add-workspace,
+ * compose.workspace.yaml), as /files/kept, so that work cannot rename it at all; a container made
+ * before that has only the putting right, and the runner says so.
  */
-async function checkMemory(git: Git, groups: { memory: number; runner?: number }, log: Logger): Promise<void> {
+async function checkMemory(git: Git, groups: { memory: number; runner?: number }, mounted: boolean, log: Logger): Promise<void> {
   const stat = await git.files.stat('memory').catch(() => null);
   if (!stat || stat.type === 'missing') {
     log.warn('workspace.memory-missing', { path: 'memory', fix: 'scripts/add-workspace <handle> makes it' });
@@ -84,6 +90,7 @@ async function checkMemory(git: Git, groups: { memory: number; runner?: number }
     log.warn('workspace.memory-not-a-folder', { path: 'memory' });
     return;
   }
+  if (!mounted) log.warn('workspace.memory-not-a-mount', { path: 'memory', fix: 'scripts/add-workspace <handle> --recreate mounts it (on one\'s own computer: docker compose -f compose.workspace.yaml up -d)' });
   if (groups.runner !== undefined && stat.uid !== groups.runner) {
     log.warn('workspace.memory-not-the-runners', { path: 'memory', uid: stat.uid, fix: 'the next assistant run, or scripts/add-workspace <handle>, moves it aside' });
     return;
@@ -187,7 +194,7 @@ export async function prepareWorkspace(opts: PrepareOptions): Promise<{ created:
   // The assistant's notes stay out of git, and an existing workspace gets the current
   // helper CLI and manuals (tooling.ts).
   await excludeMemory(git, log);
-  if (opts.groups) await checkMemory(git, opts.groups, log);
+  if (opts.groups) await checkMemory(git, opts.groups, isMounted(path.resolve(dir, 'memory'), opts.mountinfo), log);
   await updateTooling({ dir, templateDir, git, log });
   // A repository that exists takes the hub's board on top, as a commit of its own.
   // A new one too, when its first commit does not hold the board byte for byte (the person's

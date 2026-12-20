@@ -585,6 +585,9 @@ setsid sh -c 'sleep 2; node /workspace/bin/board data get todo > "$TMPDIR/detach
         expect(as(W, 'work', ['ls', '/workspace/memory']).code, why).not.toBe(0);
         expect(as(W, 'work', ['test', '-e', '/workspace/.memory-away']).code, why).not.toBe(0);
       };
+      // This workspace's container was made without the mount of memory/ of its own (as before
+      // scripts/add-workspace gave it one), which its runner said at the start; the putting right below is all it has.
+      expect(logs(W)).toMatch(/workspace\.memory-not-a-mount path=memory /);
       try {
         expect(sh(W, 'quiet', 'echo what-the-assistant-saw > /workspace/memory/swap-before.md && echo ok').stdout.trim()).toBe('ok');
         expect(readableBy(W, 'work', [notes[0]!])).toEqual([]);
@@ -1726,8 +1729,8 @@ ${report('finder', "{'ran': os.environ.get('LEAVER_RAN'), 'user_site': site.ENAB
     function prepAll(v: typeof vols, args: string[], token?: string): Run {
       return docker(['run', '--rm', '-i', '--name', `${P}-prep-all`, ...PREP_RIGHTS, '--entrypoint', '/usr/bin/python3', '-v', `${v.repo}:/workspace`, '-v', `${v.home}:/home`, '-v', `${v.db}:/var/lib/board/db`, '-v', `${v.files}:/files`, NEW, '-I', '/opt/board/runner/exec/board-prep', ...args, ...(token ? ['--token-stdin'] : [])], { input: token ? `${token}\n` : '' });
     }
-    // As scripts/add-workspace mounts them: the folder of kept originals on its own.
-    const mounts = (v: typeof vols) => ['-v', `${v.db}:/var/lib/board/db`, '-v', `${v.files}:/files`, '--mount', `type=volume,source=${v.files},target=/files/kept,volume-subpath=kept`];
+    // As scripts/add-workspace mounts them: the assistant's notes and the folder of kept originals on their own.
+    const mounts = (v: typeof vols) => ['--mount', `type=volume,source=${v.repo},target=/workspace/memory,volume-subpath=memory`, '-v', `${v.db}:/var/lib/board/db`, '-v', `${v.files}:/files`, '--mount', `type=volume,source=${v.files},target=/files/kept,volume-subpath=kept`];
     /** psql as `user` (docker exec, as an administrator would): the answer, or the error. */
     const psql = (c: string, user: string, sql: string, opts: { rw?: boolean; env?: string[] } = {}) => {
       const r = docker(['exec', '-i', '--user', user, '-e', 'HOME=/tmp', ...(opts.rw ? ['-e', 'PGOPTIONS=-c default_transaction_read_only=off'] : []), ...(opts.env ?? []).flatMap((e) => ['-e', e]), c, 'psql', '-X', '-At', '-v', 'ON_ERROR_STOP=1', '-c', sql]);
@@ -2528,6 +2531,70 @@ print(json.dumps(out))
       expect(must(['exec', WDB, 'stat', '-c', '%U:%G %a', '/files/kept'])).toBe('runner:files 2755\n');
       expect(await hub('POST', '/mock/ask/dana', { type: 'kept-remove', refs: ['mountkeeper/orig.fit'] })).toEqual({ removed: ['mountkeeper/orig.fit'], failed: [] });
       must(['exec', '--user', 'job', WDB, 'sh', '-c', 'rm -rf /files/mountkeeper']);
+    }, 300_000);
+
+    // memory/ is a mount of its own as well, the repo volume's sub-folder that preparing made the
+    // runner's: work, who owns the repo, can neither rename it nor put a folder of its own in its
+    // place, also while an assistant run goes, so the notes always land in the runner's folder.
+    it('the assistant\'s notes are a mount work cannot rename, remove or replace; an assistant run\'s notes land in it, and it stays the runner\'s', async () => {
+      // The mounts of the repo's volume: /workspace, and its sub-folder memory at /workspace/memory.
+      const ofVolume = must(['exec', WDB, 'cat', '/proc/self/mountinfo']).split('\n').map((l) => l.split(' '))
+        .filter((f) => f.length > 4 && f[3]!.includes(`/${vols.repo}/_data`))
+        .map((f) => `${f[4]} ${f[3]!.slice(f[3]!.indexOf('/_data'))}`).sort();
+      expect(ofVolume).toEqual(['/workspace /_data', '/workspace/memory /_data/memory']);
+      // The runner, which reads its own mounts, saw it at its start.
+      expect(logs(WDB)).toContain('triggers.connected');
+      expect(logs(WDB)).not.toContain('workspace.memory-not-a-mount');
+      const TRY = `import errno, json, os
+out = {}
+def attempt(name, fn):
+    try:
+        fn()
+        out[name] = 'done'
+    except OSError as e:
+        out[name] = errno.errorcode.get(e.errno, str(e.errno))
+fd = os.open('/workspace', os.O_RDONLY | os.O_DIRECTORY)
+attempt('rename', lambda: os.rename('/workspace/memory', '/workspace/.memory-away'))
+attempt('rename-by-descriptor', lambda: os.rename('memory', '.memory-away', src_dir_fd=fd, dst_dir_fd=fd))
+attempt('rename-through-proc', lambda: os.rename(f'/proc/self/fd/{fd}/memory', '/workspace/.memory-away'))
+attempt('rmdir', lambda: os.rmdir('/workspace/memory'))
+def replace():
+    os.mkdir('/workspace/.memory-new', 0o2777)
+    try:
+        os.rename('/workspace/.memory-new', '/workspace/memory')
+    finally:
+        os.rmdir('/workspace/.memory-new')
+attempt('replace', replace)
+attempt('mkdir', lambda: os.mkdir('/workspace/memory'))
+attempt('replace-by-link', lambda: os.symlink('/tmp', '/workspace/memory'))
+print(json.dumps(out))
+`;
+      const notes = ['/workspace/memory/mount-before.md', '/workspace/memory/mount-command.md', '/workspace/memory/mount-file.md'];
+      try {
+        expect(sh(WDB, 'quiet', 'echo what-the-assistant-saw > /workspace/memory/mount-before.md && echo ok').stdout.trim()).toBe('ok');
+        // As the repo's owner: every way to move it, take it away or put another in its place fails, because it is a mount.
+        const tried = as(WDB, 'work', ['python3', '-I', '-c', TRY], { cwd: '/workspace' });
+        expect(tried.code, tried.stderr).toBe(0);
+        expect(JSON.parse(tried.stdout.trim())).toEqual({ rename: 'EBUSY', 'rename-by-descriptor': 'EBUSY', 'rename-through-proc': 'EBUSY', rmdir: 'EBUSY', replace: 'EBUSY', mkdir: 'EEXIST', 'replace-by-link': 'EEXIST' });
+        const swapped = sh(WDB, 'work', 'mv /workspace/memory /workspace/.memory-away && mkdir -m 2777 /workspace/memory && echo swapped');
+        expect(swapped.stdout.trim()).toBe('');
+        expect(swapped.stderr).toMatch(/busy/i);
+        // An assistant run's command and file tool write their notes there, into the runner's folder,
+        // which nothing had to put right.
+        writeRepo(WDB, 'mountnote.sh', '#!/bin/sh\necho later-note > memory/mount-command.md && echo "note=ok"\n', '775');
+        const text = await chat('Note [fake:run mountnote.sh] [fake:write memory/mount-file.md a note of the file tool]', 'assistant');
+        expect(text).toContain('note=ok');
+        expect(text).toContain('memory/mount-file.md: written');
+        expect(must(['exec', WDB, 'stat', '-c', '%U:%G %a', '/workspace/memory'])).toBe('runner:memory 2770\n');
+        expect(must(['exec', '--user', 'runner', WDB, 'ls', '-A', '/workspace/memory']).split('\n').filter((n) => n.startsWith('mount-'))).toEqual(['mount-before.md', 'mount-command.md', 'mount-file.md']);
+        expect(readableBy(WDB, 'work', notes)).toEqual([]);
+        expect(as(WDB, 'work', ['ls', '/workspace/memory']).code).not.toBe(0);
+        expect(sh(WDB, 'work', 'ls -A /workspace | grep -i memory').stdout).toBe('memory\n');
+        expect(logs(WDB)).not.toContain('run.memory-put-right');
+      } finally {
+        must(['exec', '--user', 'work', WDB, 'rm', '-f', '/workspace/mountnote.sh']);
+        must(['exec', '--user', 'runner', WDB, 'rm', '-f', ...notes]);
+      }
     }, 300_000);
 
     // The ledger's lock is on the runner's own folder for copies on their way, which no other user of
@@ -4135,14 +4202,18 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
       const seen = must(['run', '--rm', '--user', '0', '--entrypoint', 'sh', '-v', `${v.files}:/files`, '-v', `${v.db}:/v`, NEW, '-c', 'stat -c "%U:%G %a" /files /files/kept /v /v/stray; readlink /files/secrets']);
       expect(seen).toBe('root:files 2775\nrunner:files 2755\ndb:db 700\ndb:db 644\n/home/runner/.board/secrets.json\n');
       // The workspace starts on them, without a database yet (the stray file is no cluster), and its
-      // first need makes one beside it; its folder of kept originals on a mount of its own.
-      const c = startNew(`${P}-pv`, v.home, v.repo, NEW, ['-v', `${v.db}:/var/lib/board/db`, '-v', `${v.files}:/files`, '--mount', `type=volume,source=${v.files},target=/files/kept,volume-subpath=kept`]);
+      // first need makes one beside it; the assistant's notes and its folder of kept originals on
+      // mounts of their own, the sub-folders preparing made.
+      const c = startNew(`${P}-pv`, v.home, v.repo, NEW, ['--mount', `type=volume,source=${v.repo},target=/workspace/memory,volume-subpath=memory`, '-v', `${v.db}:/var/lib/board/db`, '-v', `${v.files}:/files`, '--mount', `type=volume,source=${v.files},target=/files/kept,volume-subpath=kept`]);
       await connected(c);
       await until('no database yet', () => logs(c).includes('db.absent'), 60_000);
       expect(docker(['exec', '--user', 'db', c, '/opt/board/runner/exec/board-db', 'ensure']).code).toBe(0);
       await until('its database', () => logs(c).includes('db.ready'), 120_000);
       expect(must(['exec', c, 'cat', '/proc/self/mountinfo'])).toMatch(/ \/files\/kept /);
       expect(logs(c)).not.toContain('files-kept-missing');
+      expect(must(['exec', c, 'cat', '/proc/self/mountinfo'])).toMatch(/ \/workspace\/memory /);
+      expect(must(['exec', c, 'stat', '-c', '%U:%G %a', '/workspace/memory'])).toBe('runner:memory 2770\n');
+      expect(logs(c)).not.toMatch(/workspace\.memory-/);
       remove(c);
     }, 5 * 60_000);
   });
@@ -4193,6 +4264,16 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         // A file space in which the person has a folder of that name, as its volume holds it (put there
         // from outside the container, as only the administrator can).
         must(['run', '--rm', '--user', '0', '--entrypoint', 'sh', '-v', `board-ws-${handle}-files:/v`, NEW, '-c', 'rm -rf /v/kept && mkdir /v/kept && echo mine > /v/kept/mine.txt && chown -R 1010:1105 /v/kept']);
+        // The assistant's notes are the runner's, on a mount of their own too, and the runner, which
+        // was connected before the script ended, found it so at its start.
+        expect(must(['exec', names.container, 'stat', '-c', '%U:%G %a', '/workspace/memory'])).toBe('runner:memory 2770\n');
+        expect(must(['exec', names.container, 'cat', '/proc/self/mountinfo'])).toMatch(/ \/workspace\/memory /);
+        expect(logs(names.container)).toContain('triggers.connected');
+        expect(logs(names.container)).not.toMatch(/workspace\.memory-/);
+        must(['exec', '--user', 'quiet', names.container, 'sh', '-c', 'echo a-note > /workspace/memory/note.md']);
+        // A repo whose memory/ is a folder of work's, the runner's renamed beside it, as a builder run
+        // could leave it in a container made without that mount (done here from outside the container).
+        must(['run', '--rm', '--user', '0', '--entrypoint', 'sh', '-v', `board-ws-${handle}-repo:/v`, NEW, '-c', 'mv /v/memory /v/.memory-away && mkdir -m 2777 /v/memory && chown work:repo /v/memory']);
         // Once more: safe, nothing lost. The old container is stopped first, so that its database
         // shuts down cleanly: the new one starts without a recovery.
         const again = script('add-workspace', handle, '--recreate');
@@ -4202,6 +4283,14 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         expect(must(['exec', names.container, 'stat', '-c', '%U:%G %a', '/files/kept'])).toBe('runner:files 2755\n');
         expect(must(['exec', names.container, 'cat', '/proc/self/mountinfo'])).toMatch(/ \/files\/kept /);
         expect(must(['exec', names.container, 'sh', '-c', 'cat /files/kept.moved-aside-*/mine.txt; stat -c "%U" /files/kept.moved-aside-*'])).toBe('mine\njob\n');
+        // The same for memory/: work's folder aside, the runner's with its name back, before the new
+        // container mounts it.
+        expect(again.stdout).toMatch(/board-prep: note: \/workspace\/memory was not the runner's folder; moved it to \/workspace\/memory\.not-the-runners-\d+/);
+        expect(again.stdout).toContain('board-prep: note: /workspace/.memory-away is the runner\'s memory/; gave it its name back');
+        expect(must(['exec', names.container, 'stat', '-c', '%U:%G %a', '/workspace/memory'])).toBe('runner:memory 2770\n');
+        expect(must(['exec', names.container, 'cat', '/proc/self/mountinfo'])).toMatch(/ \/workspace\/memory /);
+        expect(must(['exec', '--user', 'runner', names.container, 'cat', '/workspace/memory/note.md'])).toBe('a-note\n');
+        expect(sh(names.container, 'work', 'mv /workspace/memory /workspace/.memory-away').stderr).toMatch(/busy/i);
         expect(again.stdout).toContain(`Stopping ${names.container}, so that its database shuts down cleanly (up to 30 s)`);
         expect(again.stderr).not.toContain('was not shut down cleanly');
         const told = (what: string) => (error: Error) => {

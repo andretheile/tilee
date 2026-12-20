@@ -11,7 +11,10 @@
 # image's repo (/workspace) nothing below memory/ is read or written unless the folder, as opened,
 # is the runner's: quiet then never writes the notes into a folder work put there, not even between
 # two looks of the runner's. The runner itself runs the op `memory` (as the runner, before each
-# assistant or routine run) to put memory/ right again (board_fs.keep_memory).
+# assistant or routine run) to put memory/ right again (board_fs.keep_memory). A workspace's
+# container made by scripts/add-workspace or compose.workspace.yaml mounts memory/ on its own, so
+# that nobody in it can rename it at all: there the op finds the runner's folder, sets at most its
+# group and mode, and never renames the mount point; the rest is for a container made before that.
 #
 # Input (stdin): one JSON object {"root": "/workspace", "ops": [...]}; output (stdout): {"results":
 # [...]}, one per op, each {"ok": true, ...} or {"ok": false, "code": "ELOOP", "message": "..."}.

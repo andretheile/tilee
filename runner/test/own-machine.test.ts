@@ -95,6 +95,11 @@ describe('compose.workspace.yaml is what a server gives each workspace, point by
         /--volume "\$FILES_VOLUME:\/files" \\\n\s+--mount "type=volume,source=\$FILES_VOLUME,target=\/files\/kept,volume-subpath=kept" \\/,
         /- workspace-files:\/files\n(\s+#[^\n]*\n)?\s+- type: volume\n\s+source: workspace-files\n\s+target: \/files\/kept\n\s+volume:\n\s+subpath: kept\n/,
       ],
+      // The assistant's notes, the repo's sub-folder memory, on a mount of its own as well.
+      [
+        /--volume "\$REPO_VOLUME:\/workspace" \\\n\s+--mount "type=volume,source=\$REPO_VOLUME,target=\/workspace\/memory,volume-subpath=memory" \\/,
+        /- workspace-repo:\/workspace\n(\s+#[^\n]*\n)*\s+- type: volume\n\s+source: workspace-repo\n\s+target: \/workspace\/memory\n\s+volume:\n\s+subpath: memory\n/,
+      ],
     ];
     for (const [server, own] of pairs) {
       expect(addWorkspace, String(server)).toMatch(server);
@@ -114,13 +119,16 @@ describe('compose.workspace.yaml is what a server gives each workspace, point by
       expect(ws).toContain(`:${where}\n`);
       expect(prep).toContain(`:${where}`);
     }
-    // A volume in the long form (the folder of kept originals) is a named one of the four as well, never
-    // a bind of the computer's; and only the workspace has it: the preparing container makes the sub-folder.
+    // A volume in the long form (the assistant's notes, the folder of kept originals) is a named one of
+    // the four as well, never a bind of the computer's; and only the workspace has it: the preparing
+    // container makes the sub-folders.
     const long = [...ws.matchAll(/- type: (\S+)\n\s+source: (\S+)\n\s+target: (\S+)\n(?:\s+volume:\n\s+subpath: (\S+)\n)?/g)].map((m) => m.slice(1).join(' '));
-    expect(long).toEqual(['volume workspace-files /files/kept kept']);
+    expect(long).toEqual(['volume workspace-repo /workspace/memory memory', 'volume workspace-files /files/kept kept']);
     expect(ws.match(/- type: /g)?.length ?? 0).toBe(long.length);
-    expect(addWorkspace.match(/--mount /g)?.length ?? 0).toBe(1);
+    expect(addWorkspace.match(/--mount /g)?.length ?? 0).toBe(2);
     expect(prep).not.toContain('/files/kept');
+    expect(prep).not.toContain('/workspace/memory');
+    expect(lib).not.toMatch(/volume-subpath|\/workspace\/memory/);
   });
 
   it('the image\'s build fails when anything it copies holds a token\'s form, whatever its name', () => {
