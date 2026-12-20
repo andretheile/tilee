@@ -674,7 +674,8 @@ setsid sh -c 'sleep 2; node /workspace/bin/board data get todo > "$TMPDIR/detach
         expect(must(['exec', '--user', 'work', W, 'ls', '-A', aside[0]!])).toBe('');
 
         // Again, and the container restarts: the runner says so at its start, and preparing the
-        // volumes, which scripts/add-workspace does before every start, puts it right.
+        // volumes, which a restart does not run but scripts/add-workspace does before it makes the
+        // container, puts it right.
         swap();
         const connects = () => logs(W).split('\n').filter((l) => l.includes('triggers.connected')).length;
         const before = connects();
