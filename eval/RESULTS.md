@@ -1,12 +1,13 @@
 # Results
 
-Made by `node eval/bench.mjs table` from `2026-12-12-antigravity.json`, `2026-12-12-claude-code.json`, `2026-12-12-grok-build.json`, `2026-12-12-opencode-deepseek-v4-1-flash-openrouter.json`, `2026-12-12-opencode-gpt-oss-20b-on-the-pc-rx-9070-xt-16-gb.json`, `2026-12-12-opencode-qwen4-35b-a3b-openrouter.json`. A share is of task runs (each repetition counts; "gallery first" counts the builder runs that offered the library before building; runs that did not start, because the board could not be set up or the hub refused the message, are left out and counted as not run); the median time is of all runs of the label, from the message to the end of the run (both runs, where the builder offered the library first). A few repetitions are anecdotes, not measurements.
+Made by `node eval/bench.mjs table` from `2026-12-12-antigravity.json`, `2026-12-12-claude-code.json`, `2026-12-12-grok-build.json`, `2026-12-12-opencode-deepseek-v4-1-flash-openrouter.json`, `2026-12-12-opencode-gpt-oss-20b-on-the-pc-rx-9070-xt-16-gb.json`, `2026-12-12-opencode-qwen4-35b-a3b-openrouter.json`, `2026-12-20-opencode-gpt-oss-20b-on-the-pc-rx-9070-xt-16-gb.json`, `2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-reps-2-3.json`, `2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16.json`. A share is of task runs (each repetition counts; "L1 9/9" is the share of the tasks of level 1, "L2" and "L3" of the harder ones; "gallery first" counts the builder runs that offered the library before building; runs that did not start, because the board could not be set up, a task that needs the internet found none, or the hub refused the message, are left out and counted as not run); the median time is of all runs of the label, from the message to the end of the run (both runs, where the builder offered the library first; every message, where a task sends several); "first words" is the median time from the (first) message to the first words of its answer, of the runs that answered. A few repetitions are anecdotes, not measurements.
 
-| Label | Agent, model | Builder | Assistant | Median time | Failed tasks |
-| --- | --- | --- | --- | --- | --- |
-| Antigravity | antigravity | 9/9 (100 %), 6× gallery first | 18/18 (100 %) | 37 s | none |
-| Claude Code | claude: claude-opus-5-5 | 9/9 (100 %), 6× gallery first | 18/18 (100 %) | 12 s | none |
-| Grok Build | grok: default | 9/9 (100 %), 6× gallery first | 18/18 (100 %) | 25 s | none |
-| OpenCode, DeepSeek V4.1 Flash (OpenRouter) | opencode | 9/9 (100 %), 5× gallery first | 18/18 (100 %) | 12 s | none |
-| OpenCode, gpt-oss-20b on the PC (RX 9070 XT 16 GB) | opencode | 0/9 (0 %) | 17/18 (94 %) | 23 s | birthdays-next-week, countdown-build (3×), countdown-change (3×), packing-list-build (3×) |
-| OpenCode, Qwen4 35B-A3B (OpenRouter) | opencode | 9/9 (100 %), 6× gallery first | 17/18 (94 %) | 18 s | birthdays-next-week |
+| Label | Agent, model | Builder | Assistant | Median time | First words | Failed tasks |
+| --- | --- | --- | --- | --- | --- | --- |
+| Antigravity | antigravity | 9/9 (100 %); L1 9/9, 6× gallery first | 18/18 (100 %); L1 18/18 | 37 s | – | none |
+| Claude Code | claude: claude-opus-5-5 | 9/9 (100 %); L1 9/9, 6× gallery first | 18/18 (100 %); L1 18/18 | 12 s | – | none |
+| Grok Build | grok: default | 9/9 (100 %); L1 9/9, 6× gallery first | 18/18 (100 %); L1 18/18 | 25 s | – | none |
+| OpenCode, DeepSeek V4.1 Flash (OpenRouter) | opencode | 9/9 (100 %); L1 9/9, 5× gallery first | 18/18 (100 %); L1 18/18 | 12 s | – | none |
+| OpenCode, gpt-oss-20b on the PC (RX 9070 XT 16 GB) | opencode | 0/17 (0 %); L1 0/12, L2 0/4, L3 0/1 | 26/33 (79 %); L1 23/24, L2 3/8, L3 0/1 | 22 s | 15 s | birthday-and-gift, birthdays-next-week, budget-left, change-of-mind, countdown-build (4×), countdown-change (4×), empty-list-build, meters-used, packing-list-build (4×), routine-birthdays, todo-move, two-languages-build, two-tiles-change, weather-sun-change, week-refresh-build |
+| OpenCode, Qwen4 35B-A3B (OpenRouter) | opencode | 9/9 (100 %); L1 9/9, 6× gallery first | 17/18 (94 %); L1 17/18 | 18 s | – | birthdays-next-week |
+| OpenCode, Muse Glimmer 1.5 30B IQ3_XS on the PC (RX 9070 XT 16 GB) | opencode | 17/24 (71 %); L1 9/9, L2 6/12, L3 2/3, 9× gallery first | 44/45 (98 %); L1 18/18, L2 23/24, L3 3/3 | 91 s | 27 s | empty-list-build (3×), schulden-de, two-languages-build (3×), weather-sun-change |

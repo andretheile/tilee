@@ -4,6 +4,8 @@ Six combinations of an agent and a model did Tilee's two jobs on one hub: the bu
 
 This is a first look, not a ranking. The tasks are small, and what the numbers do not show is said under [Limits](#limits).
 
+A second report, of 20 December 2026, is in [`REPORT-2026-12-20.md`](REPORT-2026-12-20.md).
+
 ## What ran
 
 - **The tasks:** the nine of level 1 in [`tasks/`](tasks/), three builder tasks and six assistant tasks ([what each asks](README.md#the-tasks)), three times each, so 9 builder runs and 18 assistant runs per combination. The tasks of levels 2 and 3 came later and are not in these numbers.
