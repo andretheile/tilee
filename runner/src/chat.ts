@@ -690,8 +690,8 @@ export class Chat {
       // places for bash comes before the search path.
       env.COPILOT_BASH_PATH = `${shim}/bash`;
     }
-    // The folders of the projects' own commands (one small script per command, which gives it its
-    // project's schema and names) are on an assistant run's PATH, and named in BOARD_PROJECT_PATH,
+    // The folders of the projects' own commands (one small script per command, which asks the runner
+    // to run it fenced, as the slot's command user) are on an assistant run's PATH, and named in BOARD_PROJECT_PATH,
     // which /etc/profile.d/board-projects.sh appends again in a login shell (a CLI's commands run as
     // `bash -l -c`, and /etc/profile sets PATH anew).
     delete env.BOARD_PROJECT_PATH;

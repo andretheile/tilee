@@ -2,7 +2,8 @@
 //
 // In a workspace container every program the runner starts runs as a user of its own: each agent
 // CLI as that CLI's user (claude, codex, grok, agy, copilot, opencode), refresh and connect scripts as `script`, jobs
-// as `job`, git as `work`, the mail helper as `imap`. The runner cannot switch user itself; it asks the exec service of that user
+// as `job`, git as `work`, the mail helper as `imap`, a project's command for an assistant run as the
+// slot's `projcmd<n>`. The runner cannot switch user itself; it asks the exec service of that user
 // (runner/exec/board_exec.py), through a small client that it starts with the program's standard
 // input, output and error and that passes them on over the service's socket. That client behaves
 // like the program: it exits as the program did, and the signals the runner sends to its process
@@ -23,9 +24,11 @@ import { IMAGE_HELPER, RepoFiles } from './repo-files.ts';
 
 /** The image's users for projects, one per project (project1 to project4). */
 type ProjectUser = `project${number}`;
+/** The fenced user of each project slot (projcmd1 to projcmd4), whose service starts the command helper alone. */
+type CommandUser = `projcmd${number}`;
 /** The image's users for the tiles a connector runs, one per tile (home1 to home4). */
 type HomeUser = `home${number}`;
-export type ExecUser = 'claude' | 'codex' | 'grok' | 'agy' | 'copilot' | 'opencode' | 'work' | 'quiet' | 'script' | 'job' | 'imap' | ProjectUser | HomeUser;
+export type ExecUser = 'claude' | 'codex' | 'grok' | 'agy' | 'copilot' | 'opencode' | 'work' | 'quiet' | 'script' | 'job' | 'imap' | ProjectUser | CommandUser | HomeUser;
 /** The users whose sessions in the workspace's database end with their processes; and every project's user. */
 const DB_USERS: ReadonlySet<string> = new Set(['work', 'quiet', 'script', 'job']);
 const dbUser = (user: string) => DB_USERS.has(user) || /^project[0-9]+$/.test(user);

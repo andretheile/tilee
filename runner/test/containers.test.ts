@@ -2895,7 +2895,7 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         'coach/__init__.py': '',
         'coach/targets.json': JSON.stringify({ hub: [hubIp, 4400] }),
         'coach/cli.py': [
-          'import os, sys, tempfile',
+          'import os, pwd, sys, tempfile',
           'import psycopg',
           'def migrate():',
           '    with psycopg.connect() as c:',
@@ -2914,7 +2914,7 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
           '    with tempfile.NamedTemporaryFile() as t:',
           '        tmp = os.path.dirname(t.name)',
           '    seen = {k: os.environ.get(k) for k in ("PROJECT_NAME", "BOARD_TIME_ZONE", "HTTPS_PROXY", "HOME")}',
-          '    print(f"stats {n} write={wrote} tmp={tmp} seen={seen} args={sys.argv[1:]}")',
+          '    print(f"stats {n} user={pwd.getpwuid(os.getuid()).pw_name} write={wrote} tmp={tmp} seen={seen} args={sys.argv[1:]}")',
           '    print("to stderr", file=sys.stderr)',
           '    return 3 if sys.argv[1:] == ["fail"] else 0',
           '',
@@ -3082,16 +3082,26 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
       expect(await hub('POST', `/mock/db-query/${H}`, { sql: 'select count(*)::int as n from coach.runs', params: [], limits: { ms: 5000, rows: 10, bytes: 10000 } })).toMatchObject({ rows: [[3]] });
       // The assistant uses its command to read, and cannot write with it.
       writeRepo(WP, 'stats.sh', '#!/bin/sh\ncoach-stats \'a b\' "it\'s" 2>&1; echo "exit=$?"; coach-stats fail 2>/dev/null; echo "exit=$?"\n', '775');
-      // The assistant's command user acts as board_assistant: it reads, and writes only a table the
-      // person opened to it, which a project's are not; so the write is refused for want of the right.
-      // Its command finds the project's schema by itself (the table without it), writes the
-      // assistant's temporary folder, gets the time zone and not the project's proxy or home; its
+      // The script on the path asks the runner, which runs the command as the slot's fenced command
+      // user (projcmd1) through board-command, never as quiet: in the database as that user, bound to
+      // the project's schema and in read-only transactions, so the write is refused as one; its own
+      // run folder as home and temporary folder; the account's time zone, not the project's proxy or
+      // home. Its command finds the project's schema by itself (the table without it); its
       // arguments, outputs and exit code pass through.
       const stats = await chat('How many runs? [fake:run stats.sh]', 'assistant');
-      expect(stats).toContain(`stats 3 write=InsufficientPrivilege tmp=/tmp/board/assistant seen={'PROJECT_NAME': 'coach', 'BOARD_TIME_ZONE': 'Europe/Berlin', 'HTTPS_PROXY': None, 'HOME': '/home/quiet'} args=['a b', "it's"]`);
+      expect(stats).toContain(`stats 3 user=projcmd1 write=ReadOnlySqlTransaction tmp=/var/lib/board/project-runs/projcmd1 seen={'PROJECT_NAME': 'coach', 'BOARD_TIME_ZONE': 'Europe/Berlin', 'HTTPS_PROXY': None, 'HOME': '/var/lib/board/project-runs/projcmd1'} args=['a b', "it's"]`);
       expect(stats).toContain('to stderr');
       expect(stats).toContain('exit=0');
       expect(stats).toContain('exit=3');
+      expect(logs(WP)).toMatch(/projects\.command .*project=coach .*command=coach-stats/);
+      // Nothing of it is left in its run folder, and nothing of it ran as quiet.
+      expect(must(['exec', '--user', 'projcmd1', '--workdir', '/', WP, 'ls', '-A', '/var/lib/board/project-runs/projcmd1']).trim()).toBe('');
+      // A builder run has no such command on its path, and the runner refuses it the call by the script's path.
+      writeRepo(WP, 'stats-builder.sh', '#!/bin/sh\n/var/lib/board/project-commands/project1/coach-stats 2>&1; echo "exit=$?"\n', '775');
+      const refused = await chat('Try the command [fake:run stats-builder.sh]');
+      expect(refused).toContain('coach-stats: Only an assistant\'s or routine\'s run runs a project\'s command.');
+      expect(refused).toContain('exit=126');
+      expect(refused).not.toContain('stats 3');
       // The assistant's login shell finds the project's own commands,
       // in the runner's folder of them, and nothing else of its environment (python, pip, a
       // dependency's command), whatever the image lacks.

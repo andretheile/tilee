@@ -99,7 +99,7 @@ sequenceDiagram
     Hub-->>Viewer: event: the shared tile changed (only now, and only if shared)
 ```
 
-An assistant run goes the same way with these differences: its commands run as `quiet`, without network; it may change only the tiles' data, the Now zone, routines and its notes; and the runner puts back any other file it changed (`runner/src/guard.ts`). A routine is an assistant run that the hub's scheduler starts (`hub/src/routines.ts`).
+An assistant run goes the same way with these differences: its commands run as `quiet`, without network, and a command of a project runs as that project's fenced command user (`projcmd<n>`, through `runner/exec/board-command`), never as `quiet`; it may change only the tiles' data, the Now zone, routines and its notes; and the runner puts back any other file it changed (`runner/src/guard.ts`). A routine is an assistant run that the hub's scheduler starts (`hub/src/routines.ts`).
 
 ### A refresh script
 
