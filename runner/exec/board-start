@@ -228,6 +228,19 @@ def cli_rules(uids):
     address alike (their packets leave through the output hook too). A connection from outside the
     container carries no mark, so a CLI user's socket answers none either. Nothing in the container
     sets a mark otherwise: changing one needs NET_ADMIN, which no process keeps after the start.
+
+    `meta skuid` matches only a packet that leaves with the file of a socket. When a listener's queue
+    of half-open connections is full, the kernel answers a new one with a SYN cookie, a SYN-ACK it
+    sends without any socket (as it sends a fast-open SYN-ACK from a socket no process has accepted
+    yet), so the rules above would let any user fill the queue and then complete a connection to a
+    CLI user's listener; what that socket still has to send once its process has closed it leaves
+    without its file too. So every SYN-ACK that leaves without a socket's file is dropped (chain
+    socketless), whoever's listener it is: such a listener answers no new connection until its queue
+    has room again, as with SYN cookies off. Nothing in the workspace needs them: nothing from
+    outside connects to it. The same chain keeps another user from completing a connection that way
+    to a listener of quiet, of a project's user, of the mail helper or of a command user, whose
+    tables reject only what their sockets send, or to a stand-in for the runner's proxy on a
+    project's port.
     """
     lines = [
         'add table inet board-cli',
@@ -237,6 +250,11 @@ def cli_rules(uids):
         '    type filter hook output priority filter; policy accept;',
         '    meta l4proto tcp ct state new ct direction original ct mark set meta skuid',
         *(f'    meta l4proto tcp ct direction reply meta skuid {uid} ct mark != {uid} counter drop' for uid in uids),
+        '    tcp flags & (syn | ack) == syn | ack jump socketless',
+        '  }',
+        '  chain socketless {',
+        '    meta skuid >= 0 return',
+        '    counter drop',
         '  }',
         '}',
     ]
@@ -251,7 +269,8 @@ def cli_sockets():
              'the container needs NET_ADMIN, and the host\'s kernel connection tracking (nf_conntrack, nft_ct).')
     listed = subprocess.run([NFT, 'list', 'table', 'inet', 'board-cli'], text=True, capture_output=True).stdout
     missing = [uid for uid in uids if f'meta skuid {uid} ' not in listed and f'meta skuid {pwd.getpwuid(uid).pw_name} ' not in listed]
-    if 'ct mark set meta skuid' not in listed or missing:
+    socketless = 'jump socketless' in listed and re.search(r'meta skuid >= (?:0|root) return', listed)
+    if 'ct mark set meta skuid' not in listed or missing or not socketless:
         fail('the packet filter rule that keeps the CLIs\' own sockets to themselves is not in place.')
     say('packet-filter', table='inet board-cli', uids=','.join(map(str, uids)))
 
