@@ -673,6 +673,52 @@ select string_agg(distinct proowner::regrole::text || ' ' || prosecdef || ' ' ||
     expect(ok(proj('select count(*) from vault.counted;', 'project2'))).toBe('1000');
   });
 
+  it('scripts/restore-database --project sets the project\'s schema aside closed: what depends on it fails instead of running the project\'s functions with the reader\'s rights, the project reaches nothing there; put back, everything is as before', () => {
+    // The two steps' SQL, word for word from the script, run as it runs them (as db, with its variables).
+    const script = fs.readFileSync(path.join(HERE, '..', '..', 'scripts', 'restore-database'), 'utf8');
+    const setAside = /set_aside="\$\(as_db --single-transaction [^\n]*<<'SQL'\n([\s\S]*?)\nSQL\n/.exec(script)?.[1];
+    const putAsideBack = /put_aside_back\(\) \{\n {4}as_db --single-transaction [^\n]*<<'SQL'\n([\s\S]*?)\nSQL\n/.exec(script)?.[1];
+    expect(setAside, 'the set-aside step in scripts/restore-database').toBeTruthy();
+    expect(putAsideBack, 'the put-back step in scripts/restore-database').toBeTruthy();
+    const asDb = (sql: string, vars: Record<string, string>) => {
+      const res = spawnSync('docker', ['exec', '-i', '-e', 'PGOPTIONS=-c search_path=pg_catalog,pg_temp', NAME, 'psql', '-X', '-At', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', ...Object.entries(vars).flatMap(([k, v]) => ['-v', `${k}=${v}`]), '-U', 'db', '-d', 'board'], { input: sql, encoding: 'utf8', timeout: 120_000 });
+      return { ok: res.status === 0, out: `${res.stdout}${res.stderr}` };
+    };
+    const slot = ok(db("select slot from board.slots where schema = 'coach';"));
+    expect(slot).toMatch(/^[1-4]$/);
+    const user = `project${slot}`;
+    ok(proj(`create function coach.aside_who() returns text language plpgsql as $$ begin return current_user; end $$;
+create view coach.aside_view as select coach.aside_who() as who;`, user));
+    ok(work('create view public.over_aside as select who from coach.aside_view;'));
+    expect(ok(work('select who from public.over_aside;'))).toBe('proj_coach');
+    // Owners, rights and definer marks as a list, each ACL's entries sorted (taking rights back and
+    // giving them again changes only their order); and the schema put right first, as a put-back
+    // does it, so that the command user's rights on the new view are those of a binding.
+    const list = () => sorted(ok(db(FINGERPRINT.replace("select md5(string_agg(x, '|' order by x))", "select string_agg(x, E'\\n' order by x)"))));
+    projectSchema('coach');
+    const before = list();
+
+    ok(asDb(setAside!, { name: 'coach', aside: 'coach-before-restore', slot }));
+    // Without the closing, the builder's view ran the project's function (made SECURITY INVOKER) as board_rw.
+    for (const reader of ['work', 'script', 'job', 'quiet', 'runner']) {
+      expect(refusal(psqlAs(reader, 'select who from public.over_aside;')), reader).toMatch(/permission denied for view aside_view/);
+    }
+    for (const sql of ['create or replace function "coach-before-restore".aside_who() returns text language sql as \'select 1::text\';', 'select count(*) from "coach-before-restore".runs;']) {
+      expect(refusal(proj(sql, user))).toMatch(/permission denied for schema coach-before-restore/);
+    }
+    expect(refusal(psqlAs(`projcmd${slot}`, 'select count(*) from "coach-before-restore".runs;'))).toMatch(/permission denied for schema coach-before-restore/);
+
+    // The putting back failed: a new schema was made, it goes, the one set aside comes back, and
+    // board-db schema puts its owner and rights right.
+    projectSchema('coach');
+    ok(asDb(putAsideBack!, { name: 'coach', aside: 'coach-before-restore' }));
+    projectSchema('coach');
+    expect(list()).toBe(before);
+    expect(ok(work('select who from public.over_aside;'))).toBe('proj_coach');
+    ok(work('drop view public.over_aside;'));
+    ok(proj('drop view coach.aside_view; drop function coach.aside_who();', user));
+  });
+
   it('a dump from before the owner roles (its objects board_rw\'s) comes back into the project\'s owner role, its functions made definer as they come', () => {
     oldForm('older', false);
     const before = legacyData('older');
