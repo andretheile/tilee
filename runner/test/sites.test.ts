@@ -58,8 +58,13 @@ describe('what keeps a site out, before anything is read', () => {
       [[file('index.html'), file('big.js', SITE_FILE_MAX_BYTES + 1)], 50, /larger than 1 MB/],
       [[file('index.html'), ...Array.from({ length: 17 }, (_, i) => file(`f${i}.js`, SITE_FILE_MAX_BYTES))], 50, /at most 16 MB/],
       [[file('index.html'), ...Array.from({ length: 500 }, (_, i) => file(`f${i}.txt`, 1))], 50, /at most 500 files/],
+      [[file('index.html'), file('a.html'), file('a.html/b.html')], 50, /"a\.html" is a file of the site too/],
+      [[file('index.html'), file('assets/x.js/y.js'), file('assets/x.js')], 50, /"assets\/x\.js" is a file of the site too/],
+      [[file('index.html'), file('site.json/x.html')], 50, /site\.json is the site's manifest/],
     ];
     for (const [entries, manifest, reason] of cases) expect(siteFault('budget', entries, manifest)?.reason, String(reason)).toMatch(reason);
+    // The fault is the path that lies inside the other.
+    expect(siteFault('budget', [file('a.html/b.html'), file('index.html'), file('a.html')], 50)?.file).toBe('sites/budget/a.html/b.html');
   });
 
   it('builds the upload: a manifest that says what the site is, an entry that is there, and the same hash for the same files', () => {
@@ -453,5 +458,20 @@ describe('a site a source publishes, taken into the repository as one commit', (
     expect(await publishSite(git, publish({ name: 's-a' }))).toMatchObject({ ok: false, code: 'workspace_changes' });
     expect(await git.head()).toBe(head);
     expect(fs.readFileSync(path.join(dir, 'sites/s-a/index.html'), 'utf8')).toBe('<p>the builder is at work here</p>');
+  });
+
+  it('refuses a name that would be a file and a folder at once, and never commits a tree git counts as corrupt', async () => {
+    const { dir, env, git } = repo();
+    const head = commitAll(dir, env, 'Initial board');
+    const page = (p: string) => ({ path: p, bytes: Buffer.from(`<p>${p}</p>`) });
+    for (const extra of [[page('a.html'), page('a.html/b.html')], [page('site.json/x.html')], [page('assets/deep/font.woff2/x.html')]]) {
+      const result = await publishSite(git, publish({ files: [...files(), ...extra] }));
+      expect(result, extra.map((f) => f.path).join(' ')).toMatchObject({ ok: false, code: 'invalid_site' });
+    }
+    // Twice the same path, which the checks before leave to the hub, still makes no tree with a name twice.
+    expect(await publishSite(git, publish({ files: [...files(), page('index.html')] }))).toMatchObject({ ok: false, code: 'failed', message: expect.stringMatching(/"index\.html" is there twice/) });
+    expect(await git.head()).toBe(head);
+    expect(fs.existsSync(path.join(dir, 'sites/budget'))).toBe(false);
+    gitIn(dir, env, 'fsck', '--no-dangling', '--strict');
   });
 });

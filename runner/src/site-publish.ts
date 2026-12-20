@@ -75,6 +75,13 @@ async function siteTree(git: Git, files: { path: string; oid: string }[]): Promi
     }
   }
   for (const [folder, list] of below) here.push({ mode: '040000', type: 'tree', oid: await siteTree(git, list), name: folder });
+  // git mktree takes a name twice, as a file and as a folder or as two files, and the commit would
+  // be one git keeps as corrupt: whatever the checks before say, such a tree is never made.
+  const names = new Set<string>();
+  for (const record of here) {
+    if (names.has(record.name)) throw new Error(`"${record.name.slice(0, 100)}" is there twice in a folder of the site, as a file and a folder or as two files`);
+    names.add(record.name);
+  }
   return mktree(git, here);
 }
 

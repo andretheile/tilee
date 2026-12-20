@@ -94,6 +94,9 @@ describe('the upload', () => {
       ['a path that climbs out', body({ ...siteFiles(), '../widgets/x/index.html': new Uint8Array([1]) }), 400, 'invalid_path'],
       ['an absolute path', body({ ...siteFiles(), '/etc/passwd.txt': new Uint8Array([1]) }), 400, 'invalid_path'],
       ['a backslash', body({ ...siteFiles(), 'a\\b.js': new Uint8Array([1]) }), 400, 'invalid_path'],
+      ['a file that is also a folder', body({ ...siteFiles(), 'data.json/x.json': new Uint8Array([1]) }), 400, 'invalid_path'],
+      ['a page in a folder index.html', body({ ...siteFiles(), 'index.html/a/b.html': new Uint8Array([1]) }), 400, 'invalid_path'],
+      ['a folder site.json', body({ ...siteFiles(), 'site.json/x.html': new Uint8Array([1]) }), 400, 'invalid_path'],
       ['a file over 1 MB', body({ ...siteFiles(), 'big.js': new Uint8Array(SITE_FILE_MAX_BYTES + 1) }), 413, 'file_too_large'],
       ['no site.json', body(siteFiles(), null), 400, 'invalid_site'],
       ['site.json without a title', body(siteFiles(), JSON.stringify({ version: 1 })), 400, 'invalid_site'],
@@ -104,6 +107,11 @@ describe('the upload', () => {
       expect(res.status, what).toBe(status);
       expect(res.body.error.code, what).toBe(code);
     }
+    // A name is a file or a folder, not both: the refusal names the two paths.
+    const clash = await putSite('alice', 'draft', 'budget', body({ ...siteFiles(), 'data.json/x.json': new Uint8Array([1]) }));
+    expect(clash.body.error.message).toBe('"data.json/x.json" lies in a folder "data.json", which is a file of the site too; a name is a file or a folder, not both');
+    const manifestFolder = await putSite('alice', 'draft', 'budget', body({ ...siteFiles(), 'site.json/x.html': new Uint8Array([1]) }));
+    expect(manifestFolder.body.error.message).toBe(`"site.json/x.html" lies in a folder site.json, which is the site's manifest beside its files`);
     // More than 500 files, and more than 16 MB in all.
     const many: Record<string, Uint8Array> = { 'index.html': new Uint8Array([60]) };
     for (let i = 0; i < SITE_MAX_FILES; i++) many[`f${i}.txt`] = new Uint8Array([1]);
