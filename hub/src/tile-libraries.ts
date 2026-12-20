@@ -483,12 +483,13 @@ function dropBytes(db: DatabaseSync, dir: string, sha256: string): boolean {
  * bytes' hash, and the hub keeps those bytes under no path (so that the
  * same file cannot come back under another form of the path): every other path kept with them is blocked
  * too (`also`), and one fetched later with them is not kept but blocked (TileLibraries). Works on the
- * hub's database from any process; the running hub answers 404 from its next request.
+ * hub's database from any process; the running hub answers 404 from its next request. `knownSha`: the
+ * bytes' hash the record of takedowns kept (takedowns.ts), for a database restored without the row.
  */
-export function blockLibraryFile(db: DatabaseSync, dir: string, requestPath: string, now: number): { was: string | null; bytesRemoved: boolean; also: string[] } {
+export function blockLibraryFile(db: DatabaseSync, dir: string, requestPath: string, now: number, knownSha?: string): { was: string | null; bytesRemoved: boolean; also: string[] } {
   if (!mirrorPath(requestPath).ok) throw new Error(`"${requestPath}" is no path of a code host's file that the hub serves (/npm/<package>@<version>/..., /gh/<user>/<repo>@<version>/..., /ajax/libs/<library>/<version>/...)`);
   const before = db.prepare('SELECT state, sha256 FROM tile_library_files WHERE path = ?').get(requestPath) as { state: string; sha256: string } | undefined;
-  const sha = (before?.state === 'kept' || before?.state === 'blocked') && /^[0-9a-f]{64}$/.test(before.sha256) ? before.sha256 : '';
+  const sha = (before?.state === 'kept' || before?.state === 'blocked') && /^[0-9a-f]{64}$/.test(before.sha256) ? before.sha256 : knownSha && /^[0-9a-f]{64}$/.test(knownSha) ? knownSha : '';
   const also = transaction(db, () => {
     db.prepare(
       "INSERT INTO tile_library_files (path, state, bytes, sha256, reason, at, retry_at) VALUES (?, 'blocked', 0, ?, 'blocked', ?, 0) ON CONFLICT (path) DO UPDATE SET state = 'blocked', bytes = 0, sha256 = excluded.sha256, reason = 'blocked', at = excluded.at, retry_at = 0, parts_left = '', parts_more = 0",

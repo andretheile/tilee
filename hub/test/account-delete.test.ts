@@ -14,6 +14,7 @@ import { runAdmin, runDeleteAccount } from '../src/admin-commands.ts';
 import { RETIRED_KEEP_MS } from '../src/accounts.ts';
 import { DELETION_STEPS, DELETION_TIMES, RETIRED_FILE, type DeletionTimes } from '../src/deletions.ts';
 import type { HubOptions } from '../src/hub.ts';
+import { readTakedowns } from '../src/takedowns.ts';
 import { holdWorkspace } from '../src/workspace-hold.ts';
 import { whosePage } from '../src/people.ts';
 import { LIBRARY_CONSENT_VERSION, type AdminAccountsResponse, type NewAccountsResponse, type LibraryEntryFull, type PreparedOffer, type ProjectsResponse, type WidgetManifest } from '../src/shared/types.ts';
@@ -1101,6 +1102,7 @@ describe('several processes: the admin CLI is the other one', () => {
     expect(mail.text).toContain('Your Example account @quentin and everything in it was deleted by the person who runs Example.');
     // A suspended person is deleted by the CLI too.
     expect(runAdmin(['suspend', 'rosa'], w.hub.config, { out: () => {}, err: () => {} })).toBe(0);
+    expect(readTakedowns(w.dataDir).entries.get('account rosa')?.down).toBe(true);
     const marked = cli(w, 'rosa', 'rosa');
     await new Promise((resolve) => setTimeout(resolve, 50));
     server.deletions.sync();
@@ -1108,6 +1110,8 @@ describe('several processes: the admin CLI is the other one', () => {
     expect(done.code).toBe(0);
     expect(done.out.at(-1)).toMatch(/^Deleted "rosa"\./);
     expect(server.accounts.user('rosa')).toBeFalsy();
+    // The record of takedowns keeps no handle of a deleted account.
+    expect(readTakedowns(w.dataDir).entries.has('account rosa')).toBe(false);
   });
 });
 

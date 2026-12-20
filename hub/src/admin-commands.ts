@@ -49,6 +49,7 @@ import { readInside, realRoot } from './files.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { blockLibraryFile, HUB_RESERVE, libraryReport, SMALL_ACCOUNT, unblockLibraryFile } from './tile-libraries.ts';
 import { clearLeftoverFolders } from './account-stands.ts';
+import { mirrorSha, mirrorUnblocks, noteTakedowns, TAKEDOWNS_FILE, type Takedown } from './takedowns.ts';
 
 const ADMIN_USAGE = `Usage: node hub/dist/admin.js <command>   (or: pnpm hub:admin <command>)
 
@@ -547,8 +548,13 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
           if (project) {
             // A gallery's project is hidden as an idea is, and every idea that names it with it.
             if (!galleries.knownProject(project[1]!, project[2]!)) throw new Error(`this hub has no project "${id}" of a gallery`);
-            if (sub === 'remove') galleries.hideProject(project[1]!, project[2]!);
-            else galleries.showProject(project[1]!, project[2]!);
+            if (sub === 'remove') {
+              galleries.hideProject(project[1]!, project[2]!);
+              noteTakedown(config, io, now, [{ kind: 'library', subject: id }]);
+            } else {
+              noteLifting(config, now, [{ kind: 'library', subject: id }]);
+              galleries.showProject(project[1]!, project[2]!);
+            }
             io.err(
               sub === 'remove'
                 ? `Hid ${id}: it and every idea of its gallery that names it are gone from the gallery for every account now, and stay hidden across fetches and updates. Copies and projects people took stay with them.`
@@ -561,13 +567,20 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
           if (idea) {
             // An idea of a gallery is hidden as a starter is.
             if (!galleries.known(idea[1]!, idea[2]!)) throw new Error(`this hub has no idea "${id}"`);
-            if (sub === 'remove') galleries.hide(idea[1]!, idea[2]!);
-            else galleries.show(idea[1]!, idea[2]!);
+            if (sub === 'remove') {
+              galleries.hide(idea[1]!, idea[2]!);
+              noteTakedown(config, io, now, [{ kind: 'library', subject: id }]);
+            } else {
+              noteLifting(config, now, [{ kind: 'library', subject: id }]);
+              galleries.show(idea[1]!, idea[2]!);
+            }
             io.err(sub === 'remove' ? `Hid ${id}: it is gone from the gallery for every account now, and stays hidden across fetches and updates. Copies people took stay with them.` : `Brought back ${id}: every account sees it again while its gallery lists it.`);
             return 0;
           }
+          if (sub === 'restore' && (STARTER_ID_PATTERN.test(id) ? library.gallery.get(id) : library.entry(id))) noteLifting(config, now, [{ kind: 'library', subject: id }]);
           const done = sub === 'remove' ? library.remove(id) : library.restore(id);
           if (!done) throw new Error(`there is no ${STARTER_ID_PATTERN.test(id) ? 'starter' : 'entry'} "${id}"`);
+          if (sub === 'remove') noteTakedown(config, io, now, [{ kind: 'library', subject: id }]);
           io.err(
             sub === 'remove'
               ? `${STARTER_ID_PATTERN.test(id) ? 'Hid' : 'Removed'} ${id}: it is gone from the library for every account now. Copies people took stay with them.`
@@ -611,6 +624,7 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
           if (!target || more.length > 0) throw new UsageError(`mirror ${sub} takes one path: /npm/..., /gh/... or /ajax/libs/...`);
           if (sub === 'block') {
             const done = blockLibraryFile(db, dir, target, now());
+            noteTakedown(config, io, now, [target, ...done.also].map((p) => ({ kind: 'mirror', subject: p, sha: mirrorSha(db, p) })));
             io.err(
               `Blocked ${target}${done.was === 'kept' ? (done.bytesRemoved ? ': its bytes are removed' : ': its bytes stay, another kept path has the same') : done.was === 'blocked' ? ': it was blocked already' : ''}. The hub answers 404 for it and fetches it no more; a tile that names it says so on its board.`,
             );
@@ -618,6 +632,7 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
             if (done.also.length > 0) io.err(`Blocked with it, for having the same bytes: ${done.also.join(', ')}.`);
             if (done.was === 'kept') io.err('The hub keeps these bytes under no other path either: a path fetched later with them is blocked too.');
           } else {
+            noteLifting(config, now, mirrorUnblocks(db, target).map((p) => ({ kind: 'mirror', subject: p })));
             const lifted = unblockLibraryFile(db, target);
             if (lifted.length === 0) throw new Error(`"${target}" is not blocked`);
             io.err(`Unblocked ${lifted.join(', ')}: fetched again for whoever names ${lifted.length === 1 ? 'it' : 'them'}.`);
@@ -682,8 +697,13 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         if (sub === 'hide' || sub === 'show') {
           if (!id || more.length > 0 || !GALLERY_ID_PATTERN.test(id)) throw new UsageError(`galleries ${sub} takes one gallery's id: product, or g and ten hexadecimal digits as \`galleries\` lists it`);
           if (!galleries.setting(id)) throw new Error(`this hub does not follow a gallery "${id}" (GALLERIES)`);
-          if (sub === 'hide') galleries.hide(id, '');
-          else galleries.show(id, '');
+          if (sub === 'hide') {
+            galleries.hide(id, '');
+            noteTakedown(config, io, now, [{ kind: 'gallery', subject: id }]);
+          } else {
+            noteLifting(config, now, [{ kind: 'gallery', subject: id }]);
+            galleries.show(id, '');
+          }
           io.err(sub === 'hide' ? `Hid the gallery ${id}: none of its ideas is shown to anyone now, across fetches and updates.` : `Showed the gallery ${id} again.`);
           return 0;
         }
@@ -784,8 +804,10 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         // looks at the token every few seconds; every request looks at the session).
         const handle = singleHandle(rest, command);
         if (!accounts.user(handle)) throw new Error(`there is no user "${handle}"`);
+        if (command === 'unsuspend') noteLifting(config, now, [{ kind: 'account', subject: handle }]);
         const changed = accounts.setSuspended(handle, command === 'suspend');
         if (command === 'suspend') {
+          noteTakedown(config, io, now, [{ kind: 'account', subject: handle }]);
           io.err(
             changed
               ? `Suspended "${handle}": it cannot sign in, its sessions ended, its page, links and sites answer as if they did not exist, its runner is disconnected within seconds, and it gets no mail. Nothing was deleted; unsuspend ${handle} undoes it.`
@@ -1025,6 +1047,33 @@ function provisionerLine(row: ProvisionerRow): string {
     // A damaged record: only the times.
   }
   return `Provisioner ${row.machine}: token made ${formatTime(row.created_at)}, last inventory ${formatTime(row.reported_at)}${report}`;
+}
+
+/**
+ * Notes a takedown in the record outside the database (takedowns.ts), once it is made. A failure is
+ * said and not fatal: the takedown is in force, and the hub's next start notes what the database has
+ * taken down.
+ */
+function noteTakedown(config: HubConfig, io: AdminIo, now: () => number, subjects: readonly Omit<Takedown, 'down' | 'at'>[]): void {
+  const at = new Date(now()).toISOString();
+  try {
+    noteTakedowns(config.dataDir, subjects.map((s) => ({ ...s, down: true, at })));
+  } catch (error) {
+    io.err(`Could not note it in ${config.dataDir}/${TAKEDOWNS_FILE} (${(error as Error).message}); the hub notes it at its next start, and a backup restored before then brings it back.`);
+  }
+}
+
+/**
+ * Notes the lifting of a takedown, before it is made: when that fails, it is not made, since the
+ * hub's start would take it down again after a restore.
+ */
+function noteLifting(config: HubConfig, now: () => number, subjects: readonly Omit<Takedown, 'down' | 'at'>[]): void {
+  const at = new Date(now()).toISOString();
+  try {
+    noteTakedowns(config.dataDir, subjects.map((s) => ({ ...s, down: false, at })));
+  } catch (error) {
+    throw new Error(`could not note it in ${config.dataDir}/${TAKEDOWNS_FILE} (${(error as Error).message}), so nothing was lifted: the hub's user must be able to read and write that file`);
+  }
 }
 
 function singleHandle(rest: readonly string[], command: string): string {
