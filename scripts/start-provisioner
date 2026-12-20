@@ -174,7 +174,7 @@ socket_group="$(once --volume "$DOCKER_SOCKET:/var/run/docker.sock" --entrypoint
 has_token() { once --mount "type=volume,source=$TOKEN_VOLUME,target=/run/secrets" "$PROVISIONER_IMAGE" board-provisioner token-check >/dev/null 2>&1; }
 if [[ "$new_token" == 1 ]] || ! has_token; then
   token_output="$(docker exec "$HUB_CONTAINER" node hub/dist/admin.js provisioner-token "$machine" 2>&1)" \
-    || die "the hub's admin CLI could not make a provisioner token: $(head -n 1 <<<"$token_output")"
+    || die "the hub's admin CLI could not make a provisioner token: $(head -n 1 <<<"$token_output" | terminal_safe)"
   token="$(grep -oE 'bp_[A-Za-z0-9_-]{43}' <<<"$token_output" | head -n 1 || true)"
   unset token_output
   [[ -n "$token" ]] || die "the hub's admin CLI printed no provisioner token"

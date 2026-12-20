@@ -208,7 +208,7 @@ done
 # it came on standard input above, from the hub by way of the provisioner.
 if [[ "$token_stdin" != 1 ]]; then
   admin_output="$(docker exec "$HUB_CONTAINER" node hub/dist/admin.js workspace-token "$handle" 2>&1)" \
-    || die "the hub's admin CLI could not create a workspace token for \"$handle\": $(head -n 1 <<<"$admin_output")"
+    || die "the hub's admin CLI could not create a workspace token for \"$handle\": $(head -n 1 <<<"$admin_output" | terminal_safe)"
   token="$(grep -oE 'bw_[A-Za-z0-9_-]{43}' <<<"$admin_output" | head -n 1 || true)"
   unset admin_output
   [[ -n "$token" ]] || die "the hub's admin CLI printed no workspace token"

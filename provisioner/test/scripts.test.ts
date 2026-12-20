@@ -387,3 +387,45 @@ describe('scripts/remove-workspace --no-revoke', () => {
     }
   });
 });
+
+describe("the hub's messages on the terminal", () => {
+  // What the hub's admin CLI says reaches the operator's terminal with its controls and marks of
+  // direction as "?", as every other message from elsewhere does (terminal_safe).
+  const HOSTILE = 'refused \x1b[2J\x1b]0;owned\x07 \u202e here';
+  const shown = (text: string) => {
+    expect(text).not.toMatch(/[\x1b\x07\u202e]/);
+    expect(text).toContain('refused ?[2J?]0;owned? ? here');
+  };
+  const failing = (command: string) => {
+    const d = new FakeDocker();
+    d.addHub();
+    d.update((s) => (s.faults.adminFails = { [command]: `${HOSTILE}\n` }));
+    return d;
+  };
+
+  it('scripts/add-workspace: a workspace token the hub refused', () => {
+    const r = runScript(SCRIPTS, 'add-workspace', ['ann', '--no-wait'], { docker: failing('workspace-token') });
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('could not create a workspace token');
+    shown(r.stderr);
+  });
+
+  it('scripts/remove-workspace: a token the hub did not revoke', () => {
+    const d = failing('revoke-token');
+    expect(runScript(SCRIPTS, 'add-workspace', ['ann', ...FLAGS], { docker: d, input: `${TOKEN}\n` }).code).toBe(0);
+    const r = runScript(SCRIPTS, 'remove-workspace', ['ann'], { docker: d });
+    expect(r.stderr).toContain('Could not revoke the workspace token');
+    shown(r.stderr);
+  });
+
+  it("the hold of an archive that refuses a change (scripts/lib.sh's hold_check)", () => {
+    const d = new FakeDocker();
+    d.addHub();
+    expect(runScript(SCRIPTS, 'add-workspace', ['ann', ...FLAGS], { docker: d, input: `${TOKEN}\n` }).code).toBe(0);
+    d.update((s) => ((s as FakeState & { held: Record<string, string> }).held = { ann: HOSTILE }));
+    const r = runScript(SCRIPTS, 'remove-workspace', ['ann'], { docker: d });
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('nothing was changed');
+    shown(r.stderr);
+  });
+});
