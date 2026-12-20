@@ -1067,8 +1067,9 @@ The archives are unpacked as root inside a container, so the files keep their ow
 ```sh
 B=/srv/backups/board/2026-11-25T030000Z
 
-# The hub's data, with the current records of retired handles and takedowns kept (below).
-docker compose stop hub
+# The hub's data, with the current records of retired handles and takedowns kept (below). The hub's
+# container goes, not only stops: Docker removes no volume that a container still has, stopped or not.
+docker compose rm --stop --force hub
 K="$(mktemp -d)"
 docker run --rm --network none --user 0 --entrypoint sh -v board-hub-data:/data:ro -v "$K":/keep board-hub:latest \
   -c 'for f in retired-handles takedowns; do if [ -f "/data/$f" ]; then cp "/data/$f" /keep/; fi; done'
