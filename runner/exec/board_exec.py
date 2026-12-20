@@ -49,8 +49,10 @@
 # policy) keeps nothing from one run to the next: before a run starts while none of that user runs,
 # the listener ends every process of the user and empties its home, and it removes what the user has
 # in /tmp, /var/tmp and /dev/shm; it does the same whenever it ends every process of the user. A run
-# that would meet something it could not end or remove is refused. The run's temporary folder is in
-# that home (TMPDIR), and Python's user site is off (PYTHONNOUSERSITE). So no file that one tile's
+# is refused while a process of the user is left or the home could not be emptied; what could not be
+# removed in /tmp, /var/tmp and /dev/shm is logged and refuses nothing, since another user may have
+# put it into a folder of this one's. The run's temporary folder is in that home (TMPDIR), and
+# Python's user site is off (PYTHONNOUSERSITE). So no file that one tile's
 # script or job leaves (a .pth file, a ~/.gitconfig, a ~/.curlrc) is read by the next tile's run,
 # which holds that tile's secrets. The runner runs the scripts one at a time and the jobs one at a
 # time (ScriptSlot, Jobs), which is what keeps one run from meeting another of the same user.
