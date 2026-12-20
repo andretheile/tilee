@@ -333,6 +333,16 @@ alter function coach.who() security invoker;`));
     expect(ok(work(`select count(*) from public.bank where iban = 'spilled';`))).toBe('0');
   });
 
+  it('what a run\'s user set for itself, for every database or for the database board alone, does not reach the next run: roles.sql resets both when its sessions end', () => {
+    for (const user of ['work', 'script', 'job', 'quiet']) {
+      ok(psqlAs(user, `set role none; alter role ${user} set work_mem = '7001kB'; alter role ${user} in database board set work_mem = '7777kB';`));
+      expect(ok(psqlAs(user, 'show work_mem;')), user).toBe('7777kB');
+      endSessions(user);
+      expect(ok(psqlAs(user, 'show work_mem; show search_path; select current_user;')), user).toBe(`4MB\npublic\n${user === 'quiet' ? 'board_assistant' : 'board_rw'}`);
+    }
+    expect(ok(db("select count(*) from pg_db_role_setting where setdatabase <> 0 and setrole in ('work'::regrole, 'script'::regrole, 'job'::regrole, 'quiet'::regrole, 'runner'::regrole);"))).toBe('0');
+  });
+
   it('a project\'s function makes nothing in its caller\'s session, temporary or not, so nothing of the project\'s stands in for the caller\'s names; its own runs, a restore acting as it and the builder\'s own temporary tables are as before', () => {
     // A function that leaves, in the session that calls it, a temporary view of the caller's table's
     // name and a temporary function under it (a marker that says whose rights it runs with).

@@ -163,6 +163,10 @@ fi
 # The database is ready, backup is what it must be (logged in as itself, acting as board_rw), and
 # restore is what it must be (logged in as itself, a member of nothing once a loan a run cut off
 # left behind is taken back).
+# What backup set for itself in the database board (a dump put back as backup can: ALTER ROLE
+# backup IN DATABASE board SET ...) goes first; roles.sql leaves it to this step (a restore limits
+# backup's temporary files there while it runs).
+as_db -c "ALTER ROLE backup IN DATABASE board RESET ALL" >/dev/null 2>&1 || true
 who="$(as_backup -c "select session_user || ' ' || current_user" 2>&1)" \
   || die "the database of $handle is not ready: $(printf '%s' "$who" | head -c 300 | terminal_safe)"
 [[ "$who" == "backup board_rw" ]] \
