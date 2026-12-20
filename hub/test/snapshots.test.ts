@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHub, type Hub } from '../src/hub.ts';
 import { UrlSigner } from '../src/secrets.ts';
 import type { BoardResponse, CheckResponse, HubEvent } from '../src/shared/types.ts';
-import { blobFilePath, blobHash, checkSnapshotFiles } from '../src/snapshots.ts';
+import { blobFilePath, blobHash, checkSnapshotFiles, checkSnapshotUpload } from '../src/snapshots.ts';
 import { boardFiles, cookiesFrom, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 
 const BASE = 'http://localhost:4400';
@@ -289,6 +289,26 @@ describe('snapshot validation', () => {
   it('checkSnapshotFiles accepts exactly the allowed files', () => {
     expect(checkSnapshotFiles(boardFiles(), 'published')).toEqual({ ok: true });
     expect(checkSnapshotFiles({}, 'published')).toEqual({ ok: true });
+  });
+
+  it('refuses a body of very many names at the first one that is none of a snapshot\'s, or at the first tile past the limit', async () => {
+    // Each body ends in a name whose text is no string: a check that took every name first would
+    // answer with that one. Stopping where the path or the count is wrong answers as the checks of
+    // paths and tiles do, and does no work for the names after it.
+    const body = (names: string[]) => new TextEncoder().encode(`{"files":{${[...names.map((n) => `${JSON.stringify(n)}:""`), '"last":0'].join(',')}}}`);
+    const junk = Array.from({ length: 100_000 }, (_, i) => `k${i}`);
+    const refusedPath = await checkSnapshotUpload(body(junk), 'published');
+    expect(refusedPath).toMatchObject({ ok: false, status: 400, code: 'invalid_path' });
+    expect((refusedPath as { message: string }).message).toMatch(/^"k0" may not be uploaded/);
+    const tiles = Array.from({ length: 100_000 }, (_, i) => `widgets/w${i}/index.html`);
+    expect(await checkSnapshotUpload(body(tiles), 'draft')).toEqual({
+      ok: false,
+      status: 413,
+      code: 'too_many_widgets',
+      message: 'the snapshot has more than 200 widgets; at most 200 are allowed',
+    });
+    // At the limit, the name that is no string is still found.
+    expect(await checkSnapshotUpload(body(tiles.slice(0, 200)), 'draft')).toMatchObject({ ok: false, status: 400, code: 'invalid_body', message: 'files["last"] must be a string' });
   });
 });
 
