@@ -270,7 +270,7 @@ function workspaceFromJobs(creates: readonly JobRow[], appName: string): Workspa
 }
 
 /** Letters a terminal would act on, and invisible ones, in what another program sent: shown as a space. */
-const UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+export const UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
 /** A provisioner's message as it is kept: at most 500 characters, nothing a terminal would act on. */
 export function cleanJobMessage(message: string): string {

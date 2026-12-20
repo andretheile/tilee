@@ -418,3 +418,15 @@ describe('nothing that needs the model runs while paused or after the time', () 
     expect(chat.messages.filter((m) => m.role === 'notice').map((m) => m.notice)).toEqual(['unavailable', 'unavailable']);
   });
 });
+
+describe('what a runner answers', () => {
+  it('reaches the log without control or unshown characters: no forged line, nothing a terminal acts on', async () => {
+    const trigger = await waitFor(() => triggers('access-set')[0]);
+    const message = 'not now\naccess-set for bob/claude: forged\r\u001b[2J\u0007\u202egnp.exe\u2028done';
+    const res = await world.api('POST', `/api/workspace/triggers/${trigger.id}/result`, { token: 'alice', body: { ok: false, message } });
+    expect(res.status).toBe(200);
+    const line = await waitFor(() => world.log.find((l) => l.startsWith('access-set for alice/claude: ')));
+    expect(line).toBe('access-set for alice/claude: not now access-set for bob/claude: forged  [2J  gnp.exe done');
+    expect(line).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+  });
+});
