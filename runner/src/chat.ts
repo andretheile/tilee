@@ -672,6 +672,8 @@ export class Chat {
     delete env.BOARD_HUB_URL;
     const socket = this.opts.socketPath?.();
     if (socket) env.BOARD_SOCKET = socket;
+    // Nothing the CLI loads again is kept there: its service gives it Node's compile cache in its own
+    // home (runner/exec/board_exec.py, COMPILE_CACHE).
     const tmp = this.exec.tmp(current.mode);
     if (tmp) env.TMPDIR = tmp;
     // What the image's managed hook for Claude Code's WebFetch decides by

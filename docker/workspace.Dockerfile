@@ -481,7 +481,10 @@ RUN if [ "${WITH_OPENCODE}" = "1" ]; then \
 # no user can replace or remove one. The database's folder is the one exception: its server makes its
 # own socket, so the folder belongs to db, whom nothing else runs as, and a client checks that the
 # listener is db's. The two temporary folders are sticky: a user can rename or remove only what it
-# made there.
+# made there. What is made below a folder there is not: a folder a CLI makes there with its service's
+# umask 002 is writable for the group, so no CLI keeps there what it loads again. Node's compile
+# cache, which Node would put there, is in each CLI user's home (NODE_COMPILE_CACHE, which the
+# user's exec service sets: runner/exec/board_exec.py, COMPILE_CACHE).
 #
 # `copilot` (1011), `opencode` (1012) and `grok` (1013) are the CLI users added last, so ask-copilot
 # (1120), ask-opencode (1121) and ask-grok (1122) follow ask-db. uid 1004 and gid 1112 (the third

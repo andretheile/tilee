@@ -64,6 +64,12 @@
 //   run, besides: `--deny-tool 'read(<the other kind's temporary folder>/**)'`, and in an assistant
 //   run `--deny-tool 'write(<path>)'` for each protected path ("A rule with a path does not apply to
 //   shell commands", which run as quiet).
+// - Node's compile cache: the program turns it on at its start (`module.enableCompileCache()` in
+//   its index.js), and Node keeps it in the temporary folder unless NODE_COMPILE_CACHE names one;
+//   the kind's TMPDIR, which work or quiet shares, would get a folder writable for that group whose
+//   entries the next start loads as its own compiled code (seen with 1.0.116). The service of
+//   copilot gives every program it starts ~/.cache/node-compile-cache instead, 0700, and no command
+//   gets that variable (runner/exec/board_exec.py, COMPILE_CACHE).
 // - Removed from every run: its workflows (`dynamic_workflows_manage`, `run_dynamic_workflow`: the
 //   model writes JavaScript that the CLI runs; seen refused here with "extensions are not
 //   configured", which a later version may change).

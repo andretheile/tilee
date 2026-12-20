@@ -679,6 +679,47 @@ def run_tmp(home, uid):
     return path
 
 
+# Node's compile cache of a CLI user's programs, below its home, which nobody else may enter.
+# GitHub Copilot CLI turns the cache on at its start (module.enableCompileCache()), and Node keeps it
+# in the temporary folder unless NODE_COMPILE_CACHE names another: a run's TMPDIR is the kind's
+# folder that the CLI shares with its command user (/tmp/board/builder, /tmp/board/assistant), where
+# the cache's folders are made writable for that group, so that a command could put a file of its own
+# in place of an entry, which the CLI's Node would load at its next start as the compiled form of its
+# own code. So every program a CLI user's service starts gets this folder, made 0700, for every CLI
+# alike; a command never gets it (without_shim), and without it the cache is off.
+COMPILE_CACHE = ('.cache', 'node-compile-cache')
+
+
+def own_compile_cache(home, uid):
+    """
+    ~/.cache/node-compile-cache in `home`: each folder made (0700) where it is missing, none of them
+    followed when it is a link, and the last one belonging to `uid` and closed to everybody else.
+    None when that cannot be.
+    """
+    fd = None
+    try:
+        fd = os.open(home, _OPEN_DIR)
+        for name in COMPILE_CACHE:
+            try:
+                os.mkdir(name, 0o700, dir_fd=fd)
+            except FileExistsError:
+                pass
+            inner = os.open(name, _OPEN_DIR, dir_fd=fd)
+            os.close(fd)
+            fd = inner
+        st = os.fstat(fd)
+        if st.st_uid != uid:
+            return None
+        if S_IMODE(st.st_mode) & 0o077:
+            os.fchmod(fd, 0o700)
+        return os.path.join(home, *COMPILE_CACHE)
+    except OSError:
+        return None
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
 # --------------------------------------------------------------------------- the service
 
 def log(service, event, **fields):
@@ -1013,6 +1054,15 @@ def handle(service, conn, uid, allowed, early=None, roots=None, notes=None, fres
         return
     env = filter_env(service, req.get('env', {}))
     env.update(HOME=me.pw_dir, USER=me.pw_name, LOGNAME=me.pw_name)
+    if service in CLI_USERS:
+        # Node's compile cache in the CLI user's own home, never in the shared TMPDIR; off where
+        # that folder cannot be had (COMPILE_CACHE).
+        cache = own_compile_cache(me.pw_dir, os.geteuid())
+        if cache:
+            env['NODE_COMPILE_CACHE'] = cache
+        else:
+            env.pop('NODE_COMPILE_CACHE', None)
+            env['NODE_DISABLE_COMPILE_CACHE'] = '1'
     if fresh:
         # The emptied home, its temporary folder in it, and no user site: even a .pth file that got
         # there is not loaded.
@@ -1425,6 +1475,9 @@ HANDED_OVER = ('claude', 'codex', 'copilot', 'agy', 'opencode', 'grok')
 # GROK_ variables (its launcher's and permission settings among them) and CURSOR_ ones of the agent
 # harness it is built on (CURSOR_AGENT, CURSOR_API_ENDPOINT and more; seen with 2.0.15).
 CLI_OWN_PREFIXES = ('ANTIGRAVITY_', 'AGY_', 'OPENCODE_', 'GROK_', 'CURSOR_')
+# And what a CLI user's service gives every CLI: its compile cache of Node in the CLI's home
+# (COMPILE_CACHE), which no command may use, and whose folder its user cannot enter anyway.
+CLI_OWN_NAMES = ('NODE_COMPILE_CACHE', 'NODE_DISABLE_COMPILE_CACHE')
 # The users whose CLI may use the bridge.
 BRIDGED = ('codex',)
 # The kind of run (BOARD_RUN_MODE, which the runner gives the CLI) and the user its commands run as.
@@ -1459,10 +1512,10 @@ def without_shim(env, shim_dir, homes=None):
     """
     The environment a command gets: the shim's folder off the search path, and every entry that lies
     in a CLI's home (the Antigravity CLI puts its own ~/.gemini/antigravity-cli/bin first),
-    and no variable of a CLI's own (CLI_OWN_PREFIXES).
+    and no variable of a CLI's own (CLI_OWN_PREFIXES, CLI_OWN_NAMES).
     """
     homes = cli_homes() if homes is None else homes
-    out = {k: v for k, v in env.items() if not k.startswith(CLI_OWN_PREFIXES)}
+    out = {k: v for k, v in env.items() if not k.startswith(CLI_OWN_PREFIXES) and k not in CLI_OWN_NAMES}
     if 'PATH' in out:
         def keep(p):
             if not p:

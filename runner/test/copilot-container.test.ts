@@ -12,7 +12,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { COPILOT_ENV, copilotAdapter, CopilotParser } from '../src/agents/copilot.ts';
-import { EXEC, MODEL_PORT, ON, OTHER, SHIM, USER_OF, buildWorkspace, inContainer, must, processesOf, readEvents, removeMade, runCli, script, standInResults, startStandInWorkspace, type Mode } from './container-helpers.ts';
+import { EXEC, MODEL_PORT, ON, OTHER, SHIM, USER_OF, buildWorkspace, inContainer, must, processesOf, readEvents, removeMade, runCli, script, standInResults, startStandInWorkspace, until, type Mode } from './container-helpers.ts';
 
 const P = `board-cop-${process.pid}`;
 const C = `${P}-ws`;
@@ -20,7 +20,32 @@ const GIVEN_IMAGE = process.env.BOARD_COPILOT_IMAGE ?? null;
 const IMAGE = GIVEN_IMAGE ?? `${P}-img`;
 const CANARY = '/home/copilot/.copilot/board-test-canary.txt';
 const made = { containers: new Set<string>(), images: new Set<string>() };
-const { as, putAs, ownerOf, modelLog } = inContainer(C);
+const { as, py, putAs, removeAs, ownerOf, modelLog } = inContainer(C);
+
+/**
+ * Starts argv through copilot's exec service, as the runner does (ServiceChild): the service's umask
+ * 002, home and environment, with this call's input and output as the program's.
+ */
+function throughService(argv: readonly string[], env: Record<string, string>, input: string, cwd = '/workspace') {
+  return py('runner', [
+    'import json, sys',
+    `sys.path.insert(0, ${JSON.stringify(EXEC)})`,
+    'import board_exec as b',
+    "req = json.dumps({'argv': json.loads(sys.argv[1]), 'env': json.loads(sys.argv[2]), 'cwd': sys.argv[3]}).encode()",
+    "sys.exit(b.talk(b.DIR, 'copilot', req, [0, 1, 2], lambda m: 'error' in m and print(m, file=sys.stderr)))",
+  ].join('\n'), [JSON.stringify(argv), JSON.stringify(env), cwd], { input });
+}
+
+/**
+ * What a program printed as copilot, once it ran to its end: copilot's service ends every process of
+ * copilot as soon as it is idle after a run, and with them one started by `docker exec`.
+ */
+function seenByCopilot(cmd: readonly string[]): Promise<string> {
+  return until(`${cmd.join(' ')} as copilot`, () => {
+    const r = as('copilot', cmd);
+    return r.code === 0 && { out: r.stdout };
+  }).then((r) => r.out);
+}
 
 interface CopilotRun {
   events: Array<Record<string, any>>;
@@ -38,7 +63,7 @@ interface CopilotRun {
  * CLI process is named to the command user's service before the prompt is given, so that every
  * command it starts belongs to the run.
  */
-async function runCopilot(mode: Mode, prompt: string, opts: { level?: 'off' | 'search' | 'sites' | 'open'; sites?: string[]; during?: () => void } = {}): Promise<CopilotRun> {
+async function runCopilot(mode: Mode, prompt: string, opts: { level?: 'off' | 'search' | 'sites' | 'open'; sites?: string[]; during?: () => void; throughService?: boolean } = {}): Promise<CopilotRun> {
   const level = opts.level ?? 'off';
   const inv = copilotAdapter().invocation('', null, '/workspace', {
     mode,
@@ -62,10 +87,13 @@ async function runCopilot(mode: Mode, prompt: string, opts: { level?: 'off' | 's
     COPILOT_PROVIDER_API_KEY: 'stand-in-not-a-key',
   };
   const args = [...inv.args.filter((a, i, all) => !(a === '--add-dir' || all[i - 1] === '--add-dir')), '--add-dir', '/files', '--model', 'gpt-5.5'];
-  // The runner prepares the CLI's home first, as copilot.
-  const prepared = as('copilot', ['/usr/bin/python3', '-I', `${EXEC}/board-copilot-home`]);
+  // The runner prepares the CLI's home first, as copilot (through its service, as the runner does, when the run goes through it).
+  const helper = ['/usr/bin/python3', '-I', `${EXEC}/board-copilot-home`];
+  const prepared = opts.throughService ? throughService(helper, { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' }, '', '/home/copilot') : as('copilot', helper);
   if (prepared.code !== 0) throw new Error(`board-copilot-home: ${prepared.stderr}`);
-  const { stdout, stderr, code } = await runCli(C, {
+  // Through copilot's service, as the runner starts it, for a run without commands (nothing is
+  // named to the command user's service).
+  const { stdout, stderr, code } = opts.throughService ? throughService(['copilot', ...args], env, prompt) : await runCli(C, {
     user: 'copilot',
     command: 'copilot',
     args,
@@ -228,4 +256,19 @@ describe.skipIf(!ON)('the real GitHub Copilot CLI in the workspace image, agains
     expect(r.results[1]!.output).toMatch(/^Permission denied because no interactive user response was available/);
     expect(r.results[2]!.output).toMatch(/^Permission denied because no interactive user response was available/);
   }, 6 * 60_000);
+
+  it('started through its service, as the runner does, the CLI keeps Node\'s compile cache in its own home and none in the temporary folder it shares with the command user', async () => {
+    // The tests above start the CLI with `docker exec`, without the service; what they left goes first.
+    // Last in the file: after a run, copilot's service ends every process of copilot, also one that a
+    // test starts with `docker exec` a moment later.
+    for (const mode of ['builder', 'assistant'] as const) removeAs('copilot', `/tmp/board/${mode}/node-compile-cache`);
+    for (const mode of ['builder', 'assistant'] as const) {
+      const r = await runCopilot(mode, script([]), { throughService: true });
+      expect(r.ok, `${r.text}\n${r.stderr.slice(-2000)}`).toBe(true);
+      expect(await seenByCopilot(['find', `/tmp/board/${mode}`, '-maxdepth', '1', '-name', 'node-compile-cache*']), mode).toBe('');
+    }
+    const cache = '/home/copilot/.cache/node-compile-cache';
+    expect((await seenByCopilot(['stat', '-c', '%U:%G %a', cache])).trim()).toBe('copilot:copilot 700');
+    expect((await seenByCopilot(['ls', cache])).trim()).toMatch(/^v24\.[^\n]*-1011$/);
+  }, 10 * 60_000);
 });
