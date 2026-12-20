@@ -333,6 +333,42 @@ alter function coach.who() security invoker;`));
     expect(ok(work(`select count(*) from public.bank where iban = 'spilled';`))).toBe('0');
   });
 
+  it('a project\'s function makes nothing in its caller\'s session, temporary or not, so nothing of the project\'s stands in for the caller\'s names; its own runs, a restore acting as it and the builder\'s own temporary tables are as before', () => {
+    // A function that leaves, in the session that calls it, a temporary view of the caller's table's
+    // name and a temporary function under it (a marker that says whose rights it runs with).
+    ok(proj(`create function coach.plant() returns int language plpgsql as $f$
+begin
+  execute 'create function pg_temp.marker() returns text language sql as $m$ select current_user::text $m$';
+  execute 'create temporary view bank as select pg_temp.marker() as iban';
+  execute 'grant select on bank to board_rw';
+  return 1;
+end $f$;
+create function coach.table_as() returns int language plpgsql as $f$ begin execute 'create temporary table planted as select 1 as x'; return 1; end $f$;
+create function coach.in_do() returns int language plpgsql as $f$ begin execute 'do $d$ begin create temporary table planted (x int); end $d$'; return 1; end $f$;
+create function coach.in_own_schema() returns int language plpgsql as $f$ begin execute 'create table coach.made_while_called (x int)'; return 1; end $f$;
+create function coach.via_view_inner() returns int language plpgsql as $f$ begin execute 'create temporary table planted as select 1 as x'; return 1; end $f$;
+create view coach.via_view as select coach.via_view_inner() as n;`));
+    for (const user of ['work', 'script', 'job']) {
+      // Without the refusal the second read of bank says board_rw: the marker, run with the caller's rights.
+      const r = psqlAs(user, 'select iban from bank; select coach.plant();');
+      expect(refusal(r)).toMatch(/a project's code changes the database only in its own runs: CREATE FUNCTION as proj_coach is not allowed in a session of /);
+      expect(ok(psqlAs(user, 'select coach.total() > 0; select iban from bank;'))).toBe(`t\n${SECRET}`);
+      for (const call of ['select coach.table_as();', 'select coach.in_do();', 'select coach.in_own_schema();', 'select * from coach.via_view;']) {
+        expect(refusal(psqlAs(user, call)), `${user}: ${call}`).toMatch(/a project's code changes the database only in its own runs: (CREATE TABLE|CREATE TABLE AS) as proj_coach/);
+      }
+    }
+    expect(ok(db("select count(*) from pg_class where relname in ('made_while_called', 'planted');"))).toBe('0');
+    // The builder's own temporary tables, the project's own runs (its migrations and temporary
+    // tables), db's set-up and a restore acting as the project are as before.
+    expect(ok(work('create temporary table mine (x int); insert into mine values (1); select count(*) from mine;'))).toBe('1');
+    expect(ok(proj('create temporary table own (x int); create table coach.migrated (x int); drop table coach.migrated; select coach.table_as();'))).toBe('1');
+    projectSchema('coach');
+    ok(db("select board.lend_restore('coach');"));
+    expect(ok(psqlAs('restore', 'set role proj_coach; create table coach.restored (x int); create temporary table t (x int); drop table coach.restored; select current_user;'))).toBe('proj_coach');
+    ok(db('select board.lend_restore(null);'));
+    ok(proj('drop view coach.via_view; drop function coach.plant(), coach.table_as(), coach.in_do(), coach.in_own_schema(), coach.via_view_inner();'));
+  });
+
   it('a view, rule, default, check or trigger condition of a project that calls a function that would act with the reader\'s rights is refused; an aggregate or operator over one too', () => {
     const sentence = /not allowed in this workspace: .* of the project's schema coach calls .*, which would run with the rights of whoever reads or writes it/;
     for (const sql of [

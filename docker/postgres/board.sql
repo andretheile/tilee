@@ -424,7 +424,10 @@ REVOKE ALL ON FUNCTION board.apply_assistant_grants(jsonb) FROM PUBLIC;
 --     gives; nobody else, PUBLIC included, holds anything there;
 --   - proj_<name> holds nothing outside its schema but what board_project holds (temporary tables,
 --     advisory locks), and no other role of the workspace's slots holds anything outside what its
---     binding gives (board.project_outside).
+--     binding gives (board.project_outside);
+--   - proj_<name> changes the shape of anything, temporary or not, only in the project's own runs,
+--     db's and a restore's, never in the session of a caller of its functions
+--     (board.project_shape_here).
 -- And what the guard refuses there (board.project_problem): row-level security and policies (a
 -- policy runs as the reader, and a backup reads every row); a foreign key, inheritance or a partition
 -- between a project's schema and another schema (a key's action runs with the other table's owner's
@@ -1441,6 +1444,33 @@ REVOKE ALL ON FUNCTION board.guard() FROM PUBLIC;
 
 DROP EVENT TRIGGER IF EXISTS board_guard;
 CREATE EVENT TRIGGER board_guard ON ddl_command_end EXECUTE FUNCTION board.guard();
+
+-- A project's owner role changes the database's shape only in the project's own runs (project<n>),
+-- in db's and in a restore's (pg_restore --role=proj_<name>). Its functions run with its rights in
+-- the session of whoever calls them; there, a temporary table, view or function it made would stand
+-- before the caller's own names (the temporary schema is searched first), and what such an object
+-- runs, it runs with the caller's rights: so it makes nothing there, temporary or not. The guard runs
+-- as db and sees only who logged in; this one runs with the rights of the role that makes the change,
+-- also inside a project's function, a view or a DO block, and refuses before anything is made. A
+-- superuser is a member of every role, so membership is read in pg_auth_members.
+CREATE OR REPLACE FUNCTION board.project_shape_here() RETURNS event_trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF session_user IN ('db', 'restore') OR session_user::text ~ '^project[1-4]$' THEN
+    RETURN;
+  END IF;
+  IF EXISTS (SELECT FROM pg_catalog.pg_auth_members m
+             WHERE m.member = (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = current_user)
+               AND m.roleid = (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = 'board_project')) THEN
+    RAISE EXCEPTION 'a project''s code changes the database only in its own runs: % as % is not allowed in a session of %', tg_tag, current_user, session_user
+      USING ERRCODE = '42501';
+  END IF;
+END
+$$;
+REVOKE ALL ON FUNCTION board.project_shape_here() FROM PUBLIC;
+
+DROP EVENT TRIGGER IF EXISTS board_project_shape;
+CREATE EVENT TRIGGER board_project_shape ON ddl_command_start EXECUTE FUNCTION board.project_shape_here();
 
 -- A function made in this database is closed to board_ro until its owner
 -- opens that one (GRANT EXECUTE ON FUNCTION … TO board_ro; manual/storage.md says when, and never
