@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
-import { noteTakedowns, readTakedowns, TAKEDOWNS_FILE, TAKEDOWNS_MAX, type Takedown } from '../src/takedowns.ts';
+import { noteTakedowns, readTakedowns, TAKEDOWNS_FILE, TAKEDOWNS_MAX_BYTES, TAKEDOWNS_REMEDY, type Takedown } from '../src/takedowns.ts';
 import { removeTempDirs, tempDir } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
@@ -165,30 +165,58 @@ describe('the record of takedowns', () => {
     fs.rmSync(file);
     fs.mkdirSync(file);
     w = await restarted(w);
-    expect(w.log.filter((line) => line.startsWith('takedown.'))).toEqual([expect.stringMatching(/^takedown\.file-failed: .*EISDIR.*; nothing is taken down again, and the file is left as it is$/)]);
+    const failed = w.log.filter((line) => line.startsWith('takedown.'));
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatch(/EISDIR/);
+    expect(failed[0]!.startsWith(`takedown.file-failed: ${file} cannot be read (`)).toBe(true);
+    expect(failed[0]!.endsWith(`); nothing is taken down again, and the file is left as it is. ${TAKEDOWNS_REMEDY}`)).toBe(true);
     expect(fs.statSync(file).isDirectory()).toBe(true);
     const refused = admin(w, 'unsuspend', 'alice');
     expect(refused.code).toBe(1);
-    expect(refused.text).toContain('so nothing was lifted');
+    expect(refused.text).toContain(`could not note it in ${file} (`);
+    expect(refused.text).toContain(`so nothing was lifted. ${TAKEDOWNS_REMEDY} Then lift it again.`);
     expect(w.hub.context.server!.accounts.suspended('alice')).toBe(true);
     w.addUser('bob');
     const taken = admin(w, 'suspend', 'bob');
     expect(taken.code).toBe(0);
-    expect(taken.text).toContain(`Could not note it in ${w.dataDir}/${TAKEDOWNS_FILE}`);
+    expect(taken.text).toContain(`Could not note it in ${file}`);
     expect(w.hub.context.server!.accounts.suspended('bob')).toBe(true);
+    // As the message says: moved aside, the lifting goes through, and the next start notes the rest.
+    fs.renameSync(file, `${file}.aside`);
+    expect(admin(w, 'unsuspend', 'alice').code).toBe(0);
+    w = await restarted(w);
+    expect(readTakedowns(w.dataDir).entries.get('account bob')?.down).toBe(true);
   });
 
-  it('keeps at most TAKEDOWNS_MAX subjects: the lifted ones go first, the oldest first', async () => {
+  it('writes at most TAKEDOWNS_MAX_BYTES and reads all of it again: past it, the lifted ones go first, then the oldest taken down', async () => {
     const dir = await tempDir('hub-takedowns-');
-    const at = (i: number) => new Date(Date.now() - (TAKEDOWNS_MAX + 10 - i) * 1000).toISOString();
+    // Long subjects, more of those taken down alone than the limit holds.
+    const long = 'x'.repeat(4000);
+    const count = Math.ceil((TAKEDOWNS_MAX_BYTES / 4000) * 1.3);
+    const at = (i: number) => new Date(Date.now() - (count - i) * 1000).toISOString();
     const many: Takedown[] = [];
-    for (let i = 0; i < TAKEDOWNS_MAX; i++) many.push({ kind: 'library', subject: `st_s${i}`, down: i >= 3, at: at(i) });
+    for (let i = 0; i < count; i++) many.push({ kind: 'library', subject: `st_${i}_${long}`, down: i % 10 !== 9, at: at(i) });
     noteTakedowns(dir, many);
-    noteTakedowns(dir, [{ kind: 'account', subject: 'one', down: true, at: at(TAKEDOWNS_MAX) }, { kind: 'account', subject: 'two', down: false, at: at(TAKEDOWNS_MAX + 1) }]);
-    const { entries } = readTakedowns(dir);
-    expect(entries.size).toBe(TAKEDOWNS_MAX);
-    // Of the four lifted, the two oldest went.
-    expect(['library st_s0', 'library st_s1', 'library st_s2', 'account two'].map((key) => entries.has(key))).toEqual([false, false, true, true]);
-    expect(entries.get('account one')?.down).toBe(true);
+    const size = fs.statSync(path.join(dir, TAKEDOWNS_FILE)).size;
+    expect(size).toBeLessThanOrEqual(TAKEDOWNS_MAX_BYTES);
+    const { entries, skipped } = readTakedowns(dir);
+    expect(skipped).toBe(0);
+    // Every lifted one went, and of those taken down the oldest: the newest are all there.
+    const kept = many.filter((t) => entries.has(`${t.kind} ${t.subject}`));
+    expect(kept.every((t) => t.down)).toBe(true);
+    const down = many.filter((t) => t.down);
+    expect(kept).toEqual(down.slice(down.length - kept.length));
+    // The next oldest would not have fitted.
+    const next = down[down.length - kept.length - 1]!;
+    expect(size + Buffer.byteLength(`${JSON.stringify(next)}\n`)).toBeGreaterThan(TAKEDOWNS_MAX_BYTES);
+
+    // Full, a new takedown goes in and the oldest makes room; a new lifting is the first to go.
+    const now = new Date().toISOString();
+    noteTakedowns(dir, [{ kind: 'library', subject: `st_newest_${long}`, down: true, at: now }, { kind: 'library', subject: `st_lifted_${long}`, down: false, at: now }]);
+    const after = readTakedowns(dir).entries;
+    expect(after.get(`library st_newest_${long}`)?.down).toBe(true);
+    expect(after.has(`library st_lifted_${long}`)).toBe(false);
+    expect(after.has(`library ${kept[0]!.subject}`)).toBe(false);
+    expect(after.has(`library ${kept.at(-1)!.subject}`)).toBe(true);
   });
 });

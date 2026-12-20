@@ -24,10 +24,11 @@ import { blockLibraryFile } from './tile-libraries.ts';
 
 /** The file, under the data folder. */
 export const TAKEDOWNS_FILE = 'takedowns';
-/** At most this many subjects are kept; past it, the lifted ones go first, then the oldest. */
-export const TAKEDOWNS_MAX = 10_000;
-/** A larger file is not read. */
-const TAKEDOWNS_MAX_BYTES = 4 * 1024 * 1024;
+/**
+ * The file is written to at most this size, and a larger one is not read, so that whatever the hub
+ * writes it reads again. Past it, the lifted subjects go first, then the oldest taken down.
+ */
+export const TAKEDOWNS_MAX_BYTES = 4 * 1024 * 1024;
 const SUBJECT_MAX = 4096;
 
 /**
@@ -66,6 +67,9 @@ function parseLine(line: string): Takedown | null {
   return { kind: kind as TakedownKind, subject, down, at, ...(typeof sha === 'string' ? { sha } : {}) };
 }
 
+/** What the administrator does when the file cannot be read or written. */
+export const TAKEDOWNS_REMEDY = "Make it a file that the hub's user can read and write, or move it aside; the hub's next start then notes again what the database has taken down.";
+
 /** The file's subjects by kind and subject, and how many of its lines did not read. Throws when the file cannot be read. */
 export function readTakedowns(dataDir: string): { entries: Map<string, Takedown>; skipped: number } {
   const file = path.join(dataDir, TAKEDOWNS_FILE);
@@ -89,15 +93,24 @@ export function readTakedowns(dataDir: string): { entries: Map<string, Takedown>
   return { entries, skipped };
 }
 
-/** Writes the subjects, at most TAKEDOWNS_MAX of them: past it, the lifted ones go first, the oldest first. */
+/**
+ * Writes the subjects in at most TAKEDOWNS_MAX_BYTES. Past it, the lifted ones go first, the oldest
+ * first: the record never lifts anything, so a lifting left out costs only the log's line at a
+ * restore. Then the oldest taken down: only a backup older than a takedown brings it back, so the
+ * oldest is the one the fewest backups bring back.
+ */
 function writeTakedowns(dataDir: string, entries: ReadonlyMap<string, Takedown>): void {
-  let kept = [...entries.values()];
-  if (kept.length > TAKEDOWNS_MAX) {
-    kept.sort((a, b) => Number(b.down) - Number(a.down) || Date.parse(b.at) - Date.parse(a.at));
-    kept = kept.slice(0, TAKEDOWNS_MAX);
+  const lines = [...entries.values()].map((t) => ({ key: keyOf(t), t, line: `${JSON.stringify(t)}\n` }));
+  lines.sort((a, b) => Number(b.t.down) - Number(a.t.down) || Date.parse(b.t.at) - Date.parse(a.t.at));
+  const kept: typeof lines = [];
+  let bytes = 0;
+  for (const l of lines) {
+    bytes += Buffer.byteLength(l.line);
+    if (bytes > TAKEDOWNS_MAX_BYTES) break;
+    kept.push(l);
   }
-  kept.sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0));
-  writeFileAtomic(path.join(dataDir, TAKEDOWNS_FILE), kept.map((t) => `${JSON.stringify(t)}\n`).join(''), { mode: 0o600 });
+  kept.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  writeFileAtomic(path.join(dataDir, TAKEDOWNS_FILE), kept.map((l) => l.line).join(''), { mode: 0o600 });
 }
 
 /**
@@ -236,12 +249,13 @@ function takeDownAgain(t: Takedown, parts: TakedownParts): boolean {
  */
 export function applyTakedowns(parts: TakedownParts): void {
   const { log } = parts;
+  const file = path.join(parts.dataDir, TAKEDOWNS_FILE);
   let read: ReturnType<typeof readTakedowns>;
   try {
     read = readTakedowns(parts.dataDir);
   } catch (error) {
     // Left as it is: written again, it would lose what it holds.
-    log(`takedown.file-failed: ${(error as Error).message}; nothing is taken down again, and the file is left as it is`);
+    log(`takedown.file-failed: ${file} cannot be read (${(error as Error).message}); nothing is taken down again, and the file is left as it is. ${TAKEDOWNS_REMEDY}`);
     return;
   }
   const { entries, skipped } = read;
@@ -270,6 +284,6 @@ export function applyTakedowns(parts: TakedownParts): void {
   try {
     writeTakedowns(parts.dataDir, entries);
   } catch (error) {
-    log(`takedown.file-failed: ${(error as Error).message}`);
+    log(`takedown.file-failed: ${file} cannot be written (${(error as Error).message}). ${TAKEDOWNS_REMEDY}`);
   }
 }
