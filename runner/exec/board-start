@@ -437,11 +437,12 @@ def policy():
     clis = {uid(name) for name in CLI_USERS}
     # A CLI's user and script end every process of theirs whenever the last call of the runner (a
     # run, a sign-in, a sign-out, a status check, a script) has ended; the runner can ask for it
-    # too.
+    # too. Every tile's scripts run as script, so each run starts with an empty home and nothing of
+    # script in the shared temporary folders ('fresh', board_exec.py).
     rules = {name: {'run': runner, 'end-all': runner, 'idle-end': True} for name in CLI_USERS}
-    rules['script'] = {'run': runner, 'end-all': runner, 'idle-end': True}
+    rules['script'] = {'run': runner, 'end-all': runner, 'idle-end': True, 'fresh': True}
     # Jobs, the same for the user job.
-    rules['job'] = {'run': runner, 'end-all': runner, 'idle-end': True}
+    rules['job'] = {'run': runner, 'end-all': runner, 'idle-end': True, 'fresh': True}
     # A CLI user hands commands to work and quiet; the runner runs git, the repo's helper and the
     # writer of attached files as work, the helper as quiet inside memory/, and ends every process
     # of work and quiet before and after a run.
@@ -840,8 +841,12 @@ def connector_filter():
 def connector_policy():
     runner = {pwd.getpwnam('runner').pw_uid}
     # The runner makes a tile's environment as work, and runs each tile's script as its user; nothing
-    # of either stays after the runner's last call.
-    return {name: {'run': runner, 'end-all': runner, 'idle-end': True} for name in CONNECTOR_SERVICES}
+    # of either stays after the runner's last call. A tile's user may serve another tile after the
+    # rules change, so each of its runs starts with an empty home ('fresh', board_exec.py).
+    rules = {name: {'run': runner, 'end-all': runner, 'idle-end': True} for name in CONNECTOR_SERVICES}
+    for name in HOME_USERS:
+        rules[name]['fresh'] = True
+    return rules
 
 
 def connector_main(argv):

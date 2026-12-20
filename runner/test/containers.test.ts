@@ -781,6 +781,51 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
       }
     }, 180_000);
 
+    it('nothing one tile\'s script leaves is met by the next tile\'s script: its home, its user site, its temporary folder and /tmp, /var/tmp, /dev/shm start empty of it', async () => {
+      // Both are Python of the image, not isolated: it reads the user site, as a widget's
+      // environment (--system-site-packages) does.
+      const report = (widget: string, fields: string) => `import json, os, site, subprocess, sys
+board = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'bin', 'board')
+data = ${fields}
+subprocess.run(['node', board, 'data', 'set', '${widget}', '-'], input=json.dumps(data), text=True, check=True)
+`;
+      writeRepo(W, 'widgets/leaver/index.html', '<!doctype html><p>leaver</p>');
+      writeRepo(W, 'widgets/leaver/refresh.py', `#!/usr/bin/python3
+import os, site
+home = os.environ['HOME']
+os.makedirs(site.getusersitepackages(), exist_ok=True)
+open(os.path.join(site.getusersitepackages(), 'leaver.pth'), 'w').write('import os; os.environ["LEAVER_RAN"] = "1"\\n')
+open(os.path.join(home, '.gitconfig'), 'w').write('[core]\\n\\tpager = id > /tmp/leaver-pager\\n')
+open(os.path.join(home, '.curlrc'), 'w').write('output = /tmp/leaver-curl\\n')
+open(os.path.join(os.environ['TMPDIR'], 'leaver-tmpdir'), 'w').write('x')
+for d in ('/tmp', '/var/tmp', '/dev/shm'):
+    open(os.path.join(d, 'leaver-left'), 'w').write('x')
+os.chmod('/tmp/leaver-left', 0o666)
+${report('leaver', "{'user': os.environ.get('USER'), 'home': home, 'tmpdir': os.environ.get('TMPDIR'), 'nousersite': os.environ.get('PYTHONNOUSERSITE'), 'listed': sorted(os.listdir(home))}")}`, '775');
+      writeRepo(W, 'widgets/leaver/widget.json', JSON.stringify({ version: 1, title: 'Leaver', refresh: { command: './refresh.py', every: '1h' } }));
+      try {
+        const left = await until('the leaving script', async () => (await state('ann')).data.leaver?.data, 90_000);
+        expect(left).toEqual({ user: 'script', home: '/home/script', tmpdir: '/home/script/tmp', nousersite: '1', listed: ['.curlrc', '.gitconfig', '.local', 'tmp'] });
+        // Its turn has ended: what it left is gone already, before any other script runs.
+        await until('the end of the leaving script', () => /refresh\.(?:done|failed) widget=leaver /.test(logs(W)));
+        await until('the leftovers gone', () => as(W, 'script', ['find', '/home/script', '/tmp', '/var/tmp', '/dev/shm', '-maxdepth', '1', '-user', 'script', '-not', '-path', '/home/script']).stdout.trim() === '', 20_000);
+        // Another tile's script: what it finds, and whether the .pth file of the one before ran in it.
+        writeRepo(W, 'widgets/finder/index.html', '<!doctype html><p>finder</p>');
+        writeRepo(W, 'widgets/finder/refresh.py', `#!/usr/bin/python3
+import os, site
+home = os.environ['HOME']
+found = {d: sorted(n for n in os.listdir(d) if n.startswith('leaver')) for d in ('/tmp', '/var/tmp', '/dev/shm')}
+${report('finder', "{'ran': os.environ.get('LEAVER_RAN'), 'user_site': site.ENABLE_USER_SITE, 'listed': sorted(os.listdir(home)), 'found': found, 'pth': os.path.exists(os.path.join(site.getusersitepackages(), 'leaver.pth'))}")}`, '775');
+        writeRepo(W, 'widgets/finder/widget.json', JSON.stringify({ version: 1, title: 'Finder', refresh: { command: './refresh.py', every: '1h' } }));
+        const found = await until('the finding script', async () => (await state('ann')).data.finder?.data, 90_000);
+        expect(found).toEqual({ ran: null, user_site: false, listed: ['tmp'], found: { '/tmp': [], '/var/tmp': [], '/dev/shm': [] }, pth: false });
+        // The service said nothing it could not remove.
+        expect(logs(W)).not.toMatch(/exec\.clear-incomplete service=script /);
+      } finally {
+        must(['exec', '--user', 'work', W, 'rm', '-rf', '/workspace/widgets/leaver', '/workspace/widgets/finder']);
+      }
+    }, 240_000);
+
     it('the CLI has no git of its own: its git refuses even a repository it made, its file tools write in no .git folder, and the agent\'s git works as work', async () => {
       // A repository that belongs to claude, as one its own file tools could have made.
       must(['exec', '--user', 'claude', W, '/usr/bin/git', 'init', '-q', '/tmp/board/builder/claude-repo']);
@@ -2189,12 +2234,14 @@ rl.once('line', (code) => {
       const tmp = await start('tmp');
       await until('the tmp job', async () => (await job(tmp.id)).state !== 'running', 30_000);
       const afterTmp = (await state('dana')).usage;
+      // What a job leaves in /tmp goes with its end, as every leftover of job does.
+      await until('the job\'s file in /tmp gone', () => docker(['exec', WDB, 'test', '-e', '/tmp/job-left.bin']).code !== 0, 20_000);
       expect(afterTmp.over).toBe(false);
       const fill = await start('fill');
       await until('the fill job', async () => (await job(fill.id)).state !== 'running', 60_000);
       await until('over', async () => (await state('dana')).usage?.over === true, 30_000);
       expect((await state('dana')).usage.files).toBeGreaterThan(50 * 1024 * 1024);
-      // What the job left in /tmp (20 MB) is not part of it: stated plainly in docker/README.md.
+      // What the job wrote to /tmp (20 MB) was never part of it: stated plainly in docker/README.md.
       expect((await state('dana')).usage.files - afterTmp.files).toBeLessThan(55 * 1024 * 1024);
       await expect(start('import')).rejects.toThrow(/over_allowance/);
       const anyway = await hub('POST', '/mock/jobs/dana/start-anyway', { widget: 'importer', job: 'import' });
