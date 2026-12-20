@@ -35,7 +35,12 @@
 //   not end the session at Google.
 // - Runs: `agy --output-format stream-json --dangerously-skip-permissions --agent <the runner's agent>
 //   --settings <the run's deny rules> [--conversation <id>] -p <prompt>`, stdin closed (a fixed hang of print mode when stdin stayed open, issue #76 of
-//   google-antigravity/antigravity-cli, is avoided that way). Stream format from the docs: one JSON
+//   google-antigravity/antigravity-cli, is avoided that way). So, unlike every other CLI's, the
+//   prompt is on the command line, which every user of the workspace can read in /proc/<pid>/cmdline
+//   while the run lasts (the container's /proc has no hidepid): a tile's script, a job or a
+//   project's code can read the person's message. Neither the docs nor the program seen name
+//   another way to give print mode its prompt (a file, or stdin read to its end), so it stays until
+//   one is tried with the real program (docs/operator-guide.md, "What stays open"). Stream format from the docs: one JSON
 //   object per line with "event": init (conversation_id), step_update (step_update.step_type
 //   user_input | agent_response | tool | checkpoint, state ACTIVE | DONE, text_delta, tool_name,
 //   tool_info), result (result.conversation_id, status SUCCESS | ERROR | CANCELED | INTERRUPTED |
@@ -483,6 +488,7 @@ export function antigravityAdapter(options: AntigravityOptions = {}): Adapter {
       if (opts.model) args.push('--model', opts.model);
       if (opts.effort) args.push('--effort', opts.effort);
       if (sessionId) args.push('--conversation', sessionId);
+      // On the command line, readable by every user of the workspace while it runs (the top of this file).
       args.push('-p', prompt);
       return { command: 'agy', args, stdin: null, env: { ...AGY_ENV } };
     },
