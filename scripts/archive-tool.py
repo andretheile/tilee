@@ -41,7 +41,9 @@ entries below its root, in name order (by bytes, segment by segment), without th
 the file space's part the kept originals come first: `kept/`, then `kept/.kept.jsonl`
 (their ledger, with each one's SHA-256) and `kept/<widget>/<name>`, nothing else below `kept/` (no
 link, no `.incoming/`), and the export takes them only from the runner's own folder; the import gives
-them the runner's owner and the modes the preparing step and the runner give them.
+them the runner's owner and the modes the preparing step and the runner give them. The files
+attached to chat messages, `uploads/` and below, it gives work's owner and the modes
+runner/exec/board-upload gives them, so that script and job only read them.
 Its only members are files, folders and symbolic links, and the pax records path, linkpath, size
 and mtime. The archive is a tar of manifest.json and the parts, in this order: manifest.json,
 manifest.mac, hub.json, repo.tar.gz, home.tar.gz (only in an encrypted archive), files.tar.gz,
@@ -1125,14 +1127,30 @@ def kept_mode(rel, kind):
     return 0o644 if rel == f'kept/{KEPT_LEDGER}' else 0o444
 
 
+def uploads_mode(rel, kind):
+    """
+    The modes of the files attached to chat messages, uploads/ and all below it, as
+    runner/exec/board-upload gives them: folders 2755, files 644, never runnable and never what the
+    archive says. work makes, moves and removes what is in them; script and job, the group files,
+    only read, so that a tile's script or a job cannot change in place a file a person attached.
+    None for everything else.
+    """
+    if rel != 'uploads' and not rel.startswith('uploads/'):
+        return None
+    return 0o2755 if kind == 'dir' else 0o644
+
+
 def files_owner_mode(rel, kind, mode, ids):
     """
     The file space's owners and modes. kept/ is the runner's, in the group files, with the
     modes of kept_mode: the folder the preparing step makes, never one a script could have made (the
-    preparing step then finds it the runner's and keeps it as it is); its ledger with it.
+    preparing step then finds it the runner's and keeps it as it is); its ledger with it. uploads/
+    is work's, in the group files, with the modes of uploads_mode.
     """
     if rel == 'kept' or rel.startswith('kept/'):
         return ids['runner'][0], ids['files_gid'], kept_mode(rel, kind)
+    if uploads_mode(rel, kind) is not None:
+        return ids['work'][0], ids['files_gid'], uploads_mode(rel, kind)
     if kind == 'dir':
         return ids['work'][0], ids['files_gid'], 0o2775
     return ids['work'][0], ids['files_gid'], 0o775 if mode & 0o100 else 0o664
@@ -1169,6 +1187,8 @@ def cmd_extract(args):
             if not args.with_chown:
                 if rel == 'kept' or rel.startswith('kept/'):
                     return None, None, kept_mode(rel, kind) & 0o777
+                if uploads_mode(rel, kind) is not None:
+                    return None, None, uploads_mode(rel, kind) & 0o777
                 return None, None, (0o775 if kind == 'dir' or mode & 0o100 else 0o664)
             return files_owner_mode(rel, kind, mode, ids)
         # home: each user's own, closed to everyone else; what could be run stays runnable.

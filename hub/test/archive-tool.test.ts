@@ -273,6 +273,47 @@ describe('the kept originals in the file space\'s part', () => {
   });
 });
 
+describe('the files attached to chat messages in the file space\'s part', () => {
+  it('come back with the owner and modes runner/exec/board-upload gives them, read only for script and job, never the archive\'s', async () => {
+    const { archive, dir } = await exported(({ files }) => {
+      write(path.join(files, 'uploads/2026-01-01/report.pdf'), '%PDF', 0o664);
+      write(path.join(files, 'uploads/2026-01-01/run.sh'), '#!/bin/sh\n', 0o775);
+      for (const folder of ['uploads', 'uploads/2026-01-01']) fs.chmodSync(path.join(files, folder), 0o2775);
+    });
+    const out = path.join(dir, 'x');
+    const r = check(archive, out);
+    expect(r.ok, r.stderr).toBe(true);
+    const target = path.join(dir, 'vol-files');
+    fs.mkdirSync(target);
+    const x = tool(['extract', '--part', 'files', '--archive', path.join(out, 'files.tar.gz'), '--target', target, '--allowance', ALLOWANCE]);
+    expect(x.ok, x.stderr).toBe(true);
+    const mode = (rel: string) => fs.statSync(path.join(target, rel)).mode & 0o777;
+    expect([mode('uploads'), mode('uploads/2026-01-01'), mode('uploads/2026-01-01/report.pdf'), mode('uploads/2026-01-01/run.sh'), mode('garmin'), mode('garmin/a.fit')])
+      .toEqual([0o755, 0o755, 0o644, 0o644, 0o775, 0o664]);
+    expect(fs.readFileSync(path.join(target, 'uploads/2026-01-01/report.pdf'), 'utf8')).toBe('%PDF');
+
+    // With --with-chown (in the import's container, as root with the image's users): work's and the
+    // group files', folders setgid, as board-upload makes them; uploads only by its whole first part.
+    const owners = spawnSync('python3', ['-I', '-B', '-c', [
+      'import importlib.machinery, importlib.util, json',
+      `loader = importlib.machinery.SourceFileLoader('archive_tool', ${JSON.stringify(TOOL)})`,
+      'spec = importlib.util.spec_from_loader(loader.name, loader); m = importlib.util.module_from_spec(spec); loader.exec_module(m)',
+      "ids = {'work': (1001, 1001), 'runner': (1002, 1002), 'files_gid': 2000}",
+      "cases = [('uploads', 'dir', 0o755), ('uploads/2026-01-01', 'dir', 0o755), ('uploads/2026-01-01/report.pdf', 'file', 0o664), ('uploads/2026-01-01/run.sh', 'file', 0o775), ('uploadsx/a', 'file', 0o644), ('garmin', 'dir', 0o755)]",
+      "print(json.dumps({rel: [*m.files_owner_mode(rel, kind, mode, ids)[:2], oct(m.files_owner_mode(rel, kind, mode, ids)[2])] for rel, kind, mode in cases}))",
+    ].join('\n')], { encoding: 'utf8' });
+    expect(owners.status, owners.stderr).toBe(0);
+    expect(JSON.parse(owners.stdout)).toEqual({
+      uploads: [1001, 2000, '0o2755'],
+      'uploads/2026-01-01': [1001, 2000, '0o2755'],
+      'uploads/2026-01-01/report.pdf': [1001, 2000, '0o644'],
+      'uploads/2026-01-01/run.sh': [1001, 2000, '0o644'],
+      'uploadsx/a': [1001, 2000, '0o664'],
+      garmin: [1001, 2000, '0o2775'],
+    });
+  });
+});
+
 describe('the checker, before anything changes', () => {
   it('a changed byte in any part, an unknown version, a manifest with a control character, a part out of its place', async () => {
     const { archive } = await exported();
