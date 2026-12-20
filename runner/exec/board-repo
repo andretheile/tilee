@@ -7,6 +7,12 @@
 # renames it, and makes the folder for an assistant run's stray files itself, new, so that nothing
 # of it can have been prepared by the run.
 #
+# work owns the repo, so it can rename memory/ and make a folder of its own by that name. In the
+# image's repo (/workspace) nothing below memory/ is read or written unless the folder, as opened,
+# is the runner's: quiet then never writes the notes into a folder work put there, not even between
+# two looks of the runner's. The runner itself runs the op `memory` (as the runner, before each
+# assistant or routine run) to put memory/ right again (board_fs.keep_memory).
+#
 # Input (stdin): one JSON object {"root": "/workspace", "ops": [...]}; output (stdout): {"results":
 # [...]}, one per op, each {"ok": true, ...} or {"ok": false, "code": "ELOOP", "message": "..."}.
 # Paths are relative to root, never absolute, never with "..". The root itself is trusted.
@@ -25,21 +31,32 @@
 #                                  relative path; returns {folder}; empty folders left behind are removed
 #   copyin  {from, to, skipTop, groupWritable}   copies the folder `from` (outside the repo, trusted)
 #                                  into `to`, never following a link in either
+#   memory  {group}                makes memory/ a folder of this user and `group`, mode 2770, moving
+#                                  anything else by that name aside (board_fs.keep_memory); returns
+#                                  {aside, restored, made, mode, others}
+#
+# A request may name `memoryOwner`, the uid memory/ must have, for a root other than /workspace (tests).
 
 import base64
 import errno
 import json
 import os
+import pwd
 import stat
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from board_fs import DIR_FLAGS, Refused, lstat_at, remove_tree  # noqa: E402
+from board_fs import DIR_FLAGS, MEMORY, Refused, keep_memory, lstat_at, remove_tree  # noqa: E402
 
 # What copyin takes at most: folders deep, and entries in all.
 MAX_DEPTH = 256
 MAX_ENTRIES = 200_000
 MAX_READ = 64 << 20
+# The image's repo, in which memory/ must be the runner's.
+REPO = '/workspace'
+# The uid memory/ must have for anything below it to be read or written; None: no such check (a
+# repo other than the image's, as on one machine). Set by main() for its request.
+MEMORY_OWNER = None
 
 
 def parts_of(rel):
@@ -68,13 +85,21 @@ def open_dir(parent, name, create=False, mode=0o2775):
 
 
 def walk(root, parts, create=False, mode=0o2775):
-    """A descriptor of the folder that holds the last part, each part opened without following a link."""
+    """
+    A descriptor of the folder that holds the last part, each part opened without following a link.
+    memory/ (the first part) is never made here, and is entered only when it is the folder of
+    MEMORY_OWNER, as the descriptor says.
+    """
     fd = os.dup(root)
     try:
-        for name in parts:
-            nxt = open_dir(fd, name, create, mode)
+        for i, name in enumerate(parts):
+            notes = i == 0 and name == MEMORY and MEMORY_OWNER is not None
+            nxt = open_dir(fd, name, create and not notes, mode)
             os.close(fd)
             fd = nxt
+            owner = os.fstat(fd).st_uid if notes else None
+            if notes and owner != MEMORY_OWNER:
+                raise Refused('EPERM', f'memory/ is not the runner\'s folder (it belongs to uid {owner}); nothing below it is read or written')
     except BaseException:
         os.close(fd)
         raise
@@ -391,11 +416,29 @@ def op_copyin(root, op):
     return {}
 
 
+def op_memory(root, op):
+    group = op['group']
+    if type(group) is not int or group < 0:
+        raise Refused('EINVAL', 'memory needs the group\'s id')
+    return keep_memory(root, os.geteuid(), group)
+
+
+def memory_owner(root_path, given):
+    """The uid memory/ must have: the runner's in the image's repo; elsewhere the request's, if any."""
+    if os.path.normpath(root_path) == REPO:
+        try:
+            return pwd.getpwnam('runner').pw_uid
+        except KeyError:
+            return None
+    return given if type(given) is int and given >= 0 else None
+
+
 OPS = {'read': op_read, 'stat': op_stat, 'list': op_list, 'write': op_write, 'remove': op_remove, 'mkdir': op_mkdir,
-       'symlink': op_symlink, 'chmod': op_chmod, 'stray': op_stray, 'copyin': op_copyin}
+       'symlink': op_symlink, 'chmod': op_chmod, 'stray': op_stray, 'copyin': op_copyin, 'memory': op_memory}
 
 
 def main():
+    global MEMORY_OWNER
     os.umask(0o002)
     try:
         req = json.loads(sys.stdin.buffer.read(MAX_READ * 2).decode('utf-8'))
@@ -404,6 +447,7 @@ def main():
         if not isinstance(root_path, str) or not root_path.startswith('/') or not isinstance(ops, list):
             raise ValueError('a request needs an absolute "root" and a list of "ops"')
         root = os.open(root_path, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        MEMORY_OWNER = memory_owner(root_path, req.get('memoryOwner'))
     except (OSError, ValueError, KeyError) as e:
         sys.stdout.write(json.dumps({'error': f'board-repo: {e}'}) + '\n')
         return 2

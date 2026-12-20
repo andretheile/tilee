@@ -20,7 +20,7 @@ import path from 'node:path';
 import type { Duplex, Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import type { AgentName } from './agents/types.ts';
-import { IMAGE_HELPER, RepoFiles } from './repo-files.ts';
+import { IMAGE_HELPER, RepoFiles, type MemoryKept } from './repo-files.ts';
 
 /** The image's users for projects, one per project (project1 to project4). */
 type ProjectUser = `project${number}`;
@@ -282,6 +282,12 @@ export interface Exec {
    */
   memoryFiles(repo: string): RepoFiles;
   /**
+   * Makes `repo`'s memory/ the runner's folder of the group memory again where it is not (work, the
+   * repo's owner, can rename it and put a folder of its own in its place), through the repo's helper
+   * started as the runner itself: what it did, or a rejection when it could not. Null without users.
+   */
+  keepMemory(repo: string): Promise<MemoryKept | null>;
+  /**
    * Tells the service of `work` or `quiet` which CLI processes belong to the run whose commands it
    * runs (the builder run's, or the assistant or routine run's); a CLI user's request from any other
    * process is refused. An empty list refuses every one. Nothing without users.
@@ -345,6 +351,7 @@ export function plainExec(home: string): Exec {
     spawner: () => plainSpawn,
     endAll: async () => 0,
     memoryFiles: (repo) => new RepoFiles({ root: repo }),
+    keepMemory: async () => null,
     setRoots: async () => {},
     bridged: async () => null,
     prepareHome: async () => {},
@@ -526,6 +533,10 @@ export function containerExec(opts: ContainerExecOptions): Exec {
     },
     memoryFiles(repo) {
       return new RepoFiles({ root: repo, spawner: this.spawner('quiet'), command: IMAGE_HELPER, wrap: (fn) => quietGate.track(fn) });
+    },
+    keepMemory(repo) {
+      // As the runner: the folder's owner, and a member of the groups repo and memory.
+      return new RepoFiles({ root: repo, command: IMAGE_HELPER }).keepMemory(opts.ids.memoryGroup);
     },
     setRoots(user, pids) {
       const config = setup(user);

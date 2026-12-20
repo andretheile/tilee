@@ -27,7 +27,9 @@
 # the workspace runs (compose.workspace.yaml's `up -d` again, for a new token or an update, starts
 # it beside the running container): what the workspace's users may rename is walked and changed
 # only through descriptors, each checked to be what was looked at, so a folder swapped for a link
-# mid-walk is never followed.
+# mid-walk is never followed. The repo's memory/ must be the runner's folder: work, who owns the
+# repo, can rename it and put a folder of its own by that name, which is moved aside (never given
+# the group memory), and the runner's own gets its name back (ensure_memory).
 #
 #   board-prep forward [--connector] [--token-stdin | --token-file FILE]
 #       prepare; with --token-stdin also write the workspace token (one line on stdin) into the
@@ -48,7 +50,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from board_fs import DIR_FLAGS, mounted  # noqa: E402
+from board_fs import DIR_FLAGS, Refused, keep_memory, mounted  # noqa: E402
 
 HOME = '/home'
 REPO = '/workspace'
@@ -297,7 +299,9 @@ def repo_groups():
     if not os.path.isdir(REPO):
         fail(f'{REPO} is not mounted')
     repo, memory = gid('repo'), gid('memory')
-    ensure_memory(memory)
+    # memory/ and, should there be several, the other folders of the runner and the group memory in
+    # the top level: the notes stay in the group memory and closed to others.
+    notes = {'memory', *ensure_memory(memory)}
     if os.listdir(REPO) == ['memory']:
         os.chown(REPO, uid('work'), repo)
         os.chmod(REPO, 0o2775)
@@ -306,11 +310,11 @@ def repo_groups():
         if stat.S_ISLNK(st.st_mode):
             continue
         rel = os.path.relpath(path, REPO)
-        group = memory if rel == 'memory' or rel.startswith('memory/') else repo
+        group = memory if rel.split('/', 1)[0] in notes else repo
         mode = stat.S_IMODE(st.st_mode)
         if stat.S_ISDIR(st.st_mode):
             wanted = mode | 0o2070
-            if rel in ('.git', 'memory'):
+            if rel == '.git' or rel in notes:
                 wanted &= ~0o007
         else:
             wanted = mode | 0o060 | (0o010 if mode & 0o100 else 0)
@@ -322,29 +326,27 @@ def repo_groups():
 def ensure_memory(memory_gid):
     """
     memory/ is a folder of the runner and the group memory, mode 2770, made here when it is missing
-    (work, who copies the template in, may not make it). Anything else by that
-    name is moved aside first.
+    (work, who copies the template in, may not make it). work owns the repo and may rename what is
+    in it: anything else by that name, a folder of work's own included, is moved aside first
+    (memory.not-a-folder-<time>, memory.not-the-runners-<time>), and the runner's folder that work
+    renamed gets its name back (board_fs.keep_memory). Returns the names of other folders of the
+    runner and the group memory in the top level, when there were several and none was taken.
     """
-    path = os.path.join(REPO, 'memory')
-    st = os.lstat(path) if lexists(path) else None
-    if st is not None and not stat.S_ISDIR(st.st_mode):
-        aside = os.path.join(REPO, f'memory.not-a-folder-{int(st.st_mtime)}')
-        os.rename(path, aside)
-        say(f'note: {path} was no folder; moved it to {aside}')
-        st = None
-    if st is None:
-        # Set through a descriptor: a user of a running workspace may put a link in its place.
-        repo_fd = os.open(REPO, DIR_FLAGS)
-        try:
-            os.mkdir('memory', 0o2770, dir_fd=repo_fd)
-            fd = open_folder(repo_fd, 'memory')
-            try:
-                os.fchown(fd, uid('runner'), memory_gid)
-                os.fchmod(fd, 0o2770)
-            finally:
-                os.close(fd)
-        finally:
-            os.close(repo_fd)
+    repo_fd = os.open(REPO, DIR_FLAGS)
+    try:
+        done = keep_memory(repo_fd, uid('runner'), memory_gid)
+    except (OSError, Refused) as e:
+        fail(f'{REPO}/memory could not be put right ({e}); nothing below it was changed')
+    finally:
+        os.close(repo_fd)
+    if done['aside']:
+        what = 'no folder' if 'not-a-folder' in done['aside'] else 'not the runner\'s folder'
+        say(f'note: {REPO}/memory was {what}; moved it to {REPO}/{done["aside"]}')
+    if done['restored']:
+        say(f'note: {REPO}/{done["restored"]} is the runner\'s memory/; gave it its name back')
+    if done['others']:
+        say(f'note: several folders of the runner\'s notes ({", ".join(done["others"])}); made a new memory/ and left them closed')
+    return done['others']
 
 
 # --------------------------------------------------------------------------- forward

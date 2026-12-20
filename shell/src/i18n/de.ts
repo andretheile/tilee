@@ -3219,6 +3219,8 @@ export const de = {
     'Der Lauf hat nicht begonnen: Prozesse von {user} von vorher laufen noch ({error}).',
   "The run did not start: {agent}'s settings could not be set ({error}).":
     'Der Lauf hat nicht begonnen: Die Einstellungen von {agent} ließen sich nicht setzen ({error}).',
+  "The run did not start: the assistant's notes folder (memory/) is not the runner's, and it could not be put right ({error}). Nothing was written into it.":
+    'Der Lauf hat nicht begonnen: Der Ordner der Notizen des Assistenten (memory/) gehört nicht dem Runner, und er ließ sich nicht richtigstellen ({error}). Nichts wurde hineingeschrieben.',
   '{agent} cannot switch its web tools off in this workspace, so this run did not start. Choose another agent, or set its internet to "{lowest}" or more in Settings, Models and internet.':
     '{agent} kann seine Web-Werkzeuge in diesem Arbeitsbereich nicht abschalten, deshalb hat dieser Lauf nicht begonnen. Wähle einen anderen Agenten oder stell sein Internet unter Einstellungen, Modelle und Internet auf „{lowest}“ oder mehr.',
   '{agent} cannot search without also opening pages in this workspace, so this run did not start. Choose another agent, or set its internet to "{lowest}" or more in Settings, Models and internet.':

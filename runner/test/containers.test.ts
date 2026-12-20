@@ -569,6 +569,56 @@ setsid sh -c 'sleep 2; node /workspace/bin/board data get todo > "$TMPDIR/detach
       must(['exec', '--user', 'runner', W, 'rm', '-f', '/workspace/memory/assist-note.md', '/workspace/memory/assist-file.md']);
     }, 120_000);
 
+    it('a folder work puts in memory/\'s place gets no note: the next assistant run moves it aside and gives the runner\'s its name back, and so does a restart', async () => {
+      const notes = ['/workspace/memory/swap-before.md', '/workspace/memory/swap-command.md', '/workspace/memory/swap-file.md'];
+      const look = () => must(['exec', W, 'stat', '-c', '%U:%G %a', '/workspace/memory']);
+      // work owns the repo: it cannot read the notes, but it can rename their folder and make its own.
+      const swap = () => {
+        const r = sh(W, 'work', 'mv /workspace/memory /workspace/.memory-away && mkdir -m 2777 /workspace/memory && echo swapped');
+        expect(r.stdout.trim(), r.stderr).toBe('swapped');
+        expect(look()).toBe('work:repo 2777\n');
+      };
+      const putRight = (why: string) => {
+        expect(look(), why).toBe('runner:memory 2770\n');
+        expect(must(['exec', '--user', 'runner', W, 'ls', '-A', '/workspace/memory']).split('\n').filter((n) => n.startsWith('swap-')), why).toEqual(['swap-before.md', 'swap-command.md', 'swap-file.md']);
+        expect(readableBy(W, 'work', notes), why).toEqual([]);
+        expect(as(W, 'work', ['ls', '/workspace/memory']).code, why).not.toBe(0);
+        expect(as(W, 'work', ['test', '-e', '/workspace/.memory-away']).code, why).not.toBe(0);
+      };
+      try {
+        expect(sh(W, 'quiet', 'echo what-the-assistant-saw > /workspace/memory/swap-before.md && echo ok').stdout.trim()).toBe('ok');
+        expect(readableBy(W, 'work', [notes[0]!])).toEqual([]);
+        swap();
+        writeRepo(W, 'swapnote.sh', '#!/bin/sh\necho later-note > memory/swap-command.md && echo "note=ok"\n', '775');
+        const { text } = await answer(await chat('Note [fake:run swapnote.sh] [fake:write memory/swap-file.md a note of the file tool]', 'assistant'));
+        expect(text).toContain('note=ok');
+        expect(text).toContain('memory/swap-file.md: written');
+        // The notes went into the runner's folder, which work cannot enter; work's own was moved aside, empty.
+        putRight('the run');
+        expect(logs(W)).toMatch(/run\.memory-put-right .*aside=memory\.not-the-runners-\d+ .*restored=\.memory-away/);
+        const aside = sh(W, 'work', 'ls -d /workspace/memory.not-the-runners-*').stdout.trim().split('\n');
+        expect(aside.length).toBe(1);
+        expect(must(['exec', '--user', 'work', W, 'ls', '-A', aside[0]!])).toBe('');
+
+        // Again, and the container restarts: the runner says so at its start, and preparing the
+        // volumes, which scripts/add-workspace does before every start, puts it right.
+        swap();
+        const connects = () => logs(W).split('\n').filter((l) => l.includes('triggers.connected')).length;
+        const before = connects();
+        docker(['restart', W]);
+        await until('the runner after the restart', () => connects() > before, 60_000);
+        expect(logs(W)).toMatch(/workspace\.memory-not-the-runners path=memory uid=1006/);
+        const prepared = prep(`${P}-w-home`, `${P}-w-repo`, ['forward']);
+        expect(prepared.code, prepared.stderr).toBe(0);
+        expect(prepared.stdout).toMatch(/note: \/workspace\/memory was not the runner's folder; moved it to \/workspace\/memory\.not-the-runners-\d+/);
+        expect(prepared.stdout).toContain('note: /workspace/.memory-away is the runner\'s memory/; gave it its name back');
+        putRight('the restart');
+      } finally {
+        must(['exec', '--user', 'work', W, 'sh', '-c', 'rm -rf /workspace/memory.not-the-runners-* /workspace/swapnote.sh']);
+        must(['exec', '--user', 'runner', W, 'rm', '-f', ...notes]);
+      }
+    }, 240_000);
+
     it('Claude Code\'s file tools refuse its whole home (names no version uses today too), every other home, /root and /proc, also through a link; the repo stays theirs', async () => {
       // What a later version might keep in the home under a name nobody has listed, a skill's
       // reference file, and a tool output Claude Code spilled to its session folder.
