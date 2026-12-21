@@ -372,7 +372,7 @@ test("Escape closes the innermost thing only: the tile's menu in the sheet, then
   // The chat beside the sheet: Escape typed in it closes the chat, and the tile stays open.
   await sheet(page).getByRole('button', { name: 'Chat', exact: true }).click();
   await expect(chatPanel(page)).toBeVisible();
-  const field = chatPanel(page).getByRole('textbox', { name: 'Message to the assistant' });
+  const field = chatPanel(page).getByRole('textbox', { name: 'Message in the chat of Note' });
   await field.click();
   await page.keyboard.type('half');
   await expect(field).toBeFocused();

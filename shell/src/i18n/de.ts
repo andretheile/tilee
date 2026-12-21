@@ -1069,7 +1069,9 @@ export const de = {
 
   // --- Chat: the button, the panel and its tabs ----------------------------------------------------
   Chat: 'Chat',
-  'The agent is working': 'Der Agent arbeitet',
+  'Chat: {state}': 'Chat: {state}',
+  'Answer ready': 'Antwort da',
+  'Did not work': 'Hat nicht geklappt',
   'A routine wrote to you': 'Eine Routine hat dir geschrieben',
   'New conversation with the assistant: it starts fresh; earlier messages stay here':
     'Neue Unterhaltung mit dem Assistenten: Sie beginnt von vorn, frühere Nachrichten bleiben hier',
@@ -4472,8 +4474,15 @@ export const de = {
   'Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end.':
     'Den Chat von {title} entfernen? Seine Nachrichten hier, seine wartenden und laufenden Antworten und seine Sitzung beim Agenten enden.',
   Keep: 'Behalten',
+  'Send again': 'Nochmal senden',
+  'Use another AI': 'Andere KI nehmen',
+  'Sends it again to {agent}, which answers from then on': 'Sendet es nochmal an {agent}; ab dann antwortet {agent}',
+  'What the builder had changed by then is still there.': 'Was der Builder bis dahin geändert hatte, ist noch da.',
+  'The files went with the first try. Attach them again, then send.': 'Die Dateien gingen mit dem ersten Versuch mit. Hänge sie nochmal an und sende dann.',
   'Open its topic in Telegram': 'Sein Thema in Telegram öffnen',
   'Remove this tile chat': 'Diesen Kachel-Chat entfernen',
+  'You have as many tile chats as you can have. Remove one to start another.':
+    'Du hast so viele Kachel-Chats, wie du haben kannst. Entferne einen, um einen neuen anzufangen.',
   'More for the chat of {title}': 'Mehr zum Chat von {title}',
   'Chat of the tile {title}': 'Chat der Kachel {title}',
   'Ask about {title}': 'Frag zu {title}',

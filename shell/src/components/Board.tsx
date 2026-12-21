@@ -191,7 +191,18 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       openSettings('agent');
       setSettingsFocus('internet');
     },
-    onShow: chatKey ? () => client.setChatTab(client.getState().tileChats?.find((c) => c.widget === chatKey)?.conversation ?? 'assistant') : undefined,
+    // On an opened tile, the chat about it (its folder's for a tile in one), started when there is none
+    // yet; the chat says so when it cannot be. Someone else's tile has none, nor has a board without a
+    // workspace anyone to ask: there, as on a folder's page without a chat, it is the board's.
+    onShow: chatKey
+      ? () => {
+          const known = client.getState().tileChats?.find((c) => c.widget === chatKey);
+          if (known || !sheet || parseWidgetRef(chatKey) || state.workspaceMode === 'hub') return client.setChatTab(known?.conversation ?? 'assistant');
+          const inFolder = folderByKey(board.board.pinned, chatKey);
+          void client.chatAbout(chatKey, inFolder ? folderName(inFolder, titleAt) : titleAt(chatKey));
+          return true;
+        }
+      : undefined,
   });
   const { show: showChat, close: closeChat } = chat;
   // Until the account's first chat message, the chat opens on the builder when

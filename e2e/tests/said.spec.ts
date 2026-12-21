@@ -72,7 +72,7 @@ test('the chat in German: notices of the hub and the runner, what a run is doing
   await expect(chat.locator('.chat-activity')).toContainText(G('Reading {what}', { what: 'widgets/todo/widget.json' }));
   hold.go?.();
   const failed = chat.locator('[data-notice="failed"]');
-  await expect(failed).toHaveText(G('{agent} exited with code {code}: {output}', { agent: 'Claude Code', code: '3', output: 'fatal: no network' }));
+  await expect(failed.locator('.chat-notice-text')).toHaveText(G('{agent} exited with code {code}: {output}', { agent: 'Claude Code', code: '3', output: 'fatal: no network' }));
   // Less internet than asked: the runner's reason in German, inside the hub's sentence.
   const lead = (text: string) => text.replace(/[.;\s]+$/, '').replace(/^./, (c) => c.toUpperCase());
   const internet = chat.locator('[data-notice="internet"]');
@@ -108,7 +108,7 @@ test('the chat in German: notices of the hub and the runner, what a run is doing
   await page.keyboard.press('Escape');
   await expect(auth).toContainText('Your sign-in to Claude Code has ended. Sign in again, then send your message again.');
   await chat.getByRole('tab', { name: 'Assistant' }).click();
-  await expect(failed).toHaveText('Claude Code exited with code 3: fatal: no network');
+  await expect(failed.locator('.chat-notice-text')).toHaveText('Claude Code exited with code 3: fatal: no network');
   await expect(internet).toHaveText(`${lead(REDUCED)}; this run had no internet.`);
   expect(await isSamePage(page), 'the page was not loaded again').toBe(true);
 });

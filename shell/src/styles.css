@@ -5688,6 +5688,22 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   gap: 6px;
 }
 
+/* Under a request that failed: the way to send it once more. */
+.chat-again {
+  align-items: center;
+  flex-basis: 100%;
+}
+
+.chat-notice .chat-again-note {
+  flex-basis: 100%;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .chat-again .button {
+    min-height: 44px;
+  }
+}
+
 /* A routine's answer says which routine it is. */
 .chat-routine {
   display: inline-flex;

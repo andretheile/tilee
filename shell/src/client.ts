@@ -1558,6 +1558,8 @@ export class BoardClient implements DataSource {
     this.#reloadSharing();
     if (this.#server) void this.loadAgents();
     for (const conversation of this.#conversations()) if (this.#state.chats[conversation]) void this.loadChat(conversation);
+    // A run that went in a conversation not loaded yet may have ended meanwhile: loading it tells.
+    for (const conversation of Object.keys(this.#state.chatRuns) as Conversation[]) if (!this.#state.chats[conversation]) void this.loadChat(conversation);
     if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     void this.loadSecrets();
     void this.loadMailbox();
@@ -3001,7 +3003,9 @@ export class BoardClient implements DataSource {
   async loadChat(conversation: Conversation): Promise<void> {
     try {
       const chat = await this.#call<ChatResponse>('GET', `/api/chat?conversation=${encodeURIComponent(conversation)}`);
-      const stopping = this.#state.chats[conversation]?.stopping ?? null;
+      const before = this.#state.chats[conversation];
+      const stopping = before?.stopping ?? null;
+      const went = before ? (before.run?.origin === 'routine' ? undefined : before.run?.id) : this.#state.chatRuns[conversation];
       const view: ChatView = {
         messages: chat.messages,
         run: chat.run,
@@ -3009,6 +3013,12 @@ export class BoardClient implements DataSource {
         stopping: stopping && chat.run?.id === stopping ? stopping : null,
       };
       this.#set({ chats: { ...this.#state.chats, [conversation]: view }, chatQueued: { ...this.#state.chatQueued, [conversationMode(conversation)]: chat.queuedInMode }, chatError: null });
+      this.#runKnown(conversation, null);
+      // The run this page last heard of ended while it was cut off: its last message tells how.
+      if (went !== undefined && chat.run?.id !== went) {
+        const last = chat.messages.filter((m) => m.run === went && m.role !== 'user' && !m.routine).at(-1);
+        if (last && last.notice !== 'cancelled') this.#runEnded(conversation, !(last.notice === 'failed' || last.notice === 'auth' || last.notice === 'unavailable'));
+      }
     } catch (error) {
       // A tile chat removed meanwhile (in another tab, say) is no error here: the list says it went.
       if (error instanceof HubError && error.code === 'unknown_tile_chat') return;
@@ -3048,6 +3058,8 @@ export class BoardClient implements DataSource {
       chats: keep(this.#state.chats),
       chatUnseen: keep(this.#state.chatUnseen),
       chatReports: Object.fromEntries(Object.entries(this.#state.chatReports).filter(([c]) => open.has(c as Conversation))),
+      chatRuns: Object.fromEntries(Object.entries(this.#state.chatRuns).filter(([c]) => open.has(c as Conversation))),
+      chatEnded: this.#state.chatEnded && open.has(this.#state.chatEnded.conversation) ? this.#state.chatEnded : null,
       outbox: keep(this.#state.outbox),
       chatTab: open.has(this.#state.chatTab) ? this.#state.chatTab : DEFAULT_CONVERSATION,
     });
@@ -3103,7 +3115,20 @@ export class BoardClient implements DataSource {
   /** The chat panel opened or closed (Chat.tsx): opened, the conversation it shows is read. */
   noteChatShown(shown: boolean): void {
     this.#chatShown = shown;
-    if (shown) this.#readReports(this.#state.chatTab);
+    if (!shown) return;
+    this.#readReports(this.#state.chatTab);
+    if (this.#state.chatEnded) this.#set({ chatEnded: null });
+  }
+
+  /** A run of the person's ended: the Chat button says so until the chat opens, unless it is open now. */
+  #runEnded(conversation: Conversation, ok: boolean): void {
+    if (!this.#chatShown) this.#set({ chatEnded: { conversation, ok } });
+  }
+
+  /** The run going in a conversation this page has not loaded, or none. */
+  #runKnown(conversation: Conversation, run: string | null): void {
+    const { [conversation]: known, ...others } = this.#state.chatRuns;
+    if ((known ?? null) !== run) this.#set({ chatRuns: run === null ? others : { ...others, [conversation]: run } });
   }
 
   /** The state holds the account's unread reports as this browser keeps them. */
@@ -3165,7 +3190,15 @@ export class BoardClient implements DataSource {
       if (asked) this.#set({ copyAsks: { ...this.#state.copyAsks, [asked[0]]: { run, ended: true } } });
     }
     const chat = this.#state.chats[conversation];
+    if ('run' in event && typeof event.run === 'object' && event.run.origin !== 'routine') {
+      const { status } = event.run;
+      // The person asks for more: what ended before is no longer the news.
+      if ((status === 'queued' || status === 'running') && this.#state.chatEnded?.conversation === conversation) this.#set({ chatEnded: null });
+      if (status === 'done' || status === 'failed') this.#runEnded(conversation, status === 'done');
+    }
     if (!chat) {
+      if ('event' in event) this.#runKnown(conversation, event.run);
+      else if ('run' in event) this.#runKnown(conversation, event.run.status === 'running' ? event.run.id : null);
       // A tile chat this page has not loaded yet (opened in another tab, say): it shows a dot.
       if ('message' in event && conversation !== this.#state.chatTab && this.#state.chats.assistant) {
         this.#set({ chatUnseen: { ...this.#state.chatUnseen, [conversation]: true } });

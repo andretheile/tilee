@@ -532,13 +532,13 @@ for (const size of SIZES) {
       { viewport: { width: size.width, height: size.height }, touch: size.touch },
     );
     const origin = new URL(page.url()).origin;
-    const chat = page.getByRole('navigation', { name: 'Board controls' }).getByRole('button', { name: 'Chat', exact: true });
+    const chat = page.getByRole('navigation', { name: 'Board controls' }).getByRole('button', { name: /^Chat/ });
     const dot = chat.locator('.chat-button-dot');
     await expect(chat).toBeVisible();
     await expect(dot).toHaveCount(0);
     const routine = await ownRoutine(page, { arranges: true });
     await runNow(page, routine);
-    await expect(dot).toHaveAttribute('aria-label', 'A routine wrote to you');
+    await expect(chat).toHaveAccessibleName('Chat: A routine wrote to you');
     await expect(dot).toHaveAttribute('data-report', '');
     // It waits for the person: after a reload too.
     await page.reload();
