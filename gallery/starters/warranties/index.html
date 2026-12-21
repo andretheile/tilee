@@ -34,7 +34,7 @@
   .right { text-align: right; white-space: nowrap; }
   .line { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--board-muted); }
   .line .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chip { flex: none; margin-left: auto; font-size: var(--t-xs); background: color-mix(in srgb, var(--board-accent) 14%, var(--board-surface)); }
+  .chip { flex: none; margin-left: auto; font-size: var(--t-xs); }
   .soon .chip { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
   .urgent .chip { background: var(--board-danger); color: var(--board-surface); }
   li.return .line { color: var(--board-fg); }
@@ -157,8 +157,11 @@
   // Now, above the board, says "Headphones: 4 days left to send back" on each of the last 5 days to
   // return it, "… last day" on the last (board.setNow), for the returns that close first.
   const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
-  const SOON_DAYS = 30;      // a warranty that ends within this many days is marked
-  const URGENT_DAYS = 3;     // a return window that closes within this many days is marked strongly
+  // One rule for a day by which to act, the same in Contracts, Warranties and Papers, so that a nearer
+  // day is never marked less than a later one: from 30 days before it, and strongly in its last 7.
+  const SOON_DAYS = 30;
+  const URGENT_DAYS = 7;
+  const mark = (days) => (days <= URGENT_DAYS ? 'urgent' : days <= SOON_DAYS ? 'soon' : '');
   const $ = (id) => document.getElementById(id);
   const FIRST = 3;   // purchases the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
@@ -254,7 +257,7 @@
     const line = el('span', 'line');
     if (s.state === 'return') {
       const days = toDays(s.returnBy) - toDays(day);
-      if (days <= URGENT_DAYS) li.classList.add('urgent');
+      if (mark(days)) li.classList.add(mark(days));
       right.textContent = cents(item.price) ? money(cents(item.price)) : '';
       line.append(el('span', 'text', fill(T.returnBy, { date: shortDate(s.returnBy) })), el('span', 'chip t-chip', relative(days)));
     } else if (s.state === 'warranty') {
@@ -265,8 +268,8 @@
       done.style.width = `${Math.round(s.elapsed * 100)}%`;
       bar.append(done);
       line.append(bar);
-      if (days <= SOON_DAYS) {
-        li.classList.add('soon');
+      if (mark(days)) {
+        li.classList.add(mark(days));
         line.append(el('span', 'chip t-chip', fill(T.endsIn, { when: relative(days) })));
       }
     } else {
@@ -301,7 +304,7 @@
       const first = returns[0];
       const days = toDays(first.s.returnBy) - toDays(day);
       $('sub').append(el('b', '', first.item.name), ` ${fill(T.soonest, { date: shortDate(first.s.returnBy), when: relative(days) })}`);
-      $('tiny').className = `tiny ${days <= URGENT_DAYS ? 'urgent' : ''}`;
+      $('tiny').className = `tiny ${mark(days)}`;
       $('tiny').append(el('span', 'chip t-chip', relative(days)), el('span', 'what', first.item.name));
     } else if (warranties.length) {
       const first = warranties[0];
