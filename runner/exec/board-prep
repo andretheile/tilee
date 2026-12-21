@@ -1,7 +1,9 @@
 #!/usr/bin/python3 -I
-# Prepares a workspace's volumes for this image. scripts/add-workspace runs it before every start
-# (compose.workspace.yaml's workspace-prep on a person's own computer), in a short-lived container
-# that has no network and only the rights for it: CHOWN, DAC_OVERRIDE, FOWNER and FSETID, as root.
+# Prepares a workspace's volumes for this image. scripts/add-workspace runs it every time, before it
+# makes the workspace's container (compose.workspace.yaml's workspace-prep, at every `up`, on a
+# person's own computer); a restart of the container, a reboot or a wake does not run it. It runs
+# in a short-lived container that has no network and only the rights for it: CHOWN, DAC_OVERRIDE,
+# FOWNER and FSETID, as root.
 #
 # The home volume holds one home per user of the image and the marker /home/.board-homes, which
 # says that the volumes are prepared: {"layout": "users", "phase": "done", "manifest": {}}.
@@ -51,7 +53,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from board_fs import DIR_FLAGS, Refused, keep_memory, mounted  # noqa: E402
+from board_fs import DIR_FLAGS, Refused, free_name, keep_memory, mounted  # noqa: E402
 
 HOME = '/home'
 REPO = '/workspace'
@@ -507,12 +509,10 @@ def prepare_kept(files_fd):
         st = None
     if st is not None and not (stat.S_ISDIR(st.st_mode) and st.st_uid == runner):
         stamp = time.strftime('%Y%m%d-%H%M%S', time.gmtime())
-        for i in range(1, 1000):
-            aside = f'{KEPT}.moved-aside-{stamp}' + (f'-{i}' if i > 1 else '')
-            try:
-                os.stat(aside, dir_fd=files_fd, follow_symlinks=False)
-            except FileNotFoundError:
-                break
+        try:
+            aside = free_name(files_fd, f'{KEPT}.moved-aside-{stamp}')
+        except Refused as e:
+            fail(f'{FILES}/{KEPT} is not the folder of kept originals and could not be moved aside: in {FILES}, {e}')
         os.rename(KEPT, aside, src_dir_fd=files_fd, dst_dir_fd=files_fd)
         say(f'note: {FILES}/{KEPT} was not the folder of kept originals; it was moved to {FILES}/{aside}, unchanged')
         st = None

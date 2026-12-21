@@ -49,7 +49,7 @@ import { readInside, realRoot } from './files.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { blockLibraryFile, HUB_RESERVE, libraryReport, SMALL_ACCOUNT, unblockLibraryFile } from './tile-libraries.ts';
 import { clearLeftoverFolders } from './account-stands.ts';
-import { mirrorSha, mirrorUnblocks, noteTakedowns, TAKEDOWNS_FILE, type Takedown } from './takedowns.ts';
+import { mirrorSha, mirrorUnblocks, noteTakedowns, TAKEDOWNS_FILE, TAKEDOWNS_REMEDY, type Takedown } from './takedowns.ts';
 
 const ADMIN_USAGE = `Usage: node hub/dist/admin.js <command>   (or: pnpm hub:admin <command>)
 
@@ -1088,7 +1088,7 @@ function noteLifting(config: HubConfig, now: () => number, subjects: readonly Om
   try {
     noteTakedowns(config.dataDir, subjects.map((s) => ({ ...s, down: false, at })));
   } catch (error) {
-    throw new Error(`could not note it in ${config.dataDir}/${TAKEDOWNS_FILE} (${(error as Error).message}), so nothing was lifted: the hub's user must be able to read and write that file`);
+    throw new Error(`could not note it in ${config.dataDir}/${TAKEDOWNS_FILE} (${(error as Error).message}), so nothing was lifted. ${TAKEDOWNS_REMEDY} Then lift it again.`);
   }
 }
 

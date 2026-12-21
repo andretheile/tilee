@@ -37,7 +37,7 @@ import { accountDeletedMail, ADMIN_MAILS, adminMail } from './mail-texts.ts';
 import { SCRUB_VACUUM_MAX_BYTES } from './sqlite-scrub.ts';
 import { AGENT_NAMES } from './shared/types.ts';
 import { removeSiteHostsOf } from './site-hosts.ts';
-import { applyTakedowns, forgetTakedowns } from './takedowns.ts';
+import { applyTakedowns, forgetTakedowns, TAKEDOWNS_FILE, TAKEDOWNS_REMEDY } from './takedowns.ts';
 import { releaseWorkspace } from './workspace-hold.ts';
 import { writeFileAtomic } from './files.ts';
 
@@ -799,7 +799,7 @@ export class AccountDeletions {
     try {
       forgetTakedowns(dataDir, [{ kind: 'account', subject: user }]);
     } catch (error) {
-      this.#options.log(`takedown.file-failed: ${(error as Error).message}`);
+      this.#options.log(`takedown.file-failed: ${path.join(dataDir, TAKEDOWNS_FILE)} keeps ${user}'s suspension (${(error as Error).message}). ${TAKEDOWNS_REMEDY}`);
     }
     await fs.promises.rm(path.join(dataDir, 'users', user), { recursive: true, force: true });
     await fs.promises.rm(path.join(dataDir, 'uploads', user), { recursive: true, force: true });

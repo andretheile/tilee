@@ -20,8 +20,27 @@ function withClient(code: string) {
   const script = path.join(dir, 'client.py');
   fs.writeFileSync(script, code);
   const gone: Array<{ user: ExecUser; message: string }> = [];
-  const exec = containerExec({ dir, ids: IDS, python: 'python3', script, endAllWaitMs: 800, answerWaitMs: 800, onUnreachable: (user, message) => gone.push({ user, message }) });
-  return { dir, exec, gone };
+  const projectGone: Array<{ slot: number; user: ExecUser; message: string }> = [];
+  const exec = containerExec({
+    dir,
+    ids: IDS,
+    python: 'python3',
+    script,
+    endAllWaitMs: 800,
+    answerWaitMs: 800,
+    onUnreachable: (user, message) => gone.push({ user, message }),
+    onProjectGone: (slot, user, message) => projectGone.push({ slot, user, message }),
+  });
+  return { dir, exec, gone, projectGone };
+}
+
+/** What a program started through `exec` as `user` fails with. */
+function startFails(exec: ReturnType<typeof containerExec>, user: ExecUser, dir: string) {
+  const child = exec.spawner(user)('/bin/true', [], { cwd: dir, env: {}, stdio: ['ignore', 'pipe', 'pipe'] });
+  return new Promise<NodeJS.ErrnoException>((resolve, reject) => {
+    child.on('error', resolve);
+    child.on('exit', () => reject(new Error('it exited without an error')));
+  });
 }
 
 /** A client that never answers, as one whose service was stopped. */
@@ -89,5 +108,29 @@ describe('a request a service does not answer', () => {
     await expect(exec.bridged('quiet')).rejects.toThrow(/the quiet service did not answer within 0.8 seconds \(bridged\)/);
     expect(Date.now() - started).toBeLessThan(8000);
     expect(gone.map((g) => g.user)).toEqual(['work', 'quiet']);
+  });
+});
+
+describe('the service of a project\'s user or command user that is gone', () => {
+  // board-start starts both again (RESTARTED): their project fails meanwhile, and the runner goes on.
+  it('fails its project when it does not answer in time, not the workspace', async () => {
+    const { dir, exec, gone, projectGone } = withClient(SILENT);
+    const errors = await Promise.all([startFails(exec, 'projcmd2' as ExecUser, dir), startFails(exec, 'project3' as ExecUser, dir)]);
+    expect(errors.map((e) => e.code)).toEqual(['ESERVICE', 'ESERVICE']);
+    expect(errors[0]!.message).toMatch(/the projcmd2 service did not answer within 0.8 seconds/);
+    expect(gone).toEqual([]);
+    expect(projectGone).toEqual([
+      { slot: 2, user: 'projcmd2', message: 'the projcmd2 service did not answer within 0.8 seconds' },
+      { slot: 3, user: 'project3', message: 'the project3 service did not answer within 0.8 seconds' },
+    ]);
+  });
+
+  it('fails its project when the client finds no service (ESERVICE), not the workspace', async () => {
+    const { dir, exec, gone, projectGone } = withClient('import json, os\nos.write(3, (json.dumps({"error": "ESERVICE", "message": "no service of projcmd1"}) + "\\n").encode())\n');
+    const error = await startFails(exec, 'projcmd1' as ExecUser, dir);
+    expect(error.code).toBe('ESERVICE');
+    expect(error.message).toMatch(/no service of projcmd1/);
+    expect(gone).toEqual([]);
+    expect(projectGone).toEqual([{ slot: 1, user: 'projcmd1', message: 'no service of projcmd1' }]);
   });
 });

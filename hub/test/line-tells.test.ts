@@ -84,9 +84,9 @@ const pageSays = async (widget: string, lines: unknown[], as = 'alice') => {
   expect((await world.api('PUT', '/api/now-lines', { as, body: { widget, lines } })).status).toBe(200);
 };
 const board = async (as = 'alice') => (await world.api<BoardResponse>('GET', '/api/board', { as })).body;
-/** The lines that reached the chat, after what the hub queued had time to go. */
+/** The lines that reached the chat, once nothing the hub queued is still on its way: a row leaves the outbox when its send was answered. */
 const toPhone = async (chat: number) => {
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  await vi.waitFor(() => expect(server().db.prepare('SELECT COUNT(*) AS n FROM telegram_outbox').get()).toEqual({ n: 0 }), { timeout: 10_000, interval: 20 });
   return telegram
     .to(chat)
     .map((m) => m.text)

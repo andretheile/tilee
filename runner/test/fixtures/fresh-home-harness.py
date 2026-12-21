@@ -12,6 +12,7 @@ import signal
 import socket
 import sys
 import time
+import tracemalloc
 
 sys.path.insert(0, sys.argv[1])
 import board_exec as b  # noqa: E402
@@ -153,6 +154,24 @@ say('clear', problems=problems, home=listing(os.path.join(unit, 'home')), shared
     outside=open(outside).read(), mode=oct(os.stat(os.path.join(unit, 'home')).st_mode & 0o777),
     other=b._clear_folder(other, uid + 1, True, [10]), others_left=listing(other))
 b.CLEAR_MAX_DEPTH = 64
+
+# Folders wider than one read of the system's listing holds (many thousand entries with long names):
+# a home with a sub-folder as wide, a shared folder of the user's own, and one of another user's
+# (uid + 1: every entry the test makes is the developer's), which is passed whatever the budget.
+WIDE = 4000
+wide = os.path.join(base, 'wide')
+for sub in ('home', os.path.join('home', 'sub'), 'shared', 'others'):
+    os.makedirs(os.path.join(wide, sub))
+    for i in range(WIDE):
+        with open(os.path.join(wide, sub, f'{i:05d}-' + 'n' * 200), 'w'):
+            pass
+tracemalloc.start()
+problems = b.clear_leftovers(os.path.join(wide, 'home'), uid, [os.path.join(wide, 'shared')])
+_, peak = tracemalloc.get_traced_memory()
+tracemalloc.stop()
+others = b._clear_folder(os.path.join(wide, 'others'), uid + 1, True, [1])
+say('wide', problems=problems, home=listing(os.path.join(wide, 'home')), shared=listing(os.path.join(wide, 'shared')), peak=peak,
+    others=others, others_left=len(os.listdir(os.path.join(wide, 'others'))))
 
 svc = start_service('script', lambda: home)
 status, printed, heard = run('script', FIRST)

@@ -518,7 +518,8 @@ BEGIN
     UNION ALL
     SELECT pg_catalog.format('the default of the domain %s', t.oid::regtype), t.typdefaultbin::text, pg_catalog.pg_get_expr(t.typdefaultbin, 0)
     FROM pg_catalog.pg_type t
-    WHERE t.typnamespace = sid AND t.typdefaultbin IS NOT NULL AND (touched IS NULL OR t.oid = ANY (touched))    UNION ALL
+    WHERE t.typnamespace = sid AND t.typdefaultbin IS NOT NULL AND (touched IS NULL OR t.oid = ANY (touched))
+    UNION ALL
     SELECT pg_catalog.format('the check %I of %s', k.conname, CASE WHEN k.conrelid <> 0 THEN k.conrelid::regclass::text ELSE 'the domain ' || k.contypid::regtype::text END), k.conbin::text, NULL
     FROM pg_catalog.pg_constraint k
     WHERE k.connamespace = sid AND k.conbin IS NOT NULL AND (touched IS NULL OR k.conrelid = ANY (touched) OR k.contypid = ANY (touched))
@@ -796,8 +797,8 @@ REVOKE ALL ON FUNCTION board.project_hold(oid, oid[]) FROM PUBLIC;
 -- the schema its slot holds, project<n>, board_project and restore anywhere (what this file grants
 -- them on the database and on pg_catalog's functions is not looked at); also a default privilege
 -- that would give them something later. An owner's own entry on what it owns is no right given to
--- it (a project's schema set aside by scripts/restore-database --project keeps its owner). Says each
--- in a notice.
+-- it (the objects of a project's schema that scripts/restore-database --project set aside keep their
+-- owner; the schema is db's meanwhile). Says each in a notice.
 CREATE OR REPLACE FUNCTION board.project_outside() RETURNS void
 LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 DECLARE

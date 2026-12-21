@@ -46,7 +46,7 @@ Run the checks and the suites your change can reach. None of these talks to a re
 
 The container tests make Docker objects named `board-…` and remove them at the end: run them on a machine meant for tests, never on a server that runs Tilee.
 
-The suites are held on Linux, where the workflow runs them. On macOS a few of their tests fail that pass there: in the provisioner, those of `test/start.test.ts` and `test/networks.test.ts` that read the host's routes (they need the `ip` command); in the runner, tests of `test/sites.test.ts`; and four browser tests about keys, in `keyboard.spec.ts` and `search.spec.ts`. The hub's tests that measure time can fail on a machine that is busy with something else: run such a file by itself before you look for a fault.
+The suites are held on Linux, where the workflow runs them. On macOS a few of their tests fail that pass there: in the provisioner, those of `test/start.test.ts` and `test/networks.test.ts` that read the host's routes (they need the `ip` command); in the runner, tests of `test/sites.test.ts`, the tests that start an exec service of `runner/exec/board_exec.py`, which needs `os.pipe2` and `prctl`, Linux's alone (all of `test/fresh-home.test.ts` and `test/compile-cache.test.ts`, two of `test/kept-services.test.ts` and one of `test/separation.test.ts`), and three of `test/board-prep.test.ts`, which need `os.O_PATH`; in the hub, one of `test/archive-tool.test.ts`, whose stand-in finds a folder's path in `/proc`; and four browser tests about keys, in `keyboard.spec.ts` and `search.spec.ts`. The hub's tests that measure time can fail on a machine that is busy with something else: run such a file by itself before you look for a fault.
 
 ### What runs on a pull request
 

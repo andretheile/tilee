@@ -239,7 +239,7 @@ describe('scripts/restore-database and the projects\' schemas', () => {
   ];
   // What is no project's: the schema board (db's), a schema of board_rw's under no project's name.
   const OTHERS = ['7; 2615 16390 SCHEMA - board db', '218; 1259 16403 TABLE board settled db', '8; 2615 16391 SCHEMA - Odd board_rw', '219; 1259 16404 TABLE Odd x board_rw', '3504; 0 0 ACL board FUNCTION guard() db'];
-  type Options = { fails?: boolean; tablesNow?: string; project?: string; slot?: string; dependents?: string; restoreFails?: boolean };
+  type Options = { fails?: boolean; tablesNow?: string; project?: string; slot?: string; dependents?: string; restoreFails?: boolean; putBackFails?: boolean; lendFails?: boolean };
   const server = (toc: string[], now: string[], o: Options = {}) => {
     const state = tmp('restore-state-');
     const bin = tmp('restore-bin-');
@@ -248,6 +248,8 @@ describe('scripts/restore-database and the projects\' schemas', () => {
     fs.writeFileSync(path.join(state, 'schemas-now'), now.map((n) => `${n}\n`).join(''));
     if (o.fails) fs.writeFileSync(path.join(state, 'schema-fails'), '');
     if (o.restoreFails) fs.writeFileSync(path.join(state, 'restore-fails'), '');
+    if (o.putBackFails) fs.writeFileSync(path.join(state, 'put-back-fails'), '');
+    if (o.lendFails) fs.writeFileSync(path.join(state, 'lend-fails'), '');
     fs.writeFileSync(path.join(state, 'tables-now'), o.tablesNow ?? '');
     fs.writeFileSync(path.join(state, 'slot'), o.slot ?? '');
     fs.writeFileSync(path.join(state, 'dependents'), o.dependents ?? '');
@@ -259,7 +261,7 @@ describe('scripts/restore-database and the projects\' schemas', () => {
       timeout: 60_000,
     });
     const read = (f: string) => (fs.existsSync(path.join(state, f)) ? fs.readFileSync(path.join(state, f), 'utf8') : '');
-    return { code: r.status, out: r.stdout + r.stderr, log: read('log').trim().split('\n'), restored: read('restored-list').trim().split('\n') };
+    return { code: r.status, out: r.stdout + r.stderr, log: read('log').trim().split('\n'), restored: read('restored-list').trim().split('\n'), restoreTemp: read('restore-temp') };
   };
   const RESTORED_AS = (who: string, lines: string[]) => lines.map((l) => `${who}: ${l}`);
 
@@ -285,6 +287,7 @@ describe('scripts/restore-database and the projects\' schemas', () => {
       'pg_restore --dbname=board --verbose --username=restore --role=proj_coach --no-owner --no-privileges',
       'lend back',
       'pg_restore --dbname=board --verbose --username=backup --no-owner',
+      'unlimit',
       'functions of public',
       'board-db schema coach',
       'board-db schema tides',
@@ -313,7 +316,7 @@ describe('scripts/restore-database and the projects\' schemas', () => {
     const named = /the dump taken before the restore, (\S+), holds them/.exec(r.out)![1];
     expect(r.out).toContain(`Dumped the database as it was to ${named}`);
     expect(r.log[1]).toBe('tables of coach,tides');
-    expect(r.log.slice(3)).toEqual(['remove schemas=coach,tides', 'board-db schema coach', 'board-db schema tides', 'pg_restore --dbname=board --verbose --username=backup --no-owner', 'functions of public', 'board-db schema coach', 'board-db schema tides']);
+    expect(r.log.slice(3)).toEqual(['remove schemas=coach,tides', 'board-db schema coach', 'board-db schema tides', 'pg_restore --dbname=board --verbose --username=backup --no-owner', 'unlimit', 'functions of public', 'board-db schema coach', 'board-db schema tides']);
     expect(r.restored).toEqual(RESTORED_AS('username=backup', PUBLIC));
   });
 
@@ -335,7 +338,7 @@ describe('scripts/restore-database and the projects\' schemas', () => {
   it('a workspace without a project puts back the dump\'s projects\' schemas, made first by the set-up', () => {
     const r = server([...PUBLIC, ...COACH], []);
     expect(r.code, r.out).toBe(0);
-    expect(r.log.slice(2)).toEqual(['remove schemas=', 'board-db schema coach', 'lend coach', 'pg_restore --dbname=board --verbose --username=restore --role=proj_coach --no-owner --no-privileges', 'lend back', 'pg_restore --dbname=board --verbose --username=backup --no-owner', 'functions of public', 'board-db schema coach']);
+    expect(r.log.slice(2)).toEqual(['remove schemas=', 'board-db schema coach', 'lend coach', 'pg_restore --dbname=board --verbose --username=restore --role=proj_coach --no-owner --no-privileges', 'lend back', 'pg_restore --dbname=board --verbose --username=backup --no-owner', 'unlimit', 'functions of public', 'board-db schema coach']);
     expect(r.out).not.toMatch(/The dump holds nothing of project/);
   });
 
@@ -372,9 +375,13 @@ describe('scripts/restore-database and the projects\' schemas', () => {
         'lend ledger',
         'pg_restore --dbname=board --verbose --username=restore --role=proj_ledger --no-owner --no-privileges --single-transaction',
         'lend back',
+        'unlimit',
         'drop aside ledger-before-restore',
         'board-db schema ledger',
       ]);
+      // The bound on temporary files reaches restore's loan too (what --max-bytes leaves, less a sixteenth).
+      expect(r.out).toContain('Temporary files of the restore are limited to 91551 kB');
+      expect(r.restoreTemp).toBe('91551kB');
       expect(r.restored).toEqual(RESTORED_AS('role=proj_ledger', [LEDGER[1]!, LEDGER[2]!, LEDGER[3]!]));
     });
 
@@ -382,14 +389,42 @@ describe('scripts/restore-database and the projects\' schemas', () => {
       const r = server(LEDGER, [], { project: 'ledger' });
       expect(r.code, r.out).toBe(0);
       expect(r.out).toContain('replaced: nothing (there is no schema ledger yet; the set-up makes it)');
-      expect(r.log).toEqual(['lend back', 'board-db schema ledger', 'lend ledger', 'pg_restore --dbname=board --verbose --username=restore --role=proj_ledger --no-owner --no-privileges --single-transaction', 'lend back', 'board-db schema ledger']);
+      expect(r.log).toEqual(['lend back', 'board-db schema ledger', 'lend ledger', 'pg_restore --dbname=board --verbose --username=restore --role=proj_ledger --no-owner --no-privileges --single-transaction', 'lend back', 'unlimit', 'board-db schema ledger']);
     });
 
     it('when the putting back fails (a run made a table meanwhile), the new schema goes and the one set aside comes back: nothing was changed, and it says so', () => {
       const r = server(LEDGER, ['ledger'], { project: 'ledger', slot: '1', restoreFails: true });
       expect(r.code).toBe(1);
       expect(r.out).toContain('A run of the project (its refresh or a job) made something in the schema ledger while the dump was put back, so the putting back failed whole, and nothing was changed: the project\'s schema ledger is as it was. Run this again while the tile is idle.');
-      expect(r.log.slice(-4)).toEqual(['pg_restore --dbname=board --verbose --username=restore --role=proj_ledger --no-owner --no-privileges --single-transaction', 'lend back', 'put aside back ledger-before-restore', 'board-db schema ledger']);
+      expect(r.log.slice(-5)).toEqual(['pg_restore --dbname=board --verbose --username=restore --role=proj_ledger --no-owner --no-privileges --single-transaction', 'lend back', 'unlimit', 'put aside back ledger-before-restore', 'board-db schema ledger']);
+    });
+
+    it('when the schema set aside cannot be put back either, it says where it is and how to put it back, and nothing runs after; when only the set-up fails afterwards, it says that the schema has its name but is closed', () => {
+      const r = server(LEDGER, ['ledger'], { project: 'ledger', slot: '1', restoreFails: true, putBackFails: true });
+      expect(r.code).toBe(1);
+      expect(r.out).toMatch(/The dump's schema ledger could not be put back, and the project's schema as it was could not be put back in its place either: it is in the schema "ledger-before-restore", and \S+-ledger-before-restore\.dump holds it \(to put it back, as db: drop schema ledger cascade; alter schema "ledger-before-restore" rename to ledger; then runner\/exec\/board-db schema ledger \(scripts\/ws ann --as db \.\.\.\)\)\. ERROR: {2}canceling statement due to lock timeout/);
+      expect(r.out).not.toMatch(/nothing was changed|is as it was|Interrupted/);
+      // Neither the set-up nor a second try on the way out.
+      expect(r.log.slice(-3)).toEqual(['lend back', 'unlimit', 'put aside back ledger-before-restore']);
+
+      const closed = server(LEDGER, ['ledger'], { project: 'ledger', slot: '1', fails: true });
+      expect(closed.code).toBe(1);
+      expect(closed.out).toMatch(/The dump's schema ledger could not be put back\. The project's schema as it was has its name again, but it is still closed: runner\/exec\/board-db schema ledger, as db in board-ws-ann, gives it its owner and rights back; \S+-ledger-before-restore\.dump holds it as it was\. board-db: the schema could not be made/);
+      expect(closed.out).not.toMatch(/nothing was changed|is as it was before|Interrupted/);
+      expect(closed.log.slice(-3)).toEqual(['board-db schema ledger', 'put aside back ledger-before-restore', 'board-db schema ledger']);
+    });
+
+    it('cut off while the schema is set aside, it puts it back on the way out and says how that went; the bound and the loan are taken back all the same', () => {
+      const back = server(LEDGER, ['ledger'], { project: 'ledger', slot: '1', lendFails: true });
+      expect(back.code).not.toBe(0);
+      expect(back.out).toContain("Interrupted: the project's schema ledger is as it was before.");
+      expect(back.log.slice(-6)).toEqual(['board-db schema ledger', 'lend ledger', 'put aside back ledger-before-restore', 'board-db schema ledger', 'unlimit', 'lend back']);
+
+      const stuck = server(LEDGER, ['ledger'], { project: 'ledger', slot: '1', lendFails: true, putBackFails: true });
+      expect(stuck.code).not.toBe(0);
+      expect(stuck.out).toMatch(/Interrupted: the project's schema ledger could not be put back as it was; it is in the schema "ledger-before-restore", and \S+-ledger-before-restore\.dump holds it \(to put it back, as db: drop schema ledger cascade; alter schema "ledger-before-restore" rename to ledger; then runner\/exec\/board-db schema ledger/);
+      expect(stuck.out).not.toMatch(/is as it was before/);
+      expect(stuck.log.slice(-4)).toEqual(['lend ledger', 'put aside back ledger-before-restore', 'unlimit', 'lend back']);
     });
 
     it('refuses a dump without that schema, a name that is no project\'s, and changes nothing', () => {

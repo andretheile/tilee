@@ -38,7 +38,9 @@ const NO_SHADOW = '0 0 0 0 transparent';
 /**
  * The tokens a theme is drawn with on this device. In lite, tiles are solid (their text colours then
  * need no help against what shows through) and have neither shadow nor glow (`none`, as in every
- * style that has no glow); the shell and every tile's page get these, never theme.json.
+ * style that has no glow); the shell and the pages of the person's own tiles get these, never
+ * theme.json. A tile of another account gets `tokensForAnotherAccount` of them, which are its
+ * style's own: its page keeps that style's shadow and glow.
  */
 export function drawnTheme(theme: ThemeFile, systemPrefersDark: boolean): ThemeTokens {
   if (!lite) return resolveTheme(theme, systemPrefersDark);

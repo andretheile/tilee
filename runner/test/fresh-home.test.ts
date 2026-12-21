@@ -64,4 +64,14 @@ describe('a run of a user that runs tiles\' code starts with nothing of the runs
   it('the clearing opens closed folders, takes apart a tree deeper than it goes, never follows a link, closes the home, and in a shared folder takes only the user\'s own', () => {
     expect(steps.get('clear')).toEqual({ step: 'clear', problems: [[], []], home: [], shared: [], outside: 'stays', mode: '0o700', other: [], others_left: ['not-mine'] });
   });
+
+  it('the clearing walks a folder of thousands of entries without holding their names and misses none while it removes them; another user\'s entries stay and cost nothing of its budget', () => {
+    const wide = steps.get('wide')!;
+    expect(wide).toMatchObject({ problems: [[], []], home: [], shared: [], others_left: 4000 });
+    // 4,000 names of over 200 characters in one folder are about 1 MB as a list; read a few at a
+    // time, the clearing holds a small part of that at any moment.
+    expect(wide.peak).toBeLessThan(200_000);
+    // With a budget of one entry, 4,000 of another user's are passed without a problem.
+    expect(wide.others).toEqual([]);
+  });
 });
