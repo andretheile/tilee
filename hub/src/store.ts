@@ -29,6 +29,10 @@
 // The same file keeps the board's order for a day that the routine which arranges the board sent
 // (arranged.ts): one row, never in an export; an import of an archive drops it.
 //
+// The same file keeps what a tile's data was before its last changes, so that one can be undone, and who
+// wrote what is there now (earlier-data.ts says what is kept and for how long). They do not count
+// toward the limit for stored data, and keeping them never makes a write fail.
+//
 // The same file keeps the last answer of each widget's query, so that a board
 // still shows something while its workspace restarts: per widget, query and parameters, the last
 // answer the database gave, with when it gave it. Nothing else of a query's rows is kept anywhere.
@@ -44,8 +48,27 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Worker } from 'node:worker_threads';
 import { accountStands } from './account-stands.ts';
-import { secureDelete } from './accounts.ts';
+import { secureDelete, transaction } from './accounts.ts';
 import { USER_ID_PATTERN } from './config.ts';
+import {
+  beforeRun,
+  dropAll,
+  dropEarlier,
+  dropOld,
+  dropTiles,
+  EARLIER_BUDGET_BYTES,
+  EARLIER_COLUMNS,
+  EARLIER_SCHEMA,
+  forgetNames,
+  hasTables,
+  keepBefore,
+  listEarlier,
+  oneEarlier,
+  UNKNOWN_WRITER,
+  type DataWriter,
+  type EarlierRecord,
+  type UnnamedWriters,
+} from './earlier-data.ts';
 import { Database } from './sqlite-db.ts';
 import { scrubFile, type ScrubAnswer } from './sqlite-scrub.ts';
 import { WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN } from './shared/types.ts';
@@ -74,6 +97,8 @@ interface Row {
 interface WriteOptions {
   /** Who writes: a person's user id, or null for a script or an agent. */
   by?: string | null;
+  /** What writes, for the contents it replaces (earlier-data.ts); left out, it is unknown. */
+  writer?: DataWriter;
   /**
    * The `updatedAt` the write is based on, null for "nothing stored yet"; left out, the write
    * replaces whatever is there.
@@ -142,8 +167,12 @@ interface StoreOptions {
   limitBytes?: number;
   /** How much a user's kept answers may take (tests make it smaller). */
   answersBudgetBytes?: number;
-  /** The clock for when a widget's data was left behind (tests move it). */
+  /** How much a user's earlier contents may take (tests make it smaller). */
+  earlierBudgetBytes?: number;
+  /** The clock for when a widget's data was left behind, and for earlier contents (tests move it). */
   now?: () => number;
+  /** Where a line goes about earlier contents that could not be kept. */
+  log?: (line: string) => void;
   /** How many accounts' files are open at most (tests make it smaller). */
   openFiles?: number;
 }
@@ -217,7 +246,7 @@ const SCHEMA = `
     routine_title TEXT,
     at            TEXT
   ) STRICT;
-`;
+${EARLIER_SCHEMA}`;
 
 /** The columns of each table of SCHEMA. */
 const COLUMNS: Record<string, readonly string[]> = {
@@ -227,6 +256,7 @@ const COLUMNS: Record<string, readonly string[]> = {
   now_lines: ['widget', 'lines', 'updated_at'],
   tile_lines: ['widget', 'lines', 'updated_at'],
   board_arranged: ['id', 'day', 'writes', 'entries', 'run', 'routine_id', 'routine_title', 'at'],
+  ...EARLIER_COLUMNS,
 };
 
 /** What a file's tables lack of SCHEMA's columns, such as "widget_data without by_id, size"; null when nothing. */
@@ -258,14 +288,22 @@ export class DataStore {
   readonly #versions = new Map<string, number>();
   readonly #limit: number;
   readonly #answersBudget: number;
+  readonly #earlierBudget: number;
+  readonly #log: (line: string) => void;
+  /** Per open file: who wrote last in a tile that may not name them (earlier-data.ts). */
+  readonly #unnamed = new Map<string, UnnamedWriters>();
   /** The threads that scrub a file now, ended when the store closes. */
   readonly #scrubbing = new Set<Worker>();
   readonly #now: () => number;
+  /** Closed for good: a sweep that is going stops. */
+  #closed = false;
 
   constructor(dataDir: string, options: StoreOptions = {}) {
     this.#dataDir = dataDir;
     this.#limit = options.limitBytes ?? DEFAULT_DATA_LIMIT_BYTES;
     this.#answersBudget = options.answersBudgetBytes ?? ANSWERS_BUDGET_BYTES;
+    this.#earlierBudget = options.earlierBudgetBytes ?? EARLIER_BUDGET_BYTES;
+    this.#log = options.log ?? ((line) => console.error(line));
     this.#now = options.now ?? Date.now;
     this.#openFiles = options.openFiles ?? OPEN_FILES;
   }
@@ -325,6 +363,11 @@ export class DataStore {
    * base names exactly one version.
    */
   write(user: string, widget: string, json: string, options: WriteOptions): WriteResult {
+    return this.#write(user, widget, json, options, true);
+  }
+
+  /** `keep`: whether the contents it replaces are kept; without, only the data is written. */
+  #write(user: string, widget: string, json: string, options: WriteOptions, keep: boolean): WriteResult {
     assertWidget(widget);
     const db = this.#db(user);
     db.exec('BEGIN IMMEDIATE');
@@ -352,6 +395,33 @@ export class DataStore {
         if (Number.isFinite(last) && time <= last) time = last + 1;
       }
       const updatedAt = new Date(time).toISOString();
+      if (keep) {
+        db.exec('SAVEPOINT earlier');
+        try {
+          keepBefore(db, {
+            widget,
+            previous,
+            json,
+            updatedAt,
+            by: options.by ?? null,
+            writer: options.writer ?? UNKNOWN_WRITER,
+            owner: user,
+            now: this.#now(),
+            budgetBytes: this.#earlierBudget,
+            unnamed: this.#unnamedOf(user),
+          });
+          db.exec('RELEASE earlier');
+        } catch (error) {
+          // The data itself is written all the same: who wrote it is then unknown. The error's text could
+          // quote the contents, so only its kind is said.
+          this.#log(`data.earlier-not-kept @${user} ${widget}: ${(error as { errstr?: string }).errstr ?? (error as Error).name}`);
+          this.#unnamedOf(user).delete(widget);
+          // Some errors of the file (a full disk) end the whole transaction.
+          if (!db.isTransaction) return this.#write(user, widget, json, options, false);
+          db.exec('ROLLBACK TO earlier');
+          db.exec('RELEASE earlier');
+        }
+      }
       // A widget that is written is there: whatever said it was gone is over.
       db.prepare(
         `INSERT INTO widget_data (widget, json, updated_at, by_id, size, gone_since) VALUES (?, ?, ?, ?, ?, NULL)
@@ -362,20 +432,90 @@ export class DataStore {
       this.#used.set(user, used - before + size);
       return { ok: true, updatedAt };
     } catch (error) {
-      db.exec('ROLLBACK');
+      if (db.isTransaction) db.exec('ROLLBACK');
       throw error;
     }
   }
 
+  #unnamedOf(user: string): UnnamedWriters {
+    let writers = this.#unnamed.get(user);
+    if (!writers) this.#unnamed.set(user, (writers = new Map()));
+    return writers;
+  }
+
+  // --- earlier contents (earlier-data.ts) ---------------------------------------------------------
+
+  /** What a widget's data was before its last changes, the newest first: when, by whom and what changed, never the contents. */
+  earlier(user: string, widget: string): EarlierRecord[] {
+    assertWidget(widget);
+    return listEarlier(this.#db(user), widget, this.#now());
+  }
+
+  /** One of them with its contents (JSON text), to be put back; null when it is gone. */
+  earlierContents(user: string, widget: string, id: number): (EarlierRecord & { json: string }) | null {
+    assertWidget(widget);
+    return oneEarlier(this.#db(user), widget, id, this.#now());
+  }
+
+  /** What undoing a run's change of the widget's data would put back (beforeRun, earlier-data.ts). */
+  beforeRun(user: string, widget: string, run: string, by: string | null): ReturnType<typeof beforeRun> {
+    assertWidget(widget);
+    return beforeRun(this.#db(user), widget, run, by, this.#now());
+  }
+
+  /** Deletes a widget's earlier contents, their bytes included; its data stays. Returns how many went. */
+  dropEarlier(user: string, widget: string): number {
+    assertWidget(widget);
+    const db = this.#db(user);
+    const gone = transaction(db, () => dropEarlier(db, widget));
+    if (gone > 0) this.#emptyLog(db);
+    return gone;
+  }
+
+  /**
+   * Deletes what is older than earlier contents are kept, in every account's file, also of accounts
+   * nobody writes to any more: one file at a time, the loop let run between them. Returns how many went.
+   */
+  async sweepEarlier(): Promise<number> {
+    const names = await fs.promises.readdir(path.join(this.#dataDir, 'users')).catch(() => [] as string[]);
+    let gone = 0;
+    for (const user of names) {
+      if (this.#closed) break;
+      if (USER_ID_PATTERN.test(user)) gone += this.#inFile(user, (db) => (hasTables(db) ? dropOld(db, this.#now()) : 0));
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    return gone;
+  }
+
   /**
    * The last writer of `widget`'s data becomes nobody where it is one of
-   * `persons`, whose yes to the tile just ended; the data and its version stay as they are. Returns
-   * whether it was one of them.
+   * `persons`, whose yes to the tile just ended, and so do they among its earlier contents; the data
+   * and its version stay as they are. Returns whether it was one of them.
    */
   forgetWriters(user: string, widget: string, persons: readonly string[]): boolean {
     assertWidget(widget);
     if (persons.length === 0) return false;
-    return this.#db(user).prepare('UPDATE widget_data SET by_id = NULL WHERE widget = ? AND by_id IN (SELECT value FROM json_each(?))').run(widget, JSON.stringify(persons)).changes > 0;
+    const db = this.#db(user);
+    this.#unnamed.get(user)?.delete(widget);
+    const changed = transaction(db, () => ({
+      last: db.prepare('UPDATE widget_data SET by_id = NULL WHERE widget = ? AND by_id IN (SELECT value FROM json_each(?))').run(widget, JSON.stringify(persons)).changes > 0,
+      named: forgetNames(db, persons, widget),
+    }));
+    // The log still holds the rows as they were.
+    if (changed.last || changed.named.earlier + changed.named.present > 0) this.#emptyLog(db);
+    return changed.last;
+  }
+
+  /** The file's log written back and emptied, unless another connection holds it: tried once, without waiting. */
+  #emptyLog(db: DatabaseSync): void {
+    try {
+      db.exec('PRAGMA busy_timeout = 0');
+      db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+    } catch {
+      // Held: the log is written back and cut later, as after any write.
+    } finally {
+      db.exec('PRAGMA busy_timeout = 2000');
+    }
   }
 
   /**
@@ -398,6 +538,8 @@ export class DataStore {
       db.prepare('UPDATE widget_data SET gone_since = NULL WHERE widget IN (SELECT value FROM json_each(?)) AND gone_since IS NOT NULL').run(names);
       const gone = db.prepare('SELECT widget, size FROM widget_data WHERE gone_since IS NOT NULL AND gone_since <= ?').all(cutoff) as { widget: string; size: number }[];
       db.prepare('DELETE FROM widget_data WHERE gone_since IS NOT NULL AND gone_since <= ?').run(cutoff);
+      dropTiles(db, gone.map((row) => row.widget));
+      dropOld(db, this.#now());
       // An own tile's lines in Now go at once with the tile: they are said again by its code alone.
       // Those of other people's tiles (`@owner/name`) go when the board is read (NowLines.list).
       db.prepare("DELETE FROM now_lines WHERE widget NOT LIKE '@%' AND widget NOT IN (SELECT value FROM json_each(?))").run(names);
@@ -679,6 +821,9 @@ export class DataStore {
       if (keepSince) db.prepare('DELETE FROM widget_data WHERE updated_at < ?').run(keepSince);
       else db.prepare('DELETE FROM widget_data').run();
       db.prepare('DELETE FROM query_answers').run();
+      // What the replaced data was before goes with it, and an archive holds none.
+      dropAll(db);
+      this.#unnamed.delete(user);
       const insertWidget = db.prepare('INSERT INTO widget_data (widget, json, updated_at, by_id, size, gone_since) VALUES (?, ?, ?, ?, ?, ?)');
       for (const item of data.widgets) {
         if (keep.has(item.widget)) continue;
@@ -714,8 +859,8 @@ export class DataStore {
   }
 
   /**
-   * For a deleted account: other accounts' data that names `person` as its last writer names nobody
-   * instead; the data and its versions stay. Done in pieces, one account's file at a time with the
+   * For a deleted account: other accounts' data that names `person` as its last writer, or among its
+   * earlier contents, names nobody instead; the data and its versions stay. Done in pieces, one account's file at a time with the
    * loop let run between them, so that no deletion holds the hub. `owners` first (those whose tiles
    * the person could write, found before the person's rows went), then, with `everywhere`, every
    * other account's file that exists (a share that ended earlier left the name where the person wrote
@@ -764,6 +909,20 @@ export class DataStore {
   }
 
   #forgetWriterOf(person: string, user: string): number {
+    this.#unnamed.delete(user);
+    return this.#inFile(user, (db) =>
+      // The rows' earlier bytes are overwritten, not only freed.
+      secureDelete(db, () => {
+        const last = Number(db.prepare('UPDATE widget_data SET by_id = NULL WHERE by_id = ?').run(person).changes);
+        const named = forgetNames(db, [person], null);
+        // Both tables name the writer of the same contents.
+        return Math.max(last, named.present) + named.earlier;
+      }),
+    );
+  }
+
+  /** Runs `fn` on the user's file if it exists, on a connection of its own when the file is not open here; 0 when it cannot. */
+  #inFile(user: string, fn: (db: DatabaseSync) => number): number {
     if (!fs.existsSync(this.pathFor(user))) return 0;
     const open = this.#databases.get(user);
     let db: DatabaseSync | null = open ?? null;
@@ -772,9 +931,7 @@ export class DataStore {
         db = new DatabaseSync(this.pathFor(user));
         db.exec('PRAGMA busy_timeout = 2000; PRAGMA secure_delete = ON;');
       }
-      // The rows' earlier bytes are overwritten, not only freed.
-      const one = db;
-      return secureDelete(one, () => Number(one.prepare('UPDATE widget_data SET by_id = NULL WHERE by_id = ?').run(person).changes));
+      return fn(db);
     } catch {
       // A file another step removed meanwhile, one that is not a database, or one whose widget_data
       // has no `by_id` (which #db refuses to open): nothing of the person in it.
@@ -796,6 +953,7 @@ export class DataStore {
   }
 
   close(): void {
+    this.#closed = true;
     for (const worker of this.#scrubbing) void worker.terminate();
     this.#scrubbing.clear();
     for (const user of [...this.#databases.keys()]) this.#close(user);
@@ -827,6 +985,7 @@ export class DataStore {
     this.#used.delete(user);
     this.#answerBytes.delete(user);
     this.#versions.delete(user);
+    this.#unnamed.delete(user);
   }
 
   /**
