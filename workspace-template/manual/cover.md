@@ -84,4 +84,4 @@ execFileSync(process.execPath, [BOARD_CLI, 'now', 'say', WIDGET, '-'], { input: 
 
 ## Closing
 
-The board closes the sheet with its close button, Escape and the browser's Back. Never rely on Escape to close anything of the page's own (a form, a menu, a confirmation) that the person cannot also close by a button: a phone has no Escape key. Every action must work with the keyboard, and nothing may need hover.
+The board closes the sheet with its close button, Escape and the browser's Back. Escape does so also while the keyboard is in the tile, unless the page used the key itself: it closed or changed something at once in its `keydown` listener, or called `event.preventDefault()`. A listener that answers later, after an `await` or a timer, calls `event.preventDefault()`, or the whole tile closes with it. Never rely on Escape to close anything of the page's own (a form, a menu, a confirmation) that the person cannot also close by a button: a phone has no Escape key. Every action must work with the keyboard, and nothing may need hover.

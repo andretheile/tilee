@@ -4393,6 +4393,11 @@ export type WidgetToShellMessage =
    * only shortly after the person's own press or key while this frame has the keyboard.
    */
   | { type: 'board:mark'; id: number | string; key: string; keys?: string[]; value?: unknown; clear?: 'mine' | 'all' }
+  /**
+   * One of the board's own keys, pressed while the keyboard was in the tile and not used by the tile:
+   * these two names and no other, never a key of what is typed there.
+   */
+  | { type: 'board:key'; key: 'Escape' | 'Meta+K' }
   /** The tile's lines for Now (`board.setNow`), as it sent them; the page checks them (nowLinesOf). */
   | { type: 'board:now'; id: number | string; lines: unknown };
 

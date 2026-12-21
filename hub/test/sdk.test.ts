@@ -43,8 +43,11 @@ function tokens(text: string, comments: Array<[number, number]> = []): string[] 
   return out;
 }
 
-/** The bound on the inlined SDK's size: a little over its 40,840 bytes of 2026-12-17 (see the test below). */
-const SDK_MAX_BYTES = 41_000;
+/**
+ * The bound on the inlined SDK's size: a little over its 43,116 bytes of 2026-12-21, when the board's own keys
+ * began to work from inside a tile and a line of Today got its day (see the test below).
+ */
+const SDK_MAX_BYTES = 43_300;
 
 describe('widget SDK source', () => {
   it('is inlined without its comment lines, and every other token is as in the file', () => {
