@@ -43,6 +43,7 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | `node tools/mcp-check/mcp-check.mjs` | Apps with access from end to end against a real hub process in server mode with `MCP=on`, without a browser or a real vendor: discovery, registration, consent, tokens, MCP calls in both generations of the protocol, refresh with reuse, revocation; one line per step (it waits a minute for a refresh token's grace) | Node |
 | `tools/own-machine-check` | A workspace on a person's own computer, built and started as `compose.workspace.yaml` does, and what it made | Docker |
 | `E2E_CONTAINERS=1 pnpm exec playwright test -c e2e/playwright.config.ts --workers=1 <spec>` | The real hub, provisioner and workspaces in containers, driven by a browser: `containers`, `provisioner-containers`, `sleep-containers`, `archive-containers` | Docker |
+| `pnpm audit` | The packages of the lock file against the advisories of the npm registry; it needs the network. Not part of the workflow, so that an advisory published overnight does not stop unrelated pull requests: run it now and then and before a release. One advisory is ignored on purpose (`auditConfig` in `pnpm-workspace.yaml`: the folder `provisioner` has the name of a malicious package), so "1 ignored" is as it should be and the exit code is 0 when nothing else is found | Node, pnpm |
 
 The container tests make Docker objects named `board-…` and remove them at the end: run them on a machine meant for tests, never on a server that runs Tilee.
 
