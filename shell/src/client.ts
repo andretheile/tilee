@@ -673,6 +673,16 @@ export function canReach(workspace: WorkspaceStatus | null | undefined): boolean
   return workspace.online || Boolean(workspace.sleep && workspace.sleep.state !== 'awake');
 }
 
+/** The board with these refreshes in place of what it has of them. */
+function withRefreshes(board: BoardResponse, statuses: Record<string, RefreshStatus>): BoardResponse {
+  const widgets = { ...board.widgets };
+  for (const [name, refresh] of Object.entries(statuses)) {
+    const widget = widgets[name];
+    if (widget?.refresh) widgets[name] = { ...widget, refresh };
+  }
+  return { ...board, widgets };
+}
+
 /** After the runner wrote an edit, how long the page waits for the board to show it. */
 const EDIT_SETTLE_MS = 15_000;
 
@@ -1150,7 +1160,7 @@ const LOADS = {
   pageSettings: { path: '/api/me/page', event: 'page', on: 'loaded', resync: 'loaded' },
   pageAccounts: { path: '/api/page-accounts' },
   pushAddresses: { path: '/api/push-addresses', event: 'push-addresses', on: 'loaded', resync: 'loaded' },
-  // Messages outside the board: paired, unpaired or switched, also by the bot.
+  // Notifications: paired, unpaired or switched, also by the bot.
   channels: { path: '/api/channels', event: 'channels', on: 'loaded', resync: 'loaded' },
   // Files given to the person: given, removed, or gone with their widget.
   givenFiles: { path: '/api/files', event: 'given-files', on: 'loaded', resync: 'loaded' },
@@ -1312,6 +1322,8 @@ export class BoardClient implements DataSource {
    */
   #missedFirst = false;
   #boardRequest = 0;
+  /** The refreshes the stream told of since the last request for the board began: its answer may be older than they are. */
+  #refreshedSince: Record<string, RefreshStatus> = {};
   #running = false;
   /** A request for the notices is on its way; `#noticesAgain`: one more is asked for after it. */
   #noticesLoading = false;
@@ -1438,14 +1450,9 @@ export class BoardClient implements DataSource {
       void this.loadSecrets();
     });
     on<{ widgets: Record<string, RefreshStatus> }>('refresh', ({ widgets: statuses }) => {
+      Object.assign(this.#refreshedSince, statuses);
       const board = this.#state.board;
-      if (!board) return;
-      const widgets = { ...board.widgets };
-      for (const [name, refresh] of Object.entries(statuses)) {
-        const widget = widgets[name];
-        if (widget?.refresh) widgets[name] = { ...widget, refresh };
-      }
-      this.#set({ board: { ...board, widgets } });
+      if (board) this.#set({ board: withRefreshes(board, statuses) });
     });
     on<TriggerOutcome>('trigger', (outcome) => this.#settleTrigger(outcome));
 
@@ -1605,6 +1612,7 @@ export class BoardClient implements DataSource {
 
   async refreshBoard(): Promise<void> {
     const request = ++this.#boardRequest;
+    this.#refreshedSince = {};
     const view = this.#state.view;
     try {
       // While the server restarts this waits quietly; the banner says so (reach.ts).
@@ -1614,8 +1622,9 @@ export class BoardClient implements DataSource {
         return;
       }
       if (!res.ok) throw await errorFrom(res);
-      const board = (await res.json()) as BoardResponse;
+      const answer = (await res.json()) as BoardResponse;
       if (request !== this.#boardRequest) return;
+      const board = withRefreshes(answer, this.#refreshedSince);
       const firstLoad = this.#state.auth !== 'signed-in';
       this.#set({ board, loadError: null, auth: 'signed-in' });
       if (board.mode === 'server' && board.user) this.#reportsOnBoard(board.user, board.arranged?.at ?? null);

@@ -200,7 +200,7 @@ It takes only the schema `coach` of the dump and refuses a dump that has none. I
 
 ### "Check"
 
-In Settings, Agent sign-in, per signed-in agent. The runner runs two short runs with a fixed instruction, one builder and one assistant run, and looks for itself where it can: whether commands run as `work` and `quiet`, whether the CLI's file tools and commands are refused its sign-in (through links too), whether an assistant's commands reach the network, and whether the CLI's own web tools keep the internet level. The report holds only the runner's own words. A check uses the person's allowance for two short runs, and at `search` and `sites` one search. A new version of a CLI sets its points back to "not confirmed yet".
+In Settings, Your AI, per signed-in agent. The runner runs two short runs with a fixed instruction, one builder and one assistant run, and looks for itself where it can: whether commands run as `work` and `quiet`, whether the CLI's file tools and commands are refused its sign-in (through links too), whether an assistant's commands reach the network, and whether the CLI's own web tools keep the internet level. The report holds only the runner's own words. A check uses the person's allowance for two short runs, and at `search` and `sites` one search. A new version of a CLI sets its points back to "not confirmed yet".
 
 ### Looking at a running workspace
 

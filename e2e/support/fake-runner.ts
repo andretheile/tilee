@@ -243,6 +243,7 @@ interface RefreshStatus {
   message: string;
   /** Declared secrets that were not set for the last run. */
   missingSecrets?: string[];
+  retrying?: boolean;
 }
 
 /** One step of a connect script, as the real runner posts it. */
@@ -924,7 +925,7 @@ export class FakeRunner {
     const when = new Date(target.at).toISOString().slice(0, 16).replace('T', ' ');
     this.commits.unshift({
       sha: shaFor('restore'),
-      message: `Restore the board from ${when} (${sha.slice(0, 7)})`,
+      message: `Restore the board from ${when} UTC (${sha.slice(0, 7)})`,
       at: new Date().toISOString(),
       author: 'runner',
       files: { ...target.files },

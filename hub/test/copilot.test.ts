@@ -111,7 +111,7 @@ describe('signing in, and a run', () => {
     });
     const notices = (await world.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body.messages.filter((m) => m.role === 'notice');
     expect(notices.map((m) => [m.notice, m.text])).toEqual([
-      ['failed', 'The organisation that pays for your subscription has switched GitHub Copilot CLI off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another agent in Settings, Agent sign-in.'],
+      ['failed', 'The organisation that pays for your subscription has switched GitHub Copilot CLI off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another agent in Settings, Your AI.'],
     ]);
     // An ended login still asks for a sign-in, as for every agent.
     expect((await send('Again', 'assistant')).status).toBe(202);

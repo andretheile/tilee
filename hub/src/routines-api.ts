@@ -465,7 +465,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
       case 'unavailable':
         return apiError(c, 409, 'agent_unavailable', result.message ?? 'your agent is paused, or the time you chose for it is up');
       case 'took_over':
-        return apiError(c, 409, 'agent_took_over', 'another agent took over the chat by itself when yours was signed out; choose the agent for routines in Settings, Agent sign-in first');
+        return apiError(c, 409, 'agent_took_over', 'another agent took over the chat by itself when yours was signed out; choose the agent for routines in Settings, Your AI, first');
     }
   });
 

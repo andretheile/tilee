@@ -26,7 +26,7 @@
 //   share / shared   teilen / geteilt; "Share" (Knopf): Teilen; shared with me: mit mir geteilt
 //   public link      öffentlicher Link
 //   list (audience)  Liste
-//   secret           Secret (das Secret, die Secrets)
+//   secret           Schlüssel (der Schlüssel); mehrere: Schlüssel und Passwörter
 //   job              Job (der Job)
 //   invitation       Einladung; invite (verb): einladen
 //   Check (button)   Prüfen; a check: Prüfung
@@ -94,7 +94,7 @@ export const de = {
   Routines: 'Routinen',
   Save: 'Speichern',
   'Search and your sites': 'Suchen und deine Websites',
-  Secrets: 'Secrets',
+  Secrets: 'Schlüssel und Passwörter',
   Settings: 'Einstellungen',
   'Shared with me': 'Mit mir geteilt',
   'Sign in': 'Anmelden',
@@ -181,9 +181,9 @@ export const de = {
   'Page settings': 'Seiteneinstellungen',
   // The settings' headings, and the names of their entries.
   Data: 'Daten',
-  'Agent sign-in': 'Anmeldung der Agenten',
+  'Your AI': 'Deine KI',
   'Models and internet': 'Modelle und Internet',
-  'Messages outside the board': 'Nachrichten außerhalb des Boards',
+  Notifications: 'Benachrichtigungen',
   'Instructions for the assistant': 'Anweisungen für den Assistenten',
   'Download and delete': 'Herunterladen und löschen',
   'The time zone your routines run in': 'Die Zeitzone, in der deine Routinen laufen',
@@ -537,9 +537,11 @@ export const de = {
   Open: 'Öffnen',
   'Open {title}': '{title} öffnen',
   'Open {title}: {reason}': '{title} öffnen: {reason}',
-  'The last run had no {list}.': 'Beim letzten Lauf fehlte {list}.',
-  'The last run had no {list}.#several': 'Beim letzten Lauf fehlten {list}.',
-  'Open Secrets': 'Secrets öffnen',
+  '{title} needs a key to load its data.|{title} needs {n} keys to load its data.':
+    '{title} braucht einen Schlüssel, um die Daten zu laden.|{title} braucht {n} Schlüssel, um die Daten zu laden.',
+  'Enter it': 'Eingeben',
+  'Not entered yet: {list}': 'Noch nicht eingegeben: {list}',
+  'Trying again…': 'Neuer Versuch…',
   '{title}, shared by {name} (@{handle})': '{title}, geteilt von {name} (@{handle})',
   '{title}, shared by {name} (@{handle}). You can edit it': '{title}, geteilt von {name} (@{handle}). Du kannst es bearbeiten',
   '{reference}: not shared with you': '{reference}: nicht mit dir geteilt',
@@ -843,7 +845,7 @@ export const de = {
   'Nobody here has offered a tile yet. You can offer one of yours in its Share dialog.':
     'Hier hat noch niemand eine Kachel angeboten. Du kannst eine deiner Kacheln in ihrem Teilen-Dialog anbieten.',
   Starters: 'Starter',
-  'They come with {app} and work without an account, a key or a secret.': 'Sie kommen mit {app} und funktionieren ohne Konto, Schlüssel oder Secret.',
+  'They come with {app} and work without an account, a key or a secret.': 'Sie kommen mit {app} und funktionieren ohne Konto, Schlüssel oder Passwort.',
   'No starters are shown on this server.': 'Auf diesem Server werden keine Starter gezeigt.',
   Ideas: 'Ideen',
   'Things the builder can make for you, often with your own accounts or data. Ask, and it builds one of your own.':
@@ -940,8 +942,8 @@ export const de = {
     'Diese Kachel bringt ein Skript von {name} mit. Es läuft in deinem Arbeitsbereich und kontaktiert {hosts}.',
   'This tile brings a script by {name}. It runs in your workspace; no address it contacts can be read from it.':
     'Diese Kachel bringt ein Skript von {name} mit. Es läuft in deinem Arbeitsbereich; welche Adressen es kontaktiert, lässt sich daraus nicht ablesen.',
-  'It will get your {names} from its first run.': 'Es bekommt {names} von deinen Secrets, vom ersten Lauf an.',
-  'It will get your {names} if you have set them.': 'Es bekommt {names} von deinen Secrets, wenn du sie gesetzt hast.',
+  'It will get your {names} from its first run.': 'Es bekommt {names} von deinen Schlüsseln und Passwörtern, vom ersten Lauf an.',
+  'It will get your {names} if you have set them.': 'Es bekommt {names} von deinen Schlüsseln und Passwörtern, wenn du sie gesetzt hast.',
   'Its script#files': 'Sein Skript',
   'Its owner changed it since you looked at it, and nothing was taken. This is it as it is now: read it again.':
     'Sein Besitzer hat es geändert, seit du es angesehen hast, und nichts wurde übernommen. So ist es jetzt: Lies es noch einmal.',
@@ -978,7 +980,7 @@ export const de = {
   'Ask the builder to change the copy': 'Den Builder bitten, die Kopie zu ändern',
   'Every file of the copy': 'Alle Dateien der Kopie',
   "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my secrets are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them.":
-    'Ich biete den Code dieser Kachel, ihre Beschreibung, die hier gezeigten Beispieldaten und meinen Anzeigenamen den anderen Nutzern dieses Servers an. Meine eigenen Daten und meine Secrets sind nicht dabei. Andere dürfen sie kopieren und ändern. Ich kann das Angebot später zurückziehen; Kopien, die andere schon übernommen haben, bleiben bei ihnen.',
+    'Ich biete den Code dieser Kachel, ihre Beschreibung, die hier gezeigten Beispieldaten und meinen Anzeigenamen den anderen Nutzern dieses Servers an. Meine eigenen Daten und meine Schlüssel und Passwörter sind nicht dabei. Andere dürfen sie kopieren und ändern. Ich kann das Angebot später zurückziehen; Kopien, die andere schon übernommen haben, bleiben bei ihnen.',
   'The text of the consent changed on the server. Read it again before you offer:': 'Der Text des Einverständnisses hat sich auf dem Server geändert. Lies ihn noch einmal, bevor du anbietest:',
   'It can be offered once nothing has to change any more.': 'Es kann angeboten werden, sobald sich nichts mehr ändern muss.',
   'Consent text, version {version}. It is kept with your offer.': 'Text des Einverständnisses, Version {version}. Er wird mit deinem Angebot gespeichert.',
@@ -994,7 +996,7 @@ export const de = {
   'The builder is making the copy. You can close this: you hear it in your notices when the copy is ready.':
     'Der Builder macht die Kopie. Du kannst das hier schließen: Deine Mitteilungen sagen dir, wann die Kopie fertig ist.',
   'The builder makes it from your tile, without your data, names or secrets. You look at it here before anyone else sees it.':
-    'Der Builder macht sie aus deiner Kachel, ohne deine Daten, Namen oder Secrets. Du siehst sie dir hier an, bevor jemand anderes sie sieht.',
+    'Der Builder macht sie aus deiner Kachel, ohne deine Daten, Namen, Schlüssel oder Passwörter. Du siehst sie dir hier an, bevor jemand anderes sie sieht.',
   'The builder ended without a copy. Its answer is in the chat.': 'Der Builder ist ohne Kopie fertig geworden. Seine Antwort steht im Chat.',
   'Ask the builder to make it': 'Den Builder bitten, sie zu machen',
   'This sends the builder a message of yours, which runs on your agent as any message does. You can close this meanwhile.':
@@ -1038,7 +1040,7 @@ export const de = {
     'Sie bringt ihre Anweisungen für den Assistenten mit (playbook.md); du kannst sie unten bei allen Dateien lesen. Andere bekommen sie nur über die Galerie, die mit allen geteilt wird: Wer sie aus der Galerie dieses Servers nimmt, bekommt sie ohne.',
   'It keeps its data in a newer form (version {version}, before {before}).': 'Sie speichert ihre Daten in einer neueren Form (Version {version}, vorher {before}).',
   'Its scripts, the secrets it asks for and the addresses it contacts stay as they are.':
-    'Ihre Skripte, die Secrets, nach denen sie fragt, und die Adressen, die sie kontaktiert, bleiben, wie sie sind.',
+    'Ihre Skripte, die Schlüssel und Passwörter, nach denen sie fragt, und die Adressen, die sie kontaktiert, bleiben, wie sie sind.',
   'Only its settings change.': 'Nur ihre Einstellungen ändern sich.',
   'Look at every file': 'Jede Datei ansehen',
   'Version {version} in this server’s gallery': 'Version {version} in der Galerie dieses Servers',
@@ -1251,7 +1253,6 @@ export const de = {
   'Ends {time}': 'Endet am {time}',
   'Signing in…': 'Wird angemeldet …',
   'The sign-out did not work.': 'Die Abmeldung hat nicht geklappt.',
-  'Sign in first': 'Melde ihn zuerst an',
   'This agent answers the chat': 'Dieser Agent antwortet im Chat',
   Connect: 'Verbinden',
   'Sign out now': 'Jetzt abmelden',
@@ -1373,7 +1374,7 @@ export const de = {
   'The connection stops by itself after 10 minutes.': 'Die Verbindung endet nach 10 Minuten von selbst.',
 
   // --- Settings: the window, its list and its search (SettingsWindow.tsx, settings-entries.ts) -----
-  // Wo etwas ist, in einem Satz: „Einstellungen, Secrets“. Der Name des Eintrags genau wie in der Liste.
+  // Wo etwas ist, in einem Satz: „Einstellungen, Schlüssel und Passwörter“. Der Name des Eintrags genau wie in der Liste.
   'Settings, {entry}': 'Einstellungen, {entry}',
   'Search the settings': 'Einstellungen durchsuchen',
   Search: 'Suchen',
@@ -1381,34 +1382,45 @@ export const de = {
   'Back to the settings': 'Zurück zu den Einstellungen',
   'Leaves the settings': 'Verlässt die Einstellungen',
   // Weitere Wörter, unter denen die Suche einen Eintrag findet.
-  'theme dark light colour color background font text size language history version restore#search': 'Thema dunkel hell Farbe Hintergrund Schrift Textgröße Sprache Verlauf Version wiederherstellen',
-  'login connect sign out subscription Claude Codex Gemini Copilot Grok pause sleep workspace#search': 'Login verbinden abmelden Abo Claude Codex Gemini Copilot Grok Pause schlafen Arbeitsbereich',
-  'model thinking level effort web sites#search': 'Modell Denken Denkstufe Web Websites',
-  'schedule daily automatic prompt#search': 'Zeitplan täglich automatisch Auftrag',
-  'Telegram mail notifications#search': 'Telegram E-Mail Benachrichtigungen',
-  'playbook instructions follow switch off#search': 'Playbook Anweisungen befolgen ausschalten abschalten',
-  'token key API#search': 'Token Schlüssel API',
-  'tables SQL storage queries#search': 'Tabellen SQL Speicher Abfragen',
+  'theme design style appearance dark light mode night colour color background wallpaper picture photo image font text letters bigger size corners spacing slow animations#search': 'Thema Design Stil Darstellung dunkel hell Modus Dunkelmodus Nacht Farbe Hintergrund Hintergrundbild Bild Foto Schrift Schriftgröße Buchstaben Textgröße größer Ecken Abstand langsam Animationen',
+  'AI agent login sign in connect disconnect account subscription plan usage limit Claude Anthropic ChatGPT OpenAI Codex Gemini Google Antigravity GitHub Copilot Grok OpenCode pause sleep workspace#search': 'KI Agent Login anmelden Anmeldung verbinden trennen Konto Abo Tarif Nutzung Limit Claude Anthropic ChatGPT OpenAI Codex Gemini Google Antigravity GitHub Copilot Grok OpenCode Pause schlafen Arbeitsbereich',
+  'AI model thinking level effort speed faster smarter cost price usage tokens web sites online#search': 'KI Modell Denken Denkstufe Geschwindigkeit schneller klüger Kosten Preis Verbrauch Tokens Web Websites online',
+  'schedule daily every day repeat automatic prompt reminder remind alarm#search': 'Zeitplan täglich jeden Tag regelmäßig wiederholen automatisch Auftrag Erinnerung erinnern Wecker',
+  'Telegram mail email messages push alerts reminder remind phone device#search': 'Telegram E-Mail Nachrichten Mitteilungen Meldung Push Hinweis Alarm Erinnerung erinnern Handy Gerät',
+  'playbook instructions rules follow switch off#search': 'Playbook Anweisungen Regeln befolgen ausschalten abschalten',
+  'token key password API credentials#search': 'Token Secret Secrets Geheimnis Passwort Kennwort API Zugangsdaten',
+  'tables SQL storage space queries#search': 'Tabellen SQL Speicher Speicherplatz Abfragen',
   'repository packages PyPI Python settings Einstellungen#search': 'Repository Pakete PyPI Python settings Einstellungen',
   'repository sites push deploy#search': 'Repository Sites veröffentlichen',
-  'container computer hosted pairing#search': 'Container Computer gehostet koppeln',
-  'profile public open#search': 'Profil öffentlich öffnen',
-  'profile public address search engines Explore#search': 'Profil öffentlich Adresse Suchmaschinen Entdecken',
+  'container computer server cloud hosted pairing#search': 'Container Computer Server Cloud gehostet koppeln',
+  'profile public website open#search': 'Profil öffentlich Website öffnen',
+  'profile public website address link share search engines Explore#search': 'Profil öffentlich Website Adresse Link teilen Suchmaschinen Entdecken',
   'project switch managers#search': 'Projekt wechseln verwalten',
-  'people groups audience#search': 'Personen Gruppen Publikum',
+  'people groups audience share family friends contacts#search': 'Personen Gruppen Publikum teilen Freigabe Familie Freunde Kontakte',
   'privacy shown name#search': 'Privatsphäre Name zeigen',
   'admin users people members delete mail address handle workspace terms#search': 'Admin Benutzer Personen Mitglieder löschen E-Mail Adresse Benutzername Arbeitsbereich Nutzungsbedingungen',
   'admin invite invitation link registration sign up places#search': 'Admin einladen Einladung Link Registrierung anmelden Plätze',
   'admin GitHub gallery pull request#search': 'Admin GitHub Galerie Pull-Request',
-  'mail password forgotten code#search': 'E-Mail Passwort vergessen Code',
-  'clock time summer time#search': 'Uhr Uhrzeit Sommerzeit',
-  'password sign in device fingerprint#search': 'Passwort anmelden Gerät Fingerabdruck',
-  'password sign in service account login#search': 'Passwort anmelden Dienst Konto Login',
-  'export zip leave#search': 'Export ZIP verlassen',
+  'mail email password change forgotten code login#search': 'E-Mail Passwort Kennwort ändern vergessen Code Login',
+  'clock time summer time place region#search': 'Uhr Uhrzeit Sommerzeit Ort Region',
+  'password sign in login device fingerprint face security#search': 'Passwort Kennwort anmelden Login Gerät Fingerabdruck Gesicht Sicherheit',
+  'password sign in service account login security#search': 'Passwort Kennwort anmelden Dienst Konto Login Sicherheit',
+  'export zip backup data copy leave delete close account privacy#search': 'Export ZIP Backup Sicherung Daten Kopie verlassen löschen Konto schließen kündigen Datenschutz',
 
   // --- Settings: the dialog and its tabs -----------------------------------------------------------
-  'How your board looks, and every saved version of it. Changes show at once and are saved to your board.':
-    'So sieht dein Board aus, und jede gespeicherte Version davon. Änderungen siehst du sofort, und sie werden direkt auf deinem Board gespeichert.',
+  'How your board looks. Changes show at once and are saved to your board.':
+    'So sieht dein Board aus. Änderungen siehst du sofort, und sie werden direkt auf deinem Board gespeichert.',
+  'Board history': 'Verlauf des Boards',
+  'Back to the version of {time}': 'Zurück zur Version vom {time}',
+  '“{title}” back to the version of {time}': '„{title}“ zurück zur Version vom {time}',
+  'you#restored it': 'du',
+  'undo restore back version backup older earlier recover deleted removed tile changes#search':
+    'rückgängig wiederherstellen zurück Version Backup Sicherung älter früher gelöscht entfernt Kachel Änderungen',
+  'The language of this page. Your agent is asked to answer in it too.': 'Die Sprache dieser Seite. Dein Agent wird gebeten, auch in ihr zu antworten.',
+  'Sprache Deutsch German English Englisch translate translation#search': 'language Deutsch German English Englisch übersetzen Übersetzung',
+  'Signs you out in this browser. Your board and your routines go on, and your other devices stay signed in.':
+    'Meldet dich in diesem Browser ab. Dein Board und deine Routinen laufen weiter, und deine anderen Geräte bleiben angemeldet.',
+  'log out logout log off sign off leave switch account#search': 'ausloggen Logout abmelden verlassen Konto wechseln',
   Workspace: 'Arbeitsbereich',
   'Connect your own workspace or request a hosted one for AI building, scripts, and routines.':
     'Verbinde deinen eigenen Arbeitsbereich oder fordere einen gehosteten an – für KI-Bau, Skripte und Routinen.',
@@ -1521,7 +1533,7 @@ export const de = {
   // --- Settings: Arrange each morning (ArrangeMorning.tsx) ---------------------------------------
   'A routine of yours that sends you a message about the day each morning and puts your tiles in the order of what matters today.':
     'Eine Routine von dir, die dir jeden Morgen eine Nachricht zum Tag schickt und deine Kacheln danach ordnet, was heute zählt.',
-  'morning order arrange routine automatic sort#search': 'Morgen Reihenfolge anordnen Routine automatisch sortieren',
+  'morning day summary order arrange routine automatic sort#search': 'Morgen Tag Überblick Reihenfolge anordnen Routine automatisch sortieren',
   '{routine} arranges your board, {schedule}.': '{routine} ordnet dein Board an, {schedule}.',
   '{routine} arranges your board, but it is switched off and does not run.': '{routine} ordnet dein Board an, ist aber ausgeschaltet und läuft nicht.',
   'Show it in Routines': 'In Routinen zeigen',
@@ -1640,22 +1652,22 @@ export const de = {
     'Der Wert geht verschlüsselt von dieser Seite an deinen Arbeitsbereich. Der Server reicht ihn weiter und kann ihn nicht lesen, und niemand kann ihn hier wieder sehen.',
   '{first} and {last}': '{first} und {last}',
   'Your workspace needs an update before it can keep secrets: it does not yet keep them out of your agent’s reach. Ask your administrator to update it. Until then nothing can be set here.':
-    'Dein Arbeitsbereich braucht ein Update, bevor er Secrets aufbewahren kann: Er hält sie noch nicht von deinem Agenten fern. Bitte deinen Admin, ihn zu aktualisieren. Bis dahin lässt sich hier nichts setzen.',
+    'Dein Arbeitsbereich braucht ein Update, bevor er Schlüssel und Passwörter aufbewahren kann: Er hält sie noch nicht von deinem Agenten fern. Bitte deinen Admin, ihn zu aktualisieren. Bis dahin lässt sich hier nichts setzen.',
   'Your workspace runs on your own computer and has not said that it keeps secrets out of your agents’ reach, which it does only in the container of compose.workspace.yaml. Until then nothing can be set here.':
-    'Dein Arbeitsbereich läuft auf deinem eigenen Computer und hat nicht gemeldet, dass er Secrets von deinen Agenten fernhält; das tut er nur im Container von compose.workspace.yaml. Bis dahin lässt sich hier nichts setzen.',
+    'Dein Arbeitsbereich läuft auf deinem eigenen Computer und hat nicht gemeldet, dass er Schlüssel und Passwörter von deinen Agenten fernhält; das tut er nur im Container von compose.workspace.yaml. Bis dahin lässt sich hier nichts setzen.',
   'Your workspace on your own computer has not said yet whether it can keep secrets. It says so when it connects.':
-    'Dein Arbeitsbereich auf deinem eigenen Computer hat noch nicht gemeldet, ob er Secrets aufbewahren kann. Das meldet er, sobald er sich verbindet.',
+    'Dein Arbeitsbereich auf deinem eigenen Computer hat noch nicht gemeldet, ob er Schlüssel und Passwörter aufbewahren kann. Das meldet er, sobald er sich verbindet.',
   'Your workspace has not said whether it can keep secrets, which means it needs an update. Ask your administrator to update it.':
-    'Dein Arbeitsbereich hat nicht gemeldet, ob er Secrets aufbewahren kann, er braucht also ein Update. Bitte deinen Admin, ihn zu aktualisieren.',
+    'Dein Arbeitsbereich hat nicht gemeldet, ob er Schlüssel und Passwörter aufbewahren kann, er braucht also ein Update. Bitte deinen Admin, ihn zu aktualisieren.',
   'Your workspace is offline. Start it, and its secrets show here.':
-    'Dein Arbeitsbereich ist offline. Starte ihn, dann erscheinen seine Secrets hier.',
+    'Dein Arbeitsbereich ist offline. Starte ihn, dann erscheinen seine Schlüssel und Passwörter hier.',
   "You don't have a workspace yet. Secrets are kept there, for your tiles' scripts.":
-    'Du hast noch keinen Arbeitsbereich. Secrets werden dort aufbewahrt, für die Skripte deiner Kacheln.',
+    'Du hast noch keinen Arbeitsbereich. Schlüssel und Passwörter werden dort aufbewahrt, für die Skripte deiner Kacheln.',
   'Your workspace is waking. The list shows what it last reported; what you set or delete now waits for it a moment.':
     'Dein Arbeitsbereich wird geweckt. Die Liste zeigt, was er zuletzt gemeldet hat; was du jetzt setzt oder löschst, wartet einen Moment auf ihn.',
   'Your workspace is offline. The list shows what it last reported; to set or delete a secret, start it.':
-    'Dein Arbeitsbereich ist offline. Die Liste zeigt, was er zuletzt gemeldet hat; um ein Secret zu setzen oder zu löschen, starte ihn.',
-  'Your workspace is starting. Secrets can be set in a moment.': 'Dein Arbeitsbereich startet. Gleich lassen sich Secrets setzen.',
+    'Dein Arbeitsbereich ist offline. Die Liste zeigt, was er zuletzt gemeldet hat; um einen Schlüssel zu setzen oder zu löschen, starte ihn.',
+  'Your workspace is starting. Secrets can be set in a moment.': 'Dein Arbeitsbereich startet. Gleich lassen sich Schlüssel und Passwörter setzen.',
   'Not set yet. {widgets} needs it: enter it here.': 'Noch nicht gesetzt. {widgets} braucht es: Gib es hier ein.',
   'Not set yet. {widgets} needs it.': 'Noch nicht gesetzt. {widgets} braucht es.',
   'Not set yet. {widgets} need it: enter it here.': 'Noch nicht gesetzt. {widgets} brauchen es: Gib es hier ein.',
@@ -1678,12 +1690,12 @@ export const de = {
   'Keep the stored one': 'Gespeicherten behalten',
   'Delete {name}?': '{name} löschen?',
   'Delete {name}? Scripts that use it no longer get it.': '{name} löschen? Skripte, die es nutzen, bekommen es dann nicht mehr.',
-  'Add a secret': 'Secret hinzufügen',
+  'Add a secret': 'Schlüssel hinzufügen',
   '{name} is in the list above: set or replace it there.': '{name} steht schon oben in der Liste: Setz oder ersetz es dort.',
   '{name} is stored in your workspace.': '{name} ist in deinem Arbeitsbereich gespeichert.',
   Value: 'Wert',
   'A tile’s script gets a secret only when its widget.json names it. Ask your agent to name it there.':
-    'Das Skript einer Kachel bekommt ein Secret nur, wenn ihre widget.json es nennt. Bitte deinen Agenten, es dort einzutragen.',
+    'Das Skript einer Kachel bekommt einen Schlüssel nur, wenn ihre widget.json ihn nennt. Bitte deinen Agenten, ihn dort einzutragen.',
 
   // --- The tiles' instructions for the assistant (Playbooks) --------------------------
   'Tiles can carry instructions that your assistant follows when it works with them. Here are all of them; each one can be switched off.':
@@ -1716,7 +1728,7 @@ export const de = {
   'Read them': 'Lesen',
   'A switch of these instructions is on its way to your workspace. Wait for it.': 'Ein Umschalten dieser Anweisungen ist auf dem Weg zu deinem Arbeitsbereich. Warte darauf.',
 
-  // --- Settings: Messages outside the board (Channels) --------------------------
+  // --- Settings: Notifications (Channels) --------------------------
   'Where your assistant can reach you besides the board, and what it may send there.': 'Wo dein Assistent dich außer auf dem Board erreichen kann, und was er dorthin schicken darf.',
   'Besides the board, your assistant can reach you here. Only three things are ever sent: the answers to what you write from there, the results of the routines you choose in the routines panel, and what the assistant sends on purpose, where you allow it below.': 'Außer auf dem Board kann dein Assistent dich hier erreichen. Gesendet werden immer nur drei Dinge: die Antworten auf das, was du von dort schreibst, die Ergebnisse der Routinen, die du in der Routinen-Übersicht auswählst, und was der Assistent dir absichtlich schickt, wo du es unten erlaubst.',
   'This server has no way to reach you outside the board yet: its administrator can set up a Telegram bot or mail.': 'Dieser Server kann dich außerhalb des Boards noch nicht erreichen: seine Administration kann einen Telegram-Bot oder Mail einrichten.',
@@ -1775,7 +1787,7 @@ export const de = {
   'Nothing may publish here yet.': 'Noch darf hier nichts veröffentlichen.',
   'The token of {name}': 'Der Token von {name}',
   'It is shown this once. Copy it now and keep it where the project keeps its secrets, such as its pipeline. Whoever has it can publish what this source may publish.':
-    'Er wird nur dieses eine Mal gezeigt. Kopiere ihn jetzt und bewahre ihn dort auf, wo das Projekt seine Secrets hat, etwa in seiner Pipeline. Wer ihn hat, kann veröffentlichen, was diese Quelle veröffentlichen darf.',
+    'Er wird nur dieses eine Mal gezeigt. Kopiere ihn jetzt und bewahre ihn dort auf, wo das Projekt seine Schlüssel hat, etwa in seiner Pipeline. Wer ihn hat, kann veröffentlichen, was diese Quelle veröffentlichen darf.',
   'I have kept it': 'Ich habe ihn aufbewahrt',
   'End {name}': '{name} beenden',
   End: 'Beenden',
@@ -1939,7 +1951,7 @@ export const de = {
   'The code of this account’s tiles, to take along.': 'Der Code der Kacheln dieses Kontos, zum Mitnehmen.',
   'Download your tiles': 'Deine Kacheln herunterladen',
   'One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no secret, no sign-in, no history, and nothing that others share with you.':
-    'Eine ZIP-Datei mit jeder deiner Kacheln, all ihren Dateien und ihren Daten, und mit Anordnung und Aussehen deines Boards; ohne Secrets, ohne Anmeldungen, ohne Verlauf und ohne das, was andere mit dir teilen.',
+    'Eine ZIP-Datei mit jeder deiner Kacheln, all ihren Dateien und ihren Daten, und mit Anordnung und Aussehen deines Boards; ohne Schlüssel und Passwörter, ohne Anmeldungen, ohne Verlauf und ohne das, was andere mit dir teilen.',
   'Download my tiles': 'Meine Kacheln herunterladen',
   'Making the file…': 'Datei wird erstellt …',
   'Your workspace gathers the files. This can take up to a minute.': 'Dein Arbeitsbereich sammelt die Dateien. Das kann bis zu einer Minute dauern.',
@@ -2646,7 +2658,6 @@ export const de = {
   'Welcome · {app}': 'Willkommen · {app}',
   Steps: 'Schritte',
   'Your account': 'Dein Konto',
-  'Your AI': 'Deine KI',
   'Your workspace is ready': 'Dein Arbeitsbereich ist bereit',
   "Your workspace couldn't be set up": 'Dein Arbeitsbereich konnte nicht eingerichtet werden',
   "The person who runs {app} has been told and will fix it. You don't need to do anything.":
@@ -2662,7 +2673,8 @@ export const de = {
   'Which AI do you use?': 'Welche KI nutzt du?',
   "{app} works with an AI subscription you already have. Pick yours: you'll sign in on its own website, and {app} never sees your password.":
     '{app} arbeitet mit einem KI-Abo, das du schon hast. Wähle deins: Du meldest dich auf dessen eigener Website an, und {app} sieht dein Passwort nie.',
-  'from {vendor} · {needs}': 'von {vendor} · {needs}',
+  'From {vendor}': 'Von {vendor}',
+  'Runs {program}, from {vendor}': 'Läuft mit {program} von {vendor}',
   "I don't have any of these": 'Ich habe keins davon',
   'Continue with {agent}': 'Weiter mit {agent}',
   '{list}, or {last}': '{list} oder {last}',
@@ -2720,7 +2732,7 @@ export const de = {
   'That is too long to be a sign-in code. Copy only the code.': 'Das ist zu lang für einen Anmeldecode. Kopiere nur den Code.',
   'This sign-in has ended. Start it again.': 'Diese Anmeldung ist beendet. Starte sie nochmal.',
   'Your workspace needs an update before a tile can connect a service: it cannot keep secrets yet. Ask your administrator to update it.':
-    'Dein Arbeitsbereich braucht ein Update, bevor eine Kachel einen Dienst verbinden kann: Er kann noch keine Secrets aufbewahren. Bitte deinen Admin, ihn zu aktualisieren.',
+    'Dein Arbeitsbereich braucht ein Update, bevor eine Kachel einen Dienst verbinden kann: Er kann noch keine Schlüssel und Passwörter aufbewahren. Bitte deinen Admin, ihn zu aktualisieren.',
   'Too many connections were started. Wait 10 minutes, then try again.':
     'Es wurden zu viele Verbindungen gestartet. Warte 10 Minuten und versuch es dann nochmal.',
   'This tile has no connect script now. Ask your agent to add one.':
@@ -2730,19 +2742,19 @@ export const de = {
   'This connection has ended. Start it again.': 'Diese Verbindung ist beendet. Starte sie nochmal.',
   'Not stored: {reason}': 'Nicht gespeichert: {reason}',
   'A secret name is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.':
-    'Der Name eines Secrets besteht aus 2 bis 64 Großbuchstaben, Ziffern und Unterstrichen und beginnt mit einem Buchstaben, etwa WEATHER_API_KEY.',
+    'Der Name eines Schlüssels besteht aus 2 bis 64 Großbuchstaben, Ziffern und Unterstrichen und beginnt mit einem Buchstaben, etwa WEATHER_API_KEY.',
   "A secret name may not start with {prefix}: such a name could change how the workspace's tools run.":
-    'Der Name eines Secrets darf nicht mit {prefix} beginnen: So ein Name könnte ändern, wie die Werkzeuge des Arbeitsbereichs laufen.',
+    'Der Name eines Schlüssels darf nicht mit {prefix} beginnen: So ein Name könnte ändern, wie die Werkzeuge des Arbeitsbereichs laufen.',
   "{name} cannot be the name of a secret: it would change how the workspace's tools run.":
-    '{name} kann nicht der Name eines Secrets sein: Er würde ändern, wie die Werkzeuge des Arbeitsbereichs laufen.',
+    '{name} kann nicht der Name eines Schlüssels sein: Er würde ändern, wie die Werkzeuge des Arbeitsbereichs laufen.',
   'Not deleted: {reason}': 'Nicht gelöscht: {reason}',
   'Your workspace is offline. Start it, then enter the value again.':
     'Dein Arbeitsbereich ist offline. Starte ihn und gib den Wert dann nochmal ein.',
   'Your workspace is starting. Try again in a moment.': 'Dein Arbeitsbereich startet gerade. Versuch es gleich nochmal.',
   'Your workspace needs an update before it can keep secrets. Nothing was sent.':
-    'Dein Arbeitsbereich braucht ein Update, bevor er Secrets aufbewahren kann. Es wurde nichts gesendet.',
-  'Your workspace keeps at most 50 secrets. Delete one first.': 'Dein Arbeitsbereich bewahrt höchstens 50 Secrets auf. Lösch zuerst eins.',
-  'That value is larger than 8 KB, which is the most a secret may have.': 'Dieser Wert ist größer als 8 KB, mehr darf ein Secret nicht haben.',
+    'Dein Arbeitsbereich braucht ein Update, bevor er Schlüssel und Passwörter aufbewahren kann. Es wurde nichts gesendet.',
+  'Your workspace keeps at most 50 secrets. Delete one first.': 'Dein Arbeitsbereich bewahrt höchstens 50 Schlüssel auf. Lösch zuerst einen.',
+  'That value is larger than 8 KB, which is the most a secret may have.': 'Dieser Wert ist größer als 8 KB, mehr darf ein Schlüssel nicht haben.',
   'The workspace could not use what you pasted.': 'Der Arbeitsbereich konnte mit dem Eingefügten nichts anfangen.',
   'The workspace could not use the code.': 'Der Arbeitsbereich konnte mit dem Code nichts anfangen.',
   'The workspace did not write it.': 'Der Arbeitsbereich hat es nicht geschrieben.',
@@ -2911,7 +2923,7 @@ export const de = {
   'A job is running in this workspace; one runs at a time.': 'In diesem Arbeitsbereich läuft schon ein Job; es läuft immer nur einer.',
   'This job has ended; stop it if it still runs.': 'Dieser Job ist beendet; halte ihn an, falls er noch läuft.',
   'This job was changed after it was shown: its command, secrets, limit or question are not the ones you saw; look at it again.':
-    'Dieser Job wurde geändert, nachdem er angezeigt wurde: Befehl, Secrets, Grenze oder Frage sind nicht mehr die, die du gesehen hast; schau ihn dir nochmal an.',
+    'Dieser Job wurde geändert, nachdem er angezeigt wurde: Befehl, Schlüssel, Grenze oder Frage sind nicht mehr die, die du gesehen hast; schau ihn dir nochmal an.',
   'This job is not running.': 'Dieser Job läuft nicht.',
   'This answer is not one the job takes. Pick another, then start it.': 'Diese Antwort nimmt der Job nicht an. Wähle eine andere und starte ihn dann.',
   'The job does not take this day. Pick another one.': 'Diesen Tag nimmt der Job nicht an. Wähle einen anderen.',
@@ -2954,14 +2966,14 @@ export const de = {
   'Signed in to {agent} again. Send your message again to go on.': 'Wieder bei {agent} angemeldet. Schick deine Nachricht noch einmal, um weiterzumachen.',
   '{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.':
     '{agent} antwortet jetzt im Chat, weil {from} abgemeldet wurde. Routinen laufen erst mit {agent}, wenn du ihn auswählst.',
-  '{next} takes the place of {agent} here: sign in to it in Settings, Agent sign-in, to choose it.':
-    '{next} tritt hier an die Stelle von {agent}: Melde dich unter Einstellungen, Anmeldung der Agenten, an, um ihn auszuwählen.',
+  '{next} takes the place of {agent} here: sign in to it in Settings, Your AI, to choose it.':
+    '{next} tritt hier an die Stelle von {agent}: Melde dich unter Einstellungen, Deine KI, an, um ihn auszuwählen.',
   '{agent} is not offered here, so this run did not finish. Choose another agent and send your message again.':
     '{agent} wird hier nicht angeboten, deshalb wurde dieser Lauf nicht beendet. Wähle einen anderen Agenten und schick deine Nachricht noch einmal.',
   'Your sign-in to {agent} has ended. Sign in again, then send your message again.':
     'Deine Anmeldung bei {agent} ist abgelaufen. Melde dich neu an und schick deine Nachricht dann noch einmal.',
-  'The organisation that pays for your subscription has switched {agent} off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another agent in Settings, Agent sign-in.':
-    'Die Organisation, die dein Abo bezahlt, hat {agent} für dein Konto abgeschaltet, deshalb kann er nicht antworten. Ihre Admins können ihn wieder erlauben; bis dahin wähle unter Einstellungen, Anmeldung der Agenten einen anderen Agenten.',
+  'The organisation that pays for your subscription has switched {agent} off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another agent in Settings, Your AI.':
+    'Die Organisation, die dein Abo bezahlt, hat {agent} für dein Konto abgeschaltet, deshalb kann er nicht antworten. Ihre Admins können ihn wieder erlauben; bis dahin wähle unter Einstellungen, Deine KI, einen anderen Agenten.',
   'This run proposed a routine, or a change to one. It does not run until you allow it.':
     'Dieser Lauf hat eine Routine vorgeschlagen oder eine Änderung an einer. Sie läuft erst, wenn du sie erlaubst.',
   '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the builder: change it in Settings, Models and internet, or with /effort.':
@@ -3094,9 +3106,9 @@ export const de = {
     '{agent} kann nicht beliebige Webseiten öffnen, deshalb starten seine Läufe bei „offen“ nicht: Wähle einen anderen Agenten.',
 
   // --- What the hub says: how long an agent is available, and routines (i18n/said.ts) -------------
-  'The time you chose for {agent} is up. Sign in again in Settings, Agent sign-in to use it.':
-    'Die Zeit, die du für {agent} gewählt hast, ist um. Melde dich unter Einstellungen, Anmeldung der Agenten neu an, um ihn zu nutzen.',
-  '{agent} is paused. Resume it in Settings, Agent sign-in to use it again.': '{agent} ist pausiert. Setze ihn unter Einstellungen, Anmeldung der Agenten fort, um ihn wieder zu nutzen.',
+  'The time you chose for {agent} is up. Sign in again in Settings, Your AI, to use it.':
+    'Die Zeit, die du für {agent} gewählt hast, ist um. Melde dich unter Einstellungen, Deine KI, neu an, um ihn zu nutzen.',
+  '{agent} is paused. Resume it in Settings, Your AI, to use it again.': '{agent} ist pausiert. Setze ihn unter Einstellungen, Deine KI, fort, um ihn wieder zu nutzen.',
   'Skipped: the time you chose for {agent} was up.': 'Übersprungen: Die Zeit, die du für {agent} gewählt hast, war um.',
   'Skipped: {agent} was paused.': 'Übersprungen: {agent} war pausiert.',
   'Skipped: the workspace was offline.': 'Übersprungen: Der Arbeitsbereich war offline.',
@@ -3104,16 +3116,16 @@ export const de = {
   'Skipped: {n} routine runs today already; routines wait for tomorrow.': 'Übersprungen: Heute schon {n} Routine-Läufe; Routinen warten bis morgen.',
   'Skipped: no agent was signed in to run it.': 'Übersprungen: Kein Agent war angemeldet, um sie auszuführen.',
   'Skipped: the agent was paused.': 'Übersprungen: Der Agent war pausiert.',
-  'Skipped: another agent took over the chat by itself; routines wait until you choose the agent in Settings, Agent sign-in.':
-    'Übersprungen: Ein anderer Agent hat den Chat von selbst übernommen; Routinen warten, bis du den Agenten unter Einstellungen, Anmeldung der Agenten auswählst.',
-  'Skipped: {agent} took over the chat by itself when the agent you chose was signed out; routines wait until you choose an agent in Settings, Agent sign-in.':
-    'Übersprungen: {agent} hat den Chat von selbst übernommen, als der Agent, den du gewählt hattest, abgemeldet wurde; Routinen warten, bis du unter Einstellungen, Anmeldung der Agenten einen Agenten auswählst.',
+  'Skipped: another agent took over the chat by itself; routines wait until you choose the agent in Settings, Your AI.':
+    'Übersprungen: Ein anderer Agent hat den Chat von selbst übernommen; Routinen warten, bis du den Agenten unter Einstellungen, Deine KI, auswählst.',
+  'Skipped: {agent} took over the chat by itself when the agent you chose was signed out; routines wait until you choose an agent in Settings, Your AI.':
+    'Übersprungen: {agent} hat den Chat von selbst übernommen, als der Agent, den du gewählt hattest, abgemeldet wurde; Routinen warten, bis du unter Einstellungen, Deine KI, einen Agenten auswählst.',
 
   // --- What the hub says: sign-in, connecting a service, a check (i18n/said.ts) -------------------
   'The sign-in took longer than {n} minute and was stopped.|The sign-in took longer than {n} minutes and was stopped.':
     'Die Anmeldung hat länger als {n} Minute gedauert und wurde abgebrochen.|Die Anmeldung hat länger als {n} Minuten gedauert und wurde abgebrochen.',
-  "{agent} showed a sign-in link that is not its vendor's sign-in page, so the board does not show it. Sign in from a terminal in the workspace instead, as the CLI's own user; Settings, Agent sign-in says at its foot how to open one.":
-    '{agent} hat einen Anmeldelink gezeigt, der nicht zur Anmeldeseite seines Anbieters führt, deshalb zeigt das Board ihn nicht. Melde dich stattdessen in einem Terminal im Arbeitsbereich an, als eigener Benutzer der CLI; wie du eins öffnest, steht ganz unten unter Einstellungen, Anmeldung der Agenten.',
+  "{agent} showed a sign-in link that is not its vendor's sign-in page, so the board does not show it. Sign in from a terminal in the workspace instead, as the CLI's own user; Settings, Your AI, says at its foot how to open one.":
+    '{agent} hat einen Anmeldelink gezeigt, der nicht zur Anmeldeseite seines Anbieters führt, deshalb zeigt das Board ihn nicht. Melde dich stattdessen in einem Terminal im Arbeitsbereich an, als eigener Benutzer der CLI; wie du eins öffnest, steht ganz unten unter Einstellungen, Deine KI.',
   'The sign-in was cancelled.': 'Die Anmeldung wurde abgebrochen.',
   'The workspace could not start the sign-in.': 'Der Arbeitsbereich konnte die Anmeldung nicht starten.',
   'The workspace went offline, so the sign-in stopped. Try again once it is back.':
@@ -3180,7 +3192,7 @@ export const de = {
   'Not sent to your devices: this server sends no notifications now. It stays here on the board.': 'Nicht an deine Geräte gesendet: dieser Server sendet gerade keine Mitteilungen. Sie bleibt hier auf dem Board.',
   'Not sent to a device of yours: its push service refused it. It stays here on the board.': 'Nicht an eines deiner Geräte gesendet: sein Push-Dienst hat sie abgelehnt. Sie bleibt hier auf dem Board.',
   'Not sent to a device of yours: its push service could not be reached for too long. It stays here on the board.': 'Nicht an eines deiner Geräte gesendet: sein Push-Dienst war zu lange nicht erreichbar. Sie bleibt hier auf dem Board.',
-  'A device of yours ({label}) takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Messages outside the board, if you want them there.': 'Eines deiner Geräte ({label}) nimmt keine Mitteilungen deines Boards mehr an, deshalb wurde es aus der Liste genommen. Erlaube sie dort wieder unter Einstellungen, Nachrichten außerhalb des Boards, wenn du sie haben willst.',
+  'A device of yours ({label}) takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Notifications, if you want them there.': 'Eines deiner Geräte ({label}) nimmt keine Mitteilungen deines Boards mehr an, deshalb wurde es aus der Liste genommen. Erlaube sie dort wieder unter Einstellungen, Benachrichtigungen, wenn du sie haben willst.',
   'The file {name} was not sent to Telegram: {n} messages went there today, the most a day, and each file is one of them. It is here on the board.':
     'Die Datei {name} wurde nicht an Telegram gesendet: heute gingen schon {n} Nachrichten dorthin, mehr nicht an einem Tag, und jede Datei zählt als eine. Sie ist hier auf dem Board.',
   'The text went to Telegram, but not the file {name}: Telegram refused it ({reason}). It is here on the board.':
@@ -3276,8 +3288,8 @@ export const de = {
     'Der Runner weiß noch nicht, wie lange {agent} angemeldet bleiben darf: Er hat keine Aufzeichnung dazu, und der Server hat nicht geantwortet. Der Lauf wurde nicht gestartet.',
   'The runner does not know how long {agent} may stay signed in: its record could not be read and the hub has not answered yet. The run was not started.':
     'Der Runner weiß nicht, wie lange {agent} angemeldet bleiben darf: Seine Aufzeichnung ließ sich nicht lesen, und der Server hat noch nicht geantwortet. Der Lauf wurde nicht gestartet.',
-  'The time {agent} stays signed in ended at {at}, so the run was not started. Sign in again in Settings, Agent sign-in.':
-    'Die Zeit, die {agent} angemeldet bleibt, ist um {at} abgelaufen, deshalb wurde der Lauf nicht gestartet. Melde dich unter Einstellungen, Anmeldung der Agenten neu an.',
+  'The time {agent} stays signed in ended at {at}, so the run was not started. Sign in again in Settings, Your AI.':
+    'Die Zeit, die {agent} angemeldet bleibt, ist um {at} abgelaufen, deshalb wurde der Lauf nicht gestartet. Melde dich unter Einstellungen, Deine KI, neu an.',
   '{agent} is paused until {until}, so the run was not started.': '{agent} ist bis {until} pausiert, deshalb wurde der Lauf nicht gestartet.',
   '{agent} is paused until you resume it, so the run was not started.': '{agent} ist pausiert, bis du ihn fortsetzt, deshalb wurde der Lauf nicht gestartet.',
   'Stopped because {agent} was paused.': 'Angehalten, weil {agent} pausiert wurde.',
@@ -3321,8 +3333,8 @@ export const de = {
     'Die Statusdatei von GitHub Copilot CLI hat eine Form, die der Runner nicht kennt, deshalb kann er nicht sagen, ob es angemeldet ist. Melde es ab und verbinde es neu.',
 
   // --- What the runner says: A guided sign-in (i18n/said.ts) ----------------
-  "Sign in from a terminal in the workspace instead, as the user {user}, with the CLI's own sign-in; Settings, Agent sign-in says at its foot how to open one.":
-    'Melde dich stattdessen in einem Terminal im Arbeitsbereich an, als Benutzer {user}, mit der eigenen Anmeldung der CLI; wie du eins öffnest, steht ganz unten unter Einstellungen, Anmeldung der Agenten.',
+  "Sign in from a terminal in the workspace instead, as the user {user}, with the CLI's own sign-in; Settings, Your AI, says at its foot how to open one.":
+    'Melde dich stattdessen in einem Terminal im Arbeitsbereich an, als Benutzer {user}, mit der eigenen Anmeldung der CLI; wie du eins öffnest, steht ganz unten unter Einstellungen, Deine KI.',
   'The guided sign-in for {agent} is not confirmed yet.': 'Die geführte Anmeldung für {agent} ist noch nicht bestätigt.',
   'The sign-in took longer than {n} second and was stopped.|The sign-in took longer than {n} seconds and was stopped.':
     'Die Anmeldung hat länger als {n} Sekunde gedauert und wurde abgebrochen.|Die Anmeldung hat länger als {n} Sekunden gedauert und wurde abgebrochen.',
@@ -3399,7 +3411,7 @@ export const de = {
     'Der Wert von {name} ließ sich mit dem Schlüssel dieses Arbeitsbereichs nicht entschlüsseln; der Schlüssel ändert sich, wenn der Arbeitsbereich neu startet. Lade die Seite neu und gib ihn noch einmal ein.',
   '{name} was not set.': '{name} war nicht gesetzt.',
   'This workspace keeps at most {n} secrets; delete one first. Nothing was stored.':
-    'Dieser Arbeitsbereich hält höchstens {n} Secrets; lösch zuerst eins. Nichts wurde gespeichert.',
+    'Dieser Arbeitsbereich hält höchstens {n} Schlüssel; lösch zuerst einen. Nichts wurde gespeichert.',
 
   // --- What the runner says: Mail (i18n/said.ts) ----------------------------
   'The mail server is a host name, such as imap.example.org. Nothing was stored.':
@@ -3475,7 +3487,7 @@ export const de = {
     'In diesem Arbeitsbereich läuft schon ein Job ({widget}: {title}); es läuft immer nur einer.',
   'Another job is running in this workspace; one job runs at a time.': 'In diesem Arbeitsbereich läuft schon ein Job; es läuft immer nur einer.',
   'This job was changed after the page showed it (its command, its secrets, its limit or its question), so it did not start. Look at it again and start it once more.':
-    'Dieser Job wurde geändert, nachdem die Seite ihn gezeigt hat (sein Befehl, seine Secrets, seine Grenze oder seine Frage), deshalb hat er nicht begonnen. Schau ihn dir nochmal an und starte ihn erneut.',
+    'Dieser Job wurde geändert, nachdem die Seite ihn gezeigt hat (sein Befehl, seine Schlüssel, seine Grenze oder seine Frage), deshalb hat er nicht begonnen. Schau ihn dir nochmal an und starte ihn erneut.',
   'This job asks “{label}”, and no answer came with the start, so it did not start. Answer it on the tile and start it again.':
     'Dieser Job fragt „{label}“, und mit dem Start kam keine Antwort, deshalb hat er nicht begonnen. Beantworte die Frage auf der Kachel und starte ihn erneut.',
   'This job asks nothing, but an answer came with the start, so it did not start. Look at it again on the tile and start it once more.':
@@ -3557,7 +3569,7 @@ export const de = {
   "a connector runs refresh scripts only, so a tile that runs there cannot have a connect script yet; its script runs nowhere until that goes": "ein Connector führt nur Refresh-Skripte aus, deshalb kann eine Kachel, die dort läuft, noch kein Connect-Skript haben; ihr Skript läuft nirgends, bis das weg ist",
   "a connector runs refresh scripts only, so a tile that runs there cannot have jobs yet; its script runs nowhere until they go": "ein Connector führt nur Refresh-Skripte aus, deshalb kann eine Kachel, die dort läuft, noch keine Jobs haben; ihr Skript läuft nirgends, bis sie weg sind",
   "reaches is a list of at most 8 places such as [{ \"name\": \"plug\", \"label\": \"The plug's address\" }], each name lower-case letters, digits and _, starting with a letter, at most 24 characters, once, and each label text of at most 80 characters; never an address. The script runs nowhere until it is one": "reaches ist eine Liste von höchstens 8 Orten wie [{ \"name\": \"plug\", \"label\": \"Die Adresse des Steckers\" }], jeder Name Kleinbuchstaben, Ziffern und _, am Anfang ein Buchstabe, höchstens 24 Zeichen, nur einmal, und jedes label Text von höchstens 80 Zeichen; nie eine Adresse. Das Skript läuft nirgends, bis es so eine Liste ist",
-  "this tile runs at the connector \"{connector}\", which you do not have: make it in Settings, Connectors": "diese Kachel läuft am Connector „{connector}“, den du nicht hast: Leg ihn in den Einstellungen unter Connectoren an",
+  "this tile runs at the connector \"{connector}\", which you do not have: make it in Settings, Connectors": "diese Kachel läuft am Connector „{connector}“, den du nicht hast: Leg ihn in den Einstellungen unter Verbindungen an",
   "the connector \"{connector}\" runs at most {n} tile, so this one runs nowhere|the connector \"{connector}\" runs at most {n} tiles, so this one runs nowhere": "der Connector „{connector}“ führt höchstens {n} Kachel aus, deshalb läuft diese nirgends|der Connector „{connector}“ führt höchstens {n} Kacheln aus, deshalb läuft diese nirgends",
   "this tile runs at the connector \"{connector}\"; the workspace has not sent its files yet": "diese Kachel läuft am Connector „{connector}“; der Workspace hat ihre Dateien noch nicht geschickt",
   "this tile runs at the connector \"{connector}\"; nothing of it runs there until you say yes to it on the board": "diese Kachel läuft am Connector „{connector}“; dort läuft nichts von ihr, bis du auf dem Board Ja dazu sagst",
@@ -3729,7 +3741,7 @@ export const de = {
   'The files of this offer are larger than 512 KB together.': 'Die Dateien dieses Angebots sind zusammen größer als 512 KB.',
   'This file is not text.': 'Diese Datei ist kein Text.',
   'This is a link to another file; an offer holds files only.': 'Das ist ein Verweis auf eine andere Datei; ein Angebot enthält nur Dateien.',
-  'The value of your secret {secret} is in this file.': 'Der Wert deines Secrets {secret} steht in dieser Datei.',
+  'The value of your secret {secret} is in this file.': 'Der Wert deines Schlüssels {secret} steht in dieser Datei.',
   'Text from your own data of this tile is in this line.': 'In dieser Zeile steht Text aus deinen eigenen Daten dieser Kachel.',
   'An email address is in this line.': 'In dieser Zeile steht eine E-Mail-Adresse.',
   'Something in this line looks like a key or a token.': 'Etwas in dieser Zeile sieht aus wie ein Schlüssel oder ein Token.',
@@ -4034,7 +4046,7 @@ export const de = {
     'Heute haben sich so viele Leute angemeldet, wie dieser Server an einem Tag aufnimmt. Versuche es morgen wieder.',
   'This account is suspended by the person who runs this server.': 'Dieses Konto wurde von der Person gesperrt, die diesen Server betreibt.',
   "Your connector \"{name}\" was connected for the first time with its token. It runs the scripts of the tiles you said yes to, with their secrets, in your home network. If this was not you, remove it in Settings, Connectors.":
-    "Dein Connector „{name}“ wurde zum ersten Mal mit seinem Token verbunden. Er führt die Skripte der Kacheln aus, zu denen du Ja gesagt hast, mit ihren Geheimnissen, in deinem Heimnetz. Wenn du das nicht warst, entferne ihn in den Einstellungen unter Connectoren.",
+    "Dein Connector „{name}“ wurde zum ersten Mal mit seinem Token verbunden. Er führt die Skripte der Kacheln aus, zu denen du Ja gesagt hast, mit ihren Schlüsseln und Passwörtern, in deinem Heimnetz. Wenn du das nicht warst, entferne ihn in den Einstellungen unter Verbindungen.",
   'A workspace of your own was connected to your board with a new token. Whoever runs it sees your chats with the agents, the files you attach and the codes of your AI sign-ins. If this was not you, change your password: that ends it.':
     'Mit deinem Board wurde mit einem neuen Token ein eigener Arbeitsbereich verbunden. Wer ihn betreibt, sieht deine Chats mit den Agenten, die Dateien, die du anhängst, und die Codes deiner KI-Anmeldungen. Warst du das nicht, ändere dein Passwort: das beendet ihn.',
   "Your managed workspace couldn't be made, so your board stays on the hub. You can ask for one again, or connect a workspace of your own in Settings, Workspace.":
@@ -4198,7 +4210,7 @@ export const de = {
   'From commit {from}': 'Von Commit {from}',
   'to commit {to}': 'auf Commit {to}',
   'It is fetched only after your yes, with your secret: what it holds and its licence are shown once it is there.':
-    'Es wird erst nach deinem Ja mit deinem Geheimnis geholt: Was es enthält und seine Lizenz siehst du, sobald es da ist.',
+    'Es wird erst nach deinem Ja mit deinem Schlüssel geholt: Was es enthält und seine Lizenz siehst du, sobald es da ist.',
   '{files} files, {mb} MB': '{files} Dateien, {mb} MB',
   'Its packages come from: {files}': 'Seine Pakete kommen aus: {files}',
   '{n} files changed': '{n} Dateien geändert',
@@ -4209,13 +4221,13 @@ export const de = {
   '{host} means every address that ends in .{domain}, whoever runs it: what the code sends there, anyone with a site under that name can receive.':
     '{host} heißt jede Adresse, die auf .{domain} endet, wer immer sie betreibt: Was der Code dorthin schickt, kann jeder empfangen, der unter diesem Namen eine Seite hat.',
   'Once it runs, this code will be able to read and change your tiles’ tables (and those of your other projects) and your files in the file space, and the assistant runs its commands for you. It runs as a user of its own and cannot read your secrets, your sign-ins or other projects’ folders.':
-    'Sobald er läuft, kann dieser Code die Tabellen deiner Kacheln (und die deiner anderen Projekte) und deine Dateien im Dateispeicher lesen und ändern, und der Assistent führt seine Befehle für dich aus. Er läuft als eigener Benutzer und kann deine Secrets, deine Anmeldungen und die Ordner anderer Projekte nicht lesen.',
+    'Sobald er läuft, kann dieser Code die Tabellen deiner Kacheln (und die deiner anderen Projekte) und deine Dateien im Dateispeicher lesen und ändern, und der Assistent führt seine Befehle für dich aus. Er läuft als eigener Benutzer und kann deine Schlüssel und Passwörter, deine Anmeldungen und die Ordner anderer Projekte nicht lesen.',
   'This request took the place of one that waited before: read it again before you answer.':
     'Diese Anfrage ersetzt eine, die vorher wartete: Lies sie noch einmal, bevor du antwortest.',
   'Its lock file names exact versions without hashes: a package of the same version could be another file than the one its author used.':
     'Seine Lock-Datei nennt genaue Versionen ohne Hashes: Ein Paket derselben Version könnte eine andere Datei sein als die, die sein Autor verwendet hat.',
   'What will be installed does not change.': 'Was installiert wird, ändert sich nicht.',
-  'Read with your secret {name}, which goes to {host} only.': 'Gelesen mit deinem Geheimnis {name}, das nur an {host} geht.',
+  'Read with your secret {name}, which goes to {host} only.': 'Gelesen mit deinem Schlüssel {name}, der nur an {host} geht.',
   'What the builder says it is for: {purpose}': 'Wofür es laut dem Builder ist: {purpose}',
   'Every package the lock names (in all: {n})': 'Jedes Paket, das das Lock nennt (insgesamt: {n})',
   'Package: {name} {version}': 'Paket: {name} {version}',
@@ -4494,10 +4506,10 @@ export const de = {
   '{n} waiting in the assistant’s chats (the board’s and the tile chats)|{n} waiting in the assistant’s chats (the board’s and the tile chats)':
     '{n} wartet in den Chats des Assistenten (dem des Boards und den Kachel-Chats)|{n} warten in den Chats des Assistenten (dem des Boards und den Kachel-Chats)',
   // --- connectors: their settings, the yes on a tile, their secrets ---------------------------------
-  Connectors: 'Connectoren',
+  Connectors: 'Verbindungen',
   'A small computer of yours at home that runs the scripts of the tiles you allow there, in your home network.':
     'Ein kleiner Computer bei dir zu Hause, der die Skripte der Kacheln ausführt, die du dort erlaubst, in deinem Heimnetz.',
-  'home network smart plug Raspberry Pi local device#search': 'Heimnetz smarte Steckdose Raspberry Pi lokal Gerät',
+  'home network smart home plug Raspberry Pi local device#search': 'Connector Heimnetz Smart Home smarte Steckdose Raspberry Pi lokal Gerät',
   'A connector is a small program on a computer in your home, such as a Raspberry Pi, that runs the scripts of the tiles you allow there. Only it reaches your home network, a smart plug for example, and it runs nothing of a tile before you allow that tile on your board.':
     'Ein Connector ist ein kleines Programm auf einem Computer bei dir zu Hause, etwa einem Raspberry Pi, das die Skripte der Kacheln ausführt, die du dort erlaubst. Nur er erreicht dein Heimnetz, zum Beispiel eine smarte Steckdose, und er führt nichts von einer Kachel aus, bevor du diese Kachel auf deinem Board erlaubt hast.',
   'Your board runs on the hub, which runs no scripts, so it has no connector: a connector runs the scripts your workspace builds, and you have no workspace yet.':
@@ -4508,7 +4520,7 @@ export const de = {
   'Make the connector': 'Connector anlegen',
   'The token of “{name}”': 'Das Token von „{name}“',
   'This token is shown only once. Copy it now and give it to your connector. Keep it secret: whoever has it runs the tiles you allow at home, with their secrets.':
-    'Dieses Token wird nur einmal gezeigt. Kopiere es jetzt und gib es deinem Connector. Halte es geheim: Wer es hat, führt die Kacheln aus, die du zu Hause erlaubst, mit ihren Secrets.',
+    'Dieses Token wird nur einmal gezeigt. Kopiere es jetzt und gib es deinem Connector. Halte es geheim: Wer es hat, führt die Kacheln aus, die du zu Hause erlaubst, mit ihren Schlüsseln und Passwörtern.',
   'The connector’s token': 'Das Token des Connectors',
   'Copy {what}': '{what} kopieren',
   'Connected since {when}': 'Verbunden seit {when}',
@@ -4586,22 +4598,22 @@ export const de = {
   'The value goes encrypted from this page to your connector “{name}”. The hub passes it on and cannot read it, and nobody can see it here again.':
     'Der Wert geht verschlüsselt von dieser Seite an deinen Connector „{name}“. Der Server reicht ihn weiter und kann ihn nicht lesen, und niemand kann ihn hier wieder sehen.',
   'This tile runs at your connector “{name}”, which you do not have yet. Make it in {place}; its secrets can be entered once it is connected.':
-    'Diese Kachel läuft an deinem Connector „{name}“, den du noch nicht hast. Leg ihn unter {place} an; ihre Secrets lassen sich eingeben, sobald er verbunden ist.',
+    'Diese Kachel läuft an deinem Connector „{name}“, den du noch nicht hast. Leg ihn unter {place} an; ihre Schlüssel und Passwörter lassen sich eingeben, sobald er verbunden ist.',
   'Your connector “{name}” is not connected. Its secrets can be entered once it is.':
-    'Dein Connector „{name}“ ist nicht verbunden. Seine Secrets lassen sich eingeben, sobald er es ist.',
+    'Dein Connector „{name}“ ist nicht verbunden. Seine Schlüssel und Passwörter lassen sich eingeben, sobald er es ist.',
   'Your connector “{name}” is starting. Its secrets can be entered in a moment.':
-    'Dein Connector „{name}“ startet. Gleich lassen sich seine Secrets eingeben.',
+    'Dein Connector „{name}“ startet. Gleich lassen sich seine Schlüssel und Passwörter eingeben.',
   'At home: {name}': 'Zu Hause: {name}',
   'None yet. When a tile that runs there needs a key or a token, its name shows here.':
     'Noch keine. Wenn eine Kachel, die dort läuft, einen Schlüssel oder ein Token braucht, erscheint sein Name hier.',
   'Stored at your connector “{name}”.': 'An deinem Connector „{name}“ gespeichert.',
-  'Add a secret at your connector': 'Secret an deinem Connector hinzufügen',
+  'Add a secret at your connector': 'Schlüssel an deinem Connector hinzufügen',
   '{name} is stored at your connector “{connector}”.': '{name} ist an deinem Connector „{connector}“ gespeichert.',
   'Your connector “{name}” is not connected. Start it, then delete the secret again.':
-    'Dein Connector „{name}“ ist nicht verbunden. Starte ihn und lösche das Secret dann noch einmal.',
+    'Dein Connector „{name}“ ist nicht verbunden. Starte ihn und lösche den Schlüssel dann noch einmal.',
   'Your connector “{name}” is not connected. Start it, then enter the value again.':
     'Dein Connector „{name}“ ist nicht verbunden. Starte ihn und gib den Wert dann noch einmal ein.',
-  'A connector keeps at most 50 secrets. Delete one first.': 'Ein Connector speichert höchstens 50 Secrets. Lösche zuerst eins.',
+  'A connector keeps at most 50 secrets. Delete one first.': 'Ein Connector speichert höchstens 50 Schlüssel. Lösche zuerst einen.',
   'The connector did not answer. Look at the list: it shows what is stored.':
     'Der Connector hat nicht geantwortet. Sieh in die Liste: Sie zeigt, was gespeichert ist.',
   'The connector did not store it.': 'Der Connector hat es nicht gespeichert.',
@@ -4633,7 +4645,7 @@ export const de = {
   Mailbox: 'Postfach',
   'Your mail, for your assistant and its routines to read in your workspace. Only read: nothing is sent, moved or deleted.':
     'Deine E-Mail, damit dein Assistent und seine Routinen sie in deinem Arbeitsbereich lesen. Nur lesen: Nichts wird gesendet, verschoben oder gelöscht.',
-  'mail inbox IMAP Gmail calendar#search': 'E-Mail Mail Posteingang IMAP Gmail Kalender',
+  'mail email inbox IMAP Gmail Outlook calendar#search': 'E-Mail Mail Posteingang IMAP Gmail Outlook Kalender',
   'Claude Code brings your mail and calendar from your Claude account. That is the better way: connect them at claude.ai, allow the tools that read, and leave sending and deleting on ‘ask’.':
     'Claude Code bringt deine E-Mail und deinen Kalender aus deinem Claude-Konto mit. Das ist der bessere Weg: Verbinde sie auf claude.ai, erlaube die Werkzeuge, die lesen, und lass Senden und Löschen auf „fragen“.',
   'Connectors at claude.ai': 'Connectors auf claude.ai',
@@ -4730,7 +4742,7 @@ export const de = {
   'Its page and its scripts stay as they are; only its settings change.': 'Ihre Seite und ihre Skripte bleiben, wie sie sind; nur ihre Einstellungen ändern sich.',
   'What it is now': 'Was es jetzt ist',
   'What changes': 'Was sich ändert',
-  'It keeps its name, its place on the board, its data, its secrets and who it is shared with.': 'Sie behält ihren Namen, ihren Platz auf dem Board, ihre Daten, ihre Geheimnisse und mit wem sie geteilt ist.',
+  'It keeps its name, its place on the board, its data, its secrets and who it is shared with.': 'Sie behält ihren Namen, ihren Platz auf dem Board, ihre Daten, ihre Schlüssel und Passwörter und mit wem sie geteilt ist.',
   'This tile was changed on your board since you took it. The update replaces those changes; the tile’s history keeps them.': 'Diese Kachel wurde auf deinem Board geändert, seit du sie übernommen hast. Die Aktualisierung ersetzt diese Änderungen; der Verlauf der Kachel behält sie.',
   'Read it before you update the tile: this is the code that will run.': 'Lies es, bevor du die Kachel aktualisierst: Das ist der Code, der laufen wird.',
   'There is no tile widgets/{name}/ in the workspace now, so nothing was updated.': 'Im Arbeitsbereich gibt es jetzt keine Kachel widgets/{name}/, deshalb wurde nichts aktualisiert.',
@@ -4802,8 +4814,7 @@ export const de = {
   'On the tile “{tile}”.': 'Auf der Kachel „{tile}“.',
   'Put the result of {job} away': 'Ergebnis von {job} wegräumen',
   '{tile} could not refresh': '{tile} konnte nicht aktualisieren',
-  '{list} is not set.': '{list} ist nicht gesetzt.',
-  '{list} are not set.': '{list} sind nicht gesetzt.',
+  '{tile} cannot load: a key is missing|{tile} cannot load: {n} keys are missing': '{tile} kann nicht laden: Ein Schlüssel fehlt|{tile} kann nicht laden: {n} Schlüssel fehlen',
   '{name} shares “{title}” with you': '{name} teilt „{title}“ mit dir',
   '{name} added you to the list {list}': '{name} hat dich zur Liste {list} hinzugefügt',
   '“{title}” is in the gallery for everyone now': '„{title}“ ist jetzt für alle in der Galerie',
@@ -4973,7 +4984,7 @@ export const de = {
   'In your AI app, add this address as a remote MCP server. The app then opens a page of this board, where you sign in and choose what it may do.':
     'Füge diese Adresse in deiner KI-App als entfernten MCP-Server hinzu. Die App öffnet dann eine Seite dieses Boards, auf der du dich anmeldest und wählst, was sie darf.',
   'An app reaches your board as your assistant would, never further: it never shares a tile, approves a routine, sees a secret or changes a tile’s code. What it reads goes to the company behind it.':
-    'Eine App erreicht dein Board so, wie dein Assistent es würde, nie weiter: Sie teilt nie eine Kachel, erlaubt keine Routine, sieht kein Secret und ändert nie den Code einer Kachel. Was sie liest, geht an die Firma hinter ihr.',
+    'Eine App erreicht dein Board so, wie dein Assistent es würde, nie weiter: Sie teilt nie eine Kachel, erlaubt keine Routine, sieht keinen Schlüssel und kein Passwort und ändert nie den Code einer Kachel. Was sie liest, geht an die Firma hinter ihr.',
   'Apps that have access': 'Apps, die Zugriff haben',
   'No app has access to your board.': 'Keine App hat Zugriff auf dein Board.',
   'Returns to {host}': 'Kehrt zurück zu {host}',

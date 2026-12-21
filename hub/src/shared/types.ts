@@ -1385,6 +1385,8 @@ export interface RefreshStatus {
   missingSecrets?: string[];
   /** When the script last ended its refresh window for the day (`bin/board window end`); left out when never. */
   windowEnded?: string;
+  /** The script runs again, or is about to, because the person entered a secret it declares; left out otherwise. */
+  retrying?: boolean;
 }
 
 export interface WorkspaceStatus {

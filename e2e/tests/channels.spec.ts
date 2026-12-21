@@ -51,7 +51,7 @@ test('pairing in Settings, a message from Telegram answered there and shown on t
   await page.goto('/settings/messages');
   expect(await apiCall(page, server, 'PUT', '/api/agents/active', { agent: 'claude' })).toBe(200);
   const dialog = page.locator('dialog.settings-dialog');
-  await expect(dialog.getByRole('heading', { name: 'Messages outside the board' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Notifications' })).toBeVisible();
   const part = dialog.getByTestId('telegram-channel');
   // Before anything is switched on: what passes through Telegram, what is sent, how it stops.
   await expect(part).toHaveAttribute('data-state', 'unpaired');

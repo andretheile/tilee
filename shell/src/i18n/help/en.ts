@@ -145,7 +145,7 @@ export const helpEn: HelpWriter = (f) => {
           `Write what you want and press Enter; Shift and Enter start a new line. ${b(t('Stop'))} stops a run that is going. The paperclip (${b(t('Attach files'))}) adds files to a message; you can also drop them on the chat, or paste a picture. To make a tile from a spreadsheet, attach the Excel or LibreOffice file in the ${b(t('Builder'))} chat and say what the tile is for: your agent reads the file without changing it, and the tile holds only what it needs. Typing / shows the commands. ${b(t('New conversation'))} starts afresh; the earlier messages stay.`,
           'Under the newest answer, the agent may offer what you would likely say next as buttons. A press sends exactly the words on it as your message; the buttons go once anything newer is said in that chat. They are only words to your agent: a consent or an offer is always a button of the page’s own.',
           `When the assistant has an idea for your board, ${b(t('Ask the builder'))} passes it on. The chats need your agent, and a message cannot be sent while your workspace is offline.`,
-          `${b(t('History'))}, at the end of ${b(at('look'))}, lists every saved version of your board. ${b(t('Restore'))} brings the board back as it was then, as a new version: the current one stays in the history, and your tiles’ data stays as it is. Each tile has a history of its own, in its ${b(t('More'))} menu.`,
+          `${b(at('history'))} lists every saved version of your board. ${b(t('Restore'))} brings the board back as it was then, as a new version: the current one stays in the history, and your tiles’ data stays as it is. Each tile has a history of its own, in its ${b(t('More'))} menu.`,
         ),
         see: ['agent', 'tiles'],
       },
@@ -215,7 +215,7 @@ export const helpEn: HelpWriter = (f) => {
             'Nobody else sees your picture.',
           ),
           'You can also ask the builder to change the look. While your workspace is offline, the look cannot be changed.',
-          `The page speaks English and German. ${b(t('Language'))}, at the top of ${b(at('look'))}, changes it for your account, on every device, and your agent is asked to answer in it too. On the pages you see before you sign in, and on this help, the link at the foot of the page changes the language for this browser.`,
+          `The page speaks English and German. ${b(at('language'))} changes it for your account, on every device, and your agent is asked to answer in it too. On the pages you see before you sign in, and on this help, the link at the foot of the page changes the language for this browser.`,
         ),
       },
       account: {

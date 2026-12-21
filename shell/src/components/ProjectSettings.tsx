@@ -88,7 +88,7 @@ function changeLine(s: ProjectSettingView): string | null {
 function AccountLine({ s }: { s: ProjectSettingView }) {
   const zone = s.type === 'time_zone';
   const value = zone ? s.value.replace(/_/g, ' ') : s.value === 'de' ? 'Deutsch' : s.value === 'en' ? 'English' : s.value; // i18n-ignore
-  const entry: ShownEntry = zone ? 'timezone' : 'look';
+  const entry: ShownEntry = zone ? 'timezone' : 'language';
   return (
     <p className="project-setting-account" data-testid="project-setting-account">
       <span>{t('Your account’s: {value}', { value })}</span>{' '}
@@ -100,7 +100,7 @@ function AccountLine({ s }: { s: ProjectSettingView }) {
           openSettingsAt(entry);
         }}
       >
-        {zone ? t('Change it in {place}', { place: settingsPlace('timezone') }) : t('Change it in {place}', { place: settingsPlace('look') })}
+        {zone ? t('Change it in {place}', { place: settingsPlace('timezone') }) : t('Change it in {place}', { place: settingsPlace('language') })}
       </a>
     </p>
   );

@@ -101,6 +101,34 @@ describe('the countdown starter on a board', () => {
     }
   });
 
+  it('keeps the box, the words and the date of a row in line on a touch screen, on the cover and opened', async (t) => {
+    const data = starterExample('countdown', 'en', { today: TODAY, now: NOW });
+    for (const view of ['cover', 'open']) {
+      const board = await openBoard({ w: { html: renderStarter('countdown', 'en'), data, view, width: 358, height: 460 } }, { touch: true });
+      if (!board) return t.skip('no Chromium');
+      try {
+        const off = await board.frame('w').evaluate((list) => {
+          // The middle of what is written, not of the box around it.
+          const middle = (el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const r = (el.firstChild ? range : el).getBoundingClientRect();
+            return r.top + r.height / 2;
+          };
+          return [...document.querySelectorAll(`${list} li`)].map((li) => {
+            const box = li.querySelector('.check').getBoundingClientRect();
+            const at = [box.top + box.height / 2, middle(li.querySelector('.text')), ...(li.querySelector('.date').textContent ? [middle(li.querySelector('.date'))] : [])];
+            return Math.max(...at) - Math.min(...at);
+          });
+        }, view === 'cover' ? '#first' : '#list');
+        assert.ok(off.length >= 3, view);
+        assert.ok(Math.max(...off) <= 2, `${view}: ${off.map((n) => n.toFixed(1))}`);
+      } finally {
+        await board.close();
+      }
+    }
+  });
+
   it('shows days to go, the progress, and the next and overdue milestones (German example)', async (t) => {
     const board = await openBoard({ w: { html: renderStarter('countdown', 'de'), data: starterExample('countdown', 'de', { today: TODAY, now: NOW }), width: 600, height: 460 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');

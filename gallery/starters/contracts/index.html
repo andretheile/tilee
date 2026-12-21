@@ -36,8 +36,8 @@
   .when { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--board-muted); }
   .when .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chip { flex: none; margin-left: auto; font-size: var(--t-xs); }
-  /* Marked: a cancel-by date in the next 30 days, and stronger in the next 7. */
-  .soon .chip { background: color-mix(in srgb, var(--board-warning) 18%, var(--board-surface)); }
+  /* Marked: a cancel-by date in the next 30 days, and stronger in the next 7 (mark). */
+  .soon .chip { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
   .urgent .chip { background: var(--board-danger); color: var(--board-surface); }
   li.soon .when, li.urgent .when { color: var(--board-fg); }
   li.quiet .name, li.quiet .price { color: var(--board-muted); }
@@ -167,8 +167,11 @@
   // Now, above the board, says "Mobile phone: last day to cancel is Fri 11 Dec" from 14 days before
   // that day, and "… today" on the day (board.setNow), for the dates that come first.
   const T =/*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
-  const SOON_DAYS = 30;      // marked: a cancel-by date within this many days
-  const URGENT_DAYS = 7;     // marked more strongly
+  // One rule for a day by which to act, the same in Contracts, Warranties and Papers, so that a nearer
+  // day is never marked less than a later one: from 30 days before it, and strongly in its last 7.
+  const SOON_DAYS = 30;
+  const URGENT_DAYS = 7;
+  const mark = (days) => (days <= URGENT_DAYS ? 'urgent' : days <= SOON_DAYS ? 'soon' : '');
   const RENEW_CHOICES = [{ n: 1, unit: 'months' }, { n: 12, unit: 'months' }, { n: 24, unit: 'months' }];
   const $ = (id) => document.getElementById(id);
   const FIRST = 3;   // contracts the cover shows; the opened tile shows them all
@@ -267,8 +270,7 @@
   function rowFor(c, s, day, cover = false) {
     const li = document.createElement('li');
     const days = s.cancelBy ? toDays(s.cancelBy) - toDays(day) : null;
-    if (days !== null && days <= URGENT_DAYS) li.className = 'urgent';
-    else if (days !== null && days <= SOON_DAYS) li.className = 'soon';
+    if (days !== null && mark(days)) li.className = mark(days);
     else if (s.state === 'ending' || s.state === 'ended' || s.state === 'nodate') li.className = `quiet ${s.state}`;
     const row = document.createElement(board.readOnly || cover ? 'div' : 'button');
     row.className = 'row';
@@ -353,7 +355,7 @@
     $('next').replaceChildren();
     if (first) {
       const days = toDays(first.s.cancelBy) - toDays(day);
-      $('next').className = `next ${days <= URGENT_DAYS ? 'urgent' : days <= SOON_DAYS ? 'soon' : ''}`;
+      $('next').className = `next ${mark(days)}`;
       const chip = document.createElement('span');
       chip.className = 'chip t-chip';
       chip.textContent = relative(days);

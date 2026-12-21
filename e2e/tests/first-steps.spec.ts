@@ -131,8 +131,8 @@ test('a registered person: the card on the empty board, a workspace asked for an
     await expect(workspace.getByRole('button', { name: 'Or use your own computer' })).toBeVisible();
 
     // So does the agents panel.
-    await openSetting(page, 'Agent sign-in');
-    const agents = page.getByRole('dialog', { name: 'Agent sign-in' });
+    await openSetting(page, 'Your AI');
+    const agents = page.getByRole('dialog', { name: 'Your AI' });
     await expect(agents.getByTestId('agents-no-workspace')).toContainText("You don't have a workspace yet. Your AI signs in there, so a workspace comes first.");
     await expect(agents).not.toContainText('offline');
     await expect(agents).not.toContainText('has not reported its agents');
@@ -182,8 +182,8 @@ test('a registered person: the card on the empty board, a workspace asked for an
     await expect(ai).toHaveAttribute('data-next', '');
     await expect(ai).toContainText('Example works with an AI subscription you already have.');
     await ai.getByRole('button', { name: 'Choose your AI' }).click();
-    await expect(page.getByRole('dialog', { name: 'Agent sign-in' }).getByTestId('agents-no-workspace')).toHaveCount(0);
-    await page.getByRole('dialog', { name: 'Agent sign-in' }).getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('dialog', { name: 'Your AI' }).getByTestId('agents-no-workspace')).toHaveCount(0);
+    await page.getByRole('dialog', { name: 'Your AI' }).getByRole('button', { name: 'Done' }).click();
 
     // The workspace reports an agent signed in: the AI's step is done, and the builder's is next.
     await runner.setAgent('claude', { signedIn: true, method: 'subscription' });

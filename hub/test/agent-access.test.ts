@@ -324,7 +324,7 @@ describe('nothing that needs the model runs while paused or after the time', () 
     expect(res.status).toBe(409);
     expect(res.body.error).toEqual({
       code: 'agent_unavailable',
-      message: 'The time you chose for Claude Code is up. Sign in again in Settings, Agent sign-in to use it.',
+      message: 'The time you chose for Claude Code is up. Sign in again in Settings, Your AI, to use it.',
       // The sentence's code beside it, for the page to say it in its language.
       messageSaid: { code: 'access.time_up', values: { agent: 'Claude Code' } },
     });
@@ -366,7 +366,7 @@ describe('nothing that needs the model runs while paused or after the time', () 
     clock += 13 * HOUR;
     const refused = await send('hello');
     expect(refused.status).toBe(409);
-    expect(refused.body.error).toMatchObject({ code: 'agent_unavailable', message: 'The time you chose for Antigravity is up. Sign in again in Settings, Agent sign-in to use it.' });
+    expect(refused.body.error).toMatchObject({ code: 'agent_unavailable', message: 'The time you chose for Antigravity is up. Sign in again in Settings, Your AI, to use it.' });
     // The runner signs it out for that: the end stays for the page to say so.
     await report(only(false));
     expect(await access('antigravity')).toMatchObject({ signedInUntil: iso(START + HOUR + 12 * HOUR) });
