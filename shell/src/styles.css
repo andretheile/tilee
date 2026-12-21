@@ -7898,6 +7898,42 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   }
 }
 
+/*
+ * On a narrow screen the board's own bar scrolls away, and the explanation and the tray would take most
+ * of the screen: the first row alone, with what is arranged and Done, stays in view as a card of its
+ * own, and the rest of the bar scrolls under it.
+ */
+.arrange-bar[data-narrow] {
+  display: contents;
+}
+
+.arrange-bar[data-narrow] > .arrange-head {
+  position: sticky;
+  top: calc(env(safe-area-inset-top) + 8px);
+  z-index: 20;
+  margin-bottom: 10px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--board-accent) 6%, var(--board-surface));
+  box-shadow: var(--tile-shadow);
+}
+
+.arrange-bar[data-narrow] > :is(.arrange-how, .arrange-tray, .arrange-offline) {
+  margin: 0 16px 12px;
+}
+
+.arrange-how {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  font-size: var(--fs-m);
+}
+
+:root:has(.arrange-bar[data-narrow]) {
+  scroll-padding-top: calc(var(--arrange-bar, 0px) + 24px);
+}
+
 .arrange-head {
   display: flex;
   align-items: center;
