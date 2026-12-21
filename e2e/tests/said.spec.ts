@@ -101,10 +101,10 @@ test('the chat in German: notices of the hub and the runner, what a run is doing
 
   // The switch in the settings: everything on the screen in English at once, the stored notices too.
   await markPage(page);
-  await openSetting(page, G('Look'));
-  const look = page.getByRole('dialog', { name: G('Look') });
-  await look.getByRole('radiogroup', { name: G('Language') }).getByText('English').click();
-  await expect(page.getByRole('dialog', { name: 'Look' })).toBeVisible();
+  await openSetting(page, G('Language'));
+  const settings = page.getByRole('dialog', { name: G('Language') });
+  await settings.getByRole('radiogroup', { name: G('Language') }).getByText('English').click();
+  await expect(page.getByRole('dialog', { name: 'Language' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(auth).toContainText('Your sign-in to Claude Code has ended. Sign in again, then send your message again.');
   await chat.getByRole('tab', { name: 'Assistant' }).click();

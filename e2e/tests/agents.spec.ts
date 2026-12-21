@@ -237,7 +237,9 @@ test('after the first sign-in the only signed-in agent answers the chat: no "Cha
 
   const agents = await openAgents(page);
   const claude = agents.locator('[data-agent="claude"]');
-  await expect(claude.getByRole('radio', { name: 'Chat' })).not.toBeChecked();
+  // Signed out, it can answer nothing, and there is no choice to press.
+  await expect(claude.getByRole('button', { name: 'Connect' })).toBeVisible();
+  await expect(agents.getByRole('radio', { name: 'Chat' })).toHaveCount(0);
   await claude.getByRole('button', { name: 'Connect' }).click();
   const dialog = await startSignIn(page, 'Claude Code');
   await dialog.getByLabel('Code from claude.ai').fill('made-up-code#state');
@@ -245,7 +247,7 @@ test('after the first sign-in the only signed-in agent answers the chat: no "Cha
   await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toBeVisible();
   // Chosen by the hub, without a click, and the open panel shows it.
   await expect(claude.getByRole('radio', { name: 'Chat' })).toBeChecked();
-  await expect(agents.locator('[data-agent="codex"]').getByRole('radio', { name: 'Chat' })).not.toBeChecked();
+  await expect(agents.getByRole('radio', { name: 'Chat' })).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Done' }).click();
   await agents.getByRole('button', { name: 'Done' }).click();
 
