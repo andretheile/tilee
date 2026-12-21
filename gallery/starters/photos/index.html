@@ -1,0 +1,283 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { position: relative; display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+
+  /* The photo fills the cover to its edges; opened, it is seen whole, on the board's ground. */
+  .stage { position: relative; flex: 1; min-height: 0; margin: 0; overflow: hidden; background: var(--board-bg); }
+  .stage > img, .stage > svg {
+    position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 900ms ease;
+  }
+  .stage > img { object-fit: cover; object-position: 50% 35%; }
+  .stage > .on { opacity: 1; }
+  :root[data-view='open'] .stage > img { object-fit: contain; object-position: 50% 50%; }
+  .caption {
+    position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 3px 8px; border-radius: var(--t-radius);
+    background: color-mix(in srgb, var(--board-surface) 86%, transparent); color: var(--board-fg);
+    font-size: var(--t-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  .below { flex: none; display: grid; gap: 8px; padding: 10px var(--board-gap, 16px) var(--board-gap, 16px); }
+  .controls { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .controls button { display: inline-grid; place-items: center; min-width: 40px; }
+  .controls svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .position { margin-left: 4px; color: var(--board-muted); font-size: var(--t-s); white-space: nowrap; }
+  .note { margin: 0; font-size: var(--t-s); overflow-wrap: anywhere; }
+  .problem { color: var(--board-warning); }
+
+  .line { display: none; flex: none; margin: 0; padding: 0 var(--board-gap, 16px); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .empty { flex: 1; min-height: 0; overflow-y: auto; padding: var(--board-gap, 16px); }
+  .help { margin: 6px 0 0; padding-left: 18px; font-size: var(--t-s); color: var(--board-muted); display: grid; gap: 3px; text-align: left; }
+  .help strong { color: var(--board-fg); font-weight: 600; }
+
+  /* A script's class of its own, not is-empty: an invitation and photos on their way are not "nothing". */
+  body.blank .stage, body.blank .below { display: none; }
+  body:not(.blank) .empty { display: none; }
+
+  /* The example's pictures, drawn in the board's own colours. */
+  .sky { fill: color-mix(in srgb, var(--board-accent) 22%, var(--board-surface)); }
+  .glow { fill: color-mix(in srgb, var(--board-warning) 34%, var(--board-surface)); }
+  .sun { fill: color-mix(in srgb, var(--board-warning) 72%, var(--board-surface)); }
+  .far { fill: color-mix(in srgb, var(--board-accent) 42%, var(--board-surface)); }
+  .mid { fill: color-mix(in srgb, var(--board-accent) 62%, var(--board-surface)); }
+  .near { fill: color-mix(in srgb, var(--board-success) 58%, var(--board-surface)); }
+  .meadow { fill: color-mix(in srgb, var(--board-success) 36%, var(--board-surface)); }
+  .water { fill: color-mix(in srgb, var(--board-accent) 30%, var(--board-surface)); }
+  .shine { stroke: color-mix(in srgb, var(--board-warning) 55%, var(--board-surface)); stroke-width: 3; stroke-linecap: round; fill: none; }
+  .sail { fill: var(--board-surface); }
+
+  @media (prefers-reduced-motion: reduce) { .stage > img, .stage > svg { transition: none; } }
+  @media (max-height: 170px) { .help { display: none; } }
+  @media (max-height: 100px) {
+    body { justify-content: center; }
+    .stage, .below, .empty { display: none !important; }
+    .line { display: block; }
+  }
+</style>
+</head>
+<body class="t-fill">
+<figure class="stage" id="stage">
+  <svg class="scene" id="scene-lake" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <rect class="sky" width="400" height="300"/><circle class="sun" cx="292" cy="76" r="26"/>
+    <path class="far" d="M0 176 L70 96 L128 158 L196 70 L286 166 L340 118 L400 170 V200 H0 Z"/>
+    <path class="mid" d="M0 190 Q90 150 190 184 T400 176 V206 H0 Z"/>
+    <rect class="water" y="200" width="400" height="100"/>
+    <path class="shine" d="M262 218 H322 M272 234 H312 M282 250 H304"/>
+    <path class="near" d="M0 300 V236 Q70 226 120 262 T220 300 Z"/>
+    <path class="near" d="M36 240 L52 176 L68 240 Z M66 248 L80 194 L94 248 Z"/>
+  </svg>
+  <svg class="scene" id="scene-sea" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <rect class="glow" width="400" height="300"/><circle class="sun" cx="176" cy="150" r="44"/>
+    <rect class="mid" y="156" width="400" height="144"/>
+    <path class="shine" d="M136 174 H216 M148 194 H204 M156 214 H196 M164 234 H188"/>
+    <path class="sail" d="M286 104 V168 H246 Z M292 118 V168 H318 Z"/>
+    <path class="far" d="M236 174 H328 L312 192 H252 Z"/>
+    <path class="glow" d="M0 300 V276 Q120 254 230 276 T400 268 V300 Z"/>
+  </svg>
+  <svg class="scene" id="scene-hills" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <rect class="sky" width="400" height="300"/><circle class="sun" cx="92" cy="70" r="22"/>
+    <path class="far" d="M0 170 Q80 110 170 160 T400 130 V300 H0 Z"/>
+    <path class="meadow" d="M0 214 Q120 150 240 200 T400 190 V300 H0 Z"/>
+    <path class="near" d="M0 262 Q140 206 280 250 T400 244 V300 H0 Z"/>
+    <path class="mid" d="M284 206 L300 142 L316 206 Z M312 210 L326 160 L340 210 Z M262 208 L274 168 L286 208 Z"/>
+    <path class="shine" d="M150 300 Q176 262 158 240 T196 200"/>
+  </svg>
+  <img id="one" alt=""><img id="two" alt="">
+  <figcaption class="caption" id="caption"></figcaption>
+</figure>
+<div class="below t-detail">
+  <div class="controls" id="controls" role="group" aria-label="{{t.photos}}">
+    <button class="t-button" type="button" id="previous" aria-label="{{t.previous}}" title="{{t.previous}}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
+    <button class="t-button" type="button" id="toggle"><svg viewBox="0 0 16 16" aria-hidden="true"><path id="toggle-shape"/></svg></button>
+    <button class="t-button" type="button" id="next" aria-label="{{t.next}}" title="{{t.next}}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+    <span class="position" id="position"></span>
+  </div>
+  <p class="note problem" id="problem" role="status" hidden></p>
+  <p class="note t-muted" id="about"></p>
+</div>
+<p class="line" id="line"></p>
+<div class="empty t-empty" id="empty">
+  <strong id="empty-title">{{t.emptyTitle}}</strong>
+  <span id="empty-text">{{t.emptyText}}</span>
+  <ul class="help t-detail" id="help">
+    <li><strong>{{t.helpNewName}}</strong> {{t.helpNew}}</li>
+    <li><strong>{{t.helpOldName}}</strong> {{t.helpOld}}</li>
+    <li><strong>{{t.helpWhoName}}</strong> {{t.helpWho}}</li>
+  </ul>
+</div>
+
+<script>
+  // Data (dataVersion 1), written by the tile's scripts (refresh.mjs, connect.mjs), never here:
+  // { "album": {
+  //     "title": string, "count": number,       its name, and how many photos it has
+  //     "readAt": ISO time | null,              when it was last read
+  //     "problem": null | { "code", "status"?, "since" }   why the last refresh failed; the photos are the last ones
+  //   },
+  //   "photos": [ {                             the photos of today, in the order they were taken
+  //     "key": "p07",                           the picture's key: board.picture(key) gives its address
+  //     "id": string,                           the script's own mark of the photo
+  //     "day": "YYYY-MM-DD" | null, "caption"?: string   text someone else may have written: shown as text only
+  //   } ],
+  //   "kept": { "p07": id },                    the script's: the places that hold a photo
+  //   "loading"?: true,                         photos are on their way
+  //   "refreshedAt": ISO time,
+  //   "setup": { "add": true },                 the set-up step "add" is done
+  //   "example"?: true                          the gallery's example: its photos are drawn in this page
+  // }
+  //
+  // The board loads the page anew whenever a picture changes. So the photo shown first comes from the
+  // clock: a page loaded anew goes on where it was, and everyone who looks sees the same photo.
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
+  const SLIDE_MS = 10000;    // how long a photo stays
+  const WHY = {
+    not_found: T.whyNotFound, closed: T.whyClosed, unreachable: T.whyUnreachable, timeout: T.whyTimeout,
+    http: T.whyHttp, changed: T.whyChanged, empty: T.whyEmpty,
+  };
+  const $ = (id) => document.getElementById(id);
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
+  const asObject = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
+  const str = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
+
+  let album = { title: '', count: 0, readAt: null, problem: null };
+  let photos = [];        // { key, url | scene, day, caption }
+  let at = 0;             // the photo shown
+  let playing = true;
+  let timer = 0;
+  let face = $('one');    // the <img> in front; the other one takes the next photo
+
+  // ------------------------------------------------------------ words
+  const dateOf = (iso) => new Intl.DateTimeFormat(board.locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`));
+  function when(iso) {
+    const ms = Date.parse(iso);
+    if (Number.isNaN(ms)) return '';
+    const today = new Date(ms).toDateString() === new Date().toDateString();
+    return new Intl.DateTimeFormat(board.locale, today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(ms);
+  }
+  function captionOf(p) {
+    const date = p.day ? dateOf(p.day) : '';
+    return p.caption && date ? `${p.caption} · ${date}` : p.caption || date;
+  }
+
+  function problemText() {
+    const { code, status } = album.problem;
+    if (code === 'no_room') return T.noRoom;
+    if (code === 'no_photo') return T.noPhoto;
+    const reason = fill(WHY[code] ?? T.whyChanged, { status: Number.isInteger(status) ? status : '' });
+    return album.readAt && photos.length ? fill(T.problemKept, { reason, when: when(album.readAt) }) : fill(T.problem, { reason });
+  }
+
+  // ------------------------------------------------------------ the slideshow
+  const still = () => !playing || photos.length < 2 || document.hidden;
+
+  /** The next photo after `ms`; the first change falls on the clock's own step, as for everyone else. */
+  function wait(ms = SLIDE_MS) {
+    clearTimeout(timer);
+    if (!still()) timer = setTimeout(() => { show(at + 1); wait(); }, ms);
+  }
+
+  /** Shows a photo; one that does not load any more is passed over. */
+  function show(index, tries = 0) {
+    if (!photos.length) return;
+    at = ((index % photos.length) + photos.length) % photos.length;
+    const p = photos[at];
+    const text = captionOf(p);
+    $('caption').textContent = text;
+    $('caption').hidden = !text;
+    $('position').textContent = fill(T.position, { n: at + 1, of: photos.length });
+    for (const scene of document.querySelectorAll('.scene')) scene.classList.toggle('on', scene.id === p.scene);
+    if (p.scene) return;
+    const back = face === $('one') ? $('two') : $('one');
+    const front = face;
+    back.onload = () => {
+      if (photos[at] !== p) return;
+      back.classList.add('on');
+      if (front !== back) { front.classList.remove('on'); front.alt = ''; }
+      face = back;
+      if (photos.length > 1) new Image().src = photos[(at + 1) % photos.length].url;   // the next one, ready in time
+    };
+    back.onerror = () => { if (photos[at] === p && tries < photos.length - 1) show(at + 1, tries + 1); };
+    back.alt = p.caption || (p.day ? fill(T.photoOf, { date: dateOf(p.day) }) : T.photo);
+    back.src = p.url;
+  }
+
+  function step(by) {
+    show(at + by);
+    wait();
+  }
+
+  function drawToggle() {
+    const label = playing ? T.pause : T.play;
+    $('toggle').setAttribute('aria-label', label);
+    $('toggle').title = label;
+    $('toggle-shape').setAttribute('d', playing ? 'M5.5 3.5v9M10.5 3.5v9' : 'M5 3.5v9l7-4.5z');
+  }
+
+  $('previous').addEventListener('click', () => step(-1));
+  $('next').addEventListener('click', () => step(1));
+  $('toggle').addEventListener('click', () => {
+    playing = !playing;
+    drawToggle();
+    wait();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (document.documentElement.dataset.view === 'cover' || photos.length < 2) return;
+    if (event.key === 'ArrowLeft') step(-1);
+    else if (event.key === 'ArrowRight') step(1);
+  });
+  document.addEventListener('visibilitychange', () => wait());
+
+  // ------------------------------------------------------------ the data
+  board.onData((data) => {
+    const d = asObject(data);
+    const a = asObject(d.album);
+    const example = d.example === true;
+    album = {
+      title: str(a.title, 100) || T.noTitle,
+      count: Number.isInteger(a.count) && a.count > 0 ? a.count : 0,
+      readAt: typeof a.readAt === 'string' ? a.readAt : null,
+      problem: a.problem && typeof a.problem.code === 'string' ? a.problem : null,
+    };
+    const before = photos[at]?.key;
+    photos = (Array.isArray(d.photos) ? d.photos : [])
+      .filter((p) => p && typeof p.key === 'string')
+      .map((p) => ({
+        key: p.key,
+        ...(example ? { scene: `scene-${p.key}` } : { url: board.picture(p.key) }),
+        day: typeof p.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.day) ? p.day : null,
+        caption: str(p.caption, 200),
+      }))
+      .filter((p) => p.url || $(p.scene ?? ''));
+
+    const none = photos.length === 0;
+    const connected = Boolean(d.album);
+    // Photos named in the data whose pictures the board has not given this page yet are on their way too.
+    const coming = none && connected && !example && (d.loading === true || (Array.isArray(d.photos) && d.photos.length > 0));
+    document.body.classList.toggle('blank', none);
+    // The board shows its bar only for an album that turned out empty; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', none && board.data !== null && !coming && !album.problem);
+    $('empty-title').textContent = coming ? T.loadingTitle : connected ? T.noneTitle : T.emptyTitle;
+    $('empty-text').textContent = none && album.problem ? problemText() : coming ? T.loadingText : connected ? T.noneText : board.readOnly ? T.emptyReadOnly : T.emptyText;
+    $('help').hidden = connected || board.readOnly === true;
+
+    $('line').textContent = none ? $('empty-title').textContent : fill(album.count === 1 ? T.lineOne : T.line, { title: album.title, n: album.count || photos.length });
+    $('problem').hidden = !album.problem;
+    if (album.problem) $('problem').textContent = problemText();
+    const counted = Math.max(album.count, photos.length);
+    const about = fill(counted > photos.length ? T.some : T.all, { title: album.title, shown: photos.length, n: counted });
+    $('about').textContent = example ? T.exampleNote : album.readAt ? `${about} · ${fill(T.asOf, { when: when(album.readAt) })}` : about;
+    $('controls').hidden = photos.length < 2;
+
+    // Go on with the photo that was shown, else with the one whose turn it is by the clock.
+    const same = before === undefined ? -1 : photos.findIndex((p) => p.key === before);
+    show(same >= 0 ? same : Math.floor(Date.now() / SLIDE_MS));
+    wait(SLIDE_MS - (Date.now() % SLIDE_MS));
+  });
+  drawToggle();
+</script>
+</body>
+</html>
