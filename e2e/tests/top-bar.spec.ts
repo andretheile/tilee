@@ -5,7 +5,7 @@
 // in three groups; "Live" shows
 // only when the page is not live; on a wide screen the bar stays in view while the board scrolls, in a
 // smaller form; the board's history is in
-// Settings, Look; "Back to the top" shows once the bar is out of sight (on a wide screen, once the
+// the settings, under Board history; "Back to the top" shows once the bar is out of sight (on a wide screen, once the
 // board scrolled a screen's height) and brings the page back; on a phone the chat is the whole screen
 // with a way back; and on a touch screen a tile takes the first tap, while a swipe that starts on it
 // moves the board.
@@ -390,7 +390,7 @@ test('"Shared with me" is in the account\'s menu; a tile shared newly is New in 
   await expect(page.getByRole('menuitem', { name: 'Shared with me', exact: true })).toBeVisible();
 });
 
-test('the board\'s history is in Settings, Look, at its end, found by searching for it, and nowhere on the board', async ({ world }) => {
+test('the board\'s history is an entry of the settings, found by searching for it, and nowhere on the board', async ({ world }) => {
   const { page } = await open(world, { width: 1440, height: 900 }, false);
   await expect(page.getByRole('button', { name: 'History', exact: true })).toHaveCount(0);
   const history = await boardHistory(page);
