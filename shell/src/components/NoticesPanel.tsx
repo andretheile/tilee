@@ -12,8 +12,8 @@
 // hub keeps what was put away, the page's own problems too, so that it holds on every device.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { AGENT_LABELS, folderOf, parseWidgetRef, type BoardResponse, type Notice, type NoticeGroup } from '@tilee/hub/shared';
-import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
+import { AGENT_LABELS, failureWords, folderOf, parseWidgetRef, refreshCause, repairOffered, type BoardResponse, type Notice, type NoticeGroup } from '@tilee/hub/shared';
+import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, navigate, relativeTime, SETTINGS_ENTRY, useNow } from '../hooks.ts';
 import { formatDate, formatNumber, language, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
@@ -30,6 +30,7 @@ import { joinAnd } from './Tile.tsx';
 import { TileRunDialog } from './TileRun.tsx';
 import { PlaybookDialog } from './Playbooks.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
+import { WidgetHistoryDialog } from './WidgetHistory.tsx';
 
 /** What a button of an entry does: leads somewhere (the panel closes), or acts here (it stays open, for an error). */
 interface Action {
@@ -49,7 +50,11 @@ interface Entry {
   unread: boolean;
   title: string;
   sentence: string | null;
+  /** A script's own words, under the sentence and in quotation marks. */
+  quote: string | null;
   action: Action | null;
+  /** A second way beside `action`: a failing tile's repair, where something else is likelier to help. */
+  also: Action | null;
   /** How it is put away (`name`: the button's name, with the entry's title); null where it stays until the thing is resolved. */
   dismiss: { label: string; name: string; run: () => Promise<void> } | null;
   /** A problem that is normal, as a workspace on the person's own computer that is switched off: listed, but it lights no dot and carries no red mark. */
@@ -61,6 +66,7 @@ type PanelDialog =
   | { kind: 'tile-run'; connectorId: string; connector: string; widget: string; title: string }
   | { kind: 'update'; widget: string; title: string }
   | { kind: 'playbook'; widget: string; title: string }
+  | { kind: 'history'; widget: string; title: string }
   | { kind: 'terms' }
   | { kind: 'shared-folder'; owner: string; tiles: { ref: string; title: string }[]; name: string };
 
@@ -108,8 +114,93 @@ function lookAtRoutine(id: string): Action {
   return { label: t('Look at it'), run: () => openSettings('routines', `.routine-row[data-routine="${CSS.escape(id)}"]`) };
 }
 
-/** The words and the button of one of the hub's entries. */
-function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence' | 'action'> & { dismiss?: Entry['dismiss']; quiet?: boolean } {
+/** The builder's chat on the board, with `request` in its input for the person to send; null for a person without a builder. */
+function askBuilder({ state, client }: Context, label: string, request: string): Action | null {
+  if (state.noBuilder) return null;
+  return {
+    label,
+    run: () => {
+      client.askBuilder(request);
+      navigate('/');
+    },
+  };
+}
+
+type RefreshFailed = Notice & { kind: 'refresh-failed' };
+
+/**
+ * The repair of a tile whose script fails run after run: the request names the tile, when it last
+ * worked and how often it failed. The error's text is not in it, since it can be a stranger's and
+ * would stand there as the person's own words: the builder finds it with bin/board check. Null before
+ * enough failures, from a runner that does not count them, and where no builder can do it.
+ */
+function repairAction(notice: RefreshFailed, ctx: Context, allTheSame: boolean): Action | null {
+  const name = notice.tile.widget;
+  const info = ctx.board.widgets[name];
+  const status = info?.refresh;
+  if (!status?.failing || status.ok !== false || !info?.manifest.refresh || !repairOffered(status.failing, info.manifest.refresh.every)) return null;
+  // Without a workspace there is no builder's run and no script.
+  if (ctx.state.workspaceMode === 'hub') return null;
+  const request = status.lastSuccess
+    ? t('The tile {name} last refreshed on {when}; since then its script has failed {n} times in a row. Repair it and change only this tile. bin/board check shows the error.', {
+        name,
+        when: fullTime(status.lastSuccess),
+        n: status.failing.times,
+      })
+    : t('The tile {name} has not refreshed once yet; its script has failed {n} times in a row. Repair it and change only this tile. bin/board check shows the error.', {
+        name,
+        n: status.failing.times,
+      });
+  return askBuilder(ctx, allTheSame ? t('Have it repaired all the same') : t('Have it repaired'), request);
+}
+
+/**
+ * A tile whose script failed, from a runner that counts: since when, what is probably the matter
+ * (shared/refresh-trouble.ts), and what helps first. A change of the tile just before it began comes
+ * before every cause: taking it back is the surest way.
+ */
+function describeFailing(notice: RefreshFailed, ctx: Context): Pick<Entry, 'sentence' | 'action'> & { quote: string | null; also: Action | null } {
+  const { board, now } = ctx;
+  const name = notice.tile.widget;
+  const title = tileTitle(board, notice.tile);
+  const info = board.widgets[name]!;
+  const status = info.refresh!;
+  const { manifest } = info;
+  const since = status.lastSuccess ? t('Not refreshed since {when}.', { when: clockOrDay(status.lastSuccess, now) }) : t('Not refreshed once yet.');
+  const show: Action = { label: t('Show'), run: () => showTile(board, name) };
+  // The runner's own sentence comes in the page's language; the script's words are quoted.
+  const words = failureWords(status.message);
+  const own = status.messageSaid ? saidText(status.message.trim(), status.messageSaid) : null;
+  const said = own ? { quote: own } : { quote: words ? t('The script said: “{words}”', { words }) : null };
+  const after = (sentence: string, action: Action) => ({ ...said, sentence: `${since} ${sentence}`, action, also: repairAction(notice, ctx, true) });
+  if (notice.changed) {
+    return after(t('That began shortly after a change, which its history can take back.'), {
+      label: t('Look at its history'),
+      run: () => ctx.openDialog({ kind: 'history', widget: name, title }),
+    });
+  }
+  const hasKey = (manifest.refresh?.secrets?.length ?? 0) > 0 || manifest.connect !== undefined;
+  switch (refreshCause(status.message, { hasKey, newer: info.update !== undefined })) {
+    case 'key': {
+      const sentence = t('The service probably refuses its key or its sign-in, or it is missing.');
+      // A tile that signs in with its connect script is connected again from its own menu.
+      return after(sentence, manifest.connect ? show : { label: t('Look at the key'), run: () => openSettings('secrets') });
+    }
+    case 'service': {
+      const next = status.nextRun && Date.parse(status.nextRun) > now ? ` ${t('The next try is {when}.', { when: relativeTime(status.nextRun, now) })}` : '';
+      return after(`${t('The service probably cannot be reached now or has too much to do.')}${next}`, show);
+    }
+    case 'update':
+      return after(t('There is a newer version of this tile, which may help.'), { label: t('Look at the update'), run: () => ctx.openDialog({ kind: 'update', widget: name, title }) });
+    case 'script': {
+      const repair = repairAction(notice, ctx, false);
+      return { ...said, sentence: repair ? `${since} ${t('Its script probably no longer fits what the service answers.')}` : since, action: repair ?? show, also: null };
+    }
+  }
+}
+
+/** The words and the buttons of one of the hub's entries. */
+function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence' | 'action'> & { quote?: string | null; also?: Action | null; dismiss?: Entry['dismiss']; quiet?: boolean } {
   const { board, state, client, now } = ctx;
   switch (notice.kind) {
     case 'routine-proposed': {
@@ -276,6 +367,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
       const title = tileTitle(board, notice.tile);
       const status = board.widgets[notice.tile.widget]?.refresh;
       const missing = notice.missingSecrets;
+      if (missing.length === 0 && status?.ok === false && status.failing) return { title: t('{tile} could not refresh', { tile: title }), ...describeFailing(notice, ctx) };
       return {
         title: t('{tile} could not refresh', { tile: title }),
         sentence:
@@ -288,6 +380,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
                 saidText(status.message.trim(), status.messageSaid) || null
               : null,
         action: missing.length > 0 ? { label: t('Open Secrets'), run: () => openSettings('secrets') } : { label: t('Show'), run: () => showTile(board, notice.tile.widget) },
+        also: repairAction(notice, ctx, true),
       };
     }
     case 'share':
@@ -472,21 +565,14 @@ function pageProblems(ctx: Context): Entry[] {
     unread: false,
     title,
     sentence,
+    quote: null,
+    also: null,
     action: widget ? { label: t('Show'), run: () => showTile(board, widget) } : null,
     dismiss: server ? { label: t('Dismiss'), name: t('Dismiss “{title}”', { title }), run: () => client.dismissNotice(key) } : null,
   });
   const titleOf = (widget: string) => tileNameOutside(board, widget, shownTitle(board.widgets[widget]?.manifest) ?? widget);
   // The one thing to do about a broken file: the builder's chat on the board, with the request in its input.
-  const askBuilder = (request: string): Action | null =>
-    state.noBuilder
-      ? null
-      : {
-          label: t('Ask the builder to fix it'),
-          run: () => {
-            client.askBuilder(request);
-            navigate('/');
-          },
-        };
+  const fix = (request: string): Action | null => askBuilder(ctx, t('Ask the builder to fix it'), request);
   const out: Entry[] = [];
   // The board's own two files: one entry each, whatever their problems.
   const said = new Set<'board' | 'theme'>();
@@ -505,7 +591,7 @@ function pageProblems(ctx: Context): Entry[] {
         said.add('board');
         out.push({
           ...entry(key, t('Your board could not be read'), t('It shows no tiles until it is fixed.'), null),
-          action: askBuilder(t('My board cannot be read: board.json is missing or broken. Fix it so that my tiles show again.')),
+          action: fix(t('My board cannot be read: board.json is missing or broken. Fix it so that my tiles show again.')),
         });
       }
       continue;
@@ -533,7 +619,7 @@ function pageProblems(ctx: Context): Entry[] {
   for (const [widget, occurrences] of broken) {
     out.push({
       ...entry(`page:problem:${markOf(occurrences.join('\n'))}`, t('The tile “{tile}” can’t be shown', { tile: tileNameOutside(board, widget, widget) }), t('A file of it is broken.'), null),
-      action: askBuilder(t('The tile {name} cannot be shown: a file in widgets/{name}/ is broken. Fix it so that the tile shows again.', { name: widget })),
+      action: fix(t('The tile {name} cannot be shown: a file in widgets/{name}/ is broken. Fix it so that the tile shows again.', { name: widget })),
     });
   }
   for (const [widget, trouble] of Object.entries(state.tileTrouble)) {
@@ -575,7 +661,9 @@ function entriesOf(ctx: Context): Entry[] {
       unread: notice.unread === true,
       title: words.title,
       sentence: words.sentence,
+      quote: words.quote ?? null,
       action: words.action,
+      also: words.also ?? null,
       quiet: words.quiet === true,
       dismiss:
         words.dismiss ??
@@ -603,12 +691,20 @@ function dotOf(entries: readonly Entry[]): Dot {
   return null;
 }
 
+/** A time as the clock today, null on another day or ahead. */
+function clockToday(at: string, now: number): string | null {
+  const time = Date.parse(at);
+  return new Date(now).toDateString() === new Date(time).toDateString() && time <= now ? formatDate(time, { hour: '2-digit', minute: '2-digit' }) : null;
+}
+
 /** An entry's time: the clock today, else how long ago or ahead. */
 function timeText(at: string, now: number): string {
-  const time = Date.parse(at);
-  if (!Number.isFinite(time)) return '';
-  const today = new Date(now).toDateString() === new Date(time).toDateString();
-  return today && time <= now ? formatDate(time, { hour: '2-digit', minute: '2-digit' }) : relativeTime(at, now);
+  return Number.isFinite(Date.parse(at)) ? (clockToday(at, now) ?? relativeTime(at, now)) : '';
+}
+
+/** A time within a sentence ("since 09:00"): the clock today, else the day with it. */
+function clockOrDay(at: string, now: number): string {
+  return clockToday(at, now) ?? fullTime(at);
 }
 
 /** How long a New entry is in view before it counts as seen. */
@@ -680,6 +776,9 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
       )}
       {dialog?.kind === 'update' && <TileUpdateDialog client={client} widget={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'playbook' && <PlaybookDialog widget={dialog.widget} title={dialog.title} client={client} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'history' && (
+        <WidgetHistoryDialog name={dialog.widget} title={dialog.title} client={client} online={canReach(board.workspace)} onClose={() => setDialog(null)} />
+      )}
       {dialog?.kind === 'terms' && <TermsDialog client={client} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shared-folder' && (
         <SharedFolderDialog owner={dialog.owner} tiles={dialog.tiles} name={dialog.name} board={board} state={state} client={client} onClose={() => setDialog(null)} />
@@ -849,23 +948,31 @@ function NoticeItem({ entry, now, observe, onLeave }: { entry: Entry; now: numbe
           {entry.title}
         </p>
         {entry.sentence && <p className="notice-sentence">{entry.sentence}</p>}
-        {entry.action && (
-          <button
-            type="button"
-            className={entry.group === 'waiting' ? 'button button-small button-primary notice-action' : 'button button-small notice-action'}
-            disabled={busy !== null || entry.action.disabled}
-            onClick={() => {
-              const action = entry.action!;
-              if (action.stays) void act('action', action.run);
-              else {
-                onLeave();
-                void action.run();
-              }
-            }}
-          >
-            {busy === 'action' && <SpinnerIcon size={12} />}
-            {entry.action.label}
-          </button>
+        {entry.quote && <p className="notice-sentence notice-quote">{entry.quote}</p>}
+        {(entry.action || entry.also) && (
+          <div className="notice-actions">
+            {[entry.action, entry.also].map(
+              (action, i) =>
+                action && (
+                  <button
+                    key={i}
+                    type="button"
+                    className={entry.group === 'waiting' ? 'button button-small button-primary notice-action' : 'button button-small notice-action'}
+                    disabled={busy !== null || action.disabled}
+                    onClick={() => {
+                      if (action.stays) void act('action', action.run);
+                      else {
+                        onLeave();
+                        void action.run();
+                      }
+                    }}
+                  >
+                    {busy === 'action' && action.stays && <SpinnerIcon size={12} />}
+                    {action.label}
+                  </button>
+                ),
+            )}
+          </div>
         )}
         {error && (
           <p className="form-error notice-error" role="alert">

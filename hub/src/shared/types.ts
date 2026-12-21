@@ -4213,7 +4213,8 @@ export type NoticeFacts =
   | { kind: 'storage-over' }
   | { kind: 'routine-failed'; routine: RoutineRef; tile: NoticeTile | null; skipped: RoutineSkip | null; message: string | null; messageSaid?: Said }
   | { kind: 'job-failed'; run: string; tile: NoticeTile; job: string; message: string | null; messageSaid?: Said }
-  | { kind: 'refresh-failed'; tile: NoticeTile; failed: boolean; missingSecrets: string[] }
+  /** `changed`: the failing began shortly after a change of the tile, which its history can take back; said only once its repair is offered. */
+  | { kind: 'refresh-failed'; tile: NoticeTile; failed: boolean; missingSecrets: string[]; changed?: true }
   // New.
   | { kind: 'share'; ref: string; owner: { id: string; name: string }; tile: NoticeTile }
   /** Several tiles shared with the account in one go by one person; `folder` names the owner's folder that holds them all, null when none does. */

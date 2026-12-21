@@ -708,7 +708,22 @@ a {
   line-clamp: 3;
 }
 
-.notice-action {
+/* A tile that fails run after run says since when and what is probably the matter. */
+.notice-sentence:has(+ .notice-quote) {
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
+/* A script's own words: its one line, cut after the second. */
+.notice-quote {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-top: 8px;
 }
 
