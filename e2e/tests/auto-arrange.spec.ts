@@ -136,7 +136,7 @@ test('switched on, the setting makes the routine Morning at the chosen time, mar
   await expect(dialog).toContainText('Every day, in Europe/Berlin.');
   // Nothing paired: where to pair one.
   await expect(dialog.getByTestId('arrange-morning-no-channel')).toHaveText(
-    'It comes in the assistant’s conversation. To get it on Telegram or by mail too, pair one in Settings, Messages outside the board.',
+    'It comes in the assistant’s conversation. To get it on Telegram or by mail too, pair one in Settings, Notifications.',
   );
   await shot(page, 'dialog');
   // Escape closes the dialog alone.

@@ -134,7 +134,7 @@ test('the first visit in German: the greeting and its three suggestions, which g
     });
     await runner.connect();
     await page.getByText('Codex').first().click();
-    await page.getByRole('button', { name: G('Continue with {agent}', { agent: 'Codex' }) }).click();
+    await page.getByRole('button', { name: G('Continue with {agent}', { agent: 'ChatGPT' }) }).click();
     await page.getByRole('button', { name: G('Start sign-in') }).click();
     await expect(page.getByRole('heading', { name: G('{agent} is connected', { agent: 'Codex' }) })).toBeVisible();
     await page.getByRole('button', { name: G('Go to my board') }).click();
@@ -182,8 +182,8 @@ test('the agents panel in German: an agent’s state, a sign-in that fails, a ch
   expect(await api(page, 'PUT', '/api/agents/active', { agent: 'claude' })).toBe(200);
   expect(await api(page, 'PUT', '/api/agents/models', { internet: { assistant: 'off' } })).toBe(200);
 
-  await openSetting(page, G('Agent sign-in'));
-  const agents = page.getByRole('dialog', { name: G('Agent sign-in') });
+  await openSetting(page, G('Your AI'));
+  const agents = page.getByRole('dialog', { name: G('Your AI') });
   const claude = agents.locator('[data-agent="claude"]');
   await expect(claude.getByTestId('agent-detail')).toHaveText(G('The login may have ended; sign in again.'));
 
@@ -288,7 +288,7 @@ test('the board in German: a refresh that did not run, the problems in the notic
   // A restore the workspace refused, with its reason in German.
   const first = runner.commits.at(-1)!;
   await runner.commit('Change the title', { ...files, 'board.json': JSON.stringify({ ...board, title: 'Zweite Fassung' }), 'widgets/broken/widget.json': JSON.stringify({ version: 1, title: 'Broken', size: { w: 2, h: 2 } }) });
-  const history = await boardHistory(page, G('Look'));
+  const history = await boardHistory(page, G('Board history'));
   const row = history.locator(`[data-sha="${first.sha}"]`);
   await row.hover();
   await row.getByRole('button', { name: G('Restore') }).click();
@@ -340,7 +340,7 @@ test('a widget’s restore in German: why it was refused, and a widget brought b
   await dialog.getByRole('button', { name: G('Done') }).click();
 
   // "Bring back": the folder is back, its tile could not be placed, said in German, not "is back on your board".
-  const panel = await boardHistory(page, G('Look'));
+  const panel = await boardHistory(page, G('Board history'));
   await panel.getByRole('button', { name: G('Bring back “{title}”', { title: 'Weather' }) }).click();
   await expect.poll(() => answer.tile).toBeTruthy();
   const tile = answer.tile!;

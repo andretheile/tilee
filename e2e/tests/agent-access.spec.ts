@@ -123,7 +123,7 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   expect(refused.status()).toBe(409);
   expect((await refused.json()).error).toEqual({
     code: 'agent_unavailable',
-    message: 'Claude Code is paused. Resume it in Settings, Agent sign-in to use it again.',
+    message: 'Claude Code is paused. Resume it in Settings, Your AI, to use it again.',
     // The sentence's code beside it.
     messageSaid: { code: 'access.paused', values: { agent: 'Claude Code' } },
   });
@@ -142,7 +142,7 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   const late = await page.request.fetch('/api/chat/messages', { method: 'POST', headers: { origin: server.url }, data: { text: 'hello' } });
   expect((await late.json()).error).toEqual({
     code: 'agent_unavailable',
-    message: 'The time you chose for Claude Code is up. Sign in again in Settings, Agent sign-in to use it.',
+    message: 'The time you chose for Claude Code is up. Sign in again in Settings, Your AI, to use it.',
     messageSaid: { code: 'access.time_up', values: { agent: 'Claude Code' } },
   });
 
@@ -181,7 +181,7 @@ test('while paused, routines are skipped and the panel says why; "Sign out now" 
   await openSetting(page, 'Routines');
   const routines = page.getByRole('dialog', { name: 'Routines' });
   await expect(routines).toBeVisible();
-  await expect(routines.getByTestId('routines-unavailable')).toHaveText('Claude Code is paused until you resume it: routines that come due are skipped. Resume it in Settings, Agent sign-in.');
+  await expect(routines.getByTestId('routines-unavailable')).toHaveText('Claude Code is paused until you resume it: routines that come due are skipped. Resume it in Settings, Your AI.');
   const run = await page.request.fetch(`/api/routines/${routine.id}/run`, { method: 'POST', headers: { origin: server.url } });
   expect(run.status()).toBe(409);
   expect((await run.json()).error.code).toBe('agent_unavailable');

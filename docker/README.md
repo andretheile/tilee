@@ -172,7 +172,7 @@ docker exec board-hub node hub/dist/admin.js invite --handle ann   # send Ann th
 scripts/add-workspace ann                                          # once Ann has set her password
 ```
 
-Ann then connects her agent in the page (Settings, Agent sign-in) or you open a terminal for her ([Signing in to an agent](#signing-in-to-an-agent)). With the provisioner switched on, the workspace of every accepted invitation is made without you ([The provisioner](#the-provisioner)).
+Ann then connects her agent in the page (Settings, Your AI) or you open a terminal for her ([Signing in to an agent](#signing-in-to-an-agent)). With the provisioner switched on, the workspace of every accepted invitation is made without you ([The provisioner](#the-provisioner)).
 
 ## The hub's settings
 
@@ -356,7 +356,7 @@ The hub can show terms of use of yours, which whoever makes an account here acce
 
 ### Telegram
 
-With a Telegram bot, each person can be told things on their phone and write to their assistant from there. In Settings, Messages outside the board, a person pairs a chat with the bot by sending it a code; from then on what they write to the bot goes to their assistant, and the answer comes back to that chat and stands on the board. Mail works the same way for an account with a confirmed address once [Mail](#mail) is set up; it needs nothing more.
+With a Telegram bot, each person can be told things on their phone and write to their assistant from there. In Settings, Notifications, a person pairs a chat with the bot by sending it a code; from then on what they write to the bot goes to their assistant, and the answer comes back to that chat and stands on the board. Mail works the same way for an account with a confirmed address once [Mail](#mail) is set up; it needs nothing more.
 
 The server has one bot, made by you and shared by every account. Everything a person and their assistant write there passes through Telegram's servers, and Settings says so before anyone pairs. The hub asks Telegram for new messages itself (outbound only, to `api.telegram.org`) and never gives Telegram an address of this server.
 
@@ -382,7 +382,7 @@ It is mounted read-only into the hub at `/run/secrets/telegram-token` (`TELEGRAM
 
 ### Notifications on devices
 
-Each person can allow notifications on their own phones and computers, in Settings, Messages outside the board, with "Allow on this device"; on an iPhone or iPad the board has to be added to the home screen and opened from there first. What goes there is what goes to Telegram: the results of the routines they choose, what the assistant tells them if they switch that on, and the Today lines of the tiles they switch on, each as a notification with the tile's name and the first line, at most 40 a day per account. Every notification carries the number of what waits for the person in the bell, which the phone shows on the board's icon where it can. With the person's switch "When something waits for me" (on with their first device), their devices are also told when something new in the bell's group Waiting still waits two minutes after the hub first saw it, one notification for what began together; the hub works this out only for accounts with a device and the switch on, at each change of their notices and in a slow look every 10 minutes for what begins by time alone. Nothing comes back from a device.
+Each person can allow notifications on their own phones and computers, in Settings, Notifications, with "Allow on this device"; on an iPhone or iPad the board has to be added to the home screen and opened from there first. What goes there is what goes to Telegram: the results of the routines they choose, what the assistant tells them if they switch that on, and the Today lines of the tiles they switch on, each as a notification with the tile's name and the first line, at most 40 a day per account. Every notification carries the number of what waits for the person in the bell, which the phone shows on the board's icon where it can. With the person's switch "When something waits for me" (on with their first device), their devices are also told when something new in the bell's group Waiting still waits two minutes after the hub first saw it, one notification for what began together; the hub works this out only for accounts with a device and the switch on, at each change of their notices and in a slow look every 10 minutes for what begins by time alone. Nothing comes back from a device.
 
 It is on by default and needs nothing from you but https: the hub makes its own key pair (VAPID, P-256) at its first start and keeps it in its data, as `/data/vapid-key.pem` (readable by the hub alone), so the backup of the hub's data holds it ([Backups](#backups)). **A hub restored without that file makes a new key, and every device's subscription is then lost**: nothing reaches them, and each person has to allow notifications on each device again. Keep the file with the rest of `/data`.
 
@@ -668,7 +668,7 @@ Every workspace has a Docker network of its own, `board-ws-<handle>`, which the 
 
 Each person signs in to their own agent through the vendor's own sign-in: the CLI prints a link or a code, and the person finishes on the vendor's site. Each CLI runs as a Unix user of its own and keeps its sign-in in that user's home, in the volume `board-ws-<handle>-home`, which survives image updates and is not in the backups `scripts/backup` makes. Two ways:
 
-- **In the page** (Settings, Agent sign-in, "Connect"): the runner starts the CLI's own sign-in and the page shows the link, with its host written large; for some CLIs the person pastes back the code the vendor's page shows, which the browser encrypts for the workspace so that the hub cannot read it. A link to a host that is not the vendor's is never shown. A sign-in ends by itself after 10 minutes.
+- **In the page** (Settings, Your AI, "Connect"): the runner starts the CLI's own sign-in and the page shows the link, with its host written large; for some CLIs the person pastes back the code the vendor's page shows, which the browser encrypts for the workspace so that the hub cannot read it. A link to a host that is not the vendor's is never shown. A sign-in ends by itself after 10 minutes.
 - **In a terminal**, as that CLI's user, with none of the product's software between the CLI and the vendor: `scripts/ws <handle> --as <user> <command>`. Use it for CLIs without a page sign-in, for anything the page cannot do (an API key, `claude setup-token`), and when the page's sign-in fails. Always sign in as the CLI's own user: a sign-in made as another user lands in that user's home, where the CLI does not find it.
 
 | CLI (user) | In the page | In a terminal | Notes |

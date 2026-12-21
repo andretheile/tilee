@@ -394,13 +394,13 @@ test('the board\'s history is in Settings, Look, at its end, found by searching 
   const { page } = await open(world, { width: 1440, height: 900 }, false);
   await expect(page.getByRole('button', { name: 'History', exact: true })).toHaveCount(0);
   const history = await boardHistory(page);
-  await expect(history.getByRole('heading', { name: 'History' })).toBeVisible();
+  await expect(page.locator('dialog.settings-dialog').getByRole('heading', { name: 'Board history', level: 2 })).toBeVisible();
   await expect(history.locator('.commit-message').first()).toHaveText('Initial board');
   await expect(history.locator('[data-current] .badge')).toHaveText('Current');
-  // Searching the settings for it finds Look.
+  // Searching the settings for it finds its entry.
   const window = await openSettings(page);
   await window.getByRole('searchbox').fill('history');
-  await expect(settingsList(page).getByRole('link')).toHaveText(['Look']);
+  await expect(settingsList(page).getByRole('link')).toHaveText(['Board history']);
 });
 
 test('on a touch screen a tile takes the first tap: its button presses and stores, a free spot opens it, and a swipe that starts on it scrolls the board, also where its page is longer than the tile', async ({ world, browserName }) => {

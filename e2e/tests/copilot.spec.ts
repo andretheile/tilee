@@ -14,7 +14,7 @@ const agent = (change: Partial<AgentState> = {}): AgentState => ({ installed: tr
 const SIGN_OUT_TEXT =
   'Signing out removes GitHub Copilot CLI\'s login from your workspace. It does not revoke it at GitHub: that is done on GitHub under Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”.';
 const POLICY_TEXT =
-  'The organisation that pays for your subscription has switched GitHub Copilot CLI off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another agent in Settings, Agent sign-in.';
+  'The organisation that pays for your subscription has switched GitHub Copilot CLI off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another agent in Settings, Your AI.';
 
 async function noSideScroll(page: Page, width: number) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -46,16 +46,17 @@ for (const [kind, viewport, touch] of [
     await page.goto('/');
 
     // The agents panel: the fifth agent, last, with its mark, not signed in.
-    await openSetting(page, 'Agent sign-in');
-    const agents = page.getByRole('dialog', { name: 'Agent sign-in' });
+    await openSetting(page, 'Your AI');
+    const agents = page.getByRole('dialog', { name: 'Your AI' });
     await expect(agents.locator('.agent-row')).toHaveCount(3);
     expect(await agents.locator('.agent-row').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-agent')))).toEqual(['claude', 'codex', 'copilot']);
     const copilot = agents.locator('[data-agent="copilot"]');
-    await expect(copilot.locator('.agent-name')).toContainText('GitHub Copilot CLI');
+    await expect(copilot.locator('.agent-name')).toHaveText('GitHub Copilot');
+    await expect(copilot.locator('.agent-program')).toHaveText('Runs GitHub Copilot CLI, from GitHub');
     // Its version is behind the page's Details.
     await agents.getByTestId('agents-details').locator('summary').click();
     await expect(agents.locator('[data-checks-agent="copilot"] .agent-version')).toHaveText('1.0.116');
-    await expect(copilot.locator('.agent-mark')).toHaveText('GC');
+    await expect(copilot.locator('.agent-mark')).toHaveText('Gi');
     await expect(copilot).toContainText('Not signed in');
     await noSideScroll(page, viewport.width);
     await copilot.getByRole('button', { name: 'Connect' }).click();
@@ -137,7 +138,7 @@ for (const [kind, viewport, touch] of [
     expect(await runner.waitForTrigger('logout')).toMatchObject({ agent: 'copilot' });
     await expect(copilot.getByRole('button', { name: 'Connect' })).toBeVisible();
     await expect(copilot.getByTestId('agent-signed-out')).toHaveText(SIGN_OUT_TEXT);
-    await expect(copilot.getByRole('radio', { name: 'Chat' })).toBeDisabled();
+    await expect(copilot.getByRole('radio', { name: 'Chat' })).toHaveCount(0);
     await noSideScroll(page, viewport.width);
   });
 }

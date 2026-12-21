@@ -1,5 +1,5 @@
-// Notifications on this device (the channel `device`), the page's side: Settings, Messages outside the
-// board, shows the block with what passes the push service before anything is allowed; "Allow on this
+// Notifications on this device (the channel `device`), the page's side: Settings, Notifications, shows
+// the block with what passes the push service before anything is allowed; "Allow on this
 // device" asks the browser only from the press, and the device stands in the list marked as this one;
 // Remove takes it away. The bell shows the number of what waits, which the page also sets on the icon.
 // German in German; with DEVICE_NOTIFICATIONS off the block is not there.

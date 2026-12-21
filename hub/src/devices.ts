@@ -1,6 +1,6 @@
 // Notifications on a person's own devices: the channel `device` beside Telegram and mail
 // (channels.ts). Web push (web-push.ts) to every browser on a device the person allowed
-// notifications on, in Settings, Messages outside the board, by their own press there.
+// notifications on, in Settings, Notifications, by their own press there.
 //
 // - What goes: what goes to Telegram too (a routine's result when its `tell` names `device`, what an
 //   assistant's run tells when the account's switch is on, a tile's Today lines it switched on for

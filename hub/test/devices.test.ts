@@ -113,7 +113,7 @@ async function routineSays(answer: string, body: Record<string, unknown> = {}): 
   await answerRun(await triggerOf(started.body.run.id), answer);
 }
 
-describe('Settings, Messages outside the board', () => {
+describe('Settings, Notifications', () => {
   it('a device is allowed by its session, labelled by its browser and system, never handed back its address or keys; what is refused', async () => {
     const before = await channels();
     expect(before.device).toMatchObject({ devices: [], assistant: false, sentToday: 0, max: 10 });

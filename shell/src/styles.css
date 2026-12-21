@@ -1085,7 +1085,7 @@ button.tile-action {
   height: auto;
 }
 
-.tile[data-collapsed] > :is(.tile-body, .tile-refresh-error, .tile-needs-workspace, .tile-job) {
+.tile[data-collapsed] > :is(.tile-body, .tile-more, .tile-refresh-error, .tile-needs-workspace, .tile-job) {
   display: none;
 }
 
@@ -1219,19 +1219,25 @@ button.tile-collapse:disabled {
     flex: none;
   }
 
-  /* Its foot fades out over 24 pixels, and More opens the tile: a tap of 44 pixels. */
-  .grid[data-narrow]:not([data-arranging]) .tile-body[data-more] > .tile-more {
+  /* Its foot fades out over 24 pixels, and More opens the tile: a tap of 44 pixels, on a line below the
+     body, which adds to the cell as a strip does, so that it covers nothing of a row. */
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-more] + .tile-more {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 4px 10px 8px;
+  }
+
+  .tile-more::before {
+    content: '';
     position: absolute;
     right: 0;
-    bottom: 0;
+    bottom: 100%;
     left: 0;
-    z-index: 3;
-    display: flex;
-    align-items: flex-end;
-    justify-content: flex-end;
-    height: 44px;
-    padding: 0 10px 8px;
-    background: linear-gradient(to bottom, transparent calc(100% - 24px), var(--board-surface));
+    height: 24px;
+    background: linear-gradient(to bottom, transparent, var(--board-surface));
     pointer-events: none;
   }
 }
@@ -1249,7 +1255,6 @@ button.tile-collapse:disabled {
   font-size: var(--fs-s);
   font-weight: var(--fw-strong);
   cursor: pointer;
-  pointer-events: auto;
 }
 
 .tile-more-button::after {
@@ -4135,6 +4140,12 @@ a.menu-item {
 .agent-name {
   font-size: var(--fs-l);
   font-weight: var(--fw-strong);
+}
+
+.agent-program {
+  margin: 0;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
 }
 
 .agent-version {
@@ -9860,6 +9871,12 @@ pre.routine-change-before {
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
 }
 
+/* The run that a key the person entered started: nothing is wrong, so no colour. */
+.tile-retrying {
+  background: color-mix(in srgb, var(--board-fg) 6%, transparent);
+  color: var(--board-fg);
+}
+
 /* ---------------------------------------------------------------- connect */
 
 /* The host first and large: the one thing to check before opening a link a script showed. */
@@ -11346,8 +11363,8 @@ pre.routine-change-before {
 }
 
 /*
- * Step 1's two questions (SuggestTiles.tsx): who, as the page's segmented choice, and what for, as
- * pills that stay pressed. Then the suggestions, one ticked row each, its description in two lines.
+ * Step 1's two questions (SuggestTiles.tsx): who, one of them, and what for, any of them, both as the
+ * same outlined pills that stay pressed. Then the suggestions, one ticked row each, its description in two lines.
  */
 .arrive-question {
   display: grid;
@@ -11366,6 +11383,9 @@ pre.routine-change-before {
 }
 
 .arrive-topic {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
   min-height: 30px;
   padding: 5px 11px;
   border: 1px solid var(--board-border);
@@ -11383,15 +11403,27 @@ pre.routine-change-before {
   color: var(--board-fg);
 }
 
-.arrive-topic[aria-pressed='true'] {
+.arrive-topic:is([aria-pressed='true'], :has(input:checked)) {
   border-color: color-mix(in srgb, var(--board-accent) 55%, var(--board-border));
   background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
   color: var(--board-fg);
 }
 
-.arrive-topic:focus-visible {
+.arrive-topic:is(:focus-visible, :has(input:focus-visible)) {
   outline: 2px solid var(--board-accent);
   outline-offset: 1px;
+}
+
+/* A finger's height on a touch screen; and there the card's head keeps its gaps, which a tile's bar gives up. */
+@media (pointer: coarse) {
+  .arrive-topic {
+    min-height: 44px;
+    padding: 5px 14px;
+  }
+
+  .first-steps-bar {
+    gap: 8px;
+  }
 }
 
 .arrive-list {

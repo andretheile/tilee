@@ -207,7 +207,7 @@ describe('pairing', () => {
     const bait = await pairing('bert');
     telegram.text(74002, `/start ${bait.code.replace(/-/g, '')}`);
     await waitText(74002, 'This chat is paired with @alice on Example, so that code was not used');
-    expect(lastTo(74002)).toContain('unpair it first on the board of @alice, in Settings, Messages outside the board');
+    expect(lastTo(74002)).toContain('unpair it first on the board of @alice, in Settings, Notifications');
     expect((await channels('alice')).telegram?.paired).toBe(true);
     expect((await channels('bert')).telegram?.paired).toBe(false);
     telegram.text(74002, 'my door code is 4711');
@@ -278,7 +278,7 @@ describe('messages in and answers out', () => {
     await paired(75021, 'x-_y_');
     const sentence = telegram.to(75021).at(-1)!;
     expect(sentence.text).toBe(
-      'This chat is now paired with @x-_y_ on Example. What you write here goes to the assistant of @x-_y_, as if typed on that board, and its answers come back here. It all passes through Telegram’s servers. If this is not your account, send /unpair. To end it later, send /unpair, or unpair in Settings, Messages outside the board.',
+      'This chat is now paired with @x-_y_ on Example. What you write here goes to the assistant of @x-_y_, as if typed on that board, and its answers come back here. It all passes through Telegram’s servers. If this is not your account, send /unpair. To end it later, send /unpair, or unpair in Settings, Notifications.',
     );
     expect(sentence.body).not.toHaveProperty('entities');
     expect(sentence.body).not.toHaveProperty('parse_mode');
@@ -620,7 +620,7 @@ describe('mail as a channel', () => {
     expect(mails[0]!.raw).toContain('You spent 120 EUR. {app} stays as typed.');
     expect(mails[0]!.raw).toContain('=E2=80=A2 See it (https://example.org/s).');
     // Lines of the mail's text are wrapped with a soft break ("=" at the end).
-    expect(mails[0]!.raw.replace(/=\r?\n/g, '')).toContain('because you switched mail on in Settings, Messages outside the board.');
+    expect(mails[0]!.raw.replace(/=\r?\n/g, '')).toContain('because you switched mail on in Settings, Notifications.');
     expect(mail.log.some((line) => line.includes('120 EUR'))).toBe(false);
     // Off again: nothing more goes.
     await mail.api('PATCH', '/api/channels/mail', { as: 'ann', body: { on: false } });

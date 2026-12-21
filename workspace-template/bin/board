@@ -2878,7 +2878,7 @@ async function tellUser(args) {
     res = await hostedApi('POST', `/api/workspace/runs/${encodeURIComponent(run)}/tell`, JSON.stringify(payload));
   } catch (err) {
     if (err.status === 409 && err.code === 'no_channel') {
-      throw new CliError('Not sent: the user has not chosen anywhere for the assistant to tell them things (Settings, Messages outside the board). Say it in your answer instead.');
+      throw new CliError('Not sent: the user has not chosen anywhere for the assistant to tell them things (Settings, Notifications). Say it in your answer instead.');
     }
     if (err.status === 429 && err.code === 'tell_limit') throw new CliError('Not sent: this run has told the user as often as a run may. Say the rest in your answer.', 4);
     throw err;

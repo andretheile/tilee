@@ -244,8 +244,8 @@ async function openMenu(page: Page, item: string): Promise<void> {
 }
 
 async function openAgents(page: Page) {
-  await openMenu(page, 'Agent sign-in');
-  const dialog = page.getByRole('dialog', { name: 'Agent sign-in' });
+  await openMenu(page, 'Your AI');
+  const dialog = page.getByRole('dialog', { name: 'Your AI' });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -526,7 +526,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       // Its script ran at once, as `script`, and said it had no VAULT_KEY.
       await expect(vault.locator('#fingerprint')).toHaveText('no key', { timeout: 60_000 });
       await expect(vault.locator('#user')).toHaveText('script');
-      await expect(page.locator(pinned('vault')).getByRole('note')).toContainText('The last run had no VAULT_KEY');
+      await expect(page.locator(pinned('vault')).getByRole('note')).toContainText('needs a key to load its data.');
 
       let secrets = await openSecrets(page);
       await expect(secrets.getByTestId('secrets-notice')).toHaveCount(0);
@@ -593,7 +593,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await secrets.getByRole('button', { name: 'Done' }).click();
       await refreshTile(page, 'vault');
       await expect(vault.locator('#fingerprint')).toHaveText('no key', { timeout: 60_000 });
-      await expect(page.locator(pinned('vault')).getByRole('note')).toContainText('The last run had no VAULT_KEY');
+      await expect(page.locator(pinned('vault')).getByRole('note')).toContainText('needs a key to load its data.');
 
       // Three values were sent, each once, encrypted, in a request with nothing else; no request,
       // answer or event of the page carried a value, and neither the hub nor the runner kept one.

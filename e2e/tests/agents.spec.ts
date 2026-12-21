@@ -584,8 +584,8 @@ test('the chat is a sheet at phone width, and says when nobody can answer', asyn
   await user.runner.reportAgents(REPORT);
   await expect(panel.locator('.chat-state')).toContainText('No agent is connected yet');
   await panel.getByRole('button', { name: 'Connect an agent' }).click();
-  await expect(user.page.getByRole('dialog', { name: 'Agent sign-in' })).toBeVisible();
-  await user.page.getByRole('dialog', { name: 'Agent sign-in' }).getByRole('button', { name: 'Done' }).click();
+  await expect(user.page.getByRole('dialog', { name: 'Your AI' })).toBeVisible();
+  await user.page.getByRole('dialog', { name: 'Your AI' }).getByRole('button', { name: 'Done' }).click();
   const box = await panel.boundingBox();
   expect(box?.width).toBe(phone.width);
   expect(Math.round((box?.y ?? 0) + (box?.height ?? 0))).toBe(phone.height);
