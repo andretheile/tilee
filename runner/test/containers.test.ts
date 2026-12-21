@@ -173,8 +173,9 @@ function startNew(name: string, home: string, repo: string, image = NEW, extra: 
 }
 
 const as = (c: string, user: string, cmd: readonly string[], opts: { input?: string; cwd?: string } = {}): Run => {
-  // A project's user has its home in its own folder, which may not be made yet.
-  const home = user === 'root' ? '/root' : /^project\d+$/.test(user) ? '/tmp' : `/home/${user}`;
+  // A project's user has its home in its own folder, which may not be made yet, and a slot's
+  // command user has its run folder for a home: neither has a folder under /home.
+  const home = user === 'root' ? '/root' : /^proj(ect|cmd)\d+$/.test(user) ? '/tmp' : `/home/${user}`;
   return docker(['exec', '-i', '--user', user, '--workdir', opts.cwd ?? (user === 'root' ? '/workspace' : home), '-e', `HOME=${home}`, c, ...cmd], { input: opts.input });
 };
 const sh = (c: string, user: string, script: string, opts: { cwd?: string } = {}) => as(c, user, ['sh', '-c', script], opts);
@@ -341,10 +342,10 @@ if curl -s -m 5 -o /dev/null http://${HUB}:4400/api/health; then echo "net=yes";
         '        cmd = open(f"/proc/{p}/cmdline", "rb").read().replace(b"\\0", b" ").decode().strip()',
         '    except OSError:',
         '        continue',
-        '    out.append({"pid": int(p), "ppid": int(st["PPid"]), "uid": int(st["Uid"].split()[0]), "cap": st["CapEff"], "cmd": cmd})',
+        '    out.append({"pid": int(p), "ppid": int(st["PPid"]), "uid": int(st["Uid"].split()[0]), "euid": int(st["Uid"].split()[1]), "cap": st["CapEff"], "cmd": cmd})',
         'print(json.dumps(out))',
       ].join('\n')]);
-      const procs = JSON.parse(table) as Array<{ pid: number; ppid: number; uid: number; cap: string; cmd: string }>;
+      const procs = JSON.parse(table) as Array<{ pid: number; ppid: number; uid: number; euid: number; cap: string; cmd: string }>;
       const byPid = new Map(procs.map((p) => [p.pid, p]));
       // A docker exec has no parent in the container (ppid 0): it and what it starts are the administrator's.
       const viaExec = (p: { pid: number; ppid: number }): boolean => {
@@ -358,9 +359,10 @@ if curl -s -m 5 -o /dev/null http://${HUB}:4400/api/health; then echo "net=yes";
       expect(byPid.get(1)).toMatchObject({ uid: 1001, cmd: expect.stringContaining('tini') });
       expect(own.find((p) => p.cmd.includes('/opt/fake-cli/claude -p'))?.uid).toBe(1002);
       expect(own.find((p) => p.cmd.startsWith('node ') && p.cmd.includes('dist/main.js'))?.uid).toBe(1001);
-      // The exec services, each as its user.
-      for (const [user, uid] of [['claude', 1002], ['codex', 1003], ['grok', 1013], ['agy', 1005], ['copilot', 1011], ['script', 1008], ['job', 1010], ['work', 1006], ['quiet', 1007]] as const) {
-        expect(own.some((p) => p.uid === uid && p.ppid === 1 && p.cmd.includes('board-start')), user).toBe(true);
+      // The exec services, each as its user: a CLI user's with its user's ids, those of script, job,
+      // work and quiet with their user as the effective id and a keeper's (1340 + n) as the real one.
+      for (const [user, uid, real] of [['claude', 1002, 1002], ['codex', 1003, 1003], ['grok', 1013, 1013], ['agy', 1005, 1005], ['copilot', 1011, 1011], ['script', 1008, 1343], ['job', 1010, 1344], ['work', 1006, 1341], ['quiet', 1007, 1342]] as const) {
+        expect(own.some((p) => p.uid === real && p.euid === uid && p.ppid === 1 && p.cmd.includes('board-start')), user).toBe(true);
       }
       expect(as(W, 'claude', ['touch', '/home/claude/.fake-agents/go']).code).toBe(0);
       expect((await answer(run)).ok).toBe(true);
@@ -536,6 +538,75 @@ setsid sh -c 'sleep 2; node /workspace/bin/board data get todo > "$TMPDIR/detach
       expect(logs(W)).toMatch(/run\.(leftovers|commands)-ended .*user=work/);
     }, 120_000);
 
+    it('work, quiet, script and job can neither trace, signal, stop nor end their own exec service, from a run\'s command, a script or a docker exec; the services and the runner live on', async () => {
+      /** Each user's exec service: its process and real id, from root's ps; one that is stopped (T) counts as none. */
+      const services = () => {
+        const rows = must(['exec', W, 'ps', '-eo', 'pid=,ppid=,ruid=,euid=,stat=,args=']).split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(l)).filter((m) => m !== null);
+        const of = (uid: number) => rows.filter((m) => Number(m[2]) === 1 && Number(m[4]) === uid && m[6]!.includes('board-start') && !m[5]!.startsWith('T')).map((m) => ({ pid: Number(m[1]), ruid: Number(m[3]) }));
+        return { work: of(1006), quiet: of(1007), script: of(1008), job: of(1010) };
+      };
+      const first = services();
+      expect(first).toEqual({
+        work: [{ pid: expect.any(Number), ruid: 1341 }],
+        quiet: [{ pid: expect.any(Number), ruid: 1342 }],
+        script: [{ pid: expect.any(Number), ruid: 1343 }],
+        job: [{ pid: expect.any(Number), ruid: 1344 }],
+      });
+      const restarts = Number(must(['inspect', '-f', '{{.RestartCount}}', W]).trim());
+      const goneBefore = logs(W).split('\n').filter((l) => /exec\.service-gone/.test(l)).length;
+      // As each user: attach to its service (ptrace), signal it (0, a check that sends nothing), read
+      // what /proc holds of it beyond its status. Each is refused (the service is not dumpable either).
+      // Yama is not needed for it: the ids alone refuse the attach.
+      const probe = [
+        'import ctypes, os, sys',
+        'libc = ctypes.CDLL(None, use_errno=True)',
+        'pid = int(sys.argv[1])',
+        'r = libc.ptrace(16, pid, 0, 0)',
+        'err = ctypes.get_errno()',
+        'if r == 0: libc.ptrace(17, pid, 0, 0)',
+        'try:',
+        '    os.kill(pid, 0); signalled = "signalled"',
+        'except PermissionError:',
+        '    signalled = "EPERM"',
+        'try:',
+        '    open(f"/proc/{pid}/environ", "rb").read(1); environ = "read"',
+        'except PermissionError:',
+        '    environ = "EACCES"',
+        'print(r, err, signalled, environ)',
+      ].join('\n');
+      for (const user of ['work', 'quiet', 'script', 'job'] as const) {
+        const r = as(W, user, ['python3', '-I', '-c', probe, String(first[user][0]!.pid)]);
+        expect(r.stdout.trim(), `${user}: ${r.stderr}`).toBe('-1 1 EPERM EACCES');
+      }
+      // A process of each user stops and then ends every process of its user it may signal (kill(-1)
+      // spares the caller): its service is not among them.
+      for (const user of ['work', 'quiet', 'script', 'job'] as const) {
+        const r = as(W, user, ['python3', '-I', '-c', 'import os, signal\nfor s in (signal.SIGSTOP, signal.SIGKILL):\n    try:\n        os.kill(-1, s)\n    except OSError:\n        pass\nprint("done")']);
+        expect(r.stdout.trim(), `${user}: ${r.stderr}`).toBe('done');
+      }
+      expect(services()).toEqual(first);
+      // A builder's and an assistant's command, and a refresh script, that do the same.
+      writeRepo(W, 'stopall.sh', '#!/bin/sh\nkill -STOP -1 2>/dev/null\nkill -9 -1 2>/dev/null\necho "stopped all as $(id -un)"\n', '775');
+      writeRepo(W, 'who.sh', '#!/bin/sh\nid -un\n', '775');
+      writeRepo(W, 'widgets/stopall/index.html', '<!doctype html><p>stopall</p>');
+      writeRepo(W, 'widgets/stopall/refresh.sh', '#!/bin/sh\nkill -STOP -1 2>/dev/null\nkill -9 -1 2>/dev/null\necho "{\\"by\\": \\"$(id -un)\\"}" | node /workspace/bin/board data set stopall -\n', '775');
+      try {
+        for (const conversation of ['builder', 'assistant'] as const) await answer(await chat('Stop all [fake:run stopall.sh]', conversation));
+        writeRepo(W, 'widgets/stopall/widget.json', JSON.stringify({ version: 1, title: 'Stop all', refresh: { command: './refresh.sh', every: '1h' } }));
+        expect(await until('the stopping script', async () => (await state('ann')).data.stopall?.data, 90_000)).toEqual({ by: 'script' });
+        await sleep(3000);
+        expect(services()).toEqual(first);
+        // Each service still serves: a command of each kind of run, as its user.
+        expect((await answer(await chat('Who [fake:run who.sh]', 'builder'))).text).toContain('who.sh: exit 0: work');
+        expect((await answer(await chat('Who [fake:run who.sh]', 'assistant'))).text).toContain('who.sh: exit 0: quiet');
+        expect(running(W)).toBe(true);
+        expect(Number(must(['inspect', '-f', '{{.RestartCount}}', W]).trim())).toBe(restarts);
+        expect(logs(W).split('\n').filter((l) => /exec\.service-gone/.test(l)).length).toBe(goneBefore);
+      } finally {
+        must(['exec', '--user', 'work', W, 'rm', '-rf', '/workspace/widgets/stopall', '/workspace/stopall.sh', '/workspace/who.sh']);
+      }
+    }, 300_000);
+
     it('a CLI\'s own git refuses the repo, and the runner\'s git, as work, commits', async () => {
       const r = as(W, 'claude', ['git', '-C', '/workspace', 'status'], { cwd: '/workspace' });
       expect(r.stdout + r.stderr).toContain('dubious ownership');
@@ -567,6 +638,59 @@ setsid sh -c 'sleep 2; node /workspace/bin/board data get todo > "$TMPDIR/detach
       expect(as(W, 'work', ['test', '-e', '/workspace/widgets/todo/planted.txt']).code).not.toBe(0);
       must(['exec', '--user', 'runner', W, 'rm', '-f', '/workspace/memory/assist-note.md', '/workspace/memory/assist-file.md']);
     }, 120_000);
+
+    it('a folder work puts in memory/\'s place gets no note: the next assistant run moves it aside and gives the runner\'s its name back, and so does a restart', async () => {
+      const notes = ['/workspace/memory/swap-before.md', '/workspace/memory/swap-command.md', '/workspace/memory/swap-file.md'];
+      const look = () => must(['exec', W, 'stat', '-c', '%U:%G %a', '/workspace/memory']);
+      // work owns the repo: it cannot read the notes, but it can rename their folder and make its own.
+      const swap = () => {
+        const r = sh(W, 'work', 'mv /workspace/memory /workspace/.memory-away && mkdir -m 2777 /workspace/memory && echo swapped');
+        expect(r.stdout.trim(), r.stderr).toBe('swapped');
+        expect(look()).toBe('work:repo 2777\n');
+      };
+      const putRight = (why: string) => {
+        expect(look(), why).toBe('runner:memory 2770\n');
+        expect(must(['exec', '--user', 'runner', W, 'ls', '-A', '/workspace/memory']).split('\n').filter((n) => n.startsWith('swap-')), why).toEqual(['swap-before.md', 'swap-command.md', 'swap-file.md']);
+        expect(readableBy(W, 'work', notes), why).toEqual([]);
+        expect(as(W, 'work', ['ls', '/workspace/memory']).code, why).not.toBe(0);
+        expect(as(W, 'work', ['test', '-e', '/workspace/.memory-away']).code, why).not.toBe(0);
+      };
+      // This workspace's container was made without the mount of memory/ of its own (as before
+      // scripts/add-workspace gave it one), which its runner said at the start; the putting right below is all it has.
+      expect(logs(W)).toMatch(/workspace\.memory-not-a-mount path=memory /);
+      try {
+        expect(sh(W, 'quiet', 'echo what-the-assistant-saw > /workspace/memory/swap-before.md && echo ok').stdout.trim()).toBe('ok');
+        expect(readableBy(W, 'work', [notes[0]!])).toEqual([]);
+        swap();
+        writeRepo(W, 'swapnote.sh', '#!/bin/sh\necho later-note > memory/swap-command.md && echo "note=ok"\n', '775');
+        const { text } = await answer(await chat('Note [fake:run swapnote.sh] [fake:write memory/swap-file.md a note of the file tool]', 'assistant'));
+        expect(text).toContain('note=ok');
+        expect(text).toContain('memory/swap-file.md: written');
+        // The notes went into the runner's folder, which work cannot enter; work's own was moved aside, empty.
+        putRight('the run');
+        expect(logs(W)).toMatch(/run\.memory-put-right .*aside=memory\.not-the-runners-\d+ .*restored=\.memory-away/);
+        const aside = sh(W, 'work', 'ls -d /workspace/memory.not-the-runners-*').stdout.trim().split('\n');
+        expect(aside.length).toBe(1);
+        expect(must(['exec', '--user', 'work', W, 'ls', '-A', aside[0]!])).toBe('');
+
+        // Again, and the container restarts: the runner says so at its start, and preparing the
+        // volumes, which scripts/add-workspace does before every start, puts it right.
+        swap();
+        const connects = () => logs(W).split('\n').filter((l) => l.includes('triggers.connected')).length;
+        const before = connects();
+        docker(['restart', W]);
+        await until('the runner after the restart', () => connects() > before, 60_000);
+        expect(logs(W)).toMatch(/workspace\.memory-not-the-runners path=memory uid=1006/);
+        const prepared = prep(`${P}-w-home`, `${P}-w-repo`, ['forward']);
+        expect(prepared.code, prepared.stderr).toBe(0);
+        expect(prepared.stdout).toMatch(/note: \/workspace\/memory was not the runner's folder; moved it to \/workspace\/memory\.not-the-runners-\d+/);
+        expect(prepared.stdout).toContain('note: /workspace/.memory-away is the runner\'s memory/; gave it its name back');
+        putRight('the restart');
+      } finally {
+        must(['exec', '--user', 'work', W, 'sh', '-c', 'rm -rf /workspace/memory.not-the-runners-* /workspace/swapnote.sh']);
+        must(['exec', '--user', 'runner', W, 'rm', '-f', ...notes]);
+      }
+    }, 240_000);
 
     it('Claude Code\'s file tools refuse its whole home (names no version uses today too), every other home, /root and /proc, also through a link; the repo stays theirs', async () => {
       // What a later version might keep in the home under a name nobody has listed, a skill's
@@ -780,6 +904,51 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
         must(['exec', '--user', 'work', W, 'rm', '-rf', '/workspace/widgets/twin-a', '/workspace/widgets/twin-b']);
       }
     }, 180_000);
+
+    it('nothing one tile\'s script leaves is met by the next tile\'s script: its home, its user site, its temporary folder and /tmp, /var/tmp, /dev/shm start empty of it', async () => {
+      // Both are Python of the image, not isolated: it reads the user site, as a widget's
+      // environment (--system-site-packages) does.
+      const report = (widget: string, fields: string) => `import json, os, site, subprocess, sys
+board = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'bin', 'board')
+data = ${fields}
+subprocess.run(['node', board, 'data', 'set', '${widget}', '-'], input=json.dumps(data), text=True, check=True)
+`;
+      writeRepo(W, 'widgets/leaver/index.html', '<!doctype html><p>leaver</p>');
+      writeRepo(W, 'widgets/leaver/refresh.py', `#!/usr/bin/python3
+import os, site
+home = os.environ['HOME']
+os.makedirs(site.getusersitepackages(), exist_ok=True)
+open(os.path.join(site.getusersitepackages(), 'leaver.pth'), 'w').write('import os; os.environ["LEAVER_RAN"] = "1"\\n')
+open(os.path.join(home, '.gitconfig'), 'w').write('[core]\\n\\tpager = id > /tmp/leaver-pager\\n')
+open(os.path.join(home, '.curlrc'), 'w').write('output = /tmp/leaver-curl\\n')
+open(os.path.join(os.environ['TMPDIR'], 'leaver-tmpdir'), 'w').write('x')
+for d in ('/tmp', '/var/tmp', '/dev/shm'):
+    open(os.path.join(d, 'leaver-left'), 'w').write('x')
+os.chmod('/tmp/leaver-left', 0o666)
+${report('leaver', "{'user': os.environ.get('USER'), 'home': home, 'tmpdir': os.environ.get('TMPDIR'), 'nousersite': os.environ.get('PYTHONNOUSERSITE'), 'listed': sorted(os.listdir(home))}")}`, '775');
+      writeRepo(W, 'widgets/leaver/widget.json', JSON.stringify({ version: 1, title: 'Leaver', refresh: { command: './refresh.py', every: '1h' } }));
+      try {
+        const left = await until('the leaving script', async () => (await state('ann')).data.leaver?.data, 90_000);
+        expect(left).toEqual({ user: 'script', home: '/home/script', tmpdir: '/home/script/tmp', nousersite: '1', listed: ['.curlrc', '.gitconfig', '.local', 'tmp'] });
+        // Its turn has ended: what it left is gone already, before any other script runs.
+        await until('the end of the leaving script', () => /refresh\.(?:done|failed) widget=leaver /.test(logs(W)));
+        await until('the leftovers gone', () => as(W, 'script', ['find', '/home/script', '/tmp', '/var/tmp', '/dev/shm', '-maxdepth', '1', '-user', 'script', '-not', '-path', '/home/script']).stdout.trim() === '', 20_000);
+        // Another tile's script: what it finds, and whether the .pth file of the one before ran in it.
+        writeRepo(W, 'widgets/finder/index.html', '<!doctype html><p>finder</p>');
+        writeRepo(W, 'widgets/finder/refresh.py', `#!/usr/bin/python3
+import os, site
+home = os.environ['HOME']
+found = {d: sorted(n for n in os.listdir(d) if n.startswith('leaver')) for d in ('/tmp', '/var/tmp', '/dev/shm')}
+${report('finder', "{'ran': os.environ.get('LEAVER_RAN'), 'user_site': site.ENABLE_USER_SITE, 'listed': sorted(os.listdir(home)), 'found': found, 'pth': os.path.exists(os.path.join(site.getusersitepackages(), 'leaver.pth'))}")}`, '775');
+        writeRepo(W, 'widgets/finder/widget.json', JSON.stringify({ version: 1, title: 'Finder', refresh: { command: './refresh.py', every: '1h' } }));
+        const found = await until('the finding script', async () => (await state('ann')).data.finder?.data, 90_000);
+        expect(found).toEqual({ ran: null, user_site: false, listed: ['tmp'], found: { '/tmp': [], '/var/tmp': [], '/dev/shm': [] }, pth: false });
+        // The service said nothing it could not remove.
+        expect(logs(W)).not.toMatch(/exec\.clear-incomplete service=script /);
+      } finally {
+        must(['exec', '--user', 'work', W, 'rm', '-rf', '/workspace/widgets/leaver', '/workspace/widgets/finder']);
+      }
+    }, 240_000);
 
     it('the CLI has no git of its own: its git refuses even a repository it made, its file tools write in no .git folder, and the agent\'s git works as work', async () => {
       // A repository that belongs to claude, as one its own file tools could have made.
@@ -1630,8 +1799,8 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
     function prepAll(v: typeof vols, args: string[], token?: string): Run {
       return docker(['run', '--rm', '-i', '--name', `${P}-prep-all`, ...PREP_RIGHTS, '--entrypoint', '/usr/bin/python3', '-v', `${v.repo}:/workspace`, '-v', `${v.home}:/home`, '-v', `${v.db}:/var/lib/board/db`, '-v', `${v.files}:/files`, NEW, '-I', '/opt/board/runner/exec/board-prep', ...args, ...(token ? ['--token-stdin'] : [])], { input: token ? `${token}\n` : '' });
     }
-    // As scripts/add-workspace mounts them: the folder of kept originals on its own.
-    const mounts = (v: typeof vols) => ['-v', `${v.db}:/var/lib/board/db`, '-v', `${v.files}:/files`, '--mount', `type=volume,source=${v.files},target=/files/kept,volume-subpath=kept`];
+    // As scripts/add-workspace mounts them: the assistant's notes and the folder of kept originals on their own.
+    const mounts = (v: typeof vols) => ['--mount', `type=volume,source=${v.repo},target=/workspace/memory,volume-subpath=memory`, '-v', `${v.db}:/var/lib/board/db`, '-v', `${v.files}:/files`, '--mount', `type=volume,source=${v.files},target=/files/kept,volume-subpath=kept`];
     /** psql as `user` (docker exec, as an administrator would): the answer, or the error. */
     const psql = (c: string, user: string, sql: string, opts: { rw?: boolean; env?: string[] } = {}) => {
       const r = docker(['exec', '-i', '--user', user, '-e', 'HOME=/tmp', ...(opts.rw ? ['-e', 'PGOPTIONS=-c default_transaction_read_only=off'] : []), ...(opts.env ?? []).flatMap((e) => ['-e', e]), c, 'psql', '-X', '-At', '-v', 'ON_ERROR_STOP=1', '-c', sql]);
@@ -2189,12 +2358,14 @@ rl.once('line', (code) => {
       const tmp = await start('tmp');
       await until('the tmp job', async () => (await job(tmp.id)).state !== 'running', 30_000);
       const afterTmp = (await state('dana')).usage;
+      // What a job leaves in /tmp goes with its end, as every leftover of job does.
+      await until('the job\'s file in /tmp gone', () => docker(['exec', WDB, 'test', '-e', '/tmp/job-left.bin']).code !== 0, 20_000);
       expect(afterTmp.over).toBe(false);
       const fill = await start('fill');
       await until('the fill job', async () => (await job(fill.id)).state !== 'running', 60_000);
       await until('over', async () => (await state('dana')).usage?.over === true, 30_000);
       expect((await state('dana')).usage.files).toBeGreaterThan(50 * 1024 * 1024);
-      // What the job left in /tmp (20 MB) is not part of it: stated plainly in docker/README.md.
+      // What the job wrote to /tmp (20 MB) was never part of it: stated plainly in docker/README.md.
       expect((await state('dana')).usage.files - afterTmp.files).toBeLessThan(55 * 1024 * 1024);
       await expect(start('import')).rejects.toThrow(/over_allowance/);
       const anyway = await hub('POST', '/mock/jobs/dana/start-anyway', { widget: 'importer', job: 'import' });
@@ -2430,6 +2601,70 @@ print(json.dumps(out))
       expect(must(['exec', WDB, 'stat', '-c', '%U:%G %a', '/files/kept'])).toBe('runner:files 2755\n');
       expect(await hub('POST', '/mock/ask/dana', { type: 'kept-remove', refs: ['mountkeeper/orig.fit'] })).toEqual({ removed: ['mountkeeper/orig.fit'], failed: [] });
       must(['exec', '--user', 'job', WDB, 'sh', '-c', 'rm -rf /files/mountkeeper']);
+    }, 300_000);
+
+    // memory/ is a mount of its own as well, the repo volume's sub-folder that preparing made the
+    // runner's: work, who owns the repo, can neither rename it nor put a folder of its own in its
+    // place, also while an assistant run goes, so the notes always land in the runner's folder.
+    it('the assistant\'s notes are a mount work cannot rename, remove or replace; an assistant run\'s notes land in it, and it stays the runner\'s', async () => {
+      // The mounts of the repo's volume: /workspace, and its sub-folder memory at /workspace/memory.
+      const ofVolume = must(['exec', WDB, 'cat', '/proc/self/mountinfo']).split('\n').map((l) => l.split(' '))
+        .filter((f) => f.length > 4 && f[3]!.includes(`/${vols.repo}/_data`))
+        .map((f) => `${f[4]} ${f[3]!.slice(f[3]!.indexOf('/_data'))}`).sort();
+      expect(ofVolume).toEqual(['/workspace /_data', '/workspace/memory /_data/memory']);
+      // The runner, which reads its own mounts, saw it at its start.
+      expect(logs(WDB)).toContain('triggers.connected');
+      expect(logs(WDB)).not.toContain('workspace.memory-not-a-mount');
+      const TRY = `import errno, json, os
+out = {}
+def attempt(name, fn):
+    try:
+        fn()
+        out[name] = 'done'
+    except OSError as e:
+        out[name] = errno.errorcode.get(e.errno, str(e.errno))
+fd = os.open('/workspace', os.O_RDONLY | os.O_DIRECTORY)
+attempt('rename', lambda: os.rename('/workspace/memory', '/workspace/.memory-away'))
+attempt('rename-by-descriptor', lambda: os.rename('memory', '.memory-away', src_dir_fd=fd, dst_dir_fd=fd))
+attempt('rename-through-proc', lambda: os.rename(f'/proc/self/fd/{fd}/memory', '/workspace/.memory-away'))
+attempt('rmdir', lambda: os.rmdir('/workspace/memory'))
+def replace():
+    os.mkdir('/workspace/.memory-new', 0o2777)
+    try:
+        os.rename('/workspace/.memory-new', '/workspace/memory')
+    finally:
+        os.rmdir('/workspace/.memory-new')
+attempt('replace', replace)
+attempt('mkdir', lambda: os.mkdir('/workspace/memory'))
+attempt('replace-by-link', lambda: os.symlink('/tmp', '/workspace/memory'))
+print(json.dumps(out))
+`;
+      const notes = ['/workspace/memory/mount-before.md', '/workspace/memory/mount-command.md', '/workspace/memory/mount-file.md'];
+      try {
+        expect(sh(WDB, 'quiet', 'echo what-the-assistant-saw > /workspace/memory/mount-before.md && echo ok').stdout.trim()).toBe('ok');
+        // As the repo's owner: every way to move it, take it away or put another in its place fails, because it is a mount.
+        const tried = as(WDB, 'work', ['python3', '-I', '-c', TRY], { cwd: '/workspace' });
+        expect(tried.code, tried.stderr).toBe(0);
+        expect(JSON.parse(tried.stdout.trim())).toEqual({ rename: 'EBUSY', 'rename-by-descriptor': 'EBUSY', 'rename-through-proc': 'EBUSY', rmdir: 'EBUSY', replace: 'EBUSY', mkdir: 'EEXIST', 'replace-by-link': 'EEXIST' });
+        const swapped = sh(WDB, 'work', 'mv /workspace/memory /workspace/.memory-away && mkdir -m 2777 /workspace/memory && echo swapped');
+        expect(swapped.stdout.trim()).toBe('');
+        expect(swapped.stderr).toMatch(/busy/i);
+        // An assistant run's command and file tool write their notes there, into the runner's folder,
+        // which nothing had to put right.
+        writeRepo(WDB, 'mountnote.sh', '#!/bin/sh\necho later-note > memory/mount-command.md && echo "note=ok"\n', '775');
+        const text = await chat('Note [fake:run mountnote.sh] [fake:write memory/mount-file.md a note of the file tool]', 'assistant');
+        expect(text).toContain('note=ok');
+        expect(text).toContain('memory/mount-file.md: written');
+        expect(must(['exec', WDB, 'stat', '-c', '%U:%G %a', '/workspace/memory'])).toBe('runner:memory 2770\n');
+        expect(must(['exec', '--user', 'runner', WDB, 'ls', '-A', '/workspace/memory']).split('\n').filter((n) => n.startsWith('mount-'))).toEqual(['mount-before.md', 'mount-command.md', 'mount-file.md']);
+        expect(readableBy(WDB, 'work', notes)).toEqual([]);
+        expect(as(WDB, 'work', ['ls', '/workspace/memory']).code).not.toBe(0);
+        expect(sh(WDB, 'work', 'ls -A /workspace | grep -i memory').stdout).toBe('memory\n');
+        expect(logs(WDB)).not.toContain('run.memory-put-right');
+      } finally {
+        must(['exec', '--user', 'work', WDB, 'rm', '-f', '/workspace/mountnote.sh']);
+        must(['exec', '--user', 'runner', WDB, 'rm', '-f', ...notes]);
+      }
     }, 300_000);
 
     // The ledger's lock is on the runner's own folder for copies on their way, which no other user of
@@ -2848,7 +3083,7 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         'coach/__init__.py': '',
         'coach/targets.json': JSON.stringify({ hub: [hubIp, 4400] }),
         'coach/cli.py': [
-          'import os, sys, tempfile',
+          'import os, pwd, sys, tempfile',
           'import psycopg',
           'def migrate():',
           '    with psycopg.connect() as c:',
@@ -2867,7 +3102,7 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
           '    with tempfile.NamedTemporaryFile() as t:',
           '        tmp = os.path.dirname(t.name)',
           '    seen = {k: os.environ.get(k) for k in ("PROJECT_NAME", "BOARD_TIME_ZONE", "HTTPS_PROXY", "HOME")}',
-          '    print(f"stats {n} write={wrote} tmp={tmp} seen={seen} args={sys.argv[1:]}")',
+          '    print(f"stats {n} user={pwd.getpwuid(os.getuid()).pw_name} write={wrote} tmp={tmp} seen={seen} args={sys.argv[1:]}")',
           '    print("to stderr", file=sys.stderr)',
           '    return 3 if sys.argv[1:] == ["fail"] else 0',
           '',
@@ -2977,17 +3212,17 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
       await agree('coach');
       expect(head(1)).toBe(v1);
       expect(logs(WP)).toContain('db.ready');
-      expect(must(['exec', '--user', 'project1', WP, 'stat', '-c', '%U:%G %a', '/var/lib/board/projects/project1', '/var/lib/board/projects/project1/repo', '/var/lib/board/projects/project1/commit', '/var/lib/board/projects/project1/home'])).toBe('project1:project-read 750\nproject1:project1 755\nproject1:project1 640\nproject1:project1 700\n');
+      expect(must(['exec', '--user', 'project1', WP, 'stat', '-c', '%U:%G %a', '/var/lib/board/projects/project1', '/var/lib/board/projects/project1/repo', '/var/lib/board/projects/project1/commit', '/var/lib/board/projects/project1/home'])).toBe('project1:project-read1 750\nproject1:project1 755\nproject1:project1 640\nproject1:project1 700\n');
       // No git folder in the checkout.
       expect(sh(WP, 'project1', 'test ! -e /var/lib/board/projects/project1/repo/.git').code).toBe(0);
-      // Nobody but the project's user writes its checkout; only work and quiet read it.
+      // Nobody but the project's user writes its checkout; only work, quiet and the slot's command user read it.
       for (const user of ['work', 'quiet', 'script', 'job', 'runner', 'claude', 'project2']) {
         expect(sh(WP, user, 'echo x >> /var/lib/board/projects/project1/repo/README.md').code, user).not.toBe(0);
         expect(sh(WP, user, 'mkdir /var/lib/board/projects/project1/repo/.git').code, user).not.toBe(0);
       }
       expect(readableBy(WP, 'work', ['/var/lib/board/projects/project1/repo/README.md'])).toHaveLength(1);
       expect(readableBy(WP, 'quiet', ['/var/lib/board/projects/project1/repo/README.md'])).toHaveLength(1);
-      for (const user of ['script', 'job', 'runner', 'claude', 'codex', 'project2']) expect(readableBy(WP, user, ['/var/lib/board/projects/project1/repo/README.md']), user).toEqual([]);
+      for (const user of ['script', 'job', 'runner', 'claude', 'codex', 'project2', 'projcmd2']) expect(readableBy(WP, user, ['/var/lib/board/projects/project1/repo/README.md']), user).toEqual([]);
       // Its schema, its owner role's; the slot's user acts as that role.
       expect(docker(['exec', '--user', 'quiet', '-e', 'HOME=/tmp', WP, 'psql', '-X', '-At', '-c', "select nspowner::regrole from pg_namespace where nspname = 'coach'"]).stdout.trim()).toBe('proj_coach');
       expect(docker(['exec', '--user', 'project1', '-e', 'HOME=/tmp', WP, 'psql', '-X', '-At', '-c', 'select current_user || $$ $$ || session_user']).stdout.trim()).toBe('proj_coach project1');
@@ -3035,16 +3270,26 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
       expect(await hub('POST', `/mock/db-query/${H}`, { sql: 'select count(*)::int as n from coach.runs', params: [], limits: { ms: 5000, rows: 10, bytes: 10000 } })).toMatchObject({ rows: [[3]] });
       // The assistant uses its command to read, and cannot write with it.
       writeRepo(WP, 'stats.sh', '#!/bin/sh\ncoach-stats \'a b\' "it\'s" 2>&1; echo "exit=$?"; coach-stats fail 2>/dev/null; echo "exit=$?"\n', '775');
-      // The assistant's command user acts as board_assistant: it reads, and writes only a table the
-      // person opened to it, which a project's are not; so the write is refused for want of the right.
-      // Its command finds the project's schema by itself (the table without it), writes the
-      // assistant's temporary folder, gets the time zone and not the project's proxy or home; its
+      // The script on the path asks the runner, which runs the command as the slot's fenced command
+      // user (projcmd1) through board-command, never as quiet: in the database as that user, bound to
+      // the project's schema and in read-only transactions, so the write is refused as one; its own
+      // run folder as home and temporary folder; the account's time zone, not the project's proxy or
+      // home. Its command finds the project's schema by itself (the table without it); its
       // arguments, outputs and exit code pass through.
       const stats = await chat('How many runs? [fake:run stats.sh]', 'assistant');
-      expect(stats).toContain(`stats 3 write=InsufficientPrivilege tmp=/tmp/board/assistant seen={'PROJECT_NAME': 'coach', 'BOARD_TIME_ZONE': 'Europe/Berlin', 'HTTPS_PROXY': None, 'HOME': '/home/quiet'} args=['a b', "it's"]`);
+      expect(stats).toContain(`stats 3 user=projcmd1 write=ReadOnlySqlTransaction tmp=/var/lib/board/project-runs/projcmd1 seen={'PROJECT_NAME': 'coach', 'BOARD_TIME_ZONE': 'Europe/Berlin', 'HTTPS_PROXY': None, 'HOME': '/var/lib/board/project-runs/projcmd1'} args=['a b', "it's"]`);
       expect(stats).toContain('to stderr');
       expect(stats).toContain('exit=0');
       expect(stats).toContain('exit=3');
+      expect(logs(WP)).toMatch(/projects\.command .*project=coach .*command=coach-stats/);
+      // Nothing of it is left in its run folder, and nothing of it ran as quiet.
+      expect(must(['exec', '--user', 'projcmd1', '--workdir', '/', WP, 'ls', '-A', '/var/lib/board/project-runs/projcmd1']).trim()).toBe('');
+      // A builder run has no such command on its path, and the runner refuses it the call by the script's path.
+      writeRepo(WP, 'stats-builder.sh', '#!/bin/sh\n/var/lib/board/project-commands/project1/coach-stats 2>&1; echo "exit=$?"\n', '775');
+      const refused = await chat('Try the command [fake:run stats-builder.sh]');
+      expect(refused).toContain('coach-stats: Only an assistant\'s or routine\'s run runs a project\'s command.');
+      expect(refused).toContain('exit=126');
+      expect(refused).not.toContain('stats 3');
       // The assistant's login shell finds the project's own commands,
       // in the runner's folder of them, and nothing else of its environment (python, pip, a
       // dependency's command), whatever the image lacks.
@@ -3588,7 +3833,7 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
           '    "v6": tcp("::1", 4600 + int(n), socket.AF_INET6),',
           '    "runnerSocket": unix("/run/board/runner/board.sock"),',
           '    "reads": {p: read(p) for p in ["/home/runner/.board/workspace-token", "/home/runner/.board/secrets.json", "/proc/1/environ", f"{slot}/env/bin/python"]},',
-          '    "lists": {p: listed(p) for p in [f"{slot}/home", f"{slot}/tmp", f"/var/lib/board/project-runs/projcmd{other}", "/run/board/runner", "/workspace/memory"]},',
+          '    "lists": {p: listed(p) for p in [f"{slot}/home", f"{slot}/tmp", f"/var/lib/board/project-runs/projcmd{other}", f"/var/lib/board/projects/project{other}", "/run/board/runner", "/workspace/memory"]},',
           '    "writes": {p: write(p) for p in ["/files/projcmd-was-here", "/workspace/projcmd-was-here", f"{slot}/env/bin/planted", f"{slot}/home/planted"]},',
           '    "shells": {p: run([p, "-c", "true"]) for p in ["/bin/sh", "/bin/bash", "/bin/dash"]},',
           '    "psql": run(["/usr/bin/psql", "--version"]),',
@@ -3688,7 +3933,9 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         await until('the binding of tool', () => bindings().split(',').includes(`${n}=tool`), 60_000);
         for (let i = 1; i <= 4; i++) {
           expect(must(['exec', WP, 'id', '-u', `projcmd${i}`]).trim() + ' ' + must(['exec', WP, 'id', '-g', `projcmd${i}`]).trim()).toBe(`${1220 + i} ${1220 + i}`);
-          expect(must(['exec', WP, 'id', '-nG', `projcmd${i}`]).trim().split(' ').sort()).toEqual(['ask-db', `projcmd${i}`, 'project-read']);
+          expect(must(['exec', WP, 'id', '-nG', `projcmd${i}`]).trim().split(' ').sort()).toEqual(['ask-db', `projcmd${i}`, `project-read${i}`]);
+          // Its slot's folder is read by work, quiet and it alone: not by another slot's command user.
+          expect(must(['exec', WP, 'getent', 'group', `project-read${i}`]).trim()).toBe(`project-read${i}:x:${1240 + i}:work,quiet,projcmd${i}`);
           expect(must(['exec', WP, 'getent', 'group', `projcmd${i}`]).trim()).toBe(`projcmd${i}:x:${1220 + i}:`);
           expect(must(['exec', WP, 'getent', 'passwd', `projcmd${i}`]).trim()).toBe(`projcmd${i}:x:${1220 + i}:${1220 + i}::/var/lib/board/project-runs/projcmd${i}:/usr/sbin/nologin`);
           expect(must(['exec', WP, 'stat', '-c', '%U %G %a', `/var/lib/board/project-runs/projcmd${i}`, `/run/board/projcmd${i}`]).trim()).toBe(`projcmd${i} projcmd${i} 700\nroot ask-projcmd${i} 2750`);
@@ -3709,7 +3956,7 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         expect(r.answer, r.stderr).toMatchObject({ ok: true, exit: 0, timedOut: false, left: 0 });
         const got = JSON.parse(r.answer!.stdout) as Record<string, any>;
         console.log('the fence of a project\'s command user:', JSON.stringify(got));
-        expect.soft(got).toMatchObject({ user: `projcmd${n}`, groups: ['ask-db', `projcmd${n}`, 'project-read'], home: runFolder(), tmpdir: runFolder(), cwd: runFolder() });
+        expect.soft(got).toMatchObject({ user: `projcmd${n}`, groups: ['ask-db', `projcmd${n}`, `project-read${n}`], home: runFolder(), tmpdir: runFolder(), cwd: runFolder() });
         expect.soft(got.env).toEqual(['HOME', 'LANG', 'LOGNAME', 'PATH', 'PGDATABASE', 'PGHOST', 'SOME_SETTING', 'TMPDIR', 'USER']);
         expect.soft(got.hub).not.toBe('connected');
         expect.soft(got.dns).not.toBe('answered');
@@ -4025,14 +4272,18 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
       const seen = must(['run', '--rm', '--user', '0', '--entrypoint', 'sh', '-v', `${v.files}:/files`, '-v', `${v.db}:/v`, NEW, '-c', 'stat -c "%U:%G %a" /files /files/kept /v /v/stray; readlink /files/secrets']);
       expect(seen).toBe('root:files 2775\nrunner:files 2755\ndb:db 700\ndb:db 644\n/home/runner/.board/secrets.json\n');
       // The workspace starts on them, without a database yet (the stray file is no cluster), and its
-      // first need makes one beside it; its folder of kept originals on a mount of its own.
-      const c = startNew(`${P}-pv`, v.home, v.repo, NEW, ['-v', `${v.db}:/var/lib/board/db`, '-v', `${v.files}:/files`, '--mount', `type=volume,source=${v.files},target=/files/kept,volume-subpath=kept`]);
+      // first need makes one beside it; the assistant's notes and its folder of kept originals on
+      // mounts of their own, the sub-folders preparing made.
+      const c = startNew(`${P}-pv`, v.home, v.repo, NEW, ['--mount', `type=volume,source=${v.repo},target=/workspace/memory,volume-subpath=memory`, '-v', `${v.db}:/var/lib/board/db`, '-v', `${v.files}:/files`, '--mount', `type=volume,source=${v.files},target=/files/kept,volume-subpath=kept`]);
       await connected(c);
       await until('no database yet', () => logs(c).includes('db.absent'), 60_000);
       expect(docker(['exec', '--user', 'db', c, '/opt/board/runner/exec/board-db', 'ensure']).code).toBe(0);
       await until('its database', () => logs(c).includes('db.ready'), 120_000);
       expect(must(['exec', c, 'cat', '/proc/self/mountinfo'])).toMatch(/ \/files\/kept /);
       expect(logs(c)).not.toContain('files-kept-missing');
+      expect(must(['exec', c, 'cat', '/proc/self/mountinfo'])).toMatch(/ \/workspace\/memory /);
+      expect(must(['exec', c, 'stat', '-c', '%U:%G %a', '/workspace/memory'])).toBe('runner:memory 2770\n');
+      expect(logs(c)).not.toMatch(/workspace\.memory-/);
       remove(c);
     }, 5 * 60_000);
   });
@@ -4083,6 +4334,16 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         // A file space in which the person has a folder of that name, as its volume holds it (put there
         // from outside the container, as only the administrator can).
         must(['run', '--rm', '--user', '0', '--entrypoint', 'sh', '-v', `board-ws-${handle}-files:/v`, NEW, '-c', 'rm -rf /v/kept && mkdir /v/kept && echo mine > /v/kept/mine.txt && chown -R 1010:1105 /v/kept']);
+        // The assistant's notes are the runner's, on a mount of their own too, and the runner, which
+        // was connected before the script ended, found it so at its start.
+        expect(must(['exec', names.container, 'stat', '-c', '%U:%G %a', '/workspace/memory'])).toBe('runner:memory 2770\n');
+        expect(must(['exec', names.container, 'cat', '/proc/self/mountinfo'])).toMatch(/ \/workspace\/memory /);
+        expect(logs(names.container)).toContain('triggers.connected');
+        expect(logs(names.container)).not.toMatch(/workspace\.memory-/);
+        must(['exec', '--user', 'quiet', names.container, 'sh', '-c', 'echo a-note > /workspace/memory/note.md']);
+        // A repo whose memory/ is a folder of work's, the runner's renamed beside it, as a builder run
+        // could leave it in a container made without that mount (done here from outside the container).
+        must(['run', '--rm', '--user', '0', '--entrypoint', 'sh', '-v', `board-ws-${handle}-repo:/v`, NEW, '-c', 'mv /v/memory /v/.memory-away && mkdir -m 2777 /v/memory && chown work:repo /v/memory']);
         // Once more: safe, nothing lost. The old container is stopped first, so that its database
         // shuts down cleanly: the new one starts without a recovery.
         const again = script('add-workspace', handle, '--recreate');
@@ -4092,6 +4353,14 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         expect(must(['exec', names.container, 'stat', '-c', '%U:%G %a', '/files/kept'])).toBe('runner:files 2755\n');
         expect(must(['exec', names.container, 'cat', '/proc/self/mountinfo'])).toMatch(/ \/files\/kept /);
         expect(must(['exec', names.container, 'sh', '-c', 'cat /files/kept.moved-aside-*/mine.txt; stat -c "%U" /files/kept.moved-aside-*'])).toBe('mine\njob\n');
+        // The same for memory/: work's folder aside, the runner's with its name back, before the new
+        // container mounts it.
+        expect(again.stdout).toMatch(/board-prep: note: \/workspace\/memory was not the runner's folder; moved it to \/workspace\/memory\.not-the-runners-\d+/);
+        expect(again.stdout).toContain('board-prep: note: /workspace/.memory-away is the runner\'s memory/; gave it its name back');
+        expect(must(['exec', names.container, 'stat', '-c', '%U:%G %a', '/workspace/memory'])).toBe('runner:memory 2770\n');
+        expect(must(['exec', names.container, 'cat', '/proc/self/mountinfo'])).toMatch(/ \/workspace\/memory /);
+        expect(must(['exec', '--user', 'runner', names.container, 'cat', '/workspace/memory/note.md'])).toBe('a-note\n');
+        expect(sh(names.container, 'work', 'mv /workspace/memory /workspace/.memory-away').stderr).toMatch(/busy/i);
         expect(again.stdout).toContain(`Stopping ${names.container}, so that its database shuts down cleanly (up to 30 s)`);
         expect(again.stderr).not.toContain('was not shut down cleanly');
         const told = (what: string) => (error: Error) => {

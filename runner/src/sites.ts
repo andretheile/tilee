@@ -37,6 +37,7 @@ import {
   SITE_PATH_MAX,
   SITE_TYPES,
   SITES_MAX,
+  siteFolderClash,
   sitePathProblem,
 } from '@tilee/rules/sites';
 
@@ -109,6 +110,11 @@ export function siteFault(name: string, entries: readonly SiteEntry[], manifestS
     if (problem === 'path') return { file: at(entry.path), reason: `a path of a site has letters, digits and . _ - ~ @ + only, at most ${SITE_PATH_MAX} characters` };
     if (entry.size > SITE_FILE_MAX_BYTES) return { file: at(entry.path), reason: `larger than 1 MB (${(entry.size / MB).toFixed(2)} MB)` };
     total += entry.size;
+  }
+  const clash = siteFolderClash(files.map((e) => e.path));
+  if (clash) {
+    const reason = clash.file === SITE_MANIFEST ? `${SITE_MANIFEST} is the site's manifest, and no folder has its name` : `"${clash.file}" is a file of the site too, and a name is a file or a folder, not both`;
+    return { file: at(clash.inside), reason };
   }
   if (total > SITE_MAX_BYTES) return { file: `${SITES_DIR}/${name}`, reason: `the site has ${(total / MB).toFixed(2)} MB; a site has at most 16 MB` };
   return null;

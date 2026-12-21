@@ -19,6 +19,9 @@
 // its folder holds the lock and the environment built from it, nothing else of its own. The refresh scripts, jobs and connect
 // scripts of a widget that names the project run as that user too, so that the project's code never
 // runs as `script`, `job` or `runner`, and one project cannot read another's files or environment.
+// A command of the project that an assistant run calls never runs as `quiet` either: the small script
+// on the run's search path asks the runner, which runs the command as the slot's fenced command user
+// (projcmd<n>) through runner/exec/board-command (runCommand).
 //
 // A project's code runs one thing at a time (its turn): a refresh, a connect script, a job, or one
 // of the runner's steps (a fetch, a build, a removal). Whoever takes the turn ends every process of
@@ -76,6 +79,22 @@ const PROJECT_HELPER = '/opt/board/runner/exec/board-project';
  * nothing else: the one folder of the project on an assistant's search path.
  */
 const PROJECT_COMMANDS_ROOT = '/var/lib/board/project-commands';
+/** The image's command helper, the one program the service of a slot's command user starts. */
+const COMMAND_HELPER = '/opt/board/runner/exec/board-command';
+/** The socket a command's script asks when the run names none (bin/board's own default). */
+const RUNNER_SOCKET = '/run/board/runner/board.sock';
+/** How long a project's command may run: the most board-command allows. */
+const COMMAND_SECONDS = 60;
+/** The arguments board-command takes: at most 40, each at most 1 KB, 16 KB together, no NUL. */
+const COMMAND_ARGS_MAX = 40;
+const COMMAND_ARG_BYTES = 1024;
+const COMMAND_ARGS_BYTES = 16 * 1024;
+/** The helper's answer holds at most 256 KB of output and 8 KB of errors, escaped as JSON. */
+const COMMAND_ANSWER_MAX = 2 * 1024 * 1024;
+/** After its time, how long the helper has to end what is left and answer. */
+const COMMAND_GRACE_MS = 20_000;
+/** Calls of a slot's commands that may wait for the one that runs (its user runs one at a time). */
+const COMMAND_WAITING_MAX = 8;
 /** Names that are never a project's command: the image's own programs and the environment's. */
 const RESERVED_COMMAND = /^(python|pip|node|nodejs|npm|npx|yarn|pnpm|corepack|git|board|sh|bash|dash|zsh|env|sudo|su|activate|deactivate)([0-9._-].*)?$/i;
 const SYSTEM_DIRS = ['/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin'];
@@ -305,8 +324,11 @@ interface ProjectManagerOptions {
   ports?: readonly number[];
   /** The folder of a slot's commands (PROJECT_COMMANDS_ROOT/project<n>). */
   commandsDir?: (slot: number) => string;
-  /** The temporary folder of an assistant run, which its commands' user writes; null: the one they are given. */
-  commandsTmp?: string | null;
+  /**
+   * Starts the command helper as the slot's command user (the service of projcmd<n>); null where
+   * there is none (without users), and then no command of a project runs.
+   */
+  commandSpawner?: (slot: number) => Spawner | null;
   /** Whether the image has a program of this name (tests give their own). */
   imageHas?: (name: string) => boolean;
   /** Tests only: how long a call of the helper may take, whatever its op (HELPER_LIMIT_MS otherwise). */
@@ -320,8 +342,30 @@ interface ProjectManagerOptions {
 
 interface ProjectCommand {
   name: string;
-  /** Inside the slot: `env/bin/<name>`, or `repo/<path>` for a Node project's own `bin`. */
+  /**
+   * Inside the slot: `env/bin/<name>`, the only place board-command runs a program from (a Node
+   * project's own `bin`, `repo/<path>`, is named by the helper and never taken).
+   */
   path: string;
+}
+
+/** A command board-command can run: a program of the slot's Python environment, by its own name. */
+function fencedCommand(c: ProjectCommand): boolean {
+  return COMMAND_NAME.test(c.name) && c.path === `env/bin/${c.name}`;
+}
+
+/** What a project's command did, as the helper answered (its outputs already cut and cleaned). */
+export interface CommandResult {
+  exit: number | null;
+  signal: string | null;
+  timedOut: boolean;
+  stdout: string;
+  /** The output was longer than the helper keeps (256 KB). */
+  cut: boolean;
+  /** The end of its error output (8 KB). */
+  stderr: string;
+  /** The seconds it was given. */
+  limit: number;
 }
 
 interface SlotState {
@@ -365,6 +409,8 @@ export class ProjectManager {
   private readonly passes = new Map<number, { hosts: Set<string>; budget: { left: number } | null }>();
   /** The last size of each project's folder. */
   private readonly sizes = new Map<number, number>();
+  /** Per slot, the calls of its commands, one after the other: the helper ends every process of its user. */
+  private readonly commandQueues = new Map<number, { tail: Promise<unknown>; waiting: number }>();
   /** Every change of the record or of a slot, one after the other. */
   private queue: Promise<unknown> = Promise.resolve();
   private steps = 0;
@@ -431,7 +477,7 @@ export class ProjectManager {
         if (projectNameProblem(name) || !Number.isInteger(slot) || slot < 1 || slot > PROJECT_SLOTS) continue;
         if ([...this.slots.values()].some((x) => x.slot === slot)) continue;
         const commands = Array.isArray((s as { commands?: unknown }).commands)
-          ? ((s as { commands: unknown[] }).commands.filter((c): c is ProjectCommand => !!c && typeof c === 'object' && typeof (c as ProjectCommand).name === 'string' && COMMAND_NAME.test((c as ProjectCommand).name) && typeof (c as ProjectCommand).path === 'string' && commandPathOk((c as ProjectCommand).path)))
+          ? ((s as { commands: unknown[] }).commands.filter((c): c is ProjectCommand => !!c && typeof c === 'object' && typeof (c as ProjectCommand).name === 'string' && typeof (c as ProjectCommand).path === 'string' && fencedCommand(c as ProjectCommand)))
           : [];
         // A reading this version's rules refuse is read again from the package.
         const contract = storedReading((s as { contract?: unknown }).contract);
@@ -1361,7 +1407,7 @@ export class ProjectManager {
     for (const c of commands) {
       const problem = this.commandProblem(c.name);
       if (problem) refused.push(`${c.name} (${problem})`);
-      else if (/^env\/bin\/[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(c.path) && !taken.some((t) => t.name === c.name)) taken.push(c);
+      else if (fencedCommand(c) && !taken.some((t) => t.name === c.name)) taken.push(c);
     }
     if (s) {
       s.env = 'python';
@@ -1393,7 +1439,9 @@ export class ProjectManager {
     for (const c of built.commands) {
       const problem = this.commandProblem(c.name);
       if (problem) refused.push(`${c.name} (${problem})`);
-      else if (commandPathOk(c.path) && !taken.some((t) => t.name === c.name)) taken.push(c);
+      // The command helper runs a program of the Python environment and nothing else.
+      else if (!fencedCommand(c)) refused.push(`${c.name} (not a program of a Python environment: only those run for the assistant)`);
+      else if (!taken.some((t) => t.name === c.name)) taken.push(c);
     }
     if (s) {
       if (taken.length) s.commands = taken;
@@ -1415,11 +1463,10 @@ export class ProjectManager {
 
   /**
    * The slot's folder of commands, as the slot's state says: one script per command, nothing else
-   * (none without a record). Each starts its command, as the assistant's command user, with what the
-   * project gives every program of its own (ownEnv), its schema alone on the database's search path
-   * and the assistant's temporary folder; never the project's home, its proxy or a secret. The
-   * rest of the run's environment (the time zone among it) and the arguments pass through
-   * unchanged, and the command's exit code and output are the script's.
+   * (none without a record). A script runs nothing of the project's: it asks the runner, through
+   * bin/board's socket, to run its command (runCommand), with its arguments as they are, and prints
+   * what the command printed and exits as it did. The project's program never runs as the
+   * assistant's command user, and never with the run's rights on the socket.
    */
   private writeCommands(p: ProjectRecord | null, s: SlotState): void {
     const dir = this.opts.commandsDir ? this.opts.commandsDir(s.slot) : path.join(PROJECT_COMMANDS_ROOT, `project${s.slot}`);
@@ -1427,23 +1474,149 @@ export class ProjectManager {
       fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
       for (const entry of fs.readdirSync(dir)) fs.rmSync(path.join(dir, entry), { force: true, recursive: true });
       if (!p) return;
-      const own = this.ownEnv(p, s.slot);
-      const lines = [
-        '#!/bin/sh',
-        `# A command of the project ${p.name} as an assistant run starts it, written by the runner.`,
-        ...Object.entries(own.vars).map(([key, value]) => `export ${key}=${shellQuoted(value)}`),
-        `export PATH=${shellQuoted(own.bins.join(':'))}"\${PATH:+:\$PATH}"`,
-        `export PGOPTIONS="\${PGOPTIONS:+\$PGOPTIONS }"${shellQuoted(searchPathOption(p.name))}`,
-        ...(this.opts.commandsTmp ? [`export TMPDIR=${shellQuoted(this.opts.commandsTmp)}`] : []),
-      ];
-      for (const c of s.commands ?? []) {
+      for (const c of (s.commands ?? []).filter(fencedCommand)) {
         const file = path.join(dir, c.name);
-        fs.writeFileSync(file, `${[...lines, `exec ${shellQuoted(path.join(this.opts.slotDir(s.slot), c.path))} "$@"`].join('\n')}\n`, { mode: 0o755 });
+        fs.writeFileSync(file, commandScript(p.name, c.name), { mode: 0o755 });
         fs.chmodSync(file, 0o755);
       }
     } catch (error) {
       this.opts.log.warn('projects.commands-failed', { slot: s.slot, error: errorText(error) });
     }
+  }
+
+  /**
+   * An assistant's or routine's run calls a command of a project (`POST /runner/projects/<name>/run/
+   * <command>`, from the script writeCommands made). Only a command that is on the run's search path
+   * now (assistantPathDirs): a project of the record, ready, with its environment, and a command the
+   * slot's state lists. It runs as the slot's command user through its service and
+   * runner/exec/board-command: no network, no secret, no runner socket, the database as that user
+   * (bound to the project's schema alone, in read-only transactions unless the program changes that
+   * itself), its own run folder as home and temporary folder, no standard input, at most
+   * COMMAND_SECONDS. The arguments go as the run gave them, as a list; the environment is the
+   * runner's (commandEnv), never the run's. One call of a slot at a time.
+   */
+  async runCommand(name: string, command: string, rawArgs: unknown): Promise<({ ok: true } & CommandResult) | { ok: false; code: string; error: string }> {
+    const s = this.slots.get(name);
+    const p = this.record.get(name);
+    if (!s || !p || this.unreadable.has(name) || this.states.get(name)?.state !== 'ready' || !s.env) {
+      return { ok: false, code: 'not_ready', error: `the project ${name} has no commands that run now (bin/board project list shows its state)` };
+    }
+    const c = (s.commands ?? []).find((x) => x.name === command);
+    if (!c || !fencedCommand(c)) return { ok: false, code: 'no_command', error: `${command} is not a command of the project ${name}` };
+    const args = rawArgs === undefined ? [] : rawArgs;
+    if (
+      !Array.isArray(args) ||
+      args.length > COMMAND_ARGS_MAX ||
+      !args.every((a) => typeof a === 'string' && !a.includes('\0') && Buffer.byteLength(a) <= COMMAND_ARG_BYTES) ||
+      args.reduce((n: number, a: string) => n + Buffer.byteLength(a), 0) > COMMAND_ARGS_BYTES
+    ) {
+      return { ok: false, code: 'bad_arguments', error: `a project's command takes at most ${COMMAND_ARGS_MAX} arguments of at most ${COMMAND_ARG_BYTES} bytes each, ${COMMAND_ARGS_BYTES / 1024} KB together` };
+    }
+    const spawner = this.opts.commandSpawner?.(s.slot) ?? null;
+    if (!spawner) return { ok: false, code: 'no_fence', error: `this runner has no command user for the project's slot (projcmd${s.slot}), so it runs none of a project's commands` };
+    const queue = this.commandQueues.get(s.slot) ?? { tail: Promise.resolve(), waiting: 0 };
+    if (queue.waiting >= COMMAND_WAITING_MAX) return { ok: false, code: 'busy', error: `${COMMAND_WAITING_MAX} calls of ${name}'s commands wait already; run it again when they are done` };
+    this.commandQueues.set(s.slot, queue);
+    queue.waiting += 1;
+    const request = { program: c.name, args: args as string[], env: this.commandEnv(p, s.slot), timeout_s: COMMAND_SECONDS };
+    const run = queue.tail.then(() => this.commandHelper(spawner, request));
+    queue.tail = run.catch(() => {});
+    try {
+      const answer = await run;
+      if (answer.ok !== true) {
+        this.opts.log.warn('projects.command-refused', { project: name, command, code: String(answer.code ?? '') });
+        return { ok: false, code: 'not_run', error: `${command} could not be run: ${typeof answer.error === 'string' ? answer.error.slice(0, 300) : 'the command helper gave no reason'}` };
+      }
+      const result: CommandResult = {
+        exit: typeof answer.exit === 'number' ? answer.exit : null,
+        signal: typeof answer.signal === 'string' ? answer.signal : null,
+        timedOut: answer.timedOut === true,
+        stdout: typeof answer.stdout === 'string' ? answer.stdout : '',
+        cut: answer.cut === true,
+        stderr: typeof answer.stderrTail === 'string' ? answer.stderrTail : '',
+        limit: COMMAND_SECONDS,
+      };
+      this.opts.log.info('projects.command', { project: name, command, exit: result.exit, signal: result.signal ?? undefined, timedOut: result.timedOut || undefined, ms: typeof answer.ms === 'number' ? answer.ms : undefined });
+      return { ok: true, ...result };
+    } finally {
+      queue.waiting -= 1;
+    }
+  }
+
+  /**
+   * What a project's command gets, and nothing of the run's: what the project gives every program
+   * of its own (ownEnv), its environment first on the path, its schema alone on the database's
+   * search path in read-only transactions, the way to the database and the account's time zone;
+   * never the project's home, its proxy, its settings or a secret. The helper adds the run folder as
+   * HOME and TMPDIR.
+   */
+  private commandEnv(p: ProjectRecord, slot: number): Record<string, string> {
+    const own = this.ownEnv(p, slot);
+    const env: Record<string, string> = {
+      ...own.vars,
+      PATH: [...own.bins, '/usr/local/bin', '/usr/bin', '/bin'].join(path.delimiter),
+      LANG: 'C.UTF-8',
+      PGOPTIONS: `${searchPathOption(p.name)} -c default_transaction_read_only=on`,
+    };
+    for (const key of ['PGHOST', 'PGDATABASE', 'PGREQUIREPEER'] as const) {
+      const value = this.opts.baseEnv[key];
+      if (value) env[key] = value;
+    }
+    const zone = this.opts.account?.().timeZone;
+    if (zone) env.BOARD_TIME_ZONE = zone;
+    return env;
+  }
+
+  /** One call of the command helper: the request on its standard input, its one JSON answer read within its time and a little. */
+  private commandHelper(spawner: Spawner, request: { timeout_s: number } & Record<string, unknown>): Promise<Record<string, unknown>> {
+    return new Promise((resolve) => {
+      let child: ReturnType<Spawner>;
+      try {
+        child = spawner(COMMAND_HELPER, [], { cwd: '/', env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' }, detached: true, stdio: ['pipe', 'pipe', 'ignore'] });
+      } catch (error) {
+        resolve({ ok: false, code: 'not_started', error: errorText(error) });
+        return;
+      }
+      const chunks: Buffer[] = [];
+      let size = 0;
+      let done = false;
+      const end = () => {
+        try {
+          if (child.pid) process.kill(-child.pid, 'SIGKILL');
+        } catch {
+          // already gone
+        }
+      };
+      const finish = (answer: Record<string, unknown>) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(answer);
+      };
+      const timer = setTimeout(() => {
+        end();
+        finish({ ok: false, code: 'no_answer', error: `the command helper did not answer within ${request.timeout_s} seconds and a little` });
+      }, request.timeout_s * 1000 + COMMAND_GRACE_MS);
+      child.stdout?.on('data', (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > COMMAND_ANSWER_MAX) {
+          end();
+          finish({ ok: false, code: 'too_large', error: 'the command helper\'s answer was larger than it may be' });
+        } else chunks.push(chunk);
+      });
+      child.on('error', (error: Error) => finish({ ok: false, code: 'not_started', error: errorText(error) }));
+      child.on('close', () => {
+        try {
+          const answer = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+          finish(answer && typeof answer === 'object' && !Array.isArray(answer) ? (answer as Record<string, unknown>) : { ok: false, code: 'no_answer', error: 'the command helper gave no answer' });
+        } catch {
+          // A program that ends every process of its user ends the helper too.
+          finish({ ok: false, code: 'no_answer', error: 'the command helper gave no answer (the program may have ended it)' });
+        }
+      });
+      child.stdin?.on('error', () => {});
+      child.stdin?.end(JSON.stringify(request));
+    });
   }
 
   private async envBuild(slot: number, p: RepositoryRecord): Promise<{ ok: true; kind: 'python' | 'node'; lockFile: string; commands: ProjectCommand[]; log: string } | { ok: false; error: string; log: string }> {
@@ -1713,14 +1886,14 @@ export class ProjectManager {
   }
 
   /**
-   * The folders of the projects' commands, appended to an assistant run's search path. Its
-   * commands run as quiet (no network, the database read-only), which work and quiet may read.
+   * The folders of the projects' commands, appended to an assistant run's search path. Each script
+   * in them asks the runner, which runs its command fenced (runCommand), never as quiet.
    */
   assistantPathDirs(): string[] {
     const dirs: string[] = [];
     for (const name of [...this.record.keys()].sort()) {
       const s = this.slots.get(name);
-      if (!s || !s.env || !s.commands?.length) continue;
+      if (!s || !s.env || !s.commands?.some(fencedCommand)) continue;
       // The folder of its own commands, never its environment's bin.
       dirs.push(this.opts.commandsDir ? this.opts.commandsDir(s.slot) : path.join(PROJECT_COMMANDS_ROOT, `project${s.slot}`));
     }
@@ -1828,15 +2001,54 @@ function searchPathOption(name: string): string {
   return `-c search_path=${name}`;
 }
 
-/** A value as one word of sh, in single quotes. */
-function shellQuoted(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
-}
-
-/** A command's place inside its slot: the environment's bin, or the checkout, and nowhere above. */
-function commandPathOk(p: string): boolean {
-  const n = path.posix.normalize(p);
-  return (/^env\/bin\/[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(n) || (n.startsWith('repo/') && !n.startsWith('repo/.git'))) && !n.split('/').includes('..');
+/**
+ * The script of one command on an assistant's search path (Node, which every run has, and which
+ * loads its modules with import() whatever a package.json above it says). It runs nothing of the
+ * project's: it sends its arguments to the runner's socket (BOARD_SOCKET, which every run is given)
+ * and prints the command's output, the end of its error output and a line of its own for a time or
+ * an output that ran out, and exits with the command's code (124 for its time, 126 when the runner
+ * did not run it, 127 for a command the project does not have).
+ */
+function commandScript(project: string, command: string): string {
+  return `${[
+    '#!/usr/bin/env node',
+    `// The command ${command} of the project ${project}, written by the runner. Nothing of the project runs`,
+    '// here: this asks the runner through bin/board\'s socket, and the runner runs the command as the',
+    '// project\'s fenced command user (runner/exec/board-command): no standard input, no network, at most',
+    `// ${COMMAND_SECONDS} seconds, its output cut at 256 KB and its error output at its last 8 KB.`,
+    "'use strict';",
+    `const PROJECT = ${JSON.stringify(project)};`,
+    `const COMMAND = ${JSON.stringify(command)};`,
+    "const fail = (code, text) => { process.stderr.write(COMMAND + ': ' + text + '\\n'); process.exitCode = code; };",
+    '(async () => {',
+    "  const http = await import('node:http');",
+    "  const os = await import('node:os');",
+    '  const body = JSON.stringify({ args: process.argv.slice(2) });',
+    `  const socketPath = (process.env.BOARD_SOCKET || '').trim() || ${JSON.stringify(RUNNER_SOCKET)};`,
+    "  const req = http.request({ socketPath, agent: false, method: 'POST', path: '/runner/projects/' + PROJECT + '/run/' + COMMAND,",
+    "    headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, (res) => {",
+    '    const chunks = [];',
+    "    res.on('data', (chunk) => chunks.push(chunk));",
+    "    res.on('error', (e) => fail(126, 'the runner\\'s answer broke off (' + (e.code || e.message) + ')'));",
+    "    res.on('end', () => {",
+    '      let a = null;',
+    "      try { a = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { a = null; }",
+    "      if (!a || typeof a !== 'object') return fail(126, 'the runner gave no answer it could read (' + res.statusCode + ')');",
+    "      if (res.statusCode !== 200) return fail(a.error && a.error.code === 'no_command' ? 127 : 126, String((a.error && a.error.message) || 'the runner did not run it (' + res.statusCode + ')'));",
+    "      process.stdout.write(String(a.stdout || ''));",
+    '      if (a.stderr) process.stderr.write(String(a.stderr));',
+    "      if (a.cut) process.stderr.write(COMMAND + ': its output was longer than 256 KB and is cut there\\n');",
+    "      if (a.timedOut) return fail(124, 'stopped after ' + a.limit + ' seconds, the longest a project\\'s command may run');",
+    "      if (typeof a.exit === 'number') { process.exitCode = a.exit; return; }",
+    '      const n = a.signal && os.constants.signals[a.signal];',
+    "      fail(n ? 128 + n : 1, 'ended by ' + (a.signal || 'a cause the runner did not learn'));",
+    '    });',
+    '  });',
+    "  req.setTimeout(120000, () => req.destroy(new Error('no answer within 120 seconds')));",
+    "  req.on('error', (e) => fail(126, 'cannot reach the runner at ' + socketPath + ' (' + (e.code || e.message) + ')'));",
+    '  req.end(body);',
+    '})();',
+  ].join('\n')}\n`;
 }
 
 function sameList(a: readonly string[], b: readonly string[]): boolean {
@@ -2020,6 +2232,19 @@ export class RunnerProjects {
       return result.ok ? jsonAnswer(200, { text: result.text, ...('names' in result ? { names: result.names } : {}) }) : refused(result.error);
     }
     const obj = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+    // A project's command, which the script on an assistant run's search path asks for: that kind of
+    // run alone, as only it has the commands on its path (the socket refuses every other caller too).
+    const command = /^\/runner\/projects\/([a-z][a-z0-9_]{0,31})\/run\/([A-Za-z0-9][A-Za-z0-9._-]{0,63})$/.exec(pathname);
+    if (command) {
+      if (method !== 'POST') return jsonAnswer(405, { error: { code: 'method_not_allowed', message: 'POST only' } });
+      if (run.mode !== 'assistant') return jsonAnswer(403, { error: { code: 'token_not_allowed', message: 'Only an assistant\'s or routine\'s run runs a project\'s command.' } });
+      const result = await projects.runCommand(command[1]!, command[2]!, obj.args);
+      if (result.ok) {
+        const { ok: _ok, ...done } = result;
+        return jsonAnswer(200, done);
+      }
+      return jsonAnswer(result.code === 'no_command' ? 404 : result.code === 'busy' ? 429 : 409, { error: { code: result.code, message: result.error } });
+    }
     if (method === 'POST' && pathname === '/runner/projects/add') {
       // The person's own message of this builder run, never a suggestion passed on.
       const result = await projects.requestAdd(this.o.builderPrompt(run.run), obj);

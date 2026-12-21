@@ -270,7 +270,7 @@ function workspaceFromJobs(creates: readonly JobRow[], appName: string): Workspa
 }
 
 /** Letters a terminal would act on, and invisible ones, in what another program sent: shown as a space. */
-const UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+export const UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
 /** A provisioner's message as it is kept: at most 500 characters, nothing a terminal would act on. */
 export function cleanJobMessage(message: string): string {
@@ -415,7 +415,8 @@ export class ProvisionHub {
    * A provisioner connected. A newer stream of the same machine replaces an older one. The jobs that
    * are queued, sent or held come first, oldest first, each with a new token; never one that
    * is accepted, whose script runs with the token it was given (a retry that waits its 60 seconds
-   * comes when they are over). Returns the disconnect function.
+   * comes when they are over), nor one of a workspace held while its archive is written or read (it
+   * goes when the hold ends, as #dispatch sends it). Returns the disconnect function.
    */
   connect(machine: string, connection: Connection): () => void {
     const previous = this.#connections.get(machine);
@@ -428,7 +429,9 @@ export class ProvisionHub {
       if (row.state === 'accepted') continue;
       if (row.machine !== null && row.machine !== machine && this.#connections.has(row.machine)) continue;
       if (!this.#due(row)) continue;
+      // This connection is the one it waited for: held, it goes to it when the hold ends.
       this.#unanswered.delete(row.id);
+      if (this.#held(row)) continue;
       this.#write(row.id, machine, connection);
     }
     this.#schedule();
@@ -467,18 +470,23 @@ export class ProvisionHub {
     return !(row.state === 'queued' && row.held_until !== null && Date.parse(row.held_until) > this.#now());
   }
 
+  /** Whether the workspace of `row` is held while its archive is written or read: its job waits, logged once. */
+  #held(row: JobRow): boolean {
+    const held = this.#options.held?.(row.handle) ?? null;
+    if (held === null) {
+      this.#heldLogged.delete(row.id);
+      return false;
+    }
+    if (!this.#heldLogged.has(row.id)) this.#options.log(`provision.held ${row.id} ${row.type} @${row.handle}: ${held}; it goes when the hold ends`);
+    this.#heldLogged.add(row.id);
+    return true;
+  }
+
   /** Writes queued jobs that are due to a provisioner that is connected: its own machine's, or the first. */
   #dispatch(): void {
     if (this.#connections.size === 0) return;
     for (const row of this.#open()) {
-      if (row.state !== 'queued' || !this.#due(row) || this.#unanswered.has(row.id)) continue;
-      const held = this.#options.held?.(row.handle) ?? null;
-      if (held !== null) {
-        if (!this.#heldLogged.has(row.id)) this.#options.log(`provision.held ${row.id} ${row.type} @${row.handle}: ${held}; it goes when the hold ends`);
-        this.#heldLogged.add(row.id);
-        continue;
-      }
-      this.#heldLogged.delete(row.id);
+      if (row.state !== 'queued' || !this.#due(row) || this.#unanswered.has(row.id) || this.#held(row)) continue;
       const machine = row.machine !== null && this.#connections.has(row.machine) ? row.machine : [...this.#connections.keys()][0]!;
       this.#write(row.id, machine, this.#connections.get(machine)!);
     }

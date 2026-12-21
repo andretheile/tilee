@@ -143,6 +143,66 @@ describe('what the export writes, the import takes', () => {
     expect(JSON.parse(r.stdout).excluded).toEqual(['runner/.board/secrets.json', 'runner/.board/workspace-token']);
   });
 
+  it('with --live, a folder or file a user swaps for a link after it was looked at is never followed: what is excluded does not come in under another name', async () => {
+    const dir = await tempDir('archive-tool-swap-');
+    const home = path.join(dir, 'home');
+    write(path.join(home, 'runner/.board/workspace-token'), 'bw_SECRET\n');
+    write(path.join(home, 'claude/.claude/.credentials.json'), '{"refresh":"SECRET"}\n');
+    write(path.join(home, 'script/x/aaa/f'), 'mine');
+    write(path.join(home, 'script/x/note'), 'mine');
+    fs.mkdirSync(path.join(home, 'script/x/runner/.board'), { recursive: true });
+    fs.mkdirSync(path.join(home, 'script/x/claude'));
+    // The tool itself, with the look at an entry wrapped: right after it, the entry is swapped for a
+    // link (the folder x/runner for the volume's runner/, the file x/note for the workspace token),
+    // as the user script could at that moment while the workspace runs.
+    const swaps = { 'script/x/runner': path.join(home, 'runner'), 'script/x/note': path.join(home, 'runner/.board/workspace-token') };
+    const swapping = (live: boolean, out: string) => spawnSync('python3', ['-I', '-B', '-c', [
+      'import importlib.machinery, importlib.util, json, os, sys',
+      `loader = importlib.machinery.SourceFileLoader('archive_tool', ${JSON.stringify(TOOL)})`,
+      'spec = importlib.util.spec_from_loader(loader.name, loader); m = importlib.util.module_from_spec(spec); loader.exec_module(m)',
+      `src, swaps, done = ${JSON.stringify(home)}, json.loads(${JSON.stringify(JSON.stringify(swaps))}), set()`,
+      'real_stat, real_lstat = os.stat, os.lstat',
+      'def looked(p, dir_fd):',
+      '    p = os.fsdecode(p)',
+      '    full = os.path.join(os.readlink(f"/proc/self/fd/{dir_fd}"), p) if dir_fd is not None else p',
+      '    rel = os.path.relpath(full, src)',
+      '    if rel in swaps and rel not in done:',
+      '        done.add(rel); os.rename(full, full + ".old"); os.symlink(swaps[rel], full)',
+      'def stat_(p, *a, dir_fd=None, follow_symlinks=True, **k):',
+      '    st = real_stat(p, *a, dir_fd=dir_fd, follow_symlinks=follow_symlinks, **k)',
+      '    if not follow_symlinks: looked(p, dir_fd)',
+      '    return st',
+      'def lstat_(p, *a, dir_fd=None, **k):',
+      '    st = real_lstat(p, *a, dir_fd=dir_fd, **k); looked(p, dir_fd); return st',
+      'os.stat, os.lstat = stat_, lstat_',
+      `sys.exit(m.main(['pack-part', '--part', 'home', '--source', src, '--output', ${JSON.stringify(out)}, '--allowance', '${ALLOWANCE}', ${live ? "'--live', " : ''}`
+        + `'--exclude', 'runner/.board/workspace-token', '--exclude', 'claude']))`,
+    ].join('\n')], { encoding: 'utf8' });
+    const reset = () => {
+      for (const rel of Object.keys(swaps)) {
+        const at = path.join(home, rel);
+        if (fs.existsSync(`${at}.old`)) {
+          fs.unlinkSync(at);
+          fs.renameSync(`${at}.old`, at);
+        }
+      }
+    };
+
+    const live = swapping(true, path.join(dir, 'live.tgz'));
+    expect(live.status, live.stderr).toBe(0);
+    expect(JSON.parse(live.stdout).changed).toEqual(['script/x/note', 'script/x/runner']);
+    const listed = spawnSync('tar', ['-tzf', path.join(dir, 'live.tgz')], { encoding: 'utf8' }).stdout.trim().split('\n');
+    expect(listed.filter((n) => n.startsWith('script/'))).toEqual(['script/', 'script/x/', 'script/x/aaa/', 'script/x/aaa/f', 'script/x/claude/', 'script/x/runner/']);
+    expect(spawnSync('tar', ['-xzOf', path.join(dir, 'live.tgz')], { encoding: 'utf8' }).stdout).not.toContain('SECRET');
+
+    // Without --live the workspace was to be stopped: the part is refused, and nothing is kept.
+    reset();
+    const stopped = swapping(false, path.join(dir, 'stopped.tgz'));
+    expect(stopped.status).toBe(1);
+    expect(stopped.stderr).toContain('archive-tool: home: script/x/note changed while it was read; stop the workspace, or give --live');
+    expect(fs.existsSync(path.join(dir, 'stopped.tgz'))).toBe(false);
+  });
+
   it('a part beyond the allowance is refused by the export already', async () => {
     const dir = await tempDir('archive-tool-big-');
     write(path.join(dir, 'a'), 'x'.repeat(5000));
@@ -210,6 +270,47 @@ describe('the kept originals in the file space\'s part', () => {
       expect(r.ok, script).toBe(false);
       expect(r.stderr, script).toMatch(said);
     }
+  });
+});
+
+describe('the files attached to chat messages in the file space\'s part', () => {
+  it('come back with the owner and modes runner/exec/board-upload gives them, read only for script and job, never the archive\'s', async () => {
+    const { archive, dir } = await exported(({ files }) => {
+      write(path.join(files, 'uploads/2026-01-01/report.pdf'), '%PDF', 0o664);
+      write(path.join(files, 'uploads/2026-01-01/run.sh'), '#!/bin/sh\n', 0o775);
+      for (const folder of ['uploads', 'uploads/2026-01-01']) fs.chmodSync(path.join(files, folder), 0o2775);
+    });
+    const out = path.join(dir, 'x');
+    const r = check(archive, out);
+    expect(r.ok, r.stderr).toBe(true);
+    const target = path.join(dir, 'vol-files');
+    fs.mkdirSync(target);
+    const x = tool(['extract', '--part', 'files', '--archive', path.join(out, 'files.tar.gz'), '--target', target, '--allowance', ALLOWANCE]);
+    expect(x.ok, x.stderr).toBe(true);
+    const mode = (rel: string) => fs.statSync(path.join(target, rel)).mode & 0o777;
+    expect([mode('uploads'), mode('uploads/2026-01-01'), mode('uploads/2026-01-01/report.pdf'), mode('uploads/2026-01-01/run.sh'), mode('garmin'), mode('garmin/a.fit')])
+      .toEqual([0o755, 0o755, 0o644, 0o644, 0o775, 0o664]);
+    expect(fs.readFileSync(path.join(target, 'uploads/2026-01-01/report.pdf'), 'utf8')).toBe('%PDF');
+
+    // With --with-chown (in the import's container, as root with the image's users): work's and the
+    // group files', folders setgid, as board-upload makes them; uploads only by its whole first part.
+    const owners = spawnSync('python3', ['-I', '-B', '-c', [
+      'import importlib.machinery, importlib.util, json',
+      `loader = importlib.machinery.SourceFileLoader('archive_tool', ${JSON.stringify(TOOL)})`,
+      'spec = importlib.util.spec_from_loader(loader.name, loader); m = importlib.util.module_from_spec(spec); loader.exec_module(m)',
+      "ids = {'work': (1001, 1001), 'runner': (1002, 1002), 'files_gid': 2000}",
+      "cases = [('uploads', 'dir', 0o755), ('uploads/2026-01-01', 'dir', 0o755), ('uploads/2026-01-01/report.pdf', 'file', 0o664), ('uploads/2026-01-01/run.sh', 'file', 0o775), ('uploadsx/a', 'file', 0o644), ('garmin', 'dir', 0o755)]",
+      "print(json.dumps({rel: [*m.files_owner_mode(rel, kind, mode, ids)[:2], oct(m.files_owner_mode(rel, kind, mode, ids)[2])] for rel, kind, mode in cases}))",
+    ].join('\n')], { encoding: 'utf8' });
+    expect(owners.status, owners.stderr).toBe(0);
+    expect(JSON.parse(owners.stdout)).toEqual({
+      uploads: [1001, 2000, '0o2755'],
+      'uploads/2026-01-01': [1001, 2000, '0o2755'],
+      'uploads/2026-01-01/report.pdf': [1001, 2000, '0o644'],
+      'uploads/2026-01-01/run.sh': [1001, 2000, '0o644'],
+      'uploadsx/a': [1001, 2000, '0o664'],
+      garmin: [1001, 2000, '0o2775'],
+    });
   });
 });
 

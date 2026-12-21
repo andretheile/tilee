@@ -215,6 +215,77 @@ describe.skipIf(!ON)('the real Antigravity CLI in the workspace image, against a
     });
   }, 120_000);
 
+  it('a CLI user\'s listener whose queue of half-open connections another user filled completes no connection either: nothing goes in or out, and the CLI user\'s own connection works once the queue has room', async () => {
+    // Full, the kernel would answer with SYN cookies, SYN-ACKs that leave without a socket.
+    // IPv6 where the computer's kernel has it (the neighbouring test asks it of every computer).
+    const addrs = py('agy', 'import socket; socket.socket(socket.AF_INET6)').code === 0 ? ['127.0.0.1', '::1'] : ['127.0.0.1'];
+    console.log('a CLI user\'s listener under a full queue, tried on', addrs.join(' and '));
+    const log = '/tmp/board-test-backlog.log';
+    const SERVE = [
+      'import socket, sys, threading',
+      'log = open(sys.argv[1], "w", buffering=1)',
+      'def serve(c):',
+      '    c.settimeout(3)',
+      '    try:',
+      '        c.sendall(b"FROM-THE-CLI\\n"); log.write(f"got {c.recv(100)!r}\\n")',
+      '    except OSError as e:',
+      '        log.write(f"{type(e).__name__}\\n")',
+      '    c.close()',
+      'def listen(s):',
+      '    while True:',
+      '        c, _ = s.accept(); log.write("accepted\\n"); threading.Thread(target=serve, args=(c,), daemon=True).start()',
+      'for addr in sys.argv[2:]:',
+      '    s = socket.socket(socket.AF_INET6 if ":" in addr else socket.AF_INET); s.bind((addr, 0)); s.listen(16)',
+      '    log.write(f"port {addr} {s.getsockname()[1]}\\n"); threading.Thread(target=listen, args=(s,), daemon=True).start()',
+      'threading.Event().wait()',
+    ].join('\n');
+    // Another user's: 64 connections left half-open, then five that send and read.
+    const FILL = [
+      'import socket, sys, time',
+      'pairs = list(zip(sys.argv[1::2], map(int, sys.argv[2::2])))',
+      'fam = lambda addr: socket.AF_INET6 if ":" in addr else socket.AF_INET',
+      'held = []',
+      'for addr, port in pairs:',
+      '    for _ in range(64):',
+      '        s = socket.socket(fam(addr)); s.setblocking(False); s.connect_ex((addr, port)); held.append(s)',
+      'time.sleep(1)',
+      'for addr, port in pairs:',
+      '    for i in range(5):',
+      '        c = socket.socket(fam(addr)); c.settimeout(3)',
+      '        try:',
+      '            c.connect((addr, port)); c.sendall(b"FROM-WORK"); c.settimeout(2); print(addr, "connected", c.recv(100))',
+      '        except OSError as e:',
+      '            print(addr, type(e).__name__)',
+      'def completed(s):',
+      '    try:',
+      '        return s.getpeername() and True',
+      '    except OSError:',
+      '        return False',
+      'print("completed of the half-open", sum(map(completed, held)))',
+    ].join('\n');
+    const OWN = 'import socket, sys\naddr, port = sys.argv[1], int(sys.argv[2])\nc = socket.socket(socket.AF_INET6 if ":" in addr else socket.AF_INET); c.settimeout(3)\nc.connect((addr, port)); got = c.recv(100); c.sendall(b"FROM-AGY"); print(got.decode().strip())';
+    must(['exec', '-d', '--user', 'agy', C, 'python3', '-I', '-c', SERVE, log, ...addrs]);
+    try {
+      const ports = await until('the listeners', () => {
+        const lines = docker(['exec', '--user', '0', C, 'cat', log]).stdout.split('\n').filter((l) => l.startsWith('port '));
+        return lines.length === addrs.length && lines.map((l) => l.split(' ').slice(1));
+      });
+      const tried = py('work', FILL, ports.flat()).stdout.trim().split('\n');
+      expect(tried).toEqual([...addrs.flatMap((a) => Array(5).fill(`${a} TimeoutError`)), 'completed of the half-open 0']);
+      expect(docker(['exec', '--user', '0', C, 'cat', log]).stdout.split('\n').filter((l) => l && !l.startsWith('port '))).toEqual([]);
+      // The queue empties when the kernel gives the half-open ones up (about a minute).
+      for (const [addr, port] of ports) await until(`agy's own connection to ${addr}`, () => py('agy', OWN, [addr!, port!]).stdout.trim() === 'FROM-THE-CLI', 150_000);
+      await until('what the listener got from agy', () => docker(['exec', '--user', '0', C, 'cat', log]).stdout.split('\n').filter((l) => l.startsWith('got ')).length === addrs.length, 10_000);
+      const seen = docker(['exec', '--user', '0', C, 'cat', log]).stdout.split('\n').filter((l) => l && !l.startsWith('port ') && l !== 'accepted');
+      expect(seen).toEqual(Array(addrs.length).fill('got b\'FROM-AGY\''));
+      const table = must(['exec', '--user', '0', C, 'nft', 'list', 'table', 'inet', 'board-cli']);
+      expect(table).toContain('tcp flags & (syn | ack) == syn | ack jump socketless');
+      expect(table).toMatch(/chain socketless \{\s+meta skuid >= 0 return\s+counter packets [1-9]\d* bytes \d+ drop\s+\}/);
+    } finally {
+      docker(['exec', '--user', 'runner', C, '/usr/bin/python3', '-I', `${EXEC}/board_exec.py`, 'end-all', 'agy']);
+    }
+  }, 300_000);
+
   it('a builder run: each command runs as work through board-sh; one left running, one stopped, one given input; no variable, descriptor or search-path entry of the CLI\'s own reaches a command', async () => {
     const r = await runAgy('builder', script([
       { exec: 'id -un; ps -ww -o user:12,pid,ppid,args -u agy,work' },

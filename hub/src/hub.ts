@@ -111,7 +111,7 @@ import { NoticeStore } from './notices.ts';
 import { sharedWidget } from './shares.ts';
 import { tileRunInfos } from './connectors-api.ts';
 import { OauthStore } from './oauth-store.ts';
-import { ClientDocuments, type ClientFetchOptions } from './oauth-clients.ts';
+import { ClientDocuments, hostName, type ClientFetchOptions } from './oauth-clients.ts';
 import { RunWaits } from './mcp-waits.ts';
 
 export interface Hub {
@@ -577,7 +577,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     pageClients: new OpenCounts(),
     maxPageAccounts: config.maxPageAccounts,
     // The sign-in limits, bounded by refusing, never by forgetting (limiter.ts): at most
-    // 10,000 addresses and 50,000 handle-and-address pairs inside their window at once.
+    // 10,000 addresses and 50,000 handle-and-address pairs inside their window at once, no network
+    // more than its share of them.
     signInAttempts: new RateLimiter(SIGN_IN_ATTEMPTS, SIGN_IN_WINDOW_MS, Date.now, 10_000),
     signInFailures: new FailureLimiter(5, SIGN_IN_WINDOW_MS, Date.now, 50_000),
     passwordChecks: new ConcurrencyLimit(PASSWORD_CHECKS),
@@ -875,7 +876,18 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     notices: new NoticeStore(db, { tileRuns: tileRunInfos, sharedTile: sharedWidget, hubNative: isHubNativeBoard }, options.now),
     // Apps with access, only while MCP is on.
     oauth,
-    oauthClients: config.mcp && oauth ? new ClientDocuments({ store: oauth, settings: config.mcp, fetch: options.clientMetadataFetch, log, now: options.now }) : null,
+    oauthClients:
+      config.mcp && oauth
+        ? new ClientDocuments({
+            store: oauth,
+            settings: config.mcp,
+            fetch: options.clientMetadataFetch,
+            log,
+            now: options.now,
+            // The page's, the tiles' and the sites' own hosts, where any account can publish a file.
+            ownHost: (name) => [config.publicOrigin, config.widgetOrigin].some((origin) => hostName(new URL(origin).hostname) === name) || parts.sites.hosts.named(name),
+          })
+        : null,
     mcpWaits: config.mcp ? new RunWaits() : null,
   };
   // Nothing is in progress yet; a file a hub before this one left behind is replaced.

@@ -4,12 +4,16 @@
 // The files are those of `widgets/<name>/` at the latest commit (the published view) that
 // `exportPathProblem` takes, except `index.html`: the page is shown on the board and never runs at
 // a connector, so a change to it asks nothing again. `widget.json` is one of them, so a changed
-// command, interval, secret or list of places asks again by itself.
+// command, interval, secret or list of places asks again by itself. The card the person says yes on
+// shows that widget.json's script and places (runManifestOf), not the published one's: the connector
+// runs these files and reads their widget.json, and the yes names their digest.
 //
 // Their digest and bounds are rules/tile-runs.ts, which the runner applies too.
 
 import { exportPathProblem } from '@tilee/rules/export-names';
 import { TILE_RUN_MAX_BYTES, TILE_RUN_MAX_FILES, tileRunDigest, type TileRunFile } from '@tilee/rules/tile-runs';
+import type { WidgetManifest } from './shared/types.ts';
+import { validateManifest } from './validate.ts';
 
 /** The body of an upload: the files in base64 and the JSON around them. */
 export const TILE_RUN_BODY_MAX_BYTES = Math.ceil((TILE_RUN_MAX_BYTES * 4) / 3) + 512 * 1024;
@@ -63,4 +67,23 @@ export function textOf(bytes: Buffer): string | null {
   if (bytes.includes(0)) return null;
   const text = bytes.toString('utf8');
   return Buffer.from(text, 'utf8').equals(bytes) ? text : null;
+}
+
+/**
+ * The widget.json among a tile's files, read as the hub reads a published one: what the card shows
+ * of the script the connector runs (its command, how often, its secrets) and the places it reaches,
+ * for which the yes gives addresses. Null when it is not one whose refresh script runs at `connector`.
+ */
+export function runManifestOf(files: readonly TileRunFile[], connector: string): WidgetManifest | null {
+  const file = files.find((f) => f.path === 'widget.json');
+  const text = file ? textOf(file.bytes) : null;
+  if (text === null) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const manifest = validateManifest(raw, 'widget.json', []);
+  return manifest?.refresh && manifest.runsAt?.connector === connector && !manifest.runsAt.refused ? manifest : null;
 }

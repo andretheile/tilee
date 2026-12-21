@@ -170,10 +170,15 @@ export function createLauncher(env: NodeJS.ProcessEnv, graceMs = 3000, spawner: 
  * A connect script asks with `urgent`: it goes before the refresh scripts that wait (never before
  * the one that runs). The user is waiting on the page with a code from the service in hand, for at
  * most 10 minutes; a refresh runs again at its next interval anyway.
+ *
+ * A settle that fails leaves processes of `script` that could read the next script's environment and
+ * secrets: the turn then goes to nobody any more. Whoever waits for it, and whoever asks later, is
+ * refused; the workspace restarts (Exec.endAll takes the service for gone).
  */
 export class ScriptSlot {
   private readonly settle: () => Promise<unknown>;
   private busy = false;
+  private failed: Error | null = null;
   private readonly urgent: Array<() => void> = [];
   private readonly normal: Array<() => void> = [];
 
@@ -181,10 +186,14 @@ export class ScriptSlot {
     this.settle = settle;
   }
 
-  /** Resolves with the turn, as the function that gives it back (once; a second call does nothing). */
+  /**
+   * Resolves with the turn, as the function that gives it back (once; a second call does nothing).
+   * Rejects once a settle has failed.
+   */
   acquire(urgent = false): Promise<() => Promise<void>> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const grant = () => {
+        if (this.failed) return reject(this.failed);
         this.busy = true;
         let given = false;
         resolve(async () => {
@@ -192,11 +201,12 @@ export class ScriptSlot {
           given = true;
           try {
             await this.settle();
-          } catch {
-            // What is left is the next script's to find; the turn moves on all the same.
+          } catch (error) {
+            this.failed = new Error(`not every process of script could be ended (${error instanceof Error ? error.message : String(error)}); the workspace restarts`);
           }
           this.busy = false;
-          (this.urgent.shift() ?? this.normal.shift())?.();
+          if (this.failed) for (const waiting of this.urgent.splice(0).concat(this.normal.splice(0))) waiting();
+          else (this.urgent.shift() ?? this.normal.shift())?.();
         });
       };
       if (!this.busy && !this.urgent.length && !this.normal.length) grant();
@@ -227,6 +237,10 @@ export function oneAtATime(launch: Launch, slotOrSettle: ScriptSlot | (() => Pro
       } finally {
         void giveBack();
       }
+    }, (error: unknown): ScriptExit => {
+      // No turn after a settle that failed: the script does not start.
+      resolveStarted(null);
+      return { code: null, signal: null, stderr: '', error: error instanceof Error ? error.message : String(error) };
     });
     return {
       done,

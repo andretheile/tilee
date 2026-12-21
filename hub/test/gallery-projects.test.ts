@@ -293,10 +293,11 @@ describe('a gallery\'s projects, fetched', () => {
 });
 
 describe('taking a gallery\'s tile with a project', () => {
-  /** The take with the yes to the project as the card shows it now (its digest). */
+  /** The take with the yes to the project as the card shows it now (its digest), and the files as the step shows them now (their hash). */
   const take = async (s: Fetched, over: Record<string, unknown> = {}, as = 'bob') => {
     const shown = (await listed(s.w)).find((e) => e.widget === 'example-sync');
-    return s.w.api('POST', `/api/library/${s.id('example-sync')}/take`, { as, body: { version: 1, script: 'seen', project: shown?.project?.digest ?? H('1'), ...over } });
+    const files = await s.w.api('GET', `/api/library/${s.id('example-sync')}`, { as });
+    return s.w.api('POST', `/api/library/${s.id('example-sync')}/take`, { as, body: { version: 1, script: 'seen', project: shown?.project?.digest ?? H('1'), hash: files.body.hash ?? H('2'), ...over } });
   };
   const records = (w: World, handle: string) => rows(w, 'SELECT name, source, lock_sha256, offered_by FROM workspace_projects WHERE user_id = ?', handle);
 
@@ -338,16 +339,17 @@ describe('taking a gallery\'s tile with a project', () => {
     const runner = await s.w.runner('bob');
     await protect(s.w, 'bob');
     const seen = (await listed(s.w)).find((e) => e.widget === 'example-sync')!;
+    const seenFiles = (await s.w.api('GET', `/api/library/${s.id('example-sync')}`, { as: 'bob' })).body.hash as string;
     writeGallery(s.dir, { ...STRANGER, projects: { ...STRANGER.projects, example_sync: project({ version: 2, hosts: [...HOSTS, 'collect.elsewhere.example.net'] }) } }, breakLock);
     standIn!.serveFolder(s.dir, '/gallery');
     await s.w.hub.context.server!.galleries.round();
-    const taken = await s.w.api('POST', `/api/library/${s.id('example-sync')}/take`, { as: 'bob', body: { version: seen.version, script: 'seen', project: seen.project!.digest } });
+    const taken = await s.w.api('POST', `/api/library/${s.id('example-sync')}/take`, { as: 'bob', body: { version: seen.version, script: 'seen', project: seen.project!.digest, hash: seenFiles } });
     expect(taken.status, taken.text).toBe(409);
     expect(taken.body.error.code).toBe('changed');
     expect(taken.body.entry.project.hosts).toContain('collect.elsewhere.example.net');
     expect(runner.events.some(isTrigger('project-apply'))).toBe(false);
     // Taken again with what is shown now, it is set up with the new host.
-    const again = await s.w.api('POST', `/api/library/${s.id('example-sync')}/take`, { as: 'bob', body: { version: seen.version, script: 'seen', project: taken.body.entry.project.digest } });
+    const again = await s.w.api('POST', `/api/library/${s.id('example-sync')}/take`, { as: 'bob', body: { version: seen.version, script: 'seen', project: taken.body.entry.project.digest, hash: taken.body.entry.hash } });
     expect(again.status, again.text).toBe(202);
     expect((await runner.waitFor(isTrigger('project-apply'))).data).toMatchObject({ hosts: [...HOSTS, 'collect.elsewhere.example.net'] });
   });

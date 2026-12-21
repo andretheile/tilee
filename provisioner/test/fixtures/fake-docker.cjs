@@ -578,6 +578,12 @@ function main() {
     const at = args.indexOf('hub/dist/admin.js');
     if (at < 0) fail(`fake docker: exec ${args.slice(1).join(' ')}`, 2);
     const [command, ...commandArgs] = args.slice(at + 1);
+    // A command the test makes fail with a message of its choosing (faults.adminFails[command]).
+    const refusal = (s.faults.adminFails ?? {})[command];
+    if (typeof refusal === 'string') {
+      process.stderr.write(refusal);
+      finish(1);
+    }
     // A hub of the tests answers with its real admin CLI, on its own data.
     if (s.hubAdmin && !['provisioner-token'].includes(command)) {
       unlock();

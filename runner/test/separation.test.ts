@@ -448,6 +448,38 @@ describe('the check\'s runs and the services, on one machine', () => {
     expect(nonEmpty[0]).not.toEqual(nonEmpty[1]);
   }, 60_000);
 
+  it('memory/ is put right before every assistant run and not before a builder run; an assistant run whose memory/ cannot be put right does not start', async () => {
+    let answer: 'kept' | 'moved' | 'fails' = 'kept';
+    const asked: string[] = [];
+    const exec: Exec = {
+      ...plainExec(tmpDir('home-')),
+      keepMemory: async (repo) => {
+        asked.push(repo);
+        if (answer === 'fails') throw new Error('memory/ changed while it was being put right');
+        return answer === 'moved' ? { aside: 'memory.not-the-runners-1700000000', restored: '.memory-away', made: false, mode: false, others: [] } : { aside: null, restored: null, made: false, mode: false, others: [] };
+      },
+    };
+    const s = await setup({ exec });
+    expect((await send(s, 'Build [fake:say built]', 'builder')).status).toBe('done');
+    expect(asked).toEqual([]);
+    expect((await send(s, 'Note [fake:mark started-kept] [fake:say noted]', 'assistant')).status).toBe('done');
+    expect(fs.existsSync(path.join(s.ws.home, '.fake-agents', 'started-kept'))).toBe(true);
+    expect(asked).toEqual([s.ws.dir]);
+    expect(s.log.has('run.memory-put-right')).toBe(false);
+    // work had renamed memory/ and put a folder of its own there: moved aside, the runner's own back.
+    answer = 'moved';
+    expect((await send(s, 'Note [fake:say noted again]', 'assistant')).status).toBe('done');
+    expect(s.log.events.find((e) => e.event === 'run.memory-put-right')).toMatchObject({ level: 'warn', fields: { aside: 'memory.not-the-runners-1700000000', restored: '.memory-away' } });
+    // It cannot be put right: the run does not start, and the CLI is never asked.
+    answer = 'fails';
+    const refused = await send(s, 'Note [fake:mark started-anyway] [fake:say never]', 'assistant');
+    expect(refused.status).toBe('failed');
+    expect(refused.error?.message).toBe("The run did not start: the assistant's notes folder (memory/) is not the runner's, and it could not be put right (memory/ changed while it was being put right). Nothing was written into it.");
+    expect(fs.existsSync(path.join(s.ws.home, '.fake-agents', 'started-anyway'))).toBe(false);
+    expect(s.log.has('run.memory-not-kept')).toBe(true);
+    expect(asked.length).toBe(3);
+  }, 60_000);
+
   it('a client sends nothing to a listener that the start program did not set up', () => {
     const dir = tmpDir('fake-service-');
     fs.mkdirSync(path.join(dir, 'svc'));

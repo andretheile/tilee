@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { Env } from './auth.ts';
 import type { HubContext } from './context.ts';
 import { isHubNativeBoard } from './hub-board.ts';
-import { apiError, readBody } from './http.ts';
+import { apiError, bodyMax, readBody } from './http.ts';
 import { WIDGET_NAME_PATTERN, type PlaybooksResponse } from './shared/types.ts';
 
 const switchSchema = z.discriminatedUnion(
@@ -33,7 +33,7 @@ export function registerPlaybookRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json(body);
   });
 
-  app.put('/api/playbooks/:widget', async (c) => {
+  app.put('/api/playbooks/:widget', bodyMax(1024, 'the body is too large'), async (c) => {
     const refused = pageOnly(c);
     if (refused) return refused;
     const widget = c.req.param('widget') ?? '';

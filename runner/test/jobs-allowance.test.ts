@@ -271,6 +271,38 @@ say({ done: true, message: 'imported 10 parts; told ' + process.env.BOARD_USAGE 
     expect((await j.start({ id: 'job_c', widget: 'importer', job: 'backfill' })).ok).toBe(true);
   });
 
+  it('after a job whose processes could not all be ended, no job starts: the one that waited ends without running, and a later one is refused', async () => {
+    // What is left of the job before could read the next one's environment and secrets; the
+    // workspace restarts (Exec.endAll takes the job service for gone).
+    const dir = tmpDir('ws-');
+    const ran = path.join(dir, 'ran');
+    jobWidget(dir, `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(ran)}, process.env.BOARD_JOB + '\\n');\nconsole.log(JSON.stringify({ done: true, message: 'ran' }));`);
+    const events: Array<{ id: string; event: JobEvent }> = [];
+    let failSettle!: (error: Error) => void;
+    const j = new Jobs({
+      read: (widget, job) => readJob(dir, widget, job),
+      env: () => ({ PATH: process.env.PATH }),
+      secrets: null,
+      refusal: () => null,
+      settle: () => new Promise((_, reject) => (failSettle = reject)),
+      post: async (id, event) => void events.push({ id, event }),
+      log: memoryLogger(),
+      timings: { progressMs: 50, graceMs: 300 },
+    });
+    cleanups.push(() => j.shutdown());
+    const end = (id: string) => events.find((e) => e.id === id && !('progress' in e.event))?.event;
+    const digest = await digestOf(dir, 'importer', 'backfill');
+    expect((await j.start({ id: 'job_a', widget: 'importer', job: 'backfill', digest })).ok).toBe(true);
+    await until(() => end('job_a') && failSettle, 10_000);
+    // The next one is taken while the end of the first one's processes is still going, and fails.
+    expect((await j.start({ id: 'job_b', widget: 'importer', job: 'backfill', digest })).ok).toBe(true);
+    failSettle(new Error('1 processes of job are still there after ending them'));
+    expect(await until(() => end('job_b'), 10_000)).toMatchObject({ done: true, ok: false, message: expect.stringContaining('not every process of the job before could be ended') });
+    expect(fs.readFileSync(ran, 'utf8')).toBe('job_a\n');
+    expect(await j.start({ id: 'job_c', widget: 'importer', job: 'backfill', digest })).toMatchObject({ ok: false, message: 'The workspace is restarting; start the job again in a moment.' });
+    expect(fs.readFileSync(ran, 'utf8')).toBe('job_a\n');
+  });
+
   it('a project\'s job whose turn cannot be given back yet holds no later job', async () => {
     const dir = tmpDir('ws-');
     write(dir, 'widgets/importer/index.html', '<!doctype html><p>importer</p>');

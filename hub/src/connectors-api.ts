@@ -57,7 +57,7 @@ import {
   type WidgetManifest,
 } from './shared/types.ts';
 import { connectionOf, sseHead, sseResponse } from './sse.ts';
-import { checkTileRunUpload, DIGEST_PATTERN, textOf, TILE_RUN_BODY_MAX_BYTES } from './tile-runs.ts';
+import { checkTileRunUpload, DIGEST_PATTERN, runManifestOf, textOf, TILE_RUN_BODY_MAX_BYTES } from './tile-runs.ts';
 import { refreshStatuses, refreshStatusSchema, triggerResultSchema } from './workspace-api.ts';
 
 /** New connectors and new tokens, together, a day for one account. */
@@ -354,7 +354,11 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     const run = server.connectors.tileRun(user, stand.widget);
     const files = run && run.connector === row.name ? server.connectors.readFiles(user, run.digest) : null;
     const yes = server.connectors.approval(row.id, stand.widget);
-    const refresh = stand.manifest.refresh;
+    // The script and the places of the files shown, whose digest the yes names: the connector reads
+    // their widget.json, which need not be the published one. Before the files are here, nothing can
+    // be allowed, and the published one says what is coming.
+    const shown = files ? runManifestOf(files, row.name) : stand.manifest;
+    const refresh = shown?.refresh;
     const body: TileRunResponse = {
       widget: stand.widget,
       title: manifestTitle(stand.manifest, server.accounts.language(user) ?? 'en'),
@@ -364,7 +368,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
       commit: files ? run!.commit : null,
       files: (files ?? []).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)).map((f) => ({ path: f.path, bytes: f.bytes.length, exec: f.exec, text: textOf(f.bytes) })),
       refresh: refresh ? { command: refresh.command, every: refresh.every, secrets: refresh.secrets ?? [] } : null,
-      reaches: stand.manifest.runsAt?.reaches ?? [],
+      reaches: shown?.runsAt?.reaches ?? [],
       approved: yes ? { digest: yes.digest, reaches: yes.reaches, at: yes.at } : null,
     };
     return c.json(body);
@@ -383,7 +387,11 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await optionalJson(c);
     if (typeof body.digest !== 'string' || !DIGEST_PATTERN.test(body.digest)) return apiError(c, 400, 'invalid_body', 'expected { "digest": "<the files\' digest>", "reaches": { "<place>": "<address>" } }');
     if (body.digest !== run.digest) return apiError(c, 409, 'digest_changed', 'the tile\'s files changed since you looked at them: look at them again');
-    const declared = (stand.manifest.runsAt?.reaches ?? []).map((r) => r.name);
+    // The places of these files' own widget.json, as the card showed them (GET above).
+    const files = server.connectors.readFiles(user, run.digest);
+    const manifest = files ? runManifestOf(files, row.name) : null;
+    if (!manifest) return apiError(c, 409, 'connector_refused', `the files of "${stand.widget}" the workspace sent hold no widget.json whose refresh script runs at "${row.name}"`);
+    const declared = (manifest.runsAt?.reaches ?? []).map((r) => r.name);
     const given = body.reaches ?? {};
     if (!given || typeof given !== 'object' || Array.isArray(given)) return apiError(c, 400, 'invalid_reaches', 'reaches is { "<place>": "<address>" } with one address for each place the tile names');
     const entries = Object.entries(given as Record<string, unknown>);

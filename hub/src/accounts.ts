@@ -1212,6 +1212,29 @@ export class AccountStore {
   }
 
   /**
+   * The admin CLI's `sign-out-everyone`, after the hub's data was restored from an older backup, which
+   * brings back what was ended since: for every account, what a new password ends of its ways in
+   * except the password itself, its passkeys and identities and the workspace token the person made.
+   * Every session with the devices they allowed (#endSessions), every link for a new password not yet
+   * used, every app's access (#endAppGrants) and every connector's token. The workspaces' tokens stay,
+   * with which runners connect, and so does everything a person shares. How many of each ended.
+   */
+  endAllSessions(): { sessions: number; devices: number; resets: number; apps: number; connectors: number } {
+    return transaction(this.#db, () => {
+      const ended = (sql: string) => Number(this.#db.prepare(sql).run().changes);
+      const sessions = ended('DELETE FROM sessions');
+      const devices = ended('DELETE FROM devices');
+      ended("DELETE FROM channel_links WHERE channel = 'device'");
+      ended('DELETE FROM device_waits');
+      const resets = ended('DELETE FROM password_resets');
+      const apps = ended('DELETE FROM oauth_grants');
+      ended('DELETE FROM oauth_codes');
+      const connectors = ended('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE hash IS NOT NULL');
+      return { sessions, devices, resets, apps, connectors };
+    });
+  }
+
+  /**
    * Sets a new password and signs the person out everywhere, as a reset link does; earlier reset
    * links stop working, and the account's passkeys and identities are removed. Null for an account
    * that is not a person.

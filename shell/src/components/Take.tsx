@@ -6,7 +6,7 @@
 // what it holds anywhere). For an entry with a script the same
 // step shows the script's files in full, what can be read of what it contacts, what else a script
 // can reach, and which of the taker's secrets it gets from its first run; only that step sends
-// `"script": "seen"`, with the version it showed. An entry that goes with a project of packages
+// `"script": "seen"`, with the version it showed and the hash of the files it showed. An entry that goes with a project of packages
 // is taken only from the step too, also one's own: before the script, the main package and its
 // version, how many others come with it (all of them in a part that opens), the hosts it will reach,
 // what the person who offered it says it is for, and what its code can do; the step sends the
@@ -163,13 +163,13 @@ export function useTake({ client, entry, where, full, onTaken, onGone }: Options
 
   /**
    * Takes `version`; with `seen`, from the script step that showed that version; with `lock`, the digest of the project the step showed;
-   * with `playbook`, the person's word on the instructions for the assistant the step showed.
+   * with `playbook`, the person's word on the instructions for the assistant the step showed; with `hash`, the files shown.
    */
-  const take = async (action: TakeAction, version: number, seen: boolean, lock: string | null = null, playbook: string | null = null) => {
+  const take = async (action: TakeAction, version: number, seen: boolean, lock: string | null = null, playbook: string | null = null, hash: string | null = null) => {
     set({ phase: 'taking', action });
     try {
       // A starter in the page's language, so that what is taken is what was shown.
-      const body = { version, place: true as const, ...(seen ? { script: 'seen' as const } : {}), ...(lock ? { project: lock } : {}), ...(playbook ? { playbook } : {}) };
+      const body = { version, place: true as const, ...(seen ? { script: 'seen' as const } : {}), ...(lock ? { project: lock } : {}), ...(playbook ? { playbook } : {}), ...(hash ? { hash } : {}) };
       const outcome = await client.takeEntry(entry.id, body, language(), (project) => {
         if (project === 'installing') set({ phase: 'taking', action, installing: true });
       });
@@ -225,8 +225,8 @@ export function useTake({ client, entry, where, full, onTaken, onGone }: Options
         label={takeLabel(state.action, where)}
         onCancel={() => set({ phase: 'idle' })}
         // The version this step showed, and "seen" from here alone, for an entry whose script it showed;
-        // the lock of the project it showed; the word on the instructions it showed.
-        onTake={(playbook) => void take(state.action, state.entry.version, needsScriptStep(state.entry), state.entry.project?.digest ?? null, playbook)}
+        // the lock of the project it showed; the word on the instructions it showed; the hash of the files it showed.
+        onTake={(playbook) => void take(state.action, state.entry.version, needsScriptStep(state.entry), state.entry.project?.digest ?? null, playbook, state.entry.hash)}
       />
     ) : null;
   return { state, start, dialog, waiting, wakes: state.phase === 'taking' && waking, installing: state.phase === 'taking' && state.installing === true };

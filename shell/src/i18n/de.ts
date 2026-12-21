@@ -547,8 +547,8 @@ export const de = {
   'Shared with you by {name} (@{handle}). You can change its data.': 'Von {name} (@{handle}) mit dir geteilt. Du kannst seine Daten ändern.',
   'Shared with you by {name} (@{handle}). Read-only.': 'Von {name} (@{handle}) mit dir geteilt. Nur zum Ansehen.',
   'It tried to open another page, so the board stopped it.': 'Es wollte eine andere Seite öffnen, deshalb hat das Board es angehalten.',
-  'A change was not saved. The board did not save this change: a tile saves only right after the person looking at it clicked, tapped or typed on the page. Save in answer to what they do, in a click, change, input or submit handler.':
-    'Eine Änderung wurde nicht gespeichert. Eine Kachel speichert nur direkt, nachdem die Person, die sie ansieht, auf der Seite geklickt, getippt oder geschrieben hat. Sie sollte also nur als Antwort darauf speichern, in einem Click-, Change-, Input- oder Submit-Handler.',
+  'A change was not saved. The board did not save this change: a tile saves only right after the person looking at it clicked, tapped or typed in it. Save in answer to what they do, in a click, change, input or submit handler.':
+    'Eine Änderung wurde nicht gespeichert. Eine Kachel speichert nur direkt, nachdem die Person, die sie ansieht, in ihr geklickt, getippt oder geschrieben hat. Sie sollte also nur als Antwort darauf speichern, in einem Click-, Change-, Input- oder Submit-Handler.',
 
   // --- Who sees a widget: the badge on its tile (Tile) ---------------------------------------------
   'everyone on this server': 'alle auf diesem Server',
@@ -3219,6 +3219,8 @@ export const de = {
     'Der Lauf hat nicht begonnen: Prozesse von {user} von vorher laufen noch ({error}).',
   "The run did not start: {agent}'s settings could not be set ({error}).":
     'Der Lauf hat nicht begonnen: Die Einstellungen von {agent} ließen sich nicht setzen ({error}).',
+  "The run did not start: the assistant's notes folder (memory/) is not the runner's, and it could not be put right ({error}). Nothing was written into it.":
+    'Der Lauf hat nicht begonnen: Der Ordner der Notizen des Assistenten (memory/) gehört nicht dem Runner, und er ließ sich nicht richtigstellen ({error}). Nichts wurde hineingeschrieben.',
   '{agent} cannot switch its web tools off in this workspace, so this run did not start. Choose another agent, or set its internet to "{lowest}" or more in Settings, Models and internet.':
     '{agent} kann seine Web-Werkzeuge in diesem Arbeitsbereich nicht abschalten, deshalb hat dieser Lauf nicht begonnen. Wähle einen anderen Agenten oder stell sein Internet unter Einstellungen, Modelle und Internet auf „{lowest}“ oder mehr.',
   '{agent} cannot search without also opening pages in this workspace, so this run did not start. Choose another agent, or set its internet to "{lowest}" or more in Settings, Models and internet.':

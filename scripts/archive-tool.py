@@ -8,8 +8,11 @@ container with a memory and a time limit (the scripts start it so), never on the
   pack-part --part repo|home|files --source DIR --output FILE --allowance N [--exclude PATH]... [--live] [--owner UID:GID]
       One part of a volume, a gzip-compressed tar, in name order. It refuses, naming the file, what
       an import refuses: a symbolic link that leaves its part, a hard link, a device, a FIFO, a name
-      an import does not take, more than an import takes. A socket is left out and named. Prints a
-      line of JSON: what it holds, what it left out, what changed while it was read (with --live).
+      an import does not take, more than an import takes. A socket is left out and named. It reads
+      through descriptors and never through a link: an entry that is not what was listed by the time
+      it is opened (a folder a running workspace's user swapped for a link) is named as changed with
+      --live and refused without. Prints a line of JSON: what it holds, what it left out, what
+      changed while it was read (with --live).
   pack-manifest --parts-dir DIR --manifest FILE --output FILE
       The manifest as the archive will hold it, with every part's SHA-256 (the hub then signs it).
   pack --parts-dir DIR --manifest-file FILE [--mac FILE] --output FILE|-
@@ -38,7 +41,9 @@ entries below its root, in name order (by bytes, segment by segment), without th
 the file space's part the kept originals come first: `kept/`, then `kept/.kept.jsonl`
 (their ledger, with each one's SHA-256) and `kept/<widget>/<name>`, nothing else below `kept/` (no
 link, no `.incoming/`), and the export takes them only from the runner's own folder; the import gives
-them the runner's owner and the modes the preparing step and the runner give them.
+them the runner's owner and the modes the preparing step and the runner give them. The files
+attached to chat messages, `uploads/` and below, it gives work's owner and the modes
+runner/exec/board-upload gives them, so that script and job only read them.
 Its only members are files, folders and symbolic links, and the pax records path, linkpath, size
 and mtime. The archive is a tar of manifest.json and the parts, in this order: manifest.json,
 manifest.mac, hub.json, repo.tar.gz, home.tar.gz (only in an encrypted archive), files.tar.gz,
@@ -47,6 +52,7 @@ database.dump; encrypted, it is that tar in age's format (age-encryption.org/v1)
 
 import argparse
 import datetime
+import errno
 import grp
 import gzip
 import hashlib
@@ -72,6 +78,10 @@ ENTRIES_MAX = 2_000_000
 MANIFEST_MAX = 1024 * 1024
 # What may follow the end of a tar: zeros (a record's padding), at most this many.
 TRAILER_MAX = 1024 * 1024
+# How pack-part opens what it reads: never through a symbolic link, and a file never waiting (for a
+# FIFO put in its place, or a lease someone holds on it).
+DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY | os.O_CLOEXEC
 
 HANDLE_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,39}$')
 SERVER_RE = re.compile(r'^[0-9a-f]{32}$')
@@ -519,13 +529,18 @@ def write_header(out, name, kind, size, mode, mtime, linkname=b''):
                            linkname if linkname.isascii() and len(linkname) <= 100 else b''))
 
 
-def kept_owner(path):
+def same(opened, listed):
+    """Whether what was opened is the entry that was listed: the same kind, file system and inode."""
+    return (opened.st_dev, opened.st_ino, stat.S_IFMT(opened.st_mode)) == (listed.st_dev, listed.st_ino, stat.S_IFMT(listed.st_mode))
+
+
+def kept_owner(folder):
     """
     /files/kept is taken only when it is the runner's own folder, which the preparing step made. A
     folder of that name of the workspace's own (one the preparing step has not moved aside yet) would
-    come back as kept originals, which it never was.
+    come back as kept originals, which it never was. `folder` is a descriptor of the part's root.
     """
-    st = os.lstat(path)
+    st = os.stat(KEPT_TOP, dir_fd=folder, follow_symlinks=False)
     if not stat.S_ISDIR(st.st_mode):
         raise Refused('files: kept is not a folder; it is not the folder of kept originals. Recreate the workspace first (scripts/add-workspace <handle> --recreate moves it aside)')
     try:
@@ -556,22 +571,33 @@ def cmd_pack_part(args):
         # "*/<rest>": the same path in every home (or every top-level folder).
         return len(segs) > 1 and f'*/{"/".join(segs[1:])}' in excludes
 
-    def walk(rel_dir, path):
-        try:
-            names = sorted(os.listdir(path.encode('utf-8', 'surrogateescape')))
-        except FileNotFoundError:
-            if args.live:
-                summary['changed'].append(rel_dir or '.')
-                return
-            raise
+    def changed(rel):
+        """
+        An entry that is not what was listed by the time it is opened: with --live it is named as
+        changed and left out; without, the workspace was to be stopped, and the part is refused.
+        """
+        if not args.live:
+            raise Refused(f'{part}: {shown(rel)} changed while it was read; stop the workspace, or give --live')
+        summary['changed'].append(rel)
+
+    def walk(rel_dir, folder):
+        """
+        The part below the folder open as `folder`. Everything is read through descriptors: a folder
+        is opened in its parent without following a link, checked to be the folder that was listed,
+        and listed through that descriptor, a file is opened in its folder without following a link
+        and checked to be the file that was listed, and a folder on another file system is left
+        out. A workspace that runs meanwhile (--live) and swaps a folder of a user's own for a link
+        to the volume's root cannot bring what is excluded into the part under another name.
+        """
+        # Names as bytes, in the order the listing by path gave them.
+        names = sorted(os.fsencode(n) for n in os.listdir(folder))
         if part == 'files' and not rel_dir and KEPT_TOP in names:
             # The kept originals first, and only from the runner's own folder.
             names = [KEPT_TOP] + [n for n in names if n != KEPT_TOP]
-            kept_owner(os.path.join(path, 'kept'))
+            kept_owner(folder)
         for raw_name in names:
             name = raw_name.decode('utf-8', 'surrogateescape')
             rel = f'{rel_dir}/{name}' if rel_dir else name
-            full = os.path.join(path, name)
             if excluded(rel):
                 summary['excluded'].append(rel)
                 continue
@@ -585,7 +611,7 @@ def cmd_pack_part(args):
                     summary['leftOut'].append(rel)
                 continue
             try:
-                st = os.lstat(full)
+                st = os.stat(raw_name, dir_fd=folder, follow_symlinks=False)
             except FileNotFoundError:
                 if args.live:
                     summary['changed'].append(rel)
@@ -602,11 +628,35 @@ def cmd_pack_part(args):
             encoded = rel.encode('utf-8', 'surrogateescape')
             mtime = int(st.st_mtime)
             if stat.S_ISDIR(mode):
+                if st.st_dev != device:
+                    # Another file system mounted here: not the volume's.
+                    summary['leftOut'].append(rel)
+                    continue
                 rules.member(Member(rel, 'dir', 0, mode, mtime, ''))
                 write_header(out, encoded + b'/', b'5', 0, stat.S_IMODE(mode), mtime)
-                walk(rel, full)
+                try:
+                    child = os.open(raw_name, DIR_FLAGS, dir_fd=folder)
+                except OSError as e:
+                    if e.errno not in (errno.ENOENT, errno.ELOOP, errno.ENOTDIR):
+                        raise
+                    changed(rel)
+                    continue
+                try:
+                    if not same(os.fstat(child), st):
+                        changed(rel)
+                        continue
+                    walk(rel, child)
+                finally:
+                    os.close(child)
             elif stat.S_ISLNK(mode):
-                target = os.readlink(full.encode('utf-8', 'surrogateescape')).decode('utf-8', 'surrogateescape')
+                try:
+                    target = os.readlink(raw_name, dir_fd=folder).decode('utf-8', 'surrogateescape')
+                except OSError as e:
+                    if e.errno not in (errno.ENOENT, errno.EINVAL):
+                        raise
+                    # Gone, or no link any more.
+                    changed(rel)
+                    continue
                 rules.member(Member(rel, 'symlink', 0, mode, mtime, target))
                 write_header(out, encoded, b'2', 0, 0o777, mtime, target.encode('utf-8', 'surrogateescape'))
             elif stat.S_ISREG(mode):
@@ -615,13 +665,23 @@ def cmd_pack_part(args):
                 size = st.st_size
                 rules.member(Member(rel, 'file', size, mode, mtime, ''))
                 try:
-                    f = open(full.encode('utf-8', 'surrogateescape'), 'rb', buffering=0)
+                    fd = os.open(raw_name, FILE_FLAGS, dir_fd=folder)
                 except FileNotFoundError:
                     if args.live:
                         summary['changed'].append(rel)
                         continue
                     raise
-                with f:
+                except OSError as e:
+                    if e.errno not in (errno.ELOOP, errno.EWOULDBLOCK, errno.ENXIO):
+                        raise
+                    # A link, or a FIFO or socket, in its place by now (or a lease held on it).
+                    changed(rel)
+                    continue
+                if not same(os.fstat(fd), st):
+                    os.close(fd)
+                    changed(rel)
+                    continue
+                with open(fd, 'rb', buffering=0) as f:
                     write_header(out, encoded, b'0', size, stat.S_IMODE(mode), mtime)
                     left = size
                     while left > 0:
@@ -647,7 +707,12 @@ def cmd_pack_part(args):
                 raise Refused(f'{part}: an entry of a kind an archive does not take: {shown(rel)}')
 
     try:
-        walk('', source)
+        root = os.open(source, DIR_FLAGS)
+        device = os.fstat(root).st_dev
+        try:
+            walk('', root)
+        finally:
+            os.close(root)
         out.write(bytes(2 * BLOCK))
         out.close()
         if args.owner:
@@ -1062,14 +1127,30 @@ def kept_mode(rel, kind):
     return 0o644 if rel == f'kept/{KEPT_LEDGER}' else 0o444
 
 
+def uploads_mode(rel, kind):
+    """
+    The modes of the files attached to chat messages, uploads/ and all below it, as
+    runner/exec/board-upload gives them: folders 2755, files 644, never runnable and never what the
+    archive says. work makes, moves and removes what is in them; script and job, the group files,
+    only read, so that a tile's script or a job cannot change in place a file a person attached.
+    None for everything else.
+    """
+    if rel != 'uploads' and not rel.startswith('uploads/'):
+        return None
+    return 0o2755 if kind == 'dir' else 0o644
+
+
 def files_owner_mode(rel, kind, mode, ids):
     """
     The file space's owners and modes. kept/ is the runner's, in the group files, with the
     modes of kept_mode: the folder the preparing step makes, never one a script could have made (the
-    preparing step then finds it the runner's and keeps it as it is); its ledger with it.
+    preparing step then finds it the runner's and keeps it as it is); its ledger with it. uploads/
+    is work's, in the group files, with the modes of uploads_mode.
     """
     if rel == 'kept' or rel.startswith('kept/'):
         return ids['runner'][0], ids['files_gid'], kept_mode(rel, kind)
+    if uploads_mode(rel, kind) is not None:
+        return ids['work'][0], ids['files_gid'], uploads_mode(rel, kind)
     if kind == 'dir':
         return ids['work'][0], ids['files_gid'], 0o2775
     return ids['work'][0], ids['files_gid'], 0o775 if mode & 0o100 else 0o664
@@ -1106,6 +1187,8 @@ def cmd_extract(args):
             if not args.with_chown:
                 if rel == 'kept' or rel.startswith('kept/'):
                     return None, None, kept_mode(rel, kind) & 0o777
+                if uploads_mode(rel, kind) is not None:
+                    return None, None, uploads_mode(rel, kind) & 0o777
                 return None, None, (0o775 if kind == 'dir' or mode & 0o100 else 0o664)
             return files_owner_mode(rel, kind, mode, ids)
         # home: each user's own, closed to everyone else; what could be run stays runnable.

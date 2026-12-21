@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   folderOf,
   isFolder,
@@ -12,6 +12,7 @@ import {
   type RefreshStatus,
   type RefreshWindow,
   type ShareAccess,
+  tokensForAnotherAccount,
   type ThemeTokens,
   type TilePeople,
   type WidgetRoutine,
@@ -808,6 +809,9 @@ export function SharedTile({
   // In the phone's column (OwnTile says how).
   const bodyFit: BodyFit = embed || site ? 'full' : framed ? 'frame' : 'card';
   const fit = useFit(viewer ?? '', dataKey, zone === 'pinned' && bodyFit === 'frame');
+  // Of the person's theme only what the hub put into its document (themeForAnotherAccount), also
+  // when the look changes: the rest would tell its owner who looks.
+  const frameTokens = useMemo(() => tokensForAnotherAccount(tokens), [tokens]);
 
   return (
     <article
@@ -870,7 +874,7 @@ export function SharedTile({
               url={url}
               view={zone === 'full' ? 'open' : 'cover'}
               title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })}
-              tokens={tokens}
+              tokens={frameTokens}
               source={source}
               // Another account's widget: in use only after a press on its tile.
               foreign

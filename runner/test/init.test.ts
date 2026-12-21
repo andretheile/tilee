@@ -78,4 +78,29 @@ describe('first start', () => {
     expect(result.created).toBe(true);
     expect(fs.existsSync(path.join(dir, 'AGENTS.md'))).toBe(true);
   });
+
+  it('in a container with users, says when memory/ is not the mount of its own that the workspace\'s container gets', async () => {
+    const dir = tmpDir();
+    fs.mkdirSync(path.join(dir, 'memory'));
+    fs.chmodSync(path.join(dir, 'memory'), 0o2770);
+    const env = gitEnv(tmpDir('home-'));
+    const own = fs.statSync(path.join(dir, 'memory'));
+    const groups = { repo: own.gid, memory: own.gid, runner: own.uid };
+    const mounts = tmpDir('mounts-');
+    // /proc/self/mountinfo of a container made before the mount, and of one made with it.
+    write(mounts, 'before', '25 1 0:31 /_data /workspace rw,relatime - ext4 /dev/vda rw\n');
+    write(mounts, 'with', `25 1 0:31 /_data /workspace rw,relatime - ext4 /dev/vda rw\n26 25 0:31 /_data/memory ${path.join(dir, 'memory')} rw,relatime - ext4 /dev/vda rw\n`);
+    const before = memoryLogger();
+    await prepareWorkspace({ dir, templateDir: TEMPLATE_DIR, hubUrl: 'http://hub:4400', git: new Git(dir, env), log: before, groups, mountinfo: path.join(mounts, 'before') });
+    expect(before.events.filter((e) => e.event.startsWith('workspace.memory-'))).toEqual([
+      { level: 'warn', event: 'workspace.memory-not-a-mount', fields: { path: 'memory', fix: expect.stringContaining('scripts/add-workspace <handle> --recreate mounts it') } },
+    ]);
+    const mounted = memoryLogger();
+    await prepareWorkspace({ dir, templateDir: TEMPLATE_DIR, hubUrl: 'http://hub:4400', git: new Git(dir, env), log: mounted, groups, mountinfo: path.join(mounts, 'with') });
+    expect(mounted.events.filter((e) => e.event.startsWith('workspace.memory-'))).toEqual([]);
+    // Without users (a developer's machine) nothing is said of it.
+    const plain = memoryLogger();
+    await prepareWorkspace({ dir, templateDir: TEMPLATE_DIR, hubUrl: 'http://hub:4400', git: new Git(dir, env), log: plain, mountinfo: path.join(mounts, 'before') });
+    expect(plain.has('workspace.memory-not-a-mount')).toBe(false);
+  });
 });

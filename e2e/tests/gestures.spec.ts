@@ -1,6 +1,8 @@
-// Someone else's widget that the person may edit writes only while the person has just acted on
-// the page, the browser's own user gesture, so that it cannot write
-// by itself to learn from `by` who is looking. The owner's own widgets write freely, a widget that
+// Someone else's widget that the person may edit writes only while the person has just acted in
+// it, the browser's own user gesture while the widget's frame has the keyboard, or a moment after the
+// keyboard left it (a field that saves on being left), so that it cannot write by itself, or at the
+// person's next press anywhere on the board, to learn from `by` who is looking and when. The owner's
+// own widgets write freely, a widget that
 // saves when it loads or on a timer included. What an editor's copy of such a widget gets is an error
 // that the widget and the editor both see: its promise rejects with the reason, and the tile shows it.
 //
@@ -15,13 +17,20 @@ test.use({ trace: 'off' });
 
 const STYLE = '<style>html,body{margin:0}body{padding:8px 12px;font:13px/1.4 var(--board-font);color:var(--board-fg)}p{margin:0 0 4px}</style>';
 
-/** Saves once when it loads, once on a click, and once six seconds after a click. */
+/**
+ * Saves once when it loads, once on a click, once six seconds and once three seconds after a click,
+ * and what is typed into its field when the field is left.
+ */
 const SAVER_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body>
 <p id="load">waiting</p>
 <button id="save" type="button">Save</button>
 <p id="click">idle</p>
 <button id="later" type="button">Save in six seconds</button>
 <p id="timer">idle</p>
+<button id="soon" type="button">Save in three seconds</button>
+<p id="soonResult">idle</p>
+<input id="note" aria-label="Note">
+<p id="noteResult">idle</p>
 <script>
   function report(id, promise) {
     promise.then(
@@ -33,6 +42,12 @@ const SAVER_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">$
   document.getElementById('save').addEventListener('click', function () { report('click', board.setData({ when: 'click' })); });
   document.getElementById('later').addEventListener('click', function () {
     setTimeout(function () { report('timer', board.setData({ when: 'timer' })); }, 6000);
+  });
+  document.getElementById('soon').addEventListener('click', function () {
+    setTimeout(function () { report('soonResult', board.setData({ when: 'soon' })); }, 3000);
+  });
+  document.getElementById('note').addEventListener('change', function (event) {
+    report('noteResult', board.setData({ when: 'note:' + event.target.value }));
   });
 </script>
 </body></html>`;
@@ -49,14 +64,14 @@ function saverFiles() {
   };
 }
 
-const REFUSED = 'refused: The board did not save this change: a widget saves only right after the person looking at it clicked, tapped or typed on the page.';
+const REFUSED = 'refused: The board did not save this change: a widget saves only right after the person looking at it clicked, tapped or typed in it.';
 
 /** The editor's board: the owner's saver, put on it by reference. */
 function editorFiles(owner: string) {
   return { ...boardFiles(1), 'board.json': JSON.stringify({ version: 1, title: 'Editor board', pinned: [{ widget: `@${owner}/saver`, x: 0, y: 0, w: 6, h: 3 }] }) };
 }
 
-test('the owner\'s own widget saves when it loads and on a timer; for an editor the same widget saves only right after they acted, and says so otherwise', async ({ world, server }) => {
+test('the owner\'s own widget saves when it loads and on a timer; for an editor the same widget saves only right after they acted in it, and says so otherwise', async ({ world, server }) => {
   test.setTimeout(90_000);
   const alice = await world.user('own', { name: 'Ada Example', files: () => saverFiles() });
   const bob = await world.user('edi', { name: 'Bob Example', files: () => editorFiles(alice.handle) });
@@ -98,6 +113,25 @@ test('the owner\'s own widget saves when it loads and on a timer; for an editor 
   await bob.page.waitForTimeout(7500);
   expect((await stored()).data).toEqual({ when: 'click' });
   await expect(shared.locator('#timer')).toHaveText(new RegExp(`^${escape(REFUSED)}`));
+
+  // A save three seconds after a click in the widget, while he pressed on the page around it in
+  // between: the browser still counts that press, for the whole page, but it was not in the widget,
+  // and the widget had not had the keyboard for two seconds. Refused, and nothing looks into the page
+  // meanwhile.
+  await shared.getByRole('button', { name: 'Save in three seconds' }).click();
+  await bob.page.getByRole('heading', { level: 1 }).click();
+  await bob.page.waitForTimeout(4000);
+  expect((await stored()).data).toEqual({ when: 'click' });
+  await expect(shared.locator('#soonResult')).toHaveText(new RegExp(`^${escape(REFUSED)}`));
+
+  // A field that saves when it is left: typed into, then left by a press on the page around it.
+  // Saved, as his change, though the keyboard has just left the widget.
+  await putToUse(bob.page.locator(pinned(ref)));
+  await shared.getByRole('textbox', { name: 'Note' }).click();
+  await bob.page.keyboard.type('milk');
+  await bob.page.getByRole('heading', { level: 1 }).click();
+  await expect(shared.locator('#noteResult')).toHaveText('saved');
+  expect(await stored()).toMatchObject({ data: { when: 'note:milk' }, by: { id: bob.handle } });
 });
 
 function escape(text: string): string {

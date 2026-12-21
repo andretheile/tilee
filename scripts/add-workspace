@@ -27,7 +27,11 @@
 # an account chose.
 #
 # Before the container starts, a short-lived container prepares the volumes for the image and
-# writes the token into a file that only the runner reads (runner/exec/board-prep). The workspace
+# writes the token into a file that only the runner reads (runner/exec/board-prep). It also makes
+# the two sub-folders that the workspace's container mounts on their own, so that nobody in it can
+# rename, remove or replace them: the repo's memory/ (the assistant's notes, the runner's) at
+# /workspace/memory and the file space's kept/ at /files/kept; Docker refuses to start a container
+# whose sub-folder is missing, so this happens on every run, --recreate included. The workspace
 # then starts with exactly three capabilities (SETUID, SETGID, NET_ADMIN) and no-new-privileges,
 # and gives them up at once. Once it has started, the script marks it in the hub as running with
 # separate users: without that mark the hub offers it no secrets, no Connect
@@ -61,7 +65,7 @@ PIDS="${BOARD_WS_PIDS:-1024}"
 ALLOWANCE="${BOARD_WS_ALLOWANCE:-8g}"
 
 usage() {
-  sed -n '2,51p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,55p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -208,7 +212,7 @@ done
 # it came on standard input above, from the hub by way of the provisioner.
 if [[ "$token_stdin" != 1 ]]; then
   admin_output="$(docker exec "$HUB_CONTAINER" node hub/dist/admin.js workspace-token "$handle" 2>&1)" \
-    || die "the hub's admin CLI could not create a workspace token for \"$handle\": $(head -n 1 <<<"$admin_output")"
+    || die "the hub's admin CLI could not create a workspace token for \"$handle\": $(head -n 1 <<<"$admin_output" | terminal_safe)"
   token="$(grep -oE 'bw_[A-Za-z0-9_-]{43}' <<<"$admin_output" | head -n 1 || true)"
   unset admin_output
   [[ -n "$token" ]] || die "the hub's admin CLI printed no workspace token"
@@ -252,6 +256,7 @@ docker run --detach ${PULL[@]+"${PULL[@]}"} \
   ${PLAIN_HTTP_ENV[@]+"${PLAIN_HTTP_ENV[@]}"} \
   --env BOARD_ALLOWANCE="$allowance" \
   --volume "$REPO_VOLUME:/workspace" \
+  --mount "type=volume,source=$REPO_VOLUME,target=/workspace/memory,volume-subpath=memory" \
   --volume "$HOME_VOLUME:/home" \
   --volume "$DB_VOLUME:/var/lib/board/db" \
   --volume "$FILES_VOLUME:/files" \

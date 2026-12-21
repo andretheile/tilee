@@ -143,7 +143,7 @@ export async function runApp(opts: AppOptions = {}): Promise<number> {
       hubUrl: config.hubUrl,
       git,
       log,
-      groups: exec.ids ? { repo: exec.ids.repoGroup, memory: exec.ids.memoryGroup } : undefined,
+      groups: exec.ids ? { repo: exec.ids.repoGroup, memory: exec.ids.memoryGroup, runner: exec.ids.runner } : undefined,
       fetchHandover: () => hub.fetchHandover(),
       signal: stopping.signal,
     });

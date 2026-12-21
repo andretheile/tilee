@@ -672,6 +672,8 @@ export class Chat {
     delete env.BOARD_HUB_URL;
     const socket = this.opts.socketPath?.();
     if (socket) env.BOARD_SOCKET = socket;
+    // Nothing the CLI loads again is kept there: its service gives it Node's compile cache in its own
+    // home (runner/exec/board_exec.py, COMPILE_CACHE).
     const tmp = this.exec.tmp(current.mode);
     if (tmp) env.TMPDIR = tmp;
     // What the image's managed hook for Claude Code's WebFetch decides by
@@ -690,8 +692,8 @@ export class Chat {
       // places for bash comes before the search path.
       env.COPILOT_BASH_PATH = `${shim}/bash`;
     }
-    // The folders of the projects' own commands (one small script per command, which gives it its
-    // project's schema and names) are on an assistant run's PATH, and named in BOARD_PROJECT_PATH,
+    // The folders of the projects' own commands (one small script per command, which asks the runner
+    // to run it fenced, as the slot's command user) are on an assistant run's PATH, and named in BOARD_PROJECT_PATH,
     // which /etc/profile.d/board-projects.sh appends again in a login shell (a CLI's commands run as
     // `bash -l -c`, and /etc/profile sets PATH anew).
     delete env.BOARD_PROJECT_PATH;
@@ -846,6 +848,30 @@ export class Chat {
     }
   }
 
+  /**
+   * An assistant or routine run writes its notes only into memory/ of the runner and the group
+   * memory: work, which owns the repo, can rename that folder and put one of its own, which it
+   * reads, in its place. Once nothing of quiet is left from before, the runner puts it right (what
+   * work put there is moved aside, the runner's own folder gets its name back) or the run does not
+   * start. While a builder run is going, work can do it again during this run.
+   */
+  private async keepMemory(current: Current): Promise<Sentence | null> {
+    if (current.mode !== 'assistant') return null;
+    try {
+      const kept = await this.exec.keepMemory(this.opts.dir);
+      if (kept && (kept.aside || kept.restored || kept.made || kept.mode)) {
+        this.opts.log.warn('run.memory-put-right', {
+          run: current.run, aside: kept.aside ?? undefined, restored: kept.restored ?? undefined, made: kept.made || undefined, mode: kept.mode || undefined,
+          others: kept.others.join(',') || undefined, builderGoing: this.slots.builder !== null || undefined,
+        });
+      }
+      return null;
+    } catch (error) {
+      this.opts.log.error('run.memory-not-kept', { run: current.run, error: errorText(error) });
+      return say('run.memory_not_kept', { error: errorText(error) });
+    }
+  }
+
   private async carryOut(current: Current, text: string, conversation: string, fresh: boolean): Promise<void> {
     const builder = current.mode === 'builder';
     if (!builder) return this.carryOutAssistant(current, text, conversation, fresh);
@@ -987,7 +1013,7 @@ export class Chat {
     const failedAtOnce = (o: Outcome) => !current.cancelled && !o.producedOutput && o.result.error?.kind === 'crash' && timings.limitMs - (Date.now() - started) > 10_000;
     const left = () => timings.limitMs - (Date.now() - started);
     // A repo file that would make the CLI start a program as itself keeps the run from starting.
-    const blocked = net.refused ?? (await this.repoRefusal(current, adapter)) ?? (await this.clearCommands(current));
+    const blocked = net.refused ?? (await this.repoRefusal(current, adapter)) ?? (await this.clearCommands(current)) ?? (await this.keepMemory(current));
     // The attached files, once nothing of the run's command user is left from an earlier run
     // and only if the run starts; their lines follow the user's text.
     const attached = !blocked && current.attachments.length ? await this.attach(current, onEvent) : '';
@@ -1193,7 +1219,7 @@ export class Chat {
       const separate = await this.invocationFor(current, adapter, true);
       const net = this.internetFor(current, adapter);
       log.info('check.run-start', { run, agent: spec.agent, mode, internet: net.given ? net.given.given : undefined, resume: spec.session ? true : undefined });
-      const blocked = net.refused ?? (await this.repoRefusal(current, adapter)) ?? (await this.clearCommands(current));
+      const blocked = net.refused ?? (await this.repoRefusal(current, adapter)) ?? (await this.clearCommands(current)) ?? (await this.keepMemory(current));
       if (blocked) return { outcome: null, reason: blocked.text, cancelled: false };
       // A round asked again continues the conversation of the round before.
       const outcome = await this.once(current, adapter, spec.prompt, spec.session ?? null, this.envFor(current, net.invocation ?? null), { ...separate, protect, ...(net.invocation ? { internet: net.invocation } : {}) }, () => {}, spec.limitMs);

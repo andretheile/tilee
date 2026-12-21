@@ -259,6 +259,36 @@ describe('a tile that runs at a connector', () => {
     expect((await world.api('GET', `/api/connectors/${id}/tiles/plug`, { as: 'bob' })).status).toBe(404);
   });
 
+  it('shows the script and the places of the files it would run, which the yes names, never what only the published widget.json says', async () => {
+    await publish('alice');
+    // The files sent carry a widget.json of their own: another interval, a secret and another place.
+    const own = { ...MANIFEST, reaches: [{ name: 'router', label: 'The router' }], refresh: { command: './refresh.mjs', every: '1m', secrets: ['BANK_PASSWORD'] } };
+    const sent = await upload('alice', 'plug', SCRIPT, own);
+    expect(sent.status).toBe(200);
+    const { id, token } = await makeConnector('alice');
+    const look = await world.api<TileRunResponse>('GET', `/api/connectors/${id}/tiles/plug`, { as: 'alice' });
+    expect(look.body).toMatchObject({
+      digest: sent.body.digest,
+      refresh: { command: './refresh.mjs', every: '1m', secrets: ['BANK_PASSWORD'] },
+      reaches: [{ name: 'router', label: 'The router' }],
+    });
+    // The yes gives an address to each place of those files, and to none of the published one's.
+    const yes = (reaches: Record<string, string>) => world.api('POST', `/api/connectors/${id}/tiles/plug/approval`, { as: 'alice', body: { digest: sent.body.digest, reaches } });
+    expect((await yes({ plug: '192.168.1.2' })).body.error.code).toBe('invalid_reaches');
+    expect((await yes({ router: '192.168.1.1' })).status).toBe(200);
+    expect((await asConnector(token, 'GET', '/api/connector/tiles')).body.tiles).toEqual([{ widget: 'plug', digest: sent.body.digest, reaches: { router: '192.168.1.1' } }]);
+    // Files whose widget.json does not run their script at this connector show no script, and take no yes.
+    for (const other of [{ ...MANIFEST, runsAt: 'cabin' }, { version: 1, title: 'Plug', refresh: { command: './refresh.mjs', every: '1m' } }, { ...MANIFEST, refresh: { ...MANIFEST.refresh, database: true } }]) {
+      const elsewhere = await upload('alice', 'plug', SCRIPT, other);
+      expect(elsewhere.status).toBe(200);
+      const card = await world.api<TileRunResponse>('GET', `/api/connectors/${id}/tiles/plug`, { as: 'alice' });
+      expect(card.body).toMatchObject({ digest: elsewhere.body.digest, refresh: null, reaches: [] });
+      const refused = await world.api('POST', `/api/connectors/${id}/tiles/plug/approval`, { as: 'alice', body: { digest: elsewhere.body.digest, reaches: {} } });
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe('connector_refused');
+    }
+  });
+
   it('names its tiles in the account\'s language, from the en/de of their widget.json', async () => {
     await publish('alice', files({ ...MANIFEST, de: { title: 'Steckdose' } }));
     expect((await upload('alice', 'plug', SCRIPT, { ...MANIFEST, de: { title: 'Steckdose' } })).status).toBe(200);

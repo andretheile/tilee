@@ -163,6 +163,10 @@ fi
 # The database is ready, backup is what it must be (logged in as itself, acting as board_rw), and
 # restore is what it must be (logged in as itself, a member of nothing once a loan a run cut off
 # left behind is taken back).
+# What backup set for itself in the database board (a dump put back as backup can: ALTER ROLE
+# backup IN DATABASE board SET ...) goes first; roles.sql leaves it to this step (a restore limits
+# backup's temporary files there while it runs).
+as_db -c "ALTER ROLE backup IN DATABASE board RESET ALL" >/dev/null 2>&1 || true
 who="$(as_backup -c "select session_user || ' ' || current_user" 2>&1)" \
   || die "the database of $handle is not ready: $(printf '%s' "$who" | head -c 300 | terminal_safe)"
 [[ "$who" == "backup board_rw" ]] \
@@ -458,8 +462,12 @@ SQL
 
   # The schema set aside, as db, in one transaction: the slot's sessions ended, the schema renamed
   # (out of the projects' names, so that nothing takes it for a project's), its functions running as
-  # their callers while it is aside (only a project's own schema has functions with its rights).
-  # Renamed back when the putting back fails.
+  # their callers while it is aside (only a project's own schema has functions with its rights). And
+  # closed while it is aside: the schema db's, so that the project can neither reach it nor make or
+  # replace anything in it, and nothing in it open to anyone, so that what of the workspace's still
+  # depends on it (a view of the builder's over the project's view) fails with "permission denied"
+  # instead of running the project's functions with the reader's rights. Renamed back when the
+  # putting back fails; board-db schema then gives the schema, its objects and its rights back.
   put_aside_back() {
     as_db --single-transaction -v name="$project" -v aside="$aside" >/dev/null <<'SQL'
 SET lock_timeout = '30s';
@@ -476,6 +484,7 @@ SELECT set_config('board_restore.aside', :'aside', true) IS NULL;
 SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
 WHERE datname = 'board' AND usename IN ('project' || :'slot', 'projcmd' || :'slot') AND backend_type = 'client backend';
 ALTER SCHEMA :"name" RENAME TO :"aside";
+ALTER SCHEMA :"aside" OWNER TO db;
 DO $$
 DECLARE
   f record;
@@ -486,6 +495,10 @@ BEGIN
   END LOOP;
 END
 $$;
+REVOKE ALL ON SCHEMA :"aside" FROM PUBLIC, board_ro, board_rw, board_assistant, projcmd1, projcmd2, projcmd3, projcmd4;
+REVOKE ALL ON ALL TABLES IN SCHEMA :"aside" FROM PUBLIC, board_ro, board_rw, board_assistant, projcmd1, projcmd2, projcmd3, projcmd4;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA :"aside" FROM PUBLIC, board_ro, board_rw, board_assistant, projcmd1, projcmd2, projcmd3, projcmd4;
+REVOKE ALL ON ALL ROUTINES IN SCHEMA :"aside" FROM PUBLIC, board_ro, board_rw, board_assistant, projcmd1, projcmd2, projcmd3, projcmd4;
 SQL
 )" || die "the project's schema could not be set aside, so nothing was replaced: $(printf '%s' "$set_aside" | grep -v '^[0-9]*$' | head -n 5 | terminal_safe)"
     aside="$aside_name"

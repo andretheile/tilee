@@ -419,7 +419,8 @@ export function registerOauthRoutes(app: Hono<Env>, ctx: HubContext): void {
     const shown = (problem: AuthorizationProblem, message: string): Checked => ({ ok: false, problem, message, back: null, deny: null });
     const clientIds = params.getAll('client_id');
     if (clientIds.length !== 1 || clientIds[0] === '') return shown('unknown_app', 'the request names no app (client_id), or more than one');
-    const resolved = await documents.resolve(clientIds[0]!);
+    // One fetch at a time for the person who looks, also while they act for a page account.
+    const resolved = await documents.resolve(clientIds[0]!, c.get('actor') || c.get('user'));
     if (!resolved.ok) return shown(resolved.problem, resolved.detail);
     const client = resolved.client;
     const redirects = params.getAll('redirect_uri');
