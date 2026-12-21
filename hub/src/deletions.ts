@@ -37,6 +37,7 @@ import { accountDeletedMail, ADMIN_MAILS, adminMail } from './mail-texts.ts';
 import { SCRUB_VACUUM_MAX_BYTES } from './sqlite-scrub.ts';
 import { AGENT_NAMES } from './shared/types.ts';
 import { removeSiteHostsOf } from './site-hosts.ts';
+import { applyTakedowns, forgetTakedowns, TAKEDOWNS_FILE, TAKEDOWNS_REMEDY } from './takedowns.ts';
 import { releaseWorkspace } from './workspace-hold.ts';
 import { writeFileAtomic } from './files.ts';
 
@@ -227,6 +228,16 @@ export class AccountDeletions {
       const accounts = this.#server.accounts.markRestored(user);
       if (accounts.length > 0) this.#options.log(`account.restored @${user}: its handle is retired, so a restored database brought it back; it is deleted again${accounts.length > 1 ? ` with ${accounts.slice(1).map((a) => `@${a}`).join(' ')}` : ''}`);
     }
+    // And what the administrator took down since the backup is taken down again (takedowns.ts).
+    applyTakedowns({
+      dataDir: ctx.config.dataDir,
+      db: this.#server.db,
+      accounts: this.#server.accounts,
+      library: this.#server.library,
+      galleries: this.#server.galleries.store,
+      now: this.#now,
+      log: (line) => this.#options.log(line),
+    });
     // What a hub that stopped began, and what the admin CLI marks, goes on from here.
     setImmediate(() => this.sync());
     if (this.#times.syncMs > 0) {
@@ -784,6 +795,12 @@ export class AccountDeletions {
     releaseWorkspace(dataDir, user, null);
     // The running hub reads the file again once it changed (site-hosts.ts).
     removeSiteHostsOf(dataDir, user);
+    // Its suspension goes from the record of takedowns: the record keeps no handle of a deleted account.
+    try {
+      forgetTakedowns(dataDir, [{ kind: 'account', subject: user }]);
+    } catch (error) {
+      this.#options.log(`takedown.file-failed: ${path.join(dataDir, TAKEDOWNS_FILE)} keeps ${user}'s suspension (${(error as Error).message}). ${TAKEDOWNS_REMEDY}`);
+    }
     await fs.promises.rm(path.join(dataDir, 'users', user), { recursive: true, force: true });
     await fs.promises.rm(path.join(dataDir, 'uploads', user), { recursive: true, force: true });
     await fs.promises.rm(path.join(dataDir, 'publish', user), { recursive: true, force: true });

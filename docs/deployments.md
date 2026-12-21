@@ -56,6 +56,8 @@ The deployer therefore reads the database's version (`PRAGMA user_version`, open
 - Before the switch, it refuses a commit whose hub knows an older schema than the data has, or reads only newer ones (given up on). A read that fails is a failure of this attempt: tried again at the next run, `DEPLOY_MAX_FAILURES` times.
 - When going back, by itself or by `deploy rollback`, it refuses while the data is newer than what the images before know, and also when it cannot read the versions; it says which backup to restore. `deploy rollback --backup-restored` is the person's word that the backup from before is back: it still refuses while it can read a newer database, but it no longer stops at a read that fails.
 
+The hub's record of takedowns, `/data/takedowns`, stays as it is when going back. A takedown lifted while the images before run (with their admin CLI, or straight in the database) is not in it, so the next deployment forward takes that thing down again at the hub's start and says so only in the hub's log (`takedown.restored`): look for that line after such a deployment and lift it again with the admin CLI that runs then. A backup holds an older copy of the record, and restoring by hand keeps the current one ([docker/README.md, Restoring](../docker/README.md#restoring)).
+
 The workspaces' own databases are each updated by their runner; the deployer never puts workspaces back.
 
 ## What the deployer trusts, and who could misuse it

@@ -88,6 +88,13 @@ export class SiteHosts {
     return this.#byHost.get(host.toLowerCase()) ?? null;
   }
 
+  /** Whether a host is given by the name `name` (lower case, no dot at its end), on any port. */
+  named(name: string): boolean {
+    this.#refresh();
+    for (const host of this.#byHost.keys()) if (host.replace(/:\d+$/, '') === name) return true;
+    return false;
+  }
+
   /** Whether any host is given at all: without one, nothing of this runs for a request. */
   any(): boolean {
     this.#refresh();

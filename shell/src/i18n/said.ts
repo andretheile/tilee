@@ -421,6 +421,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
     t("The run did not start: the workspace holds {file}, which would make {agent} start a program of the workspace as itself, with its login at hand. Remove the file (a builder run of another agent can, or a terminal in the workspace), then send the message again.", v),
   'run.processes_left': (v) => t('The run did not start: processes of {user} from before are still there ({error}).', v),
   'run.settings_failed': (v) => t("The run did not start: {agent}'s settings could not be set ({error}).", v),
+  'run.memory_not_kept': (v) => t("The run did not start: the assistant's notes folder (memory/) is not the runner's, and it could not be put right ({error}). Nothing was written into it.", v),
   'internet.impossible.off': (v) =>
     t('{agent} cannot switch its web tools off in this workspace, so this run did not start. Choose another agent, or set its internet to "{lowest}" or more in Settings, Models and internet.', levels(v, 'lowest')),
   'internet.impossible.search': (v) =>

@@ -204,6 +204,11 @@ export class Jobs {
   private readonly endedIds: string[] = [];
   private tail: Promise<unknown> = Promise.resolve();
   private stopped = false;
+  /**
+   * Why no job starts any more: a settle failed, and what is left of `job` could read the next
+   * job's environment and secrets. The workspace restarts (Exec.endAll takes the service for gone).
+   */
+  private unsettled: string | null = null;
 
   constructor(opts: JobsOptions) {
     this.opts = opts;
@@ -262,7 +267,7 @@ export class Jobs {
     };
     if (!HUB_ID.test(id)) return { ok: false, message: 'job-start needs a valid "id"' };
     if (typeof trigger.digest !== 'string') return { ok: false, message: 'job-start needs the "digest" of what the page showed' };
-    if (this.stopped) return refuse(say('job.restarting'), 'stopping');
+    if (this.stopped || this.unsettled) return refuse(say('job.restarting'), this.unsettled ? 'unsettled' : 'stopping');
     if (this.current) return refuse(say('job.running_other', { widget: this.current.spec.widget, title: this.current.spec.title }), 'job_running');
     const spec = await this.opts.read(widget, job);
     // What is wrong with the widget's job is said for its developer, as it is.
@@ -289,6 +294,7 @@ export class Jobs {
     this.tail = running.ended
       .then(() => this.opts.settle())
       .catch((error: unknown) => {
+        this.unsettled = `not every process of the job before could be ended (${errorText(error)}); the workspace restarts`;
         this.opts.log.error('job.not-settled', { job: id, error: errorText(error) });
       });
     // A project's job gives its turn back after its program, apart from the
@@ -310,6 +316,8 @@ export class Jobs {
     // Whether its program was launched: a job stopped or refused before has written nothing.
     let launched = false;
     try {
+      // A job that waited behind one whose settle failed does not start.
+      if (this.unsettled) throw new Error(this.unsettled);
       // A project's job writes its BOARD_SECRETS_OUT in the folder of the project's user.
       const outDir = r.project ? r.project.secretsOutDir ?? null : this.opts.secretsOutDir;
       if (spec.secrets.length && this.opts.secrets) r.secrets = await this.opts.secrets.beginRun(spec.secrets, { job: r.id, widget: spec.widget }, outDir);

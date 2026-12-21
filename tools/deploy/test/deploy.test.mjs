@@ -122,8 +122,10 @@ function world(opts = {}) {
     server.kill();
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  for (let i = 0; !fs.existsSync(path.join(bin, 'port')) && i < 500; i++) sleep(10);
-  const api = `http://127.0.0.1:${read(path.join(bin, 'port'))}`;
+  // Its port, once written whole: the file may be there before its number is.
+  const port = () => (fs.existsSync(path.join(bin, 'port')) ? read(path.join(bin, 'port')).trim() : '');
+  for (let i = 0; !/^\d+$/.test(port()) && i < 2000; i++) sleep(10);
+  const api = `http://127.0.0.1:${port()}`;
 
   let runId = 100;
   /** A run of the workflow for a push of <version>, and its deployment job (started unless told). */

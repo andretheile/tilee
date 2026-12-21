@@ -1,7 +1,7 @@
 // How the hub checks a site's upload: its `site.json` and its files as a whole. What a site's name,
 // path, kind and bounds are is rules/sites.ts, which the runner applies too.
 
-import { SITE_DEPTH_MAX, SITE_FILE_MAX_BYTES, SITE_MANIFEST, SITE_MAX_BYTES, SITE_MAX_FILES, SITE_PATH_MAX, SITE_TYPES, sitePathProblem } from '@tilee/rules/sites';
+import { SITE_DEPTH_MAX, SITE_FILE_MAX_BYTES, SITE_MANIFEST, SITE_MAX_BYTES, SITE_MAX_FILES, SITE_PATH_MAX, SITE_TYPES, siteFolderClash, sitePathProblem } from '@tilee/rules/sites';
 import { publishedFromOf, type PublishedFrom } from './shared/types.ts';
 
 /** What `site.json` says, normalised. */
@@ -70,7 +70,7 @@ type SiteFilesCheck =
   | { ok: false; status: 400 | 413; code: string; message: string };
 
 /**
- * A whole site checked: every path allowed, each once, within the limits, with a `site.json`
+ * A whole site checked: every path allowed, each once and none inside another, within the limits, with a `site.json`
  * that says what the site is and names one of its pages as its entry. `manifestText` is the text
  * of `site.json`, null when there is none.
  */
@@ -89,6 +89,12 @@ export function checkSiteFiles(files: readonly SiteFileEntry[], manifestText: st
     if (!Number.isSafeInteger(file.size) || file.size < 0) return { ok: false, status: 400, code: 'invalid_body', message: `${shown} has no size` };
     if (file.size > SITE_FILE_MAX_BYTES) return { ok: false, status: 413, code: 'file_too_large', message: `${shown} has ${file.size} bytes; a file of a site has at most 1 MB` };
     total += file.size;
+  }
+  const clash = siteFolderClash(files.map((f) => f.path));
+  if (clash) {
+    const inside = JSON.stringify(clash.inside);
+    if (clash.file === SITE_MANIFEST) return { ok: false, status: 400, code: 'invalid_path', message: `${inside} lies in a folder ${SITE_MANIFEST}, which is the site's manifest beside its files` };
+    return { ok: false, status: 400, code: 'invalid_path', message: `${inside} lies in a folder ${JSON.stringify(clash.file)}, which is a file of the site too; a name is a file or a folder, not both` };
   }
   if (total > SITE_MAX_BYTES) return { ok: false, status: 413, code: 'site_too_large', message: `the site has ${total} bytes; a site has at most 16 MB` };
   if (manifestText === null) return { ok: false, status: 400, code: 'invalid_site', message: `a site needs a ${SITE_MANIFEST} beside its files` };

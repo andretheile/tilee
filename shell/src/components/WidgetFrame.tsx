@@ -4,7 +4,7 @@ import { ChangedError, HubError, type DataEntry, type DataSource } from '../clie
 import { cameInByItself, guardFrame, ownWidgetVerdict, pressedToUse, takeKeyboard, type Evidence, type Verdict } from '../focus-guard.ts';
 import { useLabelClear } from '../float-clear.ts';
 import { frameAddress } from '../frame-address.ts';
-import { openWidgetLink, pressedOn, registerFrame } from '../frames.ts';
+import { actedIn, openWidgetLink, pressedOn, registerFrame } from '../frames.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { KeyboardIcon } from './icons.tsx';
 
@@ -88,12 +88,12 @@ const READ_ONLY = 'This widget is read-only here.';
 
 /**
  * What someone else's widget is told when it writes while the person looking at it, who may edit
- * it, has not just acted on the page; the person's tile shows it
+ * it, has not just acted in it; the person's tile shows it
  * among the widget's errors.
  */
 const NO_GESTURE =
   // i18n-ignore
-  'The board did not save this change: a widget saves only right after the person looking at it clicked, tapped or typed on the page. Save in answer to what they do, in a click, change, input or submit handler.';
+  'The board did not save this change: a widget saves only right after the person looking at it clicked, tapped or typed in it. Save in answer to what they do, in a click, change, input or submit handler.';
 
 /**
  * What a tile is told when it asks for a mark without the person's own
@@ -122,16 +122,6 @@ const RETRY_GRACE_MS = 10_000;
  */
 const STALE_AGAIN_MS = 2 * 60_000;
 const STALE_AGAIN_MOST = 10;
-
-/**
- * Whether the person has just acted on this page: the browser's own notion of a user gesture,
- * which a click, a tap or a key press in a widget's frame gives the page too. A browser that cannot
- * say so counts as no.
- */
-function userJustActed(): boolean {
-  const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
-  return activation?.isActive === true;
-}
 
 /** What the widget is told about its data: the value, its version, who changed it, and whether that was the viewer. */
 function stateOf(entry: DataEntry, viewer: string | null | undefined): WidgetDataState {
@@ -402,19 +392,20 @@ function WidgetDocument({
             post({ type: 'board:set-data-result', id: message.id, ok: false, error: READ_ONLY });
             break;
           }
-          // Someone else's widget writes only while the person has just acted on the page, so that it
-          // cannot write by itself to learn from `by` who is looking. A board.update trying again on the
+          // Someone else's widget writes only while the person has just acted in this very frame
+          // (frames.ts), so that it cannot write by itself, or at their next press anywhere on the
+          // board, to learn from `by` who is looking and when. A board.update trying again on the
           // version it was refused with is still that action. The owner's own widgets need none.
           const retry = retryOn.current;
           const again = 'base' in message && retry !== null && retry.base === (message.base ?? null) && Date.now() - retry.at < RETRY_GRACE_MS;
           retryOn.current = null;
-          if (needsGesture && !again && !userJustActed()) {
+          if (needsGesture && !again && !actedIn(ref.current)) {
             post({ type: 'board:set-data-result', id: message.id, ok: false, error: NO_GESTURE, code: 'no_gesture' });
             // Also among the widget's runtime errors, where its author (the agent) finds it, even
             // when the widget swallows the refusal.
             callbacks.current.onRuntimeError(
               t(
-                'A change was not saved. The board did not save this change: a tile saves only right after the person looking at it clicked, tapped or typed on the page. Save in answer to what they do, in a click, change, input or submit handler.',
+                'A change was not saved. The board did not save this change: a tile saves only right after the person looking at it clicked, tapped or typed in it. Save in answer to what they do, in a click, change, input or submit handler.',
               ),
               '',
             );

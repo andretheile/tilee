@@ -35,10 +35,13 @@
 -- do nothing at all. The login role keeps the Unix user's name, so that the server knows who is
 -- asking: the watchdog's limits, and ending the sessions of a run's command user when the run ends.
 --
--- An ordinary role may change its own session defaults (ALTER ROLE <itself> SET ...). The settings
--- below are therefore defaults, not barriers: board-db's watchdog keeps the time limits, and this
--- file is run again for a user whenever its sessions are ended, so that what a run changed there
--- does not reach the next run.
+-- An ordinary role may change its own session defaults (ALTER ROLE <itself> SET ..., also for one
+-- database, which wins over the role's own). The settings below are therefore defaults, not
+-- barriers: board-db's watchdog keeps the time limits, and this file is run again for a user
+-- whenever its sessions are ended, so that what a run changed there, for every database or for
+-- one, does not reach the next run. (Those of backup for one database are reset where a restore
+-- starts, scripts/restore-database: a restore limits them while it runs; and those of the projects'
+-- users and of restore in the database board by board.sql, board.slot_settings and lend_restore.)
 
 -- Nothing here may find a function or an operator a workspace made.
 SET search_path = pg_catalog, pg_temp;
@@ -47,6 +50,7 @@ DO $$
 DECLARE
   r record;
   m record;
+  d record;
 BEGIN
   FOR r IN SELECT * FROM (VALUES ('board_rw', false), ('board_ro', false), ('board_assistant', true), ('board_project', false)) AS g(name, inherits) LOOP
     IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = r.name) THEN
@@ -91,6 +95,12 @@ BEGIN
     END LOOP;
     EXECUTE pg_catalog.format('GRANT %I TO %I WITH INHERIT FALSE, SET TRUE, ADMIN FALSE', r.acts, r.name);
     EXECUTE pg_catalog.format('ALTER ROLE %I RESET ALL', r.name);
+    IF r.name <> 'backup' THEN
+      FOR d IN SELECT x.datname FROM pg_catalog.pg_db_role_setting y JOIN pg_catalog.pg_database x ON x.oid = y.setdatabase
+               WHERE y.setrole = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = r.name) ORDER BY x.datname LOOP
+        EXECUTE pg_catalog.format('ALTER ROLE %I IN DATABASE %I RESET ALL', r.name, d.datname);
+      END LOOP;
+    END IF;
     EXECUTE pg_catalog.format('ALTER ROLE %I SET role = %L', r.name, r.acts);
     EXECUTE pg_catalog.format('ALTER ROLE %I SET statement_timeout = %L', r.name, r.timeout);
     EXECUTE pg_catalog.format('ALTER ROLE %I SET idle_in_transaction_session_timeout = %L', r.name, r.timeout);

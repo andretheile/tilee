@@ -164,7 +164,7 @@ revoke_token() {
     return 0
   fi
   echo "Could not revoke the workspace token; the old one may still work:" >&2
-  printf '%s\n' "$output" | head -n 3 >&2
+  printf '%s\n' "$output" | head -n 3 | terminal_safe >&2
   return 1
 }
 

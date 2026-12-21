@@ -288,7 +288,7 @@ hold_begin() {
   local handle="$1" why="$2" out
   HOLD_OWNER="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
   out="$(hub_admin hold "$handle" --owner "$HOLD_OWNER" --minutes 10 --why "$why" 2>&1)" \
-    || { HOLD_OWNER=""; die "the workspace of $handle could not be held: $(tail -n 1 <<<"$out"); nothing was changed"; }
+    || { HOLD_OWNER=""; die "the workspace of $handle could not be held: $(tail -n 1 <<<"$out" | terminal_safe); nothing was changed"; }
   export BOARD_ARCHIVE_HOLD="$HOLD_OWNER"
   local parent=$$
   ( pause=""
@@ -333,7 +333,7 @@ hold_check() {
   local handle="$1" out code=0
   container_running "$HUB_CONTAINER" || return 0
   out="$(hub_admin hold "$handle" --check ${BOARD_ARCHIVE_HOLD:+--owner "$BOARD_ARCHIVE_HOLD"} 2>&1)" || code=$?
-  if [[ "$code" == 3 ]]; then die "$(tail -n 1 <<<"$out"); nothing was changed"; fi
+  if [[ "$code" == 3 ]]; then die "$(tail -n 1 <<<"$out" | terminal_safe); nothing was changed"; fi
 }
 
 # Archive-tool.py in a short-lived container of the workspace image, with a memory and a

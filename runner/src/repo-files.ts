@@ -168,4 +168,24 @@ export class RepoFiles {
   async copyIn(from: string, to: string, opts: { skipTop?: readonly string[]; groupWritable?: boolean } = {}): Promise<void> {
     await this.one({ op: 'copyin', from, to: to === '.' || to === '' ? '.' : this.rel(to), skipTop: opts.skipTop ?? [], groupWritable: Boolean(opts.groupWritable) });
   }
+
+  /**
+   * Makes memory/ a folder of the helper's user (the runner) and `group`, mode 2770 (board_fs.keep_memory):
+   * anything else by that name is moved aside, and the runner's folder that was renamed gets its name back.
+   */
+  async keepMemory(group: number): Promise<MemoryKept> {
+    const r = await this.one({ op: 'memory', group });
+    const name = (v: unknown) => (typeof v === 'string' ? v : null);
+    return { aside: name(r.aside), restored: name(r.restored), made: r.made === true, mode: r.mode === true, others: Array.isArray(r.others) ? r.others.filter((o): o is string => typeof o === 'string') : [] };
+  }
+}
+
+/** What putting memory/ right did: what it moved aside, the folder it gave the name back, whether it made a new one or set its group or mode. */
+export interface MemoryKept {
+  aside: string | null;
+  restored: string | null;
+  made: boolean;
+  mode: boolean;
+  /** Other folders of the runner's notes, left as they are when there were several. */
+  others: string[];
 }

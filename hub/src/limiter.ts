@@ -9,6 +9,13 @@
 //   let whoever made 10,000 keys of their own wipe someone's count and guess passwords without a
 //   limit. While all keys are still inside their window, a key that is not in the table yet counts
 //   as blocked, until the oldest one leaves its window.
+//   So that one visitor cannot fill such a table and so keep everyone else out, no network takes
+//   more than its share of it: a new key made from a client address (the key itself, or the
+//   address passed as `from` when the key names more, such as a login and its address) is refused
+//   while the address's /48 (an IPv4 /24) holds 1/64 of the table's keys, or its /32 (an IPv4 /16)
+//   holds 1/16 (proxies.ts, addressNetworks). An IPv6 /48 is handed out freely and holds 65,536
+//   /64s; with the shares, filling a table takes addresses in at least 16 such /32s or /16s at
+//   once. The shares only refuse more, never count less, so they make no guessing cheaper.
 // - `forget` (the public paths and push addresses, which guard no password):
 //   a new key pushes out the key whose last request is the oldest, so that a full table never
 //   refuses a visitor it has not seen. Someone with 10,000 addresses can so wipe the count of
@@ -17,10 +24,14 @@
 // Keys are kept in the order of their last failure, so the ones that left their window, and the
 // oldest one, are always at the front and are dropped there, without a walk through the whole table.
 
+import { addressNetworks } from './proxies.ts';
+
 /** What a table does when it holds `maxKeys` keys that are all inside their window. */
 type WhenFull = 'refuse' | 'forget';
 
 const MAX_KEYS = 10_000;
+/** The share of a refusing table's keys that one network may hold: the narrow one's, then the wide one's. */
+const NETWORK_SHARES = [1 / 64, 1 / 16] as const;
 
 export class FailureLimiter {
   readonly #failures = new Map<string, number[]>();
@@ -29,6 +40,9 @@ export class FailureLimiter {
   readonly #now: () => number;
   readonly #maxKeys: number;
   readonly #whenFull: WhenFull;
+  /** In a table that refuses: the networks of the address each key was made from, and how many keys each network holds. */
+  readonly #networksOf = new Map<string, readonly string[]>();
+  readonly #held = new Map<string, number>();
 
   constructor(limit = 5, windowMs = 15 * 60 * 1000, now: () => number = Date.now, maxKeys = MAX_KEYS, whenFull: WhenFull = 'refuse') {
     this.#limit = limit;
@@ -38,30 +52,46 @@ export class FailureLimiter {
     this.#whenFull = whenFull;
   }
 
-  /** At the limit, or, for a table that refuses, not counted yet while it is full of keys inside their window. */
-  blocked(key: string): boolean {
+  /**
+   * At the limit, or, for a table that refuses, not counted yet while it is full of keys inside
+   * their window or while a network of `from` (the client address that would make the key) holds its
+   * share of them.
+   */
+  blocked(key: string, from = key): boolean {
     const list = this.#recent(key);
     if (list) return list.length >= this.#limit;
     if (this.#whenFull === 'forget') return false;
     this.#prune();
-    return this.#failures.size >= this.#maxKeys;
+    return this.#failures.size >= this.#maxKeys || this.#crowded(from);
   }
 
-  /** How long until `key` may try again: until its oldest failure, or the table's oldest key, leaves the window. */
-  retryAfterMs(key: string): number {
+  /**
+   * How long until `key` may try again: until its oldest failure, or the table's oldest key, leaves
+   * the window; a whole window when a network of `from` holds its share.
+   */
+  retryAfterMs(key: string, from = key): number {
     const list = this.#recent(key);
+    if (!list && this.#whenFull === 'refuse' && this.#failures.size < this.#maxKeys && this.#crowded(from)) return this.#windowMs;
     const oldest = list && list.length >= this.#limit ? list[0] : this.#failures.values().next().value?.at(-1);
     return oldest === undefined ? 0 : Math.max(0, oldest + this.#windowMs - this.#now());
   }
 
-  fail(key: string): void {
+  /** Counts a failure of `key`; a new key in a table that refuses counts under the networks of `from`. */
+  fail(key: string, from = key): void {
     const list = this.#recent(key) ?? [];
     if (list.length === 0 && this.#failures.size >= this.#maxKeys) {
       this.#prune();
       // Only a table that forgets gets here with a new key while full: the oldest one makes room.
       if (this.#failures.size >= this.#maxKeys) {
         const oldest = this.#failures.keys().next().value;
-        if (oldest !== undefined) this.#failures.delete(oldest);
+        if (oldest !== undefined) this.#drop(oldest);
+      }
+    }
+    if (list.length === 0 && this.#whenFull === 'refuse') {
+      const networks = addressNetworks(from);
+      if (networks) {
+        this.#networksOf.set(key, networks);
+        for (const network of networks) this.#held.set(network, (this.#held.get(network) ?? 0) + 1);
       }
     }
     list.push(this.#now());
@@ -71,7 +101,7 @@ export class FailureLimiter {
   }
 
   clear(key: string): void {
-    this.#failures.delete(key);
+    this.#drop(key);
   }
 
   /** Whether it holds anything of `key` (for tests). */
@@ -83,7 +113,7 @@ export class FailureLimiter {
   unfail(key: string): void {
     const list = this.#failures.get(key);
     list?.pop();
-    if (list?.length === 0) this.#failures.delete(key);
+    if (list?.length === 0) this.#drop(key);
   }
 
   /** How many keys it holds (for tests). */
@@ -96,8 +126,28 @@ export class FailureLimiter {
     const cutoff = this.#now() - this.#windowMs;
     for (const [key, list] of this.#failures) {
       if ((list.at(-1) ?? 0) > cutoff) break;
-      this.#failures.delete(key);
+      this.#drop(key);
     }
+  }
+
+  /** Forgets `key`, and takes it off the count of the networks it was made from. */
+  #drop(key: string): void {
+    this.#failures.delete(key);
+    const networks = this.#networksOf.get(key);
+    if (!networks) return;
+    this.#networksOf.delete(key);
+    for (const network of networks) {
+      const left = (this.#held.get(network) ?? 1) - 1;
+      if (left > 0) this.#held.set(network, left);
+      else this.#held.delete(network);
+    }
+  }
+
+  /** Whether a network of the address `from` holds its share of the table's keys. */
+  #crowded(from: string): boolean {
+    const networks = addressNetworks(from);
+    if (!networks) return false;
+    return networks.some((network, i) => (this.#held.get(network) ?? 0) >= Math.max(1, Math.floor(this.#maxKeys * (NETWORK_SHARES[i] ?? 1))));
   }
 
   /** The key's failures inside the window, or null when it has none. */
@@ -108,7 +158,7 @@ export class FailureLimiter {
     if ((all[0] ?? 0) > cutoff) return all;
     const list = all.filter((t) => t > cutoff);
     if (list.length === 0) {
-      this.#failures.delete(key);
+      this.#drop(key);
       return null;
     }
     // Same place in the table: its last failure is the same.

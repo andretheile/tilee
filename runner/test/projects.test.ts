@@ -30,6 +30,7 @@ import { bareRepo, makeWheel, standInHost, type StandInHost } from './project-ho
 import { RUNNER_DIR, cleanupTmp, memoryLogger, tmpDir, write } from './helpers.ts';
 
 const HELPER = path.join(RUNNER_DIR, 'exec', 'board-project');
+const STAND_IN_COMMAND = path.join(RUNNER_DIR, 'test', 'fixtures', 'stand-in-command.py');
 /** A machine whose Python cannot make an environment (no ensurepip, as the test machine's Ubuntu) skips the builds; the image has it, and the container test builds one. */
 const VENV = spawnSync('python3', ['-I', '-c', 'import ensurepip, venv'], { stdio: 'ignore' }).status === 0;
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
@@ -88,8 +89,8 @@ interface World {
   manager: ProjectManager;
   /** The runner's folders of the projects' own commands. */
   commands: string;
-  /** The temporary folder an assistant run's commands are given. */
-  commandsTmp: string;
+  /** The requests the stand-in of the command helper got, one JSON object per line. */
+  commandRequests: string;
   hub: { record: ProjectRecord[]; requests: Array<Record<string, unknown>>; done: Array<{ id: string; ok: boolean; message?: string }> };
   slots: string;
   recordFile: () => string | null;
@@ -103,7 +104,7 @@ async function world(opts: { secrets?: Record<string, string>; declared?: string
   const slots = tmpDir('slots-');
   for (let n = 1; n <= 4; n++) fs.mkdirSync(path.join(slots, `project${n}`), { mode: 0o750 });
   const commands = tmpDir('commands-');
-  const commandsTmp = tmpDir('assistant-tmp-');
+  const commandRequests = path.join(tmpDir('command-requests-'), 'requests.jsonl');
   const hub = { record: [] as ProjectRecord[], requests: [] as Array<Record<string, unknown>>, done: [] as Array<{ id: string; ok: boolean; message?: string }> };
   let recordText: string | null = null;
   const schemas: string[] = [];
@@ -114,7 +115,8 @@ async function world(opts: { secrets?: Record<string, string>; declared?: string
     log,
     slotDir: (slot) => path.join(slots, `project${slot}`),
     commandsDir: (slot) => path.join(commands, `project${slot}`),
-    commandsTmp,
+    // The stand-in of runner/exec/board-command, which runs as nothing but projcmd<n>.
+    commandSpawner: (slot) => (_command, _args, spawnOpts) => plainSpawn('python3', ['-I', STAND_IN_COMMAND, path.join(slots, `project${slot}`), commandRequests], spawnOpts),
     spawner: () => plainSpawn,
     endAll: async (slot) => {
       ended.push(slot);
@@ -151,7 +153,7 @@ async function world(opts: { secrets?: Record<string, string>; declared?: string
   });
   await manager.start();
   managers.push(manager);
-  return { manager, hub, slots, commands, commandsTmp, recordFile: () => recordText, schemas, ended, log };
+  return { manager, hub, slots, commands, commandRequests, recordFile: () => recordText, schemas, ended, log };
 }
 
 /** The person's yes, as the hub sends it: the request's own row. */
@@ -410,36 +412,35 @@ describe('its environment', () => {
     // environment's python or pip, nor a dependency's command.
     expect(w.manager.assistantPathDirs()).toEqual([path.join(w.commands, 'project1')]);
     expect(fs.readdirSync(path.join(w.commands, 'project1'))).toEqual(['coach-stats']);
-    // Run by the assistant, the command starts with what the project gives its programs, its schema
-    // first, and the assistant's temporary folder; never the project's home or proxy. The run's own
-    // environment, the arguments, both outputs and the exit code pass through unchanged.
+    // The script there runs nothing of the project's: it asks the runner (its socket), never the slot.
+    const script = fs.readFileSync(path.join(w.commands, 'project1', 'coach-stats'), 'utf8');
+    expect(script).toContain("'/runner/projects/' + PROJECT + '/run/' + COMMAND");
+    expect(script).not.toContain(w.slots);
+    // Run for the assistant, through the command helper (its stand-in here): exactly the
+    // runner's environment, what the project gives its programs, its schema alone and read-only, the
+    // account's time zone; never the run's own, the project's home or proxy. The arguments go as
+    // they are, both outputs and the exit code come back.
     const slot = path.join(w.slots, 'project1');
     const args = ['a b', "it's", 'say "hi"', 'one\ntwo', '$HOME', '*', ''];
-    const ran = spawnSync(path.join(w.commands, 'project1', 'coach-stats'), args, {
-      env: { PATH: '/usr/bin:/bin', HOME: '/home/quiet', PGOPTIONS: '-c statement_timeout=5s', TMPDIR: '/elsewhere', BOARD_TIME_ZONE: 'Europe/Berlin' },
-      encoding: 'utf8',
+    const ran = await w.manager.runCommand('coach', 'coach-stats', args);
+    expect(ran, JSON.stringify(ran)).toMatchObject({ ok: true, exit: 7, signal: null, timedOut: false, cut: false, stderr: 'to stderr\n', limit: 60 });
+    const seen = JSON.parse((ran as { stdout: string }).stdout) as { args: string[]; env: Record<string, string | null> };
+    expect(seen.args).toEqual(args);
+    expect(seen.env).toEqual({
+      PROJECT_NAME: 'coach',
+      PROJECT_SCHEMA: 'coach',
+      PROJECT_ENV: path.join(slot, 'env'),
+      PROJECT_DIR: path.join(slot, 'repo'),
+      PYTHONPATH: path.join(slot, 'repo'),
+      PGOPTIONS: '-c search_path=coach -c default_transaction_read_only=on',
+      TMPDIR: seen.env.HOME,
+      HOME: expect.stringContaining('projcmd-'),
+      BOARD_TIME_ZONE: 'Europe/Berlin',
+      HTTPS_PROXY: null,
+      PATH: [path.join(slot, 'env', 'bin'), path.join(slot, 'repo', 'node_modules', '.bin'), path.join(slot, 'repo', 'bin'), '/usr/local/bin', '/usr/bin', '/bin'].join(':'),
     });
-    expect(ran.status, ran.stderr).toBe(7);
-    expect(ran.stderr).toBe('to stderr\n');
-    expect(JSON.parse(ran.stdout)).toEqual({
-      args,
-      env: {
-        PROJECT_NAME: 'coach',
-        PROJECT_SCHEMA: 'coach',
-        PROJECT_ENV: path.join(slot, 'env'),
-        PROJECT_DIR: path.join(slot, 'repo'),
-        PYTHONPATH: path.join(slot, 'repo'),
-        PGOPTIONS: '-c statement_timeout=5s -c search_path=coach',
-        TMPDIR: w.commandsTmp,
-        HOME: '/home/quiet',
-        BOARD_TIME_ZONE: 'Europe/Berlin',
-        HTTPS_PROXY: null,
-        PATH: [path.join(slot, 'env', 'bin'), path.join(slot, 'repo', 'node_modules', '.bin'), path.join(slot, 'repo', 'bin'), '/usr/bin', '/bin'].join(':'),
-      },
-    });
-    // Without options for the database of the run's: the project's alone.
-    const bare = spawnSync(path.join(w.commands, 'project1', 'coach-stats'), ['x'], { env: { PATH: '/usr/bin:/bin' }, encoding: 'utf8' });
-    expect(JSON.parse(bare.stdout).env).toMatchObject({ PGOPTIONS: '-c search_path=coach', BOARD_TIME_ZONE: null });
+    const [request] = fs.readFileSync(w.commandRequests, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+    expect(request).toMatchObject({ program: 'coach-stats', args, timeout_s: 60 });
     expect(fs.existsSync(path.join(w.slots, 'project1', 'env', 'bin', 'python'))).toBe(true);
     expect(env).toMatchObject({ PROJECT_NAME: 'coach', PROJECT_SCHEMA: 'coach', PGOPTIONS: '-c search_path=coach', HTTPS_PROXY: w.manager.proxy.url(1) });
   }, 180_000);
@@ -735,7 +736,7 @@ describe('the checkout, its diff, its requirements file, projects.json, the prox
     expect([...inner.pass(1).hosts]).toEqual(['api.example.com']);
   }, 120_000);
 
-  it('a project whose service went fails, and is ready again once its service is back; the runner goes on', async () => {
+  it('a project whose service (here its command user\'s) went fails, and is ready again once its service is back; the runner goes on', async () => {
     const repos = tmpDir('repos-');
     const up = upstream(repos, 'alice', 'coach');
     const v1 = up.commit('v1', COACH_FILES);
@@ -743,10 +744,10 @@ describe('the checkout, its diff, its requirements file, projects.json, the prox
     const w = await world();
     w.hub.record.push({ source: 'repository', name: 'coach', url: URL_OF('coach'), commit: v1, hosts: [], fetchSecret: null, purpose: 'coach' });
     await w.manager.sync();
-    w.manager.serviceGone(1);
-    expect(w.manager.status()).toMatchObject([{ name: 'coach', state: 'failed', message: expect.stringContaining('being started again') }]);
+    w.manager.serviceGone(1, 'projcmd1');
+    expect(w.manager.status()).toMatchObject([{ name: 'coach', state: 'failed', message: 'the service of its user projcmd1 ended; it is being started again' }]);
     expect(w.manager.scriptPlace('coach')).toHaveProperty('refused');
-    w.manager.serviceGone(3); // a slot without a project: nothing
+    w.manager.serviceGone(3, 'project3'); // a slot without a project: nothing
     await w.manager.sync();
     expect(w.manager.status()).toMatchObject([{ name: 'coach', state: 'ready', commit: v1 }]);
   }, 120_000);
@@ -1036,7 +1037,7 @@ describe('the build\'s own output, and the runner\'s time for the helper', () =>
     const first = await w.manager.measure();
     expect(first.skipped).toEqual([]);
     expect(first.bytes).toBeGreaterThan(0);
-    w.manager.serviceGone(1);
+    w.manager.serviceGone(1, 'project1');
     let helperCalls = 0;
     const inner = w.manager as unknown as { helper: (...args: unknown[]) => Promise<unknown> };
     const real = inner.helper.bind(w.manager);
@@ -1100,17 +1101,18 @@ describe('a project of packages from PyPI named by a lock', () => {
     // The main package's command, made by pip, naming the environment it is in; a dependency's is not on the path.
     expect(fs.readdirSync(path.join(w.commands, 'project1'))).toEqual(['coach-stats']);
     expect(fs.existsSync(path.join(slot, 'env', 'bin', 'tiny-cli'))).toBe(true);
-    // The assistant's run of it: the environment and the schema, no checkout, no home, no proxy.
-    const script = fs.readFileSync(path.join(w.commands, 'project1', 'coach-stats'), 'utf8');
-    expect(script).toContain(`export PROJECT_ENV='${path.join(slot, 'env')}'`);
-    expect(script).toContain("-c search_path=coach_tool'");
-    expect(script).not.toMatch(/PROJECT_DIR|PYTHONPATH|HOME|PROXY/);
+    // The assistant's run of it, through the command helper: the environment and the schema, no
+    // checkout, no home of the project's, no proxy.
+    expect(await w.manager.runCommand('coach_tool', 'coach-stats', [])).toMatchObject({ ok: true, exit: 0, stdout: 'coach 42\n' });
+    const sent = JSON.parse(fs.readFileSync(w.commandRequests, 'utf8').trim()) as { env: Record<string, string> };
+    expect(sent.env).toMatchObject({ PROJECT_ENV: path.join(slot, 'env'), PGOPTIONS: '-c search_path=coach_tool -c default_transaction_read_only=on' });
+    expect(Object.keys(sent.env).join(' ')).not.toMatch(/PROJECT_DIR|PYTHONPATH|HOME|PROXY/);
     const env = w.manager.envFor('coach_tool', { PATH: process.env.PATH, PYTHONPATH: '/elsewhere' });
     expect(env).not.toHaveProperty('PROJECT_DIR');
     expect(env).not.toHaveProperty('PYTHONPATH');
     expect(env).toMatchObject({ PROJECT_NAME: 'coach_tool', PROJECT_ENV: path.join(slot, 'env'), PROJECT_SCHEMA: 'coach_tool', PGOPTIONS: '-c search_path=coach_tool' });
     expect(env.PATH!.split(path.delimiter)[0]).toBe(path.join(slot, 'env', 'bin'));
-    expect(execFileSync(path.join(w.commands, 'project1', 'coach-stats'), [], { env: { PATH: env.PATH }, encoding: 'utf8' }).trim()).toBe('coach 42');
+    expect(execFileSync(path.join(slot, 'env', 'bin', 'coach-stats'), [], { env: { PATH: env.PATH }, encoding: 'utf8' }).trim()).toBe('coach 42');
     // Nothing of the image's packages: the environment's python finds exactly what the lock named, and pip.
     const found = execFileSync(path.join(slot, 'env', 'bin', 'python'), ['-I', '-c', 'import importlib.metadata as m; print(sorted({d.metadata["Name"] for d in m.distributions()}))'], { encoding: 'utf8' });
     expect(found.trim()).toBe("['coach-tool', 'pip', 'tinydep']");
@@ -1165,8 +1167,8 @@ describe('a project of packages from PyPI named by a lock', () => {
     expect(await w.manager.requestAdd(NAMED, { packages: lock1, package: 'coach-tool', purpose: 'Coaching' })).toMatchObject({ ok: true });
     expect(await agree(w, 0)).toMatchObject({ ok: true });
     const slot = path.join(w.slots, 'project1');
-    const run = () => execFileSync(path.join(w.commands, 'project1', 'coach-stats'), [], { encoding: 'utf8' }).trim();
-    expect(run()).toBe('coach 42');
+    const run = async () => ((await w.manager.runCommand('coach_tool', 'coach-stats', [])) as { stdout: string }).stdout.trim();
+    expect(await run()).toBe('coach 42');
 
     const bad = lockOf(['coach-tool', '2.0.0', 'f'.repeat(64)], ['tinydep', '1.0.0', wh.dep]);
     expect(await w.manager.requestUpdate('coach_tool', { packages: bad })).toMatchObject({ ok: true, text: expect.stringContaining('to the new lock (coach-tool 1.0.0 to 2.0.0)') });
@@ -1177,7 +1179,7 @@ describe('a project of packages from PyPI named by a lock', () => {
     expect(left(w)).toEqual(['env', 'packages.lock', 'packages.sha256']);
     expect(fs.readFileSync(path.join(slot, 'packages.lock'), 'utf8')).toBe(lock1);
     expect(w.manager.status()).toEqual([{ name: 'coach_tool', state: 'ready', commit: null, lock: lockSha256(lock1), env: 'python', message: null, contract: noContract(lockSha256(lock1)) }]);
-    expect(run()).toBe('coach 42');
+    expect(await run()).toBe('coach 42');
 
     const lock2 = lockOf(['coach-tool', '2.0.0', wh.main2], ['tinydep', '1.0.0', wh.dep]);
     expect(await w.manager.requestUpdate('coach_tool', { packages: lock2 })).toMatchObject({ ok: true });
@@ -1186,7 +1188,7 @@ describe('a project of packages from PyPI named by a lock', () => {
     expect(fs.readFileSync(path.join(slot, 'packages.sha256'), 'utf8').trim()).toBe(lockSha256(lock2));
     expect(left(w)).toEqual(['env', 'packages.lock', 'packages.sha256']);
     expect(fs.readdirSync(path.join(w.commands, 'project1')).sort()).toEqual(['coach-stats', 'coach-sync']);
-    expect(run()).toBe('coach two 42');
+    expect(await run()).toBe('coach two 42');
 
     const seen = host.seen.length;
     expect(await w.manager.requestUpdate('coach_tool', { hosts: ['api.example.com'] })).toMatchObject({ ok: true, text: expect.stringContaining('to the new list of hosts') });
@@ -1208,7 +1210,7 @@ describe('a project of packages from PyPI named by a lock', () => {
     fs.rmSync(path.join(slot, 'env'), { recursive: true, force: true });
     await w.manager.sync();
     expect(w.manager.status()).toEqual([{ name: 'coach_tool', state: 'ready', commit: null, lock: lockSha256(lock), env: 'python', message: null, contract: noContract(lockSha256(lock)) }]);
-    expect(execFileSync(path.join(w.commands, 'project1', 'coach-stats'), [], { encoding: 'utf8' }).trim()).toBe('coach 42');
+    expect(await w.manager.runCommand('coach_tool', 'coach-stats', [])).toMatchObject({ ok: true, stdout: 'coach 42\n' });
     // A swap that stopped before its mark was written is not taken for a whole environment.
     fs.rmSync(path.join(slot, 'packages.sha256'));
     const before = host.seen.length;

@@ -389,8 +389,8 @@ function fakeRun(outputs: Record<string, Partial<CommandResult>>): RunCommand & 
 describe('login state without model usage', () => {
   it('Claude Code: claude auth status --json, never passing on the email or organisation', async () => {
     const status = (data: unknown, code = 0) => checkAgent(ADAPTERS.claude, fakeRun({ 'claude --version': { stdout: '2.1.326 (Claude Code)\n' }, 'claude auth status --json': { stdout: JSON.stringify(data), code } }));
-    const signedIn = await status({ loggedIn: true, authMethod: 'claude.ai', email: 'ann@example.invalid', orgName: 'Ann Org', loginExpiresAt: '2026-12-20T10:00:00.000Z' });
-    expect(signedIn).toEqual({ installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: '2026-12-20T10:00:00.000Z', detail: '', models: [] });
+    const signedIn = await status({ loggedIn: true, authMethod: 'claude.ai', email: 'ann@example.invalid', orgName: 'Ann Org', loginExpiresAt: '2099-12-20T10:00:00.000Z' });
+    expect(signedIn).toEqual({ installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: '2099-12-20T10:00:00.000Z', detail: '', models: [] });
     expect(JSON.stringify(signedIn)).not.toMatch(/ann@|Ann Org/);
     expect(await status({ loggedIn: true, authMethod: 'oauth_token', loginExpiresAt: null })).toMatchObject({ signedIn: true, method: 'subscription', detail: 'Signed in with a long-lived token from the environment.' });
     expect(await status({ loggedIn: true, authMethod: 'api_key' })).toMatchObject({ method: 'api-key' });

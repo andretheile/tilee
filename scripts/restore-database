@@ -55,10 +55,14 @@
 # slot that holds the project end and its schema is set aside (renamed <name>-before-restore); the
 # set-up makes the schema anew; the dump's is put back in one transaction, as restore acting as
 # proj_<name>; and the schema set aside is dropped (with what of the workspace's depends on it, a view
-# of the builder's over its tables, which the script names before you confirm). When the putting back
-# fails (a run of the project made something in the new schema meanwhile, or the dump holds what the
-# project cannot make), the new schema is dropped and the one set aside is renamed back: nothing was
-# changed, and the script says so.
+# of the builder's over its tables or a trigger whose condition calls one of its functions, which the
+# script names before you confirm). What of the workspace's would run a function of the schema
+# without EXECUTE being asked for while it is aside (a trigger whose function is the project's, a
+# range type whose subtype_diff is) stops the restore before anything is changed, named: the builder
+# drops it first and makes it again afterwards. When the putting back fails (a run of the project
+# made something in the new schema meanwhile, or the dump holds what the project cannot make), the
+# new schema is dropped and the one set aside is renamed back: nothing was changed, and the script
+# says so.
 #
 # Needs the workspace running and its database ready.
 set -euo pipefail
@@ -129,8 +133,15 @@ temp_limited=0
 lent=0
 aside=""
 cleanup() {
-  if [[ -n "$aside" ]]; then put_aside_back >/dev/null 2>&1 && echo "Interrupted: the project's schema $project is as it was before." >&2 \
-    || echo "Interrupted: the project's schema $project could not be put back as it was; it is in the schema \"$aside\" (scripts/restore-database $handle <the dump in $BOARD_REMOVED_DIR> --project $project puts it back)." >&2; fi
+  if [[ -n "$aside" ]]; then
+    local back=0 was="$aside"
+    put_aside_back >/dev/null 2>&1 || back=$?
+    case "$back" in
+      0) echo "Interrupted: the project's schema $project is as it was before." >&2 ;;
+      2) echo "Interrupted: the project's schema $project has its name again, but it is still closed: runner/exec/board-db schema $project, as db in $CONTAINER, gives it its owner and rights back; $before holds it as it was." >&2 ;;
+      *) echo "Interrupted: the project's schema $project could not be put back as it was; it is in the schema \"$was\", and $before holds it (to put it back, $put_back_by_hand)." >&2 ;;
+    esac
+  fi
   if [[ ${#lists_in[@]} -gt 0 ]]; then docker exec --user db "$CONTAINER" sh -c 'for f; do rm -f -- "$f" "$f.pid" "$f.pid.end"; done' sh "${lists_in[@]}" >/dev/null 2>&1 || true; fi
   if [[ "$temp_limited" == 1 ]]; then unlimit_temp >/dev/null 2>&1 || true; fi
   if [[ "$lent" == 1 ]]; then as_db -c "select board.lend_restore(null)" >/dev/null 2>&1 || true; fi
@@ -163,6 +174,11 @@ fi
 # The database is ready, backup is what it must be (logged in as itself, acting as board_rw), and
 # restore is what it must be (logged in as itself, a member of nothing once a loan a run cut off
 # left behind is taken back).
+# What backup set for itself in the database board (a dump put back as backup can: ALTER ROLE
+# backup IN DATABASE board SET ...) goes first, and again where the restore ends, also when it fails
+# or is interrupted (unlimit_temp); roles.sql leaves it to these steps (a restore limits backup's
+# temporary files there while it runs).
+as_db -c "ALTER ROLE backup IN DATABASE board RESET ALL" >/dev/null 2>&1 || true
 who="$(as_backup -c "select session_user || ' ' || current_user" 2>&1)" \
   || die "the database of $handle is not ready: $(printf '%s' "$who" | head -c 300 | terminal_safe)"
 [[ "$who" == "backup board_rw" ]] \
@@ -244,21 +260,30 @@ keep_dir() {
 # has no such limit (tables, a materialized view's data). The setting is taken back when the restore
 # ends, however it ends; one a killed run left behind only limits those roles' temporary files to
 # that bound, and the next restore sets its own (a loan to restore takes restore's back).
+# Run in this shell, not in a $(...): temp_kb (which each loan to restore sets again) and temp_limited
+# (which the way out looks at) are this shell's. limit_note says what was set, or why nothing was.
 temp_kb=""
+limit_note=""
 limit_temp() {
   local limits size_now server_temp_kb
   limits="$(as_db -c "select pg_database_size('board') || ' ' || setting from pg_settings where name = 'temp_file_limit'" 2>&1)" \
-    || { printf '%s' "$limits" | head -c 300; return 1; }
+    || { limit_note="the database's size could not be read: $(printf '%s' "$limits" | head -c 300)"; return 1; }
   read -r size_now server_temp_kb <<<"$limits"
-  [[ "$size_now" =~ ^[0-9]+$ && "$server_temp_kb" =~ ^-?[0-9]+$ ]] || { printf '%s' "$limits" | head -c 100; return 1; }
+  [[ "$size_now" =~ ^[0-9]+$ && "$server_temp_kb" =~ ^-?[0-9]+$ ]] \
+    || { limit_note="the database's size could not be read: $(printf '%s' "$limits" | head -c 100)"; return 1; }
   temp_kb=$(( (max_bytes - size_now) / 16 * 15 / 1024 ))
   (( temp_kb > 0 )) || temp_kb=0
   if (( server_temp_kb >= 0 && server_temp_kb < temp_kb )); then temp_kb=$server_temp_kb; fi
   temp_limited=1
-  as_db -c "ALTER ROLE backup IN DATABASE board SET temp_file_limit = '${temp_kb}kB'" -c "ALTER ROLE restore IN DATABASE board SET temp_file_limit = '${temp_kb}kB'" 2>&1 | head -c 300
-  echo "Temporary files of the restore are limited to $temp_kb kB (temp_file_limit of the roles backup and restore: what the bound of $max_bytes bytes leaves beside the database's $size_now, less a sixteenth; the dump cannot change it)"
+  limits="$(as_db -c "ALTER ROLE backup IN DATABASE board SET temp_file_limit = '${temp_kb}kB'" -c "ALTER ROLE restore IN DATABASE board SET temp_file_limit = '${temp_kb}kB'" 2>&1)" \
+    || { limit_note="temp_file_limit could not be set: $(printf '%s' "$limits" | head -c 300)"; return 1; }
+  limit_note="Temporary files of the restore are limited to $temp_kb kB (temp_file_limit of the roles backup and restore: what the bound of $max_bytes bytes leaves beside the database's $size_now, less a sixteenth; the dump cannot change it)"
 }
-unlimit_temp() { as_db -c "ALTER ROLE backup IN DATABASE board RESET temp_file_limit" -c "ALTER ROLE restore IN DATABASE board RESET temp_file_limit"; }
+# The bound taken back, and with it whatever backup set for itself in the database board while the
+# dump was put back as backup (an entry of the dump can: ALTER ROLE backup IN DATABASE board SET ...),
+# so that none of it reaches the next backup. What restore set for itself goes with each loan
+# (board.lend_restore).
+unlimit_temp() { as_db -c "ALTER ROLE backup IN DATABASE board RESET ALL" -c "ALTER ROLE restore IN DATABASE board RESET temp_file_limit"; }
 # The project's owner role lent to restore (null: taken back), its temporary files limited again.
 lend() {
   if [[ "$1" == null ]]; then
@@ -458,24 +483,64 @@ SQL
 
   # The schema set aside, as db, in one transaction: the slot's sessions ended, the schema renamed
   # (out of the projects' names, so that nothing takes it for a project's), its functions running as
-  # their callers while it is aside (only a project's own schema has functions with its rights).
-  # Renamed back when the putting back fails.
+  # their callers while it is aside (only a project's own schema has functions with its rights). And
+  # closed while it is aside: the schema db's, so that the project can neither reach it nor make or
+  # replace anything in it, and nothing in it open to anyone, so that what of the workspace's still
+  # depends on it (a view of the builder's over the project's view) fails with "permission denied"
+  # instead of running the project's functions with the reader's rights. PostgreSQL asks for EXECUTE
+  # on a trigger's function only when the trigger is made, and never on a range type's subtype_diff
+  # (a GiST index, an ANALYZE and a query's plan call it): what of the workspace's outside the schema
+  # would call one of its functions so stops the set-aside first, before any session is ended.
+  # Renamed back when the putting back fails; board-db schema then gives the schema, its objects and
+  # its rights back.
+  # Returns 1 when the schema is still set aside (in "$aside", which it keeps), 2 when it has its name
+  # again but board-db schema failed (still closed).
+  put_back_by_hand="as db: drop schema $project cascade; alter schema \"$aside_name\" rename to $project; then runner/exec/board-db schema $project (scripts/ws $handle --as db ...)"
   put_aside_back() {
-    as_db --single-transaction -v name="$project" -v aside="$aside" >/dev/null <<'SQL'
+    as_db --single-transaction -v name="$project" -v aside="$aside" >/dev/null <<'SQL' || return 1
 SET lock_timeout = '30s';
 DROP SCHEMA IF EXISTS :"name" CASCADE;
 ALTER SCHEMA :"aside" RENAME TO :"name";
 SQL
     aside=""
-    board_db schema "$project" >/dev/null
+    board_db schema "$project" >/dev/null || return 2
   }
   if [[ "$there" == 1 ]]; then
     set_aside="$(as_db --single-transaction -v name="$project" -v aside="$aside_name" -v slot="${slot:-0}" 2>&1 <<'SQL'
 SET lock_timeout = '30s';
-SELECT set_config('board_restore.aside', :'aside', true) IS NULL;
+SELECT set_config('board_restore.aside', :'aside', true) IS NULL, set_config('board_restore.name', :'name', true) IS NULL;
+DO $$
+DECLARE
+  sid oid := (SELECT n.oid FROM pg_namespace n WHERE n.nspname = current_setting('board_restore.name'));
+  bad text;
+BEGIN
+  -- Every trigger outside the schema whose function is in it, on any relation, on or off (the builder
+  -- could switch one on); a range type whose subtype_diff is in it, when the type is outside the
+  -- schema or a column outside it is of the type, its multirange or a domain over either.
+  WITH RECURSIVE kin(t) AS (
+    SELECT r.rngtypid FROM pg_range r JOIN pg_proc p ON p.oid = r.rngsubdiff WHERE p.pronamespace = sid
+    UNION
+    SELECT d.objid FROM kin JOIN pg_depend d ON d.refclassid = 'pg_type'::regclass AND d.refobjid = kin.t AND d.classid = 'pg_type'::regclass
+    JOIN pg_type t ON t.oid = d.objid WHERE t.typtype IN ('m', 'd'))
+  SELECT string_agg(x.what, ', ' ORDER BY x.what) INTO bad FROM (
+    SELECT pg_describe_object('pg_trigger'::regclass, g.oid, 0) AS what
+    FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid JOIN pg_proc p ON p.oid = g.tgfoid
+    WHERE p.pronamespace = sid AND c.relnamespace <> sid
+    UNION ALL
+    SELECT pg_describe_object('pg_type'::regclass, t.oid, 0) FROM kin JOIN pg_type t ON t.oid = kin.t WHERE t.typnamespace <> sid
+    UNION ALL
+    SELECT pg_describe_object(d.classid, d.objid, d.objsubid)
+    FROM kin JOIN pg_depend d ON d.refclassid = 'pg_type'::regclass AND d.refobjid = kin.t AND d.classid = 'pg_class'::regclass
+    JOIN pg_class c ON c.oid = d.objid WHERE c.relnamespace <> sid) x;
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'outside the project''s schema, these would run its functions while the dump is put back: %; the builder drops them first and makes them again afterwards', bad;
+  END IF;
+END
+$$;
 SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
 WHERE datname = 'board' AND usename IN ('project' || :'slot', 'projcmd' || :'slot') AND backend_type = 'client backend';
 ALTER SCHEMA :"name" RENAME TO :"aside";
+ALTER SCHEMA :"aside" OWNER TO db;
 DO $$
 DECLARE
   f record;
@@ -486,6 +551,10 @@ BEGIN
   END LOOP;
 END
 $$;
+REVOKE ALL ON SCHEMA :"aside" FROM PUBLIC, board_ro, board_rw, board_assistant, projcmd1, projcmd2, projcmd3, projcmd4;
+REVOKE ALL ON ALL TABLES IN SCHEMA :"aside" FROM PUBLIC, board_ro, board_rw, board_assistant, projcmd1, projcmd2, projcmd3, projcmd4;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA :"aside" FROM PUBLIC, board_ro, board_rw, board_assistant, projcmd1, projcmd2, projcmd3, projcmd4;
+REVOKE ALL ON ALL ROUTINES IN SCHEMA :"aside" FROM PUBLIC, board_ro, board_rw, board_assistant, projcmd1, projcmd2, projcmd3, projcmd4;
 SQL
 )" || die "the project's schema could not be set aside, so nothing was replaced: $(printf '%s' "$set_aside" | grep -v '^[0-9]*$' | head -n 5 | terminal_safe)"
     aside="$aside_name"
@@ -495,7 +564,7 @@ SQL
     failed="the set-up could not make the schema anew: $(printf '%s' "$out" | head -c 300)"
   fi
   if [[ -z "$failed" ]]; then
-    limit_note="$(limit_temp)" || failed="the database's size could not be read: $limit_note"
+    limit_temp || failed="$limit_note"
   fi
   if [[ -z "$failed" ]]; then
     echo "$limit_note"
@@ -521,7 +590,15 @@ SQL
   # Nothing of it stays: the schema made anew goes, the one set aside comes back.
   report_restore
   if [[ "$there" == 1 ]]; then
-    put_aside_back 2>"$work/err" || die "The dump's schema $project could not be put back, and the project's schema as it was could not be put back in its place either: it is in the schema \"$aside_name\", and $before holds it. $(head -c 300 "$work/err" | terminal_safe)"
+    back=0
+    put_aside_back 2>"$work/err" || back=$?
+    # Said here, and not tried again on the way out.
+    aside=""
+    if [[ "$back" == 2 ]]; then
+      die "The dump's schema $project could not be put back. The project's schema as it was has its name again, but it is still closed: runner/exec/board-db schema $project, as db in $CONTAINER, gives it its owner and rights back; $before holds it as it was. $(head -c 300 "$work/err" | terminal_safe)"
+    elif [[ "$back" != 0 ]]; then
+      die "The dump's schema $project could not be put back, and the project's schema as it was could not be put back in its place either: it is in the schema \"$aside_name\", and $before holds it (to put it back, $put_back_by_hand). $(head -c 300 "$work/err" | terminal_safe)"
+    fi
   else
     as_db -v name="$project" <<<'DROP SCHEMA IF EXISTS :"name" CASCADE' >/dev/null 2>&1 || true
   fi
@@ -746,7 +823,7 @@ $failed"
   echo "Made the projects' schemas: $(IFS=,; echo "${made_projects[*]}" | sed 's/,/, /g')"
 fi
 
-limit_note="$(limit_temp)" \
+limit_temp \
   || die "the temporary files of the restore could not be limited, so it was not begun; the database is now empty, and $before holds what was in it: $(printf '%s' "$limit_note" | terminal_safe)"
 echo "$limit_note"
 

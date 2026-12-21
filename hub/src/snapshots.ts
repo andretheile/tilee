@@ -131,6 +131,21 @@ function snapshotPathWidget(rel: string, view: BoardView): string | null {
 
 type FilesCheck = { ok: true } | { ok: false; status: 400 | 413; code: string; message: string };
 
+/** The refusal of a path that is none of a snapshot's (snapshotPathWidget). */
+function invalidPath(rel: string, view: BoardView): FilesCheck & { ok: false } {
+  return {
+    ok: false,
+    status: 400,
+    code: 'invalid_path',
+    message: `"${rel.slice(0, 200)}" may not be uploaded: allowed are board.json, theme.json, widgets/<name>/index.html and widgets/<name>/widget.json${view === 'draft' ? ', and playbooks/<name>.md' : ' (a playbook only in a draft)'}`,
+  };
+}
+
+/** The refusal of a snapshot with more tiles than a board may have; `count` says how many it has. */
+function tooManyWidgets(count: string): FilesCheck & { ok: false } {
+  return { ok: false, status: 413, code: 'too_many_widgets', message: `the snapshot has ${count} widgets; at most ${SNAPSHOT_MAX_WIDGETS} are allowed` };
+}
+
 /**
  * Paths and limits of an upload of `view`. A playbook goes only into a draft, at most
  * PLAYBOOK_LIMITS.bytes, and counts as its tile: a published view never holds one.
@@ -140,14 +155,7 @@ export function checkSnapshotFiles(files: Readonly<Record<string, string>>, view
   let total = 0;
   for (const [rel, text] of Object.entries(files)) {
     const widget = snapshotPathWidget(rel, view);
-    if (widget === null) {
-      return {
-        ok: false,
-        status: 400,
-        code: 'invalid_path',
-        message: `"${rel.slice(0, 200)}" may not be uploaded: allowed are board.json, theme.json, widgets/<name>/index.html and widgets/<name>/widget.json${view === 'draft' ? ', and playbooks/<name>.md' : ' (a playbook only in a draft)'}`,
-      };
-    }
+    if (widget === null) return invalidPath(rel, view);
     if (widget) widgets.add(widget);
     const bytes = Buffer.byteLength(text, 'utf8');
     if (bytes > SNAPSHOT_MAX_FILE_BYTES) {
@@ -159,7 +167,7 @@ export function checkSnapshotFiles(files: Readonly<Record<string, string>>, view
     total += bytes;
   }
   if (widgets.size > SNAPSHOT_MAX_WIDGETS) {
-    return { ok: false, status: 413, code: 'too_many_widgets', message: `the snapshot has ${widgets.size} widgets; at most ${SNAPSHOT_MAX_WIDGETS} are allowed` };
+    return tooManyWidgets(String(widgets.size));
   }
   if (total > SNAPSHOT_MAX_BYTES) {
     return { ok: false, status: 413, code: 'snapshot_too_large', message: `the snapshot has ${total} bytes; at most 8 MB are allowed` };
@@ -258,8 +266,19 @@ export async function checkSnapshotUpload(body: Uint8Array, view: BoardView): Pr
     return { ok: false, status: 400, code: 'invalid_body', message: 'commit must be a commit sha' };
   }
   const files: Record<string, string> = {};
-  for (const [rel, text] of Object.entries(raw.files)) {
+  // The path and the count of tiles are checked as each file is taken, before the work of taking it:
+  // a body of very many names is refused at its first name that is none of a snapshot's, or at the
+  // first tile past the limit, so this loop runs at most as often as a snapshot may have files, and
+  // not as often as the body has names. checkSnapshotFiles then checks the sizes. The loop goes over
+  // the names alone, as a list of each name with its text would be made for all of them first.
+  const widgets = new Set<string>();
+  for (const rel of Object.keys(raw.files)) {
+    const text: unknown = raw.files[rel];
     if (typeof text !== 'string') return { ok: false, status: 400, code: 'invalid_body', message: `files["${rel.slice(0, 200)}"] must be a string` };
+    const widget = snapshotPathWidget(rel, view);
+    if (widget === null) return invalidPath(rel, view);
+    if (widget) widgets.add(widget);
+    if (widgets.size > SNAPSHOT_MAX_WIDGETS) return tooManyWidgets(`more than ${SNAPSHOT_MAX_WIDGETS}`);
     // As the file reads back once stored: UTF-8 has no lone surrogates.
     Object.defineProperty(files, rel, { value: wellFormed(text), enumerable: true, writable: true, configurable: true });
   }

@@ -45,11 +45,34 @@
 # subreaper first: whatever the program starts stays below the service's handler, also a process
 # that detaches itself, and all of it is ended when the program ends or the caller goes away.
 #
+# A user whose runs belong to different tiles (script, job, a connector's tile users; 'fresh' in its
+# policy) keeps nothing from one run to the next: before a run starts while none of that user runs,
+# the listener ends every process of the user and empties its home, and it removes what the user has
+# in /tmp, /var/tmp and /dev/shm; it does the same whenever it ends every process of the user. A run
+# is refused while a process of the user is left or the home could not be emptied; what could not be
+# removed in /tmp, /var/tmp and /dev/shm is logged and refuses nothing, since another user may have
+# put it into a folder of this one's. The run's temporary folder is in that home (TMPDIR), and
+# Python's user site is off (PYTHONNOUSERSITE). So no file that one tile's
+# script or job leaves (a .pth file, a ~/.gitconfig, a ~/.curlrc) is read by the next tile's run,
+# which holds that tile's secrets. The runner runs the scripts one at a time and the jobs one at a
+# time (ScriptSlot, Jobs), which is what keeps one run from meeting another of the same user.
+#
 # A third check for work and quiet, which a CLI user asks for an agent's commands: the runner tells
 # their services which CLI processes belong to the run that is going (`{"control": "roots",
 # "pids"}`: the builder run's for work, the assistant or routine run's for quiet), and a CLI user's
 # request is taken only from a process that descends from one of them. Without it the commands of an
 # assistant run could run as work, and so with the builder run's rights.
+#
+# Most services (work, quiet, script, job, a connector's tile users, a project's users and its
+# command users; board-start, KEEPERS) run with their user as the effective id only and a keeper's id
+# as the real and saved one, so that no process of their user can signal, stop or trace them or their
+# handlers; what they start is their user alone (spawn), and a child that is their user alone ends
+# every process of it (end_everything_apart). A handler therefore outlives such an end, and one that
+# was still reading its request when the end came could start the program after it. So every end is
+# written into a pipe of its own (one per stretch between two ends, which every handler started in it
+# holds), and a program is started only after it is its user alone and that pipe holds no end yet:
+# a start that comes after an end is refused (ECANCELED), and one that came before is ended by it.
+# The services of the CLIs' users and the mail helper's run with their user's ids.
 
 import errno
 import fcntl
@@ -63,7 +86,7 @@ import socket
 import struct
 import sys
 import time
-from stat import S_ISDIR
+from stat import S_ISDIR, S_IMODE
 
 DIR = '/run/board'
 MAX_REQUEST = 1 << 20
@@ -238,8 +261,8 @@ def others_of_my_user():
     """
     The living processes of this process's user, this one aside (zombies are already ended): those
     whose real or saved user id is this process's effective one, which are those kill(-1) reaches.
-    (A project's service and its handlers have the project's user only as their effective id: they
-    are not among the project's processes.)
+    (A service with a keeper's id and its handlers have the service's user only as their effective
+    id: they are not among that user's processes.)
     """
     me, mine = os.getpid(), os.geteuid()
     out = []
@@ -324,15 +347,16 @@ def end_everything(seconds=END_ALL_SECONDS, refused=None):
 
 def end_everything_apart(seconds):
     """
-    A project's service runs with the project's user as its effective id only, and an id of its own
+    A service with a keeper's id (a project's, its command user's, work's, quiet's, script's, job's,
+    a connector's tile user's) runs with its user as its effective id only, and an id of its own
     (its keeper's, which no file and no other process has) as its real and saved one, so that no
-    process of the project can signal or trace it, nor its handlers. kill(-1) from the service would
-    reach those too (they share its real id); so a child that is the project's user alone sends it,
-    which reaches the project's processes and nothing else. That child can be signalled by the
-    project's processes: ended or stopped before its signal goes. So the service never waits for it
-    without a bound: it watches the child (a stop too), ends a child that was stopped or took too
-    long, and tries with a new one until the time is up. Returns (ended, left) as end_everything;
-    left > 0 when the project's processes kept every child from its signal.
+    process of its user can signal or trace it, nor its handlers. kill(-1) from the service would
+    reach those too (they share its real id); so a child that is the user alone sends it, which
+    reaches the user's processes and nothing else. That child can be signalled by the user's
+    processes: ended or stopped before its signal goes. So the service never waits for it without a
+    bound: it watches the child (a stop too), ends a child that was stopped or took too long, and
+    tries with a new one until the time is up. Returns (ended, left) as end_everything; left > 0 when
+    the user's processes kept every child from its signal.
     """
     deadline = time.monotonic() + seconds
     before = len(others_of_my_user())
@@ -366,7 +390,7 @@ def end_everything_apart(seconds):
         got, reaped = _answer_of(pid, r, deadline)
         os.close(r)
         if not reaped:
-            # Stopped, or not done in time: it goes (the service may signal it, it is the project's user).
+            # Stopped, or not done in time: it goes (the service may signal it, it is the user alone).
             try:
                 os.kill(pid, signal.SIGKILL)
             except OSError:
@@ -466,10 +490,12 @@ def close_all_but(keep):
     os.closerange(low, 65536)
 
 
-def spawn(argv, env, cwd, fds, targets=(0, 1, 2)):
+def spawn(argv, env, cwd, fds, targets=(0, 1, 2), ends=None):
     """
     Starts argv in a session of its own, with each descriptor of `fds` as the number at the same
-    place in `targets`, and nothing else open. Raises OSError when it cannot start.
+    place in `targets`, and nothing else open. Raises OSError when it cannot start, ECANCELED when
+    `ends` (the read end of the listener's pipe of ends, serve) holds an end: every process of the
+    user was ended after the handler was started.
     """
     r, w = os.pipe2(os.O_CLOEXEC)
     pid = os.fork()
@@ -478,11 +504,17 @@ def spawn(argv, env, cwd, fds, targets=(0, 1, 2)):
         try:
             os.close(r)
             if os.getuid() != os.geteuid():
-                # A project's service has the project's user as its effective id only; what it
+                # A service with a keeper's id has its user as its effective id only; what it
                 # starts is that user and nothing else.
                 step = 'setresuid'
                 uid = os.geteuid()
                 os.setresuid(uid, uid, uid)
+            if ends is not None:
+                # Only now, as the user alone, which an end's signal reaches: an end that comes
+                # after this look ends the program; one that came before is in the pipe.
+                step = 'start'
+                if select.select([ends], [], [], 0)[0]:
+                    raise OSError(errno.ECANCELED, 'every process of the user was ended meanwhile')
             os.setsid()
             # Every descriptor that is still needed moves above every number it may become, so that
             # no dup2 below overwrites one that comes later; the error pipe moves too.
@@ -526,6 +558,217 @@ def spawn(argv, env, cwd, fds, targets=(0, 1, 2)):
     return pid
 
 
+# --------------------------------------------------------------------------- a home of its own for every run
+
+# The folders every user may write. What a user with 'fresh' has there is removed between its runs,
+# as runner/exec/board-command does for a project's command user.
+SHARED_TMP = ('/tmp', '/var/tmp', '/dev/shm')
+# A run's temporary folder, made in the emptied home.
+RUN_TMP = 'tmp'
+# One clearing removes at most this many entries, and goes at most this many folders deep before it
+# moves the folder below up to the top to take it apart there. A home that holds more is cleared
+# further by the next try; until it is empty, no run starts.
+CLEAR_MAX_ENTRIES = 500_000
+CLEAR_MAX_DEPTH = 64
+CLEAR_PASSES = 64
+_OPEN_DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+
+
+def fresh_home():
+    """The home of this service's user, which is emptied before each of its runs (tests set another)."""
+    return pwd.getpwuid(os.geteuid()).pw_dir
+
+
+def _count(budget):
+    budget[0] -= 1
+    if budget[0] < 0:
+        raise OSError(errno.E2BIG, f'more than {CLEAR_MAX_ENTRIES} entries')
+
+
+def _open_listing(parent, name):
+    """
+    The folder `name` in `parent`, opened without following a link, and the entries it holds, read a
+    few at a time as they are walked (os.scandir on the descriptor), never all of them at once:
+    (descriptor, entries). The caller closes both.
+    """
+    fd = os.open(name, _OPEN_DIR, dir_fd=parent)
+    try:
+        return fd, os.scandir(fd)
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _remove(top, parent, name, budget):
+    """
+    Removes `name` in the folder `parent` and everything below it, without following a link and
+    without recursion; a folder its user closed is opened first. A folder deeper than
+    CLEAR_MAX_DEPTH moves up into `top` under a new name, for a later pass. Returns whether
+    something moved up.
+
+    Each entry is removed as soon as the walk has read it. That misses none: an entry removed from a
+    folder after it was read changes nothing about which of the others a later read returns (POSIX
+    leaves open only whether an entry added or removed meanwhile is returned itself), so each entry
+    that was there when the folder was opened is returned once. What moves up into `top` meanwhile
+    may be returned or not, which is why the caller makes another pass when something moved.
+    """
+    try:
+        st = os.lstat(name, dir_fd=parent)
+    except FileNotFoundError:
+        return False
+    _count(budget)
+    if not S_ISDIR(st.st_mode):
+        os.unlink(name, dir_fd=parent)
+        return False
+    moved = False
+    os.chmod(name, 0o700, dir_fd=parent, follow_symlinks=False)
+    stack = [(parent, name, *_open_listing(parent, name))]
+    try:
+        while stack:
+            up, own, fd, entries = stack[-1]
+            for found in entries:
+                entry = found.name
+                try:
+                    est = os.lstat(entry, dir_fd=fd)
+                except FileNotFoundError:
+                    continue
+                if not S_ISDIR(est.st_mode):
+                    _count(budget)
+                    os.unlink(entry, dir_fd=fd)
+                    continue
+                if len(stack) >= CLEAR_MAX_DEPTH:
+                    os.rename(entry, f'.board-clear-{os.urandom(8).hex()}', src_dir_fd=fd, dst_dir_fd=top)
+                    moved = True
+                    continue
+                _count(budget)
+                os.chmod(entry, 0o700, dir_fd=fd, follow_symlinks=False)
+                stack.append((fd, entry, *_open_listing(fd, entry)))
+                break
+            else:
+                stack.pop()
+                entries.close()
+                os.close(fd)
+                os.rmdir(own, dir_fd=up)
+    finally:
+        for _up, _own, fd, entries in stack:
+            entries.close()
+            os.close(fd)
+    return moved
+
+
+def _clear_folder(folder, uid, mine_only, budget):
+    """
+    Removes every entry in `folder` (with `mine_only`, every one that belongs to `uid`; another
+    user's is passed and costs nothing of the budget), walking it as _remove walks a folder, and
+    stops where the budget ends (E2BIG). Returns the problems.
+    """
+    try:
+        fd = os.open(folder, _OPEN_DIR)
+    except FileNotFoundError:
+        return [] if mine_only else [f'{folder} is missing']
+    except OSError as e:
+        return [f'{folder}: {e.strerror or e}']
+    problems = []
+    try:
+        if not mine_only:
+            st = os.fstat(fd)
+            if st.st_uid != uid:
+                return [f'{folder} does not belong to uid {uid}']
+            # Closed to everybody else again, whatever a run before made of it.
+            if S_IMODE(st.st_mode) != 0o700:
+                os.fchmod(fd, 0o700)
+        for _ in range(CLEAR_PASSES):
+            again = False
+            problems = []
+            with os.scandir(fd) as entries:
+                for found in entries:
+                    name = found.name
+                    try:
+                        if mine_only and os.lstat(name, dir_fd=fd).st_uid != uid:
+                            continue
+                        again = _remove(fd, fd, name, budget) or again
+                    except FileNotFoundError:
+                        pass
+                    except OSError as e:
+                        problems.append(f'{os.path.join(folder, name)}: {e.strerror or e}')
+                        if e.errno == errno.E2BIG:
+                            return problems
+            if not again:
+                return problems
+        return problems or [f'{folder} still holds folders after {CLEAR_PASSES} passes']
+    finally:
+        os.close(fd)
+
+
+def clear_leftovers(home, uid, shared=None):
+    """
+    Empties `home` (which stays, closed to everybody else) and removes every entry of `uid` in the
+    folders every user may write (`shared`, SHARED_TMP by default). Called with no process of the
+    user left. Returns (problems in the home, problems in the shared folders), each a list of text:
+    a home that is not empty is a reason to refuse a run; a leftover in a shared folder is not, since
+    another user may have put it into a folder of this one's, and the run's TMPDIR is in its home.
+    """
+    budget = [CLEAR_MAX_ENTRIES]
+    in_home = _clear_folder(home, uid, False, budget)
+    in_shared = []
+    for folder in SHARED_TMP if shared is None else shared:
+        in_shared += _clear_folder(folder, uid, True, budget)
+    return in_home, in_shared
+
+
+def run_tmp(home, uid):
+    """The run's temporary folder in its home: made, or one there already that belongs to `uid` and is no link."""
+    path = os.path.join(home, RUN_TMP)
+    try:
+        os.mkdir(path, 0o700)
+    except FileExistsError:
+        st = os.lstat(path)
+        if not S_ISDIR(st.st_mode) or st.st_uid != uid:
+            raise OSError(errno.EEXIST, f'{path} is not a folder of uid {uid}')
+    return path
+
+
+# Node's compile cache of a CLI user's programs, below its home, which nobody else may enter.
+# GitHub Copilot CLI turns the cache on at its start (module.enableCompileCache()), and Node keeps it
+# in the temporary folder unless NODE_COMPILE_CACHE names another: a run's TMPDIR is the kind's
+# folder that the CLI shares with its command user (/tmp/board/builder, /tmp/board/assistant), where
+# the cache's folders are made writable for that group, so that a command could put a file of its own
+# in place of an entry, which the CLI's Node would load at its next start as the compiled form of its
+# own code. So every program a CLI user's service starts gets this folder, made 0700, for every CLI
+# alike; a command never gets it (without_shim), and without it the cache is off.
+COMPILE_CACHE = ('.cache', 'node-compile-cache')
+
+
+def own_compile_cache(home, uid):
+    """
+    ~/.cache/node-compile-cache in `home`: each folder made (0700) where it is missing, none of them
+    followed when it is a link, and the last one belonging to `uid` and closed to everybody else.
+    None when that cannot be.
+    """
+    fd = None
+    try:
+        fd = os.open(home, _OPEN_DIR)
+        for name in COMPILE_CACHE:
+            try:
+                os.mkdir(name, 0o700, dir_fd=fd)
+            except FileExistsError:
+                pass
+            inner = os.open(name, _OPEN_DIR, dir_fd=fd)
+            os.close(fd)
+            fd = inner
+        st = os.fstat(fd)
+        if st.st_uid != uid:
+            return None
+        if S_IMODE(st.st_mode) & 0o077:
+            os.fchmod(fd, 0o700)
+        return os.path.join(home, *COMPILE_CACHE)
+    except OSError:
+        return None
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
 # --------------------------------------------------------------------------- the service
 
 def log(service, event, **fields):
@@ -564,15 +807,17 @@ def serve(service, policy, base=DIR, ready=None, listener=None):
     the mail helper only, 'command': uids that may start the command helper only, 'end-all': uids that may
     end every process of this user, 'roots': uids that name the processes a 'run' request must
     descend from (and with it, that the check applies), 'idle-end': True to end every process of this
-    user whenever its last handler has ended}. `ready` is called once the socket listens.
+    user whenever its last handler has ended, 'fresh': True to start every run with an empty home
+    (the top of this file)}. `ready` is called once the socket listens.
 
     `listener` is the listening socket the start program set up as root; only
-    with it does the service end processes with one signal to all of its user. Without it
-    (tests on one machine, where every service is the developer) it binds its own socket in `base`
-    and ends nothing.
+    with it does the service end processes with one signal to all of its user, and empty its home.
+    Without it (tests on one machine, where every service is the developer) it binds its own socket
+    in `base` and ends and removes nothing.
     """
     roots = [] if 'roots' in policy else None
     handed = listener is not None
+    fresh = handed and bool(policy.get('fresh'))
     if listener is None:
         folder = os.path.join(base, service)
         listener = bind_listener(os.path.join(folder, 'exec.sock'))
@@ -584,10 +829,37 @@ def serve(service, policy, base=DIR, ready=None, listener=None):
     notes_r, notes_w = os.pipe2(os.O_CLOEXEC | os.O_NONBLOCK) if roots is not None else (None, None)
     bridged = 0
     log(service, 'listening', handed=str(handed).lower())
-    if ready:
-        ready()
+
+    # What the last clearing could not remove from the home (None when it did not clear).
+    home_left = [None]
+    # The pipe of ends (the top of this file): every end writes a byte into the current one, which
+    # nobody reads, and the next handlers get a new one. A handler keeps the read end of its own; its
+    # program starts only while that holds nothing (spawn).
+    ends = list(os.pipe2(os.O_CLOEXEC))
+
+    def clear(why):
+        """Empties the home and the user's entries in the shared folders; returns the home's problems."""
+        try:
+            in_home, in_shared = clear_leftovers(fresh_home(), os.geteuid())
+        except Exception as e:  # noqa: BLE001
+            in_home, in_shared = [failure_text(e)], []
+        if in_home or in_shared:
+            log(service, 'clear-incomplete', why=why, home=json.dumps('; '.join(in_home[:3])), shared=json.dumps('; '.join(in_shared[:3])))
+        return in_home
 
     def end_now(why, by=None):
+        # First the pipe, then the signal: a start that looks after this is refused, and one that
+        # looked before is already its user's alone, which the signal reaches. Without a new pipe
+        # (no descriptor left) the marked one stays, and every start is refused until an end has one.
+        try:
+            following = os.pipe2(os.O_CLOEXEC)
+        except OSError:
+            following = None
+        os.write(ends[1], b'e')
+        if following is not None:
+            for fd in ends:
+                os.close(fd)
+            ends[:] = following
         refused = []
         try:
             ended, left = end_everything(refused=refused) if handed else (0, 0)
@@ -603,7 +875,24 @@ def serve(service, policy, base=DIR, ready=None, listener=None):
         if ended or left or refused or by is not None:
             log(service, 'ended-all', why=why, processes=ended, left=left, **({'by': by} if by is not None else {}),
                 **({'refused': len(refused)} if refused else {}))
+        # With nothing of the user left, nothing it left behind stays either (a run's files may hold
+        # its secrets). The next run checks again before it starts.
+        home_left[0] = clear(why) if fresh and not left else None
         return ended, left
+
+    def fresh_start():
+        """Before a run while none of the user runs: why it may not start (text), or None."""
+        _ended, left = end_now('before-run')
+        if left:
+            return f'{left} processes of {service} are still there'
+        problems = home_left[0]
+        return f'what the last run left in its home could not be removed ({problems[0]})' if problems else None
+
+    if fresh:
+        # A service started anew (after the container's or its own end) finds what a run left.
+        end_now('start')
+    if ready:
+        ready()
 
     me = os.getpid()
     while True:
@@ -696,13 +985,25 @@ def serve(service, policy, base=DIR, ready=None, listener=None):
                         send(conn, {'refused': f'uid {uid} may not ask the {service} service for {control}'})
                     conn.close()
                     continue
+            # A run while none of this user runs starts with nothing of the runs before (the top of
+            # this file); here in the listener, before the handler exists, so that nothing of the
+            # user is alive meanwhile.
+            unfit = fresh_start() if fresh and not handlers else None
+            if unfit:
+                log(service, 'refused', uid=uid, reason=json.dumps(unfit))
+                send(conn, {'refused': f'the {service} service did not start the run: {unfit}'})
+                for fd in early[1] if early else []:
+                    os.close(fd)
+                conn.close()
+                continue
             pid = os.fork()
             if pid == 0:
                 listener.close()
                 if notes_r is not None:
                     os.close(notes_r)
+                os.close(ends[1])
                 try:
-                    handle(service, conn, uid, allowed, early, None if roots is None else (peer, list(roots)), notes_w)
+                    handle(service, conn, uid, allowed, early, None if roots is None else (peer, list(roots)), notes_w, fresh, ends[0])
                 except Exception as e:  # noqa: BLE001
                     log(service, 'handler-failed', uid=uid, error=json.dumps(failure_text(e)))
                     send(conn, {'refused': f'the {service} service failed: {e}'})
@@ -781,7 +1082,7 @@ def is_exec_server(argv):
     return list(argv) == CODEX_EXEC_SERVER
 
 
-def handle(service, conn, uid, allowed, early=None, roots=None, notes=None):
+def handle(service, conn, uid, allowed, early=None, roots=None, notes=None, fresh=False, ends=None):
     me = pwd.getpwuid(os.geteuid())
     raw, fds = early if early else read_request(conn)
     try:
@@ -819,9 +1120,30 @@ def handle(service, conn, uid, allowed, early=None, roots=None, notes=None):
         return
     env = filter_env(service, req.get('env', {}))
     env.update(HOME=me.pw_dir, USER=me.pw_name, LOGNAME=me.pw_name)
+    if service in CLI_USERS:
+        # Node's compile cache in the CLI user's own home, never in the shared TMPDIR; off where
+        # that folder cannot be had (COMPILE_CACHE).
+        cache = own_compile_cache(me.pw_dir, os.geteuid())
+        if cache:
+            env['NODE_COMPILE_CACHE'] = cache
+        else:
+            env.pop('NODE_COMPILE_CACHE', None)
+            env['NODE_DISABLE_COMPILE_CACHE'] = '1'
+    if fresh:
+        # The emptied home, its temporary folder in it, and no user site: even a .pth file that got
+        # there is not loaded.
+        try:
+            home = fresh_home()
+            env.update(HOME=home, TMPDIR=run_tmp(home, os.geteuid()), PYTHONNOUSERSITE='1')
+        except OSError as e:
+            for fd in fds:
+                os.close(fd)
+            log(service, 'refused', uid=uid, reason=json.dumps(f'no temporary folder: {e.strerror or e}'))
+            send(conn, {'refused': f'the {service} service did not start the run: no temporary folder ({e.strerror or e})'})
+            return
     set_subreaper()
     try:
-        pid = spawn(req['argv'], env, req['cwd'], fds, targets)
+        pid = spawn(req['argv'], env, req['cwd'], fds, targets, ends)
     except OSError as e:
         for fd in fds:
             os.close(fd)
@@ -1219,6 +1541,9 @@ HANDED_OVER = ('claude', 'codex', 'copilot', 'agy', 'opencode', 'grok')
 # GROK_ variables (its launcher's and permission settings among them) and CURSOR_ ones of the agent
 # harness it is built on (CURSOR_AGENT, CURSOR_API_ENDPOINT and more; seen with 2.0.15).
 CLI_OWN_PREFIXES = ('ANTIGRAVITY_', 'AGY_', 'OPENCODE_', 'GROK_', 'CURSOR_')
+# And what a CLI user's service gives every CLI: its compile cache of Node in the CLI's home
+# (COMPILE_CACHE), which no command may use, and whose folder its user cannot enter anyway.
+CLI_OWN_NAMES = ('NODE_COMPILE_CACHE', 'NODE_DISABLE_COMPILE_CACHE')
 # The users whose CLI may use the bridge.
 BRIDGED = ('codex',)
 # The kind of run (BOARD_RUN_MODE, which the runner gives the CLI) and the user its commands run as.
@@ -1253,10 +1578,10 @@ def without_shim(env, shim_dir, homes=None):
     """
     The environment a command gets: the shim's folder off the search path, and every entry that lies
     in a CLI's home (the Antigravity CLI puts its own ~/.gemini/antigravity-cli/bin first),
-    and no variable of a CLI's own (CLI_OWN_PREFIXES).
+    and no variable of a CLI's own (CLI_OWN_PREFIXES, CLI_OWN_NAMES).
     """
     homes = cli_homes() if homes is None else homes
-    out = {k: v for k, v in env.items() if not k.startswith(CLI_OWN_PREFIXES)}
+    out = {k: v for k, v in env.items() if not k.startswith(CLI_OWN_PREFIXES) and k not in CLI_OWN_NAMES}
     if 'PATH' in out:
         def keep(p):
             if not p:

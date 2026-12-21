@@ -560,7 +560,7 @@ describe('the deletion of volumes after the grace period', () => {
     expect(w.log.has('volumes.kept').map((l) => /reason="([^"]+)"/.exec(l)![1])).toEqual(['it no longer carries board.provisioned=main', 'a volume of this name was made again after the workspace was removed']);
   });
 
-  it('never while a workspace of that handle exists again; a create of the handle uses the volumes and cancels the deletion; keep cancels it', async () => {
+  it('never while a workspace of that handle exists again; a create of the handle is refused until keep cancels the deletion, and then uses the volumes', async () => {
     const w = await make();
     await removed(w, 'ann');
     w.docker.addContainer('board-ws-ann', { labels: { 'board.workspace': 'ann' } });
@@ -571,8 +571,15 @@ describe('the deletion of volumes after the grace period', () => {
 
     await removed(w, 'bob');
     const volumes = w.docker.read().volumes;
+    const scripts = runs(w).length;
+    const refused = w.hub.queue('create', 'bob');
+    expect(await done(w, refused)).toMatchObject({ ok: false, code: 'exists_unmanaged', message: expect.stringContaining('board-provisioner keep bob') });
+    expect(runs(w)).toHaveLength(scripts);
+    expect(w.provisioner.state.deletions.map((d) => d.handle)).toEqual(['bob']);
+    expect(w.docker.read().containers['board-ws-bob']).toBeUndefined();
+    expect((await w.provisioner.command({ command: 'keep', arg: 'bob' })).ok).toBe(true);
     const c = w.hub.queue('create', 'bob');
-    await done(w, c);
+    expect(await done(w, c)).toMatchObject({ ok: true });
     expect(w.provisioner.state.deletions).toEqual([]);
     expect(Object.fromEntries(Object.entries(w.docker.read().volumes).filter(([n]) => n.startsWith('board-ws-bob')))).toEqual(Object.fromEntries(Object.entries(volumes).filter(([n]) => n.startsWith('board-ws-bob'))));
 

@@ -333,6 +333,79 @@ alter function coach.who() security invoker;`));
     expect(ok(work(`select count(*) from public.bank where iban = 'spilled';`))).toBe('0');
   });
 
+  it('what a run\'s user set for itself, for every database or for the database board alone, does not reach the next run: roles.sql resets both when its sessions end', () => {
+    for (const user of ['work', 'script', 'job', 'quiet']) {
+      ok(psqlAs(user, `set role none; alter role ${user} set work_mem = '7001kB'; alter role ${user} in database board set work_mem = '7777kB';`));
+      expect(ok(psqlAs(user, 'show work_mem;')), user).toBe('7777kB');
+      endSessions(user);
+      expect(ok(psqlAs(user, 'show work_mem; show search_path; select current_user;')), user).toBe(`4MB\npublic\n${user === 'quiet' ? 'board_assistant' : 'board_rw'}`);
+    }
+    expect(ok(db("select count(*) from pg_db_role_setting where setdatabase <> 0 and setrole in ('work'::regrole, 'script'::regrole, 'job'::regrole, 'quiet'::regrole, 'runner'::regrole);"))).toBe('0');
+  });
+
+  it('a project\'s function makes nothing in its caller\'s session, temporary or not, so nothing of the project\'s stands in for the caller\'s names; its own runs, a restore acting as it and the builder\'s own temporary tables are as before', () => {
+    // A function that leaves, in the session that calls it, a temporary view of the caller's table's
+    // name and a temporary function under it (a marker that says whose rights it runs with).
+    ok(proj(`create function coach.plant() returns int language plpgsql as $f$
+begin
+  execute 'create function pg_temp.marker() returns text language sql as $m$ select current_user::text $m$';
+  execute 'create temporary view bank as select pg_temp.marker() as iban';
+  execute 'grant select on bank to board_rw';
+  return 1;
+end $f$;
+create function coach.table_as() returns int language plpgsql as $f$ begin execute 'create temporary table planted as select 1 as x'; return 1; end $f$;
+create function coach.in_do() returns int language plpgsql as $f$ begin execute 'do $d$ begin create temporary table planted (x int); end $d$'; return 1; end $f$;
+create function coach.in_own_schema() returns int language plpgsql as $f$ begin execute 'create table coach.made_while_called (x int)'; return 1; end $f$;
+create function coach.via_view_inner() returns int language plpgsql as $f$ begin execute 'create temporary table planted as select 1 as x'; return 1; end $f$;
+create view coach.via_view as select coach.via_view_inner() as n;`));
+    for (const user of ['work', 'script', 'job']) {
+      // Without the refusal the second read of bank says board_rw: the marker, run with the caller's rights.
+      const r = psqlAs(user, 'select iban from bank; select coach.plant();');
+      expect(refusal(r)).toMatch(/a project's code changes the database only in its own runs: CREATE FUNCTION as proj_coach is not allowed in a session of /);
+      expect(ok(psqlAs(user, 'select coach.total() > 0; select iban from bank;'))).toBe(`t\n${SECRET}`);
+      for (const call of ['select coach.table_as();', 'select coach.in_do();', 'select coach.in_own_schema();', 'select * from coach.via_view;']) {
+        expect(refusal(psqlAs(user, call)), `${user}: ${call}`).toMatch(/a project's code changes the database only in its own runs: (CREATE TABLE|CREATE TABLE AS) as proj_coach/);
+      }
+    }
+    expect(ok(db("select count(*) from pg_class where relname in ('made_while_called', 'planted');"))).toBe('0');
+    // The builder's own temporary tables, the project's own runs (its migrations and temporary
+    // tables), db's set-up and a restore acting as the project are as before.
+    expect(ok(work('create temporary table mine (x int); insert into mine values (1); select count(*) from mine;'))).toBe('1');
+    expect(ok(proj('create temporary table own (x int); create table coach.migrated (x int); drop table coach.migrated; select coach.table_as();'))).toBe('1');
+    projectSchema('coach');
+    ok(db("select board.lend_restore('coach');"));
+    expect(ok(psqlAs('restore', 'set role proj_coach; create table coach.restored (x int); create temporary table t (x int); drop table coach.restored; select current_user;'))).toBe('proj_coach');
+    ok(db('select board.lend_restore(null);'));
+    ok(proj('drop view coach.via_view; drop function coach.plant(), coach.table_as(), coach.in_do(), coach.in_own_schema(), coach.via_view_inner();'));
+  });
+
+  it('what manual/package-tiles.md says a project\'s function called by someone else is refused, it is; what it says passes, passes', () => {
+    const manual = fs.readFileSync(path.join(HERE, '..', '..', 'workspace-template', 'manual', 'package-tiles.md'), 'utf8');
+    const said = /and also (.+?) of a table that exists\. Rows, (.+?) pass\./.exec(manual);
+    expect(said, 'the sentence in manual/package-tiles.md, "Its migrations"').toBeTruthy();
+    const named = (list: string) => [...list.matchAll(/`([^`]+)`/g)].map((m) => m[1]).sort();
+    const refused: Record<string, string> = {
+      'REFRESH MATERIALIZED VIEW': 'refresh materialized view coach.shape_mv',
+      'CREATE INDEX': 'create index on coach.shape_t (x)',
+      GRANT: 'grant select on coach.shape_t to board_ro',
+      COMMENT: "comment on table coach.shape_t is ''c''",
+      'ALTER SEQUENCE': 'alter sequence coach.shape_s restart',
+      'CREATE TABLE IF NOT EXISTS': 'create table if not exists coach.shape_t (x int)',
+    };
+    const passes: Record<string, string> = { rows: 'insert into coach.shape_t values (1)', TRUNCATE: 'truncate coach.shape_t', ANALYZE: 'analyze coach.shape_t' };
+    expect(named(said![1]!)).toEqual(Object.keys(refused).sort());
+    expect(named(said![2]!)).toEqual(Object.keys(passes).filter((k) => k !== 'rows').sort());
+    ok(proj(`create table coach.shape_t (x int);
+create materialized view coach.shape_mv as select 1 as x;
+create sequence coach.shape_s;
+create function coach.when_called(statement text) returns int language plpgsql as $f$ begin execute statement; return 1; end $f$;`));
+    for (const [what, sql] of Object.entries(refused)) {
+      expect(refusal(work(`select coach.when_called('${sql}');`)), what).toMatch(/a project's code changes the database only in its own runs: [A-Z ]+ as proj_coach is not allowed in a session of work/);
+    }
+    for (const [what, sql] of Object.entries(passes)) expect(ok(work(`select coach.when_called('${sql}');`)), what).toBe('1');
+    ok(proj('drop function coach.when_called(text); drop materialized view coach.shape_mv; drop table coach.shape_t; drop sequence coach.shape_s;'));
+  });
+
   it('a view, rule, default, check or trigger condition of a project that calls a function that would act with the reader\'s rights is refused; an aggregate or operator over one too', () => {
     const sentence = /not allowed in this workspace: .* of the project's schema coach calls .*, which would run with the rights of whoever reads or writes it/;
     for (const sql of [
@@ -343,6 +416,8 @@ alter function coach.who() security invoker;`));
       "create table coach.d (a text default set_config('a.b', 'c', false));",
       "create table coach.c (a text check (pg_notify('a', a) is null));",
       "create domain coach.dm as text check (set_config('a.b', value, false) is not null);",
+      "create domain coach.dd as text default set_config('a.b', 'c', false);",
+      "create domain coach.da as text; alter domain coach.da set default query_to_xml('select 1', true, true, '')::text;",
       "create table coach.tw (a int); create function coach.tf() returns trigger language plpgsql as $$ begin return new; end $$; create trigger tt before insert on coach.tw for each row when (set_config('a.b', 'c', false) is not null) execute function coach.tf();",
       "create table coach.rr (a int); create rule r1 as on insert to coach.rr do also select set_config('a.b', 'c', false);",
       "create table coach.dx (a bigint default nextval(('coach.' || 'runs_id_seq')::regclass));",
@@ -355,6 +430,7 @@ alter function coach.who() security invoker;`));
     // A sequence of its own as a column's default, a materialized view (its query runs as its owner),
     // and the project's own functions are its business.
     ok(proj(`create table coach.counted (id bigint default nextval('coach.runs_id_seq'), n bigserial, i int generated always as identity);
+create domain coach.numbered as bigint default nextval('coach.runs_id_seq');
 create materialized view coach.settings as select set_config('a.b', 'c', false) as v;
 create view coach.own as select coach.who();`));
   });
@@ -635,6 +711,104 @@ select string_agg(distinct proowner::regrole::text || ' ' || prosecdef || ' ' ||
     expect(ok(db("select string_agg(distinct who, ','), count(*) > 0 from vault.seen; select count(*) from vault.counted;"))).toBe('proj_vault restore|t\n1000');
     // The project's run reads it afterwards.
     expect(ok(proj('select count(*) from vault.counted;', 'project2'))).toBe('1000');
+  });
+
+  // The set-aside and put-back steps of scripts/restore-database --project, word for word from the
+  // script, run as it runs them (as db, with its variables).
+  const restoreScript = fs.readFileSync(path.join(HERE, '..', '..', 'scripts', 'restore-database'), 'utf8');
+  const setAside = /set_aside="\$\(as_db --single-transaction [^\n]*<<'SQL'\n([\s\S]*?)\nSQL\n/.exec(restoreScript)?.[1];
+  const putAsideBack = /put_aside_back\(\) \{\n {4}as_db --single-transaction [^\n]*<<'SQL'[^\n]*\n([\s\S]*?)\nSQL\n/.exec(restoreScript)?.[1];
+  const asDb = (sql: string, vars: Record<string, string>) => {
+    const res = spawnSync('docker', ['exec', '-i', '-e', 'PGOPTIONS=-c search_path=pg_catalog,pg_temp', NAME, 'psql', '-X', '-At', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', ...Object.entries(vars).flatMap(([k, v]) => ['-v', `${k}=${v}`]), '-U', 'db', '-d', 'board'], { input: sql, encoding: 'utf8', timeout: 120_000 });
+    return { ok: res.status === 0, out: `${res.stdout}${res.stderr}` };
+  };
+
+  it('scripts/restore-database --project sets the project\'s schema aside closed: what depends on it fails instead of running the project\'s functions with the reader\'s rights, the project reaches nothing there; put back, everything is as before', () => {
+    expect(setAside, 'the set-aside step in scripts/restore-database').toBeTruthy();
+    expect(putAsideBack, 'the put-back step in scripts/restore-database').toBeTruthy();
+    const slot = ok(db("select slot from board.slots where schema = 'coach';"));
+    expect(slot).toMatch(/^[1-4]$/);
+    const user = `project${slot}`;
+    ok(proj(`create function coach.aside_who() returns text language plpgsql as $$ begin return current_user; end $$;
+create view coach.aside_view as select coach.aside_who() as who;`, user));
+    ok(work('create view public.over_aside as select who from coach.aside_view;'));
+    expect(ok(work('select who from public.over_aside;'))).toBe('proj_coach');
+    // Owners, rights and definer marks as a list, each ACL's entries sorted (taking rights back and
+    // giving them again changes only their order); and the schema put right first, as a put-back
+    // does it, so that the command user's rights on the new view are those of a binding.
+    const list = () => sorted(ok(db(FINGERPRINT.replace("select md5(string_agg(x, '|' order by x))", "select string_agg(x, E'\\n' order by x)"))));
+    projectSchema('coach');
+    const before = list();
+
+    ok(asDb(setAside!, { name: 'coach', aside: 'coach-before-restore', slot }));
+    // Without the closing, the builder's view ran the project's function (made SECURITY INVOKER) as board_rw.
+    for (const reader of ['work', 'script', 'job', 'quiet', 'runner']) {
+      expect(refusal(psqlAs(reader, 'select who from public.over_aside;')), reader).toMatch(/permission denied for view aside_view/);
+    }
+    for (const sql of ['create or replace function "coach-before-restore".aside_who() returns text language sql as \'select 1::text\';', 'select count(*) from "coach-before-restore".runs;']) {
+      expect(refusal(proj(sql, user))).toMatch(/permission denied for schema coach-before-restore/);
+    }
+    expect(refusal(psqlAs(`projcmd${slot}`, 'select count(*) from "coach-before-restore".runs;'))).toMatch(/permission denied for schema coach-before-restore/);
+
+    // The putting back failed: a new schema was made, it goes, the one set aside comes back, and
+    // board-db schema puts its owner and rights right.
+    projectSchema('coach');
+    ok(asDb(putAsideBack!, { name: 'coach', aside: 'coach-before-restore' }));
+    projectSchema('coach');
+    expect(list()).toBe(before);
+    expect(ok(work('select who from public.over_aside;'))).toBe('proj_coach');
+    ok(work('drop view public.over_aside;'));
+    ok(proj('drop view coach.aside_view; drop function coach.aside_who();', user));
+  });
+
+  it('what of the builder\'s outside a project\'s schema would run its functions without EXECUTE being asked for (a trigger whose function is the project\'s, on or off, on a table, a partition or a view; a range type with its subtype_diff) stops the set-aside, named, and nothing changes; dropped, the set-aside goes through', () => {
+    // A project of its own here, so that coach stays as the tests after it expect.
+    projectSchema('tally');
+    ok(db(`set role proj_tally;
+create function tally.touch() returns trigger language plpgsql as $$ begin new.touched := current_user; return new; end $$;
+create function tally.diff(a int4, b int4) returns float8 language sql immutable as 'select (a - b)::float8';
+create type tally.reach as range (subtype = int4, subtype_diff = tally.diff);
+reset role;`));
+    projectSchema('tally');
+    ok(work(`create table public.notes (id int, touched text);
+create trigger t_on before insert on public.notes for each row execute function tally.touch();
+create trigger t_off before insert on public.notes for each row execute function tally.touch();
+alter table public.notes disable trigger t_off;
+create table public.parts (id int, touched text) partition by range (id);
+create table public.parts_1 partition of public.parts for values from (0) to (100);
+create trigger t_part before insert on public.parts for each row execute function tally.touch();
+create view public.notes_v as select id, touched from public.notes;
+create trigger t_view instead of insert on public.notes_v for each row execute function tally.touch();
+create type public.width as range (subtype = int4, subtype_diff = tally.diff);
+create table public.widths (w public.width);
+create table public.reaches (r tally.reach);`));
+    const touched = (id: number) => ok(work(`insert into public.notes (id) values (${id}) returning touched; insert into public.parts (id) values (${id}) returning touched;`));
+    const state = () => ok(db(`select nspowner::regrole from pg_namespace where nspname = 'tally';
+select count(*) from pg_namespace where nspname like 'tally-%';
+select string_agg(proname || '=' || prosecdef, ',' order by proname) from pg_proc where pronamespace = 'tally'::regnamespace and proname in ('touch', 'diff');
+select string_agg(c.relname || '.' || g.tgname || '=' || g.tgenabled::text, ',' order by c.relname, g.tgname) from pg_trigger g join pg_class c on c.oid = g.tgrelid where c.relnamespace = 'public'::regnamespace and not g.tgisinternal;`));
+    const before = state();
+    expect(before).toBe('proj_tally\n0\ndiff=true,touch=true\nnotes.t_off=D,notes.t_on=O,notes_v.t_view=O,parts.t_part=O,parts_1.t_part=O');
+    expect(touched(1)).toBe('proj_tally\nproj_tally');
+    const vars = { name: 'tally', aside: 'tally-before-restore', slot: '0' };
+
+    const stopped = refusal(asDb(setAside!, vars));
+    expect(stopped).toMatch(/outside the project's schema, these would run its functions while the dump is put back: .*; the builder drops them first and makes them again afterwards/);
+    for (const what of ['trigger t_on on table public.notes', 'trigger t_off on table public.notes', 'trigger t_part on table public.parts', 'trigger t_part on table public.parts_1',
+      'trigger t_view on view public.notes_v', 'type public.width', 'column w of table public.widths', 'column r of table public.reaches']) expect(stopped).toContain(what);
+    // Nothing changed: the schema under its name with its owner, its functions the project's, the triggers as they were and firing as the project.
+    expect(state()).toBe(before);
+    expect(touched(2)).toBe('proj_tally\nproj_tally');
+
+    // The builder drops them; the set-aside goes through, and the put-back gives everything back.
+    ok(work('drop view public.notes_v; drop table public.notes, public.parts, public.widths, public.reaches; drop type public.width;'));
+    ok(asDb(setAside!, vars));
+    expect(ok(db("select string_agg(nspname || ' ' || nspowner::regrole, ',') from pg_namespace where nspname like 'tally%';"))).toBe('tally-before-restore db');
+    projectSchema('tally');
+    ok(asDb(putAsideBack!, vars));
+    projectSchema('tally');
+    expect(ok(db("select string_agg(nspname || ' ' || nspowner::regrole, ',') from pg_namespace where nspname like 'tally%';"))).toBe('tally proj_tally');
+    ok(db('drop schema tally cascade; drop owned by proj_tally; drop role proj_tally;'));
   });
 
   it('a dump from before the owner roles (its objects board_rw\'s) comes back into the project\'s owner role, its functions made definer as they come', () => {

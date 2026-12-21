@@ -5,6 +5,7 @@
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { CHALLENGE_TTL_MS, CODE_TTL_MS, MAX_CHALLENGES, RESEND_AFTER_MS } from '../src/codes.ts';
+import { addressKey } from '../src/proxies.ts';
 import type { CodeCurrent, CodeStarted } from '../src/shared/types.ts';
 import { removeTempDirs, waitFor } from './helpers.ts';
 import { Browser, codeIn, createMailWorld, type MailWorld, type MailWorldOptions } from './mail-world.ts';
@@ -404,6 +405,27 @@ describe('the limits', () => {
     world.clock.advance(15 * 60_000);
     await start(browser, fresh());
     expect((await verify(browser, '0000000x')).status).toBe(400);
+  });
+
+  it('made-up addresses from one /48 cannot fill the counts per address and keep others out: the /48 holds at most 1/64 of them', async () => {
+    await setUp({ hub: { codesLater: () => {} }, mail: { perHour: 100_000 } });
+    const codes = server().codes!;
+    let started = 0;
+    for (let i = 0; i < 1000; i++) {
+      // 8 from each /64, under its 10 an hour.
+      const client = addressKey(`2001:db8:7:${(i >> 3).toString(16)}::1`);
+      const address = parseAddress(`made-up${i}@example.org`)!;
+      const refused = codes.startRefusal(client, address, 'reset');
+      if (refused) {
+        expect(refused).toEqual({ reason: 'too_many_codes', limit: 'address' });
+        continue;
+      }
+      codes.startBrowser({ purpose: 'reset', address, language: 'en', invite: null, client });
+      started++;
+    }
+    expect(started).toBe(781);
+    expect((await start(world.browser(), fresh())).status).toBe(202);
+    expect((await start(new Browser(world, '2001:db8:8::1'), fresh())).status).toBe(202);
   });
 
   it('at most 10,000 challenges at once: beyond that 503 busy', async () => {

@@ -10,6 +10,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ChatMessage } from '@tilee/hub/shared';
 import { SUGGESTION_PREFIX } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
+import { still } from '../lite.ts';
 import { CloseIcon, ListIcon, MoveDownIcon } from './icons.tsx';
 
 /** A place to jump to: a message of the person, or a routine's report. */
@@ -89,7 +90,7 @@ function jumpLabel(topic: Topic): string {
   return topic.kind === 'routine' ? t('Jump to the routine’s report: {title}', { title: topic.title }) : t('Jump to: {title}', { title: topic.title });
 }
 
-const smooth = (): ScrollBehavior => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+const smooth = (): ScrollBehavior => (still() ? 'auto' : 'smooth');
 
 interface ChatTopicsProps {
   logRef: React.RefObject<HTMLDivElement | null>;

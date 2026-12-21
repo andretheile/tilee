@@ -32,6 +32,15 @@ function flag(args: string[], name: string): string[] {
 }
 
 describe('scripts/start-provisioner', () => {
+  it("shows the hub's refusal of a token with its controls as \"?\"", () => {
+    const { docker, envFile } = setUp('PROVISIONER_SOCKET=/run/board-provision/hub.sock\n');
+    docker.update((s) => (s.faults.adminFails = { 'provisioner-token': 'refused \x1b[2J\u202e here\n' }));
+    const r = start(docker, envFile, '--no-build');
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('could not make a provisioner token: refused ?[2J? here');
+    expect(r.stderr).not.toMatch(/[\x1b\u202e]/);
+  });
+
   it('is off without PROVISIONER_SOCKET, and refuses a socket outside the volume board-provision', () => {
     for (const env of ['', 'PROVISIONER_SOCKET=\n', 'PROVISIONER_SOCKET=/data/hub.sock\n', 'PROVISIONER_SOCKET=/run/board-provision/../x\n', 'PROVISIONER_SOCKET="/run/board-provision/a b"\n']) {
       const { docker, envFile } = setUp(env);

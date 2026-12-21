@@ -220,9 +220,13 @@ export class CodeHub {
     return addressHash(this.#refKey, limitForm(address));
   }
 
-  /** Whether one more code mail may go to `limitHash` for `invite` or `person`; null when it may. */
-  #mailLimit(limitHash: string, owner: { invite?: string | null; person?: string | null }): CodeLimit | null {
-    if (this.#addressHour.blocked(limitHash) || this.#addressDay.blocked(limitHash)) return 'address';
+  /**
+   * Whether one more code mail may go to `limitHash` for `invite` or `person`; null when it may.
+   * `client` asks for a new challenge: a mail address not counted yet counts toward the share of its
+   * networks (limiter.ts), so that made-up mail addresses cannot fill the tables.
+   */
+  #mailLimit(limitHash: string, owner: { invite?: string | null; person?: string | null }, client?: string): CodeLimit | null {
+    if (this.#addressHour.blocked(limitHash, client) || this.#addressDay.blocked(limitHash, client)) return 'address';
     if (owner.invite) {
       const key = hashSecret(owner.invite);
       if (this.#invitationDay.blocked(key)) return 'invitation';
@@ -239,7 +243,7 @@ export class CodeHub {
    */
   startRefusal(client: string, address: Address, purpose: CodePurpose, owner: { invite?: string | null; person?: string | null; open?: boolean } = {}): StartRefusal | null {
     if (this.#clientChallenges.blocked(client)) return { reason: 'too_many_attempts', retryAfterMs: this.#clientChallenges.retryAfterMs(client) };
-    const limit = this.#mailLimit(this.#limitHash(address), owner);
+    const limit = this.#mailLimit(this.#limitHash(address), owner, client);
     if (limit) return { reason: 'too_many_codes', limit };
     if (!this.#options.mail.available(sendPurpose(purpose, owner.open))) return { reason: 'mail_unavailable' };
     this.#prune(true);
@@ -320,7 +324,7 @@ export class CodeHub {
       limitHash: this.#limitHash(options.address),
       handleChecks: [],
     };
-    this.#countSend(challenge);
+    this.#countSend(challenge, options.client);
     this.#challenges.set(key, challenge);
     return challenge;
   }
@@ -329,9 +333,9 @@ export class CodeHub {
    * One send of a code mail asked for: counted for the address, the invitation or the account, and
    * toward MAIL_PER_HOUR, mail or no mail.
    */
-  #countSend(challenge: Challenge): void {
-    this.#addressHour.fail(challenge.limitHash);
-    this.#addressDay.fail(challenge.limitHash);
+  #countSend(challenge: Challenge, client?: string): void {
+    this.#addressHour.fail(challenge.limitHash, client);
+    this.#addressDay.fail(challenge.limitHash, client);
     if (challenge.invite) {
       const key = hashSecret(challenge.invite);
       this.#invitationDay.fail(key);

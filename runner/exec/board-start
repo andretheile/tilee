@@ -65,7 +65,18 @@ KEEPER_UID_BASE = 1300
 # user does not end the service.
 COMMAND_USERS = ('projcmd1', 'projcmd2', 'projcmd3', 'projcmd4')
 COMMAND_KEEPER_UID_BASE = 1320
-KEEPERS = {**{u: KEEPER_UID_BASE + i for i, u in enumerate(PROJECT_USERS, 1)}, **{u: COMMAND_KEEPER_UID_BASE + i for i, u in enumerate(COMMAND_USERS, 1)}}
+# The services of the users that run a run's commands, the tiles' scripts and the jobs (and, in a
+# connector, of work and of each tile's user, home1 to home4) keep a keeper's id too (1340 + n), so
+# that what such a run, script or job starts can neither stop its service nor trace it, and so
+# outlive its end: the service ends every process of its user when the runner asks. Unlike a
+# project's, nothing starts one of these again: a service that goes still takes the workspace with
+# it (runner/src/exec.ts). The CLIs' users' services and the mail helper's keep their user's ids.
+SERVICE_KEEPER_UID_BASE = 1340
+KEPT_SERVICES = ('work', 'quiet', 'script', 'job', 'home1', 'home2', 'home3', 'home4')
+KEEPERS = {**{u: KEEPER_UID_BASE + i for i, u in enumerate(PROJECT_USERS, 1)}, **{u: COMMAND_KEEPER_UID_BASE + i for i, u in enumerate(COMMAND_USERS, 1)},
+           **{u: SERVICE_KEEPER_UID_BASE + i for i, u in enumerate(KEPT_SERVICES, 1)}}
+# The services whose keeper starts them again when they go (keep_project_service).
+RESTARTED = (*PROJECT_USERS, *COMMAND_USERS)
 PR_SET_DUMPABLE = 4
 SERVICES = (*CLI_USERS, 'script', 'job', 'work', 'quiet', 'imap', *PROJECT_USERS, *COMMAND_USERS)
 # The mail helper's user reaches TCP port 993 of public addresses and nothing else: every range
@@ -228,6 +239,19 @@ def cli_rules(uids):
     address alike (their packets leave through the output hook too). A connection from outside the
     container carries no mark, so a CLI user's socket answers none either. Nothing in the container
     sets a mark otherwise: changing one needs NET_ADMIN, which no process keeps after the start.
+
+    `meta skuid` matches only a packet that leaves with the file of a socket. When a listener's queue
+    of half-open connections is full, the kernel answers a new one with a SYN cookie, a SYN-ACK it
+    sends without any socket (as it sends a fast-open SYN-ACK from a socket no process has accepted
+    yet), so the rules above would let any user fill the queue and then complete a connection to a
+    CLI user's listener; what that socket still has to send once its process has closed it leaves
+    without its file too. So every SYN-ACK that leaves without a socket's file is dropped (chain
+    socketless), whoever's listener it is: such a listener answers no new connection until its queue
+    has room again, as with SYN cookies off. Nothing in the workspace needs them: nothing from
+    outside connects to it. The same chain keeps another user from completing a connection that way
+    to a listener of quiet, of a project's user, of the mail helper or of a command user, whose
+    tables reject only what their sockets send, or to a stand-in for the runner's proxy on a
+    project's port.
     """
     lines = [
         'add table inet board-cli',
@@ -237,6 +261,11 @@ def cli_rules(uids):
         '    type filter hook output priority filter; policy accept;',
         '    meta l4proto tcp ct state new ct direction original ct mark set meta skuid',
         *(f'    meta l4proto tcp ct direction reply meta skuid {uid} ct mark != {uid} counter drop' for uid in uids),
+        '    tcp flags & (syn | ack) == syn | ack jump socketless',
+        '  }',
+        '  chain socketless {',
+        '    meta skuid >= 0 return',
+        '    counter drop',
         '  }',
         '}',
     ]
@@ -251,7 +280,8 @@ def cli_sockets():
              'the container needs NET_ADMIN, and the host\'s kernel connection tracking (nf_conntrack, nft_ct).')
     listed = subprocess.run([NFT, 'list', 'table', 'inet', 'board-cli'], text=True, capture_output=True).stdout
     missing = [uid for uid in uids if f'meta skuid {uid} ' not in listed and f'meta skuid {pwd.getpwuid(uid).pw_name} ' not in listed]
-    if 'ct mark set meta skuid' not in listed or missing:
+    socketless = 'jump socketless' in listed and re.search(r'meta skuid >= (?:0|root) return', listed)
+    if 'ct mark set meta skuid' not in listed or missing or not socketless:
         fail('the packet filter rule that keeps the CLIs\' own sockets to themselves is not in place.')
     say('packet-filter', table='inet board-cli', uids=','.join(map(str, uids)))
 
@@ -369,11 +399,11 @@ def drop_to(user):
     return pw
 
 
-def drop_to_project(user):
+def drop_to_kept(user):
     """
-    The project's (or its command user's) user as the effective id, its keeper's id as the real and
-    saved one, that user's groups; no capability, and not dumpable (no process of that user may trace
-    it, whatever Yama says).
+    The service's user (a project's, its command user's, or one of KEPT_SERVICES) as the effective
+    id, its keeper's id as the real and saved one, that user's groups; no capability, and not
+    dumpable (no process of that user may trace it, whatever Yama says).
     """
     import ctypes
     pw = pwd.getpwnam(user)
@@ -437,11 +467,12 @@ def policy():
     clis = {uid(name) for name in CLI_USERS}
     # A CLI's user and script end every process of theirs whenever the last call of the runner (a
     # run, a sign-in, a sign-out, a status check, a script) has ended; the runner can ask for it
-    # too.
+    # too. Every tile's scripts run as script, so each run starts with an empty home and nothing of
+    # script in the shared temporary folders ('fresh', board_exec.py).
     rules = {name: {'run': runner, 'end-all': runner, 'idle-end': True} for name in CLI_USERS}
-    rules['script'] = {'run': runner, 'end-all': runner, 'idle-end': True}
+    rules['script'] = {'run': runner, 'end-all': runner, 'idle-end': True, 'fresh': True}
     # Jobs, the same for the user job.
-    rules['job'] = {'run': runner, 'end-all': runner, 'idle-end': True}
+    rules['job'] = {'run': runner, 'end-all': runner, 'idle-end': True, 'fresh': True}
     # A CLI user hands commands to work and quiet; the runner runs git, the repo's helper and the
     # writer of attached files as work, the helper as quiet inside memory/, and ends every process
     # of work and quiet before and after a run.
@@ -556,9 +587,8 @@ def start_services(sockets, services=SERVICES, rules=None):
                 for other, sock in sockets.items():
                     if other != service:
                         sock.close()
-                project = service in KEEPERS
-                if project:
-                    drop_to_project(service)
+                if service in KEEPERS:
+                    drop_to_kept(service)
                 else:
                     drop_to(service)
                 os.chdir('/')
@@ -570,7 +600,7 @@ def start_services(sockets, services=SERVICES, rules=None):
                     os.write(w, b'1')
                     os.close(w)
 
-                if project:
+                if service in RESTARTED:
                     keep_project_service(service, rules[service], sockets[service], ready, w)
                 board_exec.serve(service, rules[service], ready=ready, listener=sockets[service])
             except BaseException as e:  # noqa: BLE001
@@ -840,8 +870,12 @@ def connector_filter():
 def connector_policy():
     runner = {pwd.getpwnam('runner').pw_uid}
     # The runner makes a tile's environment as work, and runs each tile's script as its user; nothing
-    # of either stays after the runner's last call.
-    return {name: {'run': runner, 'end-all': runner, 'idle-end': True} for name in CONNECTOR_SERVICES}
+    # of either stays after the runner's last call. A tile's user may serve another tile after the
+    # rules change, so each of its runs starts with an empty home ('fresh', board_exec.py).
+    rules = {name: {'run': runner, 'end-all': runner, 'idle-end': True} for name in CONNECTOR_SERVICES}
+    for name in HOME_USERS:
+        rules[name]['fresh'] = True
+    return rules
 
 
 def connector_main(argv):

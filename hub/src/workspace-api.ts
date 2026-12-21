@@ -12,6 +12,7 @@ import { HANDOVER_PENDING, handoverOf, storeUpload, hubBoardHistory, hubWidgetHi
 import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
 import { forgetLinesOfFailedRefreshes } from './now-api.ts';
 import { RateLimiter } from './limiter.ts';
+import { UNSHOWN } from './provisioning.ts';
 import { RUNNER_ARRIVING_RETRY_MS } from './runner-uploads.ts';
 import { SNAPSHOT_MAX_BYTES } from '@tilee/rules/snapshot';
 import type { UploadCheck } from './snapshots.ts';
@@ -97,10 +98,13 @@ export function refreshStatuses(widgets: z.infer<typeof refreshStatusSchema>['wi
 /** The answer to a trigger, from the workspace's runner or a connector. */
 export const triggerResultSchema = z.object({
   ok: z.boolean({ error: 'ok must be true or false' }),
+  // A runner is not trusted, and its message reaches the hub's log and the page: control and unshown
+  // characters become spaces, as in a provisioner's message, each kept as long as it was so that the
+  // length still says whether the message came whole.
   message: z
     .string()
     .optional()
-    .transform((s) => (s ?? '').slice(0, 2000)),
+    .transform((s) => (s ?? '').slice(0, 2000).replace(UNSHOWN, (c) => ' '.repeat(c.length))),
   // The message's code; one that is not a code is left out.
   messageSaid: z.unknown().optional().transform((v) => saidOf(v)),
   // The name a take chose; the hub reads it of a take only.

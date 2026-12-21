@@ -777,9 +777,9 @@ export function takenFiles(files: readonly LibraryFile[]): LibraryFile[] {
   return files.filter((f) => f.path !== 'example.json' && f.path !== PLAYBOOK_FILE && ENTRY_FILE_PATTERN.test(f.path));
 }
 
-/** An entry with its files and example (`GET /api/library/:id`). */
+/** An entry with its files and example (`GET /api/library/:id`), and the hash of the files a take writes, which the take names. */
 export function entryFull(view: LibraryEntry, files: readonly LibraryFile[], example: unknown): LibraryEntryFull {
-  return { ...view, files: files.map((f) => ({ path: f.path, content: f.content })), example };
+  return { ...view, files: files.map((f) => ({ path: f.path, content: f.content })), example, hash: takenHash(files) };
 }
 
 /** example.json as stored, parsed; null when it is not JSON (an entry never has such, the check refuses it). */

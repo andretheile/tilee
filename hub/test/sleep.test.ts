@@ -1701,7 +1701,7 @@ describe('a workspace held while its archive is written or read', () => {
     again.close();
   });
 
-  it('gives the provisioner no job of a held workspace: it waits, and goes when the hold ends', async () => {
+  it('gives the provisioner no job of a held workspace, also when it connects again: it waits, and goes when the hold ends', async () => {
     await fallAsleep('bob');
     expect(admin('hold', 'bob', '--owner', 'the-import-of-bob-33', '--why', 'import').code).toBe(0);
     // A job queued by the admin CLI (as a removal or a create is) is not written to the provisioner.
@@ -1715,6 +1715,11 @@ describe('a workspace held while its archive is written or read', () => {
     await new Promise((r) => setTimeout(r, 300));
     expect(provisioner.jobs.some((j) => j.id === 'job_held_1')).toBe(false);
     expect(world.log.join('\n')).toMatch(/provision\.held job_held_1 start @bob: it is held while its archive is read/);
+    // Nor to a provisioner that connects again meanwhile, which is given the jobs that wait.
+    provisioner = new StandInProvisioner(socket, provisioner.token);
+    expect(await provisioner.connect()).toBe(200);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(provisioner.jobs.some((j) => j.id === 'job_held_1')).toBe(false);
     expect(admin('hold', 'bob', '--release', '--owner', 'the-import-of-bob-33').code).toBe(0);
     server().provisioning!.sync();
     await waitFor(() => provisioner.jobs.find((j) => j.id === 'job_held_1'), 4000);

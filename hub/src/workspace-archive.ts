@@ -820,7 +820,7 @@ export function planAccountImport(
   // Tokens, sessions and sign-ins come only out of an archive the import opened encrypted.
   const withTokens = archive.withTokens && evidence.openedEncrypted;
   const withLogins = archive.withLogins && evidence.openedEncrypted;
-  const leftOut = restore ? restoreLeftOut(archive, withTokens) : moveLeftOut(archive);
+  const leftOut = restore ? restoreLeftOut(db, account, archive, withTokens) : moveLeftOut(archive);
   const broughtBack = restore ? broughtBackOf(db, account, archive, withTokens) : [];
   return {
     archive,
@@ -872,9 +872,29 @@ function signedBy(dataDir: string, archive: HubAccountArchive, e: ArchiveEvidenc
 
 const unique = (names: readonly string[]): string[] => [...new Set(names)];
 
-/** A restore leaves out only the tokens an archive could not carry (one that was not opened encrypted). */
-function restoreLeftOut(a: HubAccountArchive, withTokens: boolean): Item[] {
+/**
+ * In a restore, whether a list member of the archive is that person here: `same` for an account of
+ * the handle made no later than it was added to the list; `other` for one made after, since a
+ * deleted account's handle is free again after 12 months (accounts.ts, RETIRED_KEEP_MS) and is then
+ * someone else's; `none` when the handle has no account here, or is the account restored itself.
+ */
+function memberHere(db: DatabaseSync, account: string, m: { userId: string; addedAt: string }): 'same' | 'other' | 'none' {
+  if (m.userId === account) return 'none';
+  const user = db.prepare('SELECT created_at FROM users WHERE id = ?').get(m.userId) as { created_at: string } | undefined;
+  if (!user) return 'none';
+  return Date.parse(user.created_at) > Date.parse(m.addedAt) ? 'other' : 'same';
+}
+
+/**
+ * A restore leaves out the tokens an archive could not carry (one that was not opened encrypted), and
+ * a list's members who are not the same people here.
+ */
+function restoreLeftOut(db: DatabaseSync, account: string, a: HubAccountArchive, withTokens: boolean): Item[] {
   const out: Item[] = [];
+  for (const l of a.shares.lists) {
+    const other = l.members.filter((m) => memberHere(db, account, m) === 'other').map((m) => m.userId);
+    if (other.length > 0) out.push({ widget: '', text: `the list "${l.name}" comes back without ${other.join(', ')}: ${other.length === 1 ? 'that handle is' : 'those handles are'} another account now, made after ${other.length === 1 ? 'it was' : 'they were'} added` });
+  }
   if (!withTokens) {
     for (const l of a.shares.publicLinks) out.push({ widget: l.widget, text: `the public link of "${l.widget}" is made anew (the archive was not encrypted, so no token is taken from it): the old link no longer works` });
     for (const p of a.pushAddresses) out.push({ widget: p.widget, text: `the push address of "${p.widget}" is made anew (the archive was not encrypted, so no token is taken from it): whatever sends to the old one must get the new one` });
@@ -911,7 +931,7 @@ function broughtBackOf(db: DatabaseSync, account: string, a: HubAccountArchive, 
   for (const l of a.shares.lists) {
     const id = lists.get(l.name.toLowerCase());
     const now = new Set(id ? (membersOf.all(id) as { user_id: string }[]).map((m) => m.user_id) : []);
-    const back = l.members.map((m) => m.userId).filter((m) => !now.has(m));
+    const back = l.members.filter((m) => memberHere(db, account, m) === 'same').map((m) => m.userId).filter((m) => !now.has(m));
     if (back.length > 0) out.push({ widget: '', text: `${back.join(', ')} ${back.length === 1 ? 'is' : 'are'} on the list "${l.name}" again` });
   }
   const audience = new Set(
@@ -1089,16 +1109,16 @@ export function importAccountArchive(
     const insertSession = db.prepare('INSERT INTO chat_sessions (user_id, conversation, session, fresh) VALUES (?, ?, ?, ?)');
     if (withLogins) for (const s of a.chat.sessions) insertSession.run(account, s.conversation, s.session, Number(s.fresh));
 
-    // Lists: fresh ids; members only in a restore, and only accounts that exist.
+    // Lists: fresh ids; members only in a restore, and only accounts that are still the people who
+    // were added (memberHere).
     const listIds = new Map<string, string>();
-    const userExists = db.prepare('SELECT 1 FROM users WHERE id = ?');
     for (const l of a.shares.lists) {
       const id = newId('', 12);
       listIds.set(l.id, id);
       db.prepare('INSERT INTO lists (id, owner_id, name, created_at) VALUES (?, ?, ?, ?)').run(id, account, l.name, l.createdAt);
       if (!restore) continue;
       for (const m of l.members) {
-        if (m.userId === account || !userExists.get(m.userId)) continue;
+        if (memberHere(db, account, m) !== 'same') continue;
         db.prepare('INSERT OR IGNORE INTO list_members (list_id, user_id, added_at) VALUES (?, ?, ?)').run(id, m.userId, m.addedAt);
       }
     }

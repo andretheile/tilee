@@ -209,6 +209,8 @@ const BODY_MAX = 2 * 1024 * 1024;
 const ROUTINE_RUN_BODY_MAX = 8 * 1024;
 /** What `bin/board project` may send: a lock of packages with room for its other fields. */
 const PROJECT_BODY_MAX = PACKAGE_LOCK_MAX_BYTES + 64 * 1024;
+/** A project's command, which the script on an assistant run's search path asks the runner to run. */
+const PROJECT_COMMAND_PATH = /^\/runner\/projects\/[^/]+\/run\/[^/]+$/;
 
 /** An answer as the runner gives it to bin/board. */
 export interface SocketAnswer {
@@ -365,7 +367,8 @@ interface BoardSocketOptions {
   /** Lazily creates and starts PostgreSQL when a builder run or script invokes `bin/board db`. */
   ensureDatabase?: () => Promise<{ ok: boolean; error?: string }>;
   /**
-   * /runner/projects/* endpoints (`bin/board project list|add|env|update`).
+   * /runner/projects/* endpoints (`bin/board project list|add|env|update`), and
+   * /runner/projects/<name>/run/<command>, which a project's command on an assistant run's path asks.
    */
   projectAction?: (run: RunPlace, method: string, pathname: string, body: unknown) => Promise<SocketAnswer>;
   /** POST /runner/mail and GET /runner/connections (mail.ts), which decide who may themselves. */
@@ -590,7 +593,14 @@ export class BoardSocket {
       // The builder asks (add, update, build its environment); anyone's run may list.
       // A script, a job and a project's own processes may not use these paths at all.
       if (placement.kind !== 'run') return reply(403, 'not_for_scripts', 'bin/board project works only in a run of the board\'s chat.');
-      if (method !== 'GET' && placement.run.mode !== 'builder') {
+      // A project's command is an assistant's or routine's run's, which has the commands on its
+      // search path; the runner runs it fenced (projects.ts, runCommand).
+      const commandRun = PROJECT_COMMAND_PATH.test(url.pathname);
+      if (commandRun && placement.run.mode !== 'assistant') {
+        req.resume();
+        return reply(403, 'token_not_allowed', 'Only an assistant\'s or routine\'s run runs a project\'s command.');
+      }
+      if (method !== 'GET' && placement.run.mode !== 'builder' && !commandRun) {
         return reply(403, 'token_not_allowed', 'Only a builder run may ask to add or update a project, build its environment or show a change of it.');
       }
       if (!this.opts.projectAction) return reply(404, 'not_found', 'this runner does not keep projects');

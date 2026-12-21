@@ -89,3 +89,22 @@ export function sitePathProblem(rel: string): SitePathProblem | null {
   if (rel === SITE_MANIFEST) return 'path';
   return siteFileType(rel) === null ? 'kind' : null;
 }
+
+/**
+ * Of a site's files, the first path that lies inside another one as if that were a folder, such as
+ * `a.html/b.html` beside `a.html`, with that other path; null when there is none. Each path alone
+ * passes sitePathProblem, but a name in a folder is a file or a folder, never both: a file system
+ * cannot hold the two, and git keeps a tree with both as corrupt. `site.json` beside the files is
+ * taken too, so no path starts with `site.json/`. Names that differ only in case are different
+ * files here, as the hub and the workspace keep and serve them.
+ */
+export function siteFolderClash(paths: readonly string[]): { file: string; inside: string } | null {
+  const taken = new Set<string>([SITE_MANIFEST, ...paths]);
+  for (const rel of paths) {
+    for (let slash = rel.indexOf('/'); slash !== -1; slash = rel.indexOf('/', slash + 1)) {
+      const folder = rel.slice(0, slash);
+      if (taken.has(folder)) return { file: folder, inside: rel };
+    }
+  }
+  return null;
+}

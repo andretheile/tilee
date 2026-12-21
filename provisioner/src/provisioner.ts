@@ -1006,6 +1006,16 @@ export class Provisioner {
       const adopted = this.adoptionOf(a.handle) ? ' It was adopted, which lets a remove job remove it; a create job never makes it again.' : '';
       return fail('exists_unmanaged', `${foreign.join(', ')} exists without the label ${PROVISIONED_LABEL}=${s.machine}: made by hand or by another provisioner, so it is left alone.${adopted}`);
     }
+    // The volumes of a removed workspace wait for their deletion: a removal is an account's deletion,
+    // so a create never takes them back (a hub could start a workspace on a deleted person's data).
+    // The administrator does, with keep, and then queues the create again.
+    const pending = this.state.deletions.find((d) => d.handle === a.handle);
+    if (pending) {
+      return fail(
+        'exists_unmanaged',
+        `The volumes of a removed workspace of ${a.handle} wait to be deleted on ${iso(pending.deleteAt)}, and a create never takes them back. When they are this account's, keep them (board-provisioner keep ${a.handle}) and queue the create again; otherwise wait until they are gone.`,
+      );
+    }
     // full and memory_budget count every workspace container on the machine, made by hand too;
     // the job's own (one this provisioner made, given again) is not counted twice. No other create
     // runs meanwhile, so what is counted here is all there is.
@@ -1024,7 +1034,6 @@ export class Provisioner {
     if (!(await this.docker.imageId(s.image))) return fail('image_missing', `The image ${s.image} is not on this machine; the provisioner never pulls one. Build it with docker build -f docker/workspace.Dockerfile -t ${s.image} .`);
     const hub = containers.find((c) => c.name === s.hubContainer);
     if (!hub?.running) return fail('hub_missing', `The hub's container ${s.hubContainer} is not running.`);
-    this.keepVolumes(a.handle, 'a workspace of this handle is made again, with these volumes');
     const token = a.token;
     if (!token) return fail('busy', 'The job has no token yet.');
     const { result, lastStep } = await runCreate(this.scriptOpts, a.handle, token, (step: Step) => {

@@ -423,7 +423,8 @@ export class Runner {
       ...(projectsOpts.helper ? { helper: projectsOpts.helper } : {}),
       ...(projectsOpts.python ? { python: projectsOpts.python } : {}),
       baseEnv: this.scriptEnv,
-      commandsTmp: this.exec.tmp('assistant'),
+      // A project's command runs as the slot's fenced command user, never without one.
+      commandSpawner: (slot) => (withUsers ? this.exec.spawner(`projcmd${slot}`) : null),
       stateFile: projectsOpts.stateFile ?? path.join(stateDir, 'projects-slots.json'),
       // A `time_zone` and a `language` setting are the account's, as the hub last said them.
       account: () => ({ timeZone: this.scheduler.timeZone, language: this.scheduler.language }),
@@ -1304,9 +1305,9 @@ export class Runner {
     return result;
   }
 
-  /** A project's service went; that project fails for now. */
-  projectServiceGone(user: string): void {
-    this.projectRuns.serviceGone(user);
+  /** The service of a project's user or command user went; that project fails for now. */
+  projectServiceGone(slot: number, user: string): void {
+    this.projectRuns.serviceGone(slot, user);
   }
 
   // ------------------------------------------------------------ the database

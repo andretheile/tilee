@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHub, type Hub } from '../src/hub.ts';
 import { Sealer } from '../src/secrets.ts';
-import { themeTokenSet } from '../src/shared/theme.ts';
+import { STYLE_PRESETS, themeBase, themeTokenSet } from '../src/shared/theme.ts';
 import { validateTheme } from '../src/validate.ts';
 import type {
   Audience,
@@ -641,22 +641,26 @@ describe('what others share', () => {
     expect((await sharedData('bob')).body).toEqual(before);
   });
 
-  it('has its document served from the published snapshot, with the viewer\'s theme', async () => {
+  it('has its document served from the published snapshot, with the viewer\'s light or dark, style and text size and nothing else of their theme', async () => {
     await familyWithBob();
     await upload('alice', 'draft', boardFiles({ 'widgets/todo/index.html': '<!doctype html><p>todo draft</p>' }));
-    await upload('bob', 'published', { 'theme.json': '{"mode":"light","accent":"#ff0000"}' });
-    await upload('bob', 'draft', { 'theme.json': '{"mode":"light","accent":"#ff0000"}' });
+    const theme = '{"version":1,"mode":"dark","style":"soft","fontSize":"large","accent":"#ff0000","radius":3,"font":"mono","palette":"sage"}';
+    await upload('bob', 'published', { 'theme.json': theme });
+    await upload('bob', 'draft', { 'theme.json': theme });
     const url = (await sharedList('bob'))[0]!.url;
     const res = await doc(url);
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain('todo v1');
     expect(html).not.toContain('todo draft');
-    // Bob's own theme: it names no style, so it is the standard look's contrast, which keeps
-    // his accent at AAA in a shade of its own; the document carries that shade.
-    const bobs = themeTokenSet(validateTheme({ mode: 'light', accent: '#ff0000' }, []));
-    expect(bobs.light.accent).not.toBe(themeTokenSet(validateTheme({ version: 1 }, [])).light.accent);
-    expect(html).toContain(`"accent":"${bobs.light.accent}"`);
+    // Bob's dark, soft and large text, and of everything else soft's own: his accent in none of its
+    // shades, his radius, font and colour plate not at all.
+    const bobs = themeTokenSet(validateTheme(JSON.parse(theme), []));
+    const given = themeTokenSet({ ...themeBase('soft'), mode: 'dark', fontSize: 'large' });
+    expect(bobs.dark.accent).not.toBe(given.dark.accent);
+    expect(html).toContain(JSON.stringify(given.dark));
+    for (const his of [bobs.dark.accent, bobs.light.accent, bobs.dark.bg, '"radius":3,', bobs.dark.font]) expect(html).not.toContain(his);
+    expect(html).toContain(`"radius":${STYLE_PRESETS.soft.radius},`);
     expect(html).toContain('"name":"todo"');
     // As a word: the tile base itself names the role "combobox".
     expect(html).not.toMatch(/\bbob\b/);

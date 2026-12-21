@@ -265,6 +265,15 @@ export function cameInByItself(frame: HTMLIFrameElement): boolean {
   return !entry || now() < entry.until;
 }
 
+/**
+ * When `frame` was last seen with the keyboard, looked at every 25 ms and at each focus: now while it
+ * has it, and never when another frame had it since.
+ */
+export function keyboardSeenAt(frame: HTMLIFrameElement): number {
+  if (document.activeElement === frame) return now();
+  return heldBy === frame ? heldAt : -Infinity;
+}
+
 /** The person pressed "Press to use" of `frame` (or pressed Enter or Space on it), now. */
 export function pressedToUse(frame: HTMLIFrameElement): void {
   coverFrame = frame;

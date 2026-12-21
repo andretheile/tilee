@@ -129,6 +129,8 @@ test('a workspace with a database, a file, a repository with history and a signe
   expect(ensured.code, ensured.out).toBe(0);
   await until('the database', () => psql(A, 'work', 'create table if not exists kept (n int); delete from kept; insert into kept values (42), (43)').code === 0, 300_000, 2_000);
   expect(as(A, 'work', ['sh', '-c', 'mkdir -p /files/garmin && echo still here > /files/garmin/kept.txt']).code).toBe(0);
+  // A file attached to a chat, here in folders and a file the group files may write, as the archive may say.
+  expect(as(A, 'work', ['sh', '-c', 'umask 002 && mkdir -p /files/uploads/2026-01-01 && echo attached > /files/uploads/2026-01-01/report.pdf']).code).toBe(0);
   // A project's schema, its owner role's, with rows the project wrote as its slot's user.
   expect(as(A, 'db', ['/opt/board/runner/exec/board-db', 'schema', 'logbook']).code).toBe(0);
   expect(psql(A, 'db', "select board.bind_slot(1, 'logbook')::jsonb ->> 'bound'").stdout.trim()).toBe('true');
@@ -189,6 +191,11 @@ test('a workspace with a database, a file, a repository with history and a signe
   expect(server.admin('gc-snapshots')).toMatch(/^store: /);
   // Owners as the image has them, never the archive's.
   expect(as(B, 'root', ['stat', '-c', '%U:%G %a', '/files/garmin/kept.txt']).stdout.trim()).toBe('work:files 664');
+  // A file attached to a chat comes back as board-upload makes one: script and job only read it.
+  expect(as(B, 'root', ['stat', '-c', '%U:%G %a', '/files/uploads', '/files/uploads/2026-01-01', '/files/uploads/2026-01-01/report.pdf']).stdout.trim())
+    .toBe('work:files 2755\nwork:files 2755\nwork:files 644');
+  expect(as(B, 'script', ['sh', '-c', 'echo changed > /files/uploads/2026-01-01/report.pdf']).code).not.toBe(0);
+  expect(as(B, 'work', ['cat', '/files/uploads/2026-01-01/report.pdf']).stdout.trim()).toBe('attached');
   expect(as(B, 'root', ['stat', '-c', '%U', '/home/claude']).stdout.trim()).toBe('claude');
   // Its own token: the first workspace's still works, and is not the second's.
   const tokenA = as(A, 'runner', ['cat', '/home/runner/.board/workspace-token']).stdout.trim();

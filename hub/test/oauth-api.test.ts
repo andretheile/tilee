@@ -4,6 +4,8 @@
 // both ways of a refresh; revocation; and that none of it exists while MCP is off or on the widget
 // origin. The app's side is played here by hand, with a clock the tests move.
 
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CLIENTS_MAX, GRANTS_PER_ACCOUNT, REFRESH_GRACE_MS } from '../src/oauth-store.ts';
 import { hashPassword } from '../src/secrets.ts';
@@ -328,6 +330,18 @@ describe('the authorization the page looks at and decides', () => {
     const elsewhere = await look('ann', request(made.client.id, challenge, { redirect_uri: 'https://evil.example/cb' }));
     expect(elsewhere.body).toMatchObject({ ok: false, problem: 'return_address', back: null });
     expect(world.log).toContain('oauth.redirect-host-refused host=evil.example');
+  });
+
+  it("refuses an app whose address is on the hub's own hosts, where any account can publish a file", async () => {
+    const { challenge } = pkce();
+    const dataDir = world.hub.context.config.dataDir;
+    fs.writeFileSync(path.join(dataDir, 'site-hosts.json'), JSON.stringify({ version: 1, hosts: [{ host: 'notes.example.org:8443', handle: 'ann', site: 'notes', since: '' }] }));
+    const tiles = new URL(world.hub.context.config.widgetOrigin).hostname;
+    for (const id of [`https://${tiles}/sites/ann/notes/client.json`, `https://${tiles}.:9999/client.json`, 'https://notes.example.org/client.json', 'https://notes.example.org.:8443/client.json']) {
+      const res = await look('ann', request(id, challenge));
+      expect(res.body, id).toMatchObject({ ok: false, problem: 'unknown_app', back: null });
+      expect(res.body.message, id).toContain("this server's own host");
+    }
   });
 
   it('sends problems of the request back with state and iss, and reads scopes and resource as said', async () => {

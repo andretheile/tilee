@@ -146,8 +146,8 @@ export async function checkActorPassword(c: Context<Env>, ctx: HubContext, rawPa
     return apiError(c, 429, 'too_many_attempts', 'too many sign-in attempts from your address; try again in 15 minutes');
   }
   const key = `${actorId}\n${client}`;
-  if (server.signInFailures.blocked(key)) {
-    retryAfter(server.signInFailures.retryAfterMs(key));
+  if (server.signInFailures.blocked(key, client)) {
+    retryAfter(server.signInFailures.retryAfterMs(key, client));
     return apiError(c, 429, 'too_many_attempts', 'too many failed sign-ins; try again in 15 minutes');
   }
   const person = server.accounts.userWithPassword(actorId);
@@ -158,7 +158,7 @@ export async function checkActorPassword(c: Context<Env>, ctx: HubContext, rawPa
     return apiError(c, 429, 'busy', 'other passwords are being checked right now; try again in a moment');
   }
   if (!checked.value) {
-    server.signInFailures.fail(key);
+    server.signInFailures.fail(key, client);
     return apiError(c, 401, 'bad_credentials', 'the password is wrong');
   }
   server.signInFailures.clear(key);
@@ -300,11 +300,12 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     // is looked up: an address under the form that finds its account, so that every spelling of one
     // address is one count whether it has an account or not; a handle under its normal form; never
     // under the account, so that an address and a handle of one account are counted apart and no
-    // count shows whether they belong together.
+    // count shows whether they belong together. A new pair counts toward the share of the client
+    // address's networks (limiter.ts), so that made-up logins cannot fill the table.
     const lookup = login.includes('@') ? (parseAddress(login)?.lookup ?? null) : null;
     const key = `${login.includes('@') ? (lookup ?? login.toLowerCase()) : normalizeHandle(login)}\n${address}`;
-    if (server.signInFailures.blocked(key)) {
-      retryAfter(c, server.signInFailures.retryAfterMs(key));
+    if (server.signInFailures.blocked(key, address)) {
+      retryAfter(c, server.signInFailures.retryAfterMs(key, address));
       return apiError(c, 429, 'too_many_attempts', 'too many failed sign-ins; try again in 15 minutes');
     }
     // An address finds the account whose confirmed address it is.
@@ -317,7 +318,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const checked = await server.passwordChecks.run(async () => verifyPassword(body.password, user?.password ?? (await server.accounts.unknownUserHash())));
     if (checked.busy) return busy(c);
     if (!user || !checked.value) {
-      server.signInFailures.fail(key);
+      server.signInFailures.fail(key, address);
       return apiError(c, 401, 'bad_credentials', 'the login or the password is wrong');
     }
     // A success forgets this login's failures from this address.
@@ -453,7 +454,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   // the session acts for a page account, and is kept as one given when an account is made (when,
   // and the text's hash). A session's only (auth.ts). A body that is not JSON is as one without the
   // hash.
-  app.post('/api/me/terms', async (c) => {
+  app.post('/api/me/terms', bodyMax(1024, 'the body is too large'), async (c) => {
     const terms = server.texts.terms;
     if (!terms) return apiError(c, 404, 'no_terms', 'this server has no terms of use (TERMS_FILE)');
     const body: unknown = await c.req.json().catch(() => null);

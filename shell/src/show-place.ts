@@ -1,6 +1,8 @@
 // Brings a part of the page into view and gives it the keyboard's focus, once it is there: a button
 // of the notices opens another page or the settings first, and what it names shows a moment later.
 
+import { still } from './lite.ts';
+
 /** How long it waits for the element before it gives up. */
 const WAIT_MS = 5000;
 
@@ -14,8 +16,7 @@ export function showWhenThere(selector: string): void {
       return;
     }
     if (element.tabIndex < 0 && !element.hasAttribute('tabindex')) element.tabIndex = -1;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    element.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+    element.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' });
     element.focus({ preventScroll: true });
   };
   window.requestAnimationFrame(look);

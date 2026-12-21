@@ -669,6 +669,39 @@ describe('a restore is proved, not claimed', () => {
     expect(plan(check).notRestore).toMatch(/it is of an account "alice" made .*; the one here was made/);
   });
 
+  it('a list member whose handle is another account now, made after they were added, is left out of a restore and named; the others come back', async () => {
+    const { dir } = await aliceOnA();
+    let db = openHubDb(dir);
+    const sharing = new SharingStore(db, Date.now, () => true);
+    sharing.addMember('alice', sharing.lists('alice').owned[0]!.id, 'carol');
+    db.close();
+    const json = admin(dir, ['export-account', 'alice']).out;
+    // Later: bob's account is deleted, and once its handle is free again a stranger registers it.
+    db = openHubDb(dir);
+    db.prepare("DELETE FROM users WHERE id = 'bob'").run();
+    db.close();
+    await new Promise((r) => setTimeout(r, 5));
+    db = openHubDb(dir);
+    account(db, 'bob');
+    db.close();
+    const check = admin(dir, ['import-account', 'alice', '--replace', '--check-only', '--framed'], framed(json, dir));
+    expect(check.code, check.err).toBe(0);
+    expect(plan(check).restore).toBe(true);
+    expect(plan(check).leftOut.join('\n')).toMatch(/the list "Family" comes back without bob: that handle is another account now, made after it was added/);
+    expect(plan(check).broughtBack.join('\n')).not.toMatch(/bob/);
+    const done = admin(dir, ['import-account', 'alice', '--replace', '--framed'], framed(json, dir));
+    expect(done.code, done.err).toBe(0);
+    db = openHubDb(dir);
+    try {
+      expect((db.prepare('SELECT m.user_id FROM list_members m JOIN lists l ON l.id = m.list_id WHERE l.owner_id = ?').all('alice') as { user_id: string }[]).map((r) => r.user_id)).toEqual(['carol']);
+      const after = new SharingStore(db, Date.now, () => true);
+      expect(after.admission({ kind: 'user', id: 'carol' }, 'alice', 'tasks')).toMatchObject({ access: 'edit' });
+      expect(after.admission({ kind: 'user', id: 'bob' }, 'alice', 'tasks')).not.toMatchObject({ access: 'edit' });
+    } finally {
+      db.close();
+    }
+  });
+
   it('a signed archive that the import did not open encrypted gives no token, no session and no sign-in, whatever it says; a manifest that names another hub.json is refused', async () => {
     const { dir, publicToken } = await aliceOnA();
     const json = admin(dir, ['export-account', 'alice', '--with-tokens', '--with-logins']).out;

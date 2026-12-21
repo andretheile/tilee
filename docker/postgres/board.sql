@@ -424,7 +424,10 @@ REVOKE ALL ON FUNCTION board.apply_assistant_grants(jsonb) FROM PUBLIC;
 --     gives; nobody else, PUBLIC included, holds anything there;
 --   - proj_<name> holds nothing outside its schema but what board_project holds (temporary tables,
 --     advisory locks), and no other role of the workspace's slots holds anything outside what its
---     binding gives (board.project_outside).
+--     binding gives (board.project_outside);
+--   - proj_<name> changes the shape of anything, temporary or not, only in the project's own runs,
+--     db's and a restore's, never in the session of a caller of its functions
+--     (board.project_shape_here).
 -- And what the guard refuses there (board.project_problem): row-level security and policies (a
 -- policy runs as the reader, and a backup reads every row); a foreign key, inheritance or a partition
 -- between a project's schema and another schema (a key's action runs with the other table's owner's
@@ -498,7 +501,7 @@ BEGIN
     RETURN pg_catalog.format('not allowed in this workspace: a foreign key or a table family between the project''s schema %s and %s', nsp_name, bad.other);
   END IF;
   -- What runs as the reader or the writer: a view's query and a rule's action, a column's default or
-  -- generated expression, a check (also a domain's), a trigger's condition. A materialized view's
+  -- generated expression, a domain's default, a check (also a domain's), a trigger's condition. A materialized view's
   -- query runs as its owner. The functions an expression calls are read from its stored tree (a call,
   -- an operator's function, an aggregate or a window function): PostgreSQL records no dependency on a
   -- built-in function. A default may name nextval only with a sequence written out.
@@ -512,6 +515,10 @@ BEGIN
     SELECT pg_catalog.format('a default of %s', r.oid::regclass), a.adbin::text, pg_catalog.pg_get_expr(a.adbin, a.adrelid)
     FROM pg_catalog.pg_attrdef a JOIN pg_catalog.pg_class r ON r.oid = a.adrelid
     WHERE r.relnamespace = sid AND (touched IS NULL OR r.oid = ANY (touched))
+    UNION ALL
+    SELECT pg_catalog.format('the default of the domain %s', t.oid::regtype), t.typdefaultbin::text, pg_catalog.pg_get_expr(t.typdefaultbin, 0)
+    FROM pg_catalog.pg_type t
+    WHERE t.typnamespace = sid AND t.typdefaultbin IS NOT NULL AND (touched IS NULL OR t.oid = ANY (touched))
     UNION ALL
     SELECT pg_catalog.format('the check %I of %s', k.conname, CASE WHEN k.conrelid <> 0 THEN k.conrelid::regclass::text ELSE 'the domain ' || k.contypid::regtype::text END), k.conbin::text, NULL
     FROM pg_catalog.pg_constraint k
@@ -790,8 +797,8 @@ REVOKE ALL ON FUNCTION board.project_hold(oid, oid[]) FROM PUBLIC;
 -- the schema its slot holds, project<n>, board_project and restore anywhere (what this file grants
 -- them on the database and on pg_catalog's functions is not looked at); also a default privilege
 -- that would give them something later. An owner's own entry on what it owns is no right given to
--- it (a project's schema set aside by scripts/restore-database --project keeps its owner). Says each
--- in a notice.
+-- it (the objects of a project's schema that scripts/restore-database --project set aside keep their
+-- owner; the schema is db's meanwhile). Says each in a notice.
 CREATE OR REPLACE FUNCTION board.project_outside() RETURNS void
 LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
@@ -1441,6 +1448,33 @@ REVOKE ALL ON FUNCTION board.guard() FROM PUBLIC;
 
 DROP EVENT TRIGGER IF EXISTS board_guard;
 CREATE EVENT TRIGGER board_guard ON ddl_command_end EXECUTE FUNCTION board.guard();
+
+-- A project's owner role changes the database's shape only in the project's own runs (project<n>),
+-- in db's and in a restore's (pg_restore --role=proj_<name>). Its functions run with its rights in
+-- the session of whoever calls them; there, a temporary table, view or function it made would stand
+-- before the caller's own names (the temporary schema is searched first), and what such an object
+-- runs, it runs with the caller's rights: so it makes nothing there, temporary or not. The guard runs
+-- as db and sees only who logged in; this one runs with the rights of the role that makes the change,
+-- also inside a project's function, a view or a DO block, and refuses before anything is made. A
+-- superuser is a member of every role, so membership is read in pg_auth_members.
+CREATE OR REPLACE FUNCTION board.project_shape_here() RETURNS event_trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF session_user IN ('db', 'restore') OR session_user::text ~ '^project[1-4]$' THEN
+    RETURN;
+  END IF;
+  IF EXISTS (SELECT FROM pg_catalog.pg_auth_members m
+             WHERE m.member = (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = current_user)
+               AND m.roleid = (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = 'board_project')) THEN
+    RAISE EXCEPTION 'a project''s code changes the database only in its own runs: % as % is not allowed in a session of %', tg_tag, current_user, session_user
+      USING ERRCODE = '42501';
+  END IF;
+END
+$$;
+REVOKE ALL ON FUNCTION board.project_shape_here() FROM PUBLIC;
+
+DROP EVENT TRIGGER IF EXISTS board_project_shape;
+CREATE EVENT TRIGGER board_project_shape ON ddl_command_start EXECUTE FUNCTION board.project_shape_here();
 
 -- A function made in this database is closed to board_ro until its owner
 -- opens that one (GRANT EXECUTE ON FUNCTION … TO board_ro; manual/storage.md says when, and never

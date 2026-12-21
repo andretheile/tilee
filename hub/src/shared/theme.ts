@@ -773,6 +773,23 @@ export function themeWithoutBackground(theme: ThemeFile): ThemeFile {
 }
 
 /**
+ * What a tile of another account gets of the viewer's own theme: light or dark, the style preset and
+ * the text size, which the person may need to read it, and of everything else the preset's own
+ * (its palette, accent, radius and font, comfortable spacing, solid tiles). The tile reads its theme,
+ * and can send what it reads to its owner in a query or a write: the free values (an accent colour, a
+ * radius, the tiles' opacity) and the rest of the person's choices together would tell viewers apart,
+ * and the same viewer in every tile.
+ */
+export function themeForAnotherAccount(theme: Pick<ThemeFile, 'mode' | 'style' | 'fontSize'>): ThemeFile {
+  return { version: 1, mode: theme.mode, style: theme.style, fontSize: theme.fontSize, density: 'comfortable', background: { kind: 'none' }, tileOpacity: 1 };
+}
+
+/** The same for the page, from the viewer's resolved tokens: what the hub put into the tile's document, in the scheme in effect. */
+export function tokensForAnotherAccount(tokens: ThemeTokens): ThemeTokens {
+  return resolveTheme(themeForAnotherAccount(tokens), tokens.mode === 'dark');
+}
+
+/**
  * The CSS variables a widget gets from the board's theme. The widget SDK has its own copy of this mapping.
  * While tiles are translucent, `--board-surface` is transparent for widgets: the tile paints the
  * translucent colour itself, so a widget that paints its surface does not paint it twice.
