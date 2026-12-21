@@ -113,10 +113,10 @@ export function SuggestTiles({ client, app, workspaceReady, onChoosing, onSkip, 
           <p className="arrive-ask" id={whoLabel}>
             {t('Who uses your board?')}
           </p>
-          <div className="segmented segmented-wrap arrive-who" role="radiogroup" aria-labelledby={whoLabel}>
+          <div className="arrive-topics" role="radiogroup" aria-labelledby={whoLabel}>
             {WHO.map((who) => (
-              <label key={who}>
-                <input type="radio" name={whoName} checked={answers.who === who} onChange={() => setAnswers({ ...answers, who })} />
+              <label key={who} className="arrive-topic">
+                <input type="radio" className="sr-only" name={whoName} checked={answers.who === who} onChange={() => setAnswers({ ...answers, who })} />
                 <span>{WHO_WORDS[who]()}</span>
               </label>
             ))}
