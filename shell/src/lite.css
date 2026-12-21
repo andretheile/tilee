@@ -1,0 +1,68 @@
+/*
+ * Lite drawing (lite.ts), for slow devices: no blur, no soft shadows, no animations. The background
+ * is not drawn and tiles are solid and without shadow or glow already by their tokens. What stays is
+ * every mark: rings, lines and the focus, which are shadows of no blur here.
+ */
+
+/* The decorative shadows, in every style and mode; a value that also holds inside a list of shadows. */
+:root[data-lite] {
+  --shadow: 0 0 0 0 transparent !important;
+  --shadow-raised: 0 0 0 0 transparent !important;
+  --tile-shadow-hover: var(--tile-shadow) !important;
+}
+
+/* In the dark, raised surfaces keep the faint edge they have besides the shadow. */
+:root[data-lite][data-mode='dark'] {
+  --shadow-raised: 0 0 0 1px rgb(255 255 255 / 0.05) !important;
+}
+
+/* A blur is never a mark. */
+:root[data-lite],
+:root[data-lite] *,
+:root[data-lite] *::before,
+:root[data-lite] *::after,
+:root[data-lite] ::backdrop {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* What lets the page through on purpose is solid without its blur. */
+:root[data-lite] .board-bar[data-scrolled] {
+  background: var(--board-bg);
+  box-shadow: 0 1px 0 var(--board-border);
+}
+
+:root[data-lite] :is(.board-dock, .to-top, .mark-notice) {
+  background: var(--board-surface);
+}
+
+:root[data-lite] :where(.dialog)::backdrop {
+  background: color-mix(in srgb, #0b0b0e 55%, transparent);
+}
+
+/* What floats over the page all the time loses its soft shadow; the dock keeps its rim. */
+:root[data-lite] .board-dock {
+  box-shadow: var(--tile-rim);
+}
+
+:root[data-lite] :is(.to-top, .mark-notice) {
+  box-shadow: none;
+}
+
+:root[data-lite][data-style='atelier'] .mark-notice {
+  box-shadow: var(--tile-rim);
+}
+
+/* A tile under the pointer, as at rest (calm's hover shadow is --tile-shadow-hover, above). */
+:root[data-lite][data-style='atelier'] .tile:hover {
+  box-shadow: var(--tile-shadow);
+}
+
+/* Neon's primary buttons have a glow of their own, besides the tiles' glow of the tokens. */
+:root[data-lite][data-style='neon'] .button-primary {
+  box-shadow: none;
+}

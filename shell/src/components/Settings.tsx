@@ -21,7 +21,6 @@ import {
   internetFit,
   MODEL_NAME_MAX,
   modelNameProblem,
-  resolveTheme,
   RUN_KINDS,
   STYLE_PRESETS,
   THEME_PALETTES,
@@ -43,6 +42,7 @@ import {
 import { canReach, editWaits, errorSentence, HubError, loadPage, type BoardClient, type ClientState } from '../client.ts';
 import { revealNextLook, useReveal } from '../hooks.ts';
 import { formatNumber, t, tx } from '../i18n/index.ts';
+import { chooseLite, drawnTheme, lite } from '../lite.ts';
 import { cannotText, levelName, levelText } from '../internet.ts';
 import { GRADIENTS } from './Backdrop.tsx';
 import { BoardHistory } from './History.tsx';
@@ -107,8 +107,8 @@ function percent(share: number): string {
 }
 
 /**
- * The settings' Look. The language is not part of the look, which the workspace keeps: it is first
- * here, outside the look's fields, and works while the workspace is offline. The board's history is
+ * The settings' Look. The language and the drawing are not part of the look, which the workspace
+ * keeps: they are first here, outside the look's fields, and work while the workspace is offline. The board's history is
  * last: its saved versions are the board's as it looked and was arranged. Whether the workspace may
  * sleep stands with the workspace, in the Agents view.
  */
@@ -116,9 +116,29 @@ export function LookEntry({ state, client }: { state: ClientState; client: Board
   return (
     <div className="settings-body">
       <LanguageChoice client={client} />
+      <DrawingChoice />
       <LookSettings state={state} client={client} />
       <BoardHistory state={state} client={client} />
     </div>
+  );
+}
+
+/** "Drawing": full, or lite for slow devices (lite.ts), in this browser only. Choosing loads the page again. */
+function DrawingChoice() {
+  const name = useId();
+  return (
+    <section className="settings-section" data-testid="drawing-choice">
+      <h3 className="settings-heading">{t('Drawing')}</h3>
+      <div className="segmented" role="radiogroup" aria-label={t('Drawing')}>
+        {([false, true] as const).map((on) => (
+          <label key={String(on)}>
+            <input type="radio" name={name} checked={lite === on} onChange={() => chooseLite(on)} />
+            <span>{on ? t('Lite') : t('Full')}</span>
+          </label>
+        ))}
+      </div>
+      <p className="field-hint">{t('Lite leaves out the background, blur, shadows and animations, for slow devices. Kept in this browser.')}</p>
+    </section>
   );
 }
 
@@ -255,7 +275,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
 
   const scheme = themeScheme(draft, prefersDark());
   const preset = STYLE_PRESETS[draft.style];
-  const tokens = resolveTheme(draft, scheme === 'dark');
+  const tokens = drawnTheme(draft, scheme === 'dark');
   const background = draft.background;
   const ids = { mode: useId(), accent: useId(), radius: useId(), dim: useId(), blur: useId(), opacity: useId() };
 
@@ -530,7 +550,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
 /** A small board drawn in a style's own colours. */
 function StyleCard({ style, selected, theme, onPick }: { style: ThemeStyle; selected: boolean; theme: ThemeFile; onPick: () => void }) {
   const sample: ThemeFile = { ...theme, style, palette: undefined, accent: undefined, radius: undefined, font: undefined, background: { kind: 'none' }, tileOpacity: 1 };
-  const look = resolveTheme(sample, themeScheme(sample, prefersDark()) === 'dark');
+  const look = drawnTheme(sample, themeScheme(sample, prefersDark()) === 'dark');
   const radius = Math.max(2, Math.round(look.radius / 2.5));
   const tile: React.CSSProperties = {
     background: look.surface,

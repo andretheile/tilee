@@ -2692,6 +2692,13 @@ export const de = {
   'The page is in this language now, but your account could not keep it. Try again in a moment.':
     'Die Seite ist jetzt in dieser Sprache, aber dein Konto konnte die Wahl nicht speichern. Versuch es gleich nochmal.',
 
+  // --- Drawing (Look) ------------------------------------------------------------------------------
+  Drawing: 'Darstellung',
+  Full: 'Voll',
+  Lite: 'Einfach',
+  'Lite leaves out the background, blur, shadows and animations, for slow devices. Kept in this browser.':
+    '„Einfach“ lässt Hintergrund, Unschärfe, Schatten und Animationen weg, für langsame Geräte. Gilt in diesem Browser.',
+
   // --- Loading the board (App) ---------------------------------------------------------------------
   "Can't reach the hub": 'Der Server ist nicht erreichbar',
   'Loading the board…': 'Board wird geladen …',
