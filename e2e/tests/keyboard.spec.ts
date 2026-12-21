@@ -8,6 +8,7 @@
 // person pressed its button, and "Try it" on a preview, with the keyboard too.
 
 import type { FrameLocator, Locator, Page } from '@playwright/test';
+import { moreWays } from '../support/menu.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { putToUse } from '../support/press.ts';
 import { boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
@@ -156,6 +157,7 @@ test('the Share dialog\'s preview of a copy that takes the keyboard is stopped, 
   await page.locator(pinned('echo')).getByRole('button', { name: 'More for Echo' }).click();
   await page.getByRole('menuitem', { name: 'Share' }).click();
   const dialog = page.getByRole('dialog', { name: 'Share “Echo”' });
+  await moreWays(dialog);
   await expect(dialog.locator('.offer-preview iframe')).toHaveCount(1);
   await touch(dialog.frameLocator('.offer-preview iframe'));
   await expect(dialog.locator('[data-stopped="keyboard"]')).toContainText('It took the keyboard by itself, so the board stopped it.');

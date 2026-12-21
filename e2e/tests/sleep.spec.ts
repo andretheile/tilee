@@ -619,7 +619,7 @@ test('sharing a widget that asks the database says, in English and German, that 
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   dialog = await share('echo', 'Share “Echo”');
-  await expect(dialog.getByRole('heading', { name: 'Public link' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Anyone with the link' })).toBeVisible();
   await expect(dialog.getByTestId('share-awake-hint')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
@@ -638,6 +638,6 @@ test('sharing a widget that asks the database says, in English and German, that 
   await inventory();
   await page.reload();
   dialog = await share('numbers', '„Numbers“ teilen', 'Teilen');
-  await expect(dialog.getByRole('heading', { name: 'Öffentlicher Link' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Alle mit dem Link' })).toBeVisible();
   await expect(dialog.getByTestId('share-awake-hint')).toHaveCount(0);
 });

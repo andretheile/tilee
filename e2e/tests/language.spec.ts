@@ -13,7 +13,7 @@ import type { AgentState } from '../support/fake-runner.ts';
 import { expect as localExpect, test as localTest } from '../support/hub.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, isSamePage, markPage, PASSWORD, signIn, test, uniqueHandle, type World } from '../support/server.ts';
-import { boardHistory, chooseInMenu, openSetting, openSettings, tileMenuEntry } from '../support/menu.ts';
+import { boardHistory, chooseInMenu, moreWays, openSetting, openSettings, tileMenuEntry } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -498,6 +498,8 @@ for (const width of WIDTHS) {
       const share = page.getByRole('dialog', { name: G('Share “{title}”', { title: 'Echo' }) });
       await expect(share).toBeVisible();
       await done('share');
+      await moreWays(share);
+      await done('share-more-ways');
       await share.getByRole('button', { name: G('Create public link') }).click();
       await expect(share.getByRole('button', { name: G('Create public link') })).toHaveCount(0);
       await done('share-public-link');
