@@ -3,16 +3,19 @@
 // German (i18n.test.ts checks the German of every sentence of the page, these too). The page falls
 // back to the English text for a code it does not know, and never decides by the English words.
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { HUB_SAID, plain, say, wire } from '../src/said.ts';
 import { sentenceOf } from '@tilee/rules/said-engine';
 import { RUNNER_SAID } from '../../runner/src/said.ts';
 import { SAID_CODE_PATTERN, saidOf } from '../src/shared/types.ts';
-import { setLanguage } from '../../shell/src/i18n/index.ts';
+import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
 import { SAID_SENTENCES, saidText, toldText } from '../../shell/src/i18n/said.ts';
 import { cannotSentence } from '../src/said.ts';
 import { INTERNET_LEVELS, internetCannotText } from '../src/shared/types.ts';
 import { scanAll } from './said-scan.ts';
+
+// The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.
+beforeAll(loadGerman);
 
 const TABLES: Record<'hub' | 'runner', Readonly<Record<string, string>>> = { hub: HUB_SAID, runner: RUNNER_SAID };
 const PLACE = /\{([a-zA-Z][a-zA-Z0-9]*)\}/g;

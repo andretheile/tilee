@@ -88,6 +88,9 @@ async function expectEveryPart(page: Page, titles: Record<HelpPartId, string>): 
 
 /** German headings, read from the page itself: the same parts, none of them in English. */
 async function germanTitles(page: Page): Promise<Record<HelpPartId, string>> {
+  // The German catalog and the German help are files of their own, loaded when the page switches.
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  await expect(page.getByTestId('help')).toHaveAttribute('data-loaded', '');
   const titles = {} as Record<HelpPartId, string>;
   for (const id of HELP_PARTS) {
     titles[id] = (await page.locator(`[data-part="${id}"] h2`).textContent())!.trim();

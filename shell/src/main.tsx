@@ -2,6 +2,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './lite.ts';
 import { App } from './App.tsx';
+import { whenBuildServed } from './chunks.ts';
+import { languageReady } from './i18n/index.ts';
+import { heardPageBuild } from './page-build.ts';
 import './fonts.css';
 import './styles.css';
 import './atelier.css';
@@ -9,6 +12,13 @@ import './lite.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
+
+// A part of the page that cannot be loaded because the hub has a newer build shows the notice for an outdated page (chunks.ts).
+whenBuildServed(heardPageBuild);
+
+// A page that starts in German draws nothing until the German catalog is there, so that no English
+// text shows first. It never fails: without the catalog, the page starts in English (i18n/index.ts).
+await languageReady;
 
 createRoot(root).render(
   <StrictMode>

@@ -277,29 +277,31 @@ test('dates, numbers and plurals are in the language of the page', async ({ worl
     const answer = (await (await route.fetch()).json()) as object;
     await route.fulfill({ json: { ...answer, used: Math.round(8.5 * 1024 * 1024), limit: 10 * 1024 * 1024 } });
   });
-  const look = async () => {
+  const look = async (language: 'en' | 'de') => {
     await page.goto('/');
+    // The account's language arrives with the page's first requests, and German then loads its catalog.
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
     const date = (await page.locator('.board-date').textContent()) ?? '';
     await openSettings(page);
     await expect(page.getByTestId('storage')).toBeVisible();
     const storage = (await page.getByTestId('storage').textContent()) ?? '';
     await page.keyboard.press('Escape');
     await page.goto('/lists');
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
     const family = page.locator('.list-card').filter({ hasText: 'Family' });
     const club = page.locator('.list-card').filter({ hasText: 'Club' });
     await expect(family).toBeVisible();
     return { date, storage, family: (await family.textContent()) ?? '', club: (await club.textContent()) ?? '' };
   };
 
-  const english = await look();
+  const english = await look('en');
   expect(english.date).toMatch(/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}$/);
   expect(english.storage).toMatch(/^Tile data: \d+\.\d MB of \d+ MB$/);
   expect(english.family).toContain('1 person');
   expect(english.club).toContain('2 people');
 
   expect((await api(page, 'PUT', '/api/me', { language: 'de' })).status).toBe(200);
-  const german = await look();
-  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  const german = await look('de');
   expect(german.date).toMatch(/^(Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag), \d{1,2}\. (Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)$/);
   // "8,5 MB" of "10 MB": a decimal comma, in the catalog's sentence.
   const sizes = /(\d+,\d MB)\D+(\d+ MB)$/.exec(german.storage);

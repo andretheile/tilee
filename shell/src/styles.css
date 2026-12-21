@@ -2354,6 +2354,12 @@ a.menu-item {
   text-decoration: underline;
 }
 
+.language-trouble {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
+}
+
 .field {
   display: grid;
   gap: 5px;
@@ -2525,6 +2531,11 @@ a.menu-item {
   color: var(--board-muted);
   font-size: var(--fs-m);
   font-weight: var(--fw-strong);
+}
+
+.help-loading {
+  margin: 22px 0 0;
+  color: var(--board-muted);
 }
 
 .help-contents {

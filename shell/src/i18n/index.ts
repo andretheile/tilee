@@ -11,12 +11,21 @@
 // a page without a session follows the switch of this browser, else the browser's languages. The
 // whole page re-renders when it changes (App subscribes), so `t` may be called anywhere a render
 // runs, also in helpers outside components.
+//
+// The German catalog is the largest part of the page and an English page never needs it, so it is
+// a file of its own, loaded when a page starts in German (`languageReady`, which main.tsx waits for
+// before it draws anything) or when someone switches to German. That makes `setLanguage` asynchronous
+// for the first switch to German only: once the catalog is there, every switch is immediate. Where
+// there is no browser (the hub's tests), `loadGerman()` makes the catalog available the same way.
 
 import { createElement, Fragment, useSyncExternalStore, type ReactNode } from 'react';
-import { isLanguage, type Language } from '@tilee/hub/shared';
-import { de } from './de.ts';
+import type { Language } from '@tilee/hub/shared';
+import { chunk } from '../chunks.ts';
+import type { de } from './de.ts';
+import { rememberLanguage, unsignedLanguage } from './which.ts';
 
 export type { Language };
+export { rememberLanguage };
 
 /** Every sentence the page can show, in English: the German catalog's keys. */
 export type Phrase = keyof typeof de;
@@ -28,88 +37,110 @@ type Values<K, V> = [Names<K>] extends [never] ? [] : [values: Record<Names<K>, 
 /** Each language named in its own language; never translated. */
 export const LANGUAGE_NAMES: Record<Language, string> = { en: 'English', de: 'Deutsch' };
 
-const STORAGE_KEY = 'board-language';
-
 /** What this module needs of the browser; absent where it runs without one (the hub's tests). */
 interface BrowserParts {
-  localStorage?: { getItem(key: string): string | null; setItem(key: string, value: string): void };
   document?: { documentElement: { lang: string } };
 }
 const browser = globalThis as unknown as BrowserParts;
 const CONTEXT = /#[a-z][a-z -]*$/;
 const PLACE = /\{([a-zA-Z][a-zA-Z0-9]*)\}/g;
 
-// --- which language --------------------------------------------------------------------------
+// --- the page's language ----------------------------------------------------------------------
 
-/** The browser's own: the first of its languages that is German or English, else English. */
-function browserLanguage(): Language {
-  const list = typeof navigator === 'undefined' ? [] : navigator.languages?.length ? navigator.languages : [navigator.language];
-  for (const tag of list) {
-    const base = tag?.toLowerCase().split('-')[0];
-    if (isLanguage(base)) return base;
-  }
-  return 'en';
-}
-
-/** What the person chose with the switch in this browser, if anything. */
-function rememberedLanguage(): Language | null {
-  try {
-    const value = browser.localStorage?.getItem(STORAGE_KEY) ?? null;
-    return isLanguage(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Keeps a choice of the switch in this browser (pages without a session, and local mode). */
-export function rememberLanguage(language: Language): void {
-  try {
-    browser.localStorage?.setItem(STORAGE_KEY, language);
-  } catch {
-    // Storage may be blocked; the choice then lasts as long as the page.
-  }
-}
-
-/** The language of a page that has no account to ask: the switch's choice, else the browser's. */
-function unsignedLanguage(): Language {
-  return rememberedLanguage() ?? browserLanguage();
-}
-
-let current: Language = browser.document ? unsignedLanguage() : 'en';
+/** The German sentences, once loaded (loadGerman); until then there are none to show. */
+let catalog: Record<string, string> | null = null;
+/** The language of the texts shown now. It changes together with the page's `lang` and the listeners, after the texts it needs are there. */
+let current: Language = 'en';
+/** The language asked for last: a switch whose catalog arrives after a later switch must not win. */
+let wanted: Language = 'en';
+/** The language the last switch could not put the page into because its texts did not load. */
+let failed: Language | null = null;
 const listeners = new Set<() => void>();
+
+function notify(): void {
+  for (const listener of [...listeners]) listener();
+}
+
+const fetchGerman = chunk(() => import('./de.ts').then((module) => module.de));
+
+/**
+ * Loads the German catalog, without switching to it. Resolves at once when it is there; a failed
+ * load is asked for again by the next call. Tests without a browser call it before they switch to German.
+ */
+export async function loadGerman(): Promise<void> {
+  catalog ??= await fetchGerman();
+}
 
 function applyDocument(): void {
   if (browser.document) browser.document.documentElement.lang = current;
 }
-applyDocument();
 
 /** The language the page is in now. */
 export function language(): Language {
   return current;
 }
 
-/** Puts the page into `next` at once; the whole page renders again. */
-export function setLanguage(next: Language): void {
-  if (next === current) return;
+/**
+ * Puts the page into `next`: the texts, the page's `lang` and the listeners change together, and
+ * the whole page renders again. English, and German once its catalog has loaded, switch at once; the
+ * first switch to German waits for the catalog, and the page stays as it is meanwhile. Of several
+ * switches in quick order the last one wins. It never rejects: when the catalog does not come, the
+ * page stays in its language, `languageTrouble()` says which one it could not reach, and a later
+ * switch asks again. The promise ends when the switch is done or given up.
+ */
+export function setLanguage(next: Language): Promise<void> {
+  wanted = next;
+  const hadTrouble = failed !== null;
+  failed = null;
+  if (next === 'en' || catalog) {
+    if (!apply(next) && hadTrouble) notify();
+    return Promise.resolve();
+  }
+  if (hadTrouble) notify();
+  return loadGerman().then(
+    () => {
+      if (wanted === next) apply(next);
+    },
+    () => {
+      if (wanted !== next) return;
+      wanted = current;
+      failed = next;
+      notify();
+    },
+  );
+}
+
+/** Makes `next` the page's language; false when it was that already. */
+function apply(next: Language): boolean {
+  if (next === current) return false;
   current = next;
   applyDocument();
-  for (const listener of [...listeners]) listener();
+  notify();
+  return true;
 }
 
-/** The switch on a page without a session: kept in this browser, and shown at once. */
-export function chooseLanguage(next: Language): void {
+/** Resolves once the language the page starts in is there: main.tsx draws nothing before. */
+export const languageReady: Promise<void> = browser.document ? setLanguage(unsignedLanguage()) : Promise.resolve();
+
+/** The switch on a page without a session: kept in this browser, and shown as soon as its texts are there. */
+export function chooseLanguage(next: Language): Promise<void> {
   rememberLanguage(next);
-  setLanguage(next);
+  return setLanguage(next);
 }
 
-function subscribe(listener: () => void): () => void {
+/** The language the page could not be put into at the last switch, because its texts did not load; null otherwise. */
+export function languageTrouble(): Language | null {
+  return failed;
+}
+
+export function subscribeLanguage(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
 /** The page's language, for a component that must render again when it changes. */
 export function useLanguage(): Language {
-  return useSyncExternalStore(subscribe, language, () => 'en' as Language);
+  return useSyncExternalStore(subscribeLanguage, language, () => 'en' as Language);
 }
 
 /**
@@ -123,15 +154,13 @@ export function locale(): string {
 
 // --- sentences -------------------------------------------------------------------------------
 
-const catalog: Record<string, string> = de;
-
 /** The English text of a key: without its `#context`. */
 function englishOf(key: string): string {
   return key.replace(CONTEXT, '');
 }
 
 function textOf(key: string): string {
-  return current === 'de' ? (catalog[key] ?? englishOf(key)) : englishOf(key);
+  return current === 'de' ? (catalog?.[key] ?? englishOf(key)) : englishOf(key);
 }
 
 /** Of `one|other`, the form for `n`. */

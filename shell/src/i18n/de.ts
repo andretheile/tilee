@@ -311,6 +311,7 @@ export const de = {
   Contents: 'Inhalt',
   'To the contents': 'Zum Inhalt',
   'See also: {parts}': 'Siehe auch: {parts}',
+  'The help could not be loaded. Check your connection, or reload the page.': 'Die Hilfe konnte nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
 
   // --- The time zone (Account.tsx) -----------------------------------------------------------------
   'Routines that run at a time of day run at that time here, also across changes to and from summer time.':
@@ -738,7 +739,7 @@ export const de = {
     'Dieser Job wurde geändert, nachdem er angezeigt wurde. Sieh dir an, was er jetzt ausführt, und starte ihn dann neu.',
   'This request waited more than 24 hours and has ended. Ask the builder again if you still want it.':
     'Diese Anfrage hat mehr als 24 Stunden gewartet und ist abgelaufen. Frag den Builder nochmal, wenn du sie noch willst.',
-  "Can't reach the hub. Check your connection and try again.": 'Der Server ist nicht erreichbar. Prüf deine Verbindung und versuch es nochmal.',
+  "Can't reach the hub. Check your connection and try again.": 'Der Server ist nicht erreichbar. Prüf deine Verbindung und versuch es nochmal oder lade die Seite neu.',
   '{n} h': '{n} Std.',
   '{n} min': '{n} Min.',
   'Runs#job': 'Führt aus',
@@ -2691,6 +2692,8 @@ export const de = {
   Language: 'Sprache',
   'The page is in this language now, but your account could not keep it. Try again in a moment.':
     'Die Seite ist jetzt in dieser Sprache, aber dein Konto konnte die Wahl nicht speichern. Versuch es gleich nochmal.',
+  // Shown on a page that is in English, when the German texts did not come; it needs its German for the catalog to be complete.
+  'The German texts could not be loaded. Check your connection and try again, or reload the page.': 'Die deutschen Texte konnten nicht geladen werden. Prüf deine Verbindung und versuch es nochmal oder lade die Seite neu.',
 
   // --- Drawing (Look) ------------------------------------------------------------------------------
   Drawing: 'Darstellung',
