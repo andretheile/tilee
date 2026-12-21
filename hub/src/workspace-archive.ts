@@ -22,7 +22,7 @@
 // depends on where it comes from: from this very server and
 // the same account (a restore), everything comes back as it was; from another server, or into
 // another account, nothing that names other people or opens the account to others comes along:
-// list members, shares with everyone on the server, the page being on, public links, push
+// list members, shares with one person or with everyone on the server, the page being on, public links, push
 // addresses, hosts for embeds, routines' approvals and the internet levels are left out or come back
 // switched off, and the import names each of them.
 
@@ -41,7 +41,7 @@ import { EMBED_HOST_PATTERN, EMBED_HOSTS_MAX, PAGE_ABOUT_MAX } from './pages.ts'
 import { routineSchemas } from './routines-api.ts';
 import { normalizeSchedule, ROUTINES_MAX } from './routines.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
-import { LIST_MAX_MEMBERS, LIST_NAME_MAX, LISTS_PER_USER, PUBLIC_TOKEN_PATTERN, SHARE_LOG_MAX } from './sharing.ts';
+import { LIST_MAX_MEMBERS, LIST_NAME_MAX, LISTS_PER_USER, PERSONS_PER_TILE, PUBLIC_TOKEN_PATTERN, SHARE_LOG_MAX } from './sharing.ts';
 import {
   AGENT_CHOSEN_BY,
   AGENT_NAMES,
@@ -277,6 +277,8 @@ const hubArchiveSchema = z.strictObject({
   shares: z.strictObject({
     lists: z.array(listSchema).max(LISTS_PER_USER),
     audienceLists: z.array(z.strictObject({ widget: widgetName, listId: z.string().min(1).max(64), access: accessLevel })).max(10_000),
+    // The people a tile is shared with one by one; an archive made before there were such shares has none.
+    personShares: z.array(z.strictObject({ widget: widgetName, userId: handle, access: accessLevel, sharedAt: iso })).max(10_000).default([]),
     instanceShares: z.array(z.strictObject({ widget: widgetName, access: accessLevel })).max(10_000),
     pageShares: z.array(z.strictObject({ widget: widgetName })).max(10_000),
     publicLinks: z.array(z.strictObject({ widget: widgetName, token: tokenOrNone, createdAt: iso })).max(10_000),
@@ -346,7 +348,7 @@ export function archiveCounts(a: HubAccountArchive): ArchiveCounts {
     chatMessages: a.chat.messages.length,
     lists: a.shares.lists.length,
     listMembers: a.shares.lists.reduce((n, l) => n + l.members.length, 0),
-    shares: a.shares.audienceLists.length + a.shares.instanceShares.length + a.shares.pageShares.length,
+    shares: a.shares.audienceLists.length + a.shares.personShares.length + a.shares.instanceShares.length + a.shares.pageShares.length,
     publicLinks: a.shares.publicLinks.length,
     pushAddresses: a.pushAddresses.length,
     secrets: a.secrets.names.length,
@@ -384,6 +386,13 @@ export function validateAccountArchive(raw: unknown): HubAccountArchive {
   for (const l of a.shares.lists) unique(l.members, (m) => m.userId, `a member of the list "${l.name}"`);
   for (const al of a.shares.audienceLists) if (!lists.has(al.listId)) throw new Error(`hub.json: a share names the list "${al.listId}", which is not in it`);
   unique(a.shares.audienceLists, (r) => `${r.widget} ${r.listId}`, 'the share with a list of');
+  unique(a.shares.personShares, (r) => `${r.widget} ${r.userId}`, 'the share with a person of');
+  const personsOf = new Map<string, number>();
+  for (const { widget } of a.shares.personShares) {
+    const n = (personsOf.get(widget) ?? 0) + 1;
+    if (n > PERSONS_PER_TILE) throw new Error(`hub.json: "${widget}" is shared with more than ${PERSONS_PER_TILE} people one by one`);
+    personsOf.set(widget, n);
+  }
   unique(a.shares.instanceShares, (r) => r.widget, 'the share with everyone of');
   unique(a.shares.pageShares, (r) => r.widget, 'the page share of');
   unique(a.shares.publicLinks, (r) => r.widget, 'the public link of');
@@ -564,6 +573,9 @@ export function exportAccountArchive(
         listId: r.list_id,
         access: r.access === 'edit' ? 'edit' : 'view',
       })),
+      personShares: rows<{ widget: string; person_id: string; access: string; shared_at: string }>(
+        'SELECT widget, person_id, access, shared_at FROM person_shares WHERE owner_id = ? ORDER BY widget, person_id',
+      ).map((r) => ({ widget: r.widget, userId: r.person_id, access: r.access === 'edit' ? 'edit' : 'view', sharedAt: r.shared_at })),
       instanceShares: rows<{ widget: string; access: string }>('SELECT widget, access FROM instance_shares WHERE owner_id = ? ORDER BY widget').map((r) => ({
         widget: r.widget,
         access: r.access === 'edit' ? 'edit' : 'view',
@@ -710,6 +722,7 @@ function accountHasHubContent(db: DatabaseSync, store: DataStore, account: strin
     ['tile_chats', 'user_id'],
     ['lists', 'owner_id'],
     ['audience_lists', 'owner_id'],
+    ['person_shares', 'owner_id'],
     ['instance_shares', 'owner_id'],
     ['page_shares', 'owner_id'],
     ['public_links', 'owner_id'],
@@ -885,15 +898,21 @@ function memberHere(db: DatabaseSync, account: string, m: { userId: string; adde
   return Date.parse(user.created_at) > Date.parse(m.addedAt) ? 'other' : 'same';
 }
 
+/** The person of a share with one person, as memberHere asks after a list's member. */
+const personAdded = (s: { userId: string; sharedAt: string }): { userId: string; addedAt: string } => ({ userId: s.userId, addedAt: s.sharedAt });
+
 /**
  * A restore leaves out the tokens an archive could not carry (one that was not opened encrypted), and
- * a list's members who are not the same people here.
+ * a list's members, and the people a tile was shared with, who are not the same people here.
  */
 function restoreLeftOut(db: DatabaseSync, account: string, a: HubAccountArchive, withTokens: boolean): Item[] {
   const out: Item[] = [];
   for (const l of a.shares.lists) {
     const other = l.members.filter((m) => memberHere(db, account, m) === 'other').map((m) => m.userId);
     if (other.length > 0) out.push({ widget: '', text: `the list "${l.name}" comes back without ${other.join(', ')}: ${other.length === 1 ? 'that handle is' : 'those handles are'} another account now, made after ${other.length === 1 ? 'it was' : 'they were'} added` });
+  }
+  for (const s of a.shares.personShares) {
+    if (memberHere(db, account, personAdded(s)) === 'other') out.push({ widget: s.widget, text: `"${s.widget}" is not shared with ${s.userId} again: that handle is another account now, made after it was shared` });
   }
   if (!withTokens) {
     for (const l of a.shares.publicLinks) out.push({ widget: l.widget, text: `the public link of "${l.widget}" is made anew (the archive was not encrypted, so no token is taken from it): the old link no longer works` });
@@ -908,6 +927,7 @@ function moveLeftOut(a: HubAccountArchive): Item[] {
   for (const l of a.shares.lists) {
     if (l.members.length > 0) out.push({ widget: '', text: `the list "${l.name}" comes without its members (${l.members.map((m) => m.userId).join(', ')}): handles here may be other people` });
   }
+  for (const s of a.shares.personShares) out.push({ widget: s.widget, text: `"${s.widget}" was shared with ${s.userId} (${s.access}): handles here may be other people` });
   for (const s of a.shares.instanceShares) out.push({ widget: s.widget, text: `"${s.widget}" was shared with everyone on its server (${s.access}): not here` });
   if (a.page?.enabled) out.push({ widget: '', text: `the page was on${a.page.listed ? ' and listed' : ''}: it comes back off` });
   for (const l of a.shares.publicLinks) out.push({ widget: l.widget, text: `the public link of "${l.widget}" is left out` });
@@ -942,6 +962,12 @@ function broughtBackOf(db: DatabaseSync, account: string, a: HubAccountArchive, 
   for (const al of a.shares.audienceLists) {
     const name = listName.get(al.listId) ?? '';
     if (!audience.has(`${al.widget}\n${name.toLowerCase()}\n${al.access}`)) out.push({ widget: al.widget, text: `"${al.widget}" is shared with the list "${name}" again (${al.access})` });
+  }
+  const persons = new Map(
+    (db.prepare('SELECT widget, person_id, access FROM person_shares WHERE owner_id = ?').all(account) as { widget: string; person_id: string; access: string }[]).map((r) => [`${r.widget}\n${r.person_id}`, r.access] as const),
+  );
+  for (const s of a.shares.personShares) {
+    if (memberHere(db, account, personAdded(s)) === 'same' && persons.get(`${s.widget}\n${s.userId}`) !== s.access) out.push({ widget: s.widget, text: `"${s.widget}" is shared with ${s.userId} again (${s.access})` });
   }
   const everyone = new Map((db.prepare('SELECT widget, access FROM instance_shares WHERE owner_id = ?').all(account) as { widget: string; access: string }[]).map((r) => [r.widget, r.access] as const));
   for (const s of a.shares.instanceShares) {
@@ -1053,6 +1079,7 @@ export function importAccountArchive(
       ['chat_sessions', 'user_id'],
       ['tile_chats', 'user_id'],
       ['audience_lists', 'owner_id'],
+      ['person_shares', 'owner_id'],
       ['lists', 'owner_id'],
       ['instance_shares', 'owner_id'],
       ['page_shares', 'owner_id'],
@@ -1125,6 +1152,13 @@ export function importAccountArchive(
     for (const al of a.shares.audienceLists) {
       const id = listIds.get(al.listId);
       if (id) db.prepare('INSERT OR IGNORE INTO audience_lists (owner_id, widget, list_id, access) VALUES (?, ?, ?, ?)').run(account, al.widget, id, al.access);
+    }
+    // A share with one person, as a list's member: only in a restore, and only with who it was.
+    if (restore) {
+      for (const s of a.shares.personShares) {
+        if (memberHere(db, account, personAdded(s)) !== 'same') continue;
+        db.prepare('INSERT OR IGNORE INTO person_shares (owner_id, widget, person_id, access, shared_at) VALUES (?, ?, ?, ?, ?)').run(account, s.widget, s.userId, s.access, s.sharedAt);
+      }
     }
     if (restore) for (const s of a.shares.instanceShares) db.prepare('INSERT OR IGNORE INTO instance_shares (owner_id, widget, access) VALUES (?, ?, ?)').run(account, s.widget, s.access);
     for (const s of a.shares.pageShares) db.prepare('INSERT OR IGNORE INTO page_shares (owner_id, widget) VALUES (?, ?)').run(account, s.widget);

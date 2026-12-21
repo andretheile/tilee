@@ -245,7 +245,7 @@ describe('what an editor may do', () => {
     expect(forBob.map((w) => [w.ref, w.access])).toEqual([['@alice/todo', 'edit']]);
     expect(forCarol.map((w) => [w.ref, w.access])).toEqual([['@alice/todo', 'view']]);
     const board = (await world.api<BoardResponse>('GET', '/api/board', { as: 'bob' })).body;
-    expect(board.widgets['@alice/todo']?.shared).toEqual({ owner: { id: 'alice', name: 'Alice Example' }, via: ['list:Family'], access: 'edit' });
+    expect(board.widgets['@alice/todo']?.shared).toEqual({ owner: { id: 'alice', name: 'Alice Example' }, via: ['list'], access: 'edit' });
     // The workspace sees it too: its agent knows what others may change.
     const workspace = (await world.api<WorkspaceSharedResponse>('GET', '/api/workspace/shared-with-me', { token: 'bob' })).body.widgets;
     expect(workspace.map((w) => w.access)).toEqual(['edit']);

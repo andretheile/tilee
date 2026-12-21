@@ -84,6 +84,7 @@ async function aliceOnA(): Promise<{ dir: string; publicToken: string; pushToken
     if (!list.ok) throw new Error('list');
     sharing.addMember('alice', list.list.id, 'bob');
     sharing.setAudience('alice', 'tasks', [{ id: list.list.id, access: 'edit' }], 'view', true);
+    sharing.sharePerson('alice', 'tasks', 'carol', 'view');
     const publicToken = sharing.createPublicLink('alice', 'tasks').link.token;
     const pages = new PageStore(db, Date.now, () => true);
     pages.set('alice', { enabled: true, about: 'Alice board', indexing: true, background: true, listed: true });
@@ -141,7 +142,7 @@ describe('a restore and a move', () => {
     try {
       const sharing = new SharingStore(db, Date.now, () => true);
       expect(sharing.admission({ kind: 'user', id: 'bob' }, 'alice', 'tasks')).toMatchObject({ access: 'edit' });
-      expect(sharing.audience('alice', 'tasks')).toMatchObject({ instance: 'view', page: true, public: { token: publicToken } });
+      expect(sharing.audience('alice', 'tasks')).toMatchObject({ persons: [{ id: 'carol', access: 'view' }], instance: 'view', page: true, public: { token: publicToken } });
       expect(new PageStore(db, Date.now, () => true).settings('alice')).toMatchObject({ enabled: true, listed: true, indexing: true });
       expect(db.prepare('SELECT token FROM push_addresses WHERE owner_id = ?').get('alice')).toEqual({ token: pushToken });
       expect(db.prepare('SELECT approved, internet, on_event, writes, tell, next_run FROM routines WHERE user_id = ?').get('alice')).toEqual({
@@ -176,7 +177,7 @@ describe('a restore and a move', () => {
     const dirB = await tempDir('archive-b-');
     const dbB = openHubDb(dirB);
     try {
-      for (const h of ['alice', 'bob', 'zed']) account(dbB, h);
+      for (const h of ['alice', 'bob', 'carol', 'zed']) account(dbB, h);
     } finally {
       dbB.close();
     }
@@ -185,6 +186,7 @@ describe('a restore and a move', () => {
     const p = plan(done);
     expect(p).toMatchObject({ restore: false, signed: false, sameServer: false });
     expect(p.leftOut.join('\n')).toMatch(/list "Family" comes without its members \(bob\)/);
+    expect(p.leftOut.join('\n')).toMatch(/"tasks" was shared with carol \(view\): handles here may be other people/);
     expect(p.leftOut.join('\n')).toMatch(/"tasks" was shared with everyone on its server/);
     expect(p.leftOut.join('\n')).toMatch(/page was on and listed: it comes back off/);
     expect(p.leftOut.join('\n')).toMatch(/public link of "tasks" is left out/);
@@ -196,6 +198,7 @@ describe('a restore and a move', () => {
     try {
       const sharing = new SharingStore(db, Date.now, () => true);
       expect(sharing.admission({ kind: 'user', id: 'bob' }, 'alice', 'tasks')).toBeNull();
+      expect(sharing.admission({ kind: 'user', id: 'carol' }, 'alice', 'tasks')).toBeNull();
       expect(sharing.admission({ kind: 'user', id: 'zed' }, 'alice', 'tasks')).toBeNull();
       expect(sharing.sharedWith('zed')).toEqual([]);
       expect(new PageStore(db, Date.now, () => true).settings('alice')).toMatchObject({ enabled: false, listed: false, indexing: false });
@@ -731,6 +734,7 @@ describe('a restore is proved, not claimed', () => {
     const sharing = new SharingStore(db, Date.now, () => true);
     const family = sharing.lists('alice').owned[0]!;
     sharing.removeMember('alice', family.id, 'bob');
+    sharing.stopPerson('alice', 'tasks', 'carol');
     sharing.setAudience('alice', 'tasks', [{ id: family.id, access: 'edit' }], false, false);
     db.prepare("DELETE FROM public_links WHERE owner_id = 'alice'").run();
     db.prepare("DELETE FROM push_addresses WHERE owner_id = 'alice'").run();
@@ -740,6 +744,7 @@ describe('a restore is proved, not claimed', () => {
     expect(check.code, check.err).toBe(0);
     const back = plan(check).broughtBack.join('\n');
     expect(back).toMatch(/bob is on the list "Family" again/);
+    expect(back).toMatch(/"tasks" is shared with carol again \(view\)/);
     expect(back).toMatch(/"tasks" is shared with everyone on this server again \(view\)/);
     expect(back).toMatch(/"tasks" is on the page again/);
     expect(back).toMatch(/the page is on again, and listed/);

@@ -3137,6 +3137,12 @@ export const de = {
   'Shared with the list {list}': 'Mit der Liste {list} geteilt',
   'The list {list} can now edit': 'Die Liste {list} kann jetzt bearbeiten',
   'The list {list} can now only view': 'Die Liste {list} kann jetzt nur noch ansehen',
+  'Shared with {name} (@{handle}), who can edit': 'Mit {name} (@{handle}) geteilt, darf bearbeiten',
+  'Shared with {name} (@{handle})': 'Mit {name} (@{handle}) geteilt',
+  '{name} (@{handle}) can now edit': '{name} (@{handle}) darf jetzt bearbeiten',
+  '{name} (@{handle}) can now only view': '{name} (@{handle}) darf jetzt nur noch ansehen',
+  'Stopped sharing with {name} (@{handle})': 'Nicht mehr mit {name} (@{handle}) geteilt',
+  '{name} (@{handle}) no longer wants to see what you share': '{name} (@{handle}) möchte nicht mehr sehen, was du teilst',
   'Shared with everyone on this server, who can edit': 'Mit allen auf diesem Server geteilt, sie können bearbeiten',
   'Shared with everyone on this server': 'Mit allen auf diesem Server geteilt',
   'Everyone on this server can now edit': 'Alle auf diesem Server können jetzt bearbeiten',
@@ -3154,8 +3160,8 @@ export const de = {
     'Die Kachel darf jetzt die Menschen kennen, mit denen sie geteilt ist, jede und jeden nach eigener Antwort',
   'The tile no longer knows the people it is shared with; their answers and marks are gone':
     'Die Kachel kennt die Menschen, mit denen sie geteilt ist, nicht mehr; ihre Antworten und Markierungen sind gelöscht',
-  'The tile no longer knows its people: it is no longer shared with a list; their answers and marks are gone':
-    'Die Kachel kennt ihre Menschen nicht mehr: Sie ist mit keiner Liste mehr geteilt; ihre Antworten und Markierungen sind gelöscht',
+  'The tile no longer knows its people: it is no longer shared with anyone by name; their answers and marks are gone':
+    'Die Kachel kennt ihre Menschen nicht mehr: Sie ist mit niemandem mehr namentlich geteilt; ihre Antworten und Markierungen sind gelöscht',
   'The tile no longer knows its people: it is shared with everyone on this server; their answers and marks are gone':
     'Die Kachel kennt ihre Menschen nicht mehr: Sie ist mit allen auf diesem Server geteilt; ihre Antworten und Markierungen sind gelöscht',
   'The tile no longer knows its people: its page is no longer the one you switched it on for; their answers and marks are gone':

@@ -300,6 +300,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
         ...(ctx.server ? await connectorProblems(ctx.server, user) : []),
       ],
     };
+    if (Object.keys(references.ended).length > 0) body.ended = references.ended;
     if (ctx.server) {
       body.view = view;
       body.hasUnpublishedChanges = await ctx.server.snapshots.differ(user);

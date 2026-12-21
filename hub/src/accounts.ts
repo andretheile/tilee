@@ -808,7 +808,7 @@ export class AccountStore {
   }
 
   /**
-   * How many tiles of these accounts are shared with others: with a list, with everyone on the
+   * How many tiles of these accounts are shared with others: with a list or a person, with everyone on the
    * server, on a page or by a public link (each tile once).
    */
   sharedTileCount(owners: readonly string[]): number {
@@ -816,7 +816,8 @@ export class AccountStore {
     const row = this.#db
       .prepare(
         `SELECT COUNT(*) AS n FROM (
-           SELECT owner_id, widget FROM audience_lists UNION SELECT owner_id, widget FROM instance_shares
+           SELECT owner_id, widget FROM audience_lists UNION SELECT owner_id, widget FROM person_shares
+           UNION SELECT owner_id, widget FROM instance_shares
            UNION SELECT owner_id, widget FROM page_shares UNION SELECT owner_id, widget FROM public_links
          ) WHERE owner_id IN (SELECT value FROM json_each(?))`,
       )

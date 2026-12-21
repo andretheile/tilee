@@ -195,6 +195,12 @@ export const HUB_SAID = {
   'share.list_shared': 'Shared with the list {list}',
   'share.list_now_edit': 'The list {list} can now edit',
   'share.list_now_view': 'The list {list} can now only view',
+  'share.person_shared_edit': 'Shared with {name} (@{handle}), who can edit',
+  'share.person_shared': 'Shared with {name} (@{handle})',
+  'share.person_now_edit': '{name} (@{handle}) can now edit',
+  'share.person_now_view': '{name} (@{handle}) can now only view',
+  'share.person_stopped': 'Stopped sharing with {name} (@{handle})',
+  'share.person_left': '{name} (@{handle}) no longer wants to see what you share',
   'share.instance_shared_edit': 'Shared with everyone on this server, who can edit',
   'share.instance_shared': 'Shared with everyone on this server',
   'share.instance_now_edit': 'Everyone on this server can now edit',
@@ -209,7 +215,7 @@ export const HUB_SAID = {
   // The switch that lets a tile know the people it is shared with.
   'share.people_on': 'The tile may now know the people it is shared with, each by their own answer',
   'share.people_off': 'The tile no longer knows the people it is shared with; their answers and marks are gone',
-  'share.people_ended_lists': 'The tile no longer knows its people: it is no longer shared with a list; their answers and marks are gone',
+  'share.people_ended_lists': 'The tile no longer knows its people: it is no longer shared with anyone by name; their answers and marks are gone',
   'share.people_ended_instance': 'The tile no longer knows its people: it is shared with everyone on this server; their answers and marks are gone',
   'share.people_ended_page': 'The tile no longer knows its people: its page is no longer the one you switched it on for; their answers and marks are gone',
 
