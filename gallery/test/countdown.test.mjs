@@ -202,10 +202,10 @@ describe('the countdown starter on a board', () => {
       await board.shell(() => window.fakeShell.hold(true));
       await board.locator('w').getByRole('checkbox', { name: 'Book the flights' }).click();
       await board.locator('w').getByRole('checkbox', { name: 'Book a hotel' }).click();
-      // Both show at once; one write is on its way, the other waits in the frame behind it.
+      // Both show at once, and both are with the board, the second made of the first.
       assert.equal(await ticked('Book the flights'), 'true');
       assert.equal(await ticked('Book a hotel'), 'true');
-      await until(async () => (await board.shell(() => window.fakeShell.queued())) === 1, { message: 'one write on its way' });
+      await until(async () => (await board.shell(() => window.fakeShell.queued())) === 2, { message: 'both writes on their way' });
       await board.shell(() => window.fakeShell.release());
       await until(async () => (await board.stored()).milestones.every((m) => m.done), { message: 'both ticks stored' });
       assert.equal((await board.log()).refused, 0, 'neither competed with the other for the same version');

@@ -92,7 +92,7 @@ When your answer ends with a question, or a step usually follows, `bin/board sug
 
 - `board.onData(fn)` calls `fn(data)` once data is known and after every change. `data` is `null` until something is stored. Render from here.
 - `board.setData(value)` replaces the whole value and returns a promise. It rejects on failure and when `board.readOnly` is true, in views that may not change data: hide or disable editing controls then.
-- `board.update(fn)` stores what `fn(data)` returns for the current data and returns a promise for it; if someone else changed the data meanwhile, it calls `fn` again with the newer data. Use it for every change that depends on the current data; a widget that several people use must use it throughout. `fn` must not change its argument and may be called more than once.
+- `board.update(fn)` stores what `fn(data)` returns and returns a promise; if someone else changed the data meanwhile, it calls `fn` again with the newer. Use it for every change that depends on the current data and wherever several people use it. `fn` must not change its argument and may run again. Call it at once, with no queue of your own: it keeps the order, offline too.
 - `board.by` is who changed the data last, `{ id, name }`, or null for a script or an agent; `board.byMe` is true when that was the person looking, never named to it unless it knows its people. Read `manual/library.md` before it does.
 - `board.lang` (`en`, `de`) and `board.locale` (`de-AT`) are the page's: write numbers and dates with `Intl.*(board.locale)`. `board.theme` / `onTheme(fn)`: rarely needed.
 

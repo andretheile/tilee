@@ -194,19 +194,12 @@
       milestones: list.filter((m) => m && typeof m.text === 'string').map((m, i) => ({ ...m, id: String(m.id ?? `m-${i}`), done: m.done === true })),
     };
   }
-  // This frame's own changes go out one after another, so that they never compete with each other
-  // for the same version (and keep their order); a change someone else made meanwhile is still
-  // taken in by board.update.
-  let queue = Promise.resolve();
-  const inTurn = (send) => {
-    const sent = queue.then(send, send);
-    queue = sent.catch(() => {});
-    return sent;
-  };
+  // Several changes at once keep their order in board.update, also while the network is away; a change
+  // someone else made meanwhile is still taken in by it.
   /** Stores what `change` makes of the countdown; fields it does not know are kept. */
   function save(change) {
     const next = (data) => ({ ...asObject(data), ...change(shapeOf(data)) });
-    return inTurn(() => board.update(next));
+    return board.update(next);
   }
 
   // A tick shows at once and is stored behind it (as in the to-do starter).
