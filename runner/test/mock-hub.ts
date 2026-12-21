@@ -274,6 +274,7 @@ export interface RefreshState {
   missingSecrets?: string[];
   /** When the script last ended its refresh window; left out when never. */
   windowEnded?: string;
+  retrying?: boolean;
 }
 
 export interface Trigger {

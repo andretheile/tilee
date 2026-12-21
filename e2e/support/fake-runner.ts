@@ -243,6 +243,7 @@ interface RefreshStatus {
   message: string;
   /** Declared secrets that were not set for the last run. */
   missingSecrets?: string[];
+  retrying?: boolean;
 }
 
 /** One step of a connect script, as the real runner posts it. */
