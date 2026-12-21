@@ -53,6 +53,10 @@ interface BoardSdk {
   readonly marks: Readonly<Record<string, readonly BoardMark[]>> | null;
   onData(fn: (data: unknown) => void): () => void;
   setData(value: unknown): Promise<void>;
+  /**
+   * Stores what `fn` makes of the current data. Several at once keep their order. While the hub cannot
+   * be reached the promise stays open: the page keeps the change and stores it once the hub is back.
+   */
   update(fn: (data: unknown) => unknown): Promise<unknown>;
   onTheme(fn: (theme: BoardThemeTokens) => void): () => void;
   query(name: string, params?: unknown[]): Promise<BoardQueryAnswer>;

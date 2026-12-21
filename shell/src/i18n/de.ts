@@ -2756,6 +2756,13 @@ export const de = {
   'That did not work. Copy it again from the site and paste it here.':
     'Das hat nicht funktioniert. Kopiere es nochmal von der Website und füge es hier ein.',
   'A newer change replaced this one.': 'Eine neuere Änderung hat diese ersetzt.',
+  'Your changes are waiting for the network. Keep this page open.': 'Deine Änderungen warten auf das Netz. Lass diese Seite offen.',
+  'Your last changes in “{title}” were not saved: somebody else changed it meanwhile, and the tile was closed. Look at it again.':
+    'Deine letzten Änderungen in „{title}“ wurden nicht gespeichert: Jemand anderes hat sie inzwischen geändert, und die Kachel war geschlossen. Schau sie dir nochmal an.',
+  'The tile is no longer shared with you.': 'Die Kachel wird nicht mehr mit dir geteilt.',
+  'Your last changes in “{title}” were not saved. {reason}': 'Deine letzten Änderungen in „{title}“ wurden nicht gespeichert. {reason}',
+  'Your last changes in a tile were not saved: this browser was signed out before they could be sent.':
+    'Deine letzten Änderungen in einer Kachel wurden nicht gespeichert: Dieser Browser wurde abgemeldet, bevor sie gesendet werden konnten.',
   'This tile is read-only here: its owner no longer lets you change it.':
     'Diese Kachel ist hier schreibgeschützt: Ihr Besitzer lässt dich sie nicht mehr ändern.',
 

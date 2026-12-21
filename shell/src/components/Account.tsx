@@ -7,6 +7,7 @@ import { GALLERY_REPOSITORY_URL, SOURCE_REPOSITORY_URL, type AccountUser, type L
 import { browserTimeZone, errorSentence, HubError, justDeleted, UnreachableError, type BoardClient } from '../client.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { formatDate, formatFixed, formatNumber, t, tx } from '../i18n/index.ts';
+import { toldText } from '../i18n/said.ts';
 import { BoardMark, ClockIcon, HelpIcon, MoreIcon, PlayIcon, SettingsIcon, SignOutIcon, SpinnerIcon, SwitchIcon } from './icons.tsx';
 import { MenuPopover, type MoreEntry } from './Chrome.tsx';
 import { HELP_PATH, HelpMark, PageFoot, useServerOptions } from './Foot.tsx';
@@ -164,11 +165,18 @@ export function SignInPage({ client }: { client: BoardClient }) {
   const [deleted] = useState(justDeleted);
   // A sign-in through another service that failed there, once.
   const [failure] = useSigninFailure();
+  // Changes of a tile that still waited for the hub when the session ended.
+  const [unsaved] = useState(() => client.getState().editNotice);
   return (
     <AuthLayout title={t('Sign in')} lead={t('to your board')}>
       {deleted && (
         <p className="dialog-notice" role="status" data-testid="account-deleted">
           {t('Your account @{handle} was deleted.', { handle: deleted })}
+        </p>
+      )}
+      {unsaved && (
+        <p className="dialog-notice" role="alert" data-testid="changes-lost">
+          {toldText(unsaved.message)}
         </p>
       )}
       {failure && options && (

@@ -1349,6 +1349,11 @@ button.tile-collapse:disabled {
  * Its entrance only fades: a transform would make the sheet the frame of reference of the chat and
  * the dock in it (both fixed to the window), which would then lie inside the sheet while it comes in.
  */
+/* Closed, and kept only until a change made in it is stored (useHeldSheet). */
+.dialog.tile-sheet:not([open]) {
+  display: none;
+}
+
 .dialog.tile-sheet[open] {
   animation-name: tile-sheet-in;
 }
@@ -1383,6 +1388,10 @@ button.tile-collapse:disabled {
 
 .tile-sheet > .tile:hover {
   border-color: transparent;
+}
+
+.tile-sheet .tile-needs-workspace {
+  margin: 10px 14px 0;
 }
 
 .tile-sheet .tile-bar {

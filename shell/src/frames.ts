@@ -24,7 +24,8 @@ function parse(data: unknown): WidgetToShellMessage | null {
       if (!('base' in message)) return { type: 'board:set-data', id: message.id, data: message.data };
       const base = message.base;
       if (base !== null && (typeof base !== 'string' || base.length > 64)) return null;
-      return { type: 'board:set-data', id: message.id, data: message.data, base };
+      const after = typeof message.after === 'number' || typeof message.after === 'string' ? { after: message.after } : {};
+      return { type: 'board:set-data', id: message.id, data: message.data, base, ...after };
     }
     case 'board:error':
       return {
