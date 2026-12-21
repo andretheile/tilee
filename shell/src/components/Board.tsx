@@ -81,19 +81,39 @@ export function folderLines(h: number): number {
   return Math.max(0, Math.min(FOLDER_LINES_MOST, Math.floor((height - FOLDER_COVER_ROOM) / FOLDER_LINE)));
 }
 
-/**
- * Keys stay the same when the agent moves a tile, and the DOM order stays stable: moving an
- * iframe in the DOM reloads it. Visual order comes from CSS (grid placement, or `order`).
- */
+/** Each entry with a key that stays its own when the entry moves. */
 function keyed<T extends PinnedEntry>(entries: readonly T[]): { key: string; entry: T; order: number }[] {
   const seen = new Map<string, number>();
-  const withKeys = entries.map((entry, order) => {
+  return entries.map((entry, order) => {
     const name = entryKey(entry);
     const n = seen.get(name) ?? 0;
     seen.set(name, n + 1);
     return { key: `${name}#${n}`, entry, order };
   });
-  return withKeys.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+/**
+ * The order the entries stand in the page's document, which the Tab key follows: `places` (their keys
+ * from the first place to the last) as they are when the grid is first drawn. From then on none changes
+ * its turn, as moving an iframe in the DOM reloads it: where an entry shows comes from CSS alone (grid
+ * placement, or `order`). One that comes later goes in after the one before it by place, which moves no
+ * other; the next load of the board takes the places anew.
+ */
+function useStandingOrder(places: readonly string[]): (key: string) => number {
+  const standing = useRef<readonly string[]>([]);
+  const here = new Set(places);
+  const order = standing.current.filter((key) => here.has(key));
+  const known = new Set(order);
+  places.forEach((key, i) => {
+    if (known.has(key)) return;
+    order.splice(i === 0 ? 0 : order.indexOf(places[i - 1]!) + 1, 0, key);
+    known.add(key);
+  });
+  useEffect(() => {
+    standing.current = order;
+  });
+  const turns = new Map(order.map((key, turn) => [key, turn]));
+  return (key) => turns.get(key) ?? 0;
 }
 
 /** A length on the wide grid (stackedPlaces) in the grid's own measures, as CSS. */
@@ -1077,10 +1097,17 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
     if (isFolder(entry)) return;
     onArrange(withoutTile(entries, entry.widget), t('{title} is off the board.', { title: nameOf(entry) }));
   };
+  // By place: down the column, or on the wide grid row by row.
+  const entriesKeyed = keyed(shown);
+  const byPlace = entriesKeyed
+    .map(({ key, entry, order }) => ({ key, column: column.indexOf(entry), at: placed[order] ?? entry }))
+    .sort((a, b) => (narrow ? a.column - b.column : a.at.y - b.at.y || a.at.x - b.at.x));
+  const turn = useStandingOrder(byPlace.map(({ key }) => key));
+  const standing = [...entriesKeyed].sort((a, b) => turn(a.key) - turn(b.key));
   return (
     <section className="zone zone-pinned" aria-label={label}>
       <div className="grid" ref={gridRef} data-stacked={stacked ? '' : undefined} data-arranging={arranging ? '' : undefined} data-narrow={narrow ? '' : undefined}>
-        {keyed(shown).map(({ key, entry, order }) => {
+        {standing.map(({ key, entry, order }) => {
           const at = column.indexOf(entry);
           const place = stacked?.[order];
           const style = {
