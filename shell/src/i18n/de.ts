@@ -510,6 +510,8 @@ export const de = {
   'Each line this tile says in Today comes to your phone when its time begins: to your Telegram chat and as a notification on your devices, wherever you set them up.': 'Jede Zeile, die diese Kachel in „Heute“ sagt, kommt auf dein Handy, sobald ihre Zeit beginnt: in deinen Telegram-Chat und als Mitteilung auf deine Geräte, wo immer du sie eingerichtet hast.',
   'Phone: today’s limit is reached. Its further lines today stay on the board.': 'Handy: Das Limit für heute ist erreicht. Ihre weiteren Zeilen bleiben heute auf dem Board.',
   'Hide this line of {title}': 'Diese Zeile von {title} ausblenden',
+  'Hidden from Today.': 'Aus „Heute“ ausgeblendet.',
+  Undo: 'Rückgängig',
   'From the assistant': 'Vom Assistenten',
   "Hide the assistant's note": 'Notiz des Assistenten ausblenden',
   '{name}: cannot be shown': '{name}: kann nicht angezeigt werden',

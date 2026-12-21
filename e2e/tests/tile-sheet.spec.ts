@@ -157,6 +157,9 @@ test("a line in Today opens its tile, and its dismiss is reached by the keyboard
   await expect(dismiss).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(line).toHaveCount(0);
+  // "Undo" brings it back, with the focus on it.
+  await page.locator('section.today').getByRole('button', { name: 'Undo' }).press('Enter');
+  await expect(open).toBeFocused();
 });
 
 test('on a phone the sheet is the whole screen, with a back arrow, and the tile ends above the dock', async ({ world }) => {

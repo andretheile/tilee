@@ -280,6 +280,15 @@ export interface ChatView {
   stopping: string | null;
 }
 
+/** A run of the person's that ended while the chat was closed: in which conversation, and whether it left an answer. */
+export interface ChatEnded {
+  conversation: Conversation;
+  ok: boolean;
+}
+
+/** A line of Today the person just hid, for as long as it can be undone: a placed entry, a tile's own line, or the assistant's note. */
+export type TodayHidden = { kind: 'placed'; widget: string } | { kind: 'line'; widget: string; text: string } | { kind: 'note'; at: string };
+
 /** Where the First steps card is shown from: its heading, the first step (the tiles, also once done), or the workspace's step. */
 export type FirstStepsPart = 'card' | 'tiles' | 'workspace';
 
@@ -335,6 +344,15 @@ export interface ClientState {
    * report's time: the Chat button's dot (chat-reports.ts).
    */
   chatReports: Readonly<Partial<Record<Conversation, string>>>;
+  /**
+   * The runs going in conversations this page has not loaded (it was loaded again while the agent
+   * worked): the Chat button says so too.
+   */
+  chatRuns: Readonly<Partial<Record<Conversation, string>>>;
+  /** The last run of the person's that ended while the chat was closed, until the chat opens: what the Chat button says. */
+  chatEnded: ChatEnded | null;
+  /** The line of Today hidden last, while "Undo" stands: the hub does not know of it yet. */
+  todayHidden: TodayHidden | null;
   /** Why the chat of a tile or a folder asked for from its menu (chatAbout) could not be opened. */
   chatAboutError: string | null;
   /** Server mode: the chats of tiles, loaded with the chat, then kept current. */
@@ -780,6 +798,8 @@ function dataPath(key: string): string {
 }
 
 const EMPTY: DataEntry = { data: null, updatedAt: null, by: null };
+/** How long a line hidden from Today can be brought back. */
+const TODAY_UNDO_MS = 8000;
 /** A tile's lines for Now go to the hub at most this often. */
 const NOW_LINES_GAP_MS = 2000;
 /** A tile's lines as text to compare, without whether the person dismissed one. */
@@ -1171,6 +1191,9 @@ function firstState(): ClientState {
     chatTab: DEFAULT_CONVERSATION,
     chatUnseen: NOTHING_UNSEEN,
     chatReports: {},
+    chatRuns: {},
+    chatEnded: null,
+    todayHidden: null,
     chatAboutError: null,
     tileChats: null,
     playbooks: null,
@@ -1329,6 +1352,7 @@ export class BoardClient implements DataSource {
 
   stop(): void {
     this.#running = false;
+    this.settleToday(true);
     window.clearTimeout(this.#retry);
     window.clearTimeout(this.#urlTimer);
     window.clearTimeout(this.#noticesSoon);
@@ -1347,6 +1371,7 @@ export class BoardClient implements DataSource {
   /** The tab shows again: what changed while it was hidden may have changed the notices. */
   readonly #onVisibility = (): void => {
     if (document.visibilityState === 'visible') void this.loadNotices();
+    else this.settleToday(true);
   };
 
   #disconnect(): void {
@@ -1559,6 +1584,7 @@ export class BoardClient implements DataSource {
   /** The session ended or never existed: forget everything that belongs to the user. */
   #signedOut(): void {
     this.#disconnect();
+    window.clearTimeout(this.#todayTimer);
     window.clearTimeout(this.#urlTimer);
     window.clearTimeout(this.#noticesSoon);
     this.#noticesSoon = undefined;
@@ -3330,26 +3356,65 @@ export class BoardClient implements DataSource {
 
   // --- the Now zone ----------------------------------------------------------------------
 
-  /** Takes a widget out of the Now zone; the board shows it at once, and the hub confirms. */
-  async dismissNow(widget: string): Promise<void> {
-    const board = this.#state.board;
-    if (board) this.#set({ board: { ...board, board: { ...board.board, now: board.board.now.filter((e) => e.widget !== widget) } } });
-    try {
-      await this.#call('DELETE', `/api/now/${encodeURIComponent(widget)}`);
-    } finally {
-      void this.refreshBoard();
-    }
+  #todayTimer: number | undefined;
+
+  /**
+   * Hides a line of Today. The board leaves it out at once and offers "Undo" for TODAY_UNDO_MS; only
+   * then is the hub told, as neither a placed entry nor the assistant's note could be put back there
+   * as it was. One hidden before it is told now, and so is this one when the page goes out of sight.
+   */
+  hideInToday(hidden: TodayHidden): void {
+    this.settleToday();
+    this.#set({ todayHidden: hidden });
+    this.#todayTimer = window.setTimeout(() => this.settleToday(), TODAY_UNDO_MS);
   }
 
-  /** Takes the assistant's note out of Today; the board shows it at once, and the hub confirms. */
-  async removeNowNote(): Promise<void> {
-    const board = this.#state.board;
-    if (board) this.#set({ board: { ...board, nowNote: null } });
-    try {
-      await this.#call('DELETE', '/api/now-note');
-    } finally {
-      void this.refreshBoard();
+  /** The line hidden last stands in Today again. */
+  undoToday(): void {
+    window.clearTimeout(this.#todayTimer);
+    this.#set({ todayHidden: null });
+  }
+
+  /** "Undo" waits while the person is on it (`true`), and goes a while after they left it. */
+  holdToday(held: boolean): void {
+    if (!this.#state.todayHidden) return;
+    window.clearTimeout(this.#todayTimer);
+    if (!held) this.#todayTimer = window.setTimeout(() => this.settleToday(), TODAY_UNDO_MS);
+  }
+
+  /** The hub learns of the line hidden last; `leaving`: in a request that outlives the page. */
+  settleToday(leaving = false): void {
+    window.clearTimeout(this.#todayTimer);
+    const { todayHidden: hidden, board } = this.#state;
+    if (!hidden) return;
+    // The assistant wrote another note meanwhile: that one stays.
+    if (hidden.kind === 'note' && board?.nowNote && board.nowNote.at !== hidden.at) {
+      this.#set({ todayHidden: null });
+      return;
     }
+    // The board leaves the line out by itself from here on, until the hub's answer does.
+    if (board) {
+      const gone =
+        hidden.kind === 'note'
+          ? { nowNote: null }
+          : hidden.kind === 'placed'
+            ? { board: { ...board.board, now: board.board.now.filter((e) => e.widget !== hidden.widget) } }
+            : { nowLines: board.nowLines.map((line) => (line.widget === hidden.widget && line.text === hidden.text ? { ...line, dismissed: true as const } : line)) };
+      this.#set({ todayHidden: null, board: { ...board, ...gone } });
+    } else this.#set({ todayHidden: null });
+    const [method, url, body] =
+      hidden.kind === 'note'
+        ? (['DELETE', '/api/now-note'] as const)
+        : hidden.kind === 'placed'
+          ? (['DELETE', `/api/now/${encodeURIComponent(hidden.widget)}`] as const)
+          : (['POST', '/api/now-lines/dismiss', { widget: hidden.widget, text: hidden.text }] as const);
+    if (leaving) {
+      void fetch(url, { method, keepalive: true, ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) }).catch(() => {});
+      return;
+    }
+    void this.#call(method, url, body)
+      .catch(() => {})
+      .finally(() => void this.refreshBoard());
   }
 
   // --- the tiles' own lines in Now ---------------------------------------------------------
@@ -3389,20 +3454,6 @@ export class BoardClient implements DataSource {
         one.sent = null;
       });
     }, Math.max(0, one.at + NOW_LINES_GAP_MS - Date.now()));
-  }
-
-  /** Takes a tile's line out of Now until the tile says a line with another text; the board shows it at once. */
-  async dismissNowLine(widget: string, text: string): Promise<void> {
-    const board = this.#state.board;
-    if (board) {
-      const nowLines = board.nowLines.map((line) => (line.widget === widget && line.text === text ? { ...line, dismissed: true as const } : line));
-      this.#set({ board: { ...board, nowLines } });
-    }
-    try {
-      await this.#call('POST', '/api/now-lines/dismiss', { widget, text });
-    } finally {
-      void this.refreshBoard();
-    }
   }
 
   /** A tile's lines in Today also to the person's phone (Telegram), or not; the board shows the switch at once. */

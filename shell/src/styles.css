@@ -932,6 +932,33 @@ a {
   font-size: var(--fs-s);
 }
 
+/* What stands for some seconds after a line was hidden, with its way back. */
+.today-undo {
+  display: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0 14px 10px;
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+}
+
+.today-undo[data-shown] {
+  display: flex;
+}
+
+.today-undo .link-button {
+  padding: 4px 2px;
+  font-size: inherit;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .today-undo .link-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 @media (hover: none) {
   .today-line-dismiss {
     display: grid;
