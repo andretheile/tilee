@@ -75,6 +75,9 @@
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
   body.read-only .add { display: none; }
+  /* Only to look at: a tick and the word for a turn that is done, and no button that asks "Done?". */
+  body.read-only .done { border-color: transparent; background: none; color: var(--board-accent); }
+  body.read-only .done[aria-pressed="false"] { display: none; }
   body.blank .top { display: none; }
   body.blank .add.quiet { font-weight: 600; color: var(--board-fg); }
 
