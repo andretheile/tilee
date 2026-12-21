@@ -10,6 +10,8 @@
 // A script with a refresh window (rules/refresh-window.ts) runs at the window's interval during its
 // hours in the account's time zone, which the hub tells, until the script ends the window for the
 // day (endWindow, `bin/board window end`); when it ended is reported with its status and seeded back.
+// A script that fails run after run is reported with how many times in a row and since when, which is
+// seeded back too, so that a restart of the runner does not count anew.
 // Each script gets that zone as BOARD_TIME_ZONE, and the account's language as BOARD_LANGUAGE.
 // A script of a widget whose project lacks a required setting is not started either (the refusal
 // says so, `waits`): that is no failure of the script, and its status keeps no outcome of a run.
@@ -53,6 +55,8 @@ interface Record_ {
   messageSaid: Said | null;
   /** Declared secrets that were not set for that run. */
   missing: string[];
+  /** How many runs in a row failed, that one among them, and when the first started; null when that one did not fail or did not start. */
+  failing: { times: number; since: number } | null;
 }
 
 interface Entry {
@@ -97,6 +101,12 @@ const MESSAGE_LIMIT = 500;
 function tail(text: string, limit = MESSAGE_LIMIT): string {
   const trimmed = text.trim();
   return trimmed.length <= limit ? trimmed : trimmed.slice(-limit);
+}
+
+/** The count of failures the hub kept, as it answers it; null when it is none. */
+function failingOf(raw: RefreshState['failing']): Record_['failing'] {
+  const since = raw ? Date.parse(raw.since) : NaN;
+  return raw && Number.isSafeInteger(raw.times) && raw.times > 0 && Number.isFinite(since) ? { times: raw.times, since } : null;
 }
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
@@ -270,6 +280,7 @@ export class RefreshScheduler {
         message: typeof s.message === 'string' ? s.message : '',
         messageSaid: s.messageSaid ?? null,
         missing: s.missingSecrets ?? [],
+        failing: failingOf(s.failing),
       });
       const entry = this.entries.get(name);
       if (entry && !entry.running && !entry.queued && !isProblem(entry.entry)) entry.nextRun = this.firstRun(name, entry.entry, now);
@@ -361,6 +372,7 @@ export class RefreshScheduler {
         ...(same && record.messageSaid ? { messageSaid: record.messageSaid } : {}),
         ...(same && record.missing.length ? { missingSecrets: record.missing } : {}),
         ...(ended !== undefined ? { windowEnded: new Date(ended).toISOString() } : {}),
+        ...(same && record.failing ? { failing: { times: record.failing.times, since: new Date(record.failing.since).toISOString() } } : {}),
       };
     }
     return out;
@@ -492,16 +504,19 @@ export class RefreshScheduler {
         message = stderr ? (timedOut ? tail(`${stderr}\n(${reason.text})`) : stderr) : reason.text;
         if (!stderr) messageSaid = reason.said;
       }
-      const previous = this.records.get(name);
+      const last = this.records.get(name);
+      const previous = last && (last.command === spec.command || last.command === null) ? last : null;
       const record: Record_ = {
         command: spec.command,
         lastRun: startedAt,
-        lastSuccess: ok ? startedAt : previous && (previous.command === spec.command || previous.command === null) ? previous.lastSuccess : null,
+        lastSuccess: ok ? startedAt : (previous?.lastSuccess ?? null),
         // A script that waits for the person did not run: no outcome, so no failure of it.
         ok: waiting ? null : ok,
         message,
         messageSaid,
         missing,
+        // A script that was not started did not fail, whatever kept it.
+        failing: ok || refused ? null : { times: (previous?.failing?.times ?? 0) + 1, since: previous?.failing?.since ?? startedAt },
       };
       this.records.set(name, record);
       this.running -= 1;

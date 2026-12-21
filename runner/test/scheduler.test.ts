@@ -164,6 +164,66 @@ describe('refresh scheduler (fake time)', () => {
     expect(sched.status().fail!.message).toBe('exited with code 1');
   });
 
+  it('counts the failures in a row and says when the first of them started; a success and another command end the count', async () => {
+    const { fake, sched } = setup();
+    sched.sync(entries(spec('a', 10 * MIN)));
+    sched.start();
+    const next = async (exit: Partial<ScriptExit>) => {
+      fake.runs.at(-1)!.finish(exit);
+      await vi.advanceTimersByTimeAsync(0);
+      const { failing } = sched.status().a!;
+      await vi.advanceTimersByTimeAsync(10 * MIN);
+      return failing;
+    };
+    const at = (n: number) => new Date(T0 + n * 10 * MIN).toISOString();
+    expect(await next({ code: 0 })).toBeUndefined();
+    expect(await next({ code: 1 })).toEqual({ times: 1, since: at(1) });
+    expect(await next({ code: 1, stderr: 'no' })).toEqual({ times: 2, since: at(1) });
+    expect(await next({ code: 0 })).toBeUndefined();
+    expect(await next({ code: 1 })).toEqual({ times: 1, since: at(4) });
+    // The run that goes now is of the old command; its failure is the old one's.
+    fake.runs.at(-1)!.finish({ code: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sched.status().a!.failing!.times).toBe(2);
+    sched.sync(entries(spec('a', 10 * MIN, './other.mjs')));
+    expect(sched.status().a!.failing).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(0);
+    const since = new Date().toISOString();
+    expect(await next({ code: 1 })).toEqual({ times: 1, since });
+    await sched.stop();
+  });
+
+  it('goes on counting after a restart from what the hub kept; a status without a count, or with none that is one, starts anew', async () => {
+    const { fake, sched } = setup();
+    const kept = (failing?: unknown) => ({ ok: false, lastRun: new Date(T0 - 10 * MIN).toISOString(), lastSuccess: null, nextRun: null, message: 'no', ...(failing ? { failing: failing as { times: number; since: string } } : {}) });
+    const since = new Date(T0 - 60 * MIN).toISOString();
+    sched.seed({ a: kept({ times: 5, since }), b: kept(), c: kept({ times: 'many', since: 'then' }) });
+    sched.sync(entries(spec('a', 10 * MIN), spec('b', 10 * MIN), spec('c', 10 * MIN)));
+    expect(sched.status().a!.failing).toEqual({ times: 5, since });
+    expect(sched.status().b!.failing).toBeUndefined();
+    sched.start();
+    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 3; i++) {
+      for (const run of fake.runs) run.finish({ code: 1 });
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(sched.status().a!.failing).toEqual({ times: 6, since });
+    expect(sched.status().b!.failing).toEqual({ times: 1, since: new Date(T0).toISOString() });
+    expect(sched.status().c!.failing).toEqual({ times: 1, since: new Date(T0).toISOString() });
+    await sched.stop();
+  });
+
+  it('a script that was not started did not fail: no count', async () => {
+    const fake = fakeLauncher();
+    const sched = new RefreshScheduler({ launch: fake.launch, log: memoryLogger(), onStatus: () => {}, refusal: () => 'over the allowance' });
+    sched.sync(entries(spec('a', 10 * MIN)));
+    sched.start();
+    await vi.advanceTimersByTimeAsync(20 * MIN);
+    expect(sched.status().a).toMatchObject({ ok: false });
+    expect(sched.status().a!.failing).toBeUndefined();
+    await sched.stop();
+  });
+
   it('runs a widget that appears later right away, and stops scheduling a removed one', async () => {
     const { fake, sched } = setup();
     sched.sync(entries(spec('a', 10 * MIN)));

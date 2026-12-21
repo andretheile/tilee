@@ -4,7 +4,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { createHub, TOKEN_CHECK_MS, type Hub } from '../src/hub.ts';
-import type { BoardResponse, HistoryResponse } from '../src/shared/types.ts';
+import type { BoardResponse, HistoryResponse, RefreshStatus } from '../src/shared/types.ts';
 import { boardFiles, cookiesFrom, freePort, openEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 
 let hub: Hub;
@@ -218,6 +218,13 @@ describe('refresh', () => {
     await call('/api/workspace/refresh-status', { method: 'PUT', token, body: { widgets: { notes: status.widgets.notes } } });
     const again = (await (await call('/api/board', { cookie })).json()) as BoardResponse;
     expect(again.widgets.todo?.refresh?.ok).toBe(false);
+
+    // The count of failures is kept as it came and seeds a runner that starts again; a run that did not fail has none.
+    const failing = { times: 4, since: '2026-11-25T11:15:00Z' };
+    await call('/api/workspace/refresh-status', { method: 'PUT', token, body: { widgets: { todo: { ...status.widgets.todo, failing }, notes: { ...status.widgets.notes, failing } } } });
+    const kept = (await (await call('/api/workspace/refresh-status', { token })).json()) as { widgets: Record<string, RefreshStatus> };
+    expect(kept.widgets.todo?.failing).toEqual(failing);
+    expect(kept.widgets.notes).not.toHaveProperty('failing');
 
     const bad = await call('/api/workspace/refresh-status', { method: 'PUT', token, body: { widgets: { 'Bad Name': {} } } });
     expect(bad.status).toBe(400);

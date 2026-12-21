@@ -1354,6 +1354,12 @@ export type HubMode = 'local' | 'server';
 export type BoardView = 'draft' | 'published';
 export const BOARD_VIEWS: readonly BoardView[] = ['draft', 'published'];
 
+/** A script that failed at its last run and those before it: how many in a row, and when the first of them started. */
+export interface RefreshFailing {
+  times: number;
+  since: string;
+}
+
 /** State of a widget's refresh script, as the runner reports it. */
 export interface RefreshStatus {
   /** Whether the last run succeeded; null when the script has not run yet. */
@@ -1369,6 +1375,8 @@ export interface RefreshStatus {
   missingSecrets?: string[];
   /** When the script last ended its refresh window for the day (`bin/board window end`); left out when never. */
   windowEnded?: string;
+  /** Only while `ok` is false, and only from a runner or connector that counts (an older one does not). */
+  failing?: RefreshFailing;
 }
 
 export interface WorkspaceStatus {
