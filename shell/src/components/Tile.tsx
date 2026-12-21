@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   folderOf,
+  hasPinnedWidget,
   isFolder,
   parseWidgetRef,
   type AccountUser,
   type Audience,
   type BoardResponse,
   type EmbedInfo,
+  type EndedShare,
   type Problem,
   type SiteInfo,
   type RefreshStatus,
@@ -59,7 +61,7 @@ import { settingsPlace } from '../settings-place.ts';
 import { openTile } from '../sheet.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
 import { useFit } from '../fit.ts';
-import { shownConnect, shownTitle } from '../tile-names.ts';
+import { endedSentence, endedText, endedTitle, shownConnect, shownTitle } from '../tile-names.ts';
 
 /**
  * Where a tile is shown: on the board or in a folder (`pinned`), on Shared with me (`shared`), each as
@@ -284,7 +286,24 @@ export function Tile(props: TileProps) {
   const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
   const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
   if (!info?.shared) {
-    return <NotSharedTile reference={name} onOpen={opener} onClose={onClose} titleId={titleId} folderCover={folderCover} zone={zone} places={places} collapse={collapse} />;
+    return (
+      <NotSharedTile
+        reference={name}
+        ended={board.ended?.[name]}
+        onOpen={opener}
+        onClose={onClose}
+        titleId={titleId}
+        folderCover={folderCover}
+        zone={zone}
+        places={places}
+        collapse={collapse}
+        takeOff={
+          (board.view ?? 'draft') === 'draft' && hasPinnedWidget(board.board.pinned, name)
+            ? { run: () => client.takeOffBoard(name), possible: props.onHub === true || canReach(board.workspace) }
+            : undefined
+        }
+      />
+    );
   }
   return (
     <SharedTile
@@ -472,7 +491,7 @@ function OwnTile({
   const displayTitle = folderCover?.name ?? title;
   const currentFault = fault?.revision === info.revision ? fault.message : null;
   const currentError = runtimeError?.revision === info.revision ? runtimeError.message : null;
-  const shared = audience && (audience.lists.length > 0 || audience.instance || audience.public !== null || audience.page) ? audience : null;
+  const shared = audience && (audience.persons?.length || audience.lists.length > 0 || audience.instance || audience.public !== null || audience.page) ? audience : null;
   const embed = info.embed;
   // A site of the account: no document and no data of its own.
   const site = info.manifest.kind === 'site' ? (info.site ?? { name: info.manifest.site ?? '', public: null }) : undefined;
@@ -835,6 +854,7 @@ export function SharedTile({
         mark={folderCover?.wrong === true}
         owner={owner}
         editable={editable}
+        viewOnly={!editable && !embed && !site}
         onOpen={onOpen}
         onClose={onClose}
         titleId={titleId}
@@ -897,9 +917,14 @@ export function SharedTile({
   );
 }
 
-/** A reference whose widget is not shared with the user: never shared, unshared, or gone. */
+/**
+ * A reference whose widget is not shared with the user: never shared, unshared, or gone. A tile the
+ * board showed before is told by its last title and who shared it; one it never showed without its
+ * reference, which is a name for machines.
+ */
 function NotSharedTile({
   reference,
+  ended,
   zone,
   onOpen,
   onClose,
@@ -907,8 +932,10 @@ function NotSharedTile({
   folderCover,
   places = [],
   collapse,
+  takeOff,
 }: {
   reference: string;
+  ended?: EndedShare;
   zone: Zone;
   onOpen?: () => void;
   onClose?: () => void;
@@ -916,8 +943,12 @@ function NotSharedTile({
   folderCover?: FolderCoverOf;
   places?: readonly TileMenuEntry[];
   collapse?: TileCollapse;
+  /** Takes it off the person's board, where it stands on it; not possible while the workspace is away. */
+  takeOff?: { run: () => Promise<void>; possible: boolean };
 }) {
   const collapsed = collapse?.collapsed === true;
+  const [busy, setBusy] = useState(false);
+  const title = folderCover?.name ?? (ended ? endedTitle(ended) : t('Not shared with you'));
   return (
     <article
       className="tile tile-unshared"
@@ -925,26 +956,40 @@ function NotSharedTile({
       data-zone={zone}
       data-state="not-shared"
       data-collapsed={collapsed ? '' : undefined}
-      aria-label={t('{reference}: not shared with you', { reference })}
+      aria-label={ended ? endedSentence(ended) : t('Not shared with you')}
     >
       <TileBar
-        title={folderCover?.name ?? reference}
+        title={title}
         onOpen={onOpen}
         onClose={onClose}
         titleId={titleId}
         folder={folderCover !== undefined}
         collapse={collapse}
-        menu={<TileMenu title={folderCover?.name ?? reference} places={places} />}
+        menu={<TileMenu title={title} places={places} />}
       />
       <div className="tile-body" data-fit={zone === 'pinned' ? 'card' : undefined} inert={collapsed}>
           <div className="tile-notice" role="status">
             <span className="tile-notice-icon">
               <LockIcon size={15} />
             </span>
-            <p className="tile-notice-heading">{t('Not shared with you')}</p>
-            <p className="tile-notice-text">
-              {tx('{reference} is no longer shared with you, or it does not exist. Ask its owner, or take it off your board.', { reference: <code>{reference}</code> })}
-            </p>
+            <p className="tile-notice-heading">{ended ? endedSentence(ended) : t('This tile is not shared with you')}</p>
+            <p className="tile-notice-text">{ended ? endedText() : t('Somebody else’s tile stood here. They may have stopped sharing it.')}</p>
+            {takeOff && (
+              <button
+                type="button"
+                className="button"
+                disabled={busy || !takeOff.possible}
+                title={takeOff.possible ? undefined : t('Your workspace is offline, so your board cannot change now')}
+                onClick={() => {
+                  setBusy(true);
+                  // The board says itself when it could not be written.
+                  void takeOff.run().catch(() => {}).finally(() => setBusy(false));
+                }}
+              >
+                {busy && <SpinnerIcon size={13} />}
+                {t('Take it off my board')}
+              </button>
+            )}
           </div>
       </div>
       {folderCover?.foot}
@@ -959,6 +1004,7 @@ function TileBar({
   mark,
   owner,
   editable = false,
+  viewOnly = false,
   onOpen,
   onClose,
   titleId,
@@ -980,6 +1026,8 @@ function TileBar({
   owner?: AccountUser;
   /** Someone else's widget whose data the user may change. */
   editable?: boolean;
+  /** Someone else's widget that the user may only look at: said in words, all the time. */
+  viewOnly?: boolean;
   /** At rest: the title is a button that opens the tile. */
   onOpen?: () => void;
   /** In the sheet: the way out, a back arrow before the title where the sheet is the whole screen, else a close button at the end. */
@@ -1034,6 +1082,7 @@ function TileBar({
         </span>
       )}
       {owner && <OwnerMark owner={owner} editable={editable} />}
+      {viewOnly && <span className="tile-view-only">{t('View only')}</span>}
       {children}
       {(onFull || menu || full || onClose) && (
         // The buttons that show under the pointer and on keyboard focus; at rest they take no room (styles.css).
@@ -1147,9 +1196,9 @@ function TileError({ heading, details, action, icon = <AlertIcon size={16} /> }:
 
 // --- the audience badge (server mode) -------------------------------------------------------
 
-/** Who of an audience may change the widget's data: list names, and "everyone on this server". */
+/** Who of an audience may change the widget's data: people, list names, and "everyone on this server". */
 function audienceEditors(audience: Audience): string[] {
-  const editors = audience.lists.filter((l) => l.access === 'edit').map((l) => l.name);
+  const editors = [...(audience.persons ?? []), ...audience.lists].filter((one) => one.access === 'edit').map((one) => one.name);
   if (audience.instance === 'edit') editors.push(t('everyone on this server'));
   return editors;
 }
@@ -1162,9 +1211,9 @@ function editorsSentence(audience: Audience): string {
   return t('{who} can edit.', { who: `${who.charAt(0).toUpperCase()}${who.slice(1)}` });
 }
 
-/** "Shared with Family, everyone on this server and anyone with the link." */
+/** "Shared with Theo Example, Family, everyone on this server and anyone with the link." */
 export function audienceSentence(audience: Audience): string {
-  const parts = audience.lists.map((l) => l.name);
+  const parts = [...(audience.persons ?? []), ...audience.lists].map((one) => one.name);
   // After "Shared with": German wants these in the dative.
   if (audience.instance) parts.push(t('everyone on this server#shared with'));
   if (audience.page) parts.push(t('everyone who opens your page'));
@@ -1180,7 +1229,7 @@ function audienceTitle(audience: Audience): string {
 
 /**
  * One of the user's own tiles is shared: one small glyph in its bar, the widest audience deciding
- * which (a link anyone can pass on, the page, everyone here, lists). Who sees it is in its name and
+ * which (a link anyone can pass on, the page, everyone here, people and lists). Who sees it is in its name and
  * tooltip, and in the tile's menu, where Share changes it.
  */
 function AudienceBadge({ audience }: { audience: Audience }) {

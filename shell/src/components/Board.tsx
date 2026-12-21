@@ -33,7 +33,7 @@ import { useQuiet } from '../collapse.ts';
 import { canReach, editWaits, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
 import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
 import { boardSheetOf, closeFolder, closeSheet, folderOfPath, isFullSearch, openFolder, openOnBoard, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
-import { tileNameOutside, shownTitle } from '../tile-names.ts';
+import { nameWithout, shownTitle, tileNameOutside } from '../tile-names.ts';
 import { noBuilderSentence } from '../i18n/errors.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
@@ -112,7 +112,7 @@ function defaultPageOrder(pinned: readonly PinnedEntry[], shares: SharesResponse
 /** A widget that some visitor of the page could see: on the page, shared with everyone, or with a list. */
 function reachesPage(shares: SharesResponse | null, name: string): boolean {
   const audience = shares?.widgets[name];
-  return Boolean(audience && (audience.page || audience.instance || audience.lists.length > 0));
+  return Boolean(audience && (audience.page || audience.instance || audience.persons?.length || audience.lists.length > 0));
 }
 
 /** `?arrange=page` and `?arrange=board`, from links on the page and in the settings; read once, then dropped. */
@@ -174,7 +174,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   // A tile in a folder talks in the folder's chat.
   const chatKey = folderAt ? folderAt.key : sheet ? (folderOf(board.board.pinned, sheet)?.folder ?? sheet) : null;
   // What lies under the chat, where its way back on a phone leads: the opened tile, else the folder.
-  const titleAt = (name: string) => shownTitle(board.widgets[name]?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === name)?.manifest) ?? name;
+  const titleAt = (name: string) => shownTitle(board.widgets[name]?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === name)?.manifest) ?? nameWithout(board, name);
   const folderUnder = folderAt ? folderByKey(board.board.pinned, folderAt.key) : null;
   const under = sheet ? titleAt(sheet) : folderUnder ? folderName(folderUnder, titleAt) : undefined;
   const chat = useChatDock({
@@ -231,8 +231,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     [openSettings],
   );
   const titleOf = useCallback(
-    (name: string) => shownTitle(board.widgets[name]?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === name)?.manifest) ?? name,
-    [board.widgets, state.shared],
+    (name: string) => shownTitle(board.widgets[name]?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === name)?.manifest) ?? nameWithout(board, name),
+    [board, state.shared],
   );
   const zone = {
     board,
@@ -889,7 +889,7 @@ function TodayPart({
     // Someone else's tile is named with whose it is: "Birthdays · shared by Alex".
     const owner = info?.shared?.owner;
     if (info && owner) return tileNameOutside(board, widget, t('{title} · shared by {name}', { title: shownTitle(info.manifest), name: owner.name }));
-    return tileNameOutside(board, widget, shownTitle(info?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === widget)?.manifest) ?? widget);
+    return tileNameOutside(board, widget, shownTitle(info?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === widget)?.manifest) ?? nameWithout(board, widget));
   };
 
   return (
