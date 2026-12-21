@@ -356,8 +356,8 @@
     const lines = [];
     for (const m of ordered(milestones)) {
       if (m.done || !isDate(m.date)) continue;
-      if (m.date >= day) lines.push({ text: plainLine(fill(T.nowDue, { text: m.text })), from: localDay(m.date), until: localDay(m.date, 1) });
-      lines.push({ text: plainLine(fill(T.nowOverdue, { text: m.text })), from: localDay(m.date, 1), until: latest });
+      if (m.date >= day) lines.push({ text: plainLine(fill(T.nowDue, { text: m.text })), from: localDay(m.date), until: localDay(m.date, 1), due: m.date });
+      lines.push({ text: plainLine(fill(T.nowOverdue, { text: m.text })), from: localDay(m.date, 1), until: latest, due: m.date });
     }
     board.setNow(lines.filter((line) => line.from < line.until && line.until <= latest).slice(0, LINES)).catch(() => {});
   }

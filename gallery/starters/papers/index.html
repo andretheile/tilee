@@ -256,7 +256,7 @@
     const latest = localDay(day, AHEAD_DAYS);
     const lines = rows
       .filter((r) => r.s.state === 'renew' || r.s.state === 'fine')
-      .map((r) => ({ text: plainLine(fill(T.nowRenew, { name: nameWho(r.p) })), from: localDay(r.s.renewFrom), until: localDay(r.s.expires, 1) }))
+      .map((r) => ({ text: plainLine(fill(T.nowRenew, { name: nameWho(r.p) })), from: localDay(r.s.renewFrom), until: localDay(r.s.expires, 1), due: r.s.renewFrom }))
       .map((line) => ({ ...line, until: line.until > latest ? latest : line.until }))
       .filter((line) => line.from < line.until)
       .slice(0, LINES);

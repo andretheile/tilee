@@ -358,7 +358,7 @@
         const [one, other = one] = T.nowDaysLeft.split('|');
         const text = n === 0 ? T.nowLastDay : new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other;
         const on = addDays(s.returnBy, -n);
-        lines.push({ text: plainLine(fill(text, { name: item.name, n })), from: localDay(on), until: localDay(on, 1) });
+        lines.push({ text: plainLine(fill(text, { name: item.name, n })), from: localDay(on), until: localDay(on, 1), due: s.returnBy });
       }
     }
     board.setNow(lines.filter((line) => line.until <= latest).sort((a, b) => a.until - b.until).slice(0, LINES)).catch(() => {});

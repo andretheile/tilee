@@ -714,6 +714,20 @@
   }
 
   /**
+   * A line's `due` as a day: a Date is the day it is for the person looking.
+   * @param {unknown} day
+   */
+  function dayText(day) {
+    if (!(day instanceof Date)) return day;
+    if (Number.isNaN(day.getTime())) return 'Invalid Date';
+    /** @param {number} n @param {number} width */
+    var padded = function (n, width) {
+      return String(n).padStart(width, '0');
+    };
+    return padded(day.getFullYear(), 4) + '-' + padded(day.getMonth() + 1, 2) + '-' + padded(day.getDate(), 2);
+  }
+
+  /**
    * @param {ReadonlyArray<BoardNowLine>} lines
    * @returns {Promise<void>}
    */
@@ -725,6 +739,7 @@
       /** @type {Record<string, unknown>} */
       var copy = { text: line.text, until: timeText(line.until) };
       if (line.from !== undefined && line.from !== null) copy.from = timeText(line.from);
+      if (line.due !== undefined && line.due !== null) copy.due = dayText(line.due);
       return copy;
     });
     return whenInitialized().then(function () {

@@ -209,7 +209,7 @@ The board's first row, which the user knows as "Today" (call it that), for timel
 
 - `bin/board now` lists it. `bin/board now set <widget> --reason "Rain from 15:00" --until +6h` adds or changes an entry; `bin/board now remove <widget>` takes one out. At most 4 entries, most important first (`--first` puts a new one in front). `--reason`, at most 80 characters, is the caption: why it matters now. `--until`, an ISO time with a time zone or `+30m`, `+2h`, `+1d`, is when it stops mattering; the board drops the entry then.
 - A widget can be only in the Now zone, only pinned, or both. Change entries others set only when the user asks.
-- A widget with dates says what is current itself, with `board.setNow`: read `manual/cover.md` first.
+- A widget with dates says what is current itself, with `board.setNow`, and a deadline says its day in `due`, so that what is overdue or due today stands first: read `manual/cover.md` first.
 
 ## Sharing
 

@@ -71,9 +71,9 @@ describe('the countdown starter on a board', () => {
       // The passports were due on 24 November: overdue from the day after, for 30 days from today at
       // most. Travel insurance is due on 11 December. Midnight in Berlin is 23:00 UTC the day before.
       assert.deepEqual(lines, [
-        { text: 'Overdue: Check passports are still valid', from: '2026-11-24T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z' },
-        { text: 'Due today: Travel insurance', from: '2026-12-10T23:00:00.000Z', until: '2026-12-11T23:00:00.000Z' },
-        { text: 'Overdue: Travel insurance', from: '2026-12-11T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z' },
+        { text: 'Overdue: Check passports are still valid', from: '2026-11-24T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z', due: '2026-11-24' },
+        { text: 'Due today: Travel insurance', from: '2026-12-10T23:00:00.000Z', until: '2026-12-11T23:00:00.000Z', due: '2026-12-11' },
+        { text: 'Overdue: Travel insurance', from: '2026-12-11T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z', due: '2026-12-11' },
       ]);
       assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
       // Ticked: its line goes at once.

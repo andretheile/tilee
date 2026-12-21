@@ -394,8 +394,8 @@
     const lines = [];
     for (const { c, s } of rows) {
       if (s.state !== 'deadline') continue;
-      if (s.cancelBy > day) lines.push({ text: plainLine(fill(T.nowCancelBy, { name: c.name, date: shortDate(s.cancelBy) })), from: localDay(s.cancelBy, -WARN_DAYS), until: localDay(s.cancelBy) });
-      lines.push({ text: plainLine(fill(T.nowCancelToday, { name: c.name })), from: localDay(s.cancelBy), until: localDay(s.cancelBy, 1) });
+      if (s.cancelBy > day) lines.push({ text: plainLine(fill(T.nowCancelBy, { name: c.name, date: shortDate(s.cancelBy) })), from: localDay(s.cancelBy, -WARN_DAYS), until: localDay(s.cancelBy), due: s.cancelBy });
+      lines.push({ text: plainLine(fill(T.nowCancelToday, { name: c.name })), from: localDay(s.cancelBy), until: localDay(s.cancelBy, 1), due: s.cancelBy });
     }
     board.setNow(lines.filter((line) => line.until <= latest).sort((a, b) => a.until - b.until).slice(0, LINES)).catch(() => {});
   }
