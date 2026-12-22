@@ -159,21 +159,20 @@ describe('a board that names no style shows the standard look; a named style is 
   const atelierStack = FONT_STACKS.atelier;
   const systemStack = FONT_STACKS.system;
 
-  it('is calm in light on the mist gradient with the stone-grey accent, wherever no theme was chosen', () => {
+  it('is day in light on the mist gradient, wherever no theme was chosen', () => {
     expect(DEFAULT_THEME).toEqual({
       version: 1,
       mode: 'light',
-      style: 'calm',
+      style: 'day',
       fontSize: 'medium',
       density: 'comfortable',
       background: { kind: 'gradient', preset: 'mist' },
       tileOpacity: 1,
-      accent: '#57534e',
     });
     const standard = {
-      mode: 'light', style: 'calm', bg: '#ffffff', surface: '#ffffff', fg: '#000000', muted: '#494949', accent: '#57534e', accentFg: '#ffffff',
-      danger: '#a3001b', warning: '#5e3c00', success: '#00592c', border: '#cccccc', radius: 12, font: systemStack, gap: 16, density: 'comfortable',
-      fontSize: 'medium', zoom: 1, shadow: '0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.05)', glow: 'none', tileOpacity: 1,
+      mode: 'light', style: 'day', bg: '#f4f5f7', surface: '#ffffff', fg: '#000000', muted: '#494949', accent: '#26303d', accentFg: '#ffffff',
+      danger: '#a3001b', warning: '#5e3c00', success: '#00592c', border: '#dcdfe4', radius: 16, font: systemStack, gap: 16, density: 'comfortable',
+      fontSize: 'medium', zoom: 1, shadow: STYLE_PRESETS.day.light.shadow, glow: 'none', tileOpacity: 1,
     };
     // Light on every system, before a board, for a file that is missing, no object, empty or names no style that exists.
     for (const dark of [false, true]) expect(resolveTheme(DEFAULT_THEME, dark)).toEqual(standard);
@@ -192,14 +191,14 @@ describe('a board that names no style shows the standard look; a named style is 
     expect(themeTokenSet(validated)).toEqual({
       mode: 'auto',
       light: {
-        mode: 'light', style: 'calm', bg: '#ffffff', surface: '#ffffff', fg: '#000000', muted: '#494949', accent: '#294ccc', accentFg: '#ffffff',
-        danger: '#a3001b', warning: '#5e3c00', success: '#00592c', border: '#cccccc', radius: 14, font: systemStack, gap: 16, density: 'comfortable',
-        fontSize: 'medium', zoom: 1, shadow: '0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.05)', glow: 'none', tileOpacity: 1,
+        mode: 'light', style: 'day', bg: '#f4f5f7', surface: '#ffffff', fg: '#000000', muted: '#494949', accent: '#2445c5', accentFg: '#ffffff',
+        danger: '#a3001b', warning: '#5e3c00', success: '#00592c', border: '#dcdfe4', radius: 14, font: systemStack, gap: 16, density: 'comfortable',
+        fontSize: 'medium', zoom: 1, shadow: STYLE_PRESETS.day.light.shadow, glow: 'none', tileOpacity: 1,
       },
       dark: {
-        mode: 'dark', style: 'calm', bg: '#000000', surface: '#000000', fg: '#ffffff', muted: '#b3b3b3', accent: '#6f97ff', accentFg: '#0b0b10',
-        danger: '#ff9aa8', warning: '#ffd27a', success: '#6ff0ae', border: '#3d3d3d', radius: 14, font: systemStack, gap: 16, density: 'comfortable',
-        fontSize: 'medium', zoom: 1, shadow: '0 1px 2px rgb(0 0 0 / 0.5), 0 4px 16px rgb(0 0 0 / 0.4)', glow: 'none', tileOpacity: 1,
+        mode: 'dark', style: 'day', bg: '#0c0d10', surface: '#17191d', fg: '#ffffff', muted: '#b9bdc4', accent: '#7ba1ff', accentFg: '#0b0b10',
+        danger: '#ff9aa8', warning: '#ffd27a', success: '#6ff0ae', border: '#2c3037', radius: 14, font: systemStack, gap: 16, density: 'comfortable',
+        fontSize: 'medium', zoom: 1, shadow: STYLE_PRESETS.day.dark.shadow, glow: 'none', tileOpacity: 1,
       },
     });
   });
@@ -483,7 +482,7 @@ describe('theme.json and its fields', () => {
     });
     expect(validated).toEqual(DEFAULT_THEME);
     expect(messages).toEqual([
-      'error: style must be "day", "calm", "atelier", "clean", "paper", "contrast", "soft" or "neon"; using "calm"',
+      'error: style must be "day", "calm", "atelier", "clean", "paper", "contrast", "soft" or "neon"; using "day"',
       'error: palette must be "travertine", "alabaster", "linen", "sage", "slate" or "clay"; using the style\'s own',
       'error: font must be "atelier", "system", "serif", "mono" or "rounded"; using the style\'s own, "system"',
       'error: fontSize must be "small", "medium", "large" or "xlarge"; using "medium"',
@@ -496,8 +495,8 @@ describe('theme.json and its fields', () => {
       'error: radius must be from 0 to 24; using the style\'s own, 10',
     ]);
     expect(validate({ accent: 'blue', radius: 40 }).messages).toEqual([
-      'error: accent must be a hex colour such as "#4f7cff"; using "#57534e"',
-      'error: radius must be from 0 to 24; using the style\'s own, 12',
+      'error: accent must be a hex colour such as "#4f7cff"; using the style\'s own, "#26303d"',
+      'error: radius must be from 0 to 24; using the style\'s own, 16',
     ]);
   });
 

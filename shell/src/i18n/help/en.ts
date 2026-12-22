@@ -211,7 +211,7 @@ export const helpEn: HelpWriter = (f) => {
             `${b(t('Style'))}: how the whole board is drawn, with its own colours, corners and font. ${b(t('Earlier styles'))} holds the ones from before; a board that has one keeps it.`,
             `${b(t('Colour plate'))}, ${b(t('Accent'))}, ${b(t('Font'))}, ${b(t('Text size'))}, ${b(t('Spacing'))} and ${b(t('Corners'))} change one thing each.`,
             `${b(t('Background'))}: none, a gradient, or ${b(t('Your picture'))} after ${b(t('Upload a picture'))} (PNG, JPEG or WebP, up to 5 MB). With a background, tiles can let it show through.`,
-            `${b(t('Back to the defaults'))} sets the standard look: ${b(t('Calm'))}, light, the gradient ${b(t('Mist'))} and a stone-grey accent. Your picture stays until you remove it.`,
+            `${b(t('Back to the defaults'))} sets the standard look: ${b(t('Calm'))}, light, and the gradient ${b(t('Mist'))}. Your picture stays until you remove it.`,
           ),
           by(
             f.pages,

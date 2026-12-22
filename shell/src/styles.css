@@ -7201,7 +7201,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 /*
- * calm, the standard: hairlines and one soft shadow, titles in the text colour, a tile's actions under
+ * calm, the standard before day: hairlines and one soft shadow, titles in the text colour, a tile's actions under
  * the pointer or with keyboard focus, one focus ring. A field's line keeps 3:1 against its ground.
  */
 :root[data-style='calm'] {

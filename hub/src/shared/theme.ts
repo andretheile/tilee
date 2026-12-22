@@ -25,7 +25,7 @@ import type {
 import { STYLE_LOOKS, wornTheme } from './looks.ts';
 
 /**
- * The standard look: the `calm` style in light, on the mist gradient, with a stone-grey accent.
+ * The standard look: the `day` style in light, on the mist gradient, with the style's own accent.
  * It is what shows where no theme was chosen (the pages before a board, Explore, a board whose
  * theme.json is missing or names no style, a public page whose board has none), what "Back to the
  * defaults" writes, and the theme.json of a new board, written out as the settings write it.
@@ -33,12 +33,11 @@ import { STYLE_LOOKS, wornTheme } from './looks.ts';
 export const DEFAULT_THEME: ThemeFile = {
   version: 1,
   mode: 'light',
-  style: 'calm',
+  style: 'day',
   fontSize: 'medium',
   density: 'comfortable',
   background: { kind: 'gradient', preset: 'mist' },
   tileOpacity: 1,
-  accent: '#57534e',
 };
 
 /**

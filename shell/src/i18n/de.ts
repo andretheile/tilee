@@ -1623,8 +1623,7 @@ export const de = {
   'Below solid, tiles let the background through, blurred, and their text stays readable.':
     'Unter „Deckend“ lassen Kacheln den Hintergrund weichgezeichnet durch, und ihr Text bleibt lesbar.',
   'Back to the defaults': 'Zurück zum Standard',
-  'Calm, light, the Mist gradient and a stone-grey accent. Your picture stays until you remove it.':
-    'Ruhig, hell, der Verlauf Nebel und ein steingrauer Akzent. Dein Bild bleibt, bis du es entfernst.',
+  'Calm, light, and the Mist gradient. Your picture stays until you remove it.': 'Ruhig, hell und der Verlauf Nebel. Dein Bild bleibt, bis du es entfernst.',
   'Use a PNG, JPEG or WebP picture.': 'Nimm ein Bild im Format PNG, JPEG oder WebP.',
   None: 'Keiner',
   Terracotta: 'Terrakotta',

@@ -582,7 +582,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
         <button type="button" className="button" onClick={() => change({ ...DEFAULT_THEME })}>
           {t('Back to the defaults')}
         </button>
-        <span className="field-hint">{t('Calm, light, the Mist gradient and a stone-grey accent. Your picture stays until you remove it.')}</span>
+        <span className="field-hint">{t('Calm, light, and the Mist gradient. Your picture stays until you remove it.')}</span>
       </footer>
     </fieldset>
   );

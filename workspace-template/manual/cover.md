@@ -2,15 +2,31 @@
 
 At rest the board shows each tile as its cover. The tile's title, or a press on a free spot of its cover (every tile at rest, marked or not), opens it as a sheet over the board (on a phone, the whole screen), at the address `/widget/<name>`, in a larger frame. Both are the same `index.html`: the base sets `data-view` on `<html>` to `cover` or `open` and hides what is marked for the other view.
 
-- `t-cover`: shown only at rest, such as the first three items and a "+ 4 more" line.
+- `t-cover`: shown only at rest, such as the first items and a "+ 4 more" line.
 - `t-detail`: shown only when opened: add fields and forms, the full list, legends, settings, explanations, second-rank buttons.
 - `t-fill` on `<body>`: on a phone, where a tile is as high as its content (the band in which something is drawn), the board shows the whole cover; for a cover that must fill its room (a chart, a map, a board), never for a list or a figure. A list cut on the cover keeps its "+ n more" line.
 - What has neither class shows in both. Without `data-view` (a preview, the library) both marked parts show, so the page must still make sense with both.
-- `data-view` does not change while the page runs. Style by it in CSS, e.g. `:root[data-view='cover'] .count { font-size: var(--t-l) }`; a script may read it once.
+- `data-view` does not change while the page runs. Style by it in CSS, e.g. `:root[data-view='cover'] .legend { display: none }`; a script may read it once.
 
 ## The cover
 
-One lead figure or line, at most three items, at most one kind of action (tick an item, mark today's habit). Everything else goes in `t-detail`. Where a list is cut, a `t-cover` line says how many more there are. A tile whose point is a picture, such as a temperature curve, keeps the picture on the cover. On the cover a row is something to read or tick, not a button that opens a form: the form is in the opened tile.
+One lead figure or line, as many items as fit, at most one kind of action (tick an item, mark today's habit). Everything else goes in `t-detail`. Where a list is cut, a `t-cover` line says how many more there are. A tile whose point is a picture, such as a temperature curve, keeps the picture on the cover. On the cover a row is something to read or tick, not a button that opens a form: the form is in the opened tile.
+
+```html
+<p class="t-lead" id="count"></p>
+<ul class="t-cover" id="next"></ul>
+<p class="t-cover t-muted" id="more" hidden></p>
+<ul class="t-detail" id="all"></ul>
+```
+
+```js
+board.fitRows(next, open, row, (n) => {   // row(item) returns the <li class="t-row">
+  more.hidden = n === 0;
+  more.textContent = `+ ${n} more`;
+});
+```
+
+`board.fitRows` shows at least one row, at most five on a phone, and three while the tile is folded and nothing can be measured. Call it each time the cover is drawn, and never count rows or pixels yourself: how high a row is depends on the look, the text size and the tile. The lead is a `t-figure` for a number and a `t-lead` for a line; both grow with the tile, and the look decides their size, weight and letters.
 
 A press on a link, button, field or anything with a press listener of its own stays on the cover. Mark a part that handles presses some other way (a listener on the document) with `data-no-open`.
 

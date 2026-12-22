@@ -4793,11 +4793,6 @@ export interface WidgetDataState {
   byMe: boolean;
 }
 
-/**
- * Messages from the shell to a widget frame. A write refused because the data
- * changed meanwhile comes back with `code: 'changed'` and the current data, for `board.update` to
- * try again on.
- */
 /** One font file of a look, on its way to a frame. */
 export interface FrameFont {
   family: string;
@@ -4805,6 +4800,11 @@ export interface FrameFont {
   data: ArrayBuffer;
 }
 
+/**
+ * Messages from the shell to a widget frame. A write refused because the data
+ * changed meanwhile comes back with `code: 'changed'` and the current data, for `board.update` to
+ * try again on.
+ */
 export type ShellToWidgetMessage =
   /**
    * `people` only where the tile knows its people and the person
