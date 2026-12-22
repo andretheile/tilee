@@ -10,8 +10,10 @@ import {
   DEFAULT_THEME,
   effectiveTileOpacity,
   FONT_STACKS,
+  presetOf,
   resolveTheme,
   STYLE_PRESETS,
+  STYLE_VARIANTS,
   themeCssVariables,
   themeBase,
   themeForAnotherAccount,
@@ -19,10 +21,11 @@ import {
   themeWithoutBackground,
   TILE_BACKDROP,
   tokensForAnotherAccount,
+  variantsOf,
   worstTileColour,
   type ThemeTokens,
 } from '../src/shared/theme.ts';
-import { THEME_PALETTES, THEME_STYLES, type Problem, type ThemeFile, type ThemePalette, type ThemeStyle } from '../src/shared/types.ts';
+import { THEME_PALETTES, THEME_STYLES, THEME_VARIANTS, type Problem, type ThemeFile, type ThemePalette, type ThemeStyle, type ThemeVariant } from '../src/shared/types.ts';
 import { checkThemeBody, validateTheme } from '../src/validate.ts';
 
 /** Accents people pick, and the hard ones: pure yellow, pure blue, white, black, grey. */
@@ -38,9 +41,10 @@ function spread(count: number): string[] {
 const ACCENTS: (string | undefined)[] = [undefined, ...NAMED, ...spread(60)];
 const OPACITIES = [1, 0.9, 0.75, 0.6];
 
-function theme(style: ThemeStyle, mode: 'light' | 'dark', accent: string | undefined, tileOpacity: number, palette?: ThemePalette): ThemeFile {
+function theme(style: ThemeStyle, mode: 'light' | 'dark', accent: string | undefined, tileOpacity: number, palette?: ThemePalette, variant?: ThemeVariant): ThemeFile {
   return {
     ...themeBase(style),
+    ...(variant ? { variant } : {}),
     mode,
     ...(palette ? { palette } : {}),
     ...(accent ? { accent } : {}),
@@ -60,16 +64,20 @@ function lowest(text: string, on: readonly string[]): number {
   return Math.min(...on.map((ground) => contrastRatio(text, ground)));
 }
 
-describe('contrast of every style and colour plate', () => {
-  for (const style of THEME_STYLES.filter((s) => s !== 'clean')) {
-    const min = STYLE_PRESETS[style].minContrast ?? 0;
+/** Every style, and every variant of one. */
+const DRAWN: { style: ThemeStyle; variant?: ThemeVariant }[] = THEME_STYLES.flatMap((style) => [{ style }, ...variantsOf(style).map((variant) => ({ style, variant }))]);
+
+describe('contrast of every style, variant and colour plate', () => {
+  for (const { style, variant } of DRAWN.filter((drawn) => drawn.style !== 'clean' && drawn.variant !== 'clean')) {
+    const min = presetOf({ style, variant }).minContrast ?? 0;
     for (const mode of ['light', 'dark'] as const) {
-      it(`${style}, ${mode}: all text at ${min}:1 or more, with ${ACCENTS.length} accents and translucent tiles`, () => {
+      it(`${style}${variant ? `, variant ${variant}` : ''}, ${mode}: all text at ${min}:1 or more, with ${ACCENTS.length} accents and translucent tiles`, () => {
         const failures: string[] = [];
         for (const accent of ACCENTS) {
           for (const opacity of OPACITIES) {
-            const tokens = resolveTheme(theme(style, mode, accent, opacity), mode === 'dark');
+            const tokens = resolveTheme(theme(style, mode, accent, opacity, undefined, variant), mode === 'dark');
             expect(tokens.mode).toBe(mode);
+            expect(tokens.variant).toBe(variant);
             const on = grounds(tokens);
             const texts = { fg: tokens.fg, muted: tokens.muted, accent: tokens.accent, danger: tokens.danger, warning: tokens.warning, success: tokens.success };
             for (const [name, colour] of Object.entries(texts)) {
@@ -123,6 +131,11 @@ describe('contrast of every style and colour plate', () => {
     expect(STYLE_PRESETS.calm.minContrast).toBe(7);
     expect(STYLE_PRESETS.contrast.minContrast).toBe(7);
     for (const style of ['atelier', 'soft', 'neon', 'paper'] as const) expect(STYLE_PRESETS[style].minContrast).toBe(4.5);
+    // A variant keeps what its look keeps; those of `day` keep what the styles they come from keep.
+    for (const variant of [...variantsOf('lines'), ...variantsOf('terminal')]) {
+      const { minContrast } = presetOf({ style: variantsOf('lines').includes(variant) ? 'lines' : 'terminal', variant });
+      expect(minContrast, variant).toBe(7);
+    }
   });
 
   it('day and calm keep their text at 7:1 on every colour of the mist gradient, where the page sets text without a plate', () => {
@@ -414,12 +427,18 @@ describe('styles, colour plates, fonts and sizes', () => {
         }
       }
     }
-    // Light or dark, the style and the text size do pass.
+    // Light or dark, the style and its variant, and the text size do pass.
     const base: ThemeFile = { ...themeBase('soft'), mode: 'light' };
     const one = themeTokenSet(themeForAnotherAccount(base));
     expect(themeTokenSet(themeForAnotherAccount({ ...base, mode: 'dark' }))).not.toEqual(one);
     expect(themeTokenSet(themeForAnotherAccount({ ...base, style: 'paper' }))).not.toEqual(one);
     expect(themeTokenSet(themeForAnotherAccount({ ...base, fontSize: 'xlarge' }))).not.toEqual(one);
+    for (const { style, variant } of DRAWN.filter((drawn) => drawn.variant)) {
+      const own: ThemeFile = { ...themeBase(style), variant, accent: '#12ab34', font: 'mono', today: 'card', chat: 'float' };
+      const given = themeTokenSet(themeForAnotherAccount(own));
+      expect(given).toEqual(themeTokenSet({ ...themeBase(style), variant }));
+      expect(given.light).toMatchObject({ style, variant, radius: presetOf({ style, variant }).radius });
+    }
   });
 
   it('gives a widget, one\'s own or another account\'s, its fixed set of fields and never the name of a colour plate', () => {
@@ -433,14 +452,18 @@ describe('styles, colour plates, fonts and sizes', () => {
       expect(JSON.stringify(set)).not.toContain('palette');
       if (palette) expect(JSON.stringify(set)).not.toContain(`"${palette}"`);
     }
+    // The name of a variant is one more, where the board has one; where Today and the chat are is none.
+    const adjusted: ThemeFile = { ...DEFAULT_THEME, variant: 'paper', today: 'card', chat: 'float' };
+    expect(Object.keys(resolveTheme(adjusted, false)).sort()).toEqual([...fields, 'variant'].sort());
   });
 
   it('never reads past its own tables, even for a theme that was not validated', () => {
     for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf']) {
-      const unchecked = { ...DEFAULT_THEME, style: name, palette: name, font: name, fontSize: name, density: name } as unknown as ThemeFile;
+      const unchecked = { ...DEFAULT_THEME, style: name, variant: name, palette: name, font: name, fontSize: name, density: name } as unknown as ThemeFile;
       for (const dark of [false, true]) {
         const tokens = resolveTheme(unchecked, dark);
         expect(tokens.style).toBe(DEFAULT_THEME.style);
+        expect(tokens.variant).toBeUndefined();
         expect(tokens.bg).toBe(resolveTheme(DEFAULT_THEME, dark).bg);
         expect(tokens.font).toBe(FONT_STACKS.system);
         expect(tokens.gap).toBe(16);
@@ -553,5 +576,51 @@ describe('the first paint', () => {
     expect(dark).toEqual(expected(waiting.dark));
     expect(html).toContain(`<meta name="theme-color" content="${waiting.light.bg}" media="(prefers-color-scheme: light)" />`);
     expect(html).toContain(`<meta name="theme-color" content="${waiting.dark.bg}" media="(prefers-color-scheme: dark)" />`);
+  });
+});
+
+describe('the variants of a look', () => {
+  it('are the styles from before the looks for day, whose names are the variants\'; each is offered by one look', () => {
+    expect(variantsOf('day')).toEqual(THEME_STYLES.filter((style) => STYLE_LOOKS[style].variantOf === 'day'));
+    for (const variant of variantsOf('day')) expect(presetOf({ style: 'day', variant }), variant).toBe(STYLE_PRESETS[variant as ThemeStyle]);
+    expect(Object.values(STYLE_VARIANTS).flatMap((of) => Object.keys(of)).sort()).toEqual([...THEME_VARIANTS].sort());
+  });
+
+  it('are a whole preset in the place of the look\'s own, light and dark, under the look\'s name', () => {
+    const day = resolveTheme({ ...themeBase('day'), variant: 'paper' }, false);
+    const paper = resolveTheme(themeBase('paper'), false);
+    expect(day).toEqual({ ...paper, style: 'day', variant: 'paper' });
+    // Neon is dark first, as a variant too; light or dark is the person's.
+    expect(resolveTheme({ ...themeBase('day'), variant: 'neon' }, false).mode).toBe('dark');
+    expect(themeTokenSet({ ...themeBase('day'), variant: 'neon' }).mode).toBe('dark');
+    expect(resolveTheme({ ...themeBase('day'), variant: 'neon', mode: 'light' }, true).mode).toBe('light');
+    // Another accent, plate, corners and font go over a variant as over a style.
+    expect(resolveTheme({ ...themeBase('day'), variant: 'paper', palette: 'sage', radius: 3, font: 'mono' }, false)).toMatchObject({ bg: COLOR_PLATES.sage.light.bg, radius: 3, font: FONT_STACKS.mono });
+  });
+
+  it('say nothing in a look that does not have them', () => {
+    for (const style of THEME_STYLES) {
+      for (const variant of THEME_VARIANTS.filter((name) => !variantsOf(style).includes(name))) {
+        expect(resolveTheme({ ...themeBase(style), variant }, false), `${style} ${variant}`).toEqual(resolveTheme(themeBase(style), false));
+      }
+    }
+  });
+
+  it('are checked with their look; the places of Today and the chat are two names each', () => {
+    const read = (raw: unknown) => {
+      const problems: Problem[] = [];
+      return { theme: validateTheme(raw, problems), problems: problems.map((p) => p.message) };
+    };
+    expect(read({ style: 'day', variant: 'paper', today: 'card', chat: 'float' })).toEqual({ theme: { ...themeBase('day'), variant: 'paper', today: 'card', chat: 'float' }, problems: [] });
+    // In whatever order the file has them.
+    expect(read({ variant: 'amber', style: 'terminal' })).toEqual({ theme: { ...themeBase('terminal'), variant: 'amber' }, problems: [] });
+    expect(read({ style: 'lines', variant: 'paper' })).toEqual({ theme: themeBase('lines'), problems: ['variant is "paper", which "lines" does not have (it has "mint", "butter", "sky" or "stone"); using the style\'s own'] });
+    expect(read({ style: 'glaze', variant: 'paper' }).problems).toEqual(['variant is "paper", which "glaze" does not have; using the style\'s own']);
+    expect(read({ style: 'day', variant: '#ff0000' }).problems.join()).toMatch(/^variant must be "calm", .* or "blue"; using the style's own$/);
+    expect(read({ today: 'left' }).problems).toEqual(['today must be "headline" or "card"; using the style\'s own']);
+    expect(read({ chat: 'top' }).problems).toEqual(['chat must be "bar" or "float"; using the style\'s own']);
+    // The board page's own change is refused as a whole.
+    expect(checkThemeBody({ ...DEFAULT_THEME, variant: 'paper', today: 'card' })).toEqual({ ok: true, theme: { ...DEFAULT_THEME, variant: 'paper', today: 'card' } });
+    expect(checkThemeBody({ ...DEFAULT_THEME, variant: 'mint' })).toMatchObject({ ok: false });
   });
 });

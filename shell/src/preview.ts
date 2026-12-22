@@ -71,7 +71,7 @@ export function previewAnswerer(options: PreviewOptions): PreviewAnswerer {
       return answered;
     },
     theme(tokens) {
-      return answered ? [{ type: 'board:theme', theme: tokens, look: tileLook(tokens.style) }] : [];
+      return answered ? [{ type: 'board:theme', theme: tokens, look: tileLook(tokens) }] : [];
     },
     receive(raw) {
       if (!raw || typeof raw !== 'object') return [];
@@ -81,7 +81,7 @@ export function previewAnswerer(options: PreviewOptions): PreviewAnswerer {
           // Once per frame, as for every widget.
           if (answered) return [];
           answered = true;
-          return [{ type: 'board:init', name, theme: options.theme(), look: tileLook(options.theme().style), readOnly: false, ...state() }];
+          return [{ type: 'board:init', name, theme: options.theme(), look: tileLook(options.theme()), readOnly: false, ...state() }];
         case 'board:set-data': {
           const id = message.id;
           if (!isId(id)) return [];

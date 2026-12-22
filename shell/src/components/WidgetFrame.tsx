@@ -382,7 +382,7 @@ function WidgetDocument({
           void Promise.all([source.ensureData(dataKey), knowsPeople && source.ensurePeople ? source.ensurePeople(dataKey) : Promise.resolve(null)]).then(([entry, known]) => {
             given = known;
             const { style } = tokensRef.current;
-            post({ type: 'board:init', name, theme: tokensRef.current, look: tileLook(style), readOnly, ...stateOf(entry, who()), ...(known ? { people: known } : {}), ...(asksRef.current ? { asks: asksRef.current } : {}), ...(fits ? { fit: true as const } : {}) });
+            post({ type: 'board:init', name, theme: tokensRef.current, look: tileLook(tokensRef.current), readOnly, ...stateOf(entry, who()), ...(known ? { people: known } : {}), ...(asksRef.current ? { asks: asksRef.current } : {}), ...(fits ? { fit: true as const } : {}) });
             initialized.current = true;
             sendFonts(style, post);
           });
@@ -633,7 +633,7 @@ function WidgetDocument({
     const frame = ref.current?.contentWindow;
     if (!frame || !initialized.current) return;
     const post = (message: ShellToWidgetMessage) => frame.postMessage(message, '*');
-    post({ type: 'board:theme', theme: tokens, look: tileLook(tokens.style) });
+    post({ type: 'board:theme', theme: tokens, look: tileLook(tokens) });
     if (tokens.style !== styleBefore) sendFonts(tokens.style, post);
   }, [tokens]);
 

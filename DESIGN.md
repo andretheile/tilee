@@ -26,7 +26,7 @@ What `day` is made of:
 - **A number is large, its words are small.** A tile leads with one figure or one line, and its list fills the room that is left.
 - **Quiet at rest.** A tile's actions show under the pointer or with keyboard focus (always on a touch screen, and always while one carries a state to see).
 
-`calm` is the standard from before: boards that have it keep it.
+`calm` is the standard from before: boards that have it keep it, and it is a variant of `day` now ("The styles are choices").
 
 ## Glazed tiles
 `glaze` is a tiled wall: square tiles edge to edge with a thin grout between them, for whoever wants a board with one strong colour. It follows the system's light or dark like the others.
@@ -43,7 +43,7 @@ What `day` is made of:
 - **A rule in place of a box.** A tile is a heavy rule, a printed title and its content on the page itself. Its room at the sides (`--board-gap`) is half the space to the next tile, so its words begin where its rule does.
 - **Red says today or overdue,** and nothing else does: the rule and the title of a tile with something due today, a line of Today that is overdue, a card for today. A Sunday is red, as printed. Public holidays are not, because the board does not know the region's. A warning is a bold word in black.
 - **Its type** is Besley for titles and figures and Libre Franklin for the text, both cut down (`shell/src/looks/fonts/leaf_fonts.py`).
-- **No accent:** the ink is the accent.
+- **One second colour:** the ink is the accent until a person picks one. That colour then takes the place of the red, as the second colour of the print, on the page and in the tiles (`StyleLook.print`). Late stays red.
 
 ## One line each
 `lines` is two colours, blotting-paper pink and ink, which change places in the dark, for whoever wants all of the board at a glance and one thing large.
@@ -53,23 +53,28 @@ What `day` is made of:
 - **A tile without a form of one line** says so by itself (`cut` in `board:extent`, measured by the SDK in a frame of at most 100 pixels); its line then has what the tile says in Today, or "Open". A folder without a cover tile names its tiles.
 - **No third colour.** Late and wrong are words, bold and underlined. Nothing is red.
 - **Its type** is Atkinson Hyperlegible Next, made for people who see little, cut down (`shell/src/looks/fonts/lines_fonts.py`), and set large.
+- **Four more pairs** of paper and ink are its variants: mint and forest, butter and plum, sky and oxblood, stone and black. The two change places in the dark, as pink and ink do.
 - **No accent and no folding:** the ink is the accent, and a line needs no bar to fold to.
 
 ## Terminal
 `terminal` is one face, one line and one colour of ink, for whoever likes a screen that reads like a console. It follows the system's light or dark like the others.
 - **Frames.** A tile, Today and First steps are a line with the title in it; a folder has two lines. No shadow, no round corner.
 - **Reverse is what counts now.** The status line at the top, the bar of an opened tile, the main button and a tile's card for today stand light on dark (or dark on light). Nothing else does.
-- **Colour is a state.** Green, amber and red say well, soon and overdue, and the word says it too. The accent is the ink unless a person picks one.
+- **Colour is a state.** Green, amber and red say well, soon and overdue, and the word says it too. The accent is the ink unless a person picks one. Its variants are other inks on their own paper: green, amber, and white on blue.
 - **Chat is the prompt** at the lower edge, on a phone too: "Ask, or say what to change", and in its place what Chat has to say. It takes its room from the page, so it covers no tile, and it does not step aside.
 - **Signs are drawn, not read.** `[ ]` and `[x]`, the bars in blocks, `>` and the cursor come from the look; a screen reader hears the box, the share and the button. Nothing blinks.
 - **Its type** is Iosevka, cut down and drawn a little larger, and "Tilee Blocks" for a tile's figure, whose sizes are steps of six so that every block is whole pixels. Both are made by the scripts beside them (`shell/src/looks/fonts/`).
 
 ## The styles are choices
-`day`, `glaze`, `leaf`, `lines`, `terminal` and `contrast` and the earlier `calm`, `atelier`, `clean`, `paper`, `soft` and `neon` are all in the Look settings, with colour plates (a fixed list of palettes, never free colours), an accent, a font, a background and the tiles' opacity. A board that names a style keeps it: the product never changes a named style, and the settings write the chosen style out, so a later change of the standard does not move anyone. Every style stays in the picker, so whoever leaves one can come back; the ones from before the looks stand folded under "Earlier styles".
+`day`, `glaze`, `leaf`, `lines`, `terminal` and `contrast` are the looks in the Look settings. Under them one section adjusts the look that is chosen, "Adjust “Calm”", and offers only what that look leaves open: its variants, for Calm where Today and the chat button are, a colour plate (a fixed list of palettes, never free colours), an accent, a font, the corners, a background and the tiles' opacity. "Undo the adjustments" gives the look back as it is. Light or dark, the text size and the spacing belong to the person and stay with every look.
+
+- **A variant** (`variant` in `theme.json`; `STYLE_VARIANTS`, `theme.ts`) is another whole preset for the same look, fixed like a style: other papers and inks for `lines` and `terminal`. A new one keeps the contrast its look keeps.
+- **The styles from before the looks**, `calm`, `atelier`, `clean`, `paper`, `soft` and `neon`, are the variants of `day` (`variantOf`, `looks.ts`). Such a style is that variant with Today on a card and the chat floating: a board that names it is drawn as it always was, and the settings show it so. The settings write the old name again whenever somebody comes back to that combination (`shell/src/theme-file.ts`).
+- **A board that names a style keeps it.** The product never changes a named style, and the settings write the chosen one out, so a later change of the standard does not move anyone. Whoever leaves one can come back.
 
 A look is a style that changes more than colours, and there are few places where it may. Everything else is shared: dialogs, the settings, the gallery, the sign-in and the open chat follow a look through its values alone.
 - **Its values** (`StylePreset`, `theme.ts`): a palette for light and dark, an accent, a corner radius, a tile shadow, and the contrast it keeps, 7:1 for a new one. `hub/test/theme.test.ts` checks every style there is.
-- **What code has to know** (`StyleLook`, `looks.ts`): its font and the files it brings, the settings it brings itself, the space between tiles (`gap`, which the page sets as `--grid-gap`), and whether the day stands in the grid (`dayColumns`), has a calendar's leaf (`calendar`), whether the free places have a pattern (`mosaic`), and whether the board is a list (`list`). The Look settings do not offer those and say so in one line; what `theme.json` holds of them stays there and shows again after the look. A component asks for a part of the look, never for a style's name. A look that puts a part of the page somewhere else adds a field there that says so.
+- **What code has to know** (`StyleLook`, `looks.ts`): its font and the files it brings, the settings it brings itself, whether Today and the chat can be moved (`adjusts`), whether its accent is the second colour of a print (`print`), the space between tiles (`gap`, which the page sets as `--grid-gap`), and whether the day stands in the grid (`dayColumns`), has a calendar's leaf (`calendar`), whether the free places have a pattern (`mosaic`), and whether the board is a list (`list`). The Look settings do not offer what it brings itself; what `theme.json` holds of them stays there and shows again after the look. A component asks for a part of the look, never for a style's name, and takes the look from the board's theme (`lookOf`, `useLook`), where the person's own choice of the layout is in it. A look that puts a part of the page somewhere else adds a field there that says so.
 - **Its own tones**, where the board's colours are not enough (`hub/src/shared/looks/tones.ts`): variables for the page, and the colours of a tile on a folder's cover or one that is about today, all made of the tokens in effect.
 - **Its drawing**: `shell/src/looks/<key>.css`, every rule under `:root[data-style='<key>']` and none with `!important`; and for the tiles `StyleLook.tile`, in the same lowest layer as the SDK's base, so that a tile's own rules win.
 

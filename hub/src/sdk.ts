@@ -154,7 +154,7 @@ function scriptSafeJson(value: unknown): string {
 
 export function sdkScriptTag(config: SdkConfig): string {
   // The tiles' CSS of the board's look goes in with it, so that the tile is drawn in the look at once.
-  const look = tileLook(config.theme.light.style);
+  const look = tileLook(config.theme.light);
   const json = scriptSafeJson(look ? { ...config, look } : config);
   return `<script data-board-sdk>${sdkSource().replace(CONFIG_TOKEN, () => json)}</script>`;
 }

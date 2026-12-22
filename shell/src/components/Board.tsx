@@ -48,6 +48,7 @@ import { boardSheetOf, closeFolder, closeSheet, folderOfPath, folderPageOf, isFu
 import { nameWithout, shownTitle, tileNameOutside } from '../tile-names.ts';
 import { lineShows, sameSaid, tilesDueToday, withFinished } from '../today.ts';
 import { openEntries, openRows, saidNow } from '../list.ts';
+import { useLook } from '../look.ts';
 import { noBuilderSentence } from '../i18n/errors.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
@@ -307,7 +308,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     titleOf,
   };
 
-  const look = STYLE_LOOKS[tokens.style];
+  const look = useLook(tokens);
   // Arrange mode: the owner's draft, server mode. On a narrow screen the column's own order, the
   // phone's, with buttons: up and down.
   const narrow = useNarrow();
@@ -1127,7 +1128,7 @@ function TodayPart({
   /** The tiles that stand open beside a list: at rest only what is due and no open tile shows. */
   open: ReadonlySet<string> | null;
 }) {
-  const { today: headline, calendar = false } = STYLE_LOOKS[tokens.style];
+  const { today: headline, calendar = false } = useLook(tokens);
   const [all, setAll] = useState(false);
   const room = useTodayRoom(grid?.columns ?? null, calendar);
   const heading = useId();

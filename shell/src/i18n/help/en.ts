@@ -218,8 +218,9 @@ export const helpEn: HelpWriter = (f) => {
           `${b(at('look'))} holds the settings of your board’s look. Every change shows at once and is saved to your board.`,
           list(
             `${b(t('Light or dark'))}: ${b(t('Automatic'))} follows your device.`,
-            `${b(t('Style'))}: how the whole board is drawn, with its own colours, corners and font. ${b(t('Earlier styles'))} holds the ones from before; a board that has one keeps it.`,
-            `${b(t('Colour plate'))}, ${b(t('Accent'))}, ${b(t('Font'))}, ${b(t('Text size'))}, ${b(t('Spacing'))} and ${b(t('Corners'))} change one thing each.`,
+            `${b(t('Style'))}: how the whole board is drawn, with its own colours, corners and font.`,
+            `${b(t('Adjust “{look}”', { look: t('Calm') }))}: what you can change about the look you chose. Some looks have ready-made variants; ${b(t('Calm'))} has the styles from before as its own, and you can choose whether Today is a headline or on a card and where the chat button is. ${b(t('Undo the adjustments'))} brings the look back as it was made.`,
+            `${b(t('Text size'))} and ${b(t('Spacing'))} hold for every look that has them.`,
             `${b(t('Background'))}: none, a gradient, or ${b(t('Your picture'))} after ${b(t('Upload a picture'))} (PNG, JPEG or WebP, up to 5 MB). With a background, tiles can let it show through.`,
             `${b(t('Back to the defaults'))} sets the standard look: ${b(t('Calm'))}, light, and the gradient ${b(t('Mist'))}. Your picture stays until you remove it.`,
           ),

@@ -1008,6 +1008,11 @@
   line-height: 1;
 }
 
+/* The cards of its variants are narrower. */
+.style-cards-small .style-sample[data-sample='lines'] .style-figure {
+  font-size: 28px;
+}
+
 .style-sample[data-sample='lines'] .style-day + .style-tile ~ .style-tile > *,
 .style-sample[data-sample='lines'] :is(.style-line, .style-chip) {
   display: none;

@@ -103,12 +103,14 @@ test('the pattern is the board\'s own: the same after a reload, in the bar and i
   expect(await drawn()).toBe(first);
 });
 
-test('the accent is the glaze, and the settings say what else the look brings', async ({ world, server }) => {
+test('the accent is the glaze, and the settings offer what the look leaves open', async ({ world, server }) => {
   const { page, runner } = await onGlaze(world, 'glazeset', DESK);
   const green = await ground(today(page));
   const dialog = await openSetting(page, 'Look');
   await expect(dialog.getByRole('radio', { name: /^Glazed tiles/ })).toBeChecked();
-  await expect(dialog.getByText('Glazed tiles brings its own font, corners, spacing and background. The accent is the glaze.')).toBeVisible();
+  const adjust = dialog.getByRole('region', { name: 'Adjust “Glazed tiles”' });
+  await expect(adjust.getByRole('heading')).toHaveText(['Adjust “Glazed tiles”', 'Colour of the glaze', 'Font']);
+  await expect(adjust.getByText('It colours the day, the folders and the pattern.')).toBeVisible();
   await dialog.getByRole('radio', { name: 'Accent #2b59c3' }).click();
   await runner.waitForTrigger('board-edit', (t) => t.theme?.accent === '#2b59c3' && t.theme.style === 'glaze');
   await dialog.getByRole('button', { name: 'Done' }).click();
