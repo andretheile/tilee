@@ -110,7 +110,7 @@ for (const [kind, viewport, touch] of [
     // A run its organisation's policy refuses: said in plain words, no sign-in asked for.
     await input.fill('Is the policy on?');
     await input.press('Enter');
-    await expect(panel.locator('.chat-notice[data-notice="failed"]')).toHaveText(POLICY_TEXT);
+    await expect(panel.locator('.chat-notice[data-notice="failed"] .chat-notice-text')).toHaveText(POLICY_TEXT);
     await expect(panel.locator('.chat-notice[data-notice="auth"]')).toHaveCount(0);
     await expect(panel.getByRole('button', { name: 'Sign in again' })).toHaveCount(0);
     await noSideScroll(page, viewport.width);
