@@ -5778,16 +5778,20 @@ export const de = {
   'Show {name}': '{name} zeigen',
   'Show: {title}': 'Zeigen: {title}',
   'Show…': 'Zeigen …',
-  '{names} still sees what stood here before|{names} still see what stood here before': '{names} sieht noch, was vorher hier stand|{names} sehen noch, was vorher hier stand',
-  '{names} still sees this as it was before, with other links or another day.|{names} still see this as it was before, with other links or another day.':
-    '{names} sieht das noch, wie es vorher war, mit anderen Verbindungen oder einem anderen Tag.|{names} sehen das noch, wie es vorher war, mit anderen Verbindungen oder einem anderen Tag.',
-  'This is another one now. {names} still sees:|This is another one now. {names} still see:': 'Hier steht jetzt etwas anderes. {names} sieht noch:|Hier steht jetzt etwas anderes. {names} sehen noch:',
+  '{names} still sees what stood here before': '{names} sieht noch, was vorher hier stand',
+  '{names} still see what stood here before': '{names} sehen noch, was vorher hier stand',
+  '{names} still sees this as it was before, with other links or another day.': '{names} sieht das noch, wie es vorher war, mit anderen Verbindungen oder einem anderen Tag.',
+  '{names} still see this as it was before, with other links or another day.': '{names} sehen das noch, wie es vorher war, mit anderen Verbindungen oder einem anderen Tag.',
+  'This is another one now. {names} still sees:': 'Hier steht jetzt etwas anderes. {names} sieht noch:',
+  'This is another one now. {names} still see:': 'Hier steht jetzt etwas anderes. {names} sehen noch:',
   'Show {names} how it is now': '{names} zeigen, wie es jetzt ist',
   'Show {names} the new words': '{names} die neuen Worte zeigen',
-  '{names} sees this note, and gets your new words as soon as you save.|{names} see this note, and get your new words as soon as you save.':
-    '{names} sieht diese Notiz und bekommt deine neuen Worte, sobald du speicherst.|{names} sehen diese Notiz und bekommen deine neuen Worte, sobald du speicherst.',
-  '{names} sees notes on this page, and gets what you change in them as soon as you save. What you add stays yours.|{names} see notes on this page, and get what you change in them as soon as you save. What you add stays yours.':
-    '{names} sieht Notizen auf dieser Seite und bekommt, was du an ihnen änderst, sobald du speicherst. Was du hinzufügst, bleibt deins.|{names} sehen Notizen auf dieser Seite und bekommen, was du an ihnen änderst, sobald du speicherst. Was du hinzufügst, bleibt deins.',
+  '{names} sees this note, and gets your new words as soon as you save.': '{names} sieht diese Notiz und bekommt deine neuen Worte, sobald du speicherst.',
+  '{names} see this note, and get your new words as soon as you save.': '{names} sehen diese Notiz und bekommen deine neuen Worte, sobald du speicherst.',
+  '{names} sees notes on this page, and gets what you change in them as soon as you save. What you add stays yours.':
+    '{names} sieht Notizen auf dieser Seite und bekommt, was du an ihnen änderst, sobald du speicherst. Was du hinzufügst, bleibt deins.',
+  '{names} see notes on this page, and get what you change in them as soon as you save. What you add stays yours.':
+    '{names} sehen Notizen auf dieser Seite und bekommen, was du an ihnen änderst, sobald du speicherst. Was du hinzufügst, bleibt deins.',
   'Show “{title}”': '„{title}“ zeigen',
   'To people one by one, and only to look. You choose the notes next.': 'Einzelnen Personen, und nur zum Ansehen. Die Notizen wählst du danach.',
   'Who sees notes on this page': 'Wer Notizen auf dieser Seite sieht',

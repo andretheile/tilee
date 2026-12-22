@@ -106,6 +106,25 @@ async function shot(on: Page, name: string): Promise<void> {
   await still(on);
   await on.screenshot({ path: path.join(SHOTS, `${name}.png`), animations: 'disabled' });
 }
+/** How far the text of each of these is apart from what is behind it, the least of them. */
+const contrast = (texts: Locator): Promise<number> =>
+  texts.evaluateAll((all) => {
+    const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    // A colour as it is painted, whichever way it is written.
+    const light = (color: string) => {
+      pen.clearRect(0, 0, 1, 1);
+      pen.fillStyle = color;
+      pen.fillRect(0, 0, 1, 1);
+      const [r, g, b] = [...pen.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+    };
+    return Math.min(...all.map((el) => {
+      const [text, behind] = [light(getComputedStyle(el).color), light(getComputedStyle(el).backgroundColor)];
+      return Math.max(text, behind) / Math.min(text, behind);
+    }));
+  });
+/** Everything written in the field of somebody else's pages. */
+const inTheField = (on: Page): Locator => picture(on).locator('.memory-theirs > bdi, .memory-dot[data-theirs] > .memory-name');
 async function openMemory(on: Page): Promise<void> {
   await on.locator('.zone-pinned .tile[data-widget="memory"]').getByTestId('memory-rest').click();
   await expect(opened(on)).toBeVisible();
@@ -270,6 +289,8 @@ test('in the picture somebody else’s pages stand in a field of their own, link
   await expect(lists.nth(1).locator('.knows-entry')).toHaveText([/Christmas in Lindau, Plan\s*his plan\s*“Lindau” depends on this/, /Guest house, Place\s*where we sleep/]);
   await expect(picture(page).locator('.memory-far:not(.memory-side)')).toHaveCount(2);
   await expect(opened(page)).not.toContainText('secret');
+  await expect(inTheField(page)).toHaveCount(5);
+  expect(await contrast(inTheField(page))).toBeGreaterThanOrEqual(7);
   await shot(page, 'share-graph-light');
 
   // Everything at once: a field for Jonas below her own.
@@ -367,6 +388,7 @@ test('in German, dark and on a phone: everything fits, and every button is as la
   await expect(theirs(page)).toHaveCount(2);
   await expect(picture(page).locator('.memory-theirs')).toHaveText(['Notizen von Jonas Example']);
   await fitsWidth(page);
+  expect(await contrast(inTheField(page))).toBeGreaterThanOrEqual(7);
   await shot(page, 'share-graph-phone-dark');
   await opened(page).getByRole('button', { name: 'Alles auf einmal' }).click();
   await page.getByTestId('memory-sky').locator('.memory-dot[data-theirs]').first().scrollIntoViewIfNeeded();

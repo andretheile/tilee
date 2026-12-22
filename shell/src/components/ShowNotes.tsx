@@ -173,13 +173,17 @@ function OlderWords({ old, now, busy, onShow, onStop }: { old: readonly { reader
   const kinds = [...new Set(old.map(({ words }) => words))];
   return kinds.map((words) => {
     const people = old.filter((one) => one.words === words).map(({ reader }) => reader);
-    const [ids, names] = [people.map(({ id }) => id), { n: people.length, names: namesOf(people, old.map(({ reader }) => reader)) }];
+    const [ids, one, names] = [people.map(({ id }) => id), people.length === 1, { names: namesOf(people, old.map(({ reader }) => reader)) }];
     return (
-      <div key={words} className="knows-now knows-tile-says" data-testid="older-words" role="group" aria-label={t('{names} still sees what stood here before|{names} still see what stood here before', names)}>
+      <div key={words} className="knows-now knows-tile-says" data-testid="older-words" role="group" aria-label={one ? t('{names} still sees what stood here before', names) : t('{names} still see what stood here before', names)}>
         <p className="field-hint">
           {words === now
-            ? t('{names} still sees this as it was before, with other links or another day.|{names} still see this as it was before, with other links or another day.', names)
-            : t('This is another one now. {names} still sees:|This is another one now. {names} still see:', names)}
+            ? one
+              ? t('{names} still sees this as it was before, with other links or another day.', names)
+              : t('{names} still see this as it was before, with other links or another day.', names)
+            : one
+              ? t('This is another one now. {names} still sees:', names)
+              : t('This is another one now. {names} still see:', names)}
         </p>
         {words !== now && (
           <p className="knows-text" dir="auto">
@@ -205,10 +209,11 @@ function OlderWords({ old, now, busy, onShow, onStop }: { old: readonly { reader
 export function savedText({ page, readers = [] }: ShownPage, fact: NoteFactShown | null): string | null {
   const seen = fact ? readers.filter((reader) => seesFact(reader, fact)) : readers;
   if (seen.length === 0) return null;
-  const names = { n: seen.length, names: namesOf(seen) };
-  return fact
-    ? t('{names} sees this note, and gets your new words as soon as you save.|{names} see this note, and get your new words as soon as you save.', names)
-    : t('{names} sees notes on this page, and gets what you change in them as soon as you save. What you add stays yours.|{names} see notes on this page, and get what you change in them as soon as you save. What you add stays yours.', names);
+  const [one, names] = [seen.length === 1, { names: namesOf(seen) }];
+  if (fact) return one ? t('{names} sees this note, and gets your new words as soon as you save.', names) : t('{names} see this note, and get your new words as soon as you save.', names);
+  return one
+    ? t('{names} sees notes on this page, and gets what you change in them as soon as you save. What you add stays yours.', names)
+    : t('{names} see notes on this page, and get what you change in them as soon as you save. What you add stays yours.', names);
 }
 
 // --- the window -------------------------------------------------------------------------------------
