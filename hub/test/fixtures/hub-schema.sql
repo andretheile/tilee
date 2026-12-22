@@ -1,4 +1,4 @@
--- user_version 69
+-- user_version 70
 
 -- index ask_people_by_person on ask_people
 CREATE INDEX ask_people_by_person ON ask_people (person_id);
@@ -402,6 +402,8 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 
 -- index sqlite_autoindex_tile_library_views_1 on tile_library_views
 
+-- index sqlite_autoindex_tile_looks_1 on tile_looks
+
 -- index sqlite_autoindex_tile_phone_1 on tile_phone
 
 -- index sqlite_autoindex_tile_run_approvals_1 on tile_run_approvals
@@ -447,6 +449,9 @@ CREATE INDEX tile_library_names_by_time ON tile_library_names (view, named_at);
 
 -- index tile_library_parts_by_path on tile_library_parts
 CREATE INDEX tile_library_parts_by_path ON tile_library_parts (path);
+
+-- index tile_looks_by_tile on tile_looks
+CREATE INDEX tile_looks_by_tile ON tile_looks (owner_id, widget);
 
 -- index tile_phone_by_widget on tile_phone
 CREATE INDEX tile_phone_by_widget ON tile_phone (widget);
@@ -1716,6 +1721,16 @@ CREATE TABLE tile_library_views (
     view    TEXT NOT NULL CHECK (view IN ('draft', 'published')),
     digest  TEXT NOT NULL,
     PRIMARY KEY (user_id, view)
+  ) STRICT;
+
+-- table tile_looks on tile_looks
+CREATE TABLE tile_looks (
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    looked_at TEXT NOT NULL,
+    quiet     INTEGER NOT NULL DEFAULT 0 CHECK (quiet IN (0, 1)),
+    PRIMARY KEY (person_id, owner_id, widget)
   ) STRICT;
 
 -- table tile_phone on tile_phone
