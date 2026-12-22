@@ -49,6 +49,9 @@
   select { flex: 0 1 9em; width: auto; }
   .error { font-size: var(--t-s); color: var(--board-danger); }
   body.read-only .add, body.read-only .delete { display: none; }
+  /* Only to look at (a person this list knows by name still ticks for themself): a dot for what is open, a tick for what is done, and no circle that asks for a press. */
+  body.read-only .check:disabled { border-color: transparent; background: radial-gradient(circle, var(--board-muted) 2.5px, transparent 3px); color: var(--board-accent); opacity: 1; }
+  body.read-only .check[aria-checked="true"]:disabled { background: none; }
   @media (max-height: 170px) { .bar, .hint, .meta, .more { display: none; } li { padding: 4px 0; } }
   @media (max-height: 120px) { .add, #empty-hint, #empty-invite { display: none; } }
   @media (max-height: 100px) {

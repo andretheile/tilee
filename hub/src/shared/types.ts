@@ -1561,10 +1561,23 @@ export interface SiteInfo {
 
 interface SharedInfo {
   owner: AccountUser;
-  /** Why the user sees it: `list:<list name>` and/or `instance`. */
+  /** Why the user sees it: `person` (shared with them), `list` (they are on a list of the owner's; never which), `instance`, `page`. */
   via: string[];
   /** Whether the user may change its data, or only see it. */
   access: ShareAccess;
+}
+
+/** What a tile is called, as its manifest says it: only the parts that name it. */
+export interface SharedTitle {
+  title: string;
+  en?: { title: string };
+  de?: { title: string };
+}
+
+/** A tile of another account on the user's board that they may no longer see: who shared it, and its title when the board last showed it. */
+export interface EndedShare {
+  owner: AccountUser;
+  title: SharedTitle;
 }
 
 /** `GET /api/board` */
@@ -1579,6 +1592,12 @@ export interface BoardResponse {
   /** Only widgets whose manifest and index.html are valid. Broken widgets appear in `problems`. */
   widgets: Record<string, WidgetInfo>;
   problems: Problem[];
+  /**
+   * Server mode: by reference (`@owner/name`), the tiles on the board that were shared with the user
+   * and are no longer. A reference the hub never showed on this board is not in it, so that it says
+   * nothing of whether there is such a tile.
+   */
+  ended?: Record<string, EndedShare>;
   /**
    * The lines the tiles on the board said (`board.setNow`) for this person, their own and shared
    * ones, those whose time is not over, the dismissed ones marked; the page shows those whose window is open, after `board.now`.
@@ -2915,16 +2934,20 @@ export interface OwnedList {
   members: AccountUser[];
 }
 
-interface MemberOfList {
-  id: string;
-  name: string;
+/** A way someone shares tiles with the user by name: a list of theirs the user is on, or the user alone. */
+export interface MemberOf {
+  /** The list, to leave it; null where the owner shares with the user without a list. */
+  id: string | null;
+  /** What the list is called is its owner's alone: it is not here. */
   owner: AccountUser;
+  /** What the user sees through it now. */
+  tiles: { ref: string; title: string }[];
 }
 
 /** `GET /api/lists` */
 export interface ListsResponse {
   owned: OwnedList[];
-  memberOf: MemberOfList[];
+  memberOf: MemberOf[];
 }
 
 interface PublicLinkInfo {
@@ -2935,6 +2958,8 @@ interface PublicLinkInfo {
 /** Who sees one of the owner's widgets, and who of them may change its data. */
 export interface Audience {
   lists: { id: string; name: string; access: ShareAccess }[];
+  /** The people it is shared with one by one, without a list; left out where there are none. */
+  persons?: { id: string; name: string; access: ShareAccess }[];
   /** All users of this instance, and what they may do; false when it is not shared with them. */
   instance: false | ShareAccess;
   /** Always view-only. */
@@ -2953,13 +2978,21 @@ export interface SharesResponse {
   widgets: Record<string, Audience>;
 }
 
-/** `PUT /api/shares/:widget`. `page` left out keeps the page part as it is. */
+/**
+ * `PUT /api/shares/:widget`. `page` left out keeps the page part as it is. The people it is shared with
+ * one by one stay as they are: they change at `/api/shares/:widget/people/:handle`.
+ */
 export interface AudienceUpdate {
   lists: { id: string; access?: ShareAccess }[];
   instance: false | ShareAccess;
   page?: boolean;
   /** The owner's switch; left out, it stays as it is. */
   people?: boolean;
+}
+
+/** `PUT /api/shares/:widget/people/:handle`: shares it with that one person, or changes what they may do. */
+export interface SharePersonBody {
+  access: ShareAccess;
 }
 
 /** `GET /api/shares/log`, newest first. */
@@ -2973,7 +3006,10 @@ export interface ShareLogEntry {
 
 /**
  * `GET /api/workspace/shares`, for the agent: who sees which widget, and (`edit`) the lists, and
- * `instance`, whose people may change its data, so that the agent treats that data as their text.
+ * `instance`, whose people may change its data, so that the agent treats that data as their text. People
+ * it is shared with one by one stand among the lists as how many they are ("2 people by name"): the
+ * agent is not told who, and a workspace's older `bin/board`, which prints what `lists` holds, never
+ * says that nobody but the user sees such a tile.
  */
 export interface WorkspaceSharesResponse {
   /**
@@ -2992,6 +3028,7 @@ export interface SharedWidget {
   revision: string;
   /** Address of the document, made for the user who asked. */
   url: string;
+  /** As in `SharedInfo`: never the name of a list. */
   via: string[];
   /** Whether the user may change its data. */
   access: ShareAccess;
@@ -4284,7 +4321,6 @@ export type NoticeFacts =
   | { kind: 'share'; ref: string; owner: { id: string; name: string }; tile: NoticeTile }
   /** Several tiles shared with the account in one go by one person; `folder` names the owner's folder that holds them all, null when none does. */
   | { kind: 'shares'; owner: { id: string; name: string }; tiles: { ref: string; widget: string; title: string }[]; folder: string | null }
-  | { kind: 'list'; list: string; name: string; owner: { id: string; name: string } }
   | { kind: 'proposal'; proposal: string; title: string; version: number; state: 'merged' | 'closed' | 'declined' | 'refused'; reason: string | null }
   /** A send of the person's proposal failed: the gallery has version `has` of the idea already. `tile` is the entry's tile on the board, null when it is not there. */
   | { kind: 'proposal-failed'; proposal: string; title: string; has: number; tile: NoticeTile | null }

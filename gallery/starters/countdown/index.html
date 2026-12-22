@@ -65,6 +65,9 @@
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
   body.read-only .foot { display: none; }
+  /* Only to look at: a dot for what is open, a tick for what is done, and no circle that asks for a press. */
+  body.read-only .check { border-color: transparent; background: radial-gradient(circle, var(--board-muted) 2.5px, transparent 3px); color: var(--board-accent); }
+  body.read-only li.done .check { background: none; }
   body.blank .main, body.blank ul { display: none; }
   body:not(.blank) .empty { display: none; }
 

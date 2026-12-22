@@ -166,3 +166,30 @@ for (const name of listStarters()) {
     });
   });
 }
+
+// The marks of a starter where the viewer may only look: a tick or a dot, no box and no circle that asks for a press.
+const MARKS = { todo: '.check', countdown: '.check', 'who-does-what': '.check', shopping: '.box', habits: '#list .day', chores: '.done' };
+
+describe('a starter shared only to look at draws its marks flat', () => {
+  for (const [name, selector] of Object.entries(MARKS)) {
+    it(name, async (t) => {
+      const w = { html: renderStarter(name, 'en'), data: starterExample(name, 'en', { today: TODAY, now: NOW }), ...sizesFor(loadStarter(name).manifest.size).opened };
+      const board = await openBoard({ look: { ...w, readOnly: true, user: { id: 'u_eve', name: 'Eve' } }, own: { ...w, widget: 'own' } });
+      if (!board) return t.skip('Playwright has no Chromium here');
+      // How many marks can be seen, how many of them have a line around them, and how many are filled with a colour.
+      const seen = (frame) => board.frame(frame).evaluate((sel) => {
+        const marks = [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().width > 0).map((e) => getComputedStyle(e));
+        const clear = 'rgba(0, 0, 0, 0)';
+        return { marks: marks.length, lined: marks.filter((s) => s.borderTopWidth !== '0px' && s.borderTopColor !== clear).length, filled: marks.filter((s) => s.backgroundColor !== clear).length };
+      }, selector);
+      try {
+        const own = await until(async () => { const now = await seen('own'); return now.marks > 0 && now; }, { message: 'the marks of the own tile' });
+        assert.ok(own.lined > 0, 'the own tile has marks to press');
+        const look = await until(async () => { const now = await seen('look'); return now.marks > 0 && now; }, { message: 'the marks of the tile to look at' });
+        assert.deepEqual([look.lined, look.filled], [0, 0]);
+      } finally {
+        await board.close();
+      }
+    });
+  }
+});

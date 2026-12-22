@@ -149,3 +149,8 @@ export async function tileMenu(tile: Locator): Promise<Locator> {
 export async function tileMenuEntry(tile: Locator, name: string | RegExp, options: { exact?: boolean } = {}): Promise<Locator> {
   return (await tileMenu(tile)).getByRole('menuitem', { name, exact: options.exact });
 }
+
+/** Opens "More ways" in a tile's Share dialog: the page and copies for others, closed until somebody looks for them. */
+export async function moreWays(dialog: Locator): Promise<void> {
+  await dialog.locator('details.share-more > summary').click();
+}
