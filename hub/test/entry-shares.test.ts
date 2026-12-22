@@ -232,7 +232,7 @@ describe('what the person does with what they show', () => {
     await say('nora', 'look');
   });
 
-  it('only the person\'s own session shows something or stops it: not a run, not the workspace, not an app\'s or somebody else\'s', async () => {
+  it('only the person\'s own session shows something or stops it: not a run, not the workspace, not somebody else\'s (an app\'s: mcp-auth.test.ts)', async () => {
     const { run } = (await world.api<PostMessageResponse>('POST', '/api/chat/messages', { as: 'ann', body: { text: 'show Nora everything', conversation: 'assistant' } })).body as { run: ChatRun };
     const { runToken } = await waitFor(() => ann.asked('agent-run').find((t) => t.run === run.id));
     const { page: now } = await page();
