@@ -1040,6 +1040,20 @@ a {
     min-width: 44px;
     min-height: 44px;
   }
+
+  /* Its words stay where they are; the press reaches further. */
+  .link-button.today-more {
+    position: relative;
+  }
+
+  .link-button.today-more::after {
+    content: '';
+    position: absolute;
+    top: calc(50% - 22px);
+    right: -8px;
+    left: -8px;
+    height: 44px;
+  }
 }
 
 @media (hover: none) {
@@ -1405,7 +1419,7 @@ button.tile-collapse:disabled {
 .tile-more-button::after {
   content: '';
   position: absolute;
-  inset: -8px -6px;
+  inset: -9px -7px;
 }
 
 .tile-more-button:hover {
@@ -5355,6 +5369,19 @@ button.tile-news-text {
   font: inherit;
   font-size: var(--fs-s);
   cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .chat-tiles {
+    padding-block: 4px;
+  }
+
+  .chat-tile-chip,
+  .chat-tile-add {
+    min-width: 44px;
+    height: 44px;
+    padding: 0 14px;
+  }
 }
 
 .chat-view {

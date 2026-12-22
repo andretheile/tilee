@@ -169,10 +169,11 @@ interface TopBarProps {
 /**
  * The bar of the board and of the pages around it (Shared with me, the gallery, a tile's full view):
  * the heading, then one row: the workspace while it is being made or wakes, the connection while it
- * is not live, the chat in a look that has it here, the bell of the notices and the person's button. On a wide screen it stays in view,
- * smaller once the page scrolls; on a phone it scrolls away and the heading goes under it
- * (styles.css). The person's menu holds the page's own entries, the places (the gallery, Shared with
- * me, the help, First steps) and the person's; a board without accounts has a "…" in its place.
+ * is not live, the chat in a look that has it here, the bell of the notices and the person's button.
+ * On a wide screen it stays in view, smaller once the page scrolls; on a phone it scrolls away and the
+ * heading goes under it (styles.css). The person's menu holds the page's own entries, the places (the
+ * gallery, Shared with me, the help, First steps) and the person's; a board without accounts has a "…"
+ * in its place.
  */
 export function TopBar({ bar, board, state, client, place, heading, chat = null, folder = false, more = [], onSettings = () => openSettingsFrom(), onFirstSteps, makingSaid = false }: TopBarProps) {
   const server = board.mode === 'server';
@@ -262,7 +263,8 @@ function usePinnedBar(bar: React.RefObject<HTMLElement | null>): void {
         const root = document.documentElement;
         const height = () => el.getBoundingClientRect().height;
         const full = height();
-        root.style.overflowAnchor = 'none';
+        // On the body too: the browser holds the window by either of them.
+        for (const held of [root, document.body]) held.style.overflowAnchor = 'none';
         el.style.setProperty('--bar-rest', `${full}px`);
         el.dataset.scrolled = '';
         const small = height();
@@ -270,7 +272,7 @@ function usePinnedBar(bar: React.RefObject<HTMLElement | null>): void {
         // What sticks under the smaller bar (Arrange's bar) stands this far down.
         root.style.setProperty('--bar-pinned', `${small}px`);
         void el.offsetHeight;
-        root.style.overflowAnchor = '';
+        for (const held of [root, document.body]) held.style.overflowAnchor = '';
       } else {
         delete el.dataset.scrolled;
         el.style.removeProperty('--bar-rest');

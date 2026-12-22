@@ -10,6 +10,7 @@
 
 import path from 'node:path';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { DEFAULT_THEME } from '../../hub/src/shared/theme.ts';
 import { firstStepsKey } from '../../shell/src/first-steps.ts';
 import { FakeRunner, type AgentState, type Trigger } from '../support/fake-runner.ts';
 import { G } from '../support/german.ts';
@@ -69,8 +70,8 @@ async function noBuilderHub(browser: Browser): Promise<NoBuilderHub> {
         runners.push(runner);
         hub.admin('separate-users', handle, 'on');
         await runner.connect();
-        // The standard look, calm.
-        const theme = JSON.stringify({ version: 1, mode: 'light', style: 'calm' });
+        // The standard look.
+        const theme = JSON.stringify(DEFAULT_THEME);
         await runner.commit('Initial board', empty ? { 'board.json': JSON.stringify({ version: 1, pinned: [] }), 'theme.json': theme } : { ...boardFiles(1), 'theme.json': theme });
         await runner.reportAgents({ claude: CLAUDE });
         await runner.reportSecrets(true);

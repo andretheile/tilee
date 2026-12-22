@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { MODEL_NAME_MAX } from '../../rules/model-names.ts';
 import { DEFAULT_THEME, hexToRgb, resolveTheme, themeBase, worstTileColour } from '../../hub/src/shared/theme.ts';
+import { THEME_STYLES } from '../../hub/src/shared/types.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { ROOT } from '../support/hub.ts';
 import { readPng } from '../support/png.ts';
@@ -63,7 +64,7 @@ test('a style and an accent show at once on the board and in a widget, and reach
   const { page, runner } = await ready(world, 'sty');
   const dialog = await openSettings(page);
   // Every style is offered, Soft and Neon too.
-  await expect(dialog.getByRole('radiogroup', { name: 'Style' }).getByRole('radio')).toHaveCount(7);
+  await expect(dialog.getByRole('radiogroup', { name: 'Style' }).getByRole('radio')).toHaveCount(THEME_STYLES.length);
   await dialog.getByRole('radio', { name: /^Neon/ }).click();
   // The preview: before anything is sent.
   await expect(page.locator('html')).toHaveAttribute('data-style', 'neon');
@@ -90,8 +91,8 @@ test('a style and an accent show at once on the board and in a widget, and reach
   const again = await openSettings(page);
   await expect(again.getByRole('radio', { name: /^Neon/ })).toHaveAttribute('aria-checked', 'true');
   await again.getByRole('button', { name: 'Back to the defaults' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-style', 'calm');
-  const back = await runner.waitForTrigger('board-edit', (t) => t.theme?.style === 'calm');
+  await expect(page.locator('html')).toHaveAttribute('data-style', DEFAULT_THEME.style);
+  const back = await runner.waitForTrigger('board-edit', (t) => t.theme?.style === DEFAULT_THEME.style);
   expect(back.theme).toEqual(DEFAULT_THEME);
   await expect(page.locator('.board-backdrop[data-kind="gradient"]')).toBeAttached();
   const standard = resolveTheme(DEFAULT_THEME, false);
@@ -117,10 +118,10 @@ test('the earlier styles are folded unless the board has one; the keyboard reach
   await page.keyboard.press('Tab');
   await expect(styles.getByText('Earlier styles')).toBeFocused();
   await page.keyboard.press('Enter');
-  expect(await names()).toEqual(['Calm', 'Contrast', 'Atelier', 'Clean', 'Paper', 'Soft', 'Neon']);
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+  expect(await names()).toEqual(['Calm', 'Contrast', 'Calm, first version', 'Atelier', 'Clean', 'Paper', 'Soft', 'Neon']);
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
   await expect(styles.getByRole('radio', { name: /^Paper/ })).toBeFocused();
-  await expect(page.locator('html')).toHaveAttribute('data-style', 'calm');
+  await expect(page.locator('html')).toHaveAttribute('data-style', 'day');
   await page.keyboard.press('Space');
   await expect(page.locator('html')).toHaveAttribute('data-style', 'paper');
   await expect(styles.getByRole('radio', { name: /^Paper/ })).toBeChecked();
@@ -220,7 +221,7 @@ test('the sign-in page shows the standard look whole, on a light and on a dark s
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
     const root = page.locator('html');
-    await expect(root).toHaveAttribute('data-style', 'calm');
+    await expect(root).toHaveAttribute('data-style', DEFAULT_THEME.style);
     await expect(root).toHaveAttribute('data-mode', 'light');
     await expect(page.locator('.board-backdrop[data-kind="gradient"]')).toBeAttached();
     const shown = await page.evaluate(() => {
@@ -246,7 +247,7 @@ test('the help and the legal texts opened directly show the standard look; the h
   for (const address of ['/privacy', '/help']) {
     await stranger.goto(address);
     await expect(stranger.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect.poll(() => shown(stranger)).toEqual({ style: 'calm', mode: 'light', bg: standard.bg });
+    await expect.poll(() => shown(stranger)).toEqual({ style: DEFAULT_THEME.style, mode: 'light', bg: standard.bg });
     await expect(stranger.locator('.board-backdrop[data-kind="gradient"]')).toBeAttached();
   }
 
@@ -266,7 +267,7 @@ test('the help and the legal texts opened directly show the standard look; the h
   // Reloaded, no board's look is there: the standard.
   await page.reload();
   await expect(page.getByTestId('help')).toHaveAttribute('data-loaded', '');
-  await expect.poll(() => shown(page)).toEqual({ style: 'calm', mode: 'light', bg: standard.bg });
+  await expect.poll(() => shown(page)).toEqual({ style: DEFAULT_THEME.style, mode: 'light', bg: standard.bg });
 });
 
 test('the look says why it cannot change while the workspace is offline', async ({ world }) => {

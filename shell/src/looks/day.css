@@ -212,7 +212,6 @@
 
 :root[data-style='day'] .today-note .today-line-open {
   flex: 0 1 auto;
-  max-width: min(34em, 100%);
   max-width: min(960px, 100%);
 }
 
@@ -364,6 +363,11 @@
 :root[data-style='day'] .cell > .tile > .tile-bar .tile-title {
   font-size: var(--fs-s);
   letter-spacing: 0;
+}
+
+/* Collapsed, a tile is its title, and what stands beside it stays the quieter of the two. */
+:root[data-style='day'] .tile[data-collapsed] .tile-title {
+  color: var(--board-fg);
 }
 
 /* What the page draws in a tile's place starts where the tiles' own content starts. */
