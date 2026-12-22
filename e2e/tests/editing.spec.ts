@@ -1,5 +1,5 @@
 // Sharing with edit rights end to end, with real browsers for the owner, two
-// editors and a viewer: the owner chooses "Can edit" for a list, an editor's tile says so and its
+// editors and a viewer: the owner chooses "Can tick and add" for a list, an editor's tile says so and its
 // widget writes through the shell, everyone sees who changed it last (but never on a public link),
 // a widget never learns who is looking, two editors writing at once do not undo each other, a
 // write that keeps meeting newer data gives up after five tries, and a share reduced to view ends
@@ -187,7 +187,7 @@ test('the owner lets a list edit; an editor changes the data through the widget,
   ]);
   // Her badge says who can edit.
   const badge = alice.page.locator(`${pinned('todo')} .share-badge`);
-  await expect(badge).toHaveAttribute('title', /^Shared with Family and Friends\. Family can edit\./);
+  await expect(badge).toHaveAttribute('title', /^Shared with Family and Friends\. Family can tick and add\./);
 
   // Bob is on Family: his tile says he can edit, and the widget is not read-only for him.
   await bob.page.goto('/');
@@ -415,7 +415,7 @@ test('a share reduced to view, or a member removed, ends the right at once in an
   await dialog.getByRole('combobox', { name: 'What Family may do' }).selectOption('view');
   await expect(dialog.getByRole('combobox', { name: 'What Family may do' })).toHaveValue('view');
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await expect(alice.page.locator(`${pinned('counter')} .share-badge`)).not.toHaveAttribute('title', /can edit/);
+  await expect(alice.page.locator(`${pinned('counter')} .share-badge`)).not.toHaveAttribute('title', /can tick and add/);
   await expect(tile.locator('.tile-owner')).toHaveAttribute('title', /Read-only\./);
   await expect(tile).toHaveAttribute('data-access', 'view');
   await expect(frameOf(bob.page, counterRef).locator('#ro')).toHaveText('true');

@@ -63,7 +63,7 @@ test('the gallery shows an idea of the product’s gallery marked with its sourc
   await packing.getByRole('button', { name: 'Add to my board' }).click();
   const dialog = page.locator('dialog.take-dialog');
   await expect(dialog.getByRole('heading', { name: 'Before you take “Packing list”' })).toBeVisible();
-  await expect(dialog.getByTestId('take-sentence')).toHaveText('Someone outside this server wrote this tile’s page, and a tile’s page can pass on what you put into it.');
+  await expect(dialog.getByTestId('take-sentence')).toHaveText('This tile comes from someone outside this server, who may see what you type into it. Only add it if you trust them.');
   await expect(dialog.getByTestId('script-sentence')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Add to my board' }).click();
   const trigger = await viewer.runner.waitForTrigger('library-take');

@@ -4,6 +4,7 @@
 // installed, and then has the tile on the board.
 
 import { createHash } from 'node:crypto';
+import { moreWays } from '../support/menu.ts';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { expect, pinned, test, type World } from '../support/server.ts';
 import { api } from '../support/page.ts';
@@ -52,6 +53,7 @@ test('a tile with a project of packages: offered with the record\'s project, tak
   await owner.page.locator(pinned('echo')).getByRole('button', { name: 'More for Echo' }).click();
   await owner.page.getByRole('menuitem', { name: 'Share' }).click();
   const offer = owner.page.getByRole('dialog', { name: 'Share “Echo”' });
+  await moreWays(offer);
   const part = offer.getByTestId('offer-project');
   await expect(part).toContainText('It goes with your project garmin_sync, as your workspace has it now');
   await expect(part).toContainText('Package: garmin-sync 1.0.0');
