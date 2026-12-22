@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "size": { "w": 4, "h": 3 },
+  "dataVersion": 1,
+  "tags": ["family", "calendar", "dates", "shifts", "roster", "nursery", "childcare", "shared", "routine"],
+  "people": true,
+  "en": {
+    "title": "Family month",
+    "description": "Who brings the child to nursery and who collects, worked out from shift plans and working hours. Read a month's shifts from an Excel file: it is read on your device, and only the row you pick is kept. Shows days nobody can cover, room for sport on the way and good days for baking."
+  },
+  "de": {
+    "title": "Familienmonat",
+    "description": "Wer das Kind in die Kita bringt und wer es holt, berechnet aus Schichtplänen und Arbeitszeiten. Liest die Schichten eines Monats aus einer Excel-Datei: auf deinem Gerät, und nur die gewählte Zeile bleibt. Zeigt Tage, an denen niemand kann, Platz für Sport auf dem Weg und gute Tage zum Backen."
+  }
+}
