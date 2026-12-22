@@ -68,6 +68,7 @@ import {
   type DataResponse,
   type EmbedHostsResponse,
   type HistoryResponse,
+  type EarlierContentsResponse,
   type InternetSettings,
   type NewAccountsResponse,
   type AdminAccountsResponse,
@@ -209,6 +210,13 @@ interface WidgetHistoryView {
   error: string | null;
 }
 
+/** A tile's earlier contents: loading (neither), loaded, or failed. */
+interface WidgetContentsView {
+  name: string;
+  data: EarlierContentsResponse | null;
+  error: string | null;
+}
+
 /**
  * A guided sign-in as the dialog shows it. It begins with the question how long
  * the agent stays signed in (`choose`); nothing has started in the workspace then.
@@ -312,6 +320,8 @@ export interface ClientState {
   historyError: string | null;
   /** The history of the widget whose History is open, kept current while it is. */
   widgetHistory: WidgetHistoryView | null;
+  /** The earlier contents of the tile whose History is open. */
+  widgetContents: WidgetContentsView | null;
   triggers: readonly TriggerState[];
   /** Server mode: the audience of each of the user's shared widgets (for badges). */
   shares: SharesResponse | null;
@@ -1131,7 +1141,7 @@ type Reload = 'always' | 'server' | 'loaded';
  * `event` is the event after which it loads again, `on` when; `resync` when a resync loads it again,
  * after the event stream was down (none: never).
  */
-type Load = ({ path: string; error?: 'sharedError' | 'routinesError' } | { load: 'loadTileChats' | 'loadHistory' | 'loadWidgetHistory' }) & {
+type Load = ({ path: string; error?: 'sharedError' | 'routinesError' } | { load: 'loadTileChats' | 'loadHistory' | 'loadWidgetHistory' | 'loadWidgetContents' }) & {
   event?: string;
   on?: Reload;
   resync?: Reload;
@@ -1151,6 +1161,8 @@ const LOADS = {
   tileChats: { load: 'loadTileChats', event: 'tile-chats', on: 'loaded', resync: 'loaded' },
   history: { load: 'loadHistory', event: 'history', on: 'loaded', resync: 'loaded' },
   widgetHistory: { load: 'loadWidgetHistory', event: 'history', on: 'loaded', resync: 'loaded' },
+  // Its earlier contents: a `data` event of that tile loads them again.
+  widgetContents: { load: 'loadWidgetContents', resync: 'loaded' },
   // The model settings, changed in the settings or with a chat command.
   models: { path: '/api/agents/models', event: 'models', on: 'loaded', resync: 'loaded' },
   routines: { path: '/api/routines', error: 'routinesError', event: 'routines', on: 'loaded', resync: 'loaded' },
@@ -1187,6 +1199,7 @@ function firstState(): ClientState {
     history: null,
     historyError: null,
     widgetHistory: null,
+    widgetContents: null,
     triggers: [],
     shares: null,
     lists: null,
@@ -1301,6 +1314,7 @@ export class BoardClient implements DataSource {
   readonly #earlyOutcomes = new Map<string, TriggerOutcome>();
   /** Loads of a widget's history started. */
   #widgetHistoryLoads = 0;
+  #widgetContentsLoads = 0;
   /** Who waits for the outcome of a trigger: setting or deleting a secret. */
   readonly #outcomeWaiters = new Map<string, (outcome: TriggerOutcome) => void>();
   /** Steps of a connection that arrived before the hub's answer to starting it. */
@@ -1440,7 +1454,10 @@ export class BoardClient implements DataSource {
       if (!board || !widget || widget.revision === revision) return;
       this.#set({ board: { ...board, widgets: { ...board.widgets, [name]: { ...widget, revision } } } });
     });
-    on<{ name: string; data: unknown; updatedAt: string; by?: DataBy }>('data', ({ name, data, updatedAt, by }) => this.#apply(name, { data, updatedAt, by: by ?? null }));
+    on<{ name: string; data: unknown; updatedAt: string; by?: DataBy }>('data', ({ name, data, updatedAt, by }) => {
+      this.#apply(name, { data, updatedAt, by: by ?? null });
+      if (this.#state.widgetContents?.name === name) void this.loadWidgetContents();
+    });
     on<WorkspaceStatus>('workspace', (workspace) => {
       this.#setWorkspace(workspace);
       // Another tab, or the hub, may have changed how this account's workspace
@@ -2181,6 +2198,51 @@ export class BoardClient implements DataSource {
       else if (error instanceof HubError && error.code === 'unknown_widget') settle({ data: null, missing: true, error: null });
       else settle({ data: this.#state.widgetHistory?.data ?? null, missing: false, error: errorWords(error) });
     }
+  }
+
+  // --- what was in a tile before -----------------------------------------------------------
+
+  /** Opens the earlier contents of the person's tile `name`: they load now, and again when its data changes. */
+  openWidgetContents(name: string): Promise<void> {
+    this.#set({ widgetContents: { name, data: null, error: null } });
+    return this.loadWidgetContents();
+  }
+
+  closeWidgetContents(name: string): void {
+    if (this.#state.widgetContents?.name === name) this.#set({ widgetContents: null });
+  }
+
+  async loadWidgetContents(): Promise<void> {
+    const name = this.#state.widgetContents?.name;
+    if (!name) return;
+    // Only the last load counts, as for the versions.
+    const load = ++this.#widgetContentsLoads;
+    const settle = (data: EarlierContentsResponse | null, error: string | null) => {
+      if (load === this.#widgetContentsLoads && this.#state.widgetContents?.name === name) this.#set({ widgetContents: { name, data, error } });
+    };
+    try {
+      settle(await this.#call<EarlierContentsResponse>('GET', `/api/widgets/${encodeURIComponent(name)}/contents`), null);
+    } catch (error) {
+      settle(this.#state.widgetContents?.data ?? null, errorWords(error));
+    }
+  }
+
+  /** Puts earlier contents of the tile back, over the version `base` the person looks at. `otherVersion`: also in another form than the tile reads now. */
+  async putBackContents(name: string, id: number, base: string, otherVersion: boolean): Promise<void> {
+    await this.#call<PutDataResponse>('POST', `/api/widgets/${encodeURIComponent(name)}/contents/${id}/restore`, { base, ...(otherVersion ? { otherVersion } : {}) });
+  }
+
+  /** Undoes what `run` changed in `tile`, one of the person's or `@owner/name`. */
+  async undoContents(tile: string, run: string, otherVersion: boolean): Promise<void> {
+    const ref = parseWidgetRef(tile);
+    const at = ref ? `/api/shared/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.name)}` : `/api/widgets/${encodeURIComponent(tile)}`;
+    await this.#call<PutDataResponse>('POST', `${at}/contents/undo`, { run, ...(otherVersion ? { otherVersion } : {}) });
+  }
+
+  /** Deletes the tile's earlier contents; what is in it now stays. */
+  async deleteWidgetContents(name: string): Promise<void> {
+    await this.#call<{ deleted: number }>('DELETE', `/api/widgets/${encodeURIComponent(name)}/contents`);
+    await this.loadWidgetContents();
   }
 
   /**

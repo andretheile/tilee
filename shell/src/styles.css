@@ -2071,6 +2071,29 @@ a.menu-item {
   padding-left: 0;
 }
 
+/* Its two parts, what was in the tile and how it is built, each with its heading. */
+.widget-history-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.widget-history-part + .widget-history-part {
+  padding-top: 16px;
+  border-top: 1px solid var(--board-border);
+}
+
+/* "Put this back" is what one opens the contents for: there without a pointer over its line. */
+.tile-contents .commit-side .button:not(:disabled) {
+  opacity: 1;
+}
+
+@media (pointer: coarse) {
+  .tile-contents .button {
+    min-height: 44px;
+  }
+}
+
 /* In the dialog the list and its notices sit in the dialog's own padding. */
 .widget-history-dialog .panel-notice {
   margin: 0;
@@ -12786,6 +12809,12 @@ button.ws-offline:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+@media (pointer: coarse) {
+  .chat-next .chat-suggest {
+    min-height: 44px;
+  }
 }
 
 /* ---------------------------------------------------------------- offer cards in the chat */
