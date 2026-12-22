@@ -2316,6 +2316,11 @@ a.menu-item {
   line-height: 1.35;
 }
 
+/* Someone else's tile has a line under its bar: the strip keeps off it. */
+.tile-shared > .tile-news {
+  margin-top: 6px;
+}
+
 .tile-news:has(button.tile-news-text:hover) {
   background: color-mix(in srgb, var(--board-fg) 10%, transparent);
 }
