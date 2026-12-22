@@ -33,6 +33,9 @@
 # repo, can rename it and put a folder of its own by that name, which is moved aside (never given
 # the group memory), and the runner's own gets its name back (ensure_memory); the workspace's
 # container mounts it on its own, as kept/, so that it must be there before the container is made.
+# In it, what lies beside the sets of notes (one per tile's chat, and the board's), as all notes did
+# before there were sets, moves into the board's (board_fs.settle_notes); with root's rights here also
+# a folder the runner itself could not move.
 #
 #   board-prep forward [--connector] [--token-stdin | --token-file FILE]
 #       prepare; with --token-stdin also write the workspace token (one line on stdin) into the
@@ -53,7 +56,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from board_fs import DIR_FLAGS, Refused, free_name, keep_memory, mounted  # noqa: E402
+from board_fs import DIR_FLAGS, MEMORY, NOTES_BOARD, NOTES_TILES, Refused, free_name, keep_memory, mounted, settle_notes  # noqa: E402
 
 HOME = '/home'
 REPO = '/workspace'
@@ -298,7 +301,11 @@ def foreign_entries(homes):
 # --------------------------------------------------------------------------- the repo
 
 def repo_groups():
-    """Group repo, group-writable, setgid folders; memory/ for the group memory; .git and memory/ closed to others."""
+    """
+    Group repo, group-writable, setgid folders; memory/ for the group memory; .git and memory/ closed
+    to others. memory/ itself, memory/tiles/ and the folder of each set of notes keep the modes that
+    settle_notes gave them: a set opened here would be open to every chat.
+    """
     if not os.path.isdir(REPO):
         fail(f'{REPO} is not mounted')
     repo, memory = gid('repo'), gid('memory')
@@ -313,11 +320,13 @@ def repo_groups():
         if stat.S_ISLNK(st.st_mode):
             continue
         rel = os.path.relpath(path, REPO)
+        if notes_folder(rel) or rel in notes:
+            continue
         group = memory if rel.split('/', 1)[0] in notes else repo
         mode = stat.S_IMODE(st.st_mode)
         if stat.S_ISDIR(st.st_mode):
             wanted = mode | 0o2070
-            if rel == '.git' or rel in notes:
+            if rel == '.git':
                 wanted &= ~0o007
         else:
             wanted = mode | 0o060 | (0o010 if mode & 0o100 else 0)
@@ -326,14 +335,22 @@ def repo_groups():
     os.chmod(REPO, stat.S_IMODE(os.lstat(REPO).st_mode) | 0o2075)
 
 
+def notes_folder(rel):
+    """Whether `rel` is memory/, memory/tiles/ or the folder of a set of notes (settle_notes)."""
+    parts = rel.split('/')
+    return parts[0] == MEMORY and (len(parts) == 1 or parts[1:] == [NOTES_BOARD] or (parts[1] == NOTES_TILES and len(parts) <= 3))
+
+
 def ensure_memory(memory_gid):
     """
-    memory/ is a folder of the runner and the group memory, mode 2770, made here when it is missing
+    memory/ is a folder of the runner and the group memory, mode 2750, made here when it is missing
     (work, who copies the template in, may not make it). work owns the repo and may rename what is
     in it: anything else by that name, a folder of work's own included, is moved aside first
     (memory.not-a-folder-<time>, memory.not-the-runners-<time>), and the runner's folder that work
-    renamed gets its name back (board_fs.keep_memory). Returns the names of other folders of the
-    runner and the group memory in the top level, when there were several and none was taken.
+    renamed gets its name back (board_fs.keep_memory). Then the notes in it are put in order
+    (board_fs.settle_notes); a set that a run going now has open stays open. Returns the names of other
+    folders of the runner and the group memory in the top level, when there were several and none was
+    taken: closed to everyone but the runner.
 
     The workspace's container mounts this folder, the repo volume's sub-folder memory, at
     /workspace/memory on its own, as it mounts kept/ (prepare_kept), so that work cannot rename it
@@ -341,11 +358,18 @@ def ensure_memory(memory_gid):
     before that mount keeps only the putting right here and before each assistant or routine run.
     """
     repo_fd = os.open(REPO, DIR_FLAGS)
+    memory_fd = None
     try:
         done = keep_memory(repo_fd, uid('runner'), memory_gid)
+        memory_fd = os.open(MEMORY, DIR_FLAGS, dir_fd=repo_fd)
+        if os.fstat(memory_fd).st_uid != uid('runner'):
+            raise Refused('memory/ changed while the notes were being put in order')
+        notes = settle_notes(memory_fd, uid('runner'), memory_gid)
     except (OSError, Refused) as e:
-        fail(f'{REPO}/memory could not be put right ({e}); nothing below it was changed')
+        fail(f'{REPO}/memory could not be put right ({e}); nothing of the notes was removed')
     finally:
+        if memory_fd is not None:
+            os.close(memory_fd)
         os.close(repo_fd)
     if done['aside']:
         what = 'no folder' if 'not-a-folder' in done['aside'] else 'not the runner\'s folder'
@@ -354,6 +378,10 @@ def ensure_memory(memory_gid):
         say(f'note: {REPO}/{done["restored"]} is the runner\'s memory/; gave it its name back')
     if done['others']:
         say(f'note: several folders of the runner\'s notes ({", ".join(done["others"])}); made a new memory/ and left them closed')
+    if notes['moved']:
+        say(f'note: moved what lay in {REPO}/memory ({notes["moved"]}) into {REPO}/memory/{NOTES_BOARD}, the notes of the board\'s chat')
+    if notes['stuck']:
+        say(f'note: could not move {", ".join(notes["stuck"])} in {REPO}/memory; tile chats do not run until that is done')
     return done['others']
 
 

@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import type { FitRule } from '@tilee/rules/fits';
 import { AccountStore, openHubDb } from '../src/accounts.ts';
 import { runAdmin } from '../src/admin-commands.ts';
 import { AgentStore } from '../src/agents.ts';
@@ -471,8 +472,9 @@ describe('the rules of what must fit', () => {
     const dir = await withRules();
     const { rules, ...older } = JSON.parse(admin(dir, ['export-account', 'alice']).out) as HubAccountArchive;
     expect(validateAccountArchive(older).rules).toEqual([]);
-    const [one] = rules;
-    for (const wrong of [{ ...one, rule: { ...one!.rule, then: 'mail' } }, { ...one, rule: { ...one!.rule, gap: 'a\u202eb' } }, { ...one, tiles: one!.tiles.slice(1) }, { ...one, watched: true }]) {
+    const [one] = rules!;
+    const rule = one!.rule as FitRule;
+    for (const wrong of [{ ...one, rule: { ...rule, then: 'mail' } }, { ...one, rule: { ...rule, gap: 'a\u202eb' } }, { ...one, tiles: one!.tiles.slice(1) }, { ...one, watched: true }]) {
       expect(() => validateAccountArchive({ ...older, rules: [wrong] })).toThrow(/hub\.json: rules\.0/);
     }
     expect(() => validateAccountArchive({ ...older, rules: Array.from({ length: 21 }, () => one) })).toThrow(/rules/);

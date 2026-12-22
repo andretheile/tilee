@@ -195,6 +195,72 @@ describe('a tile chat', () => {
   });
 });
 
+describe('whose notes a run uses', () => {
+  /** The notes the run of the `count`th trigger was given; the run is ended, so that the next one starts. */
+  const notesOf = async (count: number) => {
+    const trigger = await nextRun(count);
+    await end(trigger.run, 'done');
+    return trigger.notes as unknown;
+  };
+  const setBoard = (commit: string, pinned: unknown[]) =>
+    world.api('PUT', '/api/workspace/snapshot/draft', { token: 'alice', body: { commit, files: boardFiles({ 'board.json': JSON.stringify({ version: 1, title: 'Snapshot board', pinned }), ...EXTRA }) } });
+  const at = (widget: string, x = 0) => ({ widget, x, y: 0, w: 4, h: 3 });
+
+  it('the board’s chat its own and reads every other; a tile’s chat its own alone; a folder’s also those of the tiles in it now; the builder’s run names none', async () => {
+    await open('todo');
+    await open('notes');
+    await send('board', 'assistant');
+    // It can pass something on to every tile and folder that has a chat or could get one.
+    expect(await notesOf(1)).toEqual({ own: null, read: 'all', make: ['todo', 'notes'] });
+    await send('tile', 'assistant:notes');
+    expect(await notesOf(2)).toEqual({ own: 'notes', read: [] });
+    // The folder has the key of its cover tile: those two are one set.
+    await send('folder', 'assistant:todo');
+    expect(await notesOf(3)).toEqual({ own: 'todo', read: ['extra'] });
+    await send('build', 'builder');
+    expect(await nextRun(4)).toMatchObject({ mode: 'builder' });
+    expect(await notesOf(4)).toBeUndefined();
+    // A tile put into a folder and one taken out: the folder's chat reads those in it now, never one
+    // that someone else shares, and the tile's chat keeps its own set.
+    const folder = { folder: 'health', groupTitle: 'Health', cover: 'notes', x: 0, y: 0, w: 4, h: 3, subTiles: [at('notes'), at('extra', 4), at('@bob/sleep', 8)] };
+    expect((await setBoard('abc1235', [folder, at('todo', 4)])).status).toBe(200);
+    await send('tile again', 'assistant:notes');
+    expect(await notesOf(5)).toEqual({ own: 'notes', read: [] });
+    await open('extra');
+    await send('new folder', 'assistant:health');
+    expect(await notesOf(6)).toEqual({ own: 'health', read: ['notes', 'extra'] });
+    // A tile taken off the board keeps its chat and its notes.
+    expect((await setBoard('abc1236', [])).status).toBe(200);
+    await send('gone', 'assistant:notes');
+    expect(await notesOf(7)).toEqual({ own: 'notes', read: [] });
+    await send('board again', 'assistant');
+    expect(await notesOf(8)).toEqual({ own: null, read: 'all', make: ['todo', 'notes', 'health'] });
+  });
+
+  it('a routine those of the chat it answers in; a tile’s routine without a chat the tile’s or its folder’s all the same; one of no tile the board’s', async () => {
+    const run = async (title: string, widget?: string) => {
+      const made = await world.api<{ id: string }>('POST', '/api/routines', { as: 'alice', body: { title, prompt: 'look', schedule: { kind: 'daily', times: ['07:00'] }, ...(widget ? { widget } : {}) } });
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      return () => world.api<{ run: { conversation: string } }>('POST', `/api/routines/${made.body.id}/run`, { as: 'alice' });
+    };
+    const [none, tile, inFolder] = [await run('None'), await run('Tile', 'notes'), await run('In folder', 'extra')];
+    // No tile chat is open: all answer in the board's chat.
+    expect((await none()).body.run.conversation).toBe('assistant');
+    expect(await notesOf(1)).toMatchObject({ own: null, read: 'all' });
+    expect((await tile()).body.run.conversation).toBe('assistant');
+    expect(await notesOf(2)).toEqual({ own: 'notes', read: [] });
+    expect((await inFolder()).body.run.conversation).toBe('assistant');
+    expect(await notesOf(3)).toEqual({ own: 'todo', read: ['extra'] });
+    // Open, the same.
+    await open('notes');
+    await open('todo');
+    expect((await tile()).body.run.conversation).toBe('assistant:notes');
+    expect(await notesOf(4)).toEqual({ own: 'notes', read: [] });
+    expect((await inFolder()).body.run.conversation).toBe('assistant:todo');
+    expect(await notesOf(5)).toEqual({ own: 'todo', read: ['extra'] });
+  });
+});
+
 describe('removing a tile chat', () => {
   it('cancels its waiting runs, stops its running one, deletes its messages, runs and session, and the next one starts fresh', async () => {
     await open('todo');

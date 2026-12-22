@@ -196,8 +196,8 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   people: {
     heading: 'sharing',
     icon: UsersIcon,
-    lead: () => t('Tiles shared with you by name may ask whether to show your name. What you answered, and where to change it.'),
-    words: () => t('privacy shown name#search'),
+    lead: () => t('What tiles may show of you, and whose questions reach you. Here is what you answered, and where to change it.'),
+    words: () => t('privacy shown name question ask stop#search'),
   },
   // Every account on the hub, with deleting one.
   accounts: {

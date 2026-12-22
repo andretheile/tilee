@@ -1,4 +1,31 @@
--- user_version 69
+-- user_version 70
+
+-- index ask_people_by_person on ask_people
+CREATE INDEX ask_people_by_person ON ask_people (person_id);
+
+-- index ask_person_stops_by_asker on ask_person_stops
+CREATE INDEX ask_person_stops_by_asker ON ask_person_stops (asker_id);
+
+-- index ask_sent_by_asker on ask_sent
+CREATE INDEX ask_sent_by_asker ON ask_sent (asker_id, at);
+
+-- index ask_sent_by_person on ask_sent
+CREATE INDEX ask_sent_by_person ON ask_sent (person_id);
+
+-- index ask_tile_stops_by_tile on ask_tile_stops
+CREATE INDEX ask_tile_stops_by_tile ON ask_tile_stops (owner_id, widget);
+
+-- index asks_by_asker on asks
+CREATE INDEX asks_by_asker ON asks (asker_id);
+
+-- index asks_by_tile on asks
+CREATE INDEX asks_by_tile ON asks (owner_id, widget);
+
+-- index asks_ended on asks
+CREATE INDEX asks_ended ON asks (ended_at) WHERE ended_at IS NOT NULL;
+
+-- index asks_open on asks
+CREATE INDEX asks_open ON asks (until_at) WHERE ended_at IS NULL;
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -167,6 +194,20 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 -- index sqlite_autoindex_agent_checks_1 on agent_checks
 
 -- index sqlite_autoindex_agent_state_1 on agent_state
+
+-- index sqlite_autoindex_ask_people_1 on ask_people
+
+-- index sqlite_autoindex_ask_person_stops_1 on ask_person_stops
+
+-- index sqlite_autoindex_ask_person_stops_2 on ask_person_stops
+
+-- index sqlite_autoindex_ask_sent_1 on ask_sent
+
+-- index sqlite_autoindex_ask_tile_stops_1 on ask_tile_stops
+
+-- index sqlite_autoindex_ask_tile_stops_2 on ask_tile_stops
+
+-- index sqlite_autoindex_asks_1 on asks
 
 -- index sqlite_autoindex_assistant_db_grants_1 on assistant_db_grants
 
@@ -504,6 +545,66 @@ CREATE TABLE agent_state (
     models      TEXT,
     internet    TEXT,
     chosen_by   TEXT
+  ) STRICT;
+
+-- table ask_people on ask_people
+CREATE TABLE ask_people (
+    ask_id      TEXT NOT NULL REFERENCES asks (id) ON DELETE CASCADE,
+    person_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    times       INTEGER NOT NULL DEFAULT 1,
+    asked_at    TEXT NOT NULL,
+    answer      INTEGER,
+    answered_at TEXT,
+    PRIMARY KEY (ask_id, person_id)
+  ) STRICT;
+
+-- table ask_person_stops on ask_person_stops
+CREATE TABLE ask_person_stops (
+    id        TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    asker_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    at        TEXT NOT NULL,
+    UNIQUE (person_id, asker_id)
+  ) STRICT;
+
+-- table ask_sent on ask_sent
+CREATE TABLE ask_sent (
+    send      TEXT NOT NULL,
+    asker_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    at        TEXT NOT NULL,
+    PRIMARY KEY (send, person_id)
+  ) STRICT;
+
+-- table ask_tile_stops on ask_tile_stops
+CREATE TABLE ask_tile_stops (
+    id        TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    at        TEXT NOT NULL,
+    UNIQUE (person_id, owner_id, widget)
+  ) STRICT;
+
+-- table asks on asks
+CREATE TABLE asks (
+    id        TEXT PRIMARY KEY,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    asker_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    text      TEXT NOT NULL,
+    answers   TEXT NOT NULL,
+    need      INTEGER NOT NULL CHECK (need >= 0),
+    asked_at  TEXT NOT NULL,
+    until_at  TEXT NOT NULL,
+    timed     INTEGER NOT NULL CHECK (timed IN (0, 1)),
+    ended_at  TEXT,
+    ending    TEXT CHECK (ending IN ('settled', 'short', 'time', 'closed')),
+    gone      INTEGER NOT NULL DEFAULT 0,
+    change    TEXT,
+    place     TEXT,
+    entered   TEXT,
+    CHECK ((ended_at IS NULL) = (ending IS NULL))
   ) STRICT;
 
 -- table assistant_db_grants on assistant_db_grants

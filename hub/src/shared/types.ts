@@ -3234,6 +3234,188 @@ export const MARK_FRAME_WINDOW_MS = 5000;
 /** The most keys one clear may name (the owner's "clear what is done", one's own marks in Settings). */
 export const MARK_CLEAR_KEYS_MAX = 500;
 
+// --- Asking the people who have a tile ------------------------------------------------------
+
+/** What the window shows of a question is read as the hub reads it (rules/ask.ts, rules/item-change.ts). */
+export { askText, changedItemName, changedValues, isPlainNo, isPlainYes } from '@tilee/rules/ask';
+export { itemChangeOf, type ItemChange } from '@tilee/rules/item-change';
+
+/** A question's text and an answer's, in characters. */
+export const ASK_TEXT_MAX = 160;
+export const ASK_ANSWER_MAX = 40;
+/** So many answers a question offers. */
+export const ASK_ANSWERS_MIN = 2;
+export const ASK_ANSWERS_MAX = 5;
+/** One question goes to at most this many people. */
+export const ASK_PEOPLE_MAX = 30;
+/** `need` of a question that is settled once everyone has answered. */
+export const ASK_NEED_ALL = 0;
+/** At most this many open questions per tile. */
+export const ASK_OPEN_MAX = 10;
+/** One person sends at most this many questions a day, and this many to one and the same person. */
+export const ASKS_PER_DAY = 20;
+export const ASKS_PER_DAY_TO_ONE = 10;
+/** A question without a time ends after this many days; a time lies at most this many ahead. */
+export const ASK_DAYS = 14;
+export const ASK_DAYS_MAX = 90;
+/** An ended question is kept this many days, then deleted with its answers. */
+export const ASK_KEPT_DAYS = 30;
+
+/**
+ * How a question ended: `settled` as the asker wished; `short`, everyone who can has answered and the
+ * yes were too few; its `time` was up; or the asker or the tile's owner `closed` it.
+ */
+export type AskEnding = 'settled' | 'short' | 'time' | 'closed';
+
+/**
+ * What became of the change a question carries, once it is settled: `made`; `changed`, the place holds
+ * something else than when the question was sent; `gone`, the place is no longer there; `no_right`, the
+ * asker may no longer change the tile; `unnamed`, nobody said yes whose name the tile may hold; or
+ * `failed`, for want of room.
+ */
+export type AskEntered = 'made' | 'changed' | 'gone' | 'no_right' | 'unnamed' | 'failed';
+
+/** What a question enters in the tile when it is settled, in words the page makes a sentence of. */
+export interface AskChange {
+  list: string;
+  id: string;
+  /** What the thing in the tile is called: its text, its name or its day; '' where it has none. */
+  item: string;
+  /** The keys that get a value; `$name` and `$person` stand for whoever said yes first. */
+  values: [string, string | number | boolean | null][];
+}
+
+/** Somebody a question went to, as the one who asked it and the tile's owner see them. */
+export interface AskedPerson {
+  /** The handle; for an asker who only edits the tile, the tile's own id of the person. */
+  id: string;
+  name: string;
+  /** Which answer, from 0 (the yes); null while they have not answered. */
+  answer: number | null;
+}
+
+/**
+ * A question about a tile as one of the people it concerns sees it. Names of those who were asked are
+ * in `people`, which only the asker and the tile's owner get, and in `named`: those who answered, where
+ * the tile knows its people and they said yes to that, by the tile's id of them. Everybody else sees
+ * numbers.
+ */
+export interface Ask {
+  id: string;
+  /** The tile as this person's board names it: its name for the owner, `@owner/name` for anyone else. */
+  ref: string;
+  title: string;
+  /** The name of the tile's owner. */
+  owner: string;
+  /** The name of who asks, and whether it is the person looking, or the tile's owner. */
+  asker: string;
+  byMe: boolean;
+  byOwner: boolean;
+  text: string;
+  /** The first is the yes. */
+  answers: string[];
+  /** So many yes settle it; ASK_NEED_ALL: once everyone has answered. */
+  need: number;
+  at: string;
+  /** When it ends by itself; `timed`: the asker gave that time. */
+  until: string;
+  timed: boolean;
+  /** Null while it is open. */
+  ending: AskEnding | null;
+  endedAt: string | null;
+  /** How many were asked, and how many gave each answer. */
+  asked: number;
+  counts: number[];
+  /** Only for somebody who was asked: their own answer. */
+  mine?: { answer: number | null };
+  /** Only for the asker and the tile's owner: everyone who was asked, and how many cannot be asked any more. */
+  people?: AskedPerson[];
+  gone?: number;
+  named?: { id: string; name: string; answer: number }[];
+  change?: AskChange;
+  entered?: AskEntered;
+}
+
+/** `GET /api/asks`: the questions this person asked, is asked, or that others ask about their tiles. */
+export interface AsksResponse {
+  asks: Ask[];
+}
+
+/** Somebody a question about the tile can go to. */
+export interface AskablePerson {
+  id: string;
+  name: string;
+  owner?: true;
+  /** Why not now: `no`, they cannot be asked; `today`, asked often enough today. */
+  not?: 'no' | 'today';
+}
+
+/** `GET /api/asks/:owner/:widget/people`: whom this person may ask about the tile. */
+export interface AskPeopleResponse {
+  people: AskablePerson[];
+  /** Whether the tile knows its people, so that a change may enter the tile's own id of a person. */
+  knows: boolean;
+}
+
+/** `POST /api/asks` */
+export interface AskRequest {
+  owner: string;
+  widget: string;
+  text: string;
+  answers: string[];
+  need: number;
+  until: string | null;
+  people: string[];
+  /** One small change of the tile's contents (rules/item-change.ts). */
+  change?: unknown;
+}
+
+/** What a person wants no more questions from: a tile, or somebody. */
+export interface AskStop {
+  id: string;
+  /** The tile's title and its owner's name; or the name of who asked. */
+  tile?: { title: string | null; owner: string };
+  person?: string;
+  at: string;
+}
+
+/** `GET /api/me/ask-stops` */
+export interface AskStopsResponse {
+  stops: AskStop[];
+}
+
+/**
+ * An open question of the tile as the tile's page is told (`board.asks`): numbers, and by name only
+ * who said yes to showing their name in this tile. Never whether the person looking was asked.
+ */
+export interface TileAsk {
+  id: string;
+  text: string;
+  answers: string[];
+  need: number | 'all';
+  until: string;
+  asked: number;
+  counts: number[];
+  named: { id: string; name: string; answer: number }[];
+  /** The place in the tile's contents its first yes is entered at; null without one. */
+  change: { list: string; id: string } | null;
+}
+
+/** A tile's open questions as its page is told them, and whether the person looking may ask here. */
+export interface FrameAsks {
+  asks: TileAsk[];
+  can: boolean;
+}
+
+/** What `board.ask` hands to the page, which shows it in its own window and asks nobody by itself. */
+export interface TileAskRequest {
+  text: string;
+  answers?: string[];
+  need?: number | 'all';
+  until?: string;
+  change?: unknown;
+}
+
 /** `GET /api/workspace/shared-with-me` */
 export interface WorkspaceSharedResponse {
   widgets: Omit<SharedWidget, 'url'>[];
@@ -4422,6 +4604,8 @@ export type NoticeFacts =
   | { kind: 'signin'; agent: AgentName; expiresAt: string; ended: boolean }
   | { kind: 'terms'; state: 'new' | 'changed' }
   | { kind: 'address' }
+  /** Somebody asks the account about a tile they both have. `tile.widget` is the tile as the account's board names it. */
+  | { kind: 'ask'; ask: Ask; tile: NoticeTile }
   // Problems.
   | { kind: 'workspace-failed' }
   | { kind: 'wake-failed'; reason: 'start' | 'full' }
@@ -4449,6 +4633,8 @@ export type NoticeFacts =
   | { kind: 'copy-ready'; tile: NoticeTile }
   | { kind: 'routine-told'; routine: RoutineRef; run: string; excerpt: string | null }
   | { kind: 'job-done'; run: string; tile: NoticeTile; job: string }
+  /** A question the account asked has ended, other than by closing it. */
+  | { kind: 'ask-ended'; ask: Ask; tile: NoticeTile }
   // For the administrator.
   | { kind: 'admin-proposal'; proposal: string; title: string; handle: string }
   | { kind: 'admin-workspace-failed'; handle: string }
@@ -4459,7 +4645,7 @@ export type NoticeFacts =
 export type NoticeKind = NoticeFacts['kind'];
 
 /** The kinds of the group Waiting (notices.ts lists each only there): what a person's devices are told of (device-waits.ts). */
-export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'signin', 'terms', 'address'] as const satisfies readonly NoticeKind[];
+export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'signin', 'terms', 'address', 'ask'] as const satisfies readonly NoticeKind[];
 export type WaitingNoticeKind = (typeof NOTICE_WAITING_KINDS)[number];
 /** An entry of the group Waiting. */
 export type WaitingNotice = Notice & { kind: WaitingNoticeKind };
@@ -4573,7 +4759,9 @@ export type HubEvent =
    * the tile as this user sees it (its name for the owner, `@owner/name` for anyone else). With `key`,
    * only that key's marks changed, and `marks` are what they are now; without it, the page asks again.
    */
-  | { event: 'people'; data: { ref: string; key?: string; marks?: TileMark[] } };
+  | { event: 'people'; data: { ref: string; key?: string; marks?: TileMark[] } }
+  /** A question that concerns the account came, was answered, ended or went: GET /api/asks again. */
+  | { event: 'asks'; data: Record<string, never> };
 
 /**
  * Messages from a widget frame to the shell. `base` is the
@@ -4614,7 +4802,13 @@ export type WidgetToShellMessage =
    */
   | { type: 'board:key'; key: 'Escape' | 'Meta+K' }
   /** The tile's lines for Now (`board.setNow`), as it sent them; the page checks them (nowLinesOf). */
-  | { type: 'board:now'; id: number | string; lines: unknown };
+  | { type: 'board:now'; id: number | string; lines: unknown }
+  /**
+   * `board.ask`: the tile wants to ask its people something. The page opens its own window with it, filled
+   * in, only shortly after the person's own press or key while this frame has the keyboard; `request` is
+   * null when it was none. Nobody is asked by this.
+   */
+  | { type: 'board:ask'; id: number | string; request: TileAskRequest | null };
 
 /**
  * What the widget is told about who changed its data last: `by`, and `byMe`,
@@ -4635,9 +4829,10 @@ export interface WidgetDataState {
 export type ShellToWidgetMessage =
   /**
    * `people` only where the tile knows its people and the person
-   * looking is one of them; every other frame's `board:init` has none.
+   * looking is one of them; every other frame's `board:init` has none. `asks` only on a board of the
+   * person's: a page, a public link and a preview have none.
    */
-  | ({ type: 'board:init'; name: string; theme: ThemeTokens; readOnly: boolean; people?: PeopleState } & WidgetDataState)
+  | ({ type: 'board:init'; name: string; theme: ThemeTokens; readOnly: boolean; people?: PeopleState; asks?: FrameAsks } & WidgetDataState)
   /**
    * `again`: the same data once more, sent to a frame that was given an
    * answer with `stale: true` once its workspace may answer anew, so that its `onData` handlers run and
@@ -4673,7 +4868,12 @@ export type ShellToWidgetMessage =
    * a preview); refused only when they are not lines (`invalid_lines`).
    */
   | { type: 'board:now-result'; id: number | string; ok: true }
-  | { type: 'board:now-result'; id: number | string; ok: false; error: string; code: string };
+  | { type: 'board:now-result'; id: number | string; ok: false; error: string; code: string }
+  /** The tile's open questions as they are now, to a frame that was given `asks` in its `board:init`. */
+  | { type: 'board:asks'; asks: FrameAsks }
+  /** The answer to board:ask: the window is open, or why it is not (`no_press`, `not_here`, `invalid_ask`). */
+  | { type: 'board:ask-result'; id: number | string; ok: true }
+  | { type: 'board:ask-result'; id: number | string; ok: false; error: string; code: string };
 
 // --- The widget library and the gallery -------------------------------------------------------
 

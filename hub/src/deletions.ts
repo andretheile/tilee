@@ -717,6 +717,8 @@ export class AccountDeletions {
     if (mark.mailTo) server.mail?.forgetTo(mark.mailTo, ADMIN_MAIL_KINDS);
     const job = mark.job !== null && mark.job.startsWith('pj_') ? mark.job : '';
     const jobs = (db.prepare('SELECT id FROM workspace_jobs WHERE handle = ? AND id != ?').all(user, job) as { id: string }[]).map((r) => r.id);
+    // Its questions and answers go with its row; those they concern hear of it once they are gone.
+    const askedLeft = server.asks.leaving(user);
     // What the step deletes is overwritten in the database's file, not only freed.
     secureDelete(db, () => transaction(db, () => {
       // The invitation it accepted is marked (its account deleted), and names it no more;
@@ -755,6 +757,7 @@ export class AccountDeletions {
       // Everything else refers to the account by a foreign key, and goes with its row.
       db.prepare('DELETE FROM users WHERE id = ?').run(user);
     }));
+    askedLeft();
     for (const id of jobs) server.provisioning?.forgetJob(id);
     return true;
   }

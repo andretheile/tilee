@@ -397,7 +397,8 @@ export class Runner {
     this.scriptEnv = opts.scriptEnv ?? process.env;
     // A changed secret is reported, and both snapshots are checked again: a widget file that holds a
     // value is left out of them.
-    this.store?.onChange(() => {
+    this.store?.onChange((names) => {
+      this.scheduler.secretsChanged(names);
       this.uploads.mark('secrets');
       this.uploads.mark('draft');
       this.uploads.mark('published');
@@ -745,6 +746,9 @@ export class Runner {
         this.preparing = false;
       }
     }
+    // No run is going: every set of notes is closed, also one that a run had open when the container
+    // was stopped, and what lies in memory/ from before there were sets moves into the board's.
+    await this.chat?.closeNotes();
     await this.socket.start();
     this.allowance?.start();
     this.tablesAndKept.start();

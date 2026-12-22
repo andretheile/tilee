@@ -97,8 +97,8 @@ MAX_FDS = 250
 MAX_FD_NUMBER = 1023
 # The runner may have `work` start git, and nothing else: the image's own git, by its full path.
 GIT = '/usr/bin/git'
-# The helper through which the runner changes and reads the repo, as work (and inside memory/, which
-# work cannot enter, as quiet). Started by its full path only, like git.
+# The helper through which the runner changes and reads the repo, as work. Started by its full path
+# only, like git.
 HELPER = '/opt/board/runner/exec/board-repo'
 # The writer of a file the user attached to a chat message, which the runner has work start by its
 # full path, as the repo's helper, to put the file into the file space.

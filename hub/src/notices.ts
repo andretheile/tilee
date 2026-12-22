@@ -39,6 +39,7 @@ import { newerVersions, recordOf } from './tile-updates.ts';
 import { readSettings, type SettingWords } from '@tilee/rules/project-settings';
 import {
   AGENT_NAMES,
+  type Ask,
   folderName,
   folderOf,
   manifestTitle,
@@ -502,6 +503,11 @@ export class NoticeStore {
     // --- shared with the account. That it was put on a list is told by what the list shows it, never by
     // the list: what a list is called, and that there is one, is its owner's alone.
     await this.#shares(ctx, account, user.createdAt, newSince, add, lang);
+
+    // --- questions about a tile: asked of the account, and its own that ended.
+    const asked = (ask: Ask) => ({ ask, tile: { widget: ask.ref, title: ask.title } });
+    for (const { key, at, ask } of await server.asks.waiting(account)) add('waiting', key, at, { kind: 'ask', ...asked(ask) });
+    for (const { key, at, ask } of await server.asks.ended(account)) add('new', key, at, { kind: 'ask-ended', ...asked(ask) });
 
     // --- the account's gallery proposals that were answered.
     if (server.proposals) {

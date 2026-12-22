@@ -170,6 +170,9 @@
 //     another version than the one the result was made with (not_possible stays).
 //   - While a check is going the mock starts no other check of that agent; it does not hold chat runs
 //     back (the runner lets a chat run of a kind stop the check's run of that kind).
+//   - An assistant or routine run's trigger carries "notes": { "own", "read" }, whose notes it uses: own
+//     null for the board's chat, else the key of its tile or folder; read "all", or the keys of the
+//     tiles whose notes it may read too. The mock names the board's; PUT /mock/notes/:handle others.
 //   - Files attached to a message, the runner-facing side: an agent-run trigger of a message with files carries
 //     "attachments": [{ "id", "name", "size", "type" }]; GET /api/workspace/uploads/:id (workspace
 //     token, its own user's) streams the file, DELETE /api/workspace/uploads/:id deletes it; 404
@@ -781,6 +784,8 @@ export interface UserState {
   separation: Record<string, SeparationRecord>;
   /** The levels for assistant runs and routines, and the one list of sites. */
   internet: { assistant: string; routine: string; sites: string[] };
+  /** Whose notes the assistant's runs use (the real hub names them by the run's chat): the board's, unless a test sets another's. */
+  notes: unknown;
   connects: Map<string, ConnectRecord>;
   connectStarts: number[];
   /** The push addresses, by widget. */
@@ -887,6 +892,7 @@ function newUser(id: string): UserState {
     now: [], tileLines: new Map(), todayLines: [], nowNote: null, routines: [], routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
     unprotectedReports: 0, secretsUnprotected: false, checks: new Map(), separation: {},
     internet: { assistant: 'search', routine: 'off', sites: [] },
+    notes: { own: null, read: 'all' },
     jobs: new Map(), jobRequests: [], routineRunAsks: [], tells: [], tellChannels: [], arrangeSummary: null, arrangeOrders: [], arrangeAnswer: null, dbPending: new Map(), dbAnswers: [], assistantReports: [],
     projects: { record: [], requests: [], state: [] },
     offers: new Map(), offerUploads: [], tileRuns: new Map(), tileRunUploads: [], sites: { draft: new Map(), published: new Map() }, offerChecks: [], offerCheckProject: null, offerCards: new Map(), publishes: new Map(), publishDone: [], exports: new Map(),
@@ -1412,6 +1418,11 @@ export class MockHub {
       const u = this.user(m[1] ?? '');
       u.internet = { assistant: body.assistant ?? u.internet.assistant, routine: body.routine ?? u.internet.routine, sites: body.sites ?? u.internet.sites };
       return this.json(res, 200, { ok: true, internet: u.internet });
+    }
+    if ((m = /^\/mock\/notes\/([^/]+)$/.exec(path)) && method === 'PUT') {
+      // Whose notes the assistant's next runs use: { own, read }, as the hub names a tile's chat.
+      this.user(m[1] ?? '').notes = await this.body(req);
+      return this.json(res, 200, { ok: true });
     }
     if ((m = /^\/mock\/projects\/([^/]+)\/approve\/([^/]+)$/.exec(path)) && method === 'POST') {
       // The person's yes, as the hub sends it: the request's own row, answered on its own path.
@@ -3072,6 +3083,7 @@ export class MockHub {
       const level = own ?? (run.origin === 'routine' ? user.internet.routine : user.internet.assistant);
       trigger.internet = level;
       if (level === 'sites') trigger.sites = [...user.internet.sites];
+      trigger.notes = user.notes;
     }
     // The setting for this kind of run, else the default.
     const chosen = this.modelFor(user, run.agent, run.origin === 'routine' ? 'routine' : run.mode);

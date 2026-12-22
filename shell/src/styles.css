@@ -5022,22 +5022,29 @@ a.menu-item {
 
 .chat-head-text {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 10px;
   min-width: 0;
 }
 
+/* A long name gives way, on one line, to the agent's name beside it. */
 .chat-title {
+  min-width: 0;
+  overflow: hidden;
   font-size: var(--fs-xl);
   font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* The way back to the board, on a phone only (below). */
+/* The way back to the board, on a phone only (below). Its words give way before the heading does. */
 .chat-back {
   display: none;
-  flex: none;
+  flex: 0 9999 auto;
   align-items: center;
   gap: 2px;
+  min-width: 44px;
   min-height: 44px;
   margin-left: -8px;
   padding: 0 10px 0 4px;
@@ -5051,15 +5058,32 @@ a.menu-item {
   cursor: pointer;
 }
 
+.chat-back svg {
+  flex: none;
+}
+
+/* Only its arrow: the heading follows closer. */
+.chat-back:not(:has(span)) {
+  margin-right: -8px;
+}
+
+.chat-back span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chat-back:hover {
   background: var(--hover);
 }
 
 .chat-agent {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 7px;
   min-width: 0;
+  max-width: 60%;
   height: 26px;
   padding: 0 10px;
   border: 1px solid var(--board-border);
@@ -10271,6 +10295,11 @@ pre.routine-change-before {
   margin: 0;
 }
 
+/* Two sentences: its two buttons stand together under them. */
+.chat-tile-confirm p {
+  flex-basis: 100%;
+}
+
 .secret-add {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
@@ -10475,6 +10504,265 @@ pre.routine-change-before {
 
 .connect-code-form .input {
   flex: 1 1 220px;
+}
+
+/* ---------------------------------------------------------------- asking the others */
+
+/*
+ * A question that waits for this person, under the tile's bar: who asks, the question, its answers, and
+ * who sees them. A tile lower than that keeps a part of its page, and the strip scrolls inside.
+ */
+.tile-ask {
+  display: grid;
+  flex: 0 1 auto;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0 8px 6px;
+  padding: 8px 10px;
+  overflow-y: auto;
+  border-radius: calc(min(var(--board-radius), 14px) * 0.6);
+  background: color-mix(in srgb, var(--board-accent) 8%, transparent);
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+}
+
+.tile-ask-who,
+.tile-ask-note {
+  color: color-mix(in srgb, var(--board-fg) 78%, transparent);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+
+.tile-ask-note .link-button {
+  padding: 0;
+  font-size: inherit;
+}
+
+.tile-ask-text {
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.ask-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* An answer is somebody's words, up to 40 characters: it wraps rather than leave its tile. */
+.ask-answers .button {
+  max-width: 100%;
+  height: auto;
+  min-height: 30px;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+  text-align: start;
+  white-space: normal;
+}
+
+/* The questions this person asked or answered, in one line that opens them. */
+.tile-ask-line {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0 8px 6px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: calc(min(var(--board-radius), 14px) * 0.6);
+  background: color-mix(in srgb, var(--board-fg) 6%, transparent);
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-s);
+  text-align: start;
+  cursor: pointer;
+}
+
+.tile-ask-offer {
+  display: grid;
+  flex: none;
+  min-width: 0;
+}
+
+.tile-ask-line:hover {
+  background: color-mix(in srgb, var(--board-fg) 10%, transparent);
+}
+
+.tile-ask-line:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 1px;
+}
+
+.tile-ask-line-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile-ask-line svg {
+  flex: none;
+  transform: rotate(-90deg);
+}
+
+.tile-ask-error {
+  flex: none;
+  margin: 0 8px 6px;
+}
+
+.notice .ask-answers {
+  margin-top: 8px;
+}
+
+/* The window that asks. */
+.ask-top {
+  outline: none;
+}
+
+.input.ask-text {
+  height: auto;
+  min-height: 60px;
+  padding-block: 9px;
+  resize: none;
+  field-sizing: content;
+}
+
+.ask-fields {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ask-fields legend {
+  padding: 0;
+  margin-bottom: 5px;
+}
+
+.ask-answer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ask-more {
+  justify-self: start;
+}
+
+.ask-people-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ask-people {
+  max-height: 268px;
+  overflow-y: auto;
+}
+
+.ask-people .avatar {
+  flex: none;
+}
+
+.ask-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 6px 12px;
+}
+
+.ask-pair .input {
+  min-width: 0;
+}
+
+.ask-pair-hint {
+  grid-column: 1 / -1;
+}
+
+.tile-ask.ask-preview {
+  margin: 0;
+}
+
+.ask-preview .button {
+  cursor: default;
+}
+
+.ask-earlier {
+  margin-inline-end: auto;
+}
+
+/* A tile's questions, one under the other. */
+.ask-list {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask-item {
+  display: grid;
+  gap: 8px;
+}
+
+.ask-item + .ask-item {
+  padding-top: 18px;
+  border-top: 1px solid var(--board-border);
+}
+
+.ask-state {
+  font-size: var(--fs-m);
+}
+
+.ask-names {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  font-size: var(--fs-m);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.ask-name-answer {
+  color: var(--board-muted);
+}
+
+.ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (pointer: coarse) {
+  .ask-answers .button,
+  .tile-ask-line {
+    min-height: 44px;
+  }
+
+  .tile-ask-note .link-button,
+  .ask-people-head .link-button,
+  .ask-earlier,
+  .notice .link-button.notice-action {
+    min-height: 44px;
+  }
+
+  /* Next to answers, a link's taller tap ends where theirs begins: a finger that misses "No" stops nothing. */
+  .tile-ask-note .link-button {
+    margin: -6px 0 -8px;
+  }
+
+  .notice .link-button.notice-action,
+  .notice .ask-answers + .notice-actions {
+    margin: 0;
+  }
 }
 
 /* ---------------------------------------------------------------- jobs */
