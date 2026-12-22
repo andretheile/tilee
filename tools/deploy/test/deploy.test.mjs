@@ -633,6 +633,34 @@ describe('what the deployer refuses', () => {
     unchanged(w);
   });
 
+  it('leaves no process of git behind that still holds the lock, or writes into what was removed', () => {
+    const w = world();
+    // git from 2.47 on tidies up after a fetch in a process of its own, unless it is told not to. This
+    // one does so with any git, and takes long enough for a run right after to meet it.
+    const git = path.join(GIT_BIN, 'git');
+    write(path.join(w.dir, 'bin', 'git'), `#!/usr/bin/env bash
+"${git}" "$@"
+code=$?
+own=()
+for word in "$@"; do if [ "$word" = fetch ]; then break; fi; own+=("$word"); done
+if [ "\${#own[@]}" -lt "$#" ] && [ "$("${git}" "\${own[@]}" config --bool --default true maintenance.autoDetach)" = true ]; then
+  echo started >> "$HOME/tidying"
+  sleep 5 >/dev/null 2>&1 </dev/null &
+fi
+exit "$code"
+`, 0o755);
+    const free = () => assert.equal(spawnSync('flock', ['-n', path.join(w.state, 'lock'), 'true']).status, 0, 'the lock is still held');
+    w.adopt();
+    free();
+    w.commit('b');
+    w.request('b');
+    const r = w.deploy(['run']);
+    assert.equal(r.code, 0, r.out);
+    assert.equal(w.version(), 'b');
+    free();
+    assert.deepEqual(lines(path.join(w.home, 'tidying')), []);
+  });
+
   it('settings that name Docker objects outside the product, unknown settings, and settings that would run something', () => {
     for (const [line, why] of [
       ['DEPLOY_HUB_CONTAINER=traefik', /"traefik" is not a name of the product's Docker objects/],
