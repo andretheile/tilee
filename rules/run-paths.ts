@@ -39,7 +39,8 @@ export type RunTokenKind = 'builder' | 'assistant' | 'routine';
  *   POST            /api/workspace/runs/:run/tell         its own run, to the person's channels (bin/board tell)
  *   GET, HEAD       /api/workspace/asks                   the questions its user sees, and those prepared for
  *                                                         them (bin/board ask list, show)
- *   GET, HEAD       /api/workspace/asks/:owner/:widget/people   whom its user may ask about a tile (bin/board ask people)
+ *   GET, HEAD       /api/workspace/asks/people/:widget, …/people/:owner/:widget   whom its user may ask about a
+ *                                                         tile (bin/board ask people)
  *   POST            /api/workspace/runs/:run/asks         its own run prepares a question (bin/board ask), which
  *                                                         its user sends or not; no run ever reaches /api/asks
  *   GET, HEAD       /api/workspace/arrange                the summary of the person's board (bin/board arrange)
@@ -82,7 +83,7 @@ export function runTokenMay(kind: RunTokenKind, method: string, pathname: string
   if (/^\/api\/workspace\/runs\/[^/]+\/next$/.test(pathname)) return method === 'POST';
   if (/^\/api\/workspace\/projects\/[^/]+\/settings\/proposals$/.test(pathname)) return method === 'POST';
   if (/^\/api\/workspace\/runs\/[^/]+\/tell$/.test(pathname)) return mode === 'assistant' && method === 'POST';
-  if (pathname === '/api/workspace/asks' || /^\/api\/workspace\/asks\/[^/]+\/[^/]+\/people$/.test(pathname)) return mode === 'assistant' && read;
+  if (pathname === '/api/workspace/asks' || /^\/api\/workspace\/asks\/people\/[^/]+(\/[^/]+)?$/.test(pathname)) return mode === 'assistant' && read;
   if (/^\/api\/workspace\/runs\/[^/]+\/asks$/.test(pathname)) return mode === 'assistant' && method === 'POST';
   if (pathname === '/api/workspace/arrange') return mode === 'assistant' && read;
   if (/^\/api\/workspace\/runs\/[^/]+\/arrange$/.test(pathname)) return mode === 'assistant' && method === 'PUT';

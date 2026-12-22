@@ -154,7 +154,7 @@ describe('preparing a question', () => {
     const run = await chat();
     world.addUser('bob2', 'bob');
     await give('bob2');
-    const whom = await by(run, 'GET', '/api/workspace/asks/alice/rides/people');
+    const whom = await by(run, 'GET', '/api/workspace/asks/people/rides');
     expect((whom.body as AskPeopleResponse).people.map((p) => p.id)).toEqual(['bob2', 'bob', 'carol', 'dave']);
     expect(codeOf(await prepare(run, { to: ['Bob'] }))).toBe('ambiguous_person');
     expect((await prepare(run, { to: ['Zoe'] })).body.error).toMatchObject({ code: 'unknown_person', message: 'nobody called "Zoe" can be asked about this tile' });

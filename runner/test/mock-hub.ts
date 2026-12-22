@@ -246,6 +246,8 @@ import type { AddressInfo } from 'node:net';
 import { isModelName } from '../../rules/model-names.ts';
 import { checkFit, fitRuleOf, fitTiles, type FitRule } from '../../rules/fits.ts';
 import { askDigestPart, readAsk } from '../../rules/job-ask.ts';
+import { changedValues } from '../../rules/ask.ts';
+import { itemChangeOf } from '../../rules/item-change.ts';
 import { runTokenMay } from '../../rules/run-paths.ts';
 import { tileRunDigest } from '../../rules/tile-runs.ts';
 import { isSnapshotPath, playbookOf, SNAPSHOT_MAX_BYTES, SNAPSHOT_MAX_FILE_BYTES } from '../../rules/snapshot.ts';
@@ -731,6 +733,9 @@ export interface UserState {
   routines: Routine[];
   /** What must fit (GET and POST /api/rules), as hub/src/shared/types.ts has FitRuleInfo; a test sets the rest of it. */
   rules: { id: string; rule: FitRule; watched: boolean; on: boolean; tiles: { tile: string; title: string }[]; result: unknown; proposedRun: string | null; replaces: string | null }[];
+  /** Questions to other people (GET /api/workspace/asks), and whom the user may ask about a tile; a test sets them, a run prepares. */
+  asks: { asks: unknown[]; prepared: Record<string, unknown>[] };
+  askPeople: Map<string, { people: { id: string; name: string; owner?: true; not?: 'no' | 'today' }[]; knows: boolean }>;
   /** The user's choices per agent; null fields mean the default. */
   models: Record<string, ModelSettings>;
   /** Routine runs started per day in the user's time zone. */
@@ -892,7 +897,7 @@ function newUser(id: string): UserState {
       messages: [], runs: new Map(), conversations: { assistant: newConversationState(), builder: newConversationState() },
       events: new Map(), partial: new Map(), suggestions: new Map(), next: new Map(), routineRuns: new Map(), idleTimers: new Map(),
     },
-    now: [], tileLines: new Map(), todayLines: [], nowNote: null, routines: [], rules: [], routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
+    now: [], tileLines: new Map(), todayLines: [], nowNote: null, routines: [], rules: [], asks: { asks: [], prepared: [] }, askPeople: new Map(), routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
     unprotectedReports: 0, secretsUnprotected: false, checks: new Map(), separation: {},
     internet: { assistant: 'search', routine: 'off', sites: [] },
     notes: { own: null, read: 'all' },
@@ -3105,12 +3110,12 @@ export class MockHub {
 
   /**
    * What a run's token may do: the hub's list (runTokenMay, rules/run-paths.ts), and, standing in for
-   * the hub's routes, a run's own paths (suggestion, next, tell, arrange) only for that run.
+   * the hub's routes, a run's own paths (suggestion, next, tell, asks, arrange) only for that run.
    */
   private runTokenAllows(method: string, path: string, run: string, user: UserState): boolean {
     const kind = this.isRoutineRun(user, run) ? 'routine' : user.chat.runs.get(run)?.mode === 'builder' ? 'builder' : 'assistant';
     if (!runTokenMay(kind, method, path)) return false;
-    const own = /^\/api\/workspace\/runs\/([^/]+)\/(?:suggestion|next|tell|arrange|undo)$/.exec(path);
+    const own = /^\/api\/workspace\/runs\/([^/]+)\/(?:suggestion|next|tell|asks|arrange|undo)$/.exec(path);
     return !own || decodeURIComponent(own[1] ?? '') === run;
   }
 
@@ -3265,6 +3270,40 @@ export class MockHub {
       const { keys: _, ...result } = found;
       const made = { id: `f_${randomUUID().slice(0, 8)}`, rule, watched: false, on: true, tiles: fitTiles(rule).map((tile) => ({ tile, title: tile })), result, proposedRun: null, replaces };
       user.rules.push(made);
+      this.json(res, 201, made);
+      return true;
+    }
+
+    // ---- questions to other people: read, and prepared by a run; nothing here sends one
+    if (path === '/api/workspace/asks' && method === 'GET') {
+      this.json(res, 200, user.asks);
+      return true;
+    }
+    if ((m = /^\/api\/workspace\/asks\/people\/([^/]+(?:\/[^/]+)?)$/.exec(path)) && method === 'GET') {
+      const whom = user.askPeople.get(m[1]!.includes('/') ? `@${m[1]}` : m[1]!);
+      if (!whom) throw new ApiError(404, 'not_found', 'there is no such question or tile for you');
+      this.json(res, 200, whom);
+      return true;
+    }
+    if ((m = /^\/api\/workspace\/runs\/([^/]+)\/asks$/.exec(path)) && method === 'POST') {
+      const body = (await this.body(req, 16 * 1024)) as { widget?: string; text?: string; answers?: string[]; to?: 'everyone' | string[]; need?: number; until?: string; change?: unknown };
+      const whom = user.askPeople.get(body.widget ?? '');
+      if (!whom) throw new ApiError(404, 'not_found', 'there is no such question or tile for you');
+      if (/https?:|@\w/.test(body.text ?? '')) throw new ApiError(400, 'ask_link', 'a question and its answers may not hold a web or mail address, a @name or a /command');
+      const people = body.to === 'everyone' ? whom.people.filter((one) => !one.not) : (body.to ?? []).map((who) => {
+        const found = whom.people.find((one) => one.id === who || one.name.toLowerCase() === who.toLowerCase());
+        if (!found) throw new ApiError(400, 'unknown_person', `nobody called ${JSON.stringify(who)} can be asked about this tile`);
+        if (found.not === 'no') throw new ApiError(409, 'cannot_ask', `${JSON.stringify(who)} cannot be asked`);
+        return found;
+      });
+      const read = body.change === undefined ? null : itemChangeOf(body.change, ['$name', '$person', '$today']);
+      if (read && 'error' in read) throw new ApiError(400, 'ask_change', `what the first yes is to enter is not one small change of this tile: ${read.error}`);
+      const made = {
+        id: `pa_${randomUUID().slice(0, 16)}`, ref: body.widget, title: body.widget, text: body.text, answers: body.answers ?? ['Yes', 'No'], need: body.need ?? 1, until: body.until ?? null, people,
+        ...(read ? { change: { list: read.change.list, id: read.change.id, item: read.change.id, values: changedValues(read.change) } } : {}),
+        run: decodeURIComponent(m[1]!), routine: null, at: new Date().toISOString(), ask: null,
+      };
+      user.asks.prepared.push(made);
       this.json(res, 201, made);
       return true;
     }

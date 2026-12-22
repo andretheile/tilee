@@ -21,7 +21,8 @@
 //   GET    /api/me/ask-stops                 { stops }
 //   DELETE /api/me/ask-stops/:id
 //   GET    /api/workspace/asks               a run's: the same as GET /api/asks (bin/board ask list and show)
-//   GET    /api/workspace/asks/:owner/:widget/people   a run's: whom its person may ask (bin/board ask people)
+//   GET    /api/workspace/asks/people/:widget, …/people/:owner/:widget   a run's: whom its person may ask about
+//                                            their own tile, or one shared with them (bin/board ask people)
 //   POST   /api/workspace/runs/:run/asks     PrepareAskRequest, the run's own: 201 with the prepared question
 //
 // Whoever a question does not concern is answered the same 404 as for one that is not there. Of a person
@@ -160,7 +161,8 @@ export function registerAskRoutes(app: Hono<Env>, ctx: HubContext): void {
   };
 
   app.get('/api/workspace/asks', (c) => noRun(c) ?? all(c));
-  app.get('/api/workspace/asks/:owner/:widget/people', (c) => noRun(c) ?? people(c, c.req.param('owner'), c.req.param('widget')));
+  app.get('/api/workspace/asks/people/:widget', (c) => noRun(c) ?? people(c, c.get('user'), c.req.param('widget')));
+  app.get('/api/workspace/asks/people/:owner/:widget', (c) => noRun(c) ?? people(c, c.req.param('owner'), c.req.param('widget')));
 
   app.post('/api/workspace/runs/:run/asks', limit, async (c) => {
     const not = noRun(c);
