@@ -7,7 +7,9 @@
 // left, after a request that ended without a workspace, with a token of one's own before and after its
 // workspace connects, and on a server that takes only people's own computers. The first step's two
 // questions: the tiles suggested from the answers and added with one press, Skip and the ways back to
-// it, German on a phone, and a board with a workspace, which is also suggested Weather.
+// it, German on a phone, and a board with a workspace, which is also suggested Weather. On a desk the
+// tiles the answers come to so far stand beside the questions as examples; and Today, which has nothing
+// to say on a board without a tile, comes with the first one.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -349,6 +351,64 @@ test('the first step: two answers, four tiles suggested, three ticked and added 
     // Nothing of the answers is kept.
     expect(await page.evaluate(() => JSON.stringify(Object.entries(window.localStorage)))).not.toMatch(/flatshare|everyday/);
   } finally {
+    await context.close();
+  }
+});
+
+test('on a desk the tiles the answers come to stand beside the questions as examples; a phone asks for none; Today comes with the first tile', async ({ browser, hybrid }) => {
+  const { mail } = hybrid;
+  const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
+  const phone = await newBrowserContext(browser, mail.server, { isMobile: true, hasTouch: true });
+  try {
+    const handle = uniqueHandle('lou');
+    await register(context, mail, handle);
+    const page = await context.newPage();
+    await page.goto('/');
+    const examples = page.getByRole('group', { name: 'Examples with made-up data' });
+    const names = () =>
+      examples.locator('.arrive-example').evaluateAll((tiles) =>
+        tiles
+          .sort((a, b) => Number(getComputedStyle(a).order) - Number(getComputedStyle(b).order))
+          .map((tile) => tile.querySelector('.arrive-example-name')?.textContent),
+      );
+    await expect(examples.locator('iframe')).toHaveCount(4);
+    // Beside the questions, not under them.
+    const [words, beside] = await Promise.all([step(page).locator('.first-step-words').boundingBox(), examples.boundingBox()]);
+    expect(beside!.x).toBeGreaterThanOrEqual(words!.x + words!.width);
+    expect(beside!.y).toBeLessThan(words!.y + 20);
+    // They are to look at: nothing to press, and out of the keyboard's way.
+    await expect(examples.getByRole('button')).toHaveCount(0);
+    for (const frame of await examples.locator('iframe').all()) await expect(frame).toHaveAttribute('inert');
+    // The board has no tile and nothing to say of the day yet.
+    await expect(page.locator('section.today')).toHaveCount(0);
+
+    // The answers change them, and the list that follows names the same four.
+    await answer(page, 'A flatshare', 'Everyday and shopping');
+    await expect.poll(names).toEqual(['Chores', 'Shared to-dos', 'Shopping list', 'To-do']);
+    await expect(examples.locator('.arrive-example', { hasText: 'Chores' }).frameLocator('iframe').getByText('Bathroom').filter({ visible: true }).first()).toBeVisible();
+    await step(page).getByRole('button', { name: 'Show suggestions' }).click();
+    await expect(step(page).getByText('Suggested for you')).toBeVisible();
+    expect(await suggestedTitles(page)).toEqual(await names());
+
+    // On a phone the questions stand alone, and the gallery is asked for with the suggestions only.
+    await signIn(phone, mail.server, handle);
+    const small = await phone.newPage();
+    const asked: string[] = [];
+    small.on('request', (request) => {
+      if (new URL(request.url()).pathname.startsWith('/api/library')) asked.push(request.url());
+    });
+    await small.goto('/');
+    await expect(step(small).getByRole('button', { name: 'Show suggestions' })).toBeVisible();
+    await small.waitForTimeout(500);
+    expect(asked).toEqual([]);
+    await expect(small.getByTestId('arrive-examples')).toHaveCount(0);
+
+    await step(page).getByRole('button', { name: 'Add 3 tiles to my board' }).click();
+    await expect(page.locator('.grid .tile')).toHaveCount(3);
+    await expect(examples).toHaveCount(0);
+    await expect(page.locator('section.today')).toBeVisible();
+  } finally {
+    await phone.close();
     await context.close();
   }
 });

@@ -252,7 +252,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
             id="gallery-starters"
           >
             {starters.map((entry) => (
-              <EntryCard key={entry.id} entry={entry} {...cardProps} />
+              <EntryCard key={entry.id} entry={entry} {...cardProps} starterSaid />
             ))}
           </GallerySection>
         )}
@@ -439,7 +439,7 @@ export function useLivePreviews(order: readonly string[], margin = NEAR_MARGIN):
 /** The entries with their files and examples this page loaded, by id, version and language. */
 const fullEntries = new Map<string, Promise<LibraryEntryFull>>();
 
-function loadFull(client: BoardClient, entry: LibraryEntry, lang: Language): Promise<LibraryEntryFull> {
+export function loadFull(client: BoardClient, entry: LibraryEntry, lang: Language): Promise<LibraryEntryFull> {
   const key = `${entry.id}@${entry.version}@${lang}`;
   let loading = fullEntries.get(key);
   if (!loading) {
@@ -471,6 +471,8 @@ interface CardProps {
   admin: boolean;
   /** The board lives on the hub, without a workspace: a tile with a script or a project cannot be taken yet. */
   hubBoard: boolean;
+  /** It stands under the heading "Starters". */
+  starterSaid?: boolean;
 }
 
 /** Who made it: "Starter", "by <name>", or for an idea of a gallery where it comes from. */
@@ -494,19 +496,35 @@ interface CardFaceProps {
   needsWorkspace: boolean;
   /** The board lives on the hub: what the instructions for the assistant come to. */
   hubBoard: boolean;
+  /** The heading above the card says that it is a starter: the card does not say it again. */
+  starterSaid?: boolean;
 }
 
 /**
- * What a card shows of a tile, the same for a signed-in person and a visitor: its live preview with
- * the made-up example, its title, its description and its facts. The actions are each card's own.
+ * What a card shows of a tile, the same for a signed-in person and a visitor: its name with "Try it"
+ * beside it and its description, its live preview with the made-up example, and its facts. The actions
+ * are each card's own.
  */
-export function CardFace({ entry, titleId, live, example, tokens, observe, onStale, appName, needsWorkspace: needs, hubBoard }: CardFaceProps) {
-  /** Where the preview puts "Try it": among the buttons, but before the frame in the page. */
+export function CardFace({ entry, titleId, live, example, tokens, observe, onStale, appName, needsWorkspace: needs, hubBoard, starterSaid = false }: CardFaceProps) {
+  /** Where the preview puts "Try it": beside the name, and so before the frame in the page. */
   const [trySlot, setTrySlot] = useState<HTMLElement | null>(null);
   const preview = entry.preview;
+  const by = starterSaid && entry.starter ? null : byline(entry, appName);
+  const contacts = entry.hasScript && entry.contacts.length > 0;
+  const facts = by !== null || contacts || entry.project || entry.wantsSecrets.length > 0 || entry.playbook || needs;
   return (
     <>
-      <div className="preview-try-slot" ref={setTrySlot} />
+      <div className="gallery-card-head">
+        <h3 id={titleId} className="gallery-card-title">
+          {entry.title}
+        </h3>
+        <div className="preview-try-slot" ref={setTrySlot} />
+      </div>
+      {entry.description && (
+        <p className="gallery-card-desc" title={entry.description}>
+          {entry.description}
+        </p>
+      )}
       <div className="tile gallery-preview" ref={observe(entry.id)} data-entry={entry.id} data-live={live && example && preview ? '' : undefined}>
         {live && example && preview ? (
           // Keyed by the version: every listing seals a new address, and a frame keeps the one it loaded.
@@ -527,19 +545,11 @@ export function CardFace({ entry, titleId, live, example, tokens, observe, onSta
           </div>
         )}
       </div>
-      <div className="gallery-card-text">
-        <h3 id={titleId} className="gallery-card-title">
-          {entry.title}
-        </h3>
-        {entry.description && (
-          <p className="gallery-card-desc" title={entry.description}>
-            {entry.description}
-          </p>
-        )}
+      {facts && (
         <ul className="gallery-facts">
-          <li className="gallery-by">{byline(entry, appName)}</li>
+          {by !== null && <li className="gallery-by">{by}</li>}
           {entry.gallery && entry.by.name && <li className="gallery-credit">{t('by {name}', { name: entry.by.name })}</li>}
-          {entry.hasScript && entry.contacts.length > 0 && (
+          {contacts && (
             <li>
               <PlugIcon size={11} /> {t('Gets its data from {hosts}', { hosts: joinAnd(entry.contacts) })}
             </li>
@@ -560,12 +570,12 @@ export function CardFace({ entry, titleId, live, example, tokens, observe, onSta
           {entry.playbook && <li data-testid="gallery-playbook">{playbookSentence(entry, hubBoard)}</li>}
           {needs && <li data-testid="gallery-needs-workspace">{t('Needs your workspace')}</li>}
         </ul>
-      </div>
+      )}
     </>
   );
 }
 
-function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onStale, appName, onBoard, noBuilder, admin, hubBoard }: CardProps) {
+function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onStale, appName, onBoard, noBuilder, admin, hubBoard, starterSaid }: CardProps) {
   // Said before the press, so that a take can no longer fail after it for want of a workspace.
   const needs = needsWorkspace(entry, hubBoard);
   const isLive = live.has(entry.id);
@@ -652,6 +662,7 @@ function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onSta
         appName={appName}
         needsWorkspace={needs}
         hubBoard={hubBoard}
+        starterSaid={starterSaid}
       />
       {chosen === entry.id && (
         <p className="gallery-chosen" role="status">

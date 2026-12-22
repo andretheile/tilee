@@ -4931,7 +4931,8 @@ export type WidgetToShellMessage =
   /**
    * Where on its cover the tile's page draws something, in the frame's CSS pixels (`0 ≤ top ≤ bottom ≤
    * 4000`), and whether drawn content runs below the frame (`more`): the SDK's measure, sent at every
-   * change from a cover. On a phone the board shows only that band of the frame, whose size never
+   * change from a cover, and from an open tile whose `board:init` said `fit` (the page of a public
+   * link). On a phone the board shows only that band of the frame, whose size never
    * depends on it; a page that lies shows less of itself, or blank parts of itself, nothing else.
    */
   | { type: 'board:extent'; top: number; bottom: number; more: boolean }
@@ -4986,9 +4987,10 @@ export type ShellToWidgetMessage =
    * looking is one of them; every other frame's `board:init` has none. `asks` only on a board of the
    * person's: a page, a public link and a preview have none. `look`: the CSS of the board's look for its
    * tiles (looks.ts), empty for a style without one; apart from `theme`, which the tile's own code
-   * reads.
+   * reads. `fit`: the page shows this open tile as high as what it draws, so the SDK says that
+   * (`board:extent`) as it does of a cover.
    */
-  | ({ type: 'board:init'; name: string; theme: ThemeTokens; look: string; readOnly: boolean; people?: PeopleState; asks?: FrameAsks } & WidgetDataState)
+  | ({ type: 'board:init'; name: string; theme: ThemeTokens; look: string; readOnly: boolean; people?: PeopleState; asks?: FrameAsks; fit?: true } & WidgetDataState)
   /**
    * `again`: the same data once more, sent to a frame that was given an
    * answer with `stale: true` once its workspace may answer anew, so that its `onData` handlers run and

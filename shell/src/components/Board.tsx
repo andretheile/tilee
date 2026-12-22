@@ -640,6 +640,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
         {firstSteps.shown && (
           <FirstSteps
             board={board}
+            tokens={tokens}
             state={state}
             client={client}
             card={firstSteps}
@@ -935,7 +936,8 @@ function TodayNote({ text, onDismiss }: { text: string; onDismiss: () => void })
  * board say (`board.setNow`; someone else's tile named with its owner) whose window is open, the
  * soonest to end first; what a line says is overdue, and then what it says is due today (`due`), comes
  * before both. At rest one row of them, at most one per tile; "Show all ({n})" shows every
- * line of every tile in place, "Show less" goes back. With nothing to say it is a low bar. A line is
+ * line of every tile in place, "Show less" goes back. With nothing to say it is a low bar, and on a board without a
+ * tile it is not there. A line is
  * the tile's name small over its text, plain text, never markup or a link; a press opens the tile
  * where it is, over its folder for a tile in one; what else can be done with a line stands on it
  * (TodayLineItem): the tick of a line its tile says how to finish, "Tomorrow" and "Hide". A line
@@ -1048,6 +1050,8 @@ function TodayPart({
   }, [back, hidden]);
 
   const nothing = every.length === 0 && !note;
+  // A board without a tile has no day to show yet: Today comes with the first one. What was just hidden can still be brought back.
+  if (nothing && board.board.pinned.length === 0 && !hidden && state.todayError === null) return null;
   const showAll = more && (
     <button type="button" className="link-button today-more" aria-expanded={all} onClick={() => setAll((was) => !was)}>
       {all ? t('Show less') : t('Show all ({n})', { n: every.length })}

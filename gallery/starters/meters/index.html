@@ -11,12 +11,13 @@
   }
 
   .bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .tabs { display: flex; gap: 4px; min-width: 0; overflow: hidden; }
+  /* One of a few, as the page draws it: a slab, and the chosen one raised on it. Square in a look without round corners. */
+  .tabs { display: flex; min-width: 0; padding: 2px; overflow: hidden; border-radius: min(10px, 2 * var(--board-radius, 14px)); background: color-mix(in srgb, var(--board-fg) 6%, transparent); }
   .tab, .icon {
-    flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 3px 10px; border: 1px solid transparent; border-radius: var(--t-pill, 999px); cursor: pointer;
+    flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 3px 10px; border: 1px solid transparent; border-radius: min(8px, 2 * var(--board-radius, 14px)); cursor: pointer;
     background: none; color: var(--board-muted); font-weight: 600; white-space: nowrap;
   }
-  .tab[aria-selected="true"] { background: color-mix(in srgb, var(--board-accent) 14%, var(--board-surface)); color: var(--board-fg); }
+  .tab[aria-selected="true"] { border-color: var(--board-border); background: var(--board-surface); color: var(--board-fg); }
   .tab:hover, .icon:hover { color: var(--board-fg); }
   .icon { flex: none; padding: 3px 8px; }
   #new-meter { margin-left: auto; }

@@ -465,6 +465,12 @@
   }
 }
 
+/* A preview in the gallery stands on no ground in sight, the board's paper being the card's: its frame
+   begins where the card's words do. */
+:root[data-style='terminal'] .tile.gallery-preview {
+  --ground: 2px;
+}
+
 /* ---------------------------------------------------------------- Today */
 
 :root[data-style='terminal'] .today-open {

@@ -82,9 +82,11 @@ interface FrameProps {
   onEmpty?: (empty: boolean) => void;
   /**
    * Where its cover draws something (`board:extent`), for the band a phone shows: only from a frame
-   * that was answered, in its cover view.
+   * that was answered, in its cover view, or with `fit`.
    */
   onExtent?: (extent: FrameExtent) => void;
+  /** An open tile shown as high as what it draws: its page says that too (`onExtent`). Fixed for the frame's life. */
+  fit?: boolean;
   /** A file is dragged over the frame, and the tile takes none itself (`board:file-drag`). */
   onFileDrag?: () => void;
 }
@@ -253,6 +255,7 @@ function WidgetDocument({
   onOpen,
   onEmpty,
   onExtent,
+  fit = false,
   onFileDrag,
   onTookKeyboard,
 }: FrameProps & { onTookKeyboard: () => void }) {
@@ -265,6 +268,7 @@ function WidgetDocument({
   // signed URLs; a new src would reload the widget (and count as navigating away).
   const [src] = useState(() => frameAddress(url, view));
   const [coverView] = useState(view === 'cover');
+  const [fits] = useState(fit);
   const tokensRef = useRef(tokens);
   const asksRef = useRef(asks);
   const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onAsk, onOpen, onEmpty, onExtent, onFileDrag, inUse: use.open });
@@ -376,7 +380,7 @@ function WidgetDocument({
           void Promise.all([source.ensureData(dataKey), knowsPeople && source.ensurePeople ? source.ensurePeople(dataKey) : Promise.resolve(null)]).then(([entry, known]) => {
             given = known;
             const { style } = tokensRef.current;
-            post({ type: 'board:init', name, theme: tokensRef.current, look: tileLook(style), readOnly, ...stateOf(entry, who()), ...(known ? { people: known } : {}), ...(asksRef.current ? { asks: asksRef.current } : {}) });
+            post({ type: 'board:init', name, theme: tokensRef.current, look: tileLook(style), readOnly, ...stateOf(entry, who()), ...(known ? { people: known } : {}), ...(asksRef.current ? { asks: asksRef.current } : {}), ...(fits ? { fit: true as const } : {}) });
             initialized.current = true;
             sendFonts(style, post);
           });
@@ -577,8 +581,8 @@ function WidgetDocument({
           if (initialized.current) callbacks.current.onEmpty?.(message.empty);
           break;
         case 'board:extent':
-          // Only from a frame that was answered, and only of its cover: the band it drew there.
-          if (initialized.current && coverView) callbacks.current.onExtent?.({ top: message.top, bottom: message.bottom, more: message.more });
+          // Only from a frame that was answered, and only of its cover or where it was asked: the band it drew there.
+          if (initialized.current && (coverView || fits)) callbacks.current.onExtent?.({ top: message.top, bottom: message.bottom, more: message.more });
           break;
       }
     });
