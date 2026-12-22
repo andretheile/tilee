@@ -45,7 +45,7 @@ export * from './note-types.ts';
 export const PAGE_NAME = /^[a-z0-9][a-z0-9-]{0,59}$/;
 
 /** Where a fact comes from: an address, or null when the line does not say. */
-const SOURCE = /^(?:you|corrected|mail|calendar|web|table:[A-Za-z_][A-Za-z0-9_.]{0,127}|file:[^\s<>]{1,300}|service:[a-z0-9][a-z0-9-]{0,39})$/;
+const SOURCE = /^(?:you|corrected|mail|calendar|web|table:[A-Za-z_][A-Za-z0-9_.]{0,127}|file:[^\s<>]{1,300}|service:[a-z0-9][a-z0-9-]{0,39}|@[a-z0-9][a-z0-9_-]{0,39}\/[pf]-[a-z0-9]{4,32})$/;
 
 export function isSource(value: string): boolean {
   return SOURCE.test(value) || tileIn(value) !== null;
@@ -56,14 +56,14 @@ export function isSource(value: string): boolean {
  * tiles apart: a mail, an entry of a calendar, a web page, a connected service, a tile of another person.
  */
 export function fromOthers(source: string | null): boolean {
-  return source !== null && /^(?:mail|calendar|web|service:.*|tile:@.*)$/.test(source);
+  return source !== null && /^(?:mail|calendar|web|service:.*|(?:tile:)?@.*)$/.test(source);
 }
 
 // A file may hold anything, a long line of blanks or of brackets too: each of these reads it once. None
 // begins with blanks, or lets the same blanks be taken in two ways, which would try each of them anew.
 const HEAD_LINE = /^([A-Za-z][A-Za-z0-9_-]*):(.*)$/;
-const PAGE_ID = /^p-[a-z0-9]{4,32}$/;
-const FACT_ID = /^f-[a-z0-9]{4,32}$/;
+export const PAGE_ID = /^p-[a-z0-9]{4,32}$/;
+export const FACT_ID = /^f-[a-z0-9]{4,32}$/;
 const RUN = /^[A-Za-z0-9_-]{4,64}$/;
 /** The person confirmed these words, which somebody else wrote. */
 const OK = /^ok:[0-9a-f]{8}$/;
@@ -275,6 +275,11 @@ export function repaired(page: NotePage, name: string): NotePage {
       return { fact: { ...fact, raw: factLine(fact) } };
     }),
   };
+}
+
+/** The ids that were written at more than one fact of the page: the first of them has it, and the others would get it when that one goes. */
+export function repeatedIds(page: NotePage): Set<string> {
+  return new Set(factsOf(page).flatMap((fact) => (fact.id === null ? ([...fact.raw.matchAll(MARK)].at(-1)?.[1] ?? []) : [])));
 }
 
 /** The page with a new fact at its end. */

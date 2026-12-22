@@ -1093,6 +1093,18 @@
   grid-column: 1 / -1;
 }
 
+/* What somebody else shows has a broken outline around its name, or around its brackets. */
+:root[data-style='terminal'] .memory-dot[data-theirs]:not(.memory-star) > .memory-name,
+:root[data-style='terminal'] .memory-star[data-theirs] > .memory-mark {
+  border: 0;
+  outline: 1px dashed var(--memory-theirs-line);
+}
+
+:root[data-style='terminal'] .memory-links .knows-entry[data-theirs] > .knows-entry-title {
+  justify-self: start;
+  outline: 1px dashed var(--memory-theirs-line);
+}
+
 /* Off the title, which stands in the frame's line. */
 :root[data-style='terminal'] .memory-rest {
   padding-top: 6px;

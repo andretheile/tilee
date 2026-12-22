@@ -42,7 +42,7 @@ Tilee is a board of **tiles**. A tile is a small app made for one situation in y
 - **Today** stands at the top: what is due or overdue in your tiles, without any AI. Tick it there, or put it off until tomorrow.
 - **Two chats.** The *Builder* changes tiles, layout and look. The *Assistant* works with your data and your day and never changes a tile. Each tile can have a chat of its own.
 - **Routines** let the assistant do something on a schedule, such as a summary every morning. One that your agent proposes runs only after you allow it.
-- **What it knows about you** is yours to read, correct and delete, as pages or as a picture in the tile Memory.
+- **What it knows about you** is yours to read, correct and delete, as pages or as a picture in the tile Memory. You can show single notes to other people.
 - **Away from the board** it reaches you by notification, Telegram or mail, and you can let your own AI app, such as Claude, use the board over MCP. Each server decides which of these it offers.
 
 ![A clip with made-up data. The tile Memory shows Emil, linked with swimming, school, a sister and a grandmother. Pressing one of them brings its page to the middle with the notes about it. Then all pages show at once, and each note can be changed or deleted.](docs/media/memory.gif)
@@ -139,9 +139,10 @@ What these numbers rest on, and what a server has to reach, is in [`docker/READM
 
 - **Whoever runs a server can read what is on it:** accounts, boards, their data, and the agents' sign-ins in the workspaces it runs. Use a server whose operator you trust, or run your own. A workspace on your own computer keeps the sign-ins, keys, scripts and database there, while your board and its data still go through the hub.
 - **People you share a tile with** see that tile and its data, and nothing else of your board.
+- **What your assistant noted** is yours alone, until you show somebody single notes. They see the words you showed them, only to look, and what your assistant adds or changes later waits for your yes.
 - **A tile runs in a sandboxed frame** on a separate origin and cannot read the page, your session or other tiles. It can still pass on what you type into it (through WebRTC), so take a tile only from someone you trust. The page says so before you take one, and shows its scripts.
 - **In a workspace**, agents, scripts and the program that talks to the hub run as separate Unix users, away from each other's sign-ins and keys. A mail or a web page can still steer an agent that reads it, so routines, packages and jobs it proposes wait for your yes.
-- **An AI app you let in** sends what it reads to its vendor, including tiles that others share with you.
+- **An AI app you let in** sends what it reads to its vendor, including tiles that others share with you. If it may write to your assistant, it can also learn what the assistant read for you before in the same conversation, such as notes that others show you.
 
 [`docs/operator-guide.md`](docs/operator-guide.md) says how each of these holds and what stays open. Report a weakness privately, as [`SECURITY.md`](SECURITY.md) says.
 

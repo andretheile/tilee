@@ -15,7 +15,8 @@
 // like one that does not exist. `admission` is the only place that decides whether a visitor may
 // see someone else's widget, and whether they may change its data: a
 // signed-in user, somebody who is not signed in (a page), or the stand-in the
-// owner's "view as" uses. shares.ts adds the published snapshot to it.
+// owner's "view as" uses. shares.ts adds the published snapshot to it. Single notes that a person shows
+// to others are none of this: entry-shares.ts keeps and decides them.
 //
 // The admin CLI opens the same database from another process, so every multi-step change runs in
 // an IMMEDIATE transaction.
@@ -271,6 +272,19 @@ export class SharingStore {
         )
         .get(owner, person, owner, person),
     );
+  }
+
+  /** The people `knows` is true of, by name: whom the owner can be offered where they choose somebody. */
+  known(owner: string): AccountUser[] {
+    return this.#db
+      .prepare(
+        `SELECT id, name FROM users WHERE kind = 'person' AND id IN (
+           SELECT person_id FROM person_shares WHERE owner_id = ?1
+           UNION SELECT m.user_id FROM list_members m JOIN lists l ON l.id = m.list_id WHERE l.owner_id = ?1 AND m.user_id <> ?1)
+         ORDER BY name COLLATE NOCASE, id`,
+      )
+      .all(owner)
+      .map((row) => ({ id: String(row['id']), name: String(row['name']) }));
   }
 
   /** Whether an account has this handle. */

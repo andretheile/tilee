@@ -201,13 +201,15 @@ test('with a dozen assistants, tidying up asks for the notes that were changed a
       ...Object.fromEntries(dozen.map((name, n) => [`memory/tiles/${name}/aim.md`, notedPage(`aim${String(n).padStart(3, '0')}`, `Aim ${n + 1}`, 'plan', 'Made up.', [{ text: 'By the summer.', ago: 30 + n }])])),
     },
   });
+  // The page that is open has asked for everything: a question of its own that is still on its way when it is left would be counted with those of the next one.
+  const line = tile(page).locator('.memory-line');
+  await expect(line).toHaveText('Tip 1 for the garden.');
   const asked: string[] = [];
   page.on('request', (request) => {
     const what = /\/api\/notes\/(\w+)$/.exec(request.url())?.[1];
     if (what) asked.push(`${what} ${(request.postDataJSON() as { set: string | null }).set ?? 'board'}`);
   });
   await page.reload();
-  const line = tile(page).locator('.memory-line');
   await expect(line).toHaveText('Tip 1 for the garden.');
   await openTile(page);
   const facts = opened(page).locator('.knows-fact');

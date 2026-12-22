@@ -138,6 +138,14 @@ describe('an app\'s call', () => {
       ['HEAD', '/api/data/todo'],
       ['GET', '/api/oauth/grants'],
       ['POST', '/api/mcp'],
+      // What the person shows of their notes, and what others show them.
+      ['POST', '/api/notes/page'],
+      ['POST', '/api/notes/show'],
+      ['POST', '/api/notes/unshow'],
+      ['GET', '/api/notes/shown'],
+      ['GET', '/api/shown-notes'],
+      ['PUT', '/api/shown-notes/bob'],
+      ['GET', '/api/workspace/shown-notes'],
     ] as const) {
       const res = await call(act(), method, path, method === 'GET' || method === 'HEAD' ? undefined : {});
       expect(res.status, `${method} ${path}`).toBe(403);

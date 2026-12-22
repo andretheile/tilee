@@ -1,5 +1,6 @@
 // Sharing with one person: the field for a name or a handle with what they may do beside it, and the
-// people a tile is shared with as rows. A tile's Share dialog and a folder's have the same two.
+// people a tile is shared with as rows. A tile's Share dialog and a folder's have the same two; showing
+// notes (ShowNotes.tsx) has the field alone, where people can only look.
 //
 // The field suggests only people the owner knows already: whom they share a tile with, and who is on
 // one of their lists. The page asks the hub about nobody else while the person types, so it cannot
@@ -84,15 +85,17 @@ interface PersonFieldProps {
   /** Everyone the user knows, so that a name typed in full asks which person is meant. */
   known: readonly AccountUser[];
   disabled: boolean;
-  /** Shares with them; it rejects with the hub's error. */
+  /** Shares with them, or goes on with them where they can only look; it rejects with the hub's error. */
   onShare: (handle: string, access: ShareAccess) => Promise<void>;
   /** The button's word. */
   action: string;
+  /** Left out: what they may do is chosen here as well. `view`: they can only look, and nothing is asked. */
+  only?: 'view';
   field: RefObject<HTMLInputElement | null>;
 }
 
 /** A name or handle, what they may do, and the button that shares: the first thing in the dialog. */
-export function PersonField({ suggest, known, disabled, onShare, action, field }: PersonFieldProps) {
+export function PersonField({ suggest, known, disabled, onShare, action, only, field }: PersonFieldProps) {
   const id = useId();
   const [text, setText] = useState('');
   const [access, setAccess] = useState<ShareAccess>('view');
@@ -169,6 +172,8 @@ export function PersonField({ suggest, known, disabled, onShare, action, field }
               className="share-suggestion"
               data-handle={person.id}
               onClick={() => {
+                // Nothing is left to choose about somebody who can only look.
+                if (only) return void onShare(person.id, 'view');
                 type(`@${person.id}`);
                 // The next thing to choose is what they may do.
                 document.getElementById(`${id}-view`)?.focus();
@@ -184,16 +189,18 @@ export function PersonField({ suggest, known, disabled, onShare, action, field }
         </div>
       )}
       <div className="share-person-do">
-        <div className="segmented" role="radiogroup" aria-label={t('What they may do')}>
-          <label>
-            <input type="radio" id={`${id}-view`} name={`${id}-access`} checked={access === 'view'} disabled={disabled} onChange={() => setAccess('view')} />
-            <span>{t('Can look')}</span>
-          </label>
-          <label>
-            <input type="radio" name={`${id}-access`} checked={access === 'edit'} disabled={disabled} onChange={() => setAccess('edit')} />
-            <span>{t('Can tick and add')}</span>
-          </label>
-        </div>
+        {!only && (
+          <div className="segmented" role="radiogroup" aria-label={t('What they may do')}>
+            <label>
+              <input type="radio" id={`${id}-view`} name={`${id}-access`} checked={access === 'view'} disabled={disabled} onChange={() => setAccess('view')} />
+              <span>{t('Can look')}</span>
+            </label>
+            <label>
+              <input type="radio" name={`${id}-access`} checked={access === 'edit'} disabled={disabled} onChange={() => setAccess('edit')} />
+              <span>{t('Can tick and add')}</span>
+            </label>
+          </div>
+        )}
         {/* Not switched off while it works: the focus stays, and a second press does nothing (onSubmit). */}
         <button type="submit" className="button button-primary" disabled={disabled || text.trim() === ''} aria-busy={busy || undefined}>
           {busy && <SpinnerIcon size={13} />}

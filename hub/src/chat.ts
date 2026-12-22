@@ -816,6 +816,17 @@ export class ChatHub {
     return row !== null && conversationMode(conversationOf(row.conversation)) === 'assistant';
   }
 
+  /**
+   * Whether run `id` answers what the user wrote themselves in the chat of their board: no tile's chat, no
+   * routine's run, no builder's, and no message that came through an app, whose answer goes to its vendor.
+   */
+  isBoardChatRun(user: string, id: string): boolean {
+    const row = this.#run(user, id);
+    if (row === null || row.conversation !== 'assistant' || row.routine_id !== null) return false;
+    const message = this.#db.prepare('SELECT app FROM chat_messages WHERE id = ? AND user_id = ?').get(row.message_id, user) as { app: string | null } | undefined;
+    return message !== undefined && message.app === null;
+  }
+
   /** Runs waiting for their turn in a conversation. */
   queued(user: string, conversation: Conversation): number {
     const row = this.#db

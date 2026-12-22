@@ -3,6 +3,8 @@
 // (an assistant suggested all three), and what somebody else wrote and the person has not confirmed.
 // It stands in the window with what an assistant knows (Knows.tsx) and in the opened tile (Memory.tsx).
 //
+// - Where somebody the person shows a page to still sees older words of it, the way there stands above all
+//   of these (ShowNotes.tsx asks it on the page).
 // - Nothing goes without a press here, and the last answer can be taken back where it was given: a note
 //   comes back with the text its page had right before.
 // - An answered question is gone at once, before the notes are read again; the one answered last stays
@@ -26,6 +28,15 @@ const MANY_PAGES = 30;
 export interface ChecksOfSet {
   set: SetKey;
   checks: NoteChecks;
+  /** Pages of which somebody still sees older words: whether they get the new ones is decided on the page. */
+  older: { path: string; title: string }[];
+}
+
+/** What there is to decide about one assistant's notes; nothing where there is nothing. */
+export function checksOf(set: SetKey, { check, older: paths = [], entries }: NotesOutline): ChecksOfSet[] {
+  const older = entries.filter((entry) => paths.includes(entry.path)).map(({ path, title }) => ({ path, title }));
+  const checks = check ?? { items: [], more: 0, noOffer: false };
+  return checks.items.length + checks.more + older.length > 0 ? [{ set, checks, older }] : [];
 }
 
 interface Question extends NoteQuestion {
@@ -36,7 +47,7 @@ interface Question extends NoteQuestion {
 /** One question by what it is about: the same note with other words is another question. */
 const questionKey = (set: SetKey, check: NoteQuestion): string => [set ?? '', check.why, ...check.notes.flatMap((note) => [note.path, note.sha])].join('\n');
 
-export const checksCount = (sets: readonly ChecksOfSet[]): number => sets.reduce((sum, { checks }) => sum + checks.items.length + checks.more, 0);
+export const checksCount = (sets: readonly ChecksOfSet[]): number => sets.reduce((sum, { checks, older }) => sum + checks.items.length + checks.more + older.length, 0);
 
 interface ToCheckProps {
   sets: readonly ChecksOfSet[];
@@ -66,6 +77,7 @@ export function ToCheck({ sets, several, state, client, onOpen, onChanged, onCha
   const rows = last && !isOpen(last.question) ? [...open.slice(0, last.at), last.question, ...open.slice(last.at)] : open;
   const shown = all ? rows : rows.slice(0, CHECKS_FIRST);
   const more = sets.reduce((sum, { checks }) => sum + checks.more, 0);
+  const older = sets.flatMap(({ set, older: pages }) => pages.map((page) => ({ ...page, set })));
 
   /** The question's row takes the focus, or the list where that is gone. */
   const focusOn = (key: string) => window.requestAnimationFrame(() => ([...(list.current?.children ?? [])] as HTMLElement[]).concat(list.current ?? []).find((row) => row === list.current || row.dataset.key === key)?.focus({ preventScroll: true }));
@@ -124,8 +136,27 @@ export function ToCheck({ sets, several, state, client, onOpen, onChanged, onCha
 
   return (
     <div className="to-check" data-testid="to-check">
+      {older.length > 0 && (
+        <ul className="to-check-list" aria-label={t('Notes you show others')}>
+          {older.map(({ set, path, title }) => (
+            <li key={`${set ?? ''}\n${path}`} className="to-check-row" data-why="older">
+              <div className="to-check-ask">
+                <p className="to-check-question">{t('“{title}” is another one now, and somebody you show it to still sees the older words.', { title })}</p>
+                <div className="to-check-foot">
+                  <span className="knows-links">{several && <span className="knows-entry-meta">{nameOfAssistant(state, set)}</span>}</span>
+                  <span className="to-check-answers">
+                    <button type="button" className="button button-small" onClick={() => onOpen(set, path)}>
+                      {t('Look at it')}
+                    </button>
+                  </span>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
       {rows.length === 0 ? (
-        <p className="field-hint">{t('Nothing to check.')}</p>
+        older.length === 0 && <p className="field-hint">{t('Nothing to check.')}</p>
       ) : (
         <ul className="to-check-list" ref={list} tabIndex={-1} aria-label={t('To check')}>
           {shown.map((question) => {

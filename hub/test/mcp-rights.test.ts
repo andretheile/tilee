@@ -16,6 +16,11 @@ const PATHS = [
   '/api/shared',
   '/api/workspace/shares',
   '/api/workspace/shared-with-me',
+  '/api/workspace/shown-notes',
+  '/api/shown-notes',
+  '/api/shown-notes/ann',
+  '/api/notes/show',
+  '/api/notes/shown',
   '/api/workspace/secrets',
   '/api/workspace/files',
   '/api/workspace/files/f1',
@@ -133,6 +138,10 @@ describe('what an app may reach', () => {
       ['GET', '/api/shares'],
       ['POST', '/api/chat/messages'],
       ['GET', '/api/secrets'],
+      ['POST', '/api/notes/show'],
+      ['GET', '/api/shown-notes'],
+      ['PUT', '/api/shown-notes/ann'],
+      ['GET', '/api/workspace/shown-notes'],
     ] as const) {
       expect(mcpMay(method, path), `${method} ${path}`).toBe(false);
     }

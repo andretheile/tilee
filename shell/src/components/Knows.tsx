@@ -15,10 +15,13 @@
 //   says so, and the person decides which of the two is right.
 // - A correction reaches the notes, not what a conversation has read before: the window says so, and
 //   offers a new conversation beside it.
+// - A page says who else sees something of it, and each note does; showing one, and stopping it, is done
+//   there (ShowNotes.tsx). What is on a page is the person's own until they show it.
 // The tile that shows it all as a picture (Memory.tsx) has the same page of notes beside its picture.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
+  farIn,
   folderByKey,
   folderName,
   folderOf,
@@ -47,12 +50,15 @@ import {
 import { errorSentence, HubError, type BoardClient, type ClientState, type DataEntry } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import type { NotesNews } from '../notes-reader.ts';
+import { pageOfOthers, useOthersNotes, type FromOthers } from '../others-notes.ts';
 import { openFromTile } from '../sheet.ts';
 import { shownTitle } from '../tile-names.ts';
 import { BackIcon, ChatIcon, CloseIcon, PencilIcon, SearchIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { askAssistant, changePage, conversationOf, dayText, DoneNotice, Loading, nameOfSet, pageKind, pageName, sourceText, thingText, tilesOnBoard, type Done, type SetKey } from './NoteParts.tsx';
+import { NotesOfDialog } from './OthersNotes.tsx';
 import { PlaybookBody, usePlaybooks } from './Playbooks.tsx';
-import { checksCount, offersTidying, TidyOffer, ToCheck } from './ToCheck.tsx';
+import { FactReaders, factsOf, PageReaders, savedText, ShowDialog, type ShownPage } from './ShowNotes.tsx';
+import { checksCount, checksOf, offersTidying, TidyOffer, ToCheck } from './ToCheck.tsx';
 import { useWaking, WaitingForWorkspace } from './Waking.tsx';
 
 /** Pages shown before "Show all", and from how many on they can be searched. */
@@ -339,7 +345,7 @@ function Noted({
   const shown = all || wanted ? found : found.slice(0, PAGES_FIRST);
   const others = set === null ? otherSets(state, outline, wishes) : [];
   const nothing = entries.length === 0 && outline?.left.length === 0 && outline.more === 0;
-  const checks = outline?.check ? [{ set, checks: outline.check }] : [];
+  const checks = outline ? checksOf(set, outline) : [];
   const toCheck = checksCount(checks);
 
   return (
@@ -598,6 +604,9 @@ export function NotePage({
   const [busy, setBusy] = useState(false);
   // The notes, by their lines, that the assistant was asked to correct by what their tile says now.
   const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
+  // The window to show notes in, and the note it was opened at.
+  const [showing, setShowing] = useState<{ place: number | null } | null>(null);
+  const [looking, setLooking] = useState<{ owner: string; page: string } | null>(null);
   const tiles = useMemo(() => tilesOnBoard(state.board), [state.board]);
   const waking = useWaking(client);
   const load = useCallback(async () => {
@@ -611,6 +620,13 @@ export function NotePage({
   useEffect(() => void load(), [load]);
   const writing = useRef(false);
   writing.current = editing !== null || busy;
+  // What stands here stays when it cannot be read again now.
+  const again = useRef(() => {});
+  again.current = () =>
+    void client.loadNotePage(set, path).then(
+      (now) => !writing.current && now.page && setShown(now),
+      () => {},
+    );
   const heard = useRef(beside?.news);
   const news = beside?.news;
   useEffect(() => {
@@ -619,14 +635,18 @@ export function NotePage({
     if (writing.current || (news.set !== undefined && news.set !== set)) return;
     // The person's own change of this page brought it along.
     if (news.page?.path === path) return void (news.page.now.page && setShown(news.page.now));
-    // What stands here stays when it cannot be read again now.
-    client.loadNotePage(set, path).then(
-      (now) => !writing.current && now.page && setShown(now),
-      () => {},
-    );
-  }, [client, set, path, news]);
+    again.current();
+  }, [set, path, news]);
+  // Somebody no longer wants to see it, or what they see is another one: who sees what is read again.
+  const stamp = useRef(state.shownNotesStamp);
+  useEffect(() => {
+    if (stamp.current === state.shownNotesStamp) return;
+    stamp.current = state.shownNotesStamp;
+    if (!writing.current) again.current();
+  }, [state.shownNotesStamp]);
 
   const page = shown?.page ?? null;
+  const others = useOthersNotes(client, !beside && page !== null && factsOf(page).some((fact) => fact.links.some((link) => farIn(link.to))));
   /** Does `change` to the page as it stands here, and offers what was there back. */
   const act = async (change: Parameters<typeof changePage>[2], what: Done['what']) => {
     setBusy(true);
@@ -645,9 +665,25 @@ export function NotePage({
     } catch (failure) {
       // It is another one now: shown as it is, and what the person typed stays in its field.
       const now = failure instanceof HubError && failure.details.page ? (failure.details as unknown as NotePageResponse) : null;
-      if (now) setShown({ page: now.page, runs: now.runs });
+      if (now) setShown((old) => ({ page: now.page, runs: now.runs, readers: now.readers ?? old?.readers }));
       setMet(now !== null);
       setError(errorSentence(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Changes who sees something of the page. When it is another one by now it is shown as it is, and nobody sees what the person has not read. */
+  const share = async (work: () => Promise<NotePageResponse>) => {
+    setBusy(true);
+    setError(null);
+    setMet(false);
+    try {
+      setShown(await work());
+    } catch (failure) {
+      setError(errorSentence(failure));
+      const now = await client.loadNotePage(set, path).catch(() => null);
+      if (now?.page) setShown(now);
     } finally {
       setBusy(false);
     }
@@ -671,6 +707,8 @@ export function NotePage({
 
   /** Beside the picture the page has one list of all it is linked with, and a note says only which page is missing. A tile that is not on the board is not named. */
   const shows = (link: NoteLinkShown): boolean => {
+    // A page of somebody else stands here while they show it, and beside the picture in the one list.
+    if (farIn(link.to)) return !beside && pageOfOthers(others.now, farIn(link.to)) !== null;
     const tile = tileOf(link);
     return beside ? link.page === null && tile === null : tile === null || tiles.has(tile);
   };
@@ -708,12 +746,16 @@ export function NotePage({
     );
   }
   // What was typed for a note that is no longer there is not lost: it stays, to be copied.
-  const facts = page.parts.flatMap((part) => ('fact' in part ? [part.fact] : []));
+  const facts = factsOf(page);
   const orphan = editing?.of === 'fact' && !facts.some((fact) => keyOf(fact) === editing.key) ? editing.text : null;
+  // Older notes are no pages yet, and a page account has no notes of its own to show.
+  const own: ShownPage | null = page.page && state.actor === null ? { ...shown!, page } : null;
+  const readers = own && { shown: own, set, client, busy, act: (work: () => Promise<NotePageResponse>) => void share(work), onShow: (place: number | null) => setShowing({ place }) };
   return (
     <div className="knows-page" data-testid="knows-page" data-path={page.path}>
       {back}
       {head}
+      {readers && editing?.of !== 'text' && <PageReaders {...readers} />}
       {error && (
         <p className="form-error" role="alert" data-testid="knows-error">
           {error}
@@ -731,6 +773,7 @@ export function NotePage({
           text={editing.text}
           rows={14}
           now={met ? page.text : null}
+          hint={own && savedText(own, null)}
           busy={busy}
           onText={(text) => setEditing({ of: 'text', text })}
           onCancel={() => setEditing(null)}
@@ -749,6 +792,7 @@ export function NotePage({
                       rows={3}
                       max={NOTE_FACT_MAX}
                       now={met ? part.fact.text : null}
+                      hint={own && savedText(own, part.fact)}
                       busy={busy}
                       onText={(text) => setEditing({ ...editing, text })}
                       onCancel={() => setEditing(null)}
@@ -759,12 +803,15 @@ export function NotePage({
                       fact={part.fact}
                       links={part.fact.links.filter(shows)}
                       tiles={tiles}
+                      others={others}
                       run={part.fact.run ? shown?.runs[part.fact.run] : undefined}
                       state={state}
                       busy={busy}
                       onOpen={onOpen}
                       onTile={onTile}
                       onChat={onChat}
+                      onLook={(owner, page) => setLooking({ owner, page })}
+                      readers={readers && <FactReaders {...readers} fact={part.fact} place={facts.indexOf(part.fact)} />}
                       says={
                         asked.has(part.fact.sha) ? null : (
                           <TileSays
@@ -794,6 +841,7 @@ export function NotePage({
             )}
             {page.parts.length === 0 && <li className="field-hint">{t('Nothing stands here yet.')}</li>}
           </ul>
+          {(own?.readers?.length ?? 0) > 0 && <p className="field-hint">{t('Whatever your assistant adds here stays yours until you show it.')}</p>}
           {beside?.links}
           {!beside && page.from.length > 0 && (
             <div className="knows-from">
@@ -818,6 +866,8 @@ export function NotePage({
           </div>
         </>
       )}
+      {showing && own && <ShowDialog client={client} state={state} set={set} shown={own} place={showing.place} onShown={setShown} onClose={() => setShowing(null)} />}
+      {looking && <NotesOfDialog client={client} owner={looking.owner} page={looking.page} onClose={() => setLooking(null)} />}
     </div>
   );
 }
@@ -827,12 +877,15 @@ function Fact({
   fact,
   links,
   tiles,
+  others,
   says,
+  readers,
   run,
   state,
   busy,
   onOpen,
   onTile,
+  onLook,
   onChat,
   onChange,
   onDrop,
@@ -840,13 +893,17 @@ function Fact({
   fact: NoteFactShown;
   links: readonly NoteLinkShown[];
   tiles: ReadonlyMap<string, string>;
+  others: FromOthers;
   /** What its tile says by now, where that is something else. */
   says: ReactNode;
+  /** Who else sees it. */
+  readers: ReactNode;
   run: NoteRun | undefined;
   state: ClientState;
   busy: boolean;
   onOpen: (path: string) => void;
   onTile: (tile: string) => void;
+  onLook: (owner: string, page: string) => void;
   onChat: (run: NoteRun) => void;
   onChange: () => void;
   onDrop: () => void;
@@ -860,7 +917,7 @@ function Fact({
       {links.length > 0 && (
         <span className="knows-links">
           {links.map((link) => (
-            <Link key={`${link.needs ? 'needs ' : ''}${link.to}`} link={link} tiles={tiles} onOpen={onOpen} onTile={onTile} />
+            <Link key={`${link.needs ? 'needs ' : ''}${link.to}`} link={link} tiles={tiles} others={others} onOpen={onOpen} onTile={onTile} onLook={onLook} />
           ))}
         </span>
       )}
@@ -887,6 +944,7 @@ function Fact({
           </button>
         </span>
       </div>
+      {readers}
     </>
   );
 }
@@ -951,32 +1009,34 @@ function TileSays({ fact, tiles, client, busy, onTakeOver, onRight }: { fact: No
 
 const tileOf = (link: NoteLinkShown): string | null => (link.page === null ? (tileIn(link.to)?.tile ?? null) : null);
 
-/** What a note is linked with, or depends on: a page, or a tile of the board. A page that is not there is only named. */
-function Link({ link, tiles, onOpen, onTile }: { link: NoteLinkShown; tiles: ReadonlyMap<string, string>; onOpen: (path: string) => void; onTile: (tile: string) => void }) {
+/** What a note is linked with, or depends on: a page, a tile of the board, or a page that somebody shows the person. A page that is not there is only named. */
+function Link({ link, tiles, others, onOpen, onTile, onLook }: { link: NoteLinkShown; tiles: ReadonlyMap<string, string>; others: FromOthers; onOpen: (path: string) => void; onTile: (tile: string) => void; onLook: (owner: string, page: string) => void }) {
   const tile = tileOf(link);
-  const name = (tile === null ? link.title : tiles.get(tile)) ?? link.to;
+  const theirs = pageOfOthers(others.now, farIn(link.to));
+  const name = theirs?.page.title ?? (tile === null ? link.title : tiles.get(tile)) ?? link.to;
   const words: ReactNode = (
     <>
       <bdi>
         {link.needs ? t('Depends on {title}', { title: name }) : name}
         {tile !== null && <span className="sr-only">, {pageKind('tile')}</span>}
       </bdi>
-      {link.why && <bdi className="knows-link-why">{link.why}</bdi>}
+      {(link.why || theirs) && <bdi className="knows-link-why">{[link.why, theirs && t('from {name}', { name: theirs.owner.name })].filter(Boolean).join(', ')}</bdi>}
     </>
   );
-  const open = link.page !== null ? () => onOpen(link.page!) : tile !== null ? () => onTile(tile) : null;
+  const open = theirs ? () => onLook(theirs.owner.id, theirs.page.id) : link.page !== null ? () => onOpen(link.page!) : tile !== null ? () => onTile(tile) : null;
   return open === null ? (
     <span className="knows-link" data-missing="" title={t('There is no such page')}>
       {words}
     </span>
   ) : (
-    <button type="button" className="knows-link" data-needs={link.needs ? '' : undefined} data-tile={tile ?? undefined} onClick={open}>
+    <button type="button" className="knows-link" data-needs={link.needs ? '' : undefined} data-tile={tile ?? undefined} data-theirs={theirs ? '' : undefined} onClick={open}>
       {words}
     </button>
   );
 }
 
-function Edit({ label, text, now, rows, max, busy, onText, onCancel, onSave }: { label: string; text: string; now: string | null; rows: number; max?: number; busy: boolean; onText: (text: string) => void; onCancel: () => void; onSave: () => void }) {
+function Edit({ label, text, now, hint, rows, max, busy, onText, onCancel, onSave }: { label: string; text: string; now: string | null; hint: string | null; rows: number; max?: number; busy: boolean; onText: (text: string) => void; onCancel: () => void; onSave: () => void }) {
+  const hintId = useId();
   return (
     <form
       className="knows-edit"
@@ -993,7 +1053,12 @@ function Edit({ label, text, now, rows, max, busy, onText, onCancel, onSave }: {
           </p>
         </div>
       )}
-      <textarea className="input" dir="auto" rows={rows} maxLength={max} value={text} aria-label={label} autoFocus onChange={(event) => onText(event.target.value)} />
+      <textarea className="input" dir="auto" rows={rows} maxLength={max} value={text} aria-label={label} aria-describedby={hint ? hintId : undefined} autoFocus onChange={(event) => onText(event.target.value)} />
+      {hint && (
+        <p className="field-hint" id={hintId}>
+          {hint}
+        </p>
+      )}
       <span className="knows-done-actions">
         <button type="button" className="button" disabled={busy} onClick={onCancel}>
           {t('Cancel')}

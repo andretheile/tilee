@@ -56,6 +56,8 @@ import type { MailboxStore } from './mailboxes.ts';
 import type { SessionStreams } from './session-streams.ts';
 import type { Sealer, UrlSigner } from './secrets.ts';
 import type { PeopleStore } from './people.ts';
+import type { EntryShares } from './entry-shares.ts';
+import type { HandleMisses } from './handle-misses.ts';
 import type { SharingStore, Visitor } from './sharing.ts';
 import type { BoardView, DataBy, PublicEvent, WorkspaceStatus } from './shared/types.ts';
 import type { SnapshotStore } from './snapshots.ts';
@@ -181,6 +183,10 @@ export interface ServerParts {
   tablesAndKept: TablesAndKeptHub;
   /** What the person's assistants know: the questions to the runner, and the person's wishes. */
   notes: NotesHub;
+  /** Single notes people show to others: who sees which. */
+  entryShares: EntryShares;
+  /** The one count of handles that nobody has, for every way to name a person. */
+  handleMisses: HandleMisses;
   /** Jobs and the builder's requests to start one. */
   jobs: JobHub;
   /** Files attached to chat messages, until the runner has them. */

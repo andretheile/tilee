@@ -54,6 +54,7 @@ import { problemOf, say } from './said.ts';
 import { boardFrameHosts, dataBody, embedInfo, resolveReferences } from './shares.ts';
 import { isEmptyAudience } from './sharing.ts';
 import { registerSharingRoutes } from './sharing-api.ts';
+import { registerShownRoutes } from './shown-api.ts';
 import { registerPeopleRoutes } from './people-api.ts';
 import { registerAskRoutes } from './asks-api.ts';
 import { byThemself, lookedToo, registerTileNewsRoutes } from './tile-news-api.ts';
@@ -182,6 +183,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerTablesAndKeptRoutes(app, ctx);
   // What the person's assistants know, for the person.
   registerNotesRoutes(app, ctx);
+  registerShownRoutes(app, ctx);
   registerJobRoutes(app, ctx);
   // What a workspace (its token or a run's), a connector or an app the person let in writes is held to
   // a rate, its own widgets' data and the data of widgets others share with its user in one count,

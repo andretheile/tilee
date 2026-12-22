@@ -3,7 +3,7 @@
 // picture (Memory.tsx). Whose notes these are, what a note says of itself, and what was done to one last.
 
 import { useEffect, useState } from 'react';
-import { allPinnedWidgets, folderByKey, folderName, parseWidgetRef, tileIn, type BoardResponse, type Conversation, type NoteChange, type NoteFactShown, type NotePageResponse, type NoteRun, type PageKind, type Thing } from '@tilee/hub/shared';
+import { allPinnedWidgets, farIn, folderByKey, folderName, parseWidgetRef, tileIn, type BoardResponse, type Conversation, type NoteChange, type NoteFactShown, type NotePageResponse, type NoteRun, type PageKind, type Thing } from '@tilee/hub/shared';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { shownTitle } from '../tile-names.ts';
@@ -79,6 +79,8 @@ export function sourceText(fact: Pick<NoteFactShown, 'source'>, run: NoteRun | u
   if (source === 'mail') return t('From a mail');
   if (source === 'calendar') return t('From your calendar');
   if (source === 'web') return t('From a web page');
+  const far = farIn(source);
+  if (far) return t('From the notes of {owner}', { owner: `@${far.owner}` });
   const at = source.indexOf(':');
   const [kind, name] = [source.slice(0, at), source.slice(at + 1)];
   if (kind === 'service') return t('From {name}', { name });

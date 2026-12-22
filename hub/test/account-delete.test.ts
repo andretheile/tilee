@@ -433,6 +433,12 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   expect((await w.api('POST', `/api/workspace/triggers/${(tile.data as { id: string }).id}/result`, { ...runner(rosaToken), body: { ok: true, message: '', widget: 'tapcount' } })).status).toBe(200);
   expect(db.prepare("SELECT ref, author_name, author_id FROM widget_origins WHERE owner_id = 'rosa' AND widget = 'tapcount'").get()).toEqual({ ref: tap.body.id, author_name: 'Quentin', author_id: 'quentin' });
   expect(db.prepare("SELECT offered_by, offered_by_id FROM workspace_projects WHERE user_id = 'rosa' AND name = 'tapcount'").get()).toEqual({ offered_by: 'Quentin', offered_by_id: 'quentin' });
+  // Notes he shows to her, and one of hers, about him, that she shows to him alone.
+  const notes = (id: string, title: string) => ({ path: 'x.md', sha: 'a'.repeat(64), id: `p-${id}`, head: { title, kind: 'person' as const, about: '' }, facts: [{ id: `f-${id}`, page: `p-${id}`, date: null, text: `A note of ${title}`, links: [], linksSha: 'b'.repeat(64) }] });
+  expect(server.entryShares.show('quentin', 'rosa', null, notes('quentins1', 'Quentin'), ['f-quentins1'])).toBe('ok');
+  expect(server.entryShares.show('rosa', 'quentin', null, notes('rosas0001', 'My friend Quentin'), ['f-rosas0001'])).toBe('ok');
+  server.entryShares.answer('quentin', 'rosa', 'look');
+  expect(server.entryShares.shownTo('quentin')).toHaveLength(1);
   // A new address being proven (a code challenge in memory), a chat attachment waiting, a hold.
   expect((await w.api('POST', '/api/me/address', { ...as('quentin'), body: { address: 'quentin.new@example.org', password: PASSWORD } })).status).toBe(202);
   const upload = await w.request('POST', '/api/chat/uploads', { ...as('quentin'), headers: { 'x-upload-name': 'notes.txt', 'content-type': 'text/plain' }, raw: Buffer.from('some notes') });

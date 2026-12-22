@@ -154,6 +154,8 @@ export interface NotesOutline {
   sets: { key: string; files: number }[] | null;
   /** Left out by a workspace from before there were suggestions. */
   check?: NoteChecks;
+  /** The pages of which somebody still sees older words, by their files: the hub adds it, where the person shows notes to others. */
+  older?: string[];
 }
 
 export interface NoteFactShown extends Omit<NoteFact, 'raw' | 'links'> {
@@ -179,7 +181,9 @@ export interface NotePageShown extends Omit<NoteEntry, 'links' | 'facts'> {
  * them: what somebody else wrote is right (`confirm`), a suggestion is not followed (`keep`, or is open
  * again), and nobody is to offer that an assistant tidies up (`no-offer`). And of a fact from a tile that
  * says something else by now: the fact is right all the same (`still`), with what the tile holds now as
- * its stamp, or null when the thing is no longer in the tile (note-tiles.ts).
+ * its stamp, or null when the thing is no longer in the tile (note-tiles.ts). A page is put into its form,
+ * so that all of it has lasting ids (`ids`): what has none cannot be shown to anybody. And a page is linked
+ * with a page that somebody else shows the person, by a note of its own (`link`).
  */
 export type NoteChange =
   | { do: 'change'; path: string; fact: FactRef; text: string }
@@ -190,8 +194,57 @@ export type NoteChange =
   | { do: 'confirm'; path: string; fact: FactRef }
   | { do: 'keep'; id: string; kept: boolean }
   | { do: 'no-offer' }
-  | { do: 'still'; path: string; fact: FactRef; stamp: string | null };
+  | { do: 'still'; path: string; fact: FactRef; stamp: string | null }
+  | { do: 'ids'; path: string; sha: string }
+  | { do: 'link'; path: string; text: string; to: string; why: string };
 
 /** Why a question or a change got nothing: an assistant is working, it is another one now, not there, not valid, past a limit, some of it not to be deleted, not to be read. */
 export const NOTE_REFUSALS = ['working', 'changed', 'gone', 'invalid', 'limit', 'kept', 'unavailable'] as const;
 export type NoteRefusal = (typeof NOTE_REFUSALS)[number];
+
+// --- what is shown to somebody else ---------------------------------------------------------------
+// A page as others can get it: its head, and each fact on its own, without where it comes from, which
+// run wrote it and what is no page of the same notes. What stands here is what the hub copies.
+
+/** What goes along with the first fact of a page that somebody sees. */
+export interface ShownHead {
+  title: string;
+  kind: PageKind;
+  about: string;
+}
+
+/** One fact, with the page it is on and the pages it is linked with, by their ids. */
+export interface ShownFact {
+  page: string;
+  date: string | null;
+  text: string;
+  links: { to: string; why: string; needs: boolean }[];
+}
+
+/**
+ * Somebody else's page or fact as a link names it (`@handle/p-…`), or null for anything else. Whether the
+ * person sees it is another question, and the hub's alone (entry-shares.ts).
+ */
+export function farIn(to: string): { owner: string; entry: string } | null {
+  const [, owner, entry] = /^@([a-z0-9][a-z0-9_-]{0,39})\/([pf]-[a-z0-9]{4,32})$/.exec(to) ?? [];
+  return owner !== undefined && entry !== undefined ? { owner, entry } : null;
+}
+
+/** The facts of one page that were asked for, as they are now. Those without an id are left out: nobody can be shown one. */
+export interface PageEntries {
+  path: string;
+  /** The hash of the file: it names the words the person saw. */
+  sha: string;
+  id: string;
+  head: ShownHead;
+  facts: (EntryFact & { id: string })[];
+}
+
+/** A fact as the hub keeps it, for its owner's sake: whoever is shown it gets a `ShownFact`. */
+export interface EntryFact extends ShownFact {
+  /**
+   * The hash of its links as they stand in the file, also of those that lead nowhere: where it is the same
+   * and `links` is not, nobody changed the fact, only a page that it leads to came or went.
+   */
+  linksSha: string;
+}
