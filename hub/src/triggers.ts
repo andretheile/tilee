@@ -17,6 +17,17 @@ import type { TileFacts } from '@tilee/rules/taken';
 
 export const TRIGGER_TIMEOUT_MS = 60_000;
 
+/**
+ * Whose notes a run uses: `own`, the tile's or folder's whose chat it is by its key, or null for the
+ * board's; `read`, the keys of the tiles whose notes it may read besides, or all of them; and for the
+ * board's chat `make`, the keys of the tiles and folders to which it can pass something on.
+ */
+export interface RunNotes {
+  own: string | null;
+  read: 'all' | string[];
+  make?: string[];
+}
+
 type TriggerRequest =
   /** The board, or with `widget` that widget's folder only. */
   | { type: 'restore'; sha: string; widget?: string }
@@ -51,6 +62,11 @@ type TriggerRequest =
        * use instead of the workspace token, valid until the run ends.
        */
       runToken: string;
+      /**
+       * Assistant and routine runs only: whose notes in the workspace the run uses, which its runner
+       * opens for it; every other set is closed to it. A runner from before ignores it.
+       */
+      notes?: RunNotes;
       /** Routine runs only; `prompt` already starts with the routine's fixed line. */
       routine?: { id: string; title: string; quiet: boolean };
       /**

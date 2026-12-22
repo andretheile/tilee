@@ -84,7 +84,7 @@ import { sdkSource } from './sdk.ts';
 import { loadOrCreateSecret, Sealer, UrlSigner } from './secrets.ts';
 import { PeopleStore } from './people.ts';
 import { SharingStore } from './sharing.ts';
-import { folderByKey, folderOf, hasPinnedWidget, parseWidgetRef, tileConversation, type BoardView, type PublicEvent } from './shared/types.ts';
+import { folderByKey, isFolder, folderOf, hasPinnedWidget, parseWidgetRef, tileConversation, type BoardView, type PublicEvent } from './shared/types.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { DataStore } from './store.ts';
 import { TriggerHub } from './triggers.ts';
@@ -470,6 +470,20 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       const folder = folderOf(pinnedOf(user), widget)?.folder;
       if (folder && tileChats.get(user, folder)) return folder;
       return tileChats.get(user, widget) ? widget : null;
+    },
+    // A tile's chat has its own notes, a folder's its own and those of the tiles in it now, the board's
+    // every one, and it can pass something on to each that is or could be opened. A routine uses those of the chat it answers in; one of a tile that answers in the
+    // board's chat, since the tile has none, the tile's or its folder's all the same.
+    notesFor: (user, chat, routine) => {
+      const pinned = pinnedOf(user);
+      const widget = !chat && routine ? (parts.routines.get(user, routine)?.widget ?? null) : null;
+      const key = chat ?? (widget && !parseWidgetRef(widget) ? (folderOf(pinned, widget)?.folder ?? widget) : null);
+      if (!key) {
+        const chats = [...tileChats.list(user).map((t) => t.widget), ...pinned.map((entry) => (isFolder(entry) ? entry.folder : entry.widget))];
+        return { own: null, read: 'all', make: [...new Set(chats)].filter((w) => !parseWidgetRef(w)) };
+      }
+      const tiles = folderByKey(pinned, key)?.subTiles.map((sub) => sub.widget) ?? [];
+      return { own: key, read: tiles.filter((w) => w !== key && !parseWidgetRef(w)) };
     },
     // A tile chat's key is a tile's name or a folder's key: a folder's chat is about the folder's own tiles.
     tileChatContext: (user, key) => {

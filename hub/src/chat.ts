@@ -68,7 +68,7 @@ import {
   type RunStatus,
   runAgentLabel,
 } from './shared/types.ts';
-import type { TriggerHub, TriggerRecord } from './triggers.ts';
+import type { RunNotes, TriggerHub, TriggerRecord } from './triggers.ts';
 
 export const CHAT_TEXT_MAX = 8000;
 export const QUEUE_MAX = 5;
@@ -341,6 +341,8 @@ interface ChatHubOptions {
    * so already. Null when there is no such tile chat.
    */
   tileChatContext?(user: string, key: string): { title: string; folder: boolean; widgets: string[] | null; playbooks: string[]; introduced: string | null } | null;
+  /** Whose notes a run of `mode` assistant uses: by its tile chat's key (null: the board's chat), and by its routine's id. */
+  notesFor?(user: string, key: string | null, routine: string | null): RunNotes;
   /** The run that started in `session` was told which tile its chat is about. */
   tileChatIntroduced?(user: string, widget: string, session: string): void;
   /** A tile chat's run was found waiting after its tile chat had gone; the files its messages carried, to delete. */
@@ -1336,6 +1338,8 @@ export class ChatHub {
     const carried = attachmentsOf(source?.attachments ?? null) ?? [];
     const attachments = carried.length > 0 ? (this.#options.uploads?.(user, carried) ?? []) : [];
     const language = this.#options.language?.(user) ?? null;
+    // Whose notes it uses, by the board as it is now: a folder may have got or lost a tile.
+    const notes = mode === 'assistant' ? this.#options.notesFor?.(user, tile, next.origin === 'routine' ? next.routine_id : null) : undefined;
     const sent = triggers.send(user, {
       type: 'agent-run',
       run: next.id,
@@ -1353,6 +1357,7 @@ export class ChatHub {
       // The person's language, for the runner to tell the agent.
       ...(language ? { language } : {}),
       runToken,
+      ...(notes ? { notes } : {}),
       // The hub's own MCP endpoint, which the run's agent does not load (apps with access).
       ...(this.#options.ownMcp ? { ownMcp: this.#options.ownMcp } : {}),
       ...(next.origin === 'routine' && next.routine_id
