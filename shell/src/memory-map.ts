@@ -454,15 +454,21 @@ export function sky(pages: Pages, width: number, height: number): Sky {
   const named = chosen.length <= SKY_FEW ? chosen : chosen.slice(0, SKY_NAMED);
   // Wider apart while there is room, never closer than a finger needs.
   const room = Math.sqrt((width * height) / Math.max(1, chosen.length + named.length * 3));
-  const step = Math.max(TOUCH, Math.min(92, room));
-  const columns = Math.max(1, Math.floor((width - step / 2) / step));
-  const between = width / (columns + 0.5);
-  const line = Math.max(TOUCH, between * 0.87);
-  let rows = Math.max(1, Math.floor(height / line), Math.ceil((chosen.length + named.length * 4) / columns));
+  const grid = (step: number): Omit<Grid, 'split'> => {
+    const columns = Math.max(1, Math.floor((width - step / 2) / step));
+    const between = width / (columns + 0.5);
+    const line = Math.max(TOUCH, between * 0.87);
+    return { columns, between, line, rows: Math.max(1, Math.floor(height / line), Math.ceil((chosen.length + named.length * 4) / columns)) };
+  };
+  // On a narrow screen a name in the middle has room for none beside it: where they do not all fit like
+  // that, the middle stays free of them, and there are two columns, on a grid as fine as it may be.
+  const grids: Grid[] = [{ ...grid(Math.max(TOUCH, Math.min(92, room))), split: false }, { ...grid(TOUCH), split: true }];
   for (;;) {
-    const stars = placed(pages, chosen, named, { columns, rows, between, line });
-    if (stars) return { ...inTheMiddle(chosen.map((page) => stars.get(page.key)!), height, line), more: [...pages.values()].filter((page) => page.kind !== 'tile').length - chosen.filter((page) => page.kind !== 'tile').length };
-    rows += 2;
+    for (const each of grids) {
+      const stars = placed(pages, chosen, named, each);
+      if (stars) return { ...inTheMiddle(chosen.map((page) => stars.get(page.key)!), height, each.line), more: [...pages.values()].filter((page) => page.kind !== 'tile').length - chosen.filter((page) => page.kind !== 'tile').length };
+      each.rows += 2;
+    }
   }
 }
 
@@ -510,8 +516,17 @@ function inTheMiddle(stars: Star[], height: number, line: number): Pick<Sky, 'st
   return { stars: stars.map((star) => ({ ...star, y: Math.round((star.y + by) * 10) / 10 })), height: high };
 }
 
-function placed(pages: Pages, chosen: readonly KnownPage[], named: readonly KnownPage[], grid: { columns: number; rows: number; between: number; line: number }): Map<string, Star> | null {
-  const { columns, rows, between, line } = grid;
+/** The places a picture has: `columns` in each of `rows`, every other row half a place further. */
+interface Grid {
+  columns: number;
+  rows: number;
+  between: number;
+  line: number;
+  /** No name in the middle, so that two have room beside each other. */
+  split: boolean;
+}
+
+function placed(pages: Pages, chosen: readonly KnownPage[], named: readonly KnownPage[], { columns, rows, between, line, split }: Grid): Map<string, Star> | null {
   const middle = { x: (columns * between + between / 2) / 2, y: (rows * line) / 2 };
   const free = new Map<number, { x: number; y: number }>();
   for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) free.set(row * columns + column, { x: between * (column + 0.5 + (row % 2) / 2), y: line * (row + 0.5) });
@@ -526,6 +541,7 @@ function placed(pages: Pages, chosen: readonly KnownPage[], named: readonly Know
       if (isNamed) {
         // A name keeps inside the picture and off the other names.
         if (at.x < NAME.side || at.x > (columns + 0.5) * between - NAME.side || at.y > rows * line - NAME.below) continue;
+        if (split && Math.abs(at.x - middle.x) < NAME.side / 2) continue;
         if ([...stars.values()].some((star) => Math.abs(star.x - at.x) < NAME.side * 2 && Math.abs(star.y - at.y) < NAME.below + TOUCH / 2)) continue;
         if ([...stars.values()].some((star) => Math.hypot(star.x - at.x, star.y - at.y) < apart)) continue;
       }

@@ -172,6 +172,14 @@ describe('everything at once', () => {
     });
   }
 
+  it('on a phone names stand in two columns as soon as one below the other would be too high', () => {
+    for (const width of [328, 344, 374]) for (const [count, most] of [[4, 420], [10, 620], [SKY_FEW, 1000]] as const) {
+      const { stars, height } = sky(many(count), width, 420);
+      expect(height, `${count} on ${width}`).toBeLessThanOrEqual(most);
+      expect(new Set(stars.map((star) => star.x)).size, `${count} on ${width}`).toBeGreaterThan(1);
+    }
+  });
+
   it('is the same picture for the same notes, in the order of the list, and names the most linked', () => {
     const [one, other] = [sky(many(120), 800, 600), sky(many(120), 800, 600)];
     expect(one).toEqual(other);
