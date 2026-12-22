@@ -19,6 +19,8 @@ import { language, t, useLanguage, type Language } from '../i18n/index.ts';
 import { BackToBoard, EditNotice, firstSteps, ToTop, TopBar } from './Chrome.tsx';
 import { usePageChat } from './Chat.tsx';
 import { PageFoot } from './Foot.tsx';
+import { hasAssistantHere } from './Knows.tsx';
+import { MemoryCard, memoryFits } from './MemoryCard.tsx';
 import { CheckIcon, KeyIcon, PlugIcon, SearchIcon, SpinnerIcon, SparkIcon } from './icons.tsx';
 import { BarOrnament } from './Ornament.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
@@ -162,6 +164,8 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   const loading = source === null && !(q ? searchError : allError);
   const chat = usePageChat({ board, state, client, tokens });
   const ideaFilter = !noBuilder && (filter === 'all' || filter === 'ideas');
+  // Ready-made too, but no entry anybody else could take: the page's own card (MemoryCard.tsx).
+  const memory = hasAssistantHere(board, state) && (!q || memoryFits(q)) ? <MemoryCard key="memory" board={board} client={client} /> : null;
 
   return (
     <div className="page page-sub gallery-page" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
@@ -213,7 +217,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
           </label>
         </div>
         <p className="sr-only" role="status" aria-live="polite">
-          {q && found?.q === q ? t('{n} tile found|{n} tiles found', { n: entries.length }) : ''}
+          {q && found?.q === q ? t('{n} tile found|{n} tiles found', { n: entries.length + (memory ? 1 : 0) }) : ''}
         </p>
         {(q ? searchError : allError) && (
           <p className="panel-notice" data-tone="danger" role="alert">
@@ -223,7 +227,8 @@ export function GalleryView({ board, tokens, state, client }: Props) {
         {loading && <p className="sub-empty">{t('Loading…')}</p>}
 
         {source && q && filter !== 'ideas' && (
-          <GallerySection heading={t('Tiles that fit')} empty={t('No tile here fits “{q}”.', { q })} count={entries.length} id="gallery-found">
+          <GallerySection heading={t('Tiles that fit')} empty={t('No tile here fits “{q}”.', { q })} count={entries.length + (memory ? 1 : 0)} id="gallery-found">
+            {memory}
             {entries.map((entry) => (
               <EntryCard key={entry.id} entry={entry} {...cardProps} />
             ))}
@@ -249,9 +254,10 @@ export function GalleryView({ board, tokens, state, client }: Props) {
             heading={t('Starters')}
             text={t('They come with {app} and work without an account, a key or a secret.', { app: board.appName })}
             empty={t('No starters are shown on this server.')}
-            count={starters.length}
+            count={starters.length + (memory ? 1 : 0)}
             id="gallery-starters"
           >
+            {memory}
             {starters.map((entry) => (
               <EntryCard key={entry.id} entry={entry} {...cardProps} starterSaid />
             ))}

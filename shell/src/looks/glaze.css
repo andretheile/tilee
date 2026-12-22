@@ -898,6 +898,20 @@
   }
 }
 
+/* ---------------------------------------------------------------- what the assistant knows, as a picture */
+
+/* Small tiles in the tones of the glaze. Yellow stays with what is due today. */
+:root[data-style='glaze'] :is(.memory-rest, .memory, .memory-example) {
+  --memory-mark-bg: var(--pale);
+  --memory-mark-line: var(--glaze-half);
+  --memory-centre-bg: var(--day);
+  --memory-centre-fg: var(--day-fg);
+}
+
+:root[data-style='glaze'] .memory-mark:not([data-kind='person']) {
+  border-radius: var(--radius-m);
+}
+
 /* ---------------------------------------------------------------- its card in the settings */
 
 /* The day in its glaze, two white tiles and two of the pattern. */

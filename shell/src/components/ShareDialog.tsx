@@ -6,7 +6,7 @@
 // here: sharing needs a session, never the workspace token.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Audience, BoardResponse, PageAuthor, ShareAccess, SiteInfo, ThemeTokens } from '@tilee/hub/shared';
+import { hasOwnPage, type Audience, type BoardResponse, type PageAuthor, type ShareAccess, type SiteInfo, type ThemeTokens } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
@@ -59,10 +59,9 @@ export function useSharing(board: BoardResponse, state: ClientState, client: Boa
     server && !name.startsWith('@') ? { audience: state.shares?.widgets[name], onShare } : {};
   const pages = server && board.pages === true;
   const widget = open ? board.widgets[open.name] : undefined;
-  const kind = widget?.manifest.kind;
-  // Copies for others are the builder's work: not for an embed or a site, not without a workspace,
+  // Copies for others are the builder's work: only of a tile with a page of its own, not without a workspace,
   // and not for a person whose builder an administrator switched off.
-  const copies = kind !== 'embed' && kind !== 'site' && state.workspaceMode !== 'hub' && !state.noBuilder;
+  const copies = hasOwnPage(widget?.manifest) && state.workspaceMode !== 'hub' && !state.noBuilder;
   const dialog =
     server && open !== null ? (
       <ShareDialog
@@ -77,7 +76,7 @@ export function useSharing(board: BoardResponse, state: ClientState, client: Boa
         onClose={close}
         onPageSettings={onPageSettings}
         pages={pages}
-        site={kind === 'site' ? (widget?.site ?? { name: '', public: null }) : undefined}
+        site={widget?.manifest.kind === 'site' ? (widget?.site ?? { name: '', public: null }) : undefined}
         peopleOffer={widget?.peopleOffer}
         tellsAwake={board.workspace?.sleep?.possible === true ? awakeHint(widget?.manifest.queries) : null}
       />

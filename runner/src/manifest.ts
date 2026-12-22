@@ -1,6 +1,6 @@
 // Reads the scripts of every widget: `refresh` in widget.json, with the secrets it declares and
-// whether it writes the file space, `connect`, and `jobs`. An embed and a site have no data and no
-// refresh script.
+// whether it writes the file space, `connect`, and `jobs`. A tile without a page of its own has no
+// data and no refresh script.
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -13,6 +13,7 @@ import type { ExecUser } from './exec.ts';
 import { readIntake } from '@tilee/rules/intake';
 import { readAsk, type JobAsk } from '@tilee/rules/job-ask';
 import { readWindow, windowsOverLimit, type RefreshWindow } from '@tilee/rules/refresh-window';
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 
 /** A script inside a widget's folder, started without a shell. */
 export interface ScriptSpec {
@@ -189,6 +190,7 @@ export async function resolveRefresh(widget: string, widgetDir: string, refresh:
   if (manifest.kind === 'embed') return { widget, command, error: 'an embed has no data, so it has no refresh script; remove "refresh"' };
   // A site's tile shows sites/<name>/ and has no data either; a job builds a site's files.
   if (manifest.kind === 'site') return { widget, command, error: 'a site has no data, so it has no refresh script; remove "refresh" (a job of another widget can build its files)' };
+  if (!hasOwnPage(manifest)) return { widget, command, error: 'this tile shows what the assistant knows and has no data, so it has no refresh script; remove "refresh"' };
   if (typeof refresh !== 'object' || Array.isArray(refresh) || !command) {
     return { widget, command, error: '"refresh.command" must be a non-empty string' };
   }
@@ -309,7 +311,7 @@ export async function readManifest(file: string, files?: RepoFiles): Promise<Rec
  * (queries, or `database: true` on its refresh script, a job, or its connect script).
  */
 export function manifestNeedsDatabase(manifest: Record<string, unknown>): boolean {
-  if (manifest.kind === 'embed' || manifest.kind === 'site') return false;
+  if (!hasOwnPage(manifest)) return false;
   if (manifest.queries && typeof manifest.queries === 'object' && !Array.isArray(manifest.queries) && Object.keys(manifest.queries).length > 0) return true;
   const r = manifest.refresh as { database?: unknown } | undefined;
   if (r && typeof r === 'object' && !Array.isArray(r) && r.database === true) return true;

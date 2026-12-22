@@ -306,10 +306,13 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'problem.site_no_name': () => t('a site needs "site": the name of its folder under sites/'),
   'problem.site_not_read': () => t('site is only read when "kind" is "site"; it is ignored'),
   'problem.site_no_data': () => t('a site has no data, so its refresh, connect, queries and jobs are ignored'),
+  'problem.memory_no_data': () => t('a tile of what the assistant knows has no data and no script; all it needs beside "kind" is its title and size, and the rest is ignored'),
+  'problem.memory_html': () => t('this tile shows what the assistant knows, not a document; this file is ignored'),
+  'problem.memory_twice': (v) => t('a board has one tile of what the assistant knows, and "{name}" is it; this one is not shown', v),
   'problem.people_not_true': () =>
     t('"people" is true (the tile is made to know the people it is shared with; its owner switches that on in the share dialog) or left out; it is ignored'),
   'problem.takes': (v) => t('"takes" is one line of at most {n} characters that says what the assistant can put into the tile from a file or a picture; it is ignored', v),
-  'problem.people_kind': () => t('an embed or a site cannot know its people; "people" is ignored'),
+  'problem.people_kind': () => t('only a tile with a page of its own can know its people; "people" is ignored'),
   'problem.runs_at_name': () => t("runsAt is the name of one of your connectors (lower-case letters, digits and -, starting with a letter, at most 40 characters); the refresh script runs nowhere until it is"),
   'problem.runs_at_no_refresh': () => t("runsAt says where a refresh script runs, and this tile has none; it is ignored"),
   'problem.reaches_without_runs_at': () => t("reaches is read only with runsAt; it is ignored"),
@@ -807,6 +810,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'library.problem.widget_json': (v) => t('widget.json is not accepted as it is: {problem}', vals(v)),
   'library.problem.embed': () => t('An embed shows another site and has no page of its own, so it cannot be offered.'),
   'library.problem.site': () => t('A site of an account shows its own files and has no page of its own, so it cannot be offered.'),
+  'library.problem.memory': () => t('A tile of what the assistant knows is for its owner alone, so it cannot be offered.'),
   'library.problem.jobs': () => t('A tile with jobs can be offered only when it runs a project of packages of your workspace that is ready.'),
   'library.problem.script_missing': (v) => t('widget.json names {command}, which is not in this offer.', vals(v)),
   'library.problem.not_named': () => t('widget.json does not name this script; an offer holds only the scripts its widget.json names.'),
@@ -865,6 +869,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
 
   // --- Taking from the library (runner) ----------------------------
   'take.no_name': (v) => t('There is no free name for {name}: widgets/{name}/ and the next 49 names are taken.', vals(v)),
+  'take.memory_there': (v) => t('The board has this tile already, or it was taken off the board and waits under +: widgets/{name}/.', vals(v)),
   'take.no_commits': () => t('The workspace repository has no commits yet, so nothing can be added to it.'),
   'take.failed': (v) => t('The tile could not be added: {error}', vals(v)),
   'take.unplaced': (v) => t('{title} was added, but its tile could not be placed: board.json is not a board to add to.', vals(v)),

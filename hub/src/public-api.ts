@@ -4,6 +4,7 @@
 // address, and open event streams per link and per link and client address.
 
 import type { Context, Hono, MiddlewareHandler } from 'hono';
+import { tileReach } from '@tilee/rules/tile-kinds';
 import { shownRevision } from './given-files.ts';
 import { clientKey, type Env } from './auth.ts';
 import { publicWidgetUrl, type HubContext, type ServerParts } from './context.ts';
@@ -91,8 +92,8 @@ export async function publicTarget(server: ServerParts, token: string): Promise<
   if (!widget || !owner || server.accounts.suspended(owner.id)) return null;
   // An embed is shown only while its owner allows its host.
   if (widget.manifest.kind === 'embed' && !embedInfo(server, link.owner, widget.manifest)?.allowed) return null;
-  // A site has no public link: it is public on its owner's page, at its own address.
-  if (widget.manifest.kind === 'site') return null;
+  // Some never have a public link: a site is public on its owner's page, at its own address.
+  if (tileReach(widget.manifest) !== 'anyone') return null;
   // Its pictures are part of what the frame shows.
   return { link, ownerName: owner.name, manifest: viewerManifest(widget.manifest), revision: shownRevision(server.givenFiles, link.owner, link.widget, widget.revision) };
 }

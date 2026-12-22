@@ -23,10 +23,12 @@ import path from 'node:path';
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from '@playwright/test';
 import { test } from '../support/browser.ts';
 import { StandInProvisioner, type StandInJob } from '../../hub/test/stand-in-provisioner.ts';
+import { memoryManifest } from '../../rules/tile-kinds.ts';
 import { FakeRunner, type AgentState, type FakeRunnerOptions, type Files } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, pinned, signIn } from '../support/server.ts';
 import { G } from '../support/german.ts';
+import { notedPage } from '../support/known-pages.ts';
 import { boardHistory, noticeOf, openNotices, openSetting, tileMenuEntry } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
@@ -238,6 +240,34 @@ test('the board of a sleeping workspace opens at once and says that it is waking
   await finishWake(ada, start);
   await expect(page.locator('.ws-offline')).toHaveCount(0);
   expect(listed(ada.handle)).toMatch(/^\S+\s+awake\s.*woke for page/);
+});
+
+test('the tile of what the assistant knows says that the workspace is starting, and asks it once it is there', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const ada = await person(browser, 'memory', { notes: { 'memory/board/emil.md': notedPage('emil00', 'Emil', 'person', 'Your son.', [{ text: 'Likes the slide by the lake.', ago: 1 }]) } });
+  const board = files();
+  await ada.runner.commit('Memory', {
+    ...board,
+    'board.json': JSON.stringify({ version: 1, title: 'Sleepy board', pinned: [{ widget: 'memory', x: 0, y: 0, w: 4, h: 4 }] }),
+    'widgets/memory/widget.json': memoryManifest(),
+  });
+  await putToSleep(ada);
+
+  const from = env.stand.jobs.length;
+  const page = await ada.context.newPage();
+  await page.goto('/');
+  const rest = page.getByTestId('memory-rest');
+  await expect(rest).toHaveText('Your workspace is starting.');
+  const start = await nextStart(ada.handle, from);
+  // At rest it only waits; opened, its request does.
+  const asked = () => ada.runner.received.filter((trigger) => trigger.type.startsWith('notes-'));
+  expect(asked()).toHaveLength(0);
+  await rest.click();
+  await expect(page.locator('.memory-empty')).toContainText('Waiting for your workspace…');
+  await finishWake(ada, start);
+  await expect(page.getByTestId('memory-picture').getByRole('button', { name: 'Emil, Person' })).toBeVisible();
+  await page.goto('/');
+  await expect(rest.locator('.memory-line')).toHaveText('Likes the slide by the lake.');
 });
 
 test('a message and a job started while the workspace wakes say beside themselves that they wait, and are carried out once its runner is there', async ({ browser }) => {

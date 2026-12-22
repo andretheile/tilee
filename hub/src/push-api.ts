@@ -17,6 +17,7 @@
 // a chat and can change no widget but the address's own.
 
 import type { Context, Hono, MiddlewareHandler } from 'hono';
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import type { Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { megabytes, writeData } from './data-write.ts';
@@ -62,7 +63,7 @@ export function registerPushIntake(
     if (!record || server.accounts.suspended(record.owner)) return notFound(c);
     // Belt and braces: an address is deleted when its widget leaves the published board (shares.ts).
     const widget = (await server.snapshots.get(record.owner, 'published'))?.snapshot.widgets[record.widget];
-    if (!widget || widget.manifest.kind === 'embed' || widget.manifest.kind === 'site') return notFound(c);
+    if (!widget || !hasOwnPage(widget.manifest)) return notFound(c);
     if (!limiter.take(record.hash)) {
       c.header('Retry-After', String(Math.max(1, Math.ceil(limiter.retryAfterMs(record.hash) / 1000))));
       return apiError(c, 429, 'too_many_pushes', `at most ${PUSHES_PER_MINUTE} pushes a minute to one address; try again in a minute`);
@@ -74,7 +75,7 @@ export function registerPushIntake(
       const now = server.push.byToken(token);
       const shown = server.snapshots.current(record.owner, 'published')?.snapshot.widgets[record.widget];
       const same = now !== null && now.hash === record.hash && now.owner === record.owner && now.widget === record.widget;
-      return same && shown && shown.manifest.kind !== 'embed' && shown.manifest.kind !== 'site' ? null : notFound(c);
+      return same && shown && hasOwnPage(shown.manifest) ? null : notFound(c);
     };
     // Written as a script's or an agent's change is: nobody is recorded as the one who made it. The
     // owner's board, the people it is shared with and its public page follow along.
@@ -129,6 +130,7 @@ export function registerPushRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     if (widget.manifest.kind === 'embed') return apiError(c, 409, 'no_data', `"${name}" shows another site and has no data, so it cannot have a push address`);
     if (widget.manifest.kind === 'site') return apiError(c, 409, 'no_data', `"${name}" shows a site of sites/ and has no data, so it cannot have a push address`);
+    if (!hasOwnPage(widget.manifest)) return apiError(c, 409, 'no_data', `"${name}" has no data of its own, so it cannot have a push address`);
     const { record } = server.push.create(owner, name);
     bus.publish(owner, { event: 'push-addresses', data: {} });
     return c.json({ url: pushUrl(ctx.config.publicOrigin, record.token) }, 201);

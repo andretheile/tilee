@@ -33,6 +33,7 @@ import { FakeNotes } from './fake-notes.ts';
 import { openSealed, readTriggers } from './triggers.ts';
 import { takenHash, tileFacts, type TileFacts } from '../../rules/taken.ts';
 import { TAKE_FILE, WIDGET_NAME_PATTERN, type PinnedTile } from '../../rules/board-rules.ts';
+import { MEMORY_TILE, memoryManifest, tileKind } from '../../rules/tile-kinds.ts';
 import { isSnapshotPath, playbookOf } from '../../rules/snapshot.ts';
 
 export type Files = Record<string, string>;
@@ -79,6 +80,7 @@ export interface Trigger {
     | 'job-start'
     | 'job-stop'
     | 'library-take'
+    | 'memory-tile'
     | 'library-update-check'
     | 'library-update'
     | 'sleep'
@@ -1130,13 +1132,8 @@ export class FakeRunner {
     if (!manifest || manifest.queries !== undefined || ((manifest.jobs !== undefined || manifest.project !== undefined) && !vouched) || manifest.kind === 'embed' || manifest.embed !== undefined || paths.some((p) => !named.has(p))) {
       return { ok: false, message: 'library-take: widget.json declares what an entry may not have, or a script it does not name' };
     }
-    const taken = new Set([...(trigger.avoid ?? []), ...[...Object.keys(this.draft), ...Object.keys(this.head?.files ?? {})].map((p) => p.split('/')).filter((p) => p[0] === 'widgets' && p.length >= 3).map((p) => p[1]!)]);
-    let name: string | null = null;
-    for (let n = 1; n <= 50 && !name; n++) {
-      const suffix = n === 1 ? '' : `-${n}`;
-      const candidate = `${trigger.name.slice(0, 40 - suffix.length).replace(/-+$/, '')}${suffix}`;
-      if (WIDGET_NAME_PATTERN.test(candidate) && !taken.has(candidate)) name = candidate;
-    }
+    const taken = this.#takenNames(trigger);
+    let name = this.#freeName(trigger.name, taken);
     if (name && trigger.playbook) {
       // A name is free only while its playbook's file is too.
       for (let n = 1; n <= 50; n++) {
@@ -1151,23 +1148,51 @@ export class FakeRunner {
     if (!name) return { ok: false, message: `There is no free name for ${trigger.name}: widgets/${trigger.name}/ and the next 49 names are taken.`, messageSaid: { code: 'take.no_name', values: { name: trigger.name } } };
     const next: Files = { ...this.draft };
     for (const f of files) next[`widgets/${name}/${f.path}`] = f.content;
-    if (trigger.place !== false) {
-      const board = JSON.parse(next['board.json'] ?? '{"version":1}') as { pinned?: { widget: string; x: number; y: number; w: number; h: number }[] };
-      const pinned = board.pinned ?? [];
-      const size = (JSON.parse(next[`widgets/${name}/widget.json`] ?? '{}') as { size?: { w: number; h: number } }).size ?? { w: 4, h: 3 };
-      search: for (let y = 0; ; y++) {
-        for (let x = 0; x + size.w <= 12; x++) {
-          if (!pinned.some((t) => x < t.x + t.w && t.x < x + size.w && y < t.y + t.h && t.y < y + size.h)) {
-            board.pinned = [...pinned, { widget: name, x, y, w: size.w, h: size.h }];
-            break search;
-          }
-        }
-      }
-      next['board.json'] = JSON.stringify(board, null, 2);
-    }
+    if (trigger.place !== false) this.#place(next, name);
     if (trigger.playbook) next[`playbooks/${name}.md`] = trigger.playbook.text;
     // By the folder, never by the title another account wrote.
     await this.commit(trigger.playbook ? `Add widgets/${name}/ and playbooks/${name}.md from the library` : `Add widgets/${name}/ from the library`, next, new Date().toISOString(), 'runner');
+    return { ok: true, message: '', widget: name };
+  }
+
+  /** The names a new tile may not have: those the hub keeps something for, and those in the folder or its last commit. */
+  #takenNames(trigger: Trigger): Set<string> {
+    return new Set([...(trigger.avoid ?? []), ...[...Object.keys(this.draft), ...Object.keys(this.head?.files ?? {})].map((p) => p.split('/')).filter((p) => p[0] === 'widgets' && p.length >= 3).map((p) => p[1]!)]);
+  }
+
+  #freeName(wanted: string, taken: ReadonlySet<string>): string | null {
+    for (let n = 1; n <= 50; n++) {
+      const suffix = n === 1 ? '' : `-${n}`;
+      const candidate = `${wanted.slice(0, 40 - suffix.length).replace(/-+$/, '')}${suffix}`;
+      if (WIDGET_NAME_PATTERN.test(candidate) && !taken.has(candidate)) return candidate;
+    }
+    return null;
+  }
+
+  /** The tile of a new widget in board.json, in the first free spot. */
+  #place(next: Files, name: string): void {
+    const board = JSON.parse(next['board.json'] ?? '{"version":1}') as { pinned?: { widget: string; x: number; y: number; w: number; h: number }[] };
+    const pinned = board.pinned ?? [];
+    const size = (JSON.parse(next[`widgets/${name}/widget.json`] ?? '{}') as { size?: { w: number; h: number } }).size ?? { w: 4, h: 3 };
+    search: for (let y = 0; ; y++) {
+      for (let x = 0; x + size.w <= 12; x++) {
+        if (!pinned.some((t) => x < t.x + t.w && t.x < x + size.w && y < t.y + t.h && t.y < y + size.h)) {
+          board.pinned = [...pinned, { widget: name, x, y, w: size.w, h: size.h }];
+          break search;
+        }
+      }
+    }
+    next['board.json'] = JSON.stringify(board, null, 2);
+  }
+
+  /** As the real runner does it (runner/src/take.ts): the tile of what the assistant knows, one per board. */
+  async takeMemoryTile(trigger: Trigger): Promise<{ ok: boolean; message?: string; messageSaid?: Said; widget?: string }> {
+    const there = Object.keys(this.draft).find((p) => /^widgets\/[^/]+\/widget\.json$/.test(p) && tileKind(JSON.parse(this.draft[p]!)) === 'memory');
+    if (there) return { ok: false, message: 'The board has one already.', messageSaid: { code: 'take.memory_there', values: { name: there.split('/')[1]! } } };
+    const name = this.#freeName(MEMORY_TILE, this.#takenNames(trigger))!;
+    const next: Files = { ...this.draft, [`widgets/${name}/widget.json`]: memoryManifest() };
+    this.#place(next, name);
+    await this.commit(`Add widgets/${name}/, what the assistant knows`, next, new Date().toISOString(), 'runner');
     return { ok: true, message: '', widget: name };
   }
 
@@ -1432,8 +1457,8 @@ export class FakeRunner {
     this.#stream = controller;
     this.#connected = (async () => {
       const res = await fetch(`${this.hubUrl}/api/workspace/triggers`, {
-        // As the real runner says it: it knows folders, and what a tile reads by itself (runner/src/hub.ts).
-        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'folders, notes, intake' },
+        // As the real runner says it (runner/src/hub.ts).
+        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'folders, notes, intake, memory' },
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(`trigger stream answered ${res.status}`);
@@ -1545,6 +1570,8 @@ export class FakeRunner {
         result = (this.#options.onEdit ? await this.#options.onEdit(trigger, this) : undefined) ?? (await this.applyEdit(trigger));
       } else if (trigger.type === 'library-take') {
         result = (this.#options.onTake ? await this.#options.onTake(trigger, this) : undefined) ?? (await this.takeEntry(trigger));
+      } else if (trigger.type === 'memory-tile') {
+        result = await this.takeMemoryTile(trigger);
       } else if (trigger.type === 'library-update-check') {
         result = this.checkUpdate(trigger);
       } else if (trigger.type === 'library-update') {

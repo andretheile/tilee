@@ -25,6 +25,7 @@ import {
   SNAPSHOT_TOP_FILES,
   SNAPSHOT_WIDGET_FILES,
 } from '@tilee/rules/snapshot';
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { MAX_WIDGETS, WIDGET_NAME, widgetOf } from './limits.ts';
 
 /** A problem the hub adds to the view's problems. */
@@ -95,20 +96,19 @@ type ReadFiles = (files: readonly Candidate[]) => Promise<Map<string, Buffer>>;
 /** The name of a secret whose value is in a file's text, or null. */
 type SecretGuard = (text: string) => string | null;
 
-/** The widgets whose widget.json says `"kind": "embed"`. */
-function embedsOf(texts: ReadonlyMap<string, string>): Set<string> {
-  const embeds = new Set<string>();
+/** The widgets that have no page of their own: what lies there as index.html is never sent. */
+function pagelessOf(texts: ReadonlyMap<string, string>): Set<string> {
+  const pageless = new Set<string>();
   for (const [p, text] of texts) {
     if (path.posix.basename(p) !== 'widget.json') continue;
     try {
       const m = JSON.parse(text) as { kind?: unknown } | null;
-      // A site has no document either: the hub serves sites/<name>/.
-      if (m && typeof m === 'object' && (m.kind === 'embed' || m.kind === 'site')) embeds.add(widgetOf(p) ?? '');
+      if (!hasOwnPage(m)) pageless.add(widgetOf(p) ?? '');
     } catch {
       // not JSON: the hub reports it
     }
   }
-  return embeds;
+  return pageless;
 }
 
 const MB = 1024 * 1024;
@@ -176,7 +176,7 @@ export async function selectFiles(candidates: readonly Candidate[], read: ReadFi
     const buffer = contents.get(c.path);
     if (buffer) texts.set(c.path, buffer.toString('utf8')); // else it vanished between listing and reading
   }
-  const embeds = embedsOf(texts);
+  const pageless = pagelessOf(texts);
 
   // Group by widget (null for the top files) and add whole groups while they fit.
   const groups = new Map<string | null, Array<{ path: string; text: string; size: number }>>();
@@ -188,7 +188,7 @@ export async function selectFiles(candidates: readonly Candidate[], read: ReadFi
       skipped.push({ path: c.path, reason: tooLarge(c.path, size) });
       continue;
     }
-    if (path.posix.basename(c.path) === 'index.html' && embeds.has(widgetOf(c.path) ?? '')) continue;
+    if (path.posix.basename(c.path) === 'index.html' && pageless.has(widgetOf(c.path) ?? '')) continue;
     const secret = guard?.(text);
     if (secret) {
       skipped.push({ path: c.path, reason: `it contains the value of the secret ${secret}, and a secret never goes into a widget file` });

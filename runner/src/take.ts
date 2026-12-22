@@ -29,8 +29,10 @@ import type { Git } from './git.ts';
 import { WIDGET_NAME } from './limits.ts';
 import { SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';
 import { takenHash, tileFacts, type TakenFile, type TileFacts } from '@tilee/rules/taken';
+import { MEMORY_TILE, memoryManifest, tileKind } from '@tilee/rules/tile-kinds';
 import { candidate, entryShapeProblem, manifestSize, TAKE_FILE, TAKE_FILE_MAX_BYTES, TAKE_MAX_FILES, TAKE_MAX_TRIES, TAKE_TOTAL_MAX_BYTES, withTile } from '@tilee/rules/board-rules';
 import { say, type Said, type Sentence } from './said.ts';
+import { readManifest } from './manifest.ts';
 import { groupWritable } from './tooling.ts';
 
 // What a take may bring, and its sizes, are rules the hub applies to a take into a board that
@@ -186,7 +188,7 @@ function sizeOf(files: TakeRequest['files']): { w: number; h: number } | null {
  * git log. The caller holds the git lock. A failure moves no ref; the
  * objects written before it are harmless.
  */
-export async function takeEntry(git: Git, take: TakeRequest): Promise<TakeResult> {
+export async function takeEntry(git: Git, take: TakeRequest, message?: (name: string) => string): Promise<TakeResult> {
   const head = await git.head();
   if (!head) return result(false, say('take.no_commits'));
   try {
@@ -224,8 +226,9 @@ export async function takeEntry(git: Git, take: TakeRequest): Promise<TakeResult
     let rootRecords = root.filter((r) => r.name !== 'widgets').concat({ mode: '040000', type: 'tree', oid: widgetsTree, name: 'widgets' });
     if (take.playbook) rootRecords = await withPlaybook(git, rootRecords, playbooks, name, take.playbook.text);
     const placed = take.place ? await placeTile(git, root, rootRecords, name, sizeOf(take.files)) : { records: rootRecords, unplaced: false, later: false };
-    const message = take.playbook ? `Add widgets/${name}/ and playbooks/${name}.md from the library` : `Add widgets/${name}/ from the library`; // said-ignore: a commit message
-    const commit = await commitTree(git, head, placed.records, message, 'library');
+    // said-ignore: commit messages
+    const words = message ? message(name) : take.playbook ? `Add widgets/${name}/ and playbooks/${name}.md from the library` : `Add widgets/${name}/ from the library`;
+    const commit = await commitTree(git, head, placed.records, words, 'library');
     let unplaced = placed.unplaced;
     if (placed.later && !(await placeLater(git, name, sizeOf(take.files)))) unplaced = true;
     if (unplaced) return result(true, say('take.unplaced', { title: take.title }), { widget: name, commit });
@@ -234,6 +237,34 @@ export async function takeEntry(git: Git, take: TakeRequest): Promise<TakeResult
     const text = ((error as { stderr?: string }).stderr || (error as Error).message || String(error)).trim().slice(0, ERROR_MAX);
     return result(false, say('take.failed', { error: text }));
   }
+}
+
+/**
+ * The trigger `memory-tile`: the person's press that puts the tile of what their assistant knows onto the
+ * board. Nothing of it comes from outside but the names to keep off (`avoid`, as a take's): the runner
+ * writes the widget.json itself (rules/tile-kinds.ts), and nothing else, where a take writes its files. A
+ * board has one: while a folder holds one, on the board or off it, nothing is written.
+ */
+export async function takeMemoryTile(git: Git, trigger: Record<string, unknown>): Promise<TakeResult> {
+  const avoid = trigger.avoid === undefined ? [] : trigger.avoid;
+  if (!Array.isArray(avoid) || avoid.length > AVOID_MAX) return { ok: false, message: `memory-tile needs "avoid" to be a list of at most ${AVOID_MAX} names` };
+  const folders = (await git.files.list('widgets').catch(() => [])).filter((f) => f.type === 'dir' && WIDGET_NAME.test(f.name));
+  for (const { name } of folders) {
+    const manifest = await readManifest(`widgets/${name}/widget.json`, git.files);
+    if (typeof manifest === 'object' && tileKind(manifest) === 'memory') return result(false, say('take.memory_there', { name }));
+  }
+  const take: TakeRequest = {
+    entry: '',
+    project: null,
+    version: null,
+    title: 'Memory',
+    name: MEMORY_TILE,
+    avoid: new Set(avoid.filter((n): n is string => typeof n === 'string' && WIDGET_NAME.test(n))),
+    files: [{ path: 'widget.json', content: memoryManifest() }],
+    place: true,
+    playbook: null,
+  };
+  return takeEntry(git, take, (name) => `Add widgets/${name}/, what the assistant knows`); // said-ignore: a commit message
 }
 
 /**

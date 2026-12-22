@@ -955,6 +955,36 @@
   }
 }
 
+/* ---------------------------------------------------------------- what the assistant knows, as a picture */
+
+/* Drawn with the ink on the paper: a mark is its outline, the one in the middle is filled. */
+:root[data-style='lines'] :is(.memory-rest, .memory, .memory-example) {
+  --memory-mark-bg: var(--board-surface);
+  --memory-mark-line: var(--board-fg);
+  --memory-centre-bg: var(--board-fg);
+  --memory-centre-fg: var(--board-surface);
+  --memory-link: var(--board-fg);
+  --memory-side: color-mix(in srgb, var(--board-fg) 55%, var(--board-surface));
+}
+
+:root[data-style='lines'] .memory-mark {
+  border-width: 2px;
+}
+
+:root[data-style='lines'] .memory-mark:not([data-kind='person']) {
+  border-radius: 0;
+}
+
+:root[data-style='lines'] .memory-lines .memory-side {
+  stroke-dasharray: 1.5 4;
+  stroke-width: 2;
+}
+
+:root[data-style='lines'] .memory-page .knows-page-head h3 {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
 /* ---------------------------------------------------------------- its card in the settings */
 
 /* The list at the left with its lines, one open tile at the right on the paler ground. */

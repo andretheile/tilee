@@ -1,6 +1,7 @@
 // Where a user's board comes from: the watched folder in local mode, the uploaded snapshots in
 // server mode. The API and the widget server only talk to this interface.
 
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { problemOf, say } from './said.ts';
 import type { HubConfig } from './config.ts';
 import { workspaceFor } from './context.ts';
@@ -71,8 +72,7 @@ export function snapshotBoards(snapshots: SnapshotStore): BoardSource {
     async html(user, name, view) {
       const loaded = await snapshots.get(user, view);
       // An embed and a site have no document, even when a file of that name was uploaded.
-      const kind = loaded?.snapshot.widgets[name]?.manifest.kind;
-      if (kind === 'embed' || kind === 'site') return null;
+      if (!hasOwnPage(loaded?.snapshot.widgets[name]?.manifest)) return null;
       return loaded?.html.get(name) ?? null;
     },
     async theme(user, view) {

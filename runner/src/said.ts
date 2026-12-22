@@ -215,6 +215,7 @@ export const RUNNER_SAID = {
 
   // --- Taking from the library -----------------------------------------------------------------------
   'take.no_name': 'There is no free name for {name}: widgets/{name}/ and the next 49 names are taken.',
+  'take.memory_there': 'The board has this tile already, or it was taken off the board and waits under +: widgets/{name}/.',
   'take.no_commits': 'The workspace repository has no commits yet, so nothing can be added to it.',
   'take.failed': 'The tile could not be added: {error}',
   'take.unplaced': '{title} was added, but its tile could not be placed: board.json is not a board to add to.',

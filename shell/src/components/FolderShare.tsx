@@ -6,7 +6,7 @@
 // and ends its share as before.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { isFolder, parseWidgetRef, type Audience, type BoardResponse, type PinnedEntry, type PinnedFolder, type ShareAccess, type SharesResponse } from '@tilee/hub/shared';
+import { isFolder, parseWidgetRef, tileReach, type Audience, type BoardResponse, type PinnedEntry, type PinnedFolder, type ShareAccess, type SharesResponse } from '@tilee/hub/shared';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { checkFolderName, folderKeyFor, NEW_FOLDER_SIZE, withoutTile } from '../folders.ts';
 import { firstFree } from '../layout.ts';
@@ -38,7 +38,8 @@ function sortTiles(folder: PinnedFolder, board: BoardResponse, state: ClientStat
     }
     const manifest = board.widgets[widget]?.manifest;
     const title = shownTitle(manifest) ?? widget;
-    if (manifest?.kind === 'site') out.left.push({ widget, title, why: t('A site is shown to others only on your page.') });
+    if (tileReach(manifest) === 'owner') out.left.push({ widget, title, why: t('It shows what your assistant knows, for you alone.') });
+    else if (tileReach(manifest) === 'page') out.left.push({ widget, title, why: t('A site is shown to others only on your page.') });
     else if (published !== null && !published.has(widget)) out.left.push({ widget, title, why: t('Your agent has not committed it yet.') });
     else out.own.push({ widget, title });
   }
@@ -243,8 +244,8 @@ function shareKey(audience: SharedAlike): string {
  * when they are not, when there is no other own tile, or when the tile has all of it already.
  */
 export function folderAudience(folder: PinnedFolder, added: string, board: BoardResponse, shares: SharesResponse | null): SharedAlike | null {
-  if (!shares || parseWidgetRef(added) || board.widgets[added]?.manifest.kind === 'site') return null;
-  const others = folder.subTiles.map((s) => s.widget).filter((w) => w !== added && !parseWidgetRef(w) && board.widgets[w]?.manifest.kind !== 'site');
+  if (!shares || parseWidgetRef(added) || tileReach(board.widgets[added]?.manifest) !== 'anyone') return null;
+  const others = folder.subTiles.map((s) => s.widget).filter((w) => w !== added && !parseWidgetRef(w) && tileReach(board.widgets[w]?.manifest) === 'anyone');
   if (others.length === 0) return null;
   const nobody: SharedAlike = { lists: [], instance: false };
   const audiences = others.map((w) => shares.widgets[w] ?? nobody);

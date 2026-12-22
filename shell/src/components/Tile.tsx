@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  hasOwnPage,
   hasPinnedWidget,
   isFolder,
   parseWidgetRef,
@@ -51,6 +52,7 @@ import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
 import { assistantName, hasAssistantHere, KnowsDialog, notesOfTile } from './Knows.tsx';
+import { MemoryLine, MemoryOpen, MemoryRest } from './Memory.tsx';
 import { waitingWord } from './Waking.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
 import { useTileFiles } from './TileFiles.tsx';
@@ -283,7 +285,7 @@ export function tileStrips({ info, board, onHub, runsAt, jobRunning, routineErro
   trigger: TriggerState | undefined;
 }): TileStrips {
   const server = board.mode === 'server';
-  const page = !info.embed && info.manifest.kind !== 'site';
+  const page = hasOwnPage(info.manifest);
   return {
     refresh: refreshStrip(info, trigger, runsNow(info, board)),
     runLine: runsAt ? tileRunLine(runsAt) : null,
@@ -321,7 +323,7 @@ function problemsFor(problems: readonly Problem[], name: string): Problem[] {
 export function Tile(props: TileProps) {
   const { name, board, tokens, client, zone, onClose, titleId, folder = null, folderCover, places, full, collapse, line } = props;
   const ref = parseWidgetRef(name);
-  if (!ref) return <OwnTile {...props} />;
+  if (!ref) return board.widgets[name]?.manifest.kind === 'memory' ? <MemoryTile {...props} /> : <OwnTile {...props} />;
   const info = board.widgets[name];
   const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
   const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
@@ -372,7 +374,7 @@ export function Tile(props: TileProps) {
       myName={client.getState().me?.name ?? null}
       folderCover={folderCover}
       places={places}
-      phone={phoneSwitch(board, name, client, info.embed !== undefined || info.site !== undefined)}
+      phone={phoneSwitch(board, name, client, !hasOwnPage(info.manifest))}
       news={newsSwitch(board, name, client)}
       onFull={fuller}
       full={full}
@@ -411,6 +413,45 @@ function phoneSwitch(board: BoardResponse, key: string, client: BoardClient, noL
   if (!phone || noLines || (board.view ?? 'draft') !== 'draft') return undefined;
   const on = phone.on.includes(key);
   return { on, held: phone.held.includes(key), toggle: () => void client.setPhone(key, !on).catch(() => {}) };
+}
+
+/**
+ * What the assistant knows, drawn by the page (Memory.tsx) and for the person alone. So nothing is
+ * offered here that would hand a tile on, put something into it or tell somebody else of it; and a
+ * wall, which has taken it off its board already (Board.tsx), draws nothing of it either.
+ */
+function MemoryTile({ name, board, client, zone, onClose, titleId, folder = null, folderCover, places, full, collapse, line }: TileProps) {
+  const state = useSyncExternalStore(client.subscribe, client.getState);
+  const [knowsOpen, setKnowsOpen] = useState(false);
+  if (wall) return null;
+  const title = shownTitle(board.widgets[name]!.manifest);
+  const displayTitle = folderCover?.name ?? title;
+  const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
+  const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
+  const collapsed = collapse?.collapsed === true;
+  return (
+    <article className="tile" data-widget={name} data-kind="memory" data-zone={zone} data-state="ok" data-collapsed={collapsed ? '' : undefined} data-line={line === undefined ? undefined : ''} aria-label={displayTitle}>
+      <TileBar
+        title={displayTitle}
+        mark={tileWrong(board, name, [], false) || folderCover?.wrong === true}
+        onOpen={opener}
+        onClose={onClose}
+        titleId={titleId}
+        folder={folderCover !== undefined}
+        onFull={fuller}
+        full={full}
+        collapse={collapse}
+        menu={folderCover ? folderCover.menu : <TileMenu title={title} onKnows={hasAssistantHere(board, state) ? { label: t('What your assistant knows'), open: () => setKnowsOpen(true) } : undefined} places={places} />}
+      />
+      {folderCover?.news}
+      <div className="tile-body" data-fit={zone === 'pinned' ? 'full' : undefined} inert={collapsed}>
+        {zone === 'full' ? <MemoryOpen client={client} board={board} state={state} /> : <MemoryRest client={client} board={board} state={state} onOpen={opener} />}
+      </div>
+      {line !== undefined && <MemoryLine client={client} board={board} state={state} />}
+      {folderCover?.foot}
+      {knowsOpen && <KnowsDialog set={null} client={client} onClose={() => setKnowsOpen(false)} />}
+    </article>
+  );
 }
 
 function OwnTile({
@@ -466,13 +507,13 @@ function OwnTile({
   const setup = useTileSetup({
     client,
     name,
-    steps: info && board.mode === 'server' && view === 'draft' && !info.embed && info.manifest.kind !== 'site' ? info.manifest.setup : undefined,
+    steps: info && board.mode === 'server' && view === 'draft' && hasOwnPage(info.manifest) ? info.manifest.setup : undefined,
     handle: board.user ?? '',
     runsAt,
     project: info?.manifest.project,
   });
   // The project the tile names, where its settings can be set: the owner's own draft board.
-  const project = useProject(client, info && board.mode === 'server' && view === 'draft' && !info.embed && client.getState().actor === null ? info.manifest.project : undefined);
+  const project = useProject(client, info && board.mode === 'server' && view === 'draft' && hasOwnPage(info.manifest) && client.getState().actor === null ? info.manifest.project : undefined);
   // What went wrong in its frame, for the notices, which list it among the problems while it lasts.
   const stopped = info && fault?.revision === info.revision ? fault.message : null;
   const threw = info && runtimeError?.revision === info.revision ? runtimeError.message : null;
@@ -482,14 +523,14 @@ function OwnTile({
   useEffect(() => () => client.noteTileTrouble(name, null), [client, name]);
   // A file for the assistant to read into the tile, chosen in its menu or dropped on it: on the owner's own
   // draft board, for a tile with contents of its own. A folder's cover is the folder's.
-  const files = useTileFiles(client, board, name, folder, board.mode === 'server' && !wall && view === 'draft' && info !== undefined && !info.embed && info.manifest.kind !== 'embed' && info.manifest.kind !== 'site' && !folderCover);
+  const files = useTileFiles(client, board, name, folder, board.mode === 'server' && !wall && view === 'draft' && info !== undefined && hasOwnPage(info.manifest) && !folderCover);
   // At rest its title opens it, over the board or its folder, and so does a press on a free spot of
   // its cover; a folder's cover opens the folder.
   const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
   // At rest it opens as large as the window too; a folder's cover opens the folder only.
   const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
   // Its page is shown, with no card in its place that wants the person (as the body below decides).
-  const page = info !== undefined && !info.embed && info.manifest.kind !== 'site' && fault?.revision !== info.revision && !(runsAt && client.getState().actor === null && waitsForYes(runsAt) && !notNow);
+  const page = info !== undefined && hasOwnPage(info.manifest) && fault?.revision !== info.revision && !(runsAt && client.getState().actor === null && waitsForYes(runsAt) && !notNow);
   const framed = page && (!setup || (setup.known && !setup.card)) && !(info.people && info.people.answer === null);
   const trigger = lastRefresh(triggers, name);
   const strips = info ? tileStrips({ info, board, onHub: onHub === true, runsAt, jobRunning, routineError, trigger }) : null;
@@ -509,7 +550,7 @@ function OwnTile({
   // In the phone's column: the frame's drawn band, a card as high as it is, or an embed's or a site's
   // full height. While the set-up is not known yet the frame is about to show: its band from last time.
   const bodyFit: BodyFit =
-    !info ? 'card' : info.embed || info.manifest.kind === 'site' ? (board.mode === 'server' ? 'full' : 'card') : framed || (page && setup !== null && !setup.known) ? 'frame' : 'card';
+    !info ? 'card' : !hasOwnPage(info.manifest) ? (board.mode === 'server' ? 'full' : 'card') : framed || (page && setup !== null && !setup.known) ? 'frame' : 'card';
   const fit = useFit(board.user ?? '', name, zone !== 'pinned' || bodyFit !== 'frame' ? null : line === undefined ? 'band' : 'line');
   const article = useRef<HTMLElement>(null);
   useLooked(client, name, article, { shown: framed && !collapsed && line === undefined && tellsNews(board, name), opened: zone === 'full' });
@@ -574,9 +615,9 @@ function OwnTile({
   const reachable = canReach(board.workspace);
   const waking = isWaking(board.workspace);
   // A connect script runs from the working folder, which is what the owner's draft shows.
-  const connect = server && view === 'draft' && !embed && !site ? info.manifest.connect : undefined;
+  const connect = server && view === 'draft' && hasOwnPage(info.manifest) ? info.manifest.connect : undefined;
   // So do jobs: offered on the owner's draft board only.
-  const jobs = server && view === 'draft' && !embed && !site && info.manifest.jobs !== undefined;
+  const jobs = server && view === 'draft' && hasOwnPage(info.manifest) && info.manifest.jobs !== undefined;
   // The yes to what runs at the connector is the person's own, never a page account's.
   const acting = client.getState().actor !== null;
   const yesCard = runsAt && !acting && waitsForYes(runsAt) && !notNow ? runsAt : null;
@@ -660,7 +701,7 @@ function OwnTile({
               onChange={changeTile(board, client, name, onHub === true)}
               onShare={onShare ? () => onShare(name) : undefined}
               onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined}
-              phone={phoneSwitch(board, name, client, embed !== undefined || site !== undefined)}
+              phone={phoneSwitch(board, name, client, !hasOwnPage(info.manifest))}
               news={newsSwitch(board, name, client)}
               onJobs={jobs && hasJobs ? setJobsFrom : undefined}
               connect={connect ? { label: shownConnect(info.manifest) ?? connect.title, disabled: !reachable, title: reachable ? undefined : t('Your workspace is offline'), run: () => void client.startConnect(name) } : undefined}
@@ -673,7 +714,7 @@ function OwnTile({
               // Only when what it was taken from has a newer version.
               onUpdate={info.update ? { to: info.update.to, open: () => setUpdateOpen(true) } : undefined}
               // Only on the owner's draft board, for a tile of their own: a tile in a folder has the folder's assistant.
-              onKnows={parseWidgetRef(name) === null && hasAssistantHere(board, client.getState()) ? { title: assistantName(board, name, title), open: () => setKnowsOpen(true) } : undefined}
+              onKnows={parseWidgetRef(name) === null && hasAssistantHere(board, client.getState()) ? { label: t('What “{title}” knows', { title: assistantName(board, name, title) }), open: () => setKnowsOpen(true) } : undefined}
               onHistory={() => setHistoryOpen(true)}
               places={places}
             />
@@ -776,7 +817,7 @@ function OwnTile({
       )}
       {pushOpen && <PushAddressDialog name={name} title={title} client={client} onClose={() => setPushOpen(false)} />}
       {historyOpen && (
-        <WidgetHistoryDialog name={name} title={title} client={client} online={reachable} onClose={() => setHistoryOpen(false)} onPush={embed || site ? undefined : () => setPushOpen(true)} contents={!embed && !site} />
+        <WidgetHistoryDialog name={name} title={title} client={client} online={reachable} onClose={() => setHistoryOpen(false)} onPush={hasOwnPage(info.manifest) ? () => setPushOpen(true) : undefined} contents={hasOwnPage(info.manifest)} />
       )}
       {jobsFrom && <JobsWindow anchor={jobsFrom} widget={name} title={title} client={client} online={reachable} onClose={() => setJobsFrom(null)} />}
       {knowsOpen && <KnowsDialog set={notesOfTile(board, name)} client={client} onClose={() => setKnowsOpen(false)} />}
@@ -794,7 +835,7 @@ function OwnTile({
 export function TileLine({ name, board, tokens, client }: { name: string; board: BoardResponse; tokens: ThemeTokens; client: BoardClient }) {
   const info = board.widgets[name];
   const ref = parseWidgetRef(name);
-  if (!info || info.embed || info.site || info.manifest.kind === 'site' || (ref && !info.shared)) return null;
+  if (!info || !hasOwnPage(info.manifest) || (ref && !info.shared)) return null;
   const view = board.view ?? 'draft';
   return (
     <div className="folder-line-frame" inert>

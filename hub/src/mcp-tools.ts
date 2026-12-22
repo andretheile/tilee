@@ -43,6 +43,7 @@
 // Nothing is kept here: the limiter of messages is the endpoint's, passed in with every call.
 
 import { randomBytes } from 'node:crypto';
+import { tileReach } from '@tilee/rules/tile-kinds';
 import type { Hono } from 'hono';
 import { z } from 'zod';
 import { MANAGED_RUN_HELD, managedRunGoing, type Env } from './auth.ts';
@@ -332,7 +333,8 @@ export const TOOLS: readonly Tool[] = [
         const at = pinned.indexOf(name);
         return at < 0 ? Number.MAX_SAFE_INTEGER : at;
       };
-      const names = Object.keys(snapshot.widgets).sort((a, b) => place(a) - place(b) || a.localeCompare(b));
+      // What the assistant knows is for the person alone: an app does not learn that it has a tile.
+      const names = Object.keys(snapshot.widgets).filter((name) => tileReach(snapshot.widgets[name]!.manifest) !== 'owner').sort((a, b) => place(a) - place(b) || a.localeCompare(b));
       const tiles = names.map((name) => {
         const manifest = snapshot.widgets[name]!.manifest;
         return {

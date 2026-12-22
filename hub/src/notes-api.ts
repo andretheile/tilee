@@ -6,6 +6,7 @@
 //                                 key of the tile or folder whose chat it belongs to, null the board's
 //   POST /api/notes/page          { set, path }: one page
 //   POST /api/notes/change        { set, change }: another text, or something deleted
+//   POST /api/notes/tile          puts the tile that shows all this on the board; it holds nothing of it
 //   GET  /api/notes/wishes        how each assistant should be, in the person's words
 //   PUT  /api/notes/wish          { set, text }: another one; an empty text takes it away
 // For the runner (the workspace token):
@@ -31,7 +32,7 @@ import { apiError, bodyMax, readBody, workspaceOffline } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import {
   folderByKey, hasPinnedWidget, WIDGET_NAME_PATTERN, WISH_MAX,
-  type AssistantWish, type AssistantWishesResponse, type NotePageResponse, type NotePageShown, type NoteRun, type NotesListResponse, type NotesOutline,
+  type AssistantWish, type AssistantWishesResponse, type MemoryTileResponse, type NotePageResponse, type NotePageShown, type NoteRun, type NotesListResponse, type NotesOutline,
 } from './shared/types.ts';
 import { RunnerAnswers } from './runner-answers.ts';
 import type { DirectTrigger } from './triggers.ts';
@@ -288,6 +289,22 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (isUnanswered(answer)) return unanswered(c, answer);
     const page = pageAnswer.safeParse(answer);
     return page.success ? c.json(pageFor({ user: c.get('user') }, entry, page.data.page)) : refusal(c, entry, answer);
+  });
+
+  // The tile that shows what the assistant knows, onto the person's board: the runner writes it, and its
+  // answer comes as the `trigger` event of the id given here. Nothing of the notes is in it.
+  app.post('/api/notes/tile', small, async (c) => {
+    const refused = refusedFor(c);
+    if (refused) return refused;
+    const user = c.get('user');
+    await server.sleep.awake(user, 'notes');
+    if (!workspaceStatus(server, user).online) return workspaceOffline(c, 'your workspace is offline; start it to put this tile on your board');
+    if (!server.triggers.knows(user, 'memory')) return apiError(c, 409, 'runner_before_memory', 'your workspace runs a version from before this tile; it needs an update');
+    const { widgets } = await ctx.boards.load(user, 'draft');
+    const there = Object.keys(widgets).find((name) => widgets[name]!.manifest.kind === 'memory');
+    if (there !== undefined) return apiError(c, 409, 'memory_there', `your board has this tile already: "${there}"`);
+    const trigger = server.triggers.send(user, { type: 'memory-tile', avoid: ctx.store.widgetsWithData(user) });
+    return trigger ? c.json({ trigger: trigger.id } satisfies MemoryTileResponse, 202) : workspaceOffline(c);
   });
 
   app.get('/api/notes/wishes', (c) => refusedFor(c) ?? c.json({ wishes: server.notes.wishes(c.get('user')) } satisfies AssistantWishesResponse));

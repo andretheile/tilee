@@ -17,6 +17,7 @@ import { lineAt, scanCopy } from './library-check.ts';
 import { MAX_DATA_BYTES } from './http.ts';
 import { PUBLISH_VERSION_PATTERN, type LibraryFile, type Problem, type WidgetManifest } from './shared/types.ts';
 import { SITE_MANIFEST_MAX_BYTES, SITE_MAX_FILES } from '@tilee/rules/sites';
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { checkSiteFiles } from './site-rules.ts';
 import { isPlainObject, validateManifest } from './validate.ts';
 
@@ -35,6 +36,7 @@ type PublishFault =
   | 'widget_json'
   | 'embed'
   | 'site'
+  | 'memory'
   | 'jobs'
   | 'queries'
   | 'script'
@@ -75,6 +77,7 @@ const SENTENCES: Record<Exclude<PublishFault, 'widget_json' | 'invalid_json' | '
   missing: 'This file is missing: a published widget is index.html and widget.json.',
   embed: 'An embed cannot be published: a published widget is a page of its own.',
   site: 'A site is published at /api/publish/sites/<name>, never as a widget.',
+  memory: 'A tile of what the assistant knows cannot be published: a published widget is a page of its own.',
   jobs: 'A published widget has no jobs: they would run in the workspace.',
   queries: "A published widget has no queries: they would read the workspace's database.",
   script: 'A published widget has no script that refreshes it, connects it or reads files: nothing of it runs in the workspace, and it gets no secret.',
@@ -109,13 +112,14 @@ export function manifestFaults(text: string): PublishProblem[] {
   const found: Problem[] = [];
   // What a published widget may not have at all is a fault of its own (below), and the hub's check
   // looks at the rest: how such a field is written does not matter when it may not be there.
-  const rest = isPlainObject(raw) ? Object.fromEntries(Object.entries(raw).filter(([key]) => !NEVER_PUBLISHED.includes(key) && !(key === 'kind' && (raw.kind === 'embed' || raw.kind === 'site')))) : raw;
+  const rest = isPlainObject(raw) ? Object.fromEntries(Object.entries(raw).filter(([key]) => !NEVER_PUBLISHED.includes(key) && !(key === 'kind' && !hasOwnPage(raw)))) : raw;
   validateManifest(rest, 'widget.json', found);
   // Every problem counts, a warning too (an unknown field), as for an entry of the library.
   for (const p of found) out.push(fault('widget.json', null, 'widget_json', `widget.json is not accepted as it is: ${p.message}`));
   if (!isPlainObject(raw)) return out;
   if (raw.kind === 'site' || raw.site !== undefined) out.push(fault('widget.json', null, 'site'));
   else if (raw.kind === 'embed' || raw.embed !== undefined) out.push(fault('widget.json', null, 'embed'));
+  else if (raw.kind === 'memory') out.push(fault('widget.json', null, 'memory'));
   if (raw.jobs !== undefined) out.push(fault('widget.json', null, 'jobs'));
   if (raw.queries !== undefined) out.push(fault('widget.json', null, 'queries'));
   if (raw.refresh !== undefined || raw.connect !== undefined || raw.intake !== undefined) out.push(fault('widget.json', null, 'script'));

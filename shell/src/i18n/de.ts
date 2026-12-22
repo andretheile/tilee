@@ -3197,6 +3197,10 @@ export const de = {
   'This tile is not in your published board yet. It can be shared once your agent has committed it.':
     'Diese Kachel ist noch nicht in deinem veröffentlichten Board. Teilen lässt sie sich, sobald dein Agent sie committet hat.',
   'This server has no pages.': 'Dieser Server hat keine Seiten.',
+  'This tile is on your board already, or it waits under + among the tiles taken off the board.': 'Diese Kachel ist schon auf deinem Board, oder sie wartet unter + bei den Kacheln, die du vom Board genommen hast.',
+  'This tile can be added once your workspace runs the current version; a workspace on your own computer takes it once you update it there.':
+    'Diese Kachel lässt sich hinzufügen, sobald dein Arbeitsbereich die aktuelle Version hat; ein Arbeitsbereich auf deinem eigenen Computer bekommt sie, sobald du ihn dort aktualisierst.',
+  'This tile shows what your assistant knows. It is for you alone and cannot be shared.': 'Diese Kachel zeigt, was dein Assistent weiß. Sie ist nur für dich und lässt sich nicht teilen.',
   'A site is shown to others only on your page, at its own address. Put it on your page instead.':
     'Eine Website sehen andere nur auf deiner Seite, unter ihrer eigenen Adresse. Stell sie stattdessen auf deine Seite.',
   'That is not a host name such as example.org or example.org:8443.': 'Das ist kein Hostname wie example.org oder example.org:8443.',
@@ -3850,11 +3854,15 @@ export const de = {
   'a site needs "site": the name of its folder under sites/': 'eine Website braucht "site": den Namen ihres Ordners unter sites/',
   'site is only read when "kind" is "site"; it is ignored': 'site wird nur gelesen, wenn "kind" "site" ist; es wird ignoriert',
   'a site has no data, so its refresh, connect, queries and jobs are ignored': 'eine Website hat keine Daten, deshalb werden ihre refresh, connect, queries und jobs ignoriert',
+  'a tile of what the assistant knows has no data and no script; all it needs beside "kind" is its title and size, and the rest is ignored':
+    'eine Kachel mit dem, was der Assistent weiß, hat keine Daten und kein Skript; neben "kind" braucht sie nur Titel und Größe, und alles andere wird ignoriert',
+  'this tile shows what the assistant knows, not a document; this file is ignored': 'diese Kachel zeigt, was der Assistent weiß, und kein Dokument; diese Datei wird ignoriert',
+  'a board has one tile of what the assistant knows, and "{name}" is it; this one is not shown': 'ein Board hat eine Kachel mit dem, was der Assistent weiß, und das ist „{name}“; diese hier wird nicht gezeigt',
   '"people" is true (the tile is made to know the people it is shared with; its owner switches that on in the share dialog) or left out; it is ignored':
     '"people" ist true (die Kachel ist dafür gemacht, die Menschen zu kennen, mit denen sie geteilt ist; ihre Besitzerin oder ihr Besitzer schaltet das im Teilen-Dialog ein) oder fehlt; so wird es ignoriert',
   '"takes" is one line of at most {n} characters that says what the assistant can put into the tile from a file or a picture; it is ignored':
     '"takes" ist eine Zeile mit höchstens {n} Zeichen, die sagt, was der Assistent aus einer Datei oder einem Bild in die Kachel übernehmen kann; es wird ignoriert',
-  'an embed or a site cannot know its people; "people" is ignored': 'eine eingebettete Seite oder eine Website kann ihre Menschen nicht kennen; "people" wird ignoriert',
+  'only a tile with a page of its own can know its people; "people" is ignored': 'nur eine Kachel mit einem eigenen Dokument kann ihre Menschen kennen; "people" wird ignoriert',
   "runsAt is the name of one of your connectors (lower-case letters, digits and -, starting with a letter, at most 40 characters); the refresh script runs nowhere until it is": "runsAt ist der Name eines deiner Connectoren (Kleinbuchstaben, Ziffern und -, am Anfang ein Buchstabe, höchstens 40 Zeichen); das Refresh-Skript läuft nirgends, bis es so ist",
   "runsAt says where a refresh script runs, and this tile has none; it is ignored": "runsAt sagt, wo ein Refresh-Skript läuft, und diese Kachel hat keins; es wird ignoriert",
   "reaches is read only with runsAt; it is ignored": "reaches wird nur mit runsAt gelesen; es wird ignoriert",
@@ -4052,6 +4060,7 @@ export const de = {
   'widget.json is not accepted as it is: {problem}': 'widget.json wird so nicht angenommen: {problem}',
   'An embed shows another site and has no page of its own, so it cannot be offered.': 'Eine eingebettete Seite zeigt eine andere Website und hat kein eigenes Dokument, darum lässt sie sich nicht anbieten.',
   'A site of an account shows its own files and has no page of its own, so it cannot be offered.': 'Eine Website eines Kontos zeigt ihre eigenen Dateien und hat kein eigenes Dokument, darum lässt sie sich nicht anbieten.',
+  'A tile of what the assistant knows is for its owner alone, so it cannot be offered.': 'Eine Kachel mit dem, was der Assistent weiß, ist nur für die Person, der sie gehört, darum lässt sie sich nicht anbieten.',
   'A tile with jobs can be offered only when it runs a project of packages of your workspace that is ready.': 'Eine Kachel mit Jobs lässt sich nur anbieten, wenn sie ein Projekt aus Paketen deines Arbeitsbereichs ausführt, das bereit ist.',
   'widget.json names {command}, which is not in this offer.': 'widget.json nennt {command}, das nicht in diesem Angebot ist.',
   'The instructions for the assistant do not have the form they must have: {problem}': 'Die Anweisungen für den Assistenten haben nicht die Form, die sie haben müssen: {problem}',
@@ -4097,6 +4106,7 @@ export const de = {
 
   // --- What the runner says: Taking from the library (i18n/said.ts) ---
   'There is no free name for {name}: widgets/{name}/ and the next 49 names are taken.': 'Für {name} ist kein Name mehr frei: widgets/{name}/ und die nächsten 49 Namen sind vergeben.',
+  'The board has this tile already, or it was taken off the board and waits under +: widgets/{name}/.': 'Das Board hat diese Kachel schon, oder sie wurde vom Board genommen und wartet unter +: widgets/{name}/.',
   'The workspace repository has no commits yet, so nothing can be added to it.': 'Das Repository des Arbeitsbereichs hat noch keine Commits, darum lässt sich nichts hinzufügen.',
   'The tile could not be added: {error}': 'Die Kachel konnte nicht hinzugefügt werden: {error}',
   '{title} was added, but its tile could not be placed: board.json is not a board to add to.': '{title} ist hinzugefügt, aber seine Kachel konnte nicht platziert werden: board.json ist kein Board, dem sich eine Kachel hinzufügen lässt.',
@@ -5633,4 +5643,42 @@ export const de = {
   'As many assistants as can have words of their own have them. Empty those of one you no longer need.':
     'Mehr Assistenten können keine eigenen Worte von dir haben. Leere sie bei einem, den du nicht mehr brauchst.',
   'This board has no assistant.': 'Dieses Board hat keinen Assistenten.',
+  // The same as a picture: the tile “Memory”, at rest and opened, and its card in the gallery.
+  Memory: 'Gedächtnis',
+  'What your assistant knows, as pages that are linked with each other. You see it, and you can correct it. Only you.':
+    'Was dein Assistent weiß, als Seiten, die miteinander verbunden sind. Du siehst es und kannst es berichtigen. Nur du.',
+  'What your assistant knows needs a hub in server mode.': 'Was dein Assistent weiß, braucht einen Hub im Servermodus.',
+  'This tile shows what your assistant knows. There is one when your board has a workspace.': 'Diese Kachel zeigt, was dein Assistent weiß. Einen Assistenten gibt es, wenn dein Board einen Arbeitsbereich hat.',
+  'It fills as you talk with your assistant.': 'Es füllt sich, wenn du mit deinem Assistenten sprichst.',
+  'Your assistant has older notes. Open the tile to see them.': 'Dein Assistent hat ältere Notizen. Öffne die Kachel, um sie zu sehen.',
+  'Your assistant has notes from before there were pages. It can sort them into pages that are linked with each other; then you see them here.':
+    'Dein Assistent hat Notizen aus der Zeit, als es noch keine Seiten gab. Er kann sie in Seiten ordnen, die miteinander verbunden sind; dann siehst du sie hier.',
+  'Older notes of “{title}”': 'Ältere Notizen von „{title}“',
+  'Your workspace is starting.': 'Dein Arbeitsbereich startet.',
+  '{n} new': '{n} neu',
+  '{n} new this week': '{n} neu in dieser Woche',
+  '{n} to check': '{n} zu prüfen',
+  'Everything#notes': 'Alles',
+  'Whose notes': 'Wessen Notizen',
+  'Find a person, a place or a plan': 'Person, Ort oder Plan finden',
+  'Everything at once': 'Alles auf einmal',
+  'One page at a time': 'Eine Seite nach der anderen',
+  '“{title}” and what it is linked with': '„{title}“ und was damit verbunden ist',
+  '+ {n} more': '+ {n} weitere',
+  'Linked with': 'Verbunden mit',
+  'Nothing yet.': 'Noch nichts.',
+  '“{title}” depends on this': '„{title}“ hängt davon ab',
+  'Depends on “{title}”': 'Hängt von „{title}“ ab',
+  'Each depends on the other': 'Beide hängen voneinander ab',
+  '{n} more page is not in the picture. Find it by its name.|{n} more pages are not in the picture. Find them by their names.':
+    '{n} weitere Seite steht nicht im Bild. Finde sie über ihren Namen.|{n} weitere Seiten stehen nicht im Bild. Finde sie über ihre Namen.',
+  'It shows what your assistant knows, for you alone.': 'Sie zeigt, was dein Assistent weiß, nur für dich.',
+  'The workspace did not answer. Look at the board: the tile may be there in a moment.': 'Der Arbeitsbereich hat nicht geantwortet. Sieh auf dem Board nach: Die Kachel ist vielleicht gleich da.',
+  'The tile could not be added.': 'Die Kachel konnte nicht hinzugefügt werden.',
+  'On your board.': 'Auf deinem Board.',
+  Mia: 'Mia',
+  'School#example': 'Schule',
+  'Choir#example': 'Chor',
+  'Hike#example': 'Wanderung',
+  'Reading#example': 'Lesen',
 } as const satisfies Record<string, string>;

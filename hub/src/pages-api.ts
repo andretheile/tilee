@@ -11,6 +11,7 @@
 // manage page accounts and switch into one act for that person (`actor`), never for the account.
 
 import { ASCII_CONTROL } from '@tilee/rules/text';
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { handleProblemMessage, normalizeHandle, NOT_OWNER_MESSAGE, PAGE_ACCOUNTS_PER_DAY } from './accounts.ts';
@@ -131,7 +132,7 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!owner || !who || !pages.isOn(owner)) return noPage(c);
     const target = await sharedWidget(ctx, who.visitor, owner, c.req.param('widget') ?? '');
     if (!target) return noPage(c);
-    const stored = target.manifest.kind === 'embed' || target.manifest.kind === 'site' ? undefined : ctx.store.get(owner, target.name);
+    const stored = hasOwnPage(target.manifest) ? ctx.store.get(owner, target.name) : undefined;
     // Who changed it last only for a visitor on one of the owner's lists or a user of the server.
     return c.json(dataBody(ctx, stored, target.named, { owner, widget: target.name }) satisfies DataResponse);
   });

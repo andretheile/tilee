@@ -11,6 +11,7 @@
 // - What an assistant noted is text and shown as text, never as markup.
 // - A correction reaches the notes, not what a conversation has read before: the window says so, and
 //   offers a new conversation beside it.
+// The tile that shows it all as a picture (Memory.tsx) has the same page of notes beside its picture.
 
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
@@ -34,7 +35,7 @@ import {
   type NotesOutline,
   type PageKind,
 } from '@tilee/hub/shared';
-import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
+import { errorSentence, HubError, type BoardClient, type ClientState, type NotesNews } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { shownTitle } from '../tile-names.ts';
 import { BackIcon, ChatIcon, CloseIcon, PencilIcon, SearchIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
@@ -64,13 +65,16 @@ export function hasAssistantHere(board: BoardResponse, state: ClientState): bool
 }
 
 /** What the page calls a set: its tile's or folder's name, else its chat's, else its key. */
-function nameOfSet(state: ClientState, set: string): string {
+export function nameOfSet(state: ClientState, set: string): string {
   const board = state.board;
   const titleOf = (tile: string) => shownTitle(board?.widgets[tile]?.manifest);
   const folder = board ? folderByKey(board.board.pinned, set) : null;
   if (folder) return folderName(folder, titleOf);
   return titleOf(set) ?? state.tileChats?.find((c) => c.widget === set)?.title ?? set;
 }
+
+/** What a page is about, in a word. */
+export const pageKind = (kind: PageKind): string => KINDS[kind]();
 
 const KINDS: Record<PageKind, () => string> = {
   person: () => t('Person#note'),
@@ -120,7 +124,7 @@ function chatName(conversation: Conversation, state: ClientState): string {
 }
 
 /** What was done to the notes last, and how it is undone. */
-interface Done {
+export interface Done {
   what: 'changed' | 'deleted';
   undo: (() => Promise<void>) | null;
 }
@@ -241,7 +245,7 @@ export function KnowsDialog({ set: first, client, onClose }: { set: SetKey; clie
   );
 }
 
-function Loading() {
+export function Loading() {
   return (
     <p className="field-hint" role="status">
       <SpinnerIcon size={13} /> {t('Loading…')}
@@ -250,7 +254,7 @@ function Loading() {
 }
 
 /** After a change: what it means for the conversation that goes on, a new one, and the way back. */
-function DoneNotice({ done, conversation, client, onDone }: { done: Done; conversation: Conversation | null; client: BoardClient; onDone: () => void }) {
+export function DoneNotice({ done, conversation, client, onDone }: { done: Done; conversation: Conversation | null; client: BoardClient; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setError(null), [done]);
@@ -601,12 +605,25 @@ function Entries({ entries, onOpen }: { entries: readonly NoteEntry[]; onOpen: (
 type Editing = { of: 'text'; text: string } | { of: 'fact'; key: string; text: string };
 const keyOf = (fact: NoteFactShown) => fact.id ?? fact.sha;
 
+/** The page stands beside its picture (Memory.tsx), which knows its name before the notes are here. */
+export interface Beside {
+  title: string;
+  kind: PageKind;
+  /** Whose notes these are, where there are several assistants'. */
+  whose: string | null;
+  /** What may have changed the notes: the page is read again when it was these, unless the person is writing in it. */
+  news: NotesNews | null;
+  /** What the page is linked with, both ways, in place of what each note says of it. */
+  links: ReactNode;
+}
+
 /** One page: its notes one by one, what they are linked with, and what leads here. */
-function NotePage({
+export function NotePage({
   set,
   path,
   state,
   client,
+  beside,
   onOpen,
   onDone,
   onChat,
@@ -615,6 +632,7 @@ function NotePage({
   path: string;
   state: ClientState;
   client: BoardClient;
+  beside?: Beside;
   onOpen: (path: string | null) => void;
   onDone: (done: Done) => void;
   onChat: (run: NoteRun) => void;
@@ -636,6 +654,22 @@ function NotePage({
     }
   }, [client, set, path]);
   useEffect(() => void load(), [load]);
+  const writing = useRef(false);
+  writing.current = editing !== null || busy;
+  const heard = useRef(beside?.news);
+  const news = beside?.news;
+  useEffect(() => {
+    if (!news || heard.current === news) return;
+    heard.current = news;
+    if (writing.current || (news.set !== undefined && news.set !== set)) return;
+    // The person's own change of this page brought it along.
+    if (news.page?.path === path) return void (news.page.now.page && setShown(news.page.now));
+    // What stands here stays when it cannot be read again now.
+    client.loadNotePage(set, path).then(
+      (now) => !writing.current && now.page && setShown(now),
+      () => {},
+    );
+  }, [client, set, path, news]);
 
   const page = shown?.page ?? null;
   /** Does `change` to the page as it stands here, and offers what was there back. */
@@ -665,15 +699,27 @@ function NotePage({
     }
   };
 
-  const back = (
+  const back = !beside && (
     <button type="button" className="knows-back" onClick={() => onOpen(null)}>
       <BackIcon size={13} /> {t('All notes')}
     </button>
+  );
+  const named = page ?? beside;
+  const kind = page && !page.page ? t('Older note') : named && pageKind(named.kind);
+  // The same element before and after the page has come, so that the focus stays on it.
+  const head = named && (
+    <div className="knows-page-head">
+      <h3 dir="auto" tabIndex={beside ? -1 : undefined}>
+        {named.title}
+      </h3>
+      <p className="knows-entry-meta">{[kind, beside?.whose].filter(Boolean).join(' · ')}</p>
+    </div>
   );
   if (gone || !page) {
     return (
       <div className="knows-page">
         {back}
+        {head}
         {gone ? (
           <p className="form-error" role="alert">
             {gone}
@@ -692,10 +738,7 @@ function NotePage({
   return (
     <div className="knows-page" data-testid="knows-page" data-path={page.path}>
       {back}
-      <div className="knows-page-head">
-        <h3 dir="auto">{page.title}</h3>
-        <p className="knows-entry-meta">{page.page ? KINDS[page.kind]() : t('Older note')}</p>
-      </div>
+      {head}
       {error && (
         <p className="form-error" role="alert" data-testid="knows-error">
           {error}
@@ -738,7 +781,7 @@ function NotePage({
                     />
                   ) : (
                     <Fact
-                      fact={part.fact}
+                      fact={beside ? { ...part.fact, links: part.fact.links.filter((link) => link.page === null) } : part.fact}
                       run={part.fact.run ? shown?.runs[part.fact.run] : undefined}
                       state={state}
                       busy={busy}
@@ -761,7 +804,8 @@ function NotePage({
             )}
             {page.parts.length === 0 && <li className="field-hint">{t('Nothing stands here yet.')}</li>}
           </ul>
-          {page.from.length > 0 && (
+          {beside?.links}
+          {!beside && page.from.length > 0 && (
             <div className="knows-from">
               <h4>{t('Leads here')}</h4>
               <span className="knows-links">

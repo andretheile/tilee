@@ -7,8 +7,19 @@
 // and comes at the end of its new column; a folder made from a tile takes the tile's. A tile's collapse
 // (`collapsed`) is the tile's own: it goes with the tile into a folder and out of one.
 
-import { collapsedOf, folderByKey, folderName, folderTiles, GROUP_TITLE_MAX, isFolder, normalizePinnedEntry, WIDGET_NAME_PATTERN, type PinnedEntry, type PinnedFolder, type PinnedTile } from '@tilee/hub/shared';
+import { collapsedOf, folderByKey, folderName, folderTiles, GROUP_TITLE_MAX, isFolder, normalizePinnedEntry, tileReach, WIDGET_NAME_PATTERN, type BoardResponse, type PinnedEntry, type PinnedFolder, type PinnedTile } from '@tilee/hub/shared';
 import { firstFree, place } from './layout.ts';
+
+/** The board without the tiles that are for its owner alone, on the grid or in a folder: for a wall, which anybody reads. */
+export function withoutOwnersTiles(board: BoardResponse): BoardResponse {
+  const kept = Object.keys(board.widgets).filter((name) => tileReach(board.widgets[name]!.manifest) === 'owner');
+  if (kept.length === 0) return board;
+  return {
+    ...board,
+    widgets: Object.fromEntries(Object.entries(board.widgets).filter(([name]) => !kept.includes(name))),
+    board: { ...board.board, pinned: kept.reduce<PinnedEntry[]>(withoutTile, board.board.pinned) },
+  };
+}
 
 /** A folder made from a tile stands where the tile stood, at this size. */
 export const NEW_FOLDER_SIZE = { w: 3, h: 3 };

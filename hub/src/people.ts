@@ -25,6 +25,7 @@
 
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { transaction } from './accounts.ts';
 import type { HubContext } from './context.ts';
 import { say, type Sentence } from './said.ts';
@@ -77,9 +78,9 @@ type SetMarkResult = 'ok' | 'off' | 'too_many_keys';
 /** A tile's id for a person, `pp_` and 16 url-safe characters. */
 const newTileId = (): string => `pp_${randomBytes(12).toString('base64url')}`;
 
-/** The manifest says the tile is made to know its people. An embed and a site never are. */
+/** The manifest says the tile is made to know its people; only one with a page of its own can be. */
 export function madeForPeople(manifest: WidgetManifest | undefined): boolean {
-  return manifest !== undefined && manifest.people === true && manifest.kind === undefined;
+  return manifest !== undefined && manifest.people === true && hasOwnPage(manifest);
 }
 
 interface PeopleStoreOptions {

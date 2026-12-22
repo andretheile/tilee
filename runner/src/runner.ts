@@ -55,7 +55,7 @@ import { withoutRunnerKeys, type Launch, type ScriptSlot } from './process.ts';
 import { offerInFolder, prepareCopy } from './offers.ts';
 import { restore, restoreWidget } from './restore.ts';
 import { foldersInBoard } from './folders.ts';
-import { checkTile, parseTake, parseUpdate, parseUpdateCheck, takeEntry, updateEntry } from './take.ts';
+import { checkTile, parseTake, parseUpdate, parseUpdateCheck, takeEntry, takeMemoryTile, updateEntry } from './take.ts';
 import { parsePlaybookSet, setPlaybook } from './playbooks.ts';
 import { parsePublishedSite, parsePublishedWidget, parsePublishTrigger, PUBLISH_SITE_MAX_BYTES, PUBLISH_WIDGET_MAX_BYTES, publishedBy, publishWidget, type PublishResult } from './publish.ts';
 import { publishSite } from './site-publish.ts';
@@ -1018,6 +1018,17 @@ export class Runner {
     return { ok: result.ok, message: result.message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}), ...(result.widget ? { widget: result.widget } : {}) };
   }
 
+  /** `memory-tile`: the tile of what the assistant knows, written and committed as a take is. */
+  private async takeMemory(trigger: Trigger): Promise<TriggerResult> {
+    await this.editor.flush();
+    const { commit, ...result } = await this.asLibraryWriter(() => takeMemoryTile(this.git, trigger));
+    if (result.ok) {
+      this.log.info('take.memory', { widget: result.widget, commit: commit?.slice(0, 7) });
+      await this.afterLibraryWrite({ headCheck: true, schedules: false });
+    }
+    return result;
+  }
+
   /** `library-update-check`: the facts of a taken tile as it is now, for the update's dialog; nothing is written. */
   private async checkUpdate(trigger: Trigger): Promise<TriggerResult> {
     const check = parseUpdateCheck(trigger);
@@ -1304,6 +1315,9 @@ export class Runner {
           break;
         case 'library-take':
           result = await this.take(trigger);
+          break;
+        case 'memory-tile':
+          result = await this.takeMemory(trigger);
           break;
         case 'library-update-check':
           result = await this.checkUpdate(trigger);

@@ -10,6 +10,7 @@ import {
   conversationMode,
   DEFAULT_CONVERSATION,
   parseWidgetRef,
+  tileOfConversation,
   TILE_CHATS_MAX,
   widgetRef,
   saidOf,
@@ -111,6 +112,7 @@ import {
   type AssistantWishesResponse,
   type NoteChange,
   type NotePageResponse,
+  type MemoryTileResponse,
   type NotesListResponse,
   type NotesOutline,
   type PageSettingsResponse,
@@ -339,6 +341,13 @@ export interface TileTrouble {
   message: string;
 }
 
+/** What may have changed the assistants' notes. */
+export type NotesNews =
+  /** Any page of these notes: a tile's or a folder's by its key, the board's for null, anybody's for undefined. */
+  | { set: string | null | undefined; page?: undefined }
+  /** One page, by the person, and what it is now. */
+  | { set: string | null; page: { path: string; now: NotePageResponse } };
+
 export interface ClientState {
   board: BoardResponse | null;
   loadError: string | null;
@@ -463,6 +472,8 @@ export interface ClientState {
   connectors: ConnectorsResponse | null;
   /** Server mode: counts the `connectors` events, so that an open yes card loads its tile again. */
   connectorsStamp: number;
+  /** Server mode: what may have changed the assistants' notes last (a run of one ended, the person changed them), so that what shows them asks again. */
+  notesNews: NotesNews | null;
   /** Server mode, MCP: the apps the person let in and the board's address for them, once Apps with access was opened. */
   apps: AppGrantsResponse | null;
   /** Server mode: a widget's connect script the dialog shows, if any. */
@@ -1379,6 +1390,7 @@ function firstState(): ClientState {
     mailbox: null,
     connectors: null,
     connectorsStamp: 0,
+    notesNews: null,
     apps: null,
     connect: null,
     pushAddresses: null,
@@ -3735,6 +3747,9 @@ export class BoardClient implements DataSource {
       const asked = Object.entries(this.#state.copyAsks).find(([, ask]) => ask.run === run && !ask.ended);
       if (asked) this.#set({ copyAsks: { ...this.#state.copyAsks, [asked[0]]: { run, ended: true } } });
     }
+    // Whatever an assistant wrote down is in its files when its run has ended: a tile's or a folder's in
+    // its own notes and in no others, the board's perhaps in anybody's.
+    if ('run' in event && typeof event.run === 'object' && event.run.status !== 'queued' && event.run.status !== 'running') this.#set({ notesNews: { set: tileOfConversation(conversation) ?? undefined } });
     const chat = this.#state.chats[conversation];
     if ('run' in event && typeof event.run === 'object' && event.run.origin !== 'routine') {
       const { status } = event.run;
@@ -4324,7 +4339,7 @@ export class BoardClient implements DataSource {
 
   // --- what the assistants know --------------------------------------------------------------
 
-  /** One set of notes: a tile's or a folder's by its key, the board's for null. None of it is kept here. */
+  /** One set of notes: a tile's or a folder's by its key, the board's for null. None of it is kept here, but for the page the person changed last (`notesNews`). */
   async loadNotes(set: string | null): Promise<NotesOutline> {
     return (await this.#call<NotesListResponse>('POST', '/api/notes/list', { set })).outline;
   }
@@ -4335,7 +4350,18 @@ export class BoardClient implements DataSource {
 
   /** Changes a page; refused with `notes_changed` when it is another one now, which the error's details then hold. */
   async changeNotes(set: string | null, change: NoteChange): Promise<NotePageResponse> {
-    return this.#call<NotePageResponse>('POST', '/api/notes/change', { set, change });
+    const changed = await this.#call<NotePageResponse>('POST', '/api/notes/change', { set, change });
+    this.#set({ notesNews: change.do === 'clear' ? { set } : { set, page: { path: change.path, now: changed } } });
+    return changed;
+  }
+
+  /** Puts the tile of what the assistant knows on the board: the name it got, once the workspace wrote it. */
+  async addMemoryTile(): Promise<string> {
+    const { trigger } = await this.#call<MemoryTileResponse>('POST', '/api/notes/tile', {});
+    const outcome = await this.#outcomeOf(trigger, 75_000, () => ({ id: trigger, type: 'memory-tile', ok: false, message: t('The workspace did not answer. Look at the board: the tile may be there in a moment.') }));
+    if (!outcome.ok || !outcome.widget) throw new RefusedError(outcome.message || t('The tile could not be added.'), outcome.message ? (outcome.messageSaid ?? null) : null);
+    await this.refreshBoard();
+    return outcome.widget;
   }
 
   async loadWishes(): Promise<AssistantWish[]> {
