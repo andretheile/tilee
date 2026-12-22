@@ -1,0 +1,1044 @@
+/*
+ * lines, "One line each": two colours, blotting paper and ink. The board is a list with one line a tile;
+ * what is about today stands open beside it on a paler ground, and an opened tile takes that side
+ * (Board.tsx, list.ts). No third colour: what is late says so in words. Inside the tiles:
+ * hub/src/shared/looks/lines.ts. Its fonts: fonts/lines_fonts.py.
+ */
+:root[data-style='lines'] {
+  --bar: 48px;
+  --tile-edge: 0px;
+  --bar-row: var(--bar);
+  --tile-border: transparent;
+  --tile-shadow: none;
+  --shadow: none;
+  --shadow-raised: 0 16px 44px -16px rgb(0 0 0 / 0.45);
+  --radius-s: 0px;
+  --radius-m: 0px;
+  --radius-l: 0px;
+  --radius-xl: 0px;
+  --line-control: color-mix(in srgb, var(--board-fg) 50%, var(--board-surface));
+  --line-field: color-mix(in srgb, var(--board-fg) 60%, var(--board-surface));
+  /* The room a tile keeps at its sides, which grows with the text size as its page does. */
+  --edge: calc(var(--board-gap) * var(--fs));
+  /* A line of the list (LIST_ROW in list.ts), and what its title takes of it. */
+  --line-row: calc(54px * var(--fs));
+  --line-title: calc(188px * var(--fs));
+  --rule: 2px solid var(--board-fg);
+  --dots: 2px dotted var(--board-border);
+}
+
+/* ---------------------------------------------------------------- the page and its two sides */
+
+@media (min-width: 721px) {
+  :root[data-style='lines'] .board-page {
+    --pad: max(48px, calc(50vw - 860px));
+    max-width: none;
+  }
+}
+
+/* A wall has room at its edges as the page has. */
+@media (min-width: 721px) {
+  :root[data-style='lines'] .board-page[data-wall] {
+    padding: 0 var(--pad);
+  }
+}
+
+/* What stands over the whole width, on its own ground: the first steps, arranging, notices. */
+:root[data-style='lines'] .board-page > main > .zone {
+  margin-top: 0;
+}
+
+:root[data-style='lines'] .grid[data-list] {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0 calc(-1 * var(--pad));
+}
+
+:root[data-style='lines'] .grid[data-list] > * {
+  padding: 0 var(--pad);
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell {
+  order: var(--order);
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell:not([data-line]) {
+  background: var(--board-surface);
+}
+
+/* Between a phone and a desk an open tile stands before the lines, at its height on the grid; a folder is as high as its lines. */
+@media (min-width: 721px) and (max-width: 999px) {
+  :root[data-style='lines'] .grid[data-list] > .cell:not([data-line], [data-folder]) {
+    height: calc(1.15 * (var(--h) * var(--row) + (var(--h) - 1) * var(--grid-gap)));
+  }
+}
+
+/* From here on (DAY_BESIDE in Board.tsx) the list has the left half, and the right half is the open tiles'. */
+@media (min-width: 1000px) {
+  :root[data-style='lines'] body:has(.grid[data-list]),
+  :root[data-style='lines'] .board-page:has(.grid[data-list]) > .board-bar {
+    background: linear-gradient(90deg, var(--board-bg) 50%, var(--board-surface) 50%);
+  }
+
+  :root[data-style='lines'] .board-page > .board-bar > .topbar-heading {
+    flex: 0 0 calc(50% - 48px);
+  }
+
+  :root[data-style='lines'] .board-page > .board-bar > .topbar-actions {
+    flex: 0 1 auto;
+  }
+
+  :root[data-style='lines'] .grid[data-list] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-auto-rows: var(--line-row);
+  }
+
+  :root[data-style='lines'] .grid[data-list] > * {
+    padding: 0 48px 0 var(--pad);
+  }
+
+  :root[data-style='lines'] .grid[data-list] > .cell:not([data-line]) {
+    padding: 0 var(--pad) 0 48px;
+  }
+
+  :root[data-style='lines'] .page-foot {
+    max-width: 50%;
+    margin-right: auto;
+    margin-left: calc(-1 * var(--pad));
+    padding-left: 48px;
+  }
+}
+
+/* ---------------------------------------------------------------- the bar */
+
+:root[data-style='lines'] .board-bar {
+  padding-top: 16px;
+  padding-bottom: 14px;
+}
+
+:root[data-style='lines'] .board-bar,
+:root[data-style='lines'] .board-bar[data-scrolled] {
+  background: var(--board-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* A shadow and no border: the bar's height is what the page holds its place by. On a phone the bar goes with the page. */
+@media (min-width: 721px) {
+  :root[data-style='lines'] .board-bar[data-scrolled] {
+    box-shadow: 0 2px 0 var(--board-fg);
+  }
+}
+
+:root[data-style='lines'] .topbar-mark {
+  display: none;
+}
+
+:root[data-style='lines'] .board-bar .board-title {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+
+:root[data-style='lines'] .topbar-heading .board-date {
+  margin-left: 0;
+  font-size: 15px;
+}
+
+@media (min-width: 721px) {
+  :root[data-style='lines'] .board-bar[data-place='board'] > .topbar-heading:not(:has(.folder-back)) {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+  }
+
+  :root[data-style='lines'] .topbar-heading .board-date {
+    margin-top: 0;
+    font-size: 17px;
+    white-space: nowrap;
+  }
+}
+
+:root[data-style='lines'] .board-bar :is(.add-tile-button, .notices-button, .account-more) {
+  width: 40px;
+  height: 40px;
+  border-color: transparent;
+  border-radius: 50%;
+  background: none;
+  box-shadow: none;
+  color: var(--board-fg);
+}
+
+:root[data-style='lines'] .board-bar :is(.add-tile-button, .notices-button, .account-more):is(:hover, [aria-expanded='true']) {
+  border-color: transparent;
+  background: var(--hover);
+}
+
+:root[data-style='lines'] .board-bar .account-button .avatar {
+  border: 0;
+  background: none;
+  color: var(--board-fg);
+  font-size: 15px;
+}
+
+:root[data-style='lines'] .chat-button {
+  border-color: var(--board-fg);
+  border-radius: 26px;
+  background: var(--board-fg);
+  color: var(--board-bg);
+  font-weight: 600;
+}
+
+:root[data-style='lines'] .board-bar .chat-button {
+  height: 40px;
+  padding: 0 18px;
+  font-size: 16px;
+}
+
+:root[data-style='lines'] .board-bar .chat-button > span:not(.chat-button-dot) {
+  display: inline;
+}
+
+:root[data-style='lines'] .chat-button:hover {
+  background: color-mix(in srgb, var(--board-fg) 85%, var(--board-bg));
+}
+
+:root[data-style='lines'] .chat-button > svg {
+  color: currentcolor;
+}
+
+@media (pointer: coarse) {
+  :root[data-style='lines'] .board-bar :is(.add-tile-button, .notices-button, .account-more) {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* ---------------------------------------------------------------- what the day holds */
+
+:root[data-style='lines'] .today-open {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+:root[data-style='lines'] .today-open[data-in-grid] {
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+:root[data-style='lines'] .today-open .today-headline,
+:root[data-style='lines'] .today-note .today-line-text {
+  margin: 0;
+  color: var(--board-fg);
+  font-size: 46px;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  text-wrap: balance;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+}
+
+:root[data-style='lines'] .today-note[data-long] .today-line-text {
+  font-size: 24px;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+:root[data-style='lines'] .today-open .today-headline {
+  padding: 8px 0 14px;
+}
+
+:root[data-style='lines'] .today-open .today-quiet {
+  margin: 0;
+  color: var(--board-muted);
+  font-size: 17px;
+}
+
+:root[data-style='lines'] .today-open .today-lines {
+  align-content: start;
+  gap: 0;
+  padding: 0;
+}
+
+:root[data-style='lines'] .today-open .today-line-open {
+  gap: 1px;
+  padding: 9px 0 10px;
+}
+
+:root[data-style='lines'] .today-open .today-line-open:hover {
+  background: none;
+}
+
+:root[data-style='lines'] .today-open .today-line:not(.today-note) {
+  border-top: var(--dots);
+}
+
+:root[data-style='lines'] .today-open .today-line:not(.today-note):has(.today-line-open:hover) .today-line-text {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+:root[data-style='lines'] .today-open .today-line-name {
+  font-size: 15px;
+}
+
+:root[data-style='lines'] .today-open .today-line:not(.today-note) .today-line-text {
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+:root[data-style='lines'] .today-open .today-line[data-overdue] .today-line-text {
+  color: var(--board-fg);
+  font-weight: 700;
+}
+
+/* The sentence is the headline; who wrote it stands under it, and beside that what puts it away. */
+:root[data-style='lines'] .today-open .today-note {
+  align-self: start;
+  padding: 8px 0 14px;
+}
+
+:root[data-style='lines'] .today-note .today-line-open {
+  flex: 0 1 auto;
+  gap: 12px;
+  padding: 0;
+}
+
+:root[data-style='lines'] .today-note .today-line-text {
+  order: -1;
+}
+
+:root[data-style='lines'] .today-open .today-line-away,
+:root[data-style='lines'] .today-open .today-line-undo {
+  top: 7px;
+  right: 0;
+}
+
+:root[data-style='lines'] .today-open .today-note .today-line-away {
+  position: static;
+  align-self: flex-end;
+  height: 20px;
+  margin-left: 4px;
+}
+
+:root[data-style='lines'] .today-open .today-tick {
+  margin: 8px 7px 0 -4px;
+}
+
+:root[data-style='lines'] .today-open .today-tick-ring {
+  border: 2px solid var(--board-fg);
+}
+
+:root[data-style='lines'] .today-open .today-undo {
+  margin: 0;
+  padding: 6px 0;
+}
+
+/* In the grid its rows are given: what can be taken back stands over the foot, so that nothing moves for it. */
+:root[data-style='lines'] .today-open[data-in-grid] .today-undo[data-shown] {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  min-height: 48px;
+  margin: 0 0 -48px;
+  background: var(--board-bg);
+}
+
+:root[data-style='lines'] .today-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 22px;
+  min-height: 48px;
+  background: var(--board-bg);
+  font-size: 15px;
+}
+
+:root[data-style='lines'] .today-foot .today-more {
+  align-self: center;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  font-size: 15px;
+}
+
+:root[data-style='lines'] .today-foot .arranged-line {
+  gap: 0 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 15px;
+}
+
+:root[data-style='lines'] .today-foot .arranged-line-own {
+  padding-right: 0;
+  padding-left: 0;
+  font-size: inherit;
+}
+
+/* The space tells the two apart, also where they stand in two rows. */
+:root[data-style='lines'] .today-foot .arranged-line > [aria-hidden] {
+  display: none;
+}
+
+@media (hover: none) {
+  :root[data-style='lines'] .today-open[data-rest] :is(.today-line-away, .today-line-more) {
+    display: none;
+  }
+
+  :root[data-style='lines'] .today-open :is(.today-line-away, .today-line-more) {
+    margin: -4px -14px -4px 0;
+  }
+
+  :root[data-style='lines'] .today-open .today-note .today-line-away {
+    align-self: flex-start;
+    height: auto;
+    margin: -8px -14px -6px 4px;
+  }
+
+  :root[data-style='lines'] .today-open .today-tick {
+    margin: 0 1px -4px -12px;
+  }
+}
+
+/* ---------------------------------------------------------------- a line of the list */
+
+/* The rule under the day opens the list, as one opens each tile that stands open after the first. */
+@media (min-width: 1000px) {
+  :root[data-style='lines'] .grid[data-list] > .today-open::after {
+    content: '';
+    position: sticky;
+    bottom: 0;
+    flex: none;
+    margin-top: auto;
+    border-bottom: var(--rule);
+  }
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] {
+  display: grid;
+  grid-template-columns: var(--line-title) minmax(0, 1fr);
+  grid-template-rows: 100%;
+  height: var(--line-row);
+  border-bottom: var(--dots);
+  border-radius: 0;
+  background: none;
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line]:hover {
+  border-color: var(--board-fg);
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] > :not(.tile-bar, .tile-body, .tile-line-words) {
+  display: none;
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] > .tile-bar {
+  position: static;
+  grid-area: 1 / 1;
+  height: auto;
+  min-width: 0;
+  padding: 0 10px 0 0;
+  background: none;
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] > .tile-bar > :not(.tile-title, .tile-alert, .tile-owner, .tile-actions) {
+  display: none;
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] .tile-owner > :not(.avatar) {
+  display: none;
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] .tile-title {
+  flex: 0 1 auto;
+  margin: 0;
+  padding: 0;
+  font-weight: 400;
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] .tile-title > svg {
+  display: none;
+}
+
+/* The line whose tile is opened beside the list. */
+:root[data-style='lines'] .grid[data-list] > .cell[data-opened] > .tile[data-line] {
+  border-bottom: var(--rule);
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell[data-opened] > .tile[data-line] .tile-title {
+  font-weight: 700;
+}
+
+/* The whole line opens its tile; the tile in it takes no pointer. */
+:root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] .tile-title-button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] .tile-title-button:focus-visible {
+  outline: none;
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] .tile-title-button:focus-visible::after {
+  outline: 2px solid var(--board-fg);
+  outline-offset: -2px;
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] > .tile-body {
+  grid-area: 1 / 2;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] > .tile-body[data-fit='frame'][data-line='drawn'] {
+  visibility: visible;
+}
+
+/* What the tile draws, in the middle of its line (fit.ts). */
+:root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] > .tile-body .widget-frame {
+  height: 100%;
+  transform: translateY(var(--line-shift, 0));
+}
+
+/* A page that does not say soon whether it fits a line is not waited for. */
+:root[data-style='lines'] .tile-line-words {
+  grid-area: 1 / 2;
+  align-self: center;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  visibility: hidden;
+  animation: line-words 0s 4s forwards;
+}
+
+:root[data-style='lines'] .tile-body[data-line='drawn'] ~ .tile-line-words {
+  display: none;
+}
+
+:root[data-style='lines'] :is(.tile-body[data-line='cut'], .tile-body:not([data-fit='frame'])) ~ .tile-line-words,
+:root[data-style='lines'] .folder-cover > .tile-line-words {
+  visibility: visible;
+  animation: none;
+}
+
+@keyframes line-words {
+  to {
+    visibility: visible;
+  }
+}
+
+/* What can be done with a tile, over the end of its line under the pointer and at the keyboard. By touch it is in the opened tile. */
+:root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] .tile-actions {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  z-index: 2;
+  padding-left: 8px;
+  background: var(--board-bg);
+  opacity: 0;
+  translate: 0 -50%;
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line]:is(:hover, :focus-within, :has(.tile-menu[data-open])) .tile-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  :root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] .tile-actions {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- a tile that stands open */
+
+:root[data-style='lines'] .cell > .tile {
+  border-radius: 0;
+}
+
+:root[data-style='lines'] .cell > .tile .tile-title {
+  color: var(--board-fg);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+:root[data-style='lines'] .tile .tile-action {
+  border-radius: 50%;
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell:not([data-line]) > .tile {
+  /* The tile's own room at its sides reaches out of its column, so that its words begin where its title does. */
+  margin: 0 calc(-1 * var(--edge));
+  background: none;
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell:not([data-line]) > .tile::after {
+  content: '';
+  position: absolute;
+  right: var(--edge);
+  bottom: 0;
+  left: var(--edge);
+  border-bottom: var(--rule);
+}
+
+:root[data-style='lines'] .grid[data-list] > .cell:not([data-line]) > .tile > .tile-bar {
+  height: var(--bar);
+  padding: 4px calc(var(--board-gap) - 8px) 0 var(--board-gap);
+}
+
+/* On the grid: the page being arranged, and a board as others see it. A rule opens each tile. */
+:root[data-style='lines'] .grid:not([data-list]) > .cell > .tile {
+  border-top: var(--rule);
+}
+
+:root[data-style='lines'] .cell .folder-lines {
+  padding: 0 var(--edge) 10px;
+}
+
+:root[data-style='lines'] .folder-line {
+  gap: 0;
+}
+
+:root[data-style='lines'] .folder-line + .folder-line {
+  border-top: var(--dots);
+}
+
+:root[data-style='lines'] .folder-line-title {
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:root[data-style='lines'] .folder-line-frame {
+  margin-left: calc(-1 * var(--edge));
+}
+
+:root[data-style='lines'] .cell :is(.tile-setup, .people-step, .tile-notice) {
+  padding-right: var(--board-gap);
+  padding-left: var(--board-gap);
+}
+
+:root[data-style='lines'] .cell .tile-news {
+  margin-right: calc(var(--edge) - 6px);
+  margin-left: calc(var(--edge) - 10px);
+}
+
+:root[data-style='lines'] .avatar-xs {
+  background: var(--board-fg);
+  color: var(--board-bg);
+}
+
+/* A tile that has just come onto the board, for some seconds. */
+:root[data-style='lines'] .zone-pinned .cell[data-new] > .tile {
+  outline-offset: -2px;
+}
+
+/* ---------------------------------------------------------------- strips over the tiles */
+
+:root[data-style='lines'] .board-page :is(.first-steps, .arrange-bar) {
+  border: 0;
+  border-top: var(--rule);
+  border-bottom: var(--rule);
+  border-radius: 0;
+  background: var(--board-bg);
+  box-shadow: none;
+}
+
+:root[data-style='lines'] .first-steps-bar > .tile-title,
+:root[data-style='lines'] .empty-title {
+  color: var(--board-fg);
+  font-size: 19px;
+  font-weight: 700;
+}
+
+@media (min-width: 1000px) {
+  /* As wide as the page and on the list's ground, also over the open tiles' half. */
+  :root[data-style='lines'] .board-page:has(.grid[data-list]) .first-steps {
+    margin-right: calc(-1 * var(--pad));
+    margin-left: calc(-1 * var(--pad));
+    padding-right: calc(var(--pad) - 16px);
+    padding-left: calc(var(--pad) - 16px);
+  }
+}
+
+/* Arranging the list: its lines with their buttons, as wide as they were. */
+:root[data-style='lines'] .grid[data-arranging][data-narrow] {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+:root[data-style='lines'] .grid[data-arranging][data-narrow] > .cell {
+  order: var(--order);
+}
+
+:root[data-style='lines'] .grid[data-arranging][data-narrow] > .cell > .tile {
+  border-top: 0;
+  border-bottom: var(--dots);
+  background: none;
+}
+
+:root[data-style='lines'] .grid[data-arranging][data-narrow] > .cell > .tile > .tile-bar {
+  padding-left: 0;
+}
+
+:root[data-style='lines'] .grid[data-arranging][data-narrow] > .cell > .tile .tile-title {
+  font-weight: 400;
+}
+
+:root[data-style='lines'] .arrange-bar[data-narrow] > .arrange-head {
+  border: var(--rule);
+  border-radius: 0;
+  background: var(--board-bg);
+}
+
+:root[data-style='lines'] .arrange-phone {
+  background: none;
+  box-shadow: none;
+}
+
+:root[data-style='lines'] .arrange-phone-button {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--board-fg);
+}
+
+:root[data-style='lines'] .arrange-phone-button:hover {
+  background: var(--board-fg);
+  color: var(--board-bg);
+}
+
+@media (min-width: 721px) {
+  :root[data-style='lines'] .grid[data-arranging][data-narrow] {
+    max-width: 620px;
+  }
+
+  /* The first row of what arranging says stands as wide as the page, under the bar. */
+  :root[data-style='lines'] .arrange-bar[data-narrow] > .arrange-head {
+    top: var(--bar-pinned, 0px);
+    border-width: 2px 0;
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  :root[data-style='lines'] .arrange-bar[data-narrow] > .arrange-how {
+    max-width: 620px;
+    margin-right: 0;
+    margin-left: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- dialogs, and an opened tile */
+
+:root[data-style='lines'] :is(.dialog, .chat-panel, .menu, .notices-panel, .taken-off-notice) {
+  border: 2px solid var(--board-fg);
+  border-radius: 0;
+}
+
+:root[data-style='lines'] .dialog::backdrop {
+  background: color-mix(in srgb, var(--board-bg) 82%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-style='lines'] .tile-sheet .tile-bar {
+  min-height: 76px;
+  padding-left: var(--board-gap);
+  border-bottom: var(--rule);
+}
+
+:root[data-style='lines'] .tile-sheet .tile-bar > .tile-title {
+  font-size: 34px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+/* Beside the list, in the place of the open tiles; with the chat open, in what is left of the page. */
+@media (min-width: 1000px) {
+  :root[data-style='lines'] .board-page:has(.grid[data-list]) .dialog.tile-sheet:not([data-full]) {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    width: 50%;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+    border: 0;
+    background: var(--board-surface);
+    box-shadow: none;
+  }
+
+  :root[data-style='lines'] .board-page:has(.grid[data-list]) .tile-sheet:not([data-full]) .tile-bar {
+    margin: 0 var(--board-gap);
+    padding: 0;
+  }
+
+  /* The chat stays where it stands in the bar: at the head of the page, before the sheet's buttons. */
+  :root[data-style='lines'] .board-page:has(.grid[data-list]) .tile-sheet:not([data-full]) .board-dock-wrap {
+    top: 18px;
+    right: calc(var(--pad) + 136px);
+    bottom: auto;
+    left: auto;
+    padding: 0;
+  }
+
+  :root[data-style='lines'] .board-page:has(.grid[data-list]) .tile-sheet:not([data-full]) .board-dock .chat-button {
+    height: 40px;
+    padding: 0 18px;
+    box-shadow: none;
+    font-size: 16px;
+  }
+
+  :root[data-style='lines'] .board-page:not([data-chat-open]):has(.grid[data-list]) .tile-sheet:not([data-full]) .tile-bar > .tile-title {
+    padding-right: 148px;
+  }
+
+  :root[data-style='lines'] .board-page:has(.grid[data-list]) .dialog.tile-sheet:not([data-full])::backdrop {
+    background: none;
+  }
+
+  :root[data-style='lines'] .board-page[data-chat-open]:has(.grid[data-list]) .dialog.tile-sheet:not([data-full]) {
+    right: calc(max(12px, env(safe-area-inset-right)) + 420px);
+    border-right: var(--rule);
+    border-left: var(--rule);
+  }
+
+  :root[data-style='lines'] .board-page:has(.grid[data-list]) .tile-sheet:not([data-full]) > .tile {
+    padding: 0 calc(var(--pad) - var(--edge)) 0 calc(48px - var(--edge));
+  }
+
+  :root[data-style='lines'] .board-page[data-chat-open]:has(.grid[data-list]) .tile-sheet:not([data-full]) > .tile {
+    padding-right: 24px;
+  }
+}
+
+/* ---------------------------------------------------------------- controls */
+
+:root[data-style='lines'] :focus-visible {
+  outline: 2px solid var(--board-fg);
+  outline-offset: 2px;
+}
+
+:root[data-style='lines'] :is(.input:focus, .chat-composer:focus-within) {
+  border-color: var(--board-fg);
+  outline: none;
+  box-shadow: 0 0 0 1px var(--board-fg);
+}
+
+:root[data-style='lines'] .cell > .tile :focus-visible {
+  outline-offset: -2px;
+}
+
+:root[data-style='lines'] .chat-composer {
+  border-color: var(--line-field);
+  border-radius: 0;
+}
+
+:root[data-style='lines'] .button:not(.button-primary, .button-danger, .chat-button, .add-tile-button, .notices-button, .account-more) {
+  border-color: var(--line-control);
+}
+
+:root[data-style='lines'] .button {
+  border-radius: 22px;
+}
+
+:root[data-style='lines'] .board-dock {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+:root[data-style='lines'] .board-dock .chat-button {
+  height: 52px;
+  padding: 0 28px;
+  box-shadow: 0 0 0 4px var(--board-bg);
+  font-size: 18px;
+}
+
+@media (max-width: 720px) {
+  :root[data-style='lines'] {
+    --line-title: calc(128px * var(--fs));
+  }
+
+  :root[data-style='lines'] .board-page {
+    --pad: 20px;
+  }
+
+  /* The name and the buttons share one row. */
+  :root[data-style='lines'] .board-bar {
+    flex-wrap: nowrap;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  :root[data-style='lines'] .board-bar > .topbar-heading {
+    flex: 1 1 auto;
+    order: 0;
+    min-width: 0;
+  }
+
+  :root[data-style='lines'] .board-bar > .topbar-actions {
+    flex: none;
+    order: 1;
+  }
+
+  :root[data-style='lines'] .board-bar[data-place='board'] .board-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+  }
+
+  :root[data-style='lines'] .today-open .today-headline,
+  :root[data-style='lines'] .today-note:not([data-long]) .today-line-text {
+    font-size: 37px;
+    line-height: 1.1;
+  }
+
+  :root[data-style='lines'] .grid[data-list] > .today-open {
+    padding-bottom: 14px;
+  }
+
+  :root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] .tile-title {
+    font-size: 17px;
+  }
+
+  :root[data-style='lines'] .tile-sheet .tile-bar > .tile-title {
+    font-size: 27px;
+  }
+
+  /* What fills the screen has no edge of its own. */
+  :root[data-style='lines'] :is(.dialog.tile-sheet, .dialog.settings-dialog, .chat-panel, .notices-panel) {
+    border: 0;
+  }
+
+  :root[data-style='lines'] .arrange-bar[data-narrow] {
+    border: 0;
+  }
+
+}
+
+/* On a phone the chat stands at the right, where the thumb is and the lines are over. */
+@media (max-width: 720px), (max-height: 500px) {
+  :root[data-style='lines'] .board-dock-wrap {
+    justify-content: flex-end;
+    padding-right: 20px;
+  }
+
+  :root[data-style='lines'] .to-top {
+    right: auto;
+    left: max(16px, env(safe-area-inset-left));
+  }
+}
+
+/* ---------------------------------------------------------------- what the assistant knows, as a picture */
+
+/* Drawn with the ink on the paper: a mark is its outline, the one in the middle is filled. */
+:root[data-style='lines'] :is(.memory-rest, .memory, .memory-example) {
+  --memory-mark-bg: var(--board-surface);
+  --memory-mark-line: var(--board-fg);
+  --memory-centre-bg: var(--board-fg);
+  --memory-centre-fg: var(--board-surface);
+  --memory-link: var(--board-fg);
+  --memory-side: color-mix(in srgb, var(--board-fg) 55%, var(--board-surface));
+}
+
+:root[data-style='lines'] .memory-mark {
+  border-width: 2px;
+}
+
+:root[data-style='lines'] .memory-mark:not([data-kind='person']) {
+  border-radius: 0;
+}
+
+:root[data-style='lines'] .memory-lines .memory-side {
+  stroke-dasharray: 1.5 4;
+  stroke-width: 2;
+}
+
+:root[data-style='lines'] .memory-page .knows-page-head h3 {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+/* ---------------------------------------------------------------- its card in the settings */
+
+/* The list at the left with its lines, one open tile at the right on the paler ground. */
+.style-sample[data-sample='lines'] {
+  position: relative;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 20px;
+  padding: 10px 12px;
+  background: linear-gradient(90deg, var(--board-bg) 50%, var(--board-surface) 50%);
+}
+
+.style-sample[data-sample='lines'] .style-day {
+  grid-row: 1;
+  grid-column: 1;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.style-sample[data-sample='lines'] .style-tile {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.style-sample[data-sample='lines'] .style-day + .style-tile {
+  grid-row: 1 / -1;
+  grid-column: 2;
+  padding: 0;
+}
+
+.style-sample[data-sample='lines'] .style-day + .style-tile ~ .style-tile {
+  grid-row: 2;
+  grid-column: 1;
+  align-self: stretch;
+  padding: 0;
+  border-top: 2px solid var(--board-fg);
+  border-radius: 0;
+  background:
+    linear-gradient(var(--board-muted) 0 0) 0 7px / 70% 3px no-repeat,
+    linear-gradient(var(--board-muted) 0 0) 0 21px / 88% 3px no-repeat,
+    linear-gradient(var(--board-muted) 0 0) 0 35px / 54% 3px no-repeat,
+    repeating-linear-gradient(transparent 0 12px, var(--board-border) 12px 14px);
+}
+
+.style-sample[data-sample='lines'] .style-figure {
+  font-size: 38px;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.style-sample[data-sample='lines'] .style-day + .style-tile ~ .style-tile > *,
+.style-sample[data-sample='lines'] :is(.style-line, .style-chip) {
+  display: none;
+}

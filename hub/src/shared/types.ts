@@ -748,7 +748,7 @@ export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded';
 export type ThemeDensity = 'comfortable' | 'compact';
 
 /** Style presets, in the order the Look settings offer them, every one of them. */
-export const THEME_STYLES = ['day', 'glaze', 'leaf', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
+export const THEME_STYLES = ['day', 'glaze', 'leaf', 'lines', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
 export type ThemeStyle = (typeof THEME_STYLES)[number];
 /** Colour plates: a fixed list of palettes for light and dark, never free colours. */
 export const THEME_PALETTES = ['travertine', 'alabaster', 'linen', 'sage', 'slate', 'clay'] as const;
@@ -5024,9 +5024,10 @@ export type WidgetToShellMessage =
    * 4000`), and whether drawn content runs below the frame (`more`): the SDK's measure, sent at every
    * change from a cover, and from an open tile whose `board:init` said `fit` (the page of a public
    * link). On a phone the board shows only that band of the frame, whose size never
-   * depends on it; a page that lies shows less of itself, or blank parts of itself, nothing else.
+   * depends on it; a page that lies shows less of itself, or blank parts of itself, nothing else. `cut`:
+   * in a frame of one line the page has no form that fits it, and the board says words of its own there.
    */
-  | { type: 'board:extent'; top: number; bottom: number; more: boolean }
+  | { type: 'board:extent'; top: number; bottom: number; more: boolean; cut?: boolean }
   /** One of the widget's named queries; `params` is null when they were not plain values. */
   | { type: 'board:query'; id: number | string; name: string; params: QueryParam[] | null }
   /**

@@ -90,6 +90,8 @@ interface ArrangeBarProps {
   onCloseGaps: (layout: PinnedEntry[], said: string) => void;
   /** A narrow screen: the column's order is arranged, and nothing of the grid (no gaps to close). */
   narrow?: boolean;
+  /** The look shows the board as a list (looks.ts, `list`), whose order is the same column's. */
+  list?: boolean;
   /** On a narrow screen, the board stood in today's order when arranging began: the note says that today's order ends. */
   dayOrderEnds?: boolean;
   /** The look shows the day over the first tiles (looks.ts, `dayColumns`); arranging shows them where they are. */
@@ -97,7 +99,7 @@ interface ArrangeBarProps {
 }
 
 /** What arrange mode is, Close gaps and Done; for the page, the tray of the widgets that are not on it. */
-export function ArrangeBar({ board, layout, folderName = null, online, waiting = false, announcement, onAdd, onDone, target, onTarget, pageWidgets = [], onFollowBoard, onCloseGaps, narrow = false, dayOrderEnds = false, dayCovers = false }: ArrangeBarProps) {
+export function ArrangeBar({ board, layout, folderName = null, online, waiting = false, announcement, onAdd, onDone, target, onTarget, pageWidgets = [], onFollowBoard, onCloseGaps, narrow = false, list = false, dayOrderEnds = false, dayCovers = false }: ArrangeBarProps) {
   const onPage = target === 'page';
   // The height of what stays in view, for what the keyboard's focus scrolls to (styles.css): the whole
   // bar under the board's own, or on a narrow screen its first row, which holds Done.
@@ -137,7 +139,9 @@ export function ArrangeBar({ board, layout, folderName = null, online, waiting =
     t("Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.")
   ) : narrow ? (
     <>
-      {t('The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is.')}
+      {list
+        ? t('The arrows move a tile up or down. The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.')
+        : t('The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is.')}
       {dayOrderEnds && <> {t('You are changing your own order; today’s order ends.')}</>}
     </>
   ) : folderName ? (

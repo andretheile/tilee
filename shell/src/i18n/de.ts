@@ -1676,6 +1676,11 @@ export const de = {
   'Last quarter': 'Letztes Viertel',
   'Waning crescent': 'Abnehmende Mondsichel',
   'In this look the day stands at the top left. What it covers moves down.': 'In diesem Aussehen steht der Tag oben links. Was er verdeckt, rückt nach unten.',
+  'One line each': 'Eine Zeile',
+  'Two colours, a list, and what counts today open': 'Zwei Farben, eine Liste, und was heute zählt, steht offen',
+  'One line each brings its own colours, font, corners, spacing and background.': 'Eine Zeile bringt eigene Farben, Schrift, Ecken, Abstände und Hintergrund mit.',
+  'The arrows move a tile up or down. The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.':
+    'Die Pfeile schieben eine Kachel hinauf oder hinunter. Diese Reihenfolge gilt für die Liste und für schmale Bildschirme wie ein Handy; die Plätze, die andere Stile auf einem breiten Bildschirm zeigen, bleiben, wie sie sind.',
   Terminal: 'Terminal',
   'Line frames, block figures, Chat as a prompt': 'Rahmen aus Linien, Zahlen aus Blöcken, der Chat als Eingabezeile',
   'Terminal brings its own colours, font, corners, spacing and background.': 'Terminal bringt eigene Farben, Schrift, Ecken, Abstände und Hintergrund mit.',

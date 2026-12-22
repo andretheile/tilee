@@ -18,7 +18,7 @@ import { boardFiles, expect, test, type World } from '../support/server.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
 
-type Place = { x: number; y: number; w: number; h: number };
+type Place = { x: number; y: number; w: number; h: number; collapsed?: boolean };
 interface Look {
   mode?: string;
   style?: string;
@@ -421,7 +421,20 @@ test('its card among the ready-made tiles puts it on the board, once, and back a
   await expect(card).toContainText('On your board.');
 });
 
-for (const style of ['day', 'glaze', 'leaf', 'terminal', 'contrast']) {
+test('in the look whose board is a list it is one line, and opens beside the list', async ({ world }) => {
+  const { page } = await board(world, 'memory-list', { notes: family(), style: 'lines', place: { x: 0, y: 0, w: 4, h: 4, collapsed: true } });
+  await expect(tile(page).locator('.tile-line-words')).toHaveText('2 new · Swimming, Nora');
+  await expect(tile(page).locator('.tile-line-words')).toBeVisible();
+  await expect(tile(page).locator('.memory-line')).toBeHidden();
+  await shot(page, 'memory-list-1440');
+  await tile(page).getByRole('button', { name: 'Memory' }).first().click();
+  await expect(centre(page)).toHaveAccessibleName('Swimming, Habit');
+  await still(page);
+  expect(await wrong(picture(page).locator('.memory-dot'))).toEqual([]);
+  await shot(page, 'memory-list-open-1440');
+});
+
+for (const style of ['day', 'glaze', 'leaf', 'lines', 'terminal', 'contrast']) {
   for (const mode of ['light', 'dark']) {
     test(`the look ${style}, ${mode}: names are easy to read, and the marks differ by their form`, async ({ world }) => {
       const { page } = await board(world, `memory-${style}-${mode}`, { notes: { ...family(), ...training() }, style, mode });

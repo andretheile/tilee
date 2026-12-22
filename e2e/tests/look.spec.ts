@@ -107,8 +107,8 @@ test('the earlier styles are folded unless the board has one; the keyboard reach
   const styles = dialog.getByRole('radiogroup', { name: 'Style' });
   const names = () => styles.getByRole('radio').evaluateAll((cards) => cards.map((card) => card.getAttribute('aria-label')!.split(':')[0]));
   // Closed: only what shows can be chosen or is read out.
-  await expect(styles.getByRole('radio')).toHaveCount(5);
-  expect(await names()).toEqual(['Calm', 'Glazed tiles', 'Tear-off calendar', 'Terminal', 'Contrast']);
+  await expect(styles.getByRole('radio')).toHaveCount(6);
+  expect(await names()).toEqual(['Calm', 'Glazed tiles', 'Tear-off calendar', 'One line each', 'Terminal', 'Contrast']);
   await expect(styles.getByRole('radio', { name: /^Calm/ })).toBeChecked();
 
   // Tab goes from card to card and chooses nothing on the way: the accent is still the person's.
@@ -118,13 +118,15 @@ test('the earlier styles are folded unless the board has one; the keyboard reach
   await page.keyboard.press('Tab');
   await expect(styles.getByRole('radio', { name: /^Tear-off calendar/ })).toBeFocused();
   await page.keyboard.press('Tab');
+  await expect(styles.getByRole('radio', { name: /^One line each/ })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(styles.getByRole('radio', { name: /^Terminal/ })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(styles.getByRole('radio', { name: /^Contrast/ })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(styles.getByText('Earlier styles')).toBeFocused();
   await page.keyboard.press('Enter');
-  expect(await names()).toEqual(['Calm', 'Glazed tiles', 'Tear-off calendar', 'Terminal', 'Contrast', 'Calm, first version', 'Atelier', 'Clean', 'Paper', 'Soft', 'Neon']);
+  expect(await names()).toEqual(['Calm', 'Glazed tiles', 'Tear-off calendar', 'One line each', 'Terminal', 'Contrast', 'Calm, first version', 'Atelier', 'Clean', 'Paper', 'Soft', 'Neon']);
   for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
   await expect(styles.getByRole('radio', { name: /^Paper/ })).toBeFocused();
   await expect(page.locator('html')).toHaveAttribute('data-style', 'day');

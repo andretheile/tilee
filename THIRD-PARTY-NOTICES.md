@@ -56,6 +56,19 @@ repository others made, under which licence, and what a copy has to carry.
 - **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds these copyright lines and the
   licence's whole text.
 
+### Font: Atkinson Tilee, from Atkinson Hyperlegible Next
+
+- **Where:** `shell/src/looks/fonts/`, two WOFF2 files (Latin and Latin Extended-A). A built shell
+  carries them too, under hashed names.
+- **Origin:** changed copies of files of the npm package
+  `@fontsource-variable/atkinson-hyperlegible-next`, version 5.3.1, with fewer signs and weights.
+  `lines_fonts.py` in the same folder makes them.
+- **Licence:** SIL Open Font License 1.1.
+- **Copyright:** Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors
+  (https://github.com/googlefonts/atkinson-hyperlegible-next)
+- **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds this copyright line and the
+  licence's whole text.
+
 ### The example of EmbeddingGemma's model card
 
 - **Where:** `embed/reference.json`.

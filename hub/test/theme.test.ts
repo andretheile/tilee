@@ -114,10 +114,11 @@ describe('contrast of every style and colour plate', () => {
     }
   }
 
-  it('day, glaze, leaf, terminal, calm and contrast meet AAA (7:1) and every other style AA (4.5:1)', () => {
+  it('day, glaze, leaf, lines, terminal, calm and contrast meet AAA (7:1) and every other style AA (4.5:1)', () => {
     expect(STYLE_PRESETS.day.minContrast).toBe(7);
     expect(STYLE_PRESETS.glaze.minContrast).toBe(7);
     expect(STYLE_PRESETS.leaf.minContrast).toBe(7);
+    expect(STYLE_PRESETS.lines.minContrast).toBe(7);
     expect(STYLE_PRESETS.terminal.minContrast).toBe(7);
     expect(STYLE_PRESETS.calm.minContrast).toBe(7);
     expect(STYLE_PRESETS.contrast.minContrast).toBe(7);
@@ -488,7 +489,7 @@ describe('theme.json and its fields', () => {
     });
     expect(validated).toEqual(DEFAULT_THEME);
     expect(messages).toEqual([
-      'error: style must be "day", "glaze", "leaf", "terminal", "calm", "atelier", "clean", "paper", "contrast", "soft" or "neon"; using "day"',
+      'error: style must be "day", "glaze", "leaf", "lines", "terminal", "calm", "atelier", "clean", "paper", "contrast", "soft" or "neon"; using "day"',
       'error: palette must be "travertine", "alabaster", "linen", "sage", "slate" or "clay"; using the style\'s own',
       'error: font must be "atelier", "system", "serif", "mono" or "rounded"; using the style\'s own, "system"',
       'error: fontSize must be "small", "medium", "large" or "xlarge"; using "medium"',

@@ -14,6 +14,7 @@ import {
   folderTiles,
   folderTokens,
   GRID_COLUMNS,
+  lineTokens,
   GRID_GAP,
   GRID_ROW_HEIGHT,
   hasPinnedWidget,
@@ -39,13 +40,14 @@ import { cameByKey, focusByPage } from '../focus.ts';
 import { addToFolder, dissolved, withCollapsed, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutOwnersTiles, withoutTile } from '../folders.ts';
 import { besideDay, movedOnPhone, openPlaces, wholeRows, type Rect } from '../layout.ts';
 import { lookFonts } from '../looks/fonts.ts';
-import { useQuiet } from '../collapse.ts';
+import { lastEmpty, useQuiet } from '../collapse.ts';
 import { useNewTiles } from '../show-new-tiles.ts';
 import { canReach, editWaits, errorSentence, type BoardClient, type ClientState, type TodayHidden, type TriggerState } from '../client.ts';
 import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
-import { boardSheetOf, closeFolder, closeSheet, folderOfPath, folderPageOf, isFullSearch, openFolder, openFromToday, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
+import { boardSheetOf, closeFolder, closeSheet, folderOfPath, folderPageOf, isFullSearch, openFolder, openFromToday, openInstead, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
 import { nameWithout, shownTitle, tileNameOutside } from '../tile-names.ts';
 import { lineShows, sameSaid, tilesDueToday, withFinished } from '../today.ts';
+import { openEntries, openRows, saidNow } from '../list.ts';
 import { noBuilderSentence } from '../i18n/errors.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
@@ -64,7 +66,7 @@ import { PasskeyNotice } from './Passkeys.tsx';
 import { signinFailureText, useSigninFailure } from './SignIns.tsx';
 import { FolderShareDialog, folderAudience, ShareLikeFolderDialog } from './FolderShare.tsx';
 import { useSharing } from './ShareDialog.tsx';
-import { Tile, TileLine, tileWrong } from './Tile.tsx';
+import { LineWords, Tile, TileLine, tileWrong } from './Tile.tsx';
 import { FolderNewsLine } from './TileNews.tsx';
 import { TileMenu, type TileMenuEntry } from './PushAddress.tsx';
 import { TakenOffNotice, type TakenOff } from './TakenOff.tsx';
@@ -83,7 +85,7 @@ interface BoardProps {
 
 const DEFAULT_SIZE = { w: 4, h: 3 };
 
-/** From this width on, a look's day is as wide as its `dayColumns`; below, as the grid. */
+/** From this width on, a look's day is as wide as its `dayColumns`, and a list has its open tiles beside it; below, the day is as wide as the grid and the open tiles stand before the lines. */
 const DAY_BESIDE = '(min-width: 1000px)';
 
 function subscribeBeside(onChange: () => void): () => void {
@@ -307,6 +309,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
     titleOf,
   };
 
+  const look = STYLE_LOOKS[tokens.style];
   // Arrange mode: the owner's draft, server mode. On a narrow screen the column's own order, the
   // phone's, with buttons: up and down.
   const narrow = useNarrow();
@@ -322,6 +325,10 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
     target === 'page' ? client.savePageLayout(next.filter((entry): entry is PinnedTile => !isFolder(entry))) : client.saveLayout(next),
   );
   const layout = arranging ? staged.layout : pinned;
+  // A look whose board is a list has the phone's order on every screen, also to arrange it; the person's
+  // own page is arranged on its grid.
+  const listed = look.list === true && !arrangingPage;
+  const inColumn = narrow || listed;
   // The folder's page: in place of the board's tiles, whose frames go meanwhile.
   const openedFolder = folderAt && !arrangingPage ? folderByKey(layout, folderAt.key) : null;
   const openedName = openedFolder ? folderName(openedFolder, titleOf) : null;
@@ -506,7 +513,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
           disabled: !online,
           title: !online
             ? t('Your workspace is offline, so the board cannot be rearranged now')
-            : narrow
+            : narrow || look.list
               ? t('Move tiles up and down')
               : t('Move and resize tiles'),
           run: () => setArranging(true),
@@ -517,16 +524,30 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
   // hub gives it to no other view), in the phone's column and on the wide grid, never while arranging.
   const todayOrder = board.arranged && server && !published && !arranging ? board.arranged : null;
   const arrangedLine = !wall && todayOrder ? <ArrangedLine arranged={todayOrder} onOwn={() => void client.dropArranged().catch(() => {})} /> : null;
-  const look = STYLE_LOOKS[tokens.style];
   /** Where Today stands without a tile's card, its note the board's headline (looks.ts). */
   const headline = look.today;
   // Today: on the board itself, never while arranging nor in the published view.
   const todayShows = !openedFolder && !arranging && !published && !wall;
   const todayPart = (grid: DayInGrid | null) => (
-    <TodayPart entries={now} board={board} state={state} client={client} tokens={tokens} arranged={headline ? arrangedLine : null} grid={grid} />
+    <TodayPart entries={now} board={board} state={state} client={client} tokens={tokens} arranged={headline ? arrangedLine : null} grid={grid} open={list?.widgets ?? null} />
   );
   // In a look that has it so, it is the first tile of the grid.
-  const dayInGrid = todayShows && look.dayColumns !== undefined && layout.length > 0 ? look.dayColumns : null;
+  const dayInGrid = todayShows && layout.length > 0 ? (look.dayColumns ?? (look.list ? LIST_DAY_COLUMNS : null)) : null;
+  // In a list, what the tiles say in Today, and which of them stand open: the board's, or the open folder's.
+  const listOrder = openedFolder ? phoneOrder(openedFolder.subTiles) : todayOrder ? dayOrder(layout, todayOrder.order) : phoneOrder(layout);
+  const list = useOpenInList({ on: listed && !arranging, order: listOrder, place: openedFolder?.folder ?? '', board, state });
+  /** A press beside the opened tile, on the line of another one: that tile in its place. */
+  const openLineAt = (x: number, y: number): boolean => {
+    const at = [...document.querySelectorAll<HTMLElement>('.grid[data-list] .tile[data-line][data-widget]')].find((tile) => {
+      const { left, right, top, bottom } = tile.getBoundingClientRect();
+      return x >= left && x <= right && y >= top && y < bottom;
+    });
+    const widget = at?.dataset.widget;
+    // A folder with a cover tile is no tile of the page itself.
+    if (!widget || !listOrder.some((entry) => !isFolder(entry) && entry.widget === widget)) return false;
+    if (widget !== sheet) openInstead(widget, openedFolder?.folder ?? null);
+    return true;
+  };
   const dueTiles = useDueTiles(board, state, dueTokens(tokens) !== null && server && !published && !arranging);
   /** Taking a tile off the board; it is not deleted, and "Undo" or the "+" brings it back. */
   const takeOffEntries = (widget: string): TileMenuEntry[] =>
@@ -650,10 +671,11 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
           onDone={stopArranging}
           target={target}
           onTarget={pagesOn && !narrow ? switchTarget : undefined}
-          narrow={narrow}
+          narrow={inColumn}
+          list={listed}
           // The column stood in today's order: arranging shows the person's own, and a change ends today's.
           dayCovers={!narrow && !openedFolder && !arrangingPage && look.dayColumns !== undefined}
-          dayOrderEnds={narrow && !openedFolder && !arrangingPage && server && !published && board.arranged !== undefined}
+          dayOrderEnds={inColumn && !openedFolder && !arrangingPage && server && !published && board.arranged !== undefined}
           pageWidgets={Object.keys(board.widgets).filter((name) => !parseWidgetRef(name) && reachesPage(state.shares, name))}
           onFollowBoard={
             board.board.page
@@ -696,9 +718,11 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
             arranging={arranging}
             removes={false}
             newOf={newOf}
-            narrow={narrow}
+            narrow={inColumn}
+            list={list}
+            opened={sheet}
             dayKeys={null}
-            collapse={collapse}
+            collapse={listed ? null : collapse}
             onArrange={(next, said) => arrange(withFolderTiles(layout, openedFolder.folder, next), said)}
             placesOf={menuOf}
           />
@@ -715,11 +739,13 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
                 arranging={arranging}
                 removes={arrangingPage}
                 newOf={newOf}
-                narrow={narrow}
+                narrow={inColumn}
+                list={list}
+                opened={sheet}
                 dayKeys={todayOrder?.order ?? null}
                 day={dayInGrid === null ? null : { columns: dayInGrid, part: todayPart }}
                 due={dueTiles}
-                collapse={collapse}
+                collapse={listed ? null : collapse}
                 onArrange={arrange}
                 placesOf={menuOf}
                 folderMenu={folderMenu}
@@ -817,7 +843,17 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
         // outside it the page cannot be used while it is open. Its key is the page's own among its
         // siblings: the share window beside it is keyed by the same tile's name, and two equal keys make
         // React mount the window again at every render while the old ones stay in the page.
-        <TileSheet key={`sheet:${sheetTile}`} name={sheetTile} open={sheet !== null} labelledBy={sheetTitleId} full={sheetFull} wide={board.widgets[sheetTile]?.manifest.kind === 'memory'} onLeaveFull={() => setSheetFull(false)} onClose={closeTile}>
+        <TileSheet
+          key={`sheet:${sheetTile}`}
+          name={sheetTile}
+          open={sheet !== null}
+          labelledBy={sheetTitleId}
+          full={sheetFull}
+          wide={board.widgets[sheetTile]?.manifest.kind === 'memory'}
+          onLeaveFull={() => setSheetFull(false)}
+          onBeside={list ? openLineAt : undefined}
+          onClose={closeTile}
+        >
           <Tile
             name={sheetTile}
             full={{ on: sheetFull, toggle: () => setSheetFull(!sheetFull) }}
@@ -834,7 +870,8 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
             titleId={sheetTitleId}
             // Arranging from an opened tile arranges the page behind it, and taking it off leaves nothing
             // to show: the tile closed first.
-            places={[...arrangeEntries, ...takeOffEntries(sheetTile)].map((entry) => ({ ...entry, run: () => (closeTile(), entry.run()) }))}
+            // A line of a list has no menu of its own on a touch screen: here is all of it.
+            places={[...(list ? placesOf(sheetTile, openedFolder?.folder ?? null) : []), ...arrangeEntries, ...takeOffEntries(sheetTile)].map((entry) => ({ ...entry, run: () => (closeTile(), entry.run()) }))}
           />
           {!wall && sheet && chat.dock}
           {!wall && sheet && chat.panel}
@@ -940,6 +977,9 @@ function useTodayRoom(columns: number | null, calendar: boolean): { columns: num
   return { columns: wide, lines: wide };
 }
 
+/** Over the lines of a list the day has one column of lines, as in a narrow tile. */
+const LIST_DAY_COLUMNS = 4;
+
 /** Today as a tile of the grid (looks.ts, `dayColumns`): where it stands, and whom it tells how many rows it needs. */
 interface DayInGrid {
   columns: number;
@@ -1002,6 +1042,39 @@ function useDueTiles(board: BoardResponse, state: ClientState, on: boolean): Rea
 }
 const NO_LINES: BoardResponse['nowLines'] = [];
 
+/** A board that is a list (looks.ts, `list`): its open entries by their keys, the tiles that are open so, and what each tile says now. */
+interface ListShown {
+  open: readonly string[];
+  widgets: ReadonlySet<string>;
+  words: ReadonlyMap<string, { text: string }>;
+}
+
+/**
+ * Which entries of a list stand open, by what Today says: chosen when the list is first shown, at
+ * midnight, and when the page goes out of sight or comes back; never while someone looks at it. Null
+ * while `on` is false. `place`: the folder whose page is open, or empty.
+ */
+function useOpenInList({ on, order, place, board, state }: { on: boolean; order: readonly PinnedEntry[]; place: string; board: BoardResponse; state: ClientState }): ListShown | null {
+  const today = useToday().toLocaleDateString('en-CA');
+  const now = useNowUntil(on ? board.nowLines.flatMap((line) => [line.until, line.from, line.later].map((at) => (at ? Date.parse(at) : NaN))).filter(Number.isFinite) : []);
+  const [seen, setSeen] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const again = () => setSeen((n) => n + 1);
+    document.addEventListener('visibilitychange', again);
+    return () => document.removeEventListener('visibilitychange', again);
+  }, [on]);
+  const words = useMemo(() => saidNow(on ? board.nowLines : NO_LINES, state.todayDone, on ? board.board.now : [], now, today), [on, board, state.todayDone, now, today]);
+  const at = on ? `${place}:${today}:${seen}` : null;
+  const choose = () => ({ at, open: at === null ? [] : openEntries(order, words, (entry) => !isFolder(entry) && (entry.collapsed ?? lastEmpty(board.user ?? '', entry.widget))) });
+  const [chosen, setChosen] = useState(choose);
+  if (chosen.at !== at) setChosen(choose());
+  const { open } = chosen;
+  if (at === null) return null;
+  const widgets = new Set(order.filter((entry) => open.includes(entryKey(entry))).flatMap((entry) => (isFolder(entry) ? entry.subTiles.map((tile) => tile.widget) : [entry.widget])));
+  return { open, widgets, words };
+}
+
 /**
  * The assistant's note at the top of Today: one line of its own that belongs to no tile, across the
  * row, named as the assistant's; plain text, nothing to open. Hidden, it is gone (the hub's DELETE).
@@ -1054,6 +1127,7 @@ function TodayPart({
   tokens,
   arranged,
   grid,
+  open: openTiles,
 }: {
   entries: readonly NowEntry[];
   board: BoardResponse;
@@ -1062,6 +1136,8 @@ function TodayPart({
   tokens: ThemeTokens;
   arranged: ReactNode;
   grid: DayInGrid | null;
+  /** The tiles that stand open beside a list: at rest only what is due and no open tile shows. */
+  open: ReadonlySet<string> | null;
 }) {
   const { today: headline, calendar = false } = STYLE_LOOKS[tokens.style];
   const [all, setAll] = useState(false);
@@ -1121,7 +1197,8 @@ function TodayPart({
   const every = inOrder(open);
   // At rest, one line per tile of what the tiles say, as many as one row holds.
   const first = open.filter((line, i) => open.findIndex((other) => other.widget === line.widget) === i);
-  const atRest = inOrder(first).slice(0, room.lines);
+  // Beside a list only what is due and no open tile shows already.
+  const atRest = openTiles ? first.filter((line) => line.rank < 2 && !openTiles.has(line.widget)).slice(0, room.lines) : inOrder(first).slice(0, room.lines);
   const more = every.length > atRest.length;
   const shown = all && more ? every : atRest;
 
@@ -1240,6 +1317,10 @@ interface PinnedProps extends ZoneProps<PinnedEntry> {
   newOf: (entry: PinnedEntry) => string | undefined;
   /** A narrow screen: the entries stand in one column, in the phone's order, and arranging is that order's. */
   narrow: boolean;
+  /** The board is a list (looks.ts, `list`): which entries stand open, the others being one line each; null for a grid, and while arranging. */
+  list?: ListShown | null;
+  /** The tile whose sheet is open: its line in a list is marked. */
+  opened?: string | null;
   /** Today's order of the board's entries: the column's (dayOrder) and the wide grid's places (dayPlaces); null for the person's own. */
   dayKeys: readonly string[] | null;
   /** Today as the grid's first tile, this many columns wide, in a look that has it so; null elsewhere. */
@@ -1260,7 +1341,7 @@ interface PinnedProps extends ZoneProps<PinnedEntry> {
 const NO_TILES: ReadonlySet<string> = new Set();
 
 /** The board's tiles and folders at their places, or a folder's tiles on its page. */
-function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf, label, folder, arranging, removes, newOf, narrow, dayKeys, day = null, due = NO_TILES, onArrange, placesOf, folderMenu, onInto, collapse }: PinnedProps) {
+function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf, label, folder, arranging, removes, newOf, narrow, list = null, opened = null, dayKeys, day = null, due = NO_TILES, onArrange, placesOf, folderMenu, onInto, collapse }: PinnedProps) {
   const nameOf = (entry: PinnedEntry) => (isFolder(entry) ? folderName(entry, titleOf) : titleOf(entry.widget));
   // The same grid and cells in arrange mode, so that no widget frame reloads. On a narrow screen
   // nothing is dragged on the grid: the column is ordered with buttons (PhoneMoves).
@@ -1318,31 +1399,38 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
     const place = phoneOrder(next).indexOf(next[index]!) + 1;
     onArrange(next, t('{title}: place {n} of {count}.', { title: nameOf(entry), n: place, count: next.length }));
   };
+  // In a list the open entries come first, then the lines; both columns count their rows of one line.
+  const inList = list && listPlaces(column, list.open, beside && day ? dayRows : 0);
+  const onLine = useMemo(() => lineTokens(tokens), [tokens]);
   // By place: down the column, or on the wide grid row by row.
   const entriesKeyed = keyed(shown);
   const byPlace = entriesKeyed
-    .map(({ key, entry, order }) => ({ key, column: column.indexOf(entry), at: placed[order] ?? entry }))
+    .map(({ key, entry, order }) => ({ key, column: inList ? inList.get(entry)!.at : column.indexOf(entry), at: placed[order] ?? entry }))
     .sort((a, b) => (narrow ? a.column - b.column : a.at.y - b.at.y || a.at.x - b.at.x));
   const turn = useStandingOrder(byPlace.map(({ key }) => key));
   const standing = [...entriesKeyed].sort((a, b) => turn(a.key) - turn(b.key));
   return (
     <section className="zone zone-pinned" aria-label={label}>
-      <div className="grid" ref={gridRef} data-stacked={stacked ? '' : undefined} data-arranging={arranging ? '' : undefined} data-narrow={narrow ? '' : undefined}>
+      <div className="grid" ref={gridRef} data-list={list ? '' : undefined} data-stacked={stacked ? '' : undefined} data-arranging={arranging ? '' : undefined} data-narrow={narrow ? '' : undefined}>
         {day?.part({
-          columns: dayRect?.w ?? GRID_COLUMNS,
-          style: dayRect ? { gridColumn: `1 / span ${dayRect.w}`, gridRow: `1 / span ${dayRect.h}` } : {},
+          columns: dayRect?.w ?? (list ? day.columns : GRID_COLUMNS),
+          style: dayRect ? { gridColumn: `1 / span ${dayRect.w}`, gridRow: `1 / span ${dayRect.h}` } : list && beside ? { gridColumn: 1, gridRow: `1 / span ${dayRows}` } : {},
           onRows: setDayRows,
         })}
         {standing.map(({ key, entry, order }) => {
-          const at = column.indexOf(entry);
+          const listed = inList?.get(entry);
+          const at = listed?.at ?? column.indexOf(entry);
           const place = stacked?.[order];
           const style = {
             ...arrange.cellStyle(order, placed[order] ?? entry),
+            ...(listed && beside ? { gridColumn: listed.open ? 2 : 1, gridRow: `${listed.row} / span ${listed.rows}` } : {}),
             '--order': at,
             ...(place ? { '--top': `max(${place.top.map(gridLength).join(', ')})`, '--height': gridLength(place.height) } : {}),
           } as React.CSSProperties;
           const collapsed = isCollapsed(entry);
           const isDue = !isFolder(entry) && due.has(entry.widget);
+          /** The page's words on its line, where the tile has no form of one line: what it says in Today, or a folder's tiles; undefined for one that is open, or in a grid. */
+          const line = !listed || listed.open ? undefined : isFolder(entry) ? phoneCover(entry).map((tile) => titleOf(tile.widget)).join(' · ') : list?.words.get(entry.widget)?.text || t('Open');
           return (
             <div
               className="cell"
@@ -1352,16 +1440,19 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
               data-folder={isFolder(entry) ? entry.folder : undefined}
               data-collapsed={collapsed ? '' : undefined}
               data-due={isDue ? '' : undefined}
+              data-line={line === undefined ? undefined : ''}
+              data-opened={line !== undefined && !isFolder(entry) && entry.widget === opened ? '' : undefined}
               data-drop={arrange.dropOn(order)}
               data-new={newOf(entry)}
             >
               {isFolder(entry) ? (
-                <FolderCover folder={entry} name={nameOf(entry)} zone={{ ...zone, tokens: onFolder }} menu={folderMenu?.(entry)} />
+                <FolderCover folder={entry} name={nameOf(entry)} zone={{ ...zone, tokens: line === undefined ? onFolder : onLine }} menu={folderMenu?.(entry)} line={line} />
               ) : (
                 <Tile
                   name={entry.widget}
                   board={board}
-                  tokens={isDue ? onDue : tokens}
+                  tokens={line !== undefined ? onLine : isDue ? onDue : tokens}
+                  line={line}
                   client={client}
                   triggers={triggers}
                   zone="pinned"
@@ -1399,6 +1490,30 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
       </div>
     </section>
   );
+}
+
+interface ListPlace {
+  open: boolean;
+  /** Its turn: the open entries first, then the lines. */
+  at: number;
+  /** Its first row in its column, from 1, and how many it takes. */
+  row: number;
+  rows: number;
+}
+
+/** Where the entries of a list stand (looks.ts, `list`): one row a line, under `above` rows of the day, and the open ones in the column beside. */
+function listPlaces(column: readonly PinnedEntry[], open: readonly string[], above: number): Map<PinnedEntry, ListPlace> {
+  const places = new Map<PinnedEntry, ListPlace>();
+  const shown = open.map((key) => column.find((entry) => entryKey(entry) === key)).filter((entry) => entry !== undefined);
+  let row = 1;
+  for (const entry of new Set(shown)) {
+    const rows = openRows(entry.h * GRID_ROW_HEIGHT + (entry.h - 1) * GRID_GAP);
+    places.set(entry, { open: true, at: places.size, row, rows });
+    row += rows;
+  }
+  let line = above + 1;
+  for (const entry of column) if (!places.has(entry)) places.set(entry, { open: false, at: places.size, row: line++, rows: 1 });
+  return places;
 }
 
 /**
@@ -1446,9 +1561,10 @@ function PhoneMoves({ entryKey, title, folder, first, last, onMove }: { entryKey
  * the page makes the cover: a line per tile (its title, then the tile itself in its form of one line),
  * as many as fit and at most four, and the rest named in one line. A press on the lines opens the
  * folder; the tiles in them take no pointer and no keyboard. Either way its menu is the folder's: what
- * there is to do with one of its tiles, the cover tile too, is in the folder.
+ * there is to do with one of its tiles, the cover tile too, is in the folder. As one `line` of a list the
+ * folder shows its cover tile's form of one line, or the names of its tiles (`line`).
  */
-function FolderCover({ folder, name, zone, menu }: { folder: PinnedFolder; name: string; zone: Omit<ZoneProps<never>, 'entries'>; menu: ReactNode }) {
+function FolderCover({ folder, name, zone, menu, line }: { folder: PinnedFolder; name: string; zone: Omit<ZoneProps<never>, 'entries'>; menu: ReactNode; line?: string }) {
   const { board, tokens, client, titleOf } = zone;
   // On a narrow screen the folder's tiles in its column's order, its cover tile still first.
   const narrow = useNarrow();
@@ -1482,6 +1598,7 @@ function FolderCover({ folder, name, zone, menu }: { folder: PinnedFolder; name:
         onProjects={zone.onProjects}
         onHub={zone.onHub}
         folderCover={{ name, open, foot, news, menu, wrong }}
+        line={line}
       />
     );
   }
@@ -1489,7 +1606,7 @@ function FolderCover({ folder, name, zone, menu }: { folder: PinnedFolder; name:
   const lines = tiles.slice(0, count);
   const rest = tiles.slice(count).map((tile) => titleOf(tile.widget));
   return (
-    <article className="tile folder-cover" data-zone="pinned" aria-label={name}>
+    <article className="tile folder-cover" data-zone="pinned" data-line={line === undefined ? undefined : ''} aria-label={name}>
       <header className="tile-bar">
         <button type="button" className="tile-title tile-title-button" aria-label={t('Open {title}', { title: name })} onClick={open}>
           <FolderIcon size={14} />
@@ -1520,6 +1637,7 @@ function FolderCover({ folder, name, zone, menu }: { folder: PinnedFolder; name:
         ))}
         {rest.length > 0 && <p className="folder-also">{lines.length > 0 ? t('Also: {names}', { names: rest.join(' · ') }) : rest.join(' · ')}</p>}
       </div>
+      <LineWords line={line} />
     </article>
   );
 }

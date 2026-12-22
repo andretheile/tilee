@@ -120,15 +120,12 @@ function countText(fresh: number, check: number, pages: number): string {
   return check > 0 ? `${news}, ${t('{n} to check', { n: check })}` : news;
 }
 
-/** The tile on the board. A press anywhere on it opens it, as its title does, which the keyboard has. */
-export function MemoryRest({ client, board, state, onOpen }: MemoryProps & { onOpen: (() => void) | undefined }) {
-  const ref = useRef<HTMLDivElement>(null);
+/** What the tile says at rest: why there is nothing (`quiet`), or its line, its count, and all of it in one line. */
+function useRest({ client, board, state }: MemoryProps, active: boolean) {
   const none = withoutAssistant(board, state);
-  const inView = useInView(ref);
-  const known = useKnown(client, { active: none === null && inView && board.workspace?.online === true, line: true });
+  const known = useKnown(client, { active: none === null && active && board.workspace?.online === true, line: true });
   const today = dayOf(useToday());
   const rest = useMemo(() => atRest(known.pages, today), [known.pages, today]);
-  const centre = (known.line && rest.pages.get(known.line.page)) ?? newestPage(rest.pages);
   const quiet =
     none ??
     (known.outlines
@@ -142,27 +139,42 @@ export function MemoryRest({ client, board, state, onOpen }: MemoryProps & { onO
         : isWaking(board.workspace)
           ? t('Your workspace is starting.')
           : t('Your workspace is offline.'));
+  const short = [rest.fresh > 0 ? t('{n} new', { n: rest.fresh }) : t('{n} page|{n} pages', { n: known.pages.size }), rest.names.slice(0, 3).join(', ')].filter(Boolean).join(' · ');
+  return { quiet, waits: none === null && !known.outlines, line: known.line, pages: rest.pages, count: countText(rest.fresh, rest.check, known.pages.size), short };
+}
+
+/** The tile on the board. A press anywhere on it opens it, as its title does, which the keyboard has. */
+export function MemoryRest({ onOpen, ...props }: MemoryProps & { onOpen: (() => void) | undefined }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { quiet, waits, line, pages, count, short } = useRest(props, useInView(ref));
+  const about = (line && pages.get(line.page)) ?? newestPage(pages);
   return (
     <div className="memory-rest" ref={ref} data-opens={onOpen ? '' : undefined} data-testid="memory-rest" onClick={onOpen}>
       {quiet !== null ? (
-        <p className="memory-quiet" role={known.outlines || none ? undefined : 'status'}>
+        <p className="memory-quiet" role={waits ? 'status' : undefined}>
           {quiet}
         </p>
       ) : (
         <>
-          {known.line && (
+          {line && (
             <p className="memory-line" dir="auto">
-              {known.line.text}
+              {line.text}
             </p>
           )}
-          {centre && <SmallPicture around={smallAround(rest.pages, centre, AROUND_REST)} />}
-          <p className="memory-count">{countText(rest.fresh, rest.check, known.pages.size)}</p>
+          {about && <SmallPicture around={smallAround(pages, about, AROUND_REST)} />}
+          <p className="memory-count">{count}</p>
           {/* Where the tile is only a line high. */}
-          <p className="memory-short">{[rest.fresh > 0 ? t('{n} new', { n: rest.fresh }) : t('{n} page|{n} pages', { n: known.pages.size }), rest.names.slice(0, 3).join(', ')].filter(Boolean).join(' · ')}</p>
+          <p className="memory-short">{short}</p>
         </>
       )}
     </div>
   );
+}
+
+/** One line of a board that is a list (Tile.tsx, `line`): the same in one line. It asks for nothing itself, the tile in the line does. */
+export function MemoryLine(props: MemoryProps) {
+  const { quiet, short } = useRest(props, false);
+  return <p className="tile-line-words">{quiet ?? short}</p>;
 }
 
 /** A picture to look at, not to press. */

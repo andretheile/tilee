@@ -7,6 +7,9 @@
 //
 // On a wider screen the sheet can be as large as the window (`full`), as it is on a phone: Escape then
 // brings its normal size back first, and closes it at the next.
+//
+// In a look whose board is a list (looks.ts, `list`) the sheet stands beside the list, and a press on
+// another line opens that tile in its place (`onBeside`).
 
 import { useLayoutEffect, useRef } from 'react';
 import { focusByPage } from '../focus.ts';
@@ -39,6 +42,7 @@ export function TileSheet({
   full = false,
   wide = false,
   onLeaveFull,
+  onBeside,
   onClose,
   children,
 }: {
@@ -52,6 +56,8 @@ export function TileSheet({
   wide?: boolean;
   /** Its normal size again. */
   onLeaveFull?: () => void;
+  /** A press beside the sheet, at this place of the window: whether it did something else than close it. */
+  onBeside?: (x: number, y: number) => boolean;
   onClose: () => void;
   children: React.ReactNode;
 }) {
@@ -71,7 +77,9 @@ export function TileSheet({
       if (dialog?.open) dialog.close();
       // Opened by a press in the tile's frame, the frame had the keyboard: it goes to the tile's title,
       // never back into a frame by itself (the board would stop the tile for it, focus-guard.ts).
-      const back = opener?.isConnected && !(opener instanceof HTMLIFrameElement) ? opener : titleOf(name);
+      // What had it may be another tile's title: this tile was opened in that one's place (`onBeside`).
+      const other = opener?.closest<HTMLElement>('.tile[data-widget]')?.dataset.widget;
+      const back = opener?.isConnected && !(opener instanceof HTMLIFrameElement) && (other === undefined || other === name) ? opener : (titleOf(name) ?? (opener?.isConnected ? opener : null));
       if (back) focusByPage(back);
     };
   }, [name, open]);
@@ -102,7 +110,7 @@ export function TileSheet({
       }}
       onPointerDown={(event) => (pressedOnDim.current = event.target === ref.current)}
       onClick={(event) => {
-        if (event.target === ref.current && pressedOnDim.current) close.current();
+        if (event.target === ref.current && pressedOnDim.current && !onBeside?.(event.clientX, event.clientY)) close.current();
       }}
     >
       {children}
