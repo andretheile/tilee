@@ -4112,7 +4112,7 @@ export const de = {
   '{title} was added, but its tile could not be placed: board.json is not a board to add to.': '{title} ist hinzugefügt, aber seine Kachel konnte nicht platziert werden: board.json ist kein Board, dem sich eine Kachel hinzufügen lässt.',
 
   // --- Open registration & Workspace settings ---
-  'New here?': 'Neu hier?',
+  'New here? Your board starts with ready-made tiles, which need no AI.': 'Neu hier? Dein Board startet mit fertigen Kacheln, die keine KI brauchen.',
   'Create a board': 'Board erstellen',
   'Open sign-up is not enabled on this server. Ask the person who runs {app} for an invite.':
     'Die offene Registrierung ist auf diesem Server nicht eingeschaltet. Bitte die Person, die {app} betreibt, um eine Einladung.',

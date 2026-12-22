@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { DEFAULT_APP_NAME, type CodeCurrent, type CodePurpose, type CodeResent, type CodeStarted, type CodeVerified, type SigninOptions, type SignupIdentityResponse } from '@tilee/hub/shared';
 import { HubError, knownSigninOptions, type BoardClient } from '../client.ts';
 import { chosenTile } from '../chosen-tile.ts';
+import { handlesFromName } from '../handle-from-name.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
@@ -561,7 +562,14 @@ interface SignupDetailsProps {
 /** Name, handle and password (or the sign-in it is made with), after the right code. */
 function SignupDetails({ address, fixed, app, options, client, identity, over, onExpired }: SignupDetailsProps) {
   const [name, setName] = useState('');
-  const [handle, setHandle] = useState(fixed ?? '');
+  // The handle the person typed; until then one suggested from their name, the next one when it is taken.
+  const [typedHandle, setHandle] = useState<string | null>(fixed);
+  const [inUse, setInUse] = useState<readonly string[]>([]);
+  const suggested = handlesFromName(name);
+  const [free, next = null] = suggested.filter((one) => !inUse.includes(one));
+  const handle = typedHandle ?? free ?? suggested[0] ?? '';
+  /** What is suggested in its place when it is taken; nothing in place of one the person typed. */
+  const instead = typedHandle === null ? next : null;
   const [password, setPassword] = useState('');
   const [checked, setChecked] = useState<HandleState>(null);
   const [busy, setBusy] = useState(false);
@@ -582,6 +590,10 @@ function SignupDetails({ address, fixed, app, options, client, identity, over, o
       client.checkHandle(handle).then(
         (answer) => {
           if (!active) return;
+          if (!answer.available && instead !== null) {
+            setInUse((all) => [...all, answer.handle]);
+            return;
+          }
           const shown = `@${answer.handle}`;
           if (answer.available) setChecked({ handle: answer.handle, ok: true, text: t('{handle} is free', { handle: shown }) });
           else if (answer.problem === 'taken') setChecked({ handle: answer.handle, ok: false, text: t('{handle} is taken. Try another one.', { handle: shown }) });
@@ -595,7 +607,7 @@ function SignupDetails({ address, fixed, app, options, client, identity, over, o
       active = false;
       window.clearTimeout(timer);
     };
-  }, [handle, fixed, client]);
+  }, [handle, instead, fixed, client]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();

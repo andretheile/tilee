@@ -12,8 +12,10 @@ test('an invite leads to an account, its first visit and a board served from an 
 
   await page.goto(link);
   await expect(page.getByRole('heading', { name: "You're invited" })).toBeVisible();
-  await page.getByRole('textbox', { name: /^Your handle/ }).fill(handle);
+  // A handle is suggested from the name; the person may type another.
   await page.getByLabel('Your name').fill('Ann Example');
+  await expect(page.getByRole('textbox', { name: /^Your handle/ })).toHaveValue('ann');
+  await page.getByRole('textbox', { name: /^Your handle/ }).fill(handle);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Create my board' }).click();
 
