@@ -2821,8 +2821,27 @@ export interface EarlierContentsResponse {
   updatedAt: string | null;
   /** The tile's `dataVersion` now. */
   dataVersion: number | null;
+  /** Who wrote what is there now, and which of `earlier` it replaced (null: none that is kept); null when that is not known. */
+  present: { writer: ContentsWriter; replaced: number | null } | null;
   /** The newest first. */
   earlier: EarlierContents[];
+}
+
+/**
+ * A tile whose contents a run changed, under the run's answer: the page says what, and offers to undo
+ * it (`POST /api/widgets/:widget/contents/undo`, or under /api/shared for somebody else's tile).
+ */
+export interface RunContents {
+  /** The tile's name, or `@owner/name` for one somebody shares with the person. */
+  tile: string;
+  /** What the run changed, with fewer names than the tile's history has; null when it cannot be told. */
+  changes: DataChanges | null;
+  /**
+   * How it stands as GET /api/chat answers, never stored: `back` while what was there before is there
+   * again, `gone` when that is no longer kept or no longer the person's to put back. Left out: it can
+   * be undone, as far as the hub knows before it is asked to.
+   */
+  stands?: 'back' | 'gone';
 }
 
 export interface RuntimeError {
@@ -3741,6 +3760,8 @@ export interface ChatMessage {
    * to read them (GET /api/playbooks).
    */
   playbooks?: string[];
+  /** On an agent's answer, a routine's report included: the tiles whose contents its run changed, at most three. */
+  contents?: RunContents[];
   /**
    * On an answer of a chat run that ended well: what the agent suggests the person would likely say
    * next (`bin/board suggest`), at most three, each one line of at most 80 characters. The page

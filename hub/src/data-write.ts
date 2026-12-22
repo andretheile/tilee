@@ -9,6 +9,7 @@
 //   revoked, a run that ended, a session that was signed out) writes nothing.
 // - The size (1 MB of JSON, read no further than that), the JSON itself, the version it is based on
 //   (`base`), and the owner's storage (413 `storage_full`).
+// - What a run changed, for the line under its answer (chat.ts, wroteContents).
 // - Who is recorded as the one who changed it, and everyone who sees the widget hearing of it.
 // - What the data was before, kept so that the change can be undone (earlier-data.ts).
 //
@@ -16,12 +17,13 @@
 // pressed something, such as putting earlier contents back (contents-api.ts).
 
 import type { Context } from 'hono';
+import { authEnded, type Env } from './auth.ts';
 import type { HubContext } from './context.ts';
 import type { DataWriter } from './earlier-data.ts';
 import { apiError, changedAnswer, MAX_DATA_BYTES, readCapped } from './http.ts';
-import { dataBody, dataChanged } from './shares.ts';
+import { dataBody, dataChanged, sharedWidget, sharedWidgetNow } from './shares.ts';
 import { writerOf } from './people.ts';
-import type { BoardView, DataBy } from './shared/types.ts';
+import { widgetRef, type BoardView, type DataBy } from './shared/types.ts';
 
 export interface DataWrite {
   /** Whose widget it is. */
@@ -67,6 +69,35 @@ export function ownerFull({ limit }: { used: number; limit: number }): string {
     'the administrator can raise the limit (DATA_LIMIT_MB)'
   );
 }
+
+/**
+ * A write of a widget somebody shares with the user of the request, as every path of an editor needs
+ * it: only while the share says `edit`, recorded as the editor's own change. Null when no such widget is
+ * shared with them.
+ */
+export async function editorsWrite(ctx: HubContext, c: Context<Env>, owner: string, widget: string): Promise<Omit<DataWrite, 'writer' | 'base'> | null> {
+  const editor = c.get('user');
+  const target = await sharedWidget(ctx, editor, owner, widget);
+  if (!target) return null;
+  return {
+    owner: target.owner.id,
+    widget: target.name,
+    by: editor,
+    named: target.named,
+    // The person's right to change it, at the moment it is asked.
+    right: () => {
+      if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+      const now = sharedWidgetNow(ctx, editor, owner, widget);
+      if (!now) return notShared(c);
+      return now.access === 'edit' ? null : apiError(c, 403, 'read_only', `${now.owner.name} shares this widget with you to view, not to change`);
+    },
+    snapshot: { user: target.owner.id, view: 'published' },
+    full: ({ limit }) => `${target.owner.name}'s widgets have reached the ${megabytes(limit)} this server keeps for them, so this change was not saved; ${target.owner.name} has to make room first`,
+  };
+}
+
+/** One answer for every reason: not shared, no such user or widget, not published, your own. */
+export const notShared = (c: Context): Response => apiError(c, 404, 'not_found', 'this widget is not shared with you');
 
 /** The `dataVersion` of a tile as `view` has it, or the other view when it is not there; null when it is in neither. */
 export async function dataVersionOf(ctx: HubContext, owner: string, widget: string, view: BoardView): Promise<number | null> {
@@ -151,6 +182,13 @@ async function store(ctx: HubContext, c: Context, write: DataWrite, data: unknow
       case 'full':
         return apiError(c, 413, 'storage_full', write.full(result));
     }
+  }
+  // A run's answer says what it changed, but not where a tile that knows its people may not name them.
+  const { run } = write.writer;
+  if (run !== null && ctx.server) {
+    const user = c.get('user') as string;
+    const own = write.owner === user;
+    if (own || writer.store !== null) ctx.server.chat.wroteContents(user, run, own ? write.widget : widgetRef(write.owner, write.widget));
   }
   // The owner's pages, viewers of a shared widget and its public page follow along.
   await dataChanged(ctx, write.owner, write.widget, data, result.updatedAt, writer.tell);

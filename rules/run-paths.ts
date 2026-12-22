@@ -42,6 +42,8 @@ export type RunTokenKind = 'builder' | 'assistant' | 'routine';
  * An assistant's run in a chat only (no routine's):
  *   GET, HEAD, PUT  /api/shared/:owner/:widget/data       a widget another user shares with its
  *                                                         user; writing needs the share's `edit`
+ *   POST            /api/workspace/runs/:run/undo         its own run, the last change its user's assistant made
+ *                                                         to a widget's data (bin/board data undo; contents-api.ts)
  * A builder run only:
  *   POST            /api/workspace/refresh/:widget
  *   GET, HEAD       /api/workspace/secrets      the names, never values
@@ -77,6 +79,7 @@ export function runTokenMay(kind: RunTokenKind, method: string, pathname: string
   if (pathname === '/api/workspace/files') return read;
   if (/^\/api\/workspace\/files\/[^/]+$/.test(pathname)) return method === 'DELETE';
   if (/^\/api\/shared\/[^/]+\/[^/]+\/data$/.test(pathname)) return kind === 'assistant' && (read || method === 'PUT');
+  if (/^\/api\/workspace\/runs\/[^/]+\/undo$/.test(pathname)) return kind === 'assistant' && method === 'POST';
   if (mode !== 'builder') return false;
   if (/^\/api\/workspace\/refresh\/[^/]+$/.test(pathname)) return method === 'POST';
   if (pathname === '/api/workspace/secrets') return read;

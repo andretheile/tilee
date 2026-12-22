@@ -80,6 +80,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'chat.offers_only': () => t('I found something in the gallery that may fit.'),
   'chat.copy_only': () => t('The copy for others is ready.'),
   'chat.playbooks_only': () => t('I changed the instructions for the assistant.'),
+  'chat.contents_only': () => t('I changed what is in a tile.'),
   'chat.signed_in': (v) => t('Signed in to {agent} again. Send your message again to go on.', v),
   'chat.took_over': (v) => t('{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.', v),
   'chat.agent_gone': (v) => t('{next} takes the place of {agent} here: sign in to it in Settings, Your AI, to choose it.', v),
