@@ -5346,6 +5346,7 @@ export const de = {
   'No#rule': 'Nein',
   'My rule “{rule}” ({id}) can no longer be checked. Look at the tile as it is now and propose the rule again so that it can. bin/board rule list shows what is missing.':
     'Meine Regel „{rule}“ ({id}) lässt sich nicht mehr prüfen. Sieh dir die Kachel an, wie sie jetzt ist, und schlag die Regel neu vor, so dass es wieder geht. bin/board rule list zeigt, was fehlt.',
+  "You don't have a workspace yet. The assistant, whom you tell a rule, works there with your AI.": 'Du hast noch keinen Arbeitsbereich. Der Assistent, dem du eine Regel sagst, arbeitet dort mit deiner KI.',
   'No rules yet': 'Noch keine Regeln',
   'Tell your assistant in the chat what must fit, for example: every match has four cars. Its answer shows what the rule reads and what it finds today, and “Watch this” there switches it on.':
     'Sag deinem Assistenten im Chat, was passen muss, zum Beispiel: Jedes Spiel hat vier Autos. Seine Antwort zeigt, was die Regel liest und was sie heute findet, und „Darauf achten“ schaltet sie dort ein.',

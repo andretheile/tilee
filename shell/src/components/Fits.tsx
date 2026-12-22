@@ -252,6 +252,11 @@ export function FitsPanel({ state, client }: { state: ClientState; client: Board
   };
   return (
     <div className="settings-body routines-panel">
+      {rules && state.workspaceMode === 'hub' && (
+        <p className="dialog-notice" role="status">
+          {t("You don't have a workspace yet. The assistant, whom you tell a rule, works there with your AI.")}
+        </p>
+      )}
       {!rules ? (
         <p className="share-hint">{state.fitsError ?? t('Loading…')}</p>
       ) : rules.length === 0 ? (
