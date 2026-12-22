@@ -267,6 +267,8 @@ It is mounted read-only into the hub at `/run/secrets/smtp-password` (`SMTP_PASS
 
 **The privacy notice.** Put it into `privacy.md` next to `compose.yaml` (Markdown, at most 256 KB) and add `compose.privacy.yaml` to `COMPOSE_FILE`, which sets `PRIVACY_FILE`. The hub shows it at `/privacy`, linked at the foot of every page and in the account's menu on the board, beside the imprint ([The imprint](#the-imprint)), and from every page that asks for an address. It reads it at its start: after a change, `scripts/up --no-build`. Without it there is no link, and the hub's log says so at every start while mail is set up. `REGISTRATION=open` needs it. A file the hub's user cannot read, or one of more than 256 KB, stops the start, and the log names the file.
 
+What it must say is yours to check. Of what people do with each other, this is easy to forget: the notes of their assistant that a person shows to others are kept on the server, as copies in that person's data ([`docs/operator-guide.md`](../docs/operator-guide.md#notes-shown-to-others)), while every other note stays in the person's workspace and only passes through when they look. They can be about people who have no account here.
+
 **Switching it on.** Add the settings to `.env` and the files to `COMPOSE_FILE`, then make the hub again:
 
 ```sh
