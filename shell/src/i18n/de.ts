@@ -310,6 +310,7 @@ export const de = {
   Contents: 'Inhalt',
   'To the contents': 'Zum Inhalt',
   'See also: {parts}': 'Siehe auch: {parts}',
+  'The help could not be loaded. Check your connection, or reload the page.': 'Die Hilfe konnte nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
 
   // --- The time zone (Account.tsx) -----------------------------------------------------------------
   'Routines that run at a time of day run at that time here, also across changes to and from summer time.':
@@ -2731,6 +2732,8 @@ export const de = {
   Language: 'Sprache',
   'The page is in this language now, but your account could not keep it. Try again in a moment.':
     'Die Seite ist jetzt in dieser Sprache, aber dein Konto konnte die Wahl nicht speichern. Versuch es gleich nochmal.',
+  // Shown on a page that is in English, when the German texts did not come; it needs its German for the catalog to be complete.
+  'The German texts could not be loaded. Check your connection and try again, or reload the page.': 'Die deutschen Texte konnten nicht geladen werden. Prüf deine Verbindung und versuch es nochmal oder lade die Seite neu.',
 
   // --- Drawing (Look) ------------------------------------------------------------------------------
   Drawing: 'Darstellung',

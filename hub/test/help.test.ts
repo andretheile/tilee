@@ -5,14 +5,17 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { SigninOptions } from '../src/shared/types.ts';
 import { contents, HELP_DEPENDS, HELP_PARTS, helpFacts, UNKNOWN_FACTS, type HelpFacts, type HelpText, type HelpWriter } from '../../shell/src/help.ts';
 import { de } from '../../shell/src/i18n/de.ts';
 import { helpDe } from '../../shell/src/i18n/help/de.ts';
 import { helpEn } from '../../shell/src/i18n/help/en.ts';
-import { setLanguage } from '../../shell/src/i18n/index.ts';
+import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
 import { scanFile, scanShell, SHELL_SRC, type Scan } from './i18n-scan.ts';
+
+// The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.
+beforeAll(loadGerman);
 
 const WRITERS: [string, 'en' | 'de', HelpWriter][] = [
   ['English', 'en', helpEn],
