@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { COLOR_PLATES, contrastRatio, resolveTheme, STYLE_PRESETS, themeBase, worstTileColour } from '../src/shared/theme.ts';
+import { STYLE_LOOKS } from '../src/shared/looks.ts';
 import { THEME_PALETTES, THEME_STYLES, type ThemeFile, type ThemePalette } from '../src/shared/types.ts';
 
 const SHELL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../shell/src');
@@ -53,7 +54,9 @@ describe('the connection status in the header', () => {
               tileOpacity,
             };
             const tokens = resolveTheme(file, dark);
-            if (palette) expect(tokens.bg).toBe(COLOR_PLATES[palette][tokens.mode].bg);
+            // A look that brings its own colours keeps them whatever plate is stored.
+            const plate = palette && !STYLE_LOOKS[style].own?.includes('palette') ? COLOR_PLATES[palette] : STYLE_PRESETS[style];
+            expect(tokens.bg).toBe(plate[tokens.mode].bg);
             // Without a background it is on the page; with one, on a plate like a tile's (styles.css).
             const ground = tokens.tileOpacity < 1 ? worstTileColour(tokens.surface, tokens.tileOpacity, tokens.mode) : tokens.bg;
             const ratio = contrastRatio(tokens.muted, ground);

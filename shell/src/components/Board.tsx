@@ -11,6 +11,7 @@ import {
   folderName,
   folderOf,
   folderTiles,
+  GRID_GAP,
   GRID_ROW_HEIGHT,
   isFolder,
   parseWidgetRef,
@@ -27,6 +28,7 @@ import {
   type ArrangedShown,
   type Said,
   type SharesResponse,
+  type StyleLook,
   type ThemeTokens,
 } from '@tilee/hub/shared';
 import { cameByKey, focusByPage } from '../focus.ts';
@@ -71,8 +73,6 @@ interface BoardProps {
 
 const DEFAULT_SIZE = { w: 4, h: 3 };
 
-/** The gap between two rows of the board, as styles.css has it (`--grid-gap`). */
-const ROW_GAP = 16;
 /** What a cover of the page's making needs besides its lines: its bar, its padding and the line "Also: …". */
 const FOLDER_COVER_ROOM = 66;
 /** One line of such a cover: the tile's title above, and the tile itself in its form of one line. */
@@ -80,9 +80,9 @@ const FOLDER_LINE = 56;
 /** The most lines such a cover shows. */
 const FOLDER_LINES_MOST = 4;
 
-/** How many of its tiles a cover of the page's making shows as lines at a height of `h` rows: four at 3, two at 2. */
-export function folderLines(h: number): number {
-  const height = h * GRID_ROW_HEIGHT + (h - 1) * ROW_GAP;
+/** How many of its tiles a cover of the page's making shows as lines at a height of `h` rows, `gap` pixels between two (looks.ts): four at 3, two at 2. */
+export function folderLines(h: number, gap: number = GRID_GAP): number {
+  const height = h * GRID_ROW_HEIGHT + (h - 1) * gap;
   return Math.max(0, Math.min(FOLDER_LINES_MOST, Math.floor((height - FOLDER_COVER_ROOM) / FOLDER_LINE)));
 }
 
@@ -466,8 +466,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   // hub gives it to no other view), in the phone's column and on the wide grid, never while arranging.
   const todayOrder = board.arranged && server && !published && !arranging ? board.arranged : null;
   const arrangedLine = !wall && todayOrder ? <ArrangedLine arranged={todayOrder} onOwn={() => void client.dropArranged().catch(() => {})} /> : null;
-  /** Today without a card, its note the board's headline (looks.ts). */
-  const headline = STYLE_LOOKS[tokens.style].today === 'headline';
+  /** Where Today stands without a tile's card, its note the board's headline (looks.ts). */
+  const headline = STYLE_LOOKS[tokens.style].today;
   /** A tile's board commands: where it stands, then arranging its page. */
   const menuOf = (widget: string, folderKey: string | null): TileMenuEntry[] => [...placesOf(widget, folderKey), ...arrangeEntries];
 
@@ -602,6 +602,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
         {firstSteps.shown && (
           <FirstSteps
             board={board}
+            tokens={tokens}
             state={state}
             client={client}
             card={firstSteps}
@@ -890,7 +891,8 @@ function TodayNote({ text, onDismiss }: { text: string; onDismiss: () => void })
  * board say (`board.setNow`; someone else's tile named with its owner) whose window is open, the
  * soonest to end first; what a line says is overdue, and then what it says is due today (`due`), comes
  * before both. At rest one row of them, at most one per tile; "Show all ({n})" shows every
- * line of every tile in place, "Show less" goes back. With nothing to say it is a low bar. A line is
+ * line of every tile in place, "Show less" goes back. With nothing to say it is a low bar, and on a board without a
+ * tile it is not there. A line is
  * the tile's name small over its text, plain text, never markup or a link; a press opens the tile
  * where it is, over its folder for a tile in one; what else can be done with a line stands on it
  * (TodayLineItem): the tick of a line its tile says how to finish, "Tomorrow" and "Hide". A line
@@ -898,9 +900,9 @@ function TodayNote({ text, onDismiss }: { text: string; onDismiss: () => void })
  * it wrote one (TodayNote), outside the count of one row. A line hidden or finished can be brought
  * back for some seconds ("Undo", client.hideInToday, client.finishInToday).
  *
- * `headline` (the look's, looks.ts): it has no card and no title in sight; the note is the board's
- * headline, the date where there is none, and `arranged`, the line about whose order the tiles stand
- * in, shares its foot with "Show all".
+ * `headline` (the look's `today`, looks.ts): it has no tile's card; the note is the board's headline,
+ * and `arranged`, the line about whose order the tiles stand in, shares its foot with "Show all". Its
+ * title is in sight only as `titled`; else the date is the headline where there is no note.
  */
 function TodayPart({
   entries,
@@ -914,7 +916,7 @@ function TodayPart({
   board: BoardResponse;
   state: ClientState;
   client: BoardClient;
-  headline: boolean;
+  headline: StyleLook['today'];
   arranged: ReactNode;
 }) {
   const [all, setAll] = useState(false);
@@ -1003,6 +1005,8 @@ function TodayPart({
   }, [back, hidden]);
 
   const nothing = every.length === 0 && !note;
+  // A board without a tile has no day to show yet: Today comes with the first one. What was just hidden can still be brought back.
+  if (nothing && board.board.pinned.length === 0 && !hidden && state.todayError === null) return null;
   const showAll = more && (
     <button type="button" className="link-button today-more" aria-expanded={all} onClick={() => setAll((was) => !was)}>
       {all ? t('Show less') : t('Show all ({n})', { n: every.length })}
@@ -1022,10 +1026,10 @@ function TodayPart({
     >
       {headline ? (
         <>
-          <h2 id={heading} className="sr-only">
+          <h2 id={heading} className={headline === 'titled' ? 'today-name' : 'sr-only'}>
             {t('Today')}
           </h2>
-          {!note && <p className="today-headline">{dayText(day)}</p>}
+          {!note && headline === 'headline' && <p className="today-headline">{dayText(day)}</p>}
           {nothing && <p className="today-quiet">{t('Nothing for today')}</p>}
         </>
       ) : (
@@ -1301,7 +1305,7 @@ function FolderCover({ folder, name, zone, places }: { folder: PinnedFolder; nam
       />
     );
   }
-  const count = folderLines(folder.h);
+  const count = folderLines(folder.h, STYLE_LOOKS[tokens.style].gap);
   const lines = tiles.slice(0, count);
   const rest = tiles.slice(count).map((tile) => titleOf(tile.widget));
   return (

@@ -76,7 +76,7 @@ export function StartersToTry({ client, tokens }: { client: BoardClient; tokens:
       <div ref={place} className="gallery-grid">
         {!cards && <p className="auth-more-text">{t('Loading…')}</p>}
         {cards?.map((entry) => (
-          <VisitorCard key={entry.id} entry={entry} tokens={tokens} live={live} observe={observe} onStale={nothing} appName={options?.appName ?? ''} full={options?.accountsLeft === 0} />
+          <VisitorCard key={entry.id} entry={entry} tokens={tokens} live={live} observe={observe} onStale={nothing} appName={options?.appName ?? ''} full={options?.accountsLeft === 0} starterSaid />
         ))}
       </div>
       {/* What a new account holds: open registration never makes a workspace by itself. */}

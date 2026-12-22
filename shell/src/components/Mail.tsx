@@ -471,7 +471,7 @@ export function InviteWithAddress({ code, fixed, client, identity: waiting, over
   if (step.kind === 'loading') return <AuthLayout title={t('Checking your invitation…')}>{null}</AuthLayout>;
   if (step.kind === 'address') {
     return (
-      <AuthLayout title={t("You're invited")} lead={app ? t('Someone made room for you on {app}. Start with your e-mail address: you’ll use it to sign in.', { app }) : null}>
+      <AuthLayout sample title={t("You're invited")} lead={app ? t('Someone made room for you on {app}. Start with your e-mail address: you’ll use it to sign in.', { app }) : null}>
         {above}
         <AddressForm start={ask} app={app} options={options} hint={t("We'll send you a code to make sure the address is yours.")} initial={step.address} message={step.message} />
         {!identity && <ProviderButtons client={client} providers={options?.providers} invite={code} />}
@@ -529,7 +529,7 @@ export function SignupPage({ client }: { client: BoardClient }) {
     const few = boardsLeft(options.accountsLeft);
     const left = few === null ? null : <span data-testid="accounts-left">{few}</span>;
     return (
-      <AuthLayout title={t('Create your board')} lead={start && left ? <>{start} {left}</> : (start ?? left)}>
+      <AuthLayout sample title={t('Create your board')} lead={start && left ? <>{start} {left}</> : (start ?? left)}>
         {above}
         <AddressForm start={ask} app={app} options={options} hint={t("We'll send you a code to make sure the address is yours.")} initial={step.address} message={step.message} />
         {!identity && <ProviderButtons client={client} providers={options.providers} />}

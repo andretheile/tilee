@@ -56,7 +56,7 @@
   fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
   legend { padding: 0; margin-bottom: 4px; }
   .choices { display: flex; flex-wrap: wrap; gap: 6px; }
-  .choice { position: relative; padding: 3px 10px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer; }
+  .choice { position: relative; padding: 3px 10px; border: 1px solid var(--board-border); border-radius: var(--t-pill, 999px); cursor: pointer; }
   .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
   .choice:has(input:checked) { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); }
   .choice:has(input:focus-visible) { outline: 2px solid var(--board-accent); outline-offset: 1px; }

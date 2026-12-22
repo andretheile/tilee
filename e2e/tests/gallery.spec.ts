@@ -134,11 +134,11 @@ for (const lang of ['en', 'de'] as const) {
     // The preview is the widget itself, fed with its example.
     await expect(entry.frameLocator('iframe').locator('#v')).toHaveText('count 7');
 
-    // 18 starters, in the page's language, each "Starter"; the To-do shows its example.
+    // 18 starters, in the page's language, which their heading calls so; the To-do shows its example.
     const starters = page.locator('section[aria-labelledby="gallery-starters"] article.gallery-card');
     await expect(starters).toHaveCount(18);
     const todo = card(page, 'st_todo');
-    await expect(todo.locator('.gallery-facts')).toHaveText(say(lang, 'Starter'));
+    await expect(todo.locator('.gallery-facts')).toHaveCount(0);
     await expect(todo.locator('.gallery-card-title')).toHaveText(lang === 'de' ? 'Aufgaben' : 'To-do');
     await todo.scrollIntoViewIfNeeded();
     // Its first task, ticked off with a press: the cover and the opened list both hold it, and only one shows.

@@ -320,6 +320,15 @@
   :root[data-style='day'] .today-foot .arranged-line {
     margin-left: 0;
   }
+
+  /* It stands under its sentence there: at the same edge, and without the dot between the two. */
+  :root[data-style='day'] .today-foot .arranged-line > [aria-hidden] {
+    display: none;
+  }
+
+  :root[data-style='day'] .today-foot .arranged-line-own {
+    padding-left: 0;
+  }
 }
 
 /* Under a finger, what puts a line away waits behind "Show all", so that at rest the day is only read. */

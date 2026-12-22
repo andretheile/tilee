@@ -178,7 +178,8 @@ const MARKS = { todo: '.check', countdown: '.check', 'who-does-what': '.check', 
 describe('a starter shared only to look at draws its marks flat', () => {
   for (const [name, selector] of Object.entries(MARKS)) {
     it(name, async (t) => {
-      const w = { html: renderStarter(name, 'en'), data: starterExample(name, 'en', { today: TODAY, now: NOW }), ...sizesFor(loadStarter(name).manifest.size).opened };
+      // In a look that draws the box as a box.
+      const w = { html: renderStarter(name, 'en'), data: starterExample(name, 'en', { today: TODAY, now: NOW }), theme: { style: 'day' }, ...sizesFor(loadStarter(name).manifest.size).opened };
       const board = await openBoard({ look: { ...w, readOnly: true, user: { id: 'u_eve', name: 'Eve' } }, own: { ...w, widget: 'own' } });
       if (!board) return t.skip('Playwright has no Chromium here');
       // How many marks can be seen, how many of them have a line around them, and how many are filled with a colour.
