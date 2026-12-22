@@ -225,6 +225,7 @@ export const helpDe: HelpWriter = (f) => {
             'Niemand sonst sieht dein Bild, außer du zeigst es auf deiner Seite, wo dein Server Seiten anbietet.',
             'Niemand sonst sieht dein Bild.',
           ),
+          `Auf einem neuen Board fragt ${b(t('First steps'))} einmal, welches Aussehen dir gefällt. Ein Druck zeigt es auf deinem Board, und erst ${b(t('Use this look'))} behält es.`,
           'Du kannst auch den Builder bitten, das Aussehen zu ändern. Solange dein Arbeitsbereich offline ist, lässt sich das Aussehen nicht ändern.',
           `Die Seite spricht Deutsch und Englisch. ${b(at('language'))} ändert sie für dein Konto, auf jedem Gerät, und dein Agent wird gebeten, auch in ihr zu antworten. Auf den Seiten vor dem Anmelden und in dieser Hilfe ändert der Link unten auf der Seite die Sprache für diesen Browser.`,
         ),

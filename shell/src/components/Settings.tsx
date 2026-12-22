@@ -44,6 +44,7 @@ import { canReach, editWaits, errorSentence, HubError, loadPage, type BoardClien
 import { prefersDark, revealNextLook, useReveal } from '../hooks.ts';
 import { formatNumber, t, tx } from '../i18n/index.ts';
 import { chooseLite, drawnTheme, lite } from '../lite.ts';
+import { tidyTheme, withStyle } from '../theme-file.ts';
 import { canStayAwake, chooseWall, keepNight, readNight, type Night } from '../wall.ts';
 import { screenHint } from './Wall.tsx';
 import { cannotText, levelName, levelText } from '../internet.ts';
@@ -245,33 +246,11 @@ export function SleepChoice({ state, client, className }: { state: ClientState; 
 
 // --- Look ---------------------------------------------------------------------------------
 
-/**
- * A theme as it is written: the style always, also the default's (a chosen style
- * survives a later change of the default); palette, accent, radius and font only when chosen; the
- * background without empty fields.
- */
-function tidy(theme: ThemeFile): ThemeFile {
-  const out: ThemeFile = {
-    version: 1,
-    mode: theme.mode,
-    style: theme.style,
-    fontSize: theme.fontSize,
-    density: theme.density,
-    background: theme.background,
-    tileOpacity: theme.tileOpacity,
-  };
-  if (theme.palette !== undefined) out.palette = theme.palette;
-  if (theme.accent !== undefined) out.accent = theme.accent;
-  if (theme.radius !== undefined) out.radius = theme.radius;
-  if (theme.font !== undefined) out.font = theme.font;
-  return out;
-}
-
 function LookSettings({ state, client }: { state: ClientState; client: BoardClient }) {
   const board = state.board;
   // The look wakes a sleeping workspace, or saves directly on the hub.
   const online = canReach(board?.workspace) || state.workspaceMode === 'hub';
-  const [draft, setDraft] = useState<ThemeFile>(() => tidy(board?.theme ?? DEFAULT_THEME));
+  const [draft, setDraft] = useState<ThemeFile>(() => tidyTheme(board?.theme ?? DEFAULT_THEME));
   const latest = useRef(draft);
   const timer = useRef<number | undefined>(undefined);
   const dirty = useRef(false);
@@ -284,7 +263,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
 
   /** Shows the change at once (the person's own: the only one that plays the reveal); sends it a moment after the last one. */
   const change = (next: ThemeFile) => {
-    const theme = tidy(next);
+    const theme = tidyTheme(next);
     latest.current = theme;
     setDraft(theme);
     revealNextLook();
@@ -341,8 +320,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
         <h3 className="settings-heading">{t('Style')}</h3>
         <StylePicker
           theme={draft}
-          // A style brings its own colour plate, accent, corners and font; choosing one starts from them.
-          onPick={(style) => change({ ...latest.current, style, palette: undefined, accent: undefined, radius: undefined, font: undefined })}
+          onPick={(style) => change(withStyle(latest.current, style))}
         />
         {brings && <p className="field-hint">{brings()}</p>}
       </section>

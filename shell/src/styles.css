@@ -7940,6 +7940,13 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   line-height: 1.1;
 }
 
+/* On a small phone two cards share the row: the miniature is drawn smaller, not cut. */
+@media (max-width: 430px) {
+  .style-cards:not(.style-cards-small) .style-sample {
+    zoom: 0.8;
+  }
+}
+
 .style-day {
   grid-column: 1 / -1;
   overflow: hidden;
@@ -12347,6 +12354,73 @@ pre.routine-change-before {
 }
 
 /*
+ * The look's step: the cards of the Look settings, in one row where there is room. On a phone they are
+ * three in a row and small, by their pictures and names (each card's name says the rest), so that the
+ * board that shows the look can be seen below them.
+ */
+.first-steps .first-steps-list:has(.first-step-looks) {
+  max-width: none;
+}
+
+.first-step-looks .style-cards {
+  grid-template-columns: repeat(auto-fit, minmax(148px, 208px));
+}
+
+@container first-steps (max-width: 559px) {
+  /* As wide as the card: under the step's number too. */
+  .first-step-main:has(.first-step-looks) > :not(.first-step-head) {
+    margin-left: -30px;
+  }
+
+  .first-step-looks .style-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .first-step-looks .style-card {
+    padding: 4px 4px 6px;
+  }
+
+  .first-step-looks .style-cards .style-sample {
+    zoom: 0.62;
+  }
+
+  .first-step-looks .style-name {
+    padding: 0 1px;
+    font-size: var(--fs-s);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .first-step-looks .style-text {
+    display: none;
+  }
+
+  /* The mark of the chosen one stands on its picture: beside the name it would break the longest. */
+  .first-step-looks .style-card {
+    position: relative;
+  }
+
+  .first-step-looks .style-name svg {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    box-sizing: content-box;
+    padding: 3px;
+    border-radius: 50%;
+    background: var(--board-accent);
+    color: var(--board-accent-fg);
+  }
+}
+
+/* The smallest phones: the longest name in German still fits its card. */
+@container first-steps (max-width: 319px) {
+  .first-step-looks .style-name {
+    font-size: var(--fs-xs);
+  }
+}
+
+/*
  * A plain list, one step below the other, each under a hairline. Its mark says its state: a check when
  * done, the number in the accent when it is the next, an outlined number when it comes later.
  */
@@ -12524,6 +12598,18 @@ pre.routine-change-before {
 
   .first-steps-bar {
     gap: 8px;
+  }
+}
+
+/* The smallest phones: the card's title, its count and "Hide" keep one row in German too. */
+@media (max-width: 379px) {
+  .first-steps-bar {
+    gap: 6px;
+    padding: 0 4px 0 12px;
+  }
+
+  .first-steps-bar .button {
+    padding: 0 7px;
   }
 }
 

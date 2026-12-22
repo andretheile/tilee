@@ -7,7 +7,9 @@
 // left, after a request that ended without a workspace, with a token of one's own before and after its
 // workspace connects, and on a server that takes only people's own computers. The first step's two
 // questions: the tiles suggested from the answers and added with one press, Skip and the ways back to
-// it, German on a phone, and a board with a workspace, which is also suggested Weather. On a desk the
+// it, German on a phone, and a board with a workspace, which is also suggested Weather. The second
+// step's looks: tried on the board, kept only when taken, skipped, asked once and only in the browser
+// that began the board, with a workspace and by keyboard, and small on a phone. On a desk the
 // tiles the answers come to so far stand beside the questions as examples; and Today, which has nothing
 // to say on a board without a tile, comes with the first one.
 
@@ -15,8 +17,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
+import { DEFAULT_THEME } from '../../hub/src/shared/theme.ts';
 import { StandInProvisioner } from '../../hub/test/stand-in-provisioner.ts';
-import { firstStepsKey, firstTilesKey } from '../../shell/src/first-steps.ts';
+import { firstLookKey, firstStepsKey, firstTilesKey } from '../../shell/src/first-steps.ts';
 import { FakeRunner } from '../support/fake-runner.ts';
 import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';
 import { apiCall, boardFiles, createAccount, expect, PASSWORD, signIn, test as base, uniqueHandle } from '../support/server.ts';
@@ -97,7 +100,7 @@ test('a registered person: the card on the empty board, a workspace asked for an
     await expect(card(page)).toBeVisible();
     await expect(page.getByText('Nothing here yet.')).toHaveCount(0);
     await expect(page.getByText(/Tell the builder/)).toHaveCount(0);
-    await expect(card(page).getByText('Step 1 of 4')).toBeVisible();
+    await expect(card(page).getByText('Step 1 of 5')).toBeVisible();
     await expect(steps(page)).toHaveCount(1);
     await expect(step(page).getByRole('heading')).toHaveText('Choose your first tiles');
     await expect(step(page)).toHaveAttribute('data-next', '');
@@ -126,7 +129,7 @@ test('a registered person: the card on the empty board, a workspace asked for an
     await chat.getByRole('button', { name: 'First steps' }).click();
     await expect(chat).toHaveCount(0);
     await expect(card(page).getByRole('heading', { name: 'Get your workspace' })).toBeFocused();
-    await expect(card(page).getByText('Step 2 of 4')).toBeVisible();
+    await expect(card(page).getByText('Step 3 of 5')).toBeVisible();
     const workspace = step(page);
     await expect(workspace).toHaveAttribute('data-state', 'open');
     await expect(workspace).toContainText('Example makes one for you on its server.');
@@ -146,7 +149,10 @@ test('a registered person: the card on the empty board, a workspace asked for an
     await countdown.getByRole('button', { name: 'Add to my board' }).click();
     await expect(countdown.locator('.gallery-added')).toBeVisible();
     await page.goto('/');
-    await expect(card(page).getByText('Step 2 of 4')).toBeVisible();
+    await expect(card(page).getByText('Step 2 of 5')).toBeVisible();
+    await expect(step(page).getByRole('heading')).toHaveText('Choose your look');
+    await step(page).getByRole('button', { name: 'Skip' }).click();
+    await expect(card(page).getByText('Step 3 of 5')).toBeVisible();
     await expect(workspace.getByRole('heading')).toHaveText('Get your workspace');
     await expect(workspace).toHaveAttribute('data-next', '');
 
@@ -176,7 +182,7 @@ test('a registered person: the card on the empty board, a workspace asked for an
     await runner.connect();
 
     // Ready: the head has nothing to say; the AI is the next step now.
-    await expect(card(page).getByText('Step 3 of 4')).toBeVisible();
+    await expect(card(page).getByText('Step 4 of 5')).toBeVisible();
     await expect(page.locator('.topbar .ws-offline')).toHaveCount(0);
     const ai = step(page);
     await expect(ai.getByRole('heading')).toHaveText('Connect your AI');
@@ -189,7 +195,7 @@ test('a registered person: the card on the empty board, a workspace asked for an
 
     // The workspace reports an agent signed in: the AI's step is done, and the builder's is next.
     await runner.setAgent('claude', { signedIn: true, method: 'subscription' });
-    await expect(card(page).getByText('Step 4 of 4')).toBeVisible();
+    await expect(card(page).getByText('Step 5 of 5')).toBeVisible();
     const ask = step(page);
     await expect(ask.getByRole('heading')).toHaveText('Ask for your first tile');
     await expect(ask).toHaveAttribute('data-next', '');
@@ -205,7 +211,7 @@ test('a registered person: the card on the empty board, a workspace asked for an
     await page.getByRole('complementary', { name: 'Chat' }).getByRole('button', { name: 'Send' }).click();
     await expect(card(page)).toContainText('Everything is set up. Add another tile any time with +.');
     await expect(steps(page)).toHaveCount(0);
-    await expect(card(page).getByText(/Step \d of 4/)).toHaveCount(0);
+    await expect(card(page).getByText(/Step \d of 5/)).toHaveCount(0);
     await expect.poll(() => stored(page, handle)).toBe('done');
     await page.reload();
     await expect(page.locator('.board-title')).toBeVisible();
@@ -263,7 +269,7 @@ test('Hide puts the card away, also after a reload; the board and the account me
     await page.reload();
     const german = page.getByRole('region', { name: G('First steps') });
     await expect(german).toBeVisible();
-    await expect(german.getByText(G('Step {n} of {total}', { n: 1, total: 4 }))).toBeVisible();
+    await expect(german.getByText(G('Step {n} of {total}', { n: 1, total: 5 }))).toBeVisible();
     await expect(german.getByRole('heading', { name: G('Choose your first tiles') })).toBeVisible();
     await expect(german.getByRole('button', { name: G('Show suggestions') })).toBeVisible();
     await expect(german.getByRole('link', { name: G('How it works') })).toBeVisible();
@@ -343,11 +349,11 @@ test('the first step: two answers, four tiles suggested, three ticked and added 
     await step(page).getByRole('button', { name: 'Show suggestions' }).click();
 
     await step(page).getByRole('button', { name: 'Add 3 tiles to my board' }).click();
-    const added = card(page).getByTestId('first-tiles-added');
+    const added = card(page).getByTestId('first-steps-brought');
     await expect(added).toHaveText('Added: Chores, Shared to-dos and Shopping list. Press a tile to make your first entry.');
     await expect(page.locator('.grid .tile')).toHaveCount(3);
-    await expect(card(page).getByText('Step 2 of 4')).toBeVisible();
-    await expect(step(page).getByRole('heading')).toHaveText('Get your workspace');
+    await expect(card(page).getByText('Step 2 of 5')).toBeVisible();
+    await expect(step(page).getByRole('heading')).toHaveText('Choose your look');
     // Nothing of the answers is kept.
     expect(await page.evaluate(() => JSON.stringify(Object.entries(window.localStorage)))).not.toMatch(/flatshare|everyday/);
   } finally {
@@ -422,8 +428,8 @@ test('Skip: the card goes on, also after a reload; the empty board\'s Suggest ti
     const page = await context.newPage();
     await page.goto('/');
     await step(page).getByRole('button', { name: 'Skip' }).click();
-    await expect(card(page).getByText('Step 2 of 4')).toBeVisible();
-    await expect(step(page).getByRole('heading')).toHaveText('Get your workspace');
+    await expect(card(page).getByText('Step 2 of 5')).toBeVisible();
+    await expect(step(page).getByRole('heading')).toHaveText('Choose your look');
     expect(await page.evaluate((key) => window.localStorage.getItem(key), firstTilesKey(handle))).toBe('skipped');
     // Below the card, the empty board's way back, without its sentence about the workspace: the card says that.
     const empty = page.locator('.empty');
@@ -431,7 +437,7 @@ test('Skip: the card goes on, also after a reload; the empty board\'s Suggest ti
     await expect(empty).toContainText('or take one from the gallery.');
     await expect(empty).not.toContainText('For tiles of your own');
     await page.reload();
-    await expect(card(page).getByText('Step 2 of 4')).toBeVisible();
+    await expect(card(page).getByText('Step 2 of 5')).toBeVisible();
 
     // Suggest tiles: the questions again, the heading focused; the empty board's text goes meanwhile.
     await empty.getByRole('button', { name: 'Suggest tiles' }).click();
@@ -445,13 +451,197 @@ test('Skip: the card goes on, also after a reload; the empty board\'s Suggest ti
     // The suggestions have no Skip of their own: back to the answers, and Skip there.
     await step(page).getByRole('button', { name: 'Change answers' }).click();
     await step(page).getByRole('button', { name: 'Skip' }).click();
-    await expect(step(page).getByRole('heading')).toHaveText('Get your workspace');
+    await expect(step(page).getByRole('heading')).toHaveText('Choose your look');
 
     // The gallery's line.
     await page.goto('/gallery');
     await page.getByRole('button', { name: 'Not sure where to start? Answer two questions' }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(step(page).getByRole('heading')).toHaveText('Choose your first tiles');
+  } finally {
+    await context.close();
+  }
+});
+
+/** The look the page shows. */
+const lookShown = (page: Page) => page.locator('html').getAttribute('data-style');
+/** The style of the board's theme.json, as the server has it. */
+const lookKept = async (page: Page) => ((await (await page.request.get('/api/board')).json()) as { theme: { style: string } }).theme.style;
+const looks = (page: Page) => step(page).getByRole('radiogroup', { name: 'Look' }).getByRole('radio');
+
+test('the second step: a look shows on the board at a press and is kept only with "Use this look"; who leaves finds the board as it was; another browser is not asked', async ({ browser, hybrid }) => {
+  const { mail } = hybrid;
+  const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
+  const second = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
+  try {
+    const handle = uniqueHandle('nia');
+    await register(context, mail, handle);
+    const page = await context.newPage();
+    await page.goto('/');
+    await step(page).getByRole('button', { name: 'Skip' }).click();
+    await expect(step(page).getByRole('heading')).toHaveText('Choose your look');
+    await expect(step(page)).toHaveAttribute('data-next', '');
+    // The looks of the settings, the board's own first and chosen; the styles from before them are in the settings only.
+    await expect(looks(page).first()).toHaveAccessibleName(/^Calm: /);
+    await expect(looks(page).first()).toBeChecked();
+    await expect(step(page).getByRole('radio', { name: /^Paper/ })).toHaveCount(0);
+    await expect(step(page)).toContainText('You can change this any time in Settings, Look. More styles are there too.');
+
+    // Tried: the page has it at once, the server nothing of it. One right after the other, also back to the first.
+    await step(page).getByRole('radio', { name: /^Terminal/ }).click();
+    await expect.poll(() => lookShown(page)).toBe('terminal');
+    await expect(step(page).getByRole('radio', { name: /^Terminal/ })).toBeChecked();
+    await step(page).getByRole('radio', { name: /^Glazed tiles/ }).click();
+    await step(page).getByRole('radio', { name: /^Calm/ }).click();
+    await expect(looks(page).first()).toBeChecked();
+    await expect.poll(() => lookShown(page)).toBe('day');
+    await step(page).getByRole('radio', { name: /^Glazed tiles/ }).click();
+    await expect.poll(() => lookShown(page)).toBe('glaze');
+    expect(await lookKept(page)).toBe('day');
+
+    // Hidden, and loaded anew: the board as it was, and the question still there.
+    await card(page).getByRole('button', { name: 'Hide' }).click();
+    await expect.poll(() => lookShown(page)).toBe('day');
+    await chooseInMenu(page, 'First steps');
+    await expect(step(page).getByRole('heading')).toHaveText('Choose your look');
+    await step(page).getByRole('radio', { name: /^Terminal/ }).click();
+    await expect.poll(() => lookShown(page)).toBe('terminal');
+    await page.reload();
+    await expect(step(page).getByRole('heading')).toHaveText('Choose your look');
+    expect(await lookShown(page)).toBe('day');
+
+    // Taken: kept, said, and the card goes on.
+    await step(page).getByRole('radio', { name: /^Terminal/ }).click();
+    await step(page).getByRole('button', { name: 'Use this look' }).click();
+    await expect(card(page).getByTestId('first-steps-brought')).toHaveText('Your board has the look Terminal now.');
+    await expect(card(page).getByRole('heading', { name: 'First steps', exact: true })).toBeFocused();
+    await expect(card(page).getByText('Step 3 of 5')).toBeVisible();
+    await expect.poll(() => lookKept(page)).toBe('terminal');
+    await page.reload();
+    await expect(step(page).getByRole('heading')).toHaveText('Get your workspace');
+    expect(await lookShown(page)).toBe('terminal');
+    expect(await page.evaluate((key) => window.localStorage.getItem(key), firstLookKey(handle))).toBe('answered');
+
+    // Another browser, where the empty board begins with its tiles again: a chosen look is not asked about.
+    await signIn(second, mail.server, handle);
+    const other = await second.newPage();
+    await other.goto('/');
+    await step(other).getByRole('button', { name: 'Skip' }).click();
+    await expect(step(other).getByRole('heading')).toHaveText('Get your workspace');
+  } finally {
+    await second.close();
+    await context.close();
+  }
+});
+
+test('the look skipped: the board keeps its own and nobody asks again, in this browser or another', async ({ browser, hybrid }) => {
+  const { mail } = hybrid;
+  const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
+  const second = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
+  try {
+    const handle = uniqueHandle('ole');
+    await register(context, mail, handle);
+    const page = await context.newPage();
+    await page.goto('/');
+    await answer(page, 'Just me', 'Money');
+    await step(page).getByRole('button', { name: 'Show suggestions' }).click();
+    await step(page).getByRole('button', { name: 'Add 3 tiles to my board' }).click();
+    await expect(step(page).getByRole('heading')).toHaveText('Choose your look');
+
+    // A browser that has not seen the board begin does not ask.
+    await signIn(second, mail.server, handle);
+    const other = await second.newPage();
+    await other.goto('/');
+    await expect(step(other).getByRole('heading')).toHaveText('Get your workspace');
+
+    await step(page).getByRole('radio', { name: /^Tear-off calendar/ }).click();
+    await expect.poll(() => lookShown(page)).toBe('leaf');
+    await step(page).getByRole('button', { name: 'Skip' }).click();
+    await expect(step(page).getByRole('heading')).toHaveText('Get your workspace');
+    await expect.poll(() => lookShown(page)).toBe('day');
+    await page.reload();
+    await expect(step(page).getByRole('heading')).toHaveText('Get your workspace');
+    expect(await lookKept(page)).toBe('day');
+  } finally {
+    await second.close();
+    await context.close();
+  }
+});
+
+test('the look with a workspace and by keyboard; still open, it does not keep the account from being past the first steps', async ({ browser, server, world }) => {
+  const handle = uniqueHandle('pia');
+  await createAccount(server, handle, 'Pia Example');
+  const runner = world.runner(handle);
+  await runner.commit('Initial board', { 'board.json': JSON.stringify({ version: 1, now: [], pinned: [] }), 'theme.json': JSON.stringify(DEFAULT_THEME) });
+  await runner.connect();
+  await runner.setAgent('claude', { signedIn: true, method: 'subscription' });
+  // A context of its own: the world's pages keep the card hidden.
+  const context = await browser.newContext({ baseURL: server.url, viewport: { width: 1280, height: 900 } });
+  try {
+    await signIn(context, server, handle);
+    const page = await context.newPage();
+    await page.goto('/');
+    await step(page).getByRole('button', { name: 'Skip' }).click();
+    await expect(step(page).getByRole('heading')).toHaveText('Choose your look');
+    expect(await apiCall(page, server, 'POST', '/api/chat/messages', { conversation: 'builder', text: 'A list of things to do this week' })).toBe(202);
+    await expect.poll(() => stored(page, handle)).toBe('done');
+    await expect(step(page).getByRole('heading')).toHaveText('Choose your look');
+
+    await looks(page).first().focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(step(page).getByRole('radio', { name: /^Tear-off calendar/ })).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect.poll(() => lookShown(page)).toBe('leaf');
+    await expect(step(page).getByRole('radio', { name: /^Tear-off calendar/ })).toBeFocused();
+    await step(page).getByRole('button', { name: 'Use this look' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(card(page).getByTestId('first-steps-brought')).toHaveText('Your board has the look Tear-off calendar now.');
+    await expect.poll(() => JSON.parse(runner.head!.files['theme.json']!).style).toBe('leaf');
+    await expect(card(page)).toContainText('Everything is set up. Add another tile any time with +.');
+  } finally {
+    await context.close();
+  }
+});
+
+test('the second step in German on small phones: the looks three in a row, as large as a finger, and the board below them in view', async ({ browser, hybrid }) => {
+  const { mail } = hybrid;
+  const context = await newBrowserContext(browser, mail.server, { isMobile: true, hasTouch: true });
+  try {
+    const handle = uniqueHandle('rob');
+    await register(context, mail, handle);
+    const page = await context.newPage();
+    await page.goto('/');
+    expect(await apiCall(page, mail.server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
+    await page.reload();
+    const german = page.getByTestId('first-steps');
+    await german.getByRole('button', { name: G('Show suggestions') }).click();
+    await german.locator('.first-step-actions .button-primary').click();
+    await expect(german.getByRole('heading', { name: G('Choose your look') })).toBeVisible();
+    const cards = german.getByRole('radio');
+    // The one long word of the names stands whole, in the widest letters too.
+    const long = german.locator('.style-name', { hasText: G('Tear-off calendar') });
+    await page.setViewportSize({ width: 360, height: 844 });
+    await cards.nth(3).tap();
+    await expect(page.locator('html')).toHaveAttribute('data-style', 'terminal');
+    await expect.poll(async () => (await long.boundingBox())!.height).toBeLessThan(20);
+
+    await cards.nth(2).tap();
+    await expect(page.locator('html')).toHaveAttribute('data-style', 'leaf');
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}`).toBe(true);
+      const boxes = await cards.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON() as DOMRect));
+      expect(boxes[1]!.top).toBe(boxes[0]!.top);
+      expect(boxes[2]!.top).toBe(boxes[0]!.top);
+      expect(boxes[3]!.top).toBeGreaterThan(boxes[0]!.top);
+      for (const box of boxes) expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      expect((await long.boundingBox())!.height, `${width}`).toBeLessThan(20);
+      // The card's title, its count and "Hide" share one row.
+      expect((await german.locator('.first-steps-bar').boundingBox())!.height, `${width}`).toBeLessThan(50);
+      // The day, in the look that is tried, shows below the card.
+      expect((await page.locator('section.today').boundingBox())!.y, `${width}`).toBeLessThan(844 - 150);
+    }
   } finally {
     await context.close();
   }
@@ -505,7 +695,7 @@ test('a board with a workspace and no tile: the first step suggests Weather too,
     await expect(step(page).getByText('Suggested for you')).toBeVisible();
     expect(await suggestedTitles(page)).toEqual(['Shopping list', 'To-do', 'Weather']);
     await step(page).getByRole('button', { name: 'Add 3 tiles to my board' }).click();
-    await expect(card(page).getByTestId('first-tiles-added')).toHaveText('Added: Shopping list, To-do and Weather. Press a tile to make your first entry.');
+    await expect(card(page).getByTestId('first-steps-brought')).toHaveText('Added: Shopping list, To-do and Weather. Press a tile to make your first entry.');
     expect(runner.received.filter((trigger) => trigger.type === 'library-take').map((take) => take.entry)).toEqual(['st_shopping', 'st_todo', 'st_weather']);
     await expect(page.locator('.grid .tile')).toHaveCount(3);
   } finally {
@@ -589,7 +779,7 @@ test('past the first steps, with the AI signed out: no card by itself; the menu 
     await page.getByRole('button', { name: 'Account: Fay Example' }).click();
     await chooseInMenu(page, 'First steps');
     await expect(card(page)).toBeVisible();
-    await expect(card(page).getByText('Step 3 of 4')).toBeVisible();
+    await expect(card(page).getByText('Step 4 of 5')).toBeVisible();
     const ai = step(page);
     await expect(ai.getByRole('heading')).toHaveText('Connect your AI');
     await expect(ai).toHaveAttribute('data-state', 'open');
@@ -655,7 +845,7 @@ test('the workspace step with a token of one\'s own: it waits for the workspace,
     runner = new FakeRunner(url, token);
     await runner.connect();
     await expect(step(page).getByRole('heading')).toHaveText('Choose your first tiles');
-    await expect(card(page).getByText('Step 1 of 4')).toBeVisible();
+    await expect(card(page).getByText('Step 1 of 5')).toBeVisible();
 
   } finally {
     await runner?.disconnect();
