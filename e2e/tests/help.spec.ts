@@ -32,6 +32,7 @@ const EN: Record<HelpPartId, string> = {
   notices: 'Notices',
   sharing: 'Sharing',
   look: 'The look and the language',
+  wall: 'A tablet on the wall',
   account: 'Your account',
   'own-computer': 'A workspace on your own computer',
   keyboard: 'The keyboard',

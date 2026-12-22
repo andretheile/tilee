@@ -218,6 +218,25 @@ export const helpEn: HelpWriter = (f) => {
           `The page speaks English and German. ${b(t('Language'))}, at the top of ${b(at('look'))}, changes it for your account, on every device, and your agent is asked to answer in it too. On the pages you see before you sign in, and on this help, the link at the foot of the page changes the language for this browser.`,
         ),
       },
+      wall: {
+        title: 'A tablet on the wall',
+        body: p(
+          'An old tablet in the kitchen can show a board all day: only the tiles, without bars, chat and notices. It needs a browser that is not too old: Safari 16.4, Chrome 111, Firefox 121 or a newer one.',
+          list(
+            'Make a second account for it, such as “kitchen”: whoever stands in front of the tablet can do what its account can, so do not use your own.',
+            `In your own account, make a list with that account on it (${b(at('lists'))}), and share the tiles with the list: ${b(t('Can edit'))} for a shopping list to tick, ${b(t('Can view'))} for the rest.`,
+            `On the tablet, sign in with the second account. Under ${b(t('Shared with me'))}, ${b(t('Put on my board'))} puts each tile on its board, and ${b(t('Arrange'))} their places.`,
+            `Open your board’s address with \`?wall=1\` at its end, or press ${b(t('Start the wall mode'))} in ${b(at('look'))}. The tablet keeps the choice.`,
+            'Add the page to the home screen, from the browser’s menu, and open it from there: then the browser’s own bars are gone too. On an iPad that is like a new browser: sign in there once more, and start the wall mode in the settings.',
+          ),
+          `A tile that someone shares needs one press before the first tick (${b(t('Press to use'))}).`,
+          `To leave the wall mode, press the screen, then the button that shows in the corner for a few seconds: it has ${b(t('Leave the wall mode'))}, and ${b(t('Full screen'))} where the browser can. With a keyboard, the Tab key reaches it first.`,
+          `Between the times under ${b(t('Black at night'))} the page is black, and a touch shows the board for a minute. The light behind the screen stays on. The page keeps the screen awake where the browser can; where it cannot, the settings say so, and you switch off the automatic lock in the tablet’s own settings. On an iPad, a page on the home screen can do it from iPadOS 18.4 on.`,
+          'Without a connection the tiles stay as they were, and the screen says since when. It finds back by itself, and after an update of the server it loads the new page by itself when nobody has touched it for a while.',
+          `To take the tablet off again, take its account off the list: the shared tiles are gone from it at once. Then leave the wall mode on the tablet and choose ${b(t('Sign out'))} in the account menu. If the tablet is lost, a new password for its account signs it out.`,
+        ),
+        see: ['sharing', 'account'],
+      },
       account: {
         title: 'Your account',
         body: p(

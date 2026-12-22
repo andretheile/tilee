@@ -15,6 +15,7 @@ import { GalleryView } from './components/Gallery.tsx';
 import { HelpPage } from './components/Help.tsx';
 import { PageView } from './components/PageView.tsx';
 import { PublicPage } from './components/PublicPage.tsx';
+import { Wall } from './components/Wall.tsx';
 import { ListsView, SharedView } from './components/Sharing.tsx';
 import { VisitorGalleryPage } from './components/VisitorGallery.tsx';
 import { WelcomePage } from './components/Welcome.tsx';
@@ -23,6 +24,7 @@ import { holdReload } from './page-build.ts';
 import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from './sheet.ts';
 import { t, useLanguage } from './i18n/index.ts';
 import { shownTitle } from './tile-names.ts';
+import { wall } from './wall.ts';
 
 const client = new BoardClient();
 /** The look while a board loads: the standard look in the system's light or dark. */
@@ -53,8 +55,14 @@ export function App() {
   useLanguage();
   return (
     <>
-      <ReachBanner />
-      <PageBuildNotice />
+      {wall ? (
+        <Wall client={client} />
+      ) : (
+        <>
+          <ReachBanner />
+          <PageBuildNotice />
+        </>
+      )}
       <Routes />
     </>
   );
@@ -231,10 +239,10 @@ function BoardApp({ path }: { path: string }) {
     );
   }
 
-  // The guided sign-in shows over whatever page is open, also after a reload.
-  const signIn = board.mode === 'server' && state.login ? <SignInDialog key={state.login.agent} login={state.login} client={client} /> : null;
+  // The guided sign-in shows over whatever page is open, also after a reload, but not on a wall (wall.ts).
+  const signIn = !wall && board.mode === 'server' && state.login ? <SignInDialog key={state.login.agent} login={state.login} client={client} /> : null;
   // So does a widget's connect script.
-  const connect = board.mode === 'server' && state.connect ? <ConnectDialog key={state.connect.widget} connect={state.connect} client={client} /> : null;
+  const connect = !wall && board.mode === 'server' && state.connect ? <ConnectDialog key={state.connect.widget} connect={state.connect} client={client} /> : null;
   return (
     <>
       {backdrop}

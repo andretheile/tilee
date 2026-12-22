@@ -60,6 +60,7 @@ import { openTile } from '../sheet.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
 import { useFit } from '../fit.ts';
 import { shownConnect, shownTitle } from '../tile-names.ts';
+import { wall } from '../wall.ts';
 
 /**
  * Where a tile is shown: on the board or in a folder (`pinned`), on Shared with me (`shared`), each as
@@ -1028,23 +1029,24 @@ function TileBar({
           <AlertIcon size={14} />
         </span>
       )}
-      {mark && (
+      {mark && !wall && (
         <span className="tile-alert tile-mark" role="img" aria-label={t('Something is wrong with {title}. The notices say what.', { title })} title={t('Something is wrong. The notices say what.')}>
           <AlertIcon size={14} />
         </span>
       )}
       {owner && <OwnerMark owner={owner} editable={editable} />}
       {children}
-      {(onFull || menu || full || onClose) && (
+      {/* On a wall (wall.ts) only the way out of an opened tile: the rest is for the board's owner, not for passers-by. */}
+      {(onClose || (!wall && (onFull || menu || full))) && (
         // The buttons that show under the pointer and on keyboard focus; at rest they take no room (styles.css).
         <span className="tile-actions">
-          {onFull && (
+          {!wall && onFull && (
             <button type="button" className="tile-action tile-full-open" aria-label={t('Open {title} in full screen', { title })} title={t('Full screen')} onClick={onFull}>
               <ExpandIcon size={14} />
             </button>
           )}
-          {menu}
-          {full && (
+          {!wall && menu}
+          {!wall && full && (
             <button
               type="button"
               className="tile-action tile-sheet-full"
@@ -1063,7 +1065,7 @@ function TileBar({
           )}
         </span>
       )}
-      {collapse && (
+      {!wall && collapse && (
         // Last, at the bar's end: there at rest on a collapsed tile, and in the same place under the pointer.
         <button
           type="button"

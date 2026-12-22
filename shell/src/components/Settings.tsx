@@ -43,6 +43,8 @@ import { canReach, editWaits, errorSentence, HubError, loadPage, type BoardClien
 import { revealNextLook, useReveal } from '../hooks.ts';
 import { formatNumber, t, tx } from '../i18n/index.ts';
 import { chooseLite, drawnTheme, lite } from '../lite.ts';
+import { canStayAwake, chooseWall, keepNight, readNight, type Night } from '../wall.ts';
+import { screenHint } from './Wall.tsx';
 import { cannotText, levelName, levelText } from '../internet.ts';
 import { GRADIENTS } from './Backdrop.tsx';
 import { BoardHistory } from './History.tsx';
@@ -108,7 +110,8 @@ function percent(share: number): string {
 
 /**
  * The settings' Look. The language and the drawing are not part of the look, which the workspace
- * keeps: they are first here, outside the look's fields, and work while the workspace is offline. The board's history is
+ * keeps: they are first here, outside the look's fields, and work while the workspace is offline; so
+ * is the wall mode, this browser's as the drawing is. The board's history is
  * last: its saved versions are the board's as it looked and was arranged. Whether the workspace may
  * sleep stands with the workspace, in the Agents view.
  */
@@ -117,6 +120,7 @@ export function LookEntry({ state, client }: { state: ClientState; client: Board
     <div className="settings-body">
       <LanguageChoice client={client} />
       <DrawingChoice />
+      <WallChoice />
       <LookSettings state={state} client={client} />
       <BoardHistory state={state} client={client} />
     </div>
@@ -138,6 +142,55 @@ function DrawingChoice() {
         ))}
       </div>
       <p className="field-hint">{t('Lite leaves out the background, blur, shadows and animations, for slow devices. Kept in this browser.')}</p>
+    </section>
+  );
+}
+
+/**
+ * The wall mode (wall.ts), in this browser only: when it is black, and the button that starts it. A
+ * button, not a switch: on a wall there are no settings, and its way out is on the wall itself.
+ */
+function WallChoice() {
+  const hint = useId();
+  const [night, setNight] = useState(readNight);
+  const change = (patch: Partial<Night>) => {
+    const next = { ...night, ...patch };
+    setNight(next);
+    keepNight(next);
+  };
+  return (
+    <section className="settings-section wall-choice" data-testid="wall-choice">
+      <h3 className="settings-heading">{t('Wall mode')}</h3>
+      <p className="field-hint">
+        {t('For a tablet on the wall: only the tiles, all day. To leave it, press the screen, then the button that shows in the corner. Kept in this browser.')}{' '}
+        <a href="/help#wall">{t('How to set it up')}</a>
+      </p>
+      <label className="page-switch">
+        <span className="switch">
+          <input type="checkbox" aria-label={t('Black at night')} aria-describedby={hint} checked={night.on} onChange={(event) => change({ on: event.target.checked })} />
+          <span />
+        </span>
+        <span className="page-switch-text">
+          <span className="page-switch-name">{t('Black at night')}</span>
+          <span className="field-hint" id={hint}>
+            {t('A touch shows the board for a minute. The page can only turn black: the light behind the screen stays on.')}
+          </span>
+        </span>
+      </label>
+      {night.on && (
+        <div className="wall-times">
+          {(['from', 'to'] as const).map((edge) => (
+            <label key={edge} className="field">
+              <span className="field-label">{edge === 'from' ? t('From#night') : t('To#night')}</span>
+              <input className="input routine-time" type="time" step={60} required value={night[edge]} onChange={(event) => change({ [edge]: event.target.value })} />
+            </label>
+          ))}
+        </div>
+      )}
+      <p className="field-hint">{canStayAwake ? t('The screen stays awake while the board shows.') : screenHint()}</p>
+      <button type="button" className="button" onClick={() => chooseWall(true)}>
+        {t('Start the wall mode')}
+      </button>
     </section>
   );
 }

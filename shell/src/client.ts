@@ -1349,6 +1349,18 @@ export class BoardClient implements DataSource {
     if (document.visibilityState === 'visible') void this.loadNotices();
   };
 
+  /**
+   * A wall found that the hub answers while its stream is gone, or may be dead without the browser
+   * knowing (Wall.tsx): the stream opens anew, or the board that never came is asked for again.
+   */
+  readonly reconnect = (): void => {
+    if (!this.#running) return;
+    if (this.#state.auth === 'unknown') return void this.refreshBoard();
+    window.clearTimeout(this.#retry);
+    this.#set({ connection: 'reconnecting' });
+    this.#connect();
+  };
+
   #disconnect(): void {
     this.#events?.close();
     this.#events = null;
