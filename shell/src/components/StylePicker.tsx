@@ -1,7 +1,8 @@
 // The styles as cards, each with a small board drawn in the style itself: the looks first, large, and
 // the styles from before them under "Earlier styles", which is open while the board has one of those.
 // The cards are one radio group. Each is a button of its own, so that the arrow keys, which would
-// change the board at every step and drop an accent or a font chosen before, choose nothing.
+// change the board at every step and drop an accent or a font chosen before, choose nothing. The
+// question at the start (ChooseLook.tsx) shows the looks alone.
 
 import { useEffect, useState } from 'react';
 import { lookTones, STYLE_LOOKS, THEME_STYLES, themeCssVariables, themeScheme, type ThemeFile, type ThemeStyle } from '@tilee/hub/shared';
@@ -47,17 +48,32 @@ export const STYLE_TEXT: Record<ThemeStyle, StyleText> = {
 const LOOKS = THEME_STYLES.filter((style) => !STYLE_LOOKS[style].earlier);
 const EARLIER = THEME_STYLES.filter((style) => STYLE_LOOKS[style].earlier);
 
-/** `theme`: the board's, for light or dark. */
-export function StylePicker({ theme, onPick }: { theme: ThemeFile; onPick: (style: ThemeStyle) => void }) {
-  const [unfolded, setUnfolded] = useState(() => EARLIER.includes(theme.style));
-  const cards = (styles: readonly ThemeStyle[]) =>
-    styles.map((style) => <StyleCard key={style} style={style} selected={theme.style === style} theme={theme} onPick={() => onPick(style)} />);
+interface PickerProps {
+  /** The board's, for light or dark and for the style that shows now. */
+  theme: ThemeFile;
+  onPick: (style: ThemeStyle) => void;
+}
+
+const cards = (styles: readonly ThemeStyle[], { theme, onPick }: PickerProps) =>
+  styles.map((style) => <StyleCard key={style} style={style} selected={theme.style === style} theme={theme} onPick={() => onPick(style)} />);
+
+/** The looks alone, for the question at the start. */
+export function LookCards(props: PickerProps) {
+  return (
+    <div className="style-cards" role="radiogroup" aria-label={t('Look')}>
+      {cards(LOOKS, props)}
+    </div>
+  );
+}
+
+export function StylePicker(props: PickerProps) {
+  const [unfolded, setUnfolded] = useState(() => EARLIER.includes(props.theme.style));
   return (
     <div className="style-picker" role="radiogroup" aria-label={t('Style')}>
-      <div className="style-cards">{cards(LOOKS)}</div>
+      <div className="style-cards">{cards(LOOKS, props)}</div>
       <details className="fold" open={unfolded} onToggle={(event) => setUnfolded(event.currentTarget.open)}>
         <summary>{t('Earlier styles')}</summary>
-        <div className="style-cards style-cards-small">{cards(EARLIER)}</div>
+        <div className="style-cards style-cards-small">{cards(EARLIER, props)}</div>
       </details>
     </div>
   );

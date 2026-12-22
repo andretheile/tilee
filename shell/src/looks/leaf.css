@@ -577,6 +577,19 @@
   font-weight: var(--fw-bold);
 }
 
+/* The print is wide: on a small phone the title makes room for the count and "Hide" beside it. */
+@media (max-width: 399px) {
+  :root[data-style='leaf'] .first-steps-bar > .tile-title {
+    letter-spacing: -0.02em;
+  }
+}
+
+@media (max-width: 379px) {
+  :root[data-style='leaf'] .first-steps-bar > .tile-title {
+    font-size: var(--fs-s);
+  }
+}
+
 /* ---------------------------------------------------------------- dialogs, and an opened tile */
 
 :root[data-style='leaf'] :is(.dialog, .chat-panel, .menu, .notices-panel, .taken-off-notice) {

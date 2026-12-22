@@ -1,27 +1,30 @@
 // Server mode: the First steps card at the top of a person's own board. It looks like a tile, but the
 // page draws it: it is not in board.json, not handed to a workspace, not shared and not on a page. It
-// leads through four steps: the first tiles (two questions and tiles suggested from them,
-// SuggestTiles.tsx), a workspace, the AI, and the first tile of one's own. It
-// shows the step that is next, with its sentence and its button, and how far along that is ("Step 2 of
-// 4"); the help says how the board works. Each step's state comes from what the page already knows of
-// the account.
+// leads through five steps: the first tiles (two questions and tiles suggested from them,
+// SuggestTiles.tsx), the board's look (ChooseLook.tsx), a workspace, the AI, and the first tile of
+// one's own. It shows the step that is next, with its sentence and its button, and how far along that
+// is ("Step 2 of 5"); the help says how the board works. Each step's state comes from what the page
+// already knows of the account.
 //
 // It shows by itself while the account is not past the first steps and the person has not hidden it;
 // "Hide" is kept in this browser for the account (first-steps.ts), and the account menu's "First steps"
 // shows it again. The first step is done once the board has a tile, or once the person skipped it
-// (kept in this browser, first-steps.ts). An account is past them once that step is done, its workspace is ready and the
+// (kept in this browser, first-steps.ts). The look is asked about only where the card has shown a new
+// board's first step, once, while nobody has chosen a look, and while one can be stored; it never
+// keeps an account from being past the first steps. An account is past them once that step is done, its workspace is ready and the
 // person has written to the builder (to the assistant, where an administrator switched the builder
 // off), whether or not an AI is connected now (the chat says what to do about a sign-in that ended). The browser keeps that too, so that the page asks nothing more for it.
 //
 // The page is read by people without technical knowledge: plain sentences, with the server's own
 // name (APP_NAME) in place of "Tilee", and "tile" for what the code calls a widget.
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { AGENT_NAMES, type AgentName, type BoardResponse, type ThemeTokens, type WorkspaceSetup } from '@tilee/hub/shared';
-import { errorSentence, type BoardClient, type ClientState, type FirstStepsPart } from '../client.ts';
-import { firstStepsMark, firstTilesSkipped, keepFirstStepsMark, keepFirstTilesSkipped, type FirstStepsMark } from '../first-steps.ts';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { AGENT_NAMES, type AgentName, type BoardResponse, type ThemeFile, type ThemeTokens, type WorkspaceSetup } from '@tilee/hub/shared';
+import { canReach, editWaits, errorSentence, type BoardClient, type ClientState, type FirstStepsPart } from '../client.ts';
+import { firstLookMark, firstStepsMark, firstTilesSkipped, keepFirstLookMark, keepFirstStepsMark, keepFirstTilesSkipped, type FirstStepsMark } from '../first-steps.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
+import { ChooseLook } from './ChooseLook.tsx';
 import { HELP_PATH } from './Foot.tsx';
 import { SuggestTiles } from './SuggestTiles.tsx';
 import { joinAnd } from './Tile.tsx';
@@ -30,9 +33,17 @@ import { Step, type StepState } from './Steps.tsx';
 import { WorkspaceStrip } from './Welcome.tsx';
 import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
 import { settingsPlace } from '../settings-place.ts';
+import { isStandardLook } from '../theme-file.ts';
+
+/** The steps in their order, by their place in the list. */
+const TILES = 0;
+const LOOK = 1;
+const WORKSPACE = 2;
+const AI = 3;
+const ASK = 4;
 
 /**
- * Where the account's workspace is, for the second step:
+ * Where the account's workspace is, for its step:
  * - `ready`: it has connected; `own`, it runs on the person's own computer;
  * - `making`: the server makes it (the strip of /welcome says how far it is);
  * - `waiting`: a token of the person's own was made, and no workspace has connected with it yet;
@@ -52,6 +63,8 @@ type WorkspaceStep =
 interface Steps {
   /** The first step is done: the board has a tile, or the person skipped it in this browser. */
   tile: boolean;
+  /** Nothing is to be asked about the look: answered, skipped, chosen otherwise, never asked here, or not to be stored now. */
+  look: boolean;
   workspace: WorkspaceStep;
   /** The agent the workspace reports as installed and signed in; null without one, undefined while not known. */
   agent: AgentName | null | undefined;
@@ -104,20 +117,22 @@ export function workspaceBeingMade(board: BoardResponse, state: ClientState): bo
   return beingMade(workspaceStep(board, state));
 }
 
-/** The conversation the fourth step writes to. */
+/** The conversation the last step writes to. */
 function firstConversation(state: ClientState): 'builder' | 'assistant' {
   return state.noBuilder ? 'assistant' : 'builder';
 }
 
-/** The state of every step, from what the page knows of the account. */
-function firstSteps(board: BoardResponse, state: ClientState, skipped: boolean): Steps {
+/** The state of every step, from what the page knows of the account; `ownTheme`: see FirstStepsCard. */
+function firstSteps(board: BoardResponse, state: ClientState, skipped: boolean, askLook: boolean, ownTheme: ThemeFile | null): Steps {
   const tile = skipped || board.board.now.length + board.board.pinned.length > 0;
+  // A look is stored on the hub, or by a workspace that can be reached.
+  const look = !askLook || !ownTheme || !isStandardLook(ownTheme) || !(canReach(board.workspace) || state.workspaceMode === 'hub');
   const workspace = workspaceStep(board, state);
   const ready = workspace.kind === 'ready';
   const agents = state.agents;
   const signedIn = agents ? AGENT_NAMES.filter((name) => agents.agents[name]?.installed === true && agents.agents[name]?.signedIn === true) : [];
   const agent = !ready ? null : !agents ? undefined : ((agents.active && signedIn.includes(agents.active) ? agents.active : signedIn[0]) ?? null);
-  // Without the builder (switched off by an administrator) the fourth step is a message to the assistant.
+  // Without the builder (switched off by an administrator) the last step is a message to the assistant.
   const builder = state.chats[firstConversation(state)];
   // Known once the workspace is ready, whether or not an AI is connected now.
   const asked = !ready ? false : builder ? builder.messages.some((message) => message.role === 'user') : undefined;
@@ -125,7 +140,7 @@ function firstSteps(board: BoardResponse, state: ClientState, skipped: boolean):
   const done = past && Boolean(agent);
   // No tile settles it, and so does a workspace not ready, or the builder's conversation once it is.
   const known = !tile || (workspace.kind !== 'loading' && (!ready || asked !== undefined));
-  return { tile, workspace, agent, asked, past, done, known };
+  return { tile, look, workspace, agent, asked, past, done, known };
 }
 
 interface UseFirstStepsOptions {
@@ -150,6 +165,10 @@ export interface FirstStepsCard {
   skip: () => void;
   /** The first step is over for this load (tiles added, or skipped): the card no longer holds it. */
   leaveTiles: () => void;
+  /** The board's own theme: `board` shows the one that is tried in its place. */
+  ownTheme: ThemeFile | null;
+  /** The person took a look or skipped the question: it is not asked again. */
+  lookAnswered: () => void;
 }
 
 /** Whether the card shows, what it knows, and what the board asks of it. */
@@ -162,13 +181,23 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
   const [shownOnce, setShownOnce] = useState(false);
   const [focus, setFocus] = useState<{ part: FirstStepsPart; n: number } | null>(null);
   const [skipped, setSkipped] = useState(() => (handle ? firstTilesSkipped(handle) : false));
-  const steps = firstSteps(board, state, skipped);
+  const [look, setLook] = useState(() => (handle ? firstLookMark(handle) : null));
+  const ownTheme = useSyncExternalStore(client.subscribe, () => client.getState().board?.theme ?? null);
+  const steps = firstSteps(board, state, skipped, look === 'open', ownTheme);
   const wanted = eligible && (mark === null || opened);
   const shown = eligible && (opened || shownOnce || (mark === null && steps.known && !steps.past));
 
   useEffect(() => {
     if (shown && !opened) setShownOnce(true);
   }, [shown, opened]);
+
+  // The card shows a new board's first step in this browser: the look is asked about after it.
+  const begins = shown && !steps.tile;
+  useEffect(() => {
+    if (!begins || !handle || look !== null) return;
+    keepFirstLookMark(handle, 'open');
+    setLook('open');
+  }, [begins, handle, look]);
 
   // Past the first steps: kept, so that a later load asks nothing for the card.
   useEffect(() => {
@@ -178,12 +207,12 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
     }
   }, [eligible, handle, mark, steps.past]);
 
-  // What the second step needs: the pairing, on a server that offers a workspace to a board on the hub.
+  // What the workspace's step needs: the pairing, on a server that offers a workspace to a board on the hub.
   const needsPairing = wanted && state.workspaceMode === 'hub' && offersOwnWorkspace(state) && state.workspacePairing === null;
   useEffect(() => {
     if (needsPairing) void client.loadWorkspacePairing().catch(() => {});
   }, [client, needsPairing]);
-  // What the fourth step needs: the builder's conversation (the assistant's without the builder), once the workspace is ready.
+  // What the last step needs: the builder's conversation (the assistant's without the builder), once the workspace is ready.
   const conversation = firstConversation(state);
   const needsChat = wanted && steps.workspace.kind === 'ready' && state.chats[conversation] == null;
   useEffect(() => {
@@ -220,7 +249,12 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
     leaveTiles();
   }, [handle, leaveTiles]);
 
-  return { steps, shown, focus, hide, skipped, skip, leaveTiles };
+  const lookAnswered = useCallback(() => {
+    if (handle) keepFirstLookMark(handle, 'answered');
+    setLook('answered');
+  }, [handle]);
+
+  return { steps, shown, focus, hide, skipped, skip, leaveTiles, ownTheme, lookAnswered };
 }
 
 interface FirstStepsProps {
@@ -245,8 +279,8 @@ export function FirstSteps({ board, tokens, state, client, card, onAgents, onWor
   const [error, setError] = useState<string | null>(null);
   // The person is choosing their first tiles: the card holds that step until they added or skipped.
   const [choosing, setChoosing] = useState(false);
-  // The tiles added in this load, said above the next step.
-  const [added, setAdded] = useState<string[] | null>(null);
+  // What the step before brought in this load (tiles, a look), said above the next one.
+  const [brought, setBrought] = useState<string | null>(null);
 
   // Asked for: the heading, or the workspace's step, takes the focus, which brings it into view.
   useEffect(() => {
@@ -259,6 +293,7 @@ export function FirstSteps({ board, tokens, state, client, card, onAgents, onWor
   const holdTiles = choosing || focus?.part === 'tiles';
   const states: StepState[] = [
     steps.tile && !holdTiles ? 'done' : 'open',
+    steps.look ? 'done' : 'open',
     ws.kind === 'ready' ? 'done' : beingMade(ws) || ws.kind === 'waiting' ? 'going' : ws.kind === 'none' || ws.kind === 'making' ? 'blocked' : 'open',
     steps.agent ? 'done' : ws.kind !== 'ready' ? 'blocked' : 'open',
     steps.asked ? 'done' : !steps.agent ? 'blocked' : 'open',
@@ -269,9 +304,9 @@ export function FirstSteps({ board, tokens, state, client, card, onAgents, onWor
   // way (the workspace being made says so here); else the next; else the first not done, with what it
   // waits for.
   const current = holdTiles
-    ? 0
-    : focus?.part === 'workspace' && states[1] !== 'done'
-      ? 1
+    ? TILES
+    : focus?.part === 'workspace' && states[WORKSPACE] !== 'done'
+      ? WORKSPACE
       : [states.indexOf('going'), next, states.findIndex((s) => s !== 'done')].find((i) => i >= 0) ?? -1;
   const tilesOver = () => {
     setChoosing(false);
@@ -293,7 +328,7 @@ export function FirstSteps({ board, tokens, state, client, card, onAgents, onWor
   // The way to a workspace on one's own computer: beside the request, or in its place.
   const ownComputer = (only: boolean) =>
     only ? (
-      <button type="button" className={button(1)} onClick={onWorkspaceSettings}>
+      <button type="button" className={button(WORKSPACE)} onClick={onWorkspaceSettings}>
         {t('Use your own computer')}
       </button>
     ) : (
@@ -314,9 +349,9 @@ export function FirstSteps({ board, tokens, state, client, card, onAgents, onWor
         </button>
       </div>
       <div className="first-steps-body">
-        {added && current !== 0 && (
-          <p className="first-steps-lead" role="status" data-testid="first-tiles-added">
-            {t('Added: {titles}. Press a tile to make your first entry.', { titles: joinAnd(added) })}
+        {brought && current !== TILES && (
+          <p className="first-steps-lead" role="status" data-testid="first-steps-brought">
+            {brought}
           </p>
         )}
         {current < 0 ? (
@@ -325,8 +360,8 @@ export function FirstSteps({ board, tokens, state, client, card, onAgents, onWor
           </p>
         ) : (
           <ol className="first-steps-list" aria-label={t('Steps')} start={current + 1}>
-            {current === 0 && (
-              <Step n={1} state={states[0]!} next={next === 0} title={t('Choose your first tiles')}>
+            {current === TILES && (
+              <Step n={TILES + 1} state={states[TILES]!} next={next === TILES} title={t('Choose your first tiles')}>
                 <SuggestTiles
                   client={client}
                   tokens={tokens}
@@ -338,15 +373,31 @@ export function FirstSteps({ board, tokens, state, client, card, onAgents, onWor
                     card.skip();
                   }}
                   onAdded={(titles) => {
-                    setAdded(titles);
+                    setBrought(t('Added: {titles}. Press a tile to make your first entry.', { titles: joinAnd(titles) }));
                     tilesOver();
                   }}
                 />
               </Step>
             )}
 
-            {current === 1 && (
-              <Step n={2} state={states[1]!} next={next === 1} title={t('Get your workspace')} headingRef={workspaceRef} reason={ws.kind === 'none' ? t('{app} offers no workspace to this account at the moment. Ask the person who runs it.', { app }) : null}>
+            {current === LOOK && card.ownTheme && (
+              <Step n={LOOK + 1} state={states[LOOK]!} next={next === LOOK} title={t('Choose your look')}>
+                <ChooseLook
+                  client={client}
+                  own={card.ownTheme}
+                  shown={board.theme}
+                  waiting={editWaits(state, 'theme')}
+                  onDone={(look) => {
+                    if (look) setBrought(t('Your board has the look {look} now.', { look }));
+                    card.lookAnswered();
+                    headingRef.current?.focus();
+                  }}
+                />
+              </Step>
+            )}
+
+            {current === WORKSPACE && (
+              <Step n={WORKSPACE + 1} state={states[WORKSPACE]!} next={next === WORKSPACE} title={t('Get your workspace')} headingRef={workspaceRef} reason={ws.kind === 'none' ? t('{app} offers no workspace to this account at the moment. Ask the person who runs it.', { app }) : null}>
                 {/* While it is made, the strip says what it is. */}
                 {ws.kind !== 'making' && <p>{t('Your workspace is a private place where your AI builds your tiles and where their small scripts run.')}</p>}
                 {ws.kind === 'loading' && <p className="share-hint">{t('Loading…')}</p>}
@@ -355,7 +406,7 @@ export function FirstSteps({ board, tokens, state, client, card, onAgents, onWor
                   <>
                     <p>{t('Your board waits for the workspace on your own computer to connect. Start it there with the command {place} showed you with its token; if you no longer have it, Replace token there shows a new one.', { place: settingsPlace('workspace') })}</p>
                     <div className="first-step-actions">
-                      <button type="button" className={button(1)} onClick={onWorkspaceSettings}>
+                      <button type="button" className={button(WORKSPACE)} onClick={onWorkspaceSettings}>
                         {t('Open the workspace settings')}
                       </button>
                     </div>
@@ -368,7 +419,7 @@ export function FirstSteps({ board, tokens, state, client, card, onAgents, onWor
                       <>
                         <p>{ws.failed ? t('You can ask for one again.') : t('{app} makes one for you on its server.', { app })}</p>
                         <div className="first-step-actions">
-                          <button type="button" className={button(1)} disabled={busy} onClick={() => void requestWorkspace()}>
+                          <button type="button" className={button(WORKSPACE)} disabled={busy} onClick={() => void requestWorkspace()}>
                             {busy && <SpinnerIcon size={12} />}
                             {t('Get a workspace on this server')}
                           </button>
@@ -387,7 +438,7 @@ export function FirstSteps({ board, tokens, state, client, card, onAgents, onWor
                   <>
                     <p>{t('On {app}, it runs on your own computer, which needs Docker there. {place} shows each step.', { app, place: settingsPlace('workspace') })}</p>
                     <div className="first-step-actions">
-                      <button type="button" className={button(1)} onClick={onWorkspaceSettings}>
+                      <button type="button" className={button(WORKSPACE)} onClick={onWorkspaceSettings}>
                         {t('Open the workspace settings')}
                       </button>
                     </div>
@@ -401,12 +452,12 @@ export function FirstSteps({ board, tokens, state, client, card, onAgents, onWor
               </Step>
             )}
 
-            {current === 2 && (
-              <Step n={3} state={states[2]!} next={next === 2} title={t('Connect your AI')} reason={states[2] === 'blocked' ? t('Possible once your workspace is ready.') : null}>
+            {current === AI && (
+              <Step n={AI + 1} state={states[AI]!} next={next === AI} title={t('Connect your AI')} reason={states[AI] === 'blocked' ? t('Possible once your workspace is ready.') : null}>
                 <p>{t("{app} works with an AI subscription you already have. Pick yours: you'll sign in on its own website, and {app} never sees your password.", { app })}</p>
-                {states[2] !== 'blocked' && (
+                {states[AI] !== 'blocked' && (
                   <div className="first-step-actions">
-                    <button type="button" className={button(2)} onClick={onAgents}>
+                    <button type="button" className={button(AI)} onClick={onAgents}>
                       {t('Choose your AI')}
                     </button>
                   </div>
@@ -414,27 +465,27 @@ export function FirstSteps({ board, tokens, state, client, card, onAgents, onWor
               </Step>
             )}
 
-            {current === 3 && (
+            {current === ASK && (
               <Step
-                n={4}
-                state={states[3]!}
-                next={next === 3}
+                n={ASK + 1}
+                state={states[ASK]!}
+                next={next === ASK}
                 title={state.noBuilder ? t('Write to the assistant') : t('Ask for your first tile')}
-                reason={states[3] === 'blocked' ? t('Possible once your AI is connected.') : null}
+                reason={states[ASK] === 'blocked' ? t('Possible once your AI is connected.') : null}
               >
                 <p>
                   {state.noBuilder
                     ? t('The assistant answers about your data and your day, and can change your data and what is in Today.')
                     : t('The builder builds what you describe in your own words and puts it on your board.')}
                 </p>
-                {states[3] !== 'blocked' && (
+                {states[ASK] !== 'blocked' && (
                   <div className="first-step-actions">
-                    <button type="button" className={button(3)} onClick={onBuilder}>
+                    <button type="button" className={button(ASK)} onClick={onBuilder}>
                       {state.noBuilder ? t('Write to the assistant') : t('Write to the builder')}
                     </button>
                   </div>
                 )}
-                {states[3] === 'open' && !state.noBuilder && (
+                {states[ASK] === 'open' && !state.noBuilder && (
                   <div className="first-step-examples" role="group" aria-label={t('Examples')}>
                     {[t('Show the weather where I live'), t('A list of things to do this week'), t('Make the colours warmer')].map((text) => (
                       // Into the builder's input; nothing is sent.

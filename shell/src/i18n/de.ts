@@ -1660,7 +1660,8 @@ export const de = {
   'Glazed tiles': 'Glasierte Fliesen',
   'Square tiles, a pattern from your board’s name': 'Quadratische Fliesen, ein Muster aus dem Namen deines Boards',
   'Glazed tiles brings its own font, corners, spacing and background. The accent is the glaze.': 'Glasierte Fliesen bringt eigene Schrift, Ecken, Abstände und Hintergrund mit. Der Akzent ist die Glasur.',
-  'Tear-off calendar': 'Abreißkalender',
+  // With a place to break, for a card that is narrower than the word.
+  'Tear-off calendar': 'Abreiß\u00ADkalender',
   'A calendar block, heavy rules, red for today': 'Ein Kalenderblock, kräftige Linien, Rot für heute',
   'Tear-off calendar brings its own colours, font, corners, spacing and background.': 'Abreißkalender bringt eigene Farben, Schrift, Ecken, Abstände und Hintergrund mit.',
   'Week {n}': 'KW {n}',
@@ -2830,6 +2831,12 @@ export const de = {
   'Adding “{title}”… ({i} of {n})': '„{title}“ wird hinzugefügt … ({i} von {n})',
   'Nothing in this gallery fits these answers yet.': 'In dieser Galerie passt noch nichts zu diesen Antworten.',
   'Added: {titles}. Press a tile to make your first entry.': 'Hinzugefügt: {titles}. Drück auf eine Kachel, um deinen ersten Eintrag zu machen.',
+  // Step 2: the looks of the Look settings, tried on the board (ChooseLook.tsx).
+  'Choose your look': 'Wähle dein Aussehen',
+  'Press one and your board shows it at once.': 'Drück auf eins, und dein Board zeigt es sofort.',
+  'You can change this any time in {place}. More styles are there too.': 'Das kannst du jederzeit unter {place} ändern. Dort gibt es auch weitere Stile.',
+  'Use this look': 'Dieses Aussehen nehmen',
+  'Your board has the look {look} now.': 'Dein Board hat jetzt das Aussehen {look}.',
   'Get your workspace': 'Hol dir deinen Arbeitsbereich',
   'Your workspace is a private place where your AI builds your tiles and where their small scripts run.':
     'Dein Arbeitsbereich ist ein privater Ort, an dem deine KI deine Kacheln baut und ihre kleinen Skripte laufen.',

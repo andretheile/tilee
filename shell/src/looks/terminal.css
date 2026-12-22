@@ -403,6 +403,8 @@
 :root[data-style='terminal'] .first-steps-bar {
   gap: 0;
   padding: 0 1ch;
+  /* On a small phone the button wraps, and stays at the right. */
+  justify-content: flex-end;
 }
 
 :root[data-style='terminal'] .first-steps-bar > * {
@@ -422,6 +424,14 @@
 
 :root[data-style='terminal'] .first-steps-bar > .button {
   margin-left: 0;
+}
+
+/* The smallest phones: the longest of the looks' names in German stays one word on its card. */
+@media (max-width: 379px) {
+  :root[data-style='terminal'] .first-step-looks .style-name {
+    padding: 0;
+    letter-spacing: -0.05em;
+  }
 }
 
 /* The page of a tile leaves the frame's line free. */
