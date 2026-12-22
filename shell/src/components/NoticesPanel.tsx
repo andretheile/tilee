@@ -329,7 +329,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         action: {
           label: t('Open First steps'),
           run: () => {
-            client.showFirstSteps('workspace');
+            client.showFirstSteps('ai');
             navigate('/');
           },
         },
@@ -635,6 +635,8 @@ function pageProblems(ctx: Context): Entry[] {
   // A tile that cannot be shown: one entry for all its files' problems, in the person's words; the files and the parser's words are the builder's.
   const broken = new Map<string, string[]>();
   for (const problem of board.problems) {
+    // The workspace has never connected: the board, the First steps card and the bar say how far it is.
+    if (problem.messageSaid?.code === 'problem.no_snapshot') continue;
     const widget = widgetOfFile(problem.file);
     const occurrence = `${problem.file}\n${problem.message}`;
     if (widget && !board.widgets[widget]) {

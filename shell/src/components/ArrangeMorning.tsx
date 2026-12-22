@@ -33,7 +33,7 @@ function unavailable(state: ClientState): string | null {
   if (state.workspaceMode === 'hub') return t("You don't have a workspace yet. Routines run there, with your AI.");
   const agents = state.agents;
   if (!agents) return null;
-  if (agents.active === null) return t('Connect an agent first.');
+  if (agents.active === null) return t('Connect your AI first.');
   if (agents.agents[agents.active]?.signedIn === false) return t('Sign in to your agent again first.');
   return null;
 }

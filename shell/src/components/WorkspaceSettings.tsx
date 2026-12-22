@@ -1,20 +1,22 @@
 // Server mode: "Workspace" in the settings. Shows whether the account's board
-// runs on the hub, with a workspace of the person's own, or with a managed workspace the server made,
-// and lets the person make, replace or end a token of their own (always with their password), or ask
-// for a managed workspace where the server offers one.
+// has no workspace, one on the server, or one on a computer of the person's own, and lets the person ask
+// for one on the server where it offers that, or make, replace or end a token for their own computer
+// (always with their password).
 //
 // Only for a person's own account (never while acting for a page account), and only where the
 // server's WORKSPACE_MODE is byo or hybrid. A managed account is offered nothing of the kind.
 // The token is shown once and goes into a file only the person can read, never on a command
 // line or into an environment; the workspace is started from a copy of the repository, with Docker
-// only. The tab says plainly what running a workspace of one's own means.
+// only: three numbered steps, with the links they need. The tab says plainly what running a workspace
+// of one's own means, and, before the token is made, that the board takes no change until it connects.
 
-import { useEffect, useId, useState } from 'react';
-import type { WorkspacePairingResponse, WorkspaceTokenCreatedResponse } from '@tilee/hub/shared';
+import { useEffect, useId, useRef, useState } from 'react';
+import { SOURCE_REPOSITORY_URL, type WorkspacePairingResponse, type WorkspaceTokenCreatedResponse } from '@tilee/hub/shared';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { CheckIcon, CopyIcon, KeyIcon, PlugIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { Step } from './Steps.tsx';
 import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
 
 /** Whether the page offers a workspace of one's own here: the server's mode, and the person's own account. */
@@ -75,7 +77,8 @@ function HandoverLeft({ left }: { left: NonNullable<Pairing['handoverLeft']> }) 
   );
 }
 
-export function WorkspaceSettings({ state, client }: { state: ClientState; client: BoardClient }) {
+/** `leaving`: opened to give up a workspace of one's own, at the step that asks for the password. */
+export function WorkspaceSettings({ state, client, leaving = false }: { state: ClientState; client: BoardClient; leaving?: boolean }) {
   const pairing = state.workspacePairing;
   const now = useNow(60_000);
   const statusId = useId();
@@ -86,7 +89,9 @@ export function WorkspaceSettings({ state, client }: { state: ClientState; clien
   const [created, setCreated] = useState<WorkspaceTokenCreatedResponse | null>(null);
   const [busy, setBusy] = useState<Action | 'managed' | null>(null);
   // Back from confirming through a sign-in: the step that was open.
-  const [confirmAction, setConfirmAction] = useState<Action | null>(() => confirmationFor<{ action: Action }>('workspace')?.remember.action ?? null);
+  const [asking, setConfirmAction] = useState<Action | null>(() => confirmationFor<{ action: Action }>('workspace')?.remember.action ?? (leaving ? 'revoke' : null));
+  // Without a token there is none to end (any more).
+  const confirmAction = asking === 'revoke' && pairing?.hasToken === false ? null : asking;
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const asked = usePasswordAgain(client, 'workspace', () => ({ action: confirmAction ?? undefined }));
@@ -98,10 +103,10 @@ export function WorkspaceSettings({ state, client }: { state: ClientState; clien
   if (!offered) return <p className="share-hint settings-body">{t('This server makes and runs the workspaces itself: there is nothing to set up here.')}</p>;
   if (!pairing) return <p className="share-hint settings-body">{t('Loading…')}</p>;
 
-  const modeLabel = pairing.mode === 'hub' ? t('Hub board') : pairing.mode === 'byo' ? t('Your workspace') : t('Managed workspace');
+  const modeLabel = pairing.mode === 'hub' ? t('None yet') : pairing.mode === 'byo' ? t('On your own computer') : t('On this server');
   const onlineLabel =
     pairing.mode === 'hub'
-      ? t('Runs directly on the hub')
+      ? t('Your board and its ready-made tiles work without one. Your own AI needs one.')
       : pairing.online
         ? t('Online')
         : pairing.lastSeen
@@ -157,7 +162,7 @@ export function WorkspaceSettings({ state, client }: { state: ClientState; clien
 
       <section className="settings-section" aria-labelledby={statusId}>
         <h3 className="settings-heading" id={statusId}>
-          {t('Current mode')}
+          {t('Your workspace')}
           <span className="settings-value">{modeLabel}</span>
         </h3>
         <p className="field-hint">{onlineLabel}</p>
@@ -171,21 +176,45 @@ export function WorkspaceSettings({ state, client }: { state: ClientState; clien
         {managed && (
           <p className="field-hint">
             {pairing.request
-              ? t('Your managed workspace is being made. If it cannot be made by {when}, your board stays on the hub and you can ask again.', { when: fullTime(pairing.request.endsAt) })
+              ? t('Your workspace is being made. If that does not work by {when}, your board stays as it was, and you can ask again.', { when: fullTime(pairing.request.endsAt) })
               : t('This workspace is made and run by the server. There is no token of your own to make here.')}
           </p>
         )}
       </section>
 
+      {pairing.mode === 'hub' && pairing.managedAvailable && (
+        <section className="settings-section" aria-labelledby={managedId}>
+          <h3 className="settings-heading" id={managedId}>
+            {t('On this server')}
+            <span className="settings-value">
+              {pairing.managedSlotsLeft > 0 ? t('{n} place free|{n} places free', { n: pairing.managedSlotsLeft }) : t('No place free')}
+            </span>
+          </h3>
+          {pairing.managedSlotsLeft > 0 ? (
+            <>
+              <p className="field-hint">{t('The server makes one for you and runs it, which takes about a minute. Then you can connect your AI.')}</p>
+              <div className="secret-form">
+                <button type="button" className="button button-primary" disabled={busy !== null} onClick={() => void requestManaged()}>
+                  {busy === 'managed' && <SpinnerIcon size={14} />} {t('Get a workspace on this server')}
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="field-hint">{t('Every place is taken right now. Your board and its ready-made tiles work without one, or use your own computer below.')}</p>
+          )}
+        </section>
+      )}
+
       {!managed && (
         <section className="settings-section" aria-labelledby={byoId}>
           <h3 className="settings-heading" id={byoId}>
-            {t('Your own workspace')}
-            <span className="settings-value">{pairing.hasToken ? t('Token active') : t('No token')}</span>
+            {t('On your own computer')}
+            <span className="settings-value">{pairing.hasToken ? t('Token active') : t('Not set up')}</span>
           </h3>
           <p className="field-hint">
-            {t('Run a workspace on your own computer, homelab, or server. It connects outward over HTTPS only and never needs open ports.')}
+            {t('For a computer that is on whenever your AI or your tiles’ scripts should work, with Docker on it. It only connects out to this server, over HTTPS; no port has to be opened.')}
           </p>
+          {!pairing.hasToken && <OwnComputerLinks />}
           <p className="field-hint" role="note">
             {t('Whoever runs that workspace sees your chats with the agents, the files you attach and the codes of your AI sign-ins, and can change your board and what others see of it. Keep the token like a password. Changing your password ends it.')}
           </p>
@@ -193,7 +222,7 @@ export function WorkspaceSettings({ state, client }: { state: ClientState; clien
           {confirmAction === null ? (
             <div className="secret-form">
               {!pairing.hasToken ? (
-                <button type="button" className="button button-primary" disabled={busy !== null} onClick={() => ask('create')}>
+                <button type="button" className={pairing.managedAvailable && pairing.managedSlotsLeft > 0 ? 'button' : 'button button-primary'} disabled={busy !== null} onClick={() => ask('create')}>
                   <PlugIcon size={14} /> {t('Connect your own workspace')}
                 </button>
               ) : (
@@ -209,12 +238,17 @@ export function WorkspaceSettings({ state, client }: { state: ClientState; clien
             </div>
           ) : (
             <form className="auth-form" onSubmit={(e) => void runConfirmed(e)}>
+              {confirmAction === 'create' && (
+                <p className="dialog-notice" role="note" data-testid="workspace-locks">
+                  {t('From then on your board waits for your computer: nothing on it can change until the workspace there has connected, not even a ready-made tile. So have Docker and the files ready first. “Disconnect workspace”, here, ends the wait at any time.')}
+                </p>
+              )}
               <p className="field-hint">
                 {confirmAction === 'create'
                   ? t('A token lets a workspace act for your board. Enter your password to make one.')
                   : confirmAction === 'rotate'
                     ? t('Replacing the token disconnects any currently connected workspace at once.')
-                    : t('Disconnecting ends your workspace token, and your board runs on the hub again.')}
+                    : t('This ends the token of that workspace. Your board is kept on this server again and can change at once; your AI needs a new workspace.')}
               </p>
               {asked.without ? (
                 asked.field
@@ -247,29 +281,6 @@ export function WorkspaceSettings({ state, client }: { state: ClientState; clien
         </section>
       )}
 
-      {pairing.mode === 'hub' && pairing.managedAvailable && (
-        <section className="settings-section" aria-labelledby={managedId}>
-          <h3 className="settings-heading" id={managedId}>
-            {t('Managed workspace')}
-            <span className="settings-value">
-              {pairing.managedSlotsLeft > 0 ? t('{n} slot available|{n} slots available', { n: pairing.managedSlotsLeft }) : t('Slots full')}
-            </span>
-          </h3>
-          {pairing.managedSlotsLeft > 0 ? (
-            <>
-              <p className="field-hint">{t('Request a hosted workspace container on this server. You can connect your AI subscription once it is ready.')}</p>
-              <div className="secret-form">
-                <button type="button" className="button" disabled={busy !== null} onClick={() => void requestManaged()}>
-                  {busy === 'managed' && <SpinnerIcon size={14} />} {t('Request managed workspace')}
-                </button>
-              </div>
-            </>
-          ) : (
-            <p className="field-hint">{t('All hosted workspace slots on this server are currently full. You can keep using your hub board or connect your own workspace above.')}</p>
-          )}
-        </section>
-      )}
-
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -279,69 +290,82 @@ export function WorkspaceSettings({ state, client }: { state: ClientState; clien
   );
 }
 
-// The token is shown once, with the command that starts the workspace.
+/** Where the files of the workspace come from: the repository as it is released, and what its documentation says of this. */
+const FILES_URL = `${SOURCE_REPOSITORY_URL}/archive/refs/heads/main.zip`;
+const DETAILS_URL = `${SOURCE_REPOSITORY_URL}/blob/main/docker/README.md#a-workspace-on-your-own-computer`;
+
+function OwnComputerLinks() {
+  return (
+    <p className="workspace-links">
+      <a href={FILES_URL} rel="noopener noreferrer">
+        {t('Download the files (ZIP)')}
+      </a>
+      <a href={DETAILS_URL} target="_blank" rel="noopener noreferrer">
+        {t('Every step in detail')}
+      </a>
+    </p>
+  );
+}
+
+/** A line to copy, with its button; `says` names the button. */
+function CopyLine({ value, label, says }: { value: string; label: string; says: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="secret-form">
+      <input className="input" readOnly value={value} aria-label={label} onFocus={(event) => event.currentTarget.select()} spellCheck={false} autoComplete="off" />
+      <button
+        type="button"
+        className="button"
+        onClick={() => {
+          void navigator.clipboard?.writeText(value).then(() => setCopied(true), () => setCopied(false));
+        }}
+      >
+        {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />} {copied ? t('Copied') : says}
+      </button>
+    </div>
+  );
+}
+
+// The token is shown once, in the second of the three steps it is for.
 function PairedToken({ created, onDone }: { created: WorkspaceTokenCreatedResponse; onDone: () => void }) {
-  const [copiedToken, setCopiedToken] = useState(false);
-  const [copiedCmd, setCopiedCmd] = useState(false);
   const id = useId();
   // The container's start, in a copy of the repository, with the
   // token in its own file (never on a command line); there is no other way to run a workspace.
   const command = `BOARD_HUB_URL=${created.hubUrl} docker compose -f compose.workspace.yaml up -d --build`;
+  const save = 'umask 077; cat > workspace-token'; // i18n-ignore: a command
+  // Read from its first step on: the form that made the token stood below, and is gone.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+    headingRef.current?.scrollIntoView({ block: 'start' });
+  }, []);
 
   return (
     <section className="settings-section source-token" aria-labelledby={id} data-testid="workspace-token">
-      <h3 className="settings-heading" id={id}>
-        {t('Your workspace token')}
+      <h3 className="settings-heading" id={id} tabIndex={-1} ref={headingRef}>
+        {t('Three steps on your computer')}
       </h3>
-      <p className="dialog-notice" role="status">
-        {t('This token is shown only once. Copy it now and pass it to your workspace runner. Keep it secret.')}
-      </p>
+      <ol className="first-steps-list workspace-steps">
+        <Step n={1} state="open" next={false} level={4} title={t('Get the files')}>
+          <p>{t('Download and unpack them, and open their folder in a terminal. Docker must be running on that computer.')}</p>
+          <OwnComputerLinks />
+        </Step>
+        <Step n={2} state="open" next={false} level={4} title={t('Save the token')}>
+          <p>{t('It is shown only once, so copy it now, and keep it secret.')}</p>
+          <CopyLine value={created.token} label={t('Your workspace token')} says={t('Copy')} />
+          <p>{t('In that folder, start this command, paste the token, press Enter and then Ctrl-D. It puts the token into a file that only you can read.')}</p>
+          <CopyLine value={save} label={t('Save command')} says={t('Copy command')} />
+        </Step>
+        <Step n={3} state="open" next={false} level={4} title={t('Start it')}>
+          <p>{t('The first start takes several minutes. Once it has connected, your board can change again and you can connect your AI.')}</p>
+          <CopyLine value={command} label={t('Start command')} says={t('Copy command')} />
+        </Step>
+      </ol>
       <div className="secret-form">
-        <input
-          className="input"
-          readOnly
-          value={created.token}
-          aria-label={t('Your workspace token')}
-          onFocus={(event) => event.currentTarget.select()}
-          spellCheck={false}
-          autoComplete="off"
-        />
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            void navigator.clipboard?.writeText(created.token).then(() => setCopiedToken(true), () => setCopiedToken(false));
-          }}
-        >
-          {copiedToken ? <CheckIcon size={14} /> : <CopyIcon size={14} />} {copiedToken ? t('Copied') : t('Copy')}
-        </button>
-      </div>
-      <div className="secret-form">
-        <input
-          className="input"
-          readOnly
-          value={command}
-          aria-label={t('Start command')}
-          onFocus={(event) => event.currentTarget.select()}
-          spellCheck={false}
-          autoComplete="off"
-        />
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            void navigator.clipboard?.writeText(command).then(() => setCopiedCmd(true), () => setCopiedCmd(false));
-          }}
-        >
-          {copiedCmd ? <CheckIcon size={14} /> : <CopyIcon size={14} />} {copiedCmd ? t('Copied') : t('Copy command')}
-        </button>
         <button type="button" className="button button-primary" onClick={onDone}>
           {t('I have kept it')}
         </button>
       </div>
-      <p className="field-hint">
-        {t('Your workspace then runs in a container on your own computer. First save the token in the file workspace-token beside compose.workspace.yaml, readable only by you: umask 077; cat > workspace-token, paste it, Enter, Ctrl-D. docker/README.md, "A workspace on your own computer", says each step.')}
-      </p>
     </section>
   );
 }

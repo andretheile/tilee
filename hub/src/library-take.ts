@@ -166,7 +166,7 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
   };
   // A board that lives on the hub takes what it can show itself.
   const hub = isHubNativeBoard(server, user);
-  const needsWorkspace = () => apiError(c, 409, 'needs_workspace', 'this tile includes a script and needs a workspace; First steps shows how to get one');
+  const needsWorkspace = () => apiError(c, 409, 'needs_workspace', 'this tile includes a script and needs a workspace, which Settings, Workspace sets up');
   if (found.entry) {
     const entry = found.entry;
     // A board on the hub is told that a script needs a workspace before it is shown another's script.

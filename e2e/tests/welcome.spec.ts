@@ -4,6 +4,8 @@
 // chat that gets the agent ready; skipping; closing the tab half way and coming back; an account from
 // before that never sees /welcome; and the page on a phone, with the keyboard only, and in the dark.
 
+import type { Page } from '@playwright/test';
+import { firstStepsKey } from '../../shell/src/first-steps.ts';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { boardFiles, createAccount, expect, PASSWORD, test, uniqueHandle } from '../support/server.ts';
 import { fitsWidth } from '../support/page.ts';
@@ -14,6 +16,9 @@ function gate(): { wait: Promise<void>; open: () => void } {
   const wait = new Promise<void>((resolve) => (open = resolve));
   return { wait, open };
 }
+
+/** The First steps card shows on the board, as for a new person; the tests' browsers have it put away (server.ts). */
+const withFirstSteps = (page: Page, handle: string) => page.evaluate((key) => window.localStorage.setItem(key, 'shown'), firstStepsKey(handle));
 
 const GREETING = "Codex is connected and builds your board here. Tell it what you'd like to see, in your own words.";
 const SUGGESTIONS = ['Show the weather where I live', 'A list of things to do this week', 'Make the colours warmer'];
@@ -111,6 +116,7 @@ test('a sign-in that does not end well offers to try again, to choose another or
   const page = await world.page(handle);
   await page.goto('/');
   await expect(page).toHaveURL(/\/welcome$/);
+  await withFirstSteps(page, handle);
   await expect(page.getByTestId('workspace-strip')).toHaveText('Your workspace is ready');
   await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude Code').click();
   await page.getByRole('button', { name: 'Continue with Claude' }).click();
@@ -126,12 +132,16 @@ test('a sign-in that does not end well offers to try again, to choose another or
   await page.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(page.getByText("The sign-in didn't finish")).toBeVisible();
 
-  // Skip for now: the board, its chat open on the builder, without a greeting and without an agent.
+  // Skip for now: the board, and its first steps; the chat, which has nobody to answer, is closed.
   await page.getByRole('button', { name: 'Skip for now' }).click();
   await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId('first-steps').getByRole('heading', { name: 'Choose your first tiles' })).toBeVisible();
   const chat = page.getByRole('complementary', { name: 'Chat' });
-  await expect(chat.getByRole('tab', { name: 'Builder' })).toHaveAttribute('aria-selected', 'true');
-  await expect(chat.getByText('No agent is connected yet. Connect one with your own account to chat with it.')).toBeVisible();
+  await expect(chat).toHaveCount(0);
+  // Opened by the person, it says why, without a greeting.
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  await expect(chat.getByText("The chat works with your own AI, and you haven't connected one yet.")).toBeVisible();
+  await expect(chat.getByRole('button', { name: 'Connect your AI' })).toBeVisible();
   await expect(chat.locator('[data-notice="welcome"]')).toHaveCount(0);
   const onboarding = await (await page.request.get('/api/onboarding')).json();
   expect(onboarding).toMatchObject({ state: 'done', skipped: true, agent: null });
@@ -146,6 +156,7 @@ test('without a subscription: what is needed, and on to the board', async ({ ser
   await createAccount(server, handle, 'Nia Example', { firstVisit: true });
   const page = await world.page(handle);
   await page.goto('/');
+  await withFirstSteps(page, handle);
   await page.getByRole('button', { name: "I don't have any of these" }).click();
   await expect(page.getByRole('heading', { name: "You'll need one of these to chat" })).toBeVisible();
   await expect(
@@ -157,7 +168,18 @@ test('without a subscription: what is needed, and on to the board', async ({ ser
   await page.getByRole('button', { name: "I don't have any of these" }).click();
   await page.getByRole('button', { name: 'Go to my board' }).click();
   await expect(page).toHaveURL(/\/$/);
-  // The workspace never connected: the board says so in place of the tiles.
+  // The board, not a chat that nobody could answer. The workspace has never connected: the First steps
+  // card says so, and put away, the board does.
+  const steps = page.getByTestId('first-steps');
+  await expect(steps).toContainText('Your workspace is being set up, which takes about a minute. You can choose already.');
+  await expect(page.getByRole('complementary', { name: 'Chat' })).toHaveCount(0);
+  await expect(page.getByTestId('workspace-wait')).toHaveCount(0);
+  // Nothing is wrong meanwhile, and the chat does not say that anything is offline.
+  await expect(page.getByTestId('notices-button')).not.toHaveAttribute('data-dot', 'problem');
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  await expect(page.locator('.chat-state')).toHaveText('Your workspace is still being set up. Try again in a moment.');
+  await page.getByRole('button', { name: 'Close the chat' }).click();
+  await steps.getByRole('button', { name: 'Hide' }).click();
   await expect(page.getByTestId('workspace-wait')).toHaveText('Your workspace is still being set up. Your board appears here in a moment.');
 });
 
