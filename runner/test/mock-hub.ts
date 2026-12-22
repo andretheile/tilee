@@ -244,6 +244,7 @@ import { projectRequestProblem } from '../../rules/project-request.ts';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { isModelName } from '../../rules/model-names.ts';
+import { checkFit, fitRuleOf, fitTiles, type FitRule } from '../../rules/fits.ts';
 import { askDigestPart, readAsk } from '../../rules/job-ask.ts';
 import { runTokenMay } from '../../rules/run-paths.ts';
 import { tileRunDigest } from '../../rules/tile-runs.ts';
@@ -728,6 +729,8 @@ export interface UserState {
   /** The assistant's note at the top of Today (PUT /api/now-note), or null. */
   nowNote: { text: string; until: string; by: 'assistant' | 'routine'; at: string } | null;
   routines: Routine[];
+  /** What must fit (GET and POST /api/rules), as hub/src/shared/types.ts has FitRuleInfo; a test sets the rest of it. */
+  rules: { id: string; rule: FitRule; watched: boolean; on: boolean; tiles: { tile: string; title: string }[]; result: unknown; proposedRun: string | null; replaces: string | null }[];
   /** The user's choices per agent; null fields mean the default. */
   models: Record<string, ModelSettings>;
   /** Routine runs started per day in the user's time zone. */
@@ -889,7 +892,7 @@ function newUser(id: string): UserState {
       messages: [], runs: new Map(), conversations: { assistant: newConversationState(), builder: newConversationState() },
       events: new Map(), partial: new Map(), suggestions: new Map(), next: new Map(), routineRuns: new Map(), idleTimers: new Map(),
     },
-    now: [], tileLines: new Map(), todayLines: [], nowNote: null, routines: [], routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
+    now: [], tileLines: new Map(), todayLines: [], nowNote: null, routines: [], rules: [], routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
     unprotectedReports: 0, secretsUnprotected: false, checks: new Map(), separation: {},
     internet: { assistant: 'search', routine: 'off', sites: [] },
     notes: { own: null, read: 'all' },
@@ -3242,6 +3245,27 @@ export class MockHub {
         this.pushEvent(user, 'routines', {});
       }
       this.json(res, 200, { user: { id: user.id, name: user.id, timezone: user.timezone } });
+      return true;
+    }
+
+    // ---- what must fit: the hub's own check of a rule (rules/fits.ts) against the user's data
+    if (path === '/api/rules' && method === 'GET') {
+      this.json(res, 200, { rules: user.rules });
+      return true;
+    }
+    if (path === '/api/rules' && method === 'POST') {
+      const body = (await this.body(req, 8 * 1024)) as { rule?: unknown; replaces?: unknown };
+      const read = fitRuleOf(body.rule);
+      if ('error' in read) throw new ApiError(400, 'invalid_rule', read.error);
+      const replaces = typeof body.replaces === 'string' ? body.replaces : null;
+      if (replaces !== null && !user.rules.some((r) => r.id === replaces)) throw new ApiError(404, 'unknown_rule', 'there is no such rule');
+      const { rule } = read;
+      const found = checkFit(rule, (tile) => user.data.get(tile)?.data ?? null, Date.now(), this.zoneOf(user));
+      if (!found.can) throw new ApiError(409, 'rule_unchecked', `this rule cannot be checked: ${found.why} "${found.name}" of "${found.tile}"`);
+      const { keys: _, ...result } = found;
+      const made = { id: `f_${randomUUID().slice(0, 8)}`, rule, watched: false, on: true, tiles: fitTiles(rule).map((tile) => ({ tile, title: tile })), result, proposedRun: null, replaces };
+      user.rules.push(made);
+      this.json(res, 201, made);
       return true;
     }
 

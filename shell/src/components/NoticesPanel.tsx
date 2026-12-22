@@ -25,6 +25,7 @@ import { endedSentence, shownTitle, tileNameOutside } from '../tile-names.ts';
 import { AskAnswers, askedNote, AsksDialog, StopAsksDialog } from './AskOthers.tsx';
 import { BackIcon, BellIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { SharedFolderDialog } from './FolderShare.tsx';
+import { repairRule, uncheckedText } from './Fits.tsx';
 import { jobErrorText } from './Jobs.tsx';
 import { askProposal, failureText } from './Proposals.tsx';
 import { TermsDialog } from './Terms.tsx';
@@ -344,6 +345,18 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         sentence: notice.message ? saidText(notice.message, notice.messageSaid) : null,
         action: lookAtRoutine(notice.routine.id),
       };
+    // A rule of the person's that says nothing any more: never as if all were well.
+    case 'rule-unchecked': {
+      const { rule } = notice;
+      const look: Action = { label: t('Look at it'), run: () => openSettings('fits', `.routine-row[data-rule="${CSS.escape(rule.id)}"]`) };
+      const repair = repairRule(state, client, rule);
+      return {
+        title: t('{app} can no longer check “{rule}”', { app: board.appName, rule: rule.say }),
+        sentence: uncheckedText({ why: notice.why, tile: tileTitle(board, notice.tile) }),
+        action: repair ? { label: t('Have it repaired'), run: repair } : look,
+        also: repair ? look : null,
+      };
+    }
     case 'job-failed': {
       const job = state.jobs?.jobs.find((j) => j.widget === notice.tile.widget && j.job === notice.job);
       const ended = job?.run?.id === notice.run ? job.run : null;

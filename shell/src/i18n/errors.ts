@@ -198,6 +198,11 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   approval_needs_user: () => t('Only you can allow this, in the routines panel; a routine an agent makes or changes waits for that.'),
   writes_need_user: () => t('Only you can let a routine write a shared tile, in the routines panel.'),
   widget_has_routine: () => t('This tile is kept current by another routine already; a tile has one routine of its own.'),
+  // What must fit.
+  unknown_rule: () => t('There is no such rule any more.'),
+  too_many_rules: () => t('You have as many rules as you can have. Delete one you no longer need first.'),
+  rule_watched: () => t('This rule is watched already.'),
+  rule_unchecked: () => t('This rule cannot be checked as your tiles are now.'),
   // Widgets, their data, the board.
   unknown_widget: () => t('There is no such tile in your workspace.'),
   read_only: () => t('This is read-only for you.'),

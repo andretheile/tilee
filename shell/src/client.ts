@@ -65,6 +65,8 @@ import {
   type ConnectInfo,
   type ConnectStep,
   type ConnectsResponse,
+  type FitRuleInfo,
+  type FitRulesResponse,
   type ChatMode,
   type Conversation,
   type TileChat,
@@ -399,6 +401,9 @@ export interface ClientState {
   /** Server mode: loaded when the routines panel is first opened, then kept current. */
   routines: RoutinesResponse | null;
   routinesError: string | null;
+  /** Server mode: what must fit, the person's rules and the proposals that wait; loaded with the chat or its entry in the settings, then kept current. */
+  fits: FitRulesResponse | null;
+  fitsError: string | null;
   /** Server mode: the account's time zone; null until it is known or set. */
   timezone: string | null;
   /** Server mode: the user's background picture. */
@@ -533,7 +538,7 @@ export interface ClientState {
    * Text for the builder's input, from the gallery or an offer card: the board
    * opens the chat on the builder with it there, and nothing is sent.
    */
-  chatDraft: { text: string; n: number } | null;
+  chatDraft: { text: string; n: number; to: ChatMode } | null;
   /** Counts the asks of a tile's or a folder's menu to show the chat (chatAbout). */
   chatAsked: number;
   /**
@@ -1230,7 +1235,7 @@ type Reload = 'always' | 'server' | 'loaded';
  * `event` is the event after which it loads again, `on` when; `resync` when a resync loads it again,
  * after the event stream was down (none: never).
  */
-type Load = ({ path: string; error?: 'sharedError' | 'routinesError' } | { load: 'loadTileChats' | 'loadHistory' | 'loadWidgetHistory' | 'loadWidgetContents' }) & {
+type Load = ({ path: string; error?: 'sharedError' | 'routinesError' | 'fitsError' } | { load: 'loadTileChats' | 'loadHistory' | 'loadWidgetHistory' | 'loadWidgetContents' }) & {
   event?: string;
   on?: Reload;
   resync?: Reload;
@@ -1257,6 +1262,8 @@ const LOADS = {
   // The model settings, changed in the settings or with a chat command.
   models: { path: '/api/agents/models', event: 'models', on: 'loaded', resync: 'loaded' },
   routines: { path: '/api/routines', error: 'routinesError', event: 'routines', on: 'loaded', resync: 'loaded' },
+  // What must fit: a rule proposed, watched, switched or deleted, or a check that found something else.
+  fits: { path: '/api/rules', error: 'fitsError', event: 'rules', on: 'loaded', resync: 'loaded' },
   storage: { path: '/api/me/storage', event: 'storage', on: 'loaded', resync: 'loaded' },
   // Jobs and the allowance.
   jobs: { path: '/api/jobs', event: 'jobs', on: 'always', resync: 'server' },
@@ -1319,6 +1326,8 @@ function firstState(): ClientState {
     chatQueued: { assistant: 0, builder: 0 },
     routines: null,
     routinesError: null,
+    fits: null,
+    fitsError: null,
     timezone: null,
     assets: null,
     themePreview: null,
@@ -3855,7 +3864,7 @@ export class BoardClient implements DataSource {
   /**
    * A tile's lines for Now, from its frame: of a tile on the person's board, their own or one someone
    * shares with them (kept for the person alone); lines the hub has already from the page (not those
-   * its script said) are not sent again, and a tile's lines go at most once every NOW_LINES_GAP_MS (the
+   * its script said, nor those of a rule of the person's) are not sent again, and a tile's lines go at most once every NOW_LINES_GAP_MS (the
    * latest wins), so that a tile that says something new at every turn costs the hub little.
    */
   setNowLines(key: string, lines: readonly NowLineInput[]): void {
@@ -3863,7 +3872,7 @@ export class BoardClient implements DataSource {
     if (!board || !Object.hasOwn(board.widgets, key)) return;
     let entry = this.#nowLines.get(key);
     if (!entry) {
-      entry = { sent: linesJson(board.nowLines.filter((line) => line.widget === key && !line.script)), at: 0, waiting: null, timer: undefined };
+      entry = { sent: linesJson(board.nowLines.filter((line) => line.widget === key && !line.script && !line.rule)), at: 0, waiting: null, timer: undefined };
       this.#nowLines.set(key, entry);
     }
     if (entry.timer === undefined && linesJson(lines) === entry.sent) return;
@@ -3996,6 +4005,34 @@ export class BoardClient implements DataSource {
   async runRoutine(id: string): Promise<void> {
     await this.#call('POST', `/api/routines/${encodeURIComponent(id)}/run`);
     await this.loadRoutines();
+  }
+
+  // --- what must fit (server mode) -------------------------------------------------------
+
+  loadFits(): Promise<void> {
+    return this.#load('fits');
+  }
+
+  /** The person's "Watch this" at a proposed rule: from now on the hub watches it, in place of the one it was proposed for. */
+  watchRule(id: string): Promise<void> {
+    return this.#changeRule(id, { watch: true });
+  }
+
+  /** Switches a watched rule on or off. */
+  switchRule(id: string, on: boolean): Promise<void> {
+    return this.#changeRule(id, { on });
+  }
+
+  async #changeRule(id: string, patch: { watch: true } | { on: boolean }): Promise<void> {
+    await this.#call<FitRuleInfo>('PATCH', `/api/rules/${encodeURIComponent(id)}`, patch);
+    await this.loadFits();
+  }
+
+  /** Deletes a rule, or turns a proposed one down. */
+  async deleteRule(id: string): Promise<void> {
+    await this.#call('DELETE', `/api/rules/${encodeURIComponent(id)}`);
+    const { fits } = this.#state;
+    if (fits) this.#set({ fits: { ...fits, rules: fits.rules.filter((rule) => rule.id !== id) } });
   }
 
   // --- the page --------------------------------------------------------------------------
@@ -4875,7 +4912,17 @@ export class BoardClient implements DataSource {
    */
   askBuilder(text: string): void {
     this.setChatTab('builder');
-    this.#set({ chatDraft: { text, n: (this.#state.chatDraft?.n ?? 0) + 1 } });
+    this.#draft('builder', text);
+  }
+
+  /** The same for the assistant, in the board's chat. */
+  askAssistant(text: string): void {
+    this.setChatTab(DEFAULT_CONVERSATION);
+    this.#draft('assistant', text);
+  }
+
+  #draft(to: ChatMode, text: string): void {
+    this.#set({ chatDraft: { text, to, n: (this.#state.chatDraft?.n ?? 0) + 1 } });
   }
 
   /**

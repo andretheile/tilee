@@ -24,6 +24,7 @@ import { CheckHub, probeOrigins } from './checks.ts';
 import { UploadStore } from './uploads.ts';
 import { AgentStore } from './agents.ts';
 import { AssetStore } from './assets.ts';
+import { FitHub } from './fits.ts';
 import { GivenFileStore } from './given-files.ts';
 import { PictureLane } from './picture-lane.ts';
 import { createShellApp } from './api.ts';
@@ -163,6 +164,8 @@ export interface HubOptions {
   lineTellTickMs?: number;
   /** How often the hub looks for questions whose time is up; 0 starts no timer (tests call tick()). */
   askTickMs?: number;
+  /** Tests only: the times of the check of what must fit; `timer` false starts none (tests call tick()). */
+  fits?: { gatherMs?: number; mostMs?: number; timer?: boolean };
   /** How often the devices' outbox is looked at besides when something is queued; 0 starts no timer (tests call pump()). */
   deviceTickMs?: number;
   /**
@@ -650,6 +653,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     // Made with the context, below.
     lineTells: null as unknown as LineTells,
     asks: null as unknown as AskHub,
+    fits: null as unknown as FitHub,
     tileNews: null as unknown as TileNewsHub,
     // Made with the context below, where the server has notifications on devices on.
     devices: null,
@@ -1186,6 +1190,15 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   }
   if (server) server.lineTells = new LineTells({ db: server.db, context, now: options.now, tickMs: options.lineTellTickMs, log: options.log ?? ((line) => console.error(line)) });
   if (server) server.asks = new AskHub({ db: server.db, context, now: options.now, tickMs: options.askTickMs, log: options.log ?? ((line) => console.error(line)) });
+  // What must fit: every write of a tile's data is heard here, and what else decides which tiles a person has.
+  if (server) {
+    const fits = new FitHub({ db: server.db, context: () => context, now: options.now, log: options.log ?? ((line) => console.error(line)), ...options.fits });
+    server.fits = fits;
+    bus.watch((user, event) => {
+      if (event.event === 'data') fits.dataChanged(user, event.data.name);
+      else if (event.event === 'board' || event.event === 'widget' || event.event === 'shares' || event.event === 'shared' || event.event === 'shared-widget') fits.changed(user);
+    });
+  }
   if (server) server.tileNews = new TileNewsHub({ db: server.db, context, now: options.now });
   if (server) server.deletions = new AccountDeletions(context, { log: options.log ?? ((line) => console.error(line)), now: options.now, times: options.deletionTimes, afterStep: options.deletionAfterStep });
   // Every write into an account's folders asks whether it still stands.
@@ -1194,6 +1207,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   if (server) server.deletions.alsoForget((user) => server.tileExports.forget(user));
   // When an account is deleted, the fetches of tile libraries waiting for it are let go.
   server?.deletions.alsoForget((user) => libraries.forget(user));
+  server?.deletions.alsoForget((user) => server.fits.forget(user));
   const shellApp = createShellApp(context);
   const widgetApp = createWidgetApp(context);
   server?.deletions.alsoForget((user) => widgetApp.compressedBodies.forget(user));
@@ -1426,6 +1440,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       context.server?.routines.close();
       context.server?.lineTells.close();
       context.server?.asks.close();
+      context.server?.fits.close();
       context.server?.devices?.close();
       context.server?.deviceWaits?.close();
       context.server?.queries.close();

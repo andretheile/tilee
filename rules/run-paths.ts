@@ -34,6 +34,7 @@ export type RunTokenKind = 'builder' | 'assistant' | 'routine';
  *   DELETE          /api/workspace/files/:id    (bin/board file remove); giving is the runner's own path
  * An assistant or routine run only:
  *   PUT, DELETE     /api/now-note                         the assistant's note at the top of Today
+ *   GET, HEAD       /api/rules                            the person's rules and what does not fit (bin/board rule list)
  *   POST            /api/workspace/runs/:run/suggestion   its own run (chat-api.ts)
  *   POST            /api/workspace/runs/:run/tell         its own run, to the person's channels (bin/board tell)
  *   GET, HEAD       /api/workspace/arrange                the summary of the person's board (bin/board arrange)
@@ -44,6 +45,8 @@ export type RunTokenKind = 'builder' | 'assistant' | 'routine';
  *                                                         user; writing needs the share's `edit`
  *   POST            /api/workspace/runs/:run/undo         its own run, the last change its user's assistant made
  *                                                         to a widget's data (bin/board data undo; contents-api.ts)
+ *   POST            /api/rules                            proposes a rule (bin/board rule add), which the person
+ *                                                         watches or not; none is ever switched or deleted by a run
  * A builder run only:
  *   POST            /api/workspace/refresh/:widget
  *   GET, HEAD       /api/workspace/secrets      the names, never values
@@ -67,6 +70,7 @@ export function runTokenMay(kind: RunTokenKind, method: string, pathname: string
   if (pathname === '/api/now') return read || method === 'PUT';
   if (pathname.startsWith('/api/now/')) return method === 'DELETE';
   if (pathname === '/api/now-note') return mode === 'assistant' && (method === 'PUT' || method === 'DELETE');
+  if (pathname === '/api/rules') return mode === 'assistant' && (read || (kind === 'assistant' && method === 'POST'));
   if (pathname === '/api/routines') return read || method === 'POST';
   if (/^\/api\/routines\/[^/]+$/.test(pathname)) return method === 'PATCH' || method === 'DELETE';
   if (/^\/api\/workspace\/runs\/[^/]+\/suggestion$/.test(pathname)) return mode === 'assistant' && method === 'POST';

@@ -3,6 +3,7 @@
 import type { ThemeTokens } from './theme.ts';
 import type { WidgetSetupStep } from './setup.ts';
 import type { DataChanges } from '@tilee/rules/data-changes';
+import type { FitCannot, FitDays, FitGap, FitRule } from '@tilee/rules/fits';
 import { canBeSeen, itemChangeOf, type ItemChange } from '@tilee/rules/item-change';
 import type { JobAsk } from '@tilee/rules/job-ask';
 import type { RefreshWindow } from '@tilee/rules/refresh-window';
@@ -11,6 +12,7 @@ import { PROJECT_NAME_PATTERN, projectNameReserved } from '@tilee/rules/project-
 
 export type { RefreshWindow } from '@tilee/rules/refresh-window';
 export type { ChangedThings, DataChanges, ListChanges } from '@tilee/rules/data-changes';
+export { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitRule, type FitWeekday } from '@tilee/rules/fits';
 
 // The board's model has its home in rules/board-rules.ts, which the runner applies too.
 import {
@@ -245,12 +247,57 @@ export interface NowLine extends NowLineInput {
   later?: string;
   /** It can be put off until this time, the person's next midnight: something of it is left to show then. */
   tomorrow?: string;
+  /** Said by the hub for a rule of the person's (fits.ts), whose id this is, at the tile the rule is about. */
+  rule?: string;
+  /** With `rule`: when it last had something new to tell, which may lie ahead; what the phone goes by. */
+  news?: string;
 }
 
 /** The answer to `POST /api/now-lines/done`. */
 export interface NowDoneResponse {
   /** What `POST /api/now-lines/undo` takes, for some minutes; null when somebody else had just done it. */
   undo: string | null;
+}
+
+/** Rules a person watches at a time, and proposals that wait for their yes. */
+export const FIT_RULES_MAX = 20;
+export const FIT_PROPOSALS_MAX = 5;
+
+/** A tile a rule reads, as it was called when the rule was last checked; `owner` is the name of who shares it. */
+export interface FitTile {
+  tile: string;
+  title: string;
+  owner?: string;
+}
+
+/**
+ * What a rule's last check found. `can: false`: it could not be checked, and nothing is known: `why`, the
+ * `tile` it is about, the `name` of the list or field ('' where it is about the tile itself), and `since`
+ * when. `tile`, it is not on the board (any more), or no longer shared; `version`, the tile's data has
+ * another form (`dataVersion`) than when the person allowed the rule.
+ */
+export type FitResult =
+  | { can: true; looked: number; count: number; gaps: Omit<FitGap, 'key'>[]; unread: number; days?: FitDays; alone?: true }
+  | { can: false; why: FitCannot | 'tile' | 'version'; tile: string; name: string; since: string };
+
+/** A rule of the person's (fits.ts), in `GET /api/rules`: watched, or an assistant's proposal that waits for "Watch this". */
+export interface FitRuleInfo {
+  id: string;
+  rule: FitRule;
+  watched: boolean;
+  /** A watched rule can be switched off, and is not checked then. */
+  on: boolean;
+  tiles: FitTile[];
+  /** Null while it is switched off. */
+  result: FitResult | null;
+  /** The run that proposed it, for the card under its answer. */
+  proposedRun: string | null;
+  /** The person's rule this one takes the place of once they watch it. */
+  replaces: string | null;
+}
+
+export interface FitRulesResponse {
+  rules: FitRuleInfo[];
 }
 
 /** `GET /api/now`: the placed entries, and the lines of the tiles on the board as the person sees them in Today. */
@@ -4591,6 +4638,8 @@ export type NoticeFacts =
   | { kind: 'storage-over' }
   | { kind: 'routine-failed'; routine: RoutineRef; tile: NoticeTile | null; skipped: RoutineSkip | null; message: string | null; messageSaid?: Said }
   | { kind: 'job-failed'; run: string; tile: NoticeTile; job: string; message: string | null; messageSaid?: Said }
+  /** A rule of what must fit that the hub can no longer check; `tile` is the one it is about, or the other it reads, whichever is the cause. */
+  | { kind: 'rule-unchecked'; rule: { id: string; say: string }; tile: NoticeTile; why: (FitResult & { can: false })['why'] }
   /** `changed`: the failing began shortly after a change of the tile, which its history can take back; said only once its repair is offered. */
   | { kind: 'refresh-failed'; tile: NoticeTile; failed: boolean; missingSecrets: string[]; changed?: true }
   // New.
@@ -4681,6 +4730,8 @@ export type HubEvent =
   | { event: 'playbooks'; data: Record<string, never> }
   | { event: 'now'; data: Record<string, never> }
   | { event: 'routines'; data: Record<string, never> }
+  /** A rule of the account's was proposed, watched, switched or deleted, or what its check found changed (GET /api/rules). */
+  | { event: 'rules'; data: Record<string, never> }
   | { event: 'assets'; data: Record<string, never> }
   | { event: 'models'; data: Record<string, never> }
   /** The user's page settings changed, in this or another tab. */

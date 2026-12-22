@@ -1,4 +1,4 @@
--- user_version 70
+-- user_version 71
 
 -- index ask_people_by_person on ask_people
 CREATE INDEX ask_people_by_person ON ask_people (person_id);
@@ -59,6 +59,9 @@ CREATE INDEX device_outbox_due ON device_outbox (due_at) WHERE sending = 0;
 
 -- index devices_by_user on devices
 CREATE INDEX devices_by_user ON devices (user_id);
+
+-- index fit_rules_by_user on fit_rules
+CREATE INDEX fit_rules_by_user ON fit_rules (user_id);
 
 -- index gallery_contributions_by_user on gallery_contributions
 CREATE INDEX gallery_contributions_by_user ON gallery_contributions (user_id, made_at);
@@ -243,6 +246,8 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 -- index sqlite_autoindex_devices_2 on devices
 
 -- index sqlite_autoindex_embed_hosts_1 on embed_hosts
+
+-- index sqlite_autoindex_fit_rules_1 on fit_rules
 
 -- index sqlite_autoindex_gallery_ideas_1 on gallery_ideas
 
@@ -814,6 +819,24 @@ CREATE TABLE embed_hosts (
     host     TEXT NOT NULL,
     added_at TEXT NOT NULL,
     PRIMARY KEY (user_id, host)
+  ) STRICT;
+
+-- table fit_rules on fit_rules
+CREATE TABLE fit_rules (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    rule         TEXT NOT NULL,
+    tiles        TEXT NOT NULL,
+    watched      INTEGER NOT NULL CHECK (watched IN (0, 1)),
+    enabled      INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    proposed_run TEXT,
+    replaces     TEXT,
+    created_at   TEXT NOT NULL,
+    result       TEXT,
+    known        TEXT,
+    hidden       TEXT NOT NULL DEFAULT '[]',
+    later        TEXT,
+    news         TEXT
   ) STRICT;
 
 -- table gallery_account on gallery_account

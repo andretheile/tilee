@@ -531,6 +531,13 @@ export const BellIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** What must fit: a list, and a tick at its last line. */
+export const FitsIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2.75 4h10.5M2.75 8h5.5M2.75 12h3M8 11.25l1.9 1.9 3.6-4" />
+  </Svg>
+);
+
 /** The questions of a chat: short lines with a dot before each, a list. */
 export const ListIcon = (p: IconProps) => (
   <Svg {...p}>

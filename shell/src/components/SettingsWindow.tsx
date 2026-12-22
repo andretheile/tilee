@@ -31,6 +31,7 @@ import { SignInsSettings } from './SignIns.tsx';
 import { PeopleSettings } from './People.tsx';
 import { ProjectsSettings } from './Projects.tsx';
 import { ProposalsSettings } from './Proposals.tsx';
+import { FitsPanel } from './Fits.tsx';
 import { RoutinesPanel } from './Routines.tsx';
 import { SecretsSettings } from './Secrets.tsx';
 import { MailboxSettings } from './Mailbox.tsx';
@@ -402,6 +403,8 @@ function EntryContent({ entry, state, client, focus, onModels, onRoutines, onFir
       return <AgentSettings state={state} client={client} focus={focus === 'internet' ? 'internet' : null} />;
     case 'routines':
       return <RoutinesPanel state={state} client={client} onTitle={onTitle} />;
+    case 'fits':
+      return <FitsPanel state={state} client={client} />;
     case 'channels':
       return <ChannelsSettings state={state} client={client} />;
     case 'playbooks':

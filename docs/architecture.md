@@ -53,7 +53,7 @@ flowchart LR
 
 | Data | Where |
 |---|---|
-| Accounts, lists and shares, chat, routines, the library, tokens (as hashes) | `hub.sqlite` in the hub's data folder; its schema version and migrations are in `hub/src/schema.ts` |
+| Accounts, lists and shares, chat, routines, rules of what must fit, the library, tokens (as hashes) | `hub.sqlite` in the hub's data folder; its schema version and migrations are in `hub/src/schema.ts` |
 | A tile's data, what it was before its last changes (`hub/src/earlier-data.ts`), and the Now zone | `users/<handle>/data.sqlite` |
 | The board's files as the hub serves them | `users/<handle>/snapshots/` (a draft and the last commit), files shared between boards by content in `snapshots/blobs/` |
 | A board the hub keeps for an account without a workspace | `users/<handle>/hub-history/` and the snapshots |
@@ -72,7 +72,7 @@ An account's board lives in one of three places: on the hub alone, with no works
 5. **The hub and the outside.** A gallery's ideas, a publish from another repository, a mail address and a Telegram message are a stranger's input: each is checked before the hub keeps or shows it. An app a person let in (`MCP=on`) reaches the board from its vendor's servers with a token that works only at `/api/mcp`, and only for what that person allowed and what an assistant chat run may (`hub/src/mcp-rights.ts`), while one of the account's own runs is going only what that run may too, and nothing while a page account the person manages is working; what it reads then leaves the server for that vendor, and the hub cannot see what the vendor does with it.
 6. **The server's operator** can read everything on the server. Nothing in the product protects people from the person who runs their server.
 
-## Two flows
+## Three flows
 
 ### A message to the builder
 
@@ -106,3 +106,7 @@ An assistant run goes the same way with these differences: its commands run as `
 The runner starts a tile's `refresh.mjs` on the schedule in its `widget.json` (`runner/src/scheduler.ts`), as the user `script`, with only the secrets that tile declares. The script fetches what it needs and writes the tile's data through `bin/board`, which talks to the runner's socket (`runner/src/board-socket.ts`); the runner passes the write on to the hub with the workspace token, which never leaves it, and the hub sends the new data to every page that may see the tile. No AI model is involved.
 
 The runner also counts how often in a row a script failed and since when (`failing` in the status it sends to the hub), and takes the count back from the hub when it starts. From that and the script's error the notices say what is probably the matter and what helps first (`hub/src/shared/refresh-trouble.ts`), and after a few failures offer a request to the builder, which only the person sends.
+
+### A rule of what must fit
+
+The assistant turns a person's sentence into a rule (`bin/board rule add`), a small piece of data that `rules/fits.ts` reads; the hub checks it once and the page shows the sentence, what the rule reads in the page's own words, and what it finds. After the person's "Watch this" the hub (`hub/src/fits.ts`) hears every write of a tile's data on its own event bus and checks the rules that read that tile a few seconds later, so no agent and no workspace runs. A line in Today comes from the rule as other lines come from a tile (`GET /api/board`, `nowLines`), and a rule that cannot be checked any more has no line and a notice instead. A rule is about the entries of a list; with `every` it is about days as well, each of which must have one, so that a day nobody has entered is found too.

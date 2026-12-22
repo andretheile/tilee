@@ -72,7 +72,7 @@ async function ownHub(browser: Browser, env: Record<string, string>, handle: str
 
 const PERSON = {
   Board: ['Look', 'Arrange each morning', 'Board history'],
-  Agent: ['Your AI', 'Models and internet', 'Routines', 'Notifications', 'Instructions for the assistant'],
+  Agent: ['Your AI', 'Models and internet', 'Routines', 'What must fit', 'Notifications', 'Instructions for the assistant'],
   Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Connectors'],
   Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
   Account: ['Language', 'Time zone', 'Download and delete', 'Sign out'],
@@ -249,6 +249,7 @@ const EVERYDAY: Record<'en' | 'de', Record<string, string[]>> = {
     'Your AI': ['AI', 'ChatGPT', 'Claude', 'Gemini', 'Copilot', 'Grok', 'subscription', 'agent sign-in', 'connect', 'usage'],
     'Models and internet': ['cost', 'price', 'model', 'faster', 'internet'],
     Routines: ['reminder', 'schedule', 'every day', 'alarm'],
+    'What must fit': ['rule', 'warn', 'conflict'],
     Notifications: ['notification', 'alert', 'reminder', 'push', 'Telegram', 'messages', 'email'],
     Secrets: ['key', 'password', 'API key', 'token'],
     Database: ['storage'],
@@ -267,6 +268,7 @@ const EVERYDAY: Record<'en' | 'de', Record<string, string[]>> = {
     'Your AI': ['KI', 'ChatGPT', 'Abo', 'Anmeldung', 'verbinden'],
     'Models and internet': ['Kosten', 'Preis', 'Modell', 'schneller'],
     Routines: ['Erinnerung', 'Zeitplan', 'täglich', 'Wecker'],
+    'What must fit': ['Regel', 'warnen', 'Konflikt'],
     Notifications: ['Mitteilung', 'Benachrichtigung', 'Erinnerung', 'Nachrichten', 'Hinweis', 'E-Mail', 'Email'],
     Secrets: ['Passwort', 'Kennwort', 'Schlüssel', 'Secret', 'API'],
     Connectors: ['Connector', 'Smart Home'],
@@ -387,7 +389,7 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
     await page.getByRole('button', { name: 'Account: Chief Admin' }).waitFor();
     expect(await structure(page)).toEqual({
       Board: ['Look', 'Arrange each morning', 'Board history'],
-      Agent: ['Your AI', 'Models and internet', 'Routines', 'Notifications', 'Instructions for the assistant'],
+      Agent: ['Your AI', 'Models and internet', 'Routines', 'What must fit', 'Notifications', 'Instructions for the assistant'],
       Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Workspace', 'Connectors'],
       Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
       Account: ['Language', 'Time zone', 'Passkeys', 'Download and delete', 'Sign out'],
@@ -510,7 +512,7 @@ test('in German: the menu, the headings and the entries in the account\'s langua
   expect(await menuNames(page)).toEqual([de.Arrange, de.Gallery, de['Shared with me'], de.Help, de['First steps'], de.Settings, de['Sign out']]);
   const held = await structure(page);
   expect(Object.keys(held)).toEqual(['Board', 'Agent', 'Daten', 'Teilen', 'Konto']);
-  expect(held.Agent).toEqual(['Deine KI', 'Modelle und Internet', 'Routinen', 'Benachrichtigungen', 'Anweisungen für den Assistenten']);
+  expect(held.Agent).toEqual(['Deine KI', 'Modelle und Internet', 'Routinen', 'Was passen muss', 'Benachrichtigungen', 'Anweisungen für den Assistenten']);
   expect(held.Konto).toEqual(['Sprache', 'Zeitzone', 'Herunterladen und löschen', 'Abmelden']);
   await expect(page.getByRole('navigation', { name: de.Settings })).toBeVisible();
   await settingsList(page).getByRole('link', { name: 'Dein Name in Kacheln' }).click();
