@@ -82,6 +82,12 @@ interface Props {
   tryIn: HTMLElement | null;
   /** The small button, where the card's other buttons are small (an offer card in the chat). */
   small?: boolean;
+  /**
+   * "Try it" opens the tile whole, as a press on it does on a board: the document loads once more in its
+   * open view, with the fields its cover leaves out, and stays open until the frame goes. Without it
+   * the cover is what is tried.
+   */
+  opens?: boolean;
 }
 
 /** The one preview of the page that is being tried, by the key of its frame. */
@@ -104,7 +110,7 @@ export function PreviewFrame(props: Props) {
   return <PreviewDocument key={useLanguage()} {...props} />;
 }
 
-function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, small = false }: Props) {
+function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, small = false, opens = false }: Props) {
   const ref = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const key = useId();
@@ -112,8 +118,11 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
   const tryingRef = useRef(trying);
   tryingRef.current = trying;
   // Fixed for the frame's life: a new address is a new frame (the caller keys it). A preview shows the
-  // tile as it rests on a board: its cover (the tile base reads the view from the address).
-  const [src] = useState(() => frameAddress(url, 'cover'));
+  // tile as it rests on a board: its cover (the tile base reads the view from the address, once, so that
+  // the open view is a document of its own).
+  const [cover] = useState(() => frameAddress(url, 'cover'));
+  const [whole] = useState(() => frameAddress(url, 'open'));
+  const [open, setOpen] = useState(false);
   /** Dropped: it navigated away (a second load), or it took the keyboard by itself. */
   const [stopped, setStopped] = useState<'navigated' | 'keyboard' | null>(null);
   const [shown, setShown] = useState(0);
@@ -137,7 +146,7 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
       connectionRef.current = null;
       connection.stop();
     };
-  }, [initial, shown, stopped]);
+  }, [initial, shown, stopped, open]);
 
   // The keyboard arriving in the frame: the person's, while it is tried; never the frame's own doing.
   useLayoutEffect(() => {
@@ -154,7 +163,14 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
         setStopped('keyboard');
       },
     });
-  }, [shown, stopped]);
+  }, [shown, stopped, open]);
+
+  // What is tried is brought into sight, once it has the height it is tried in: "Try it" stands below the
+  // frame, and with the frame scrolled out of sight (under the pinned bar or above the window) the watch
+  // below would end the try the moment it began.
+  useLayoutEffect(() => {
+    if (trying) box.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [trying]);
 
   // While tried: a press or the focus anywhere else, or the card out of sight, ends it.
   useEffect(() => {
@@ -215,9 +231,7 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
       aria-pressed={trying}
       aria-label={trying ? t('Done trying: {title}', { title }) : t('Try it: {title}', { title })}
       onClick={() => {
-        // What is tried is brought into sight first: "Try it" stands below the frame, and with the frame scrolled out of sight
-        // (under the pinned bar or above the window) the watch below would end the try the moment it began.
-        if (!trying) box.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (opens && !trying) setOpen(true);
         setTried(trying ? null : key);
       }}
     >
@@ -226,13 +240,13 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
     </button>
   );
   return (
-    <div ref={box} className="preview" data-trying={trying ? '' : undefined}>
+    <div ref={box} className="preview" data-trying={trying ? '' : undefined} data-open={open ? '' : undefined}>
       {tryIn && createPortal(tryButton, tryIn)}
       <iframe
-        key={shown}
+        key={`${shown}:${open}`}
         ref={ref}
         className="widget-frame preview-frame"
-        src={src}
+        src={open ? whole : cover}
         title={t('Preview of {title}', { title })}
         // As every widget: allow-forms only lets submit handlers run.
         sandbox="allow-scripts allow-forms"
@@ -249,8 +263,9 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
             setStopped('navigated');
             return;
           }
+          const loaded = ref.current;
           window.setTimeout(() => {
-            if (!ready.current && loads.current === 1) staleRef.current?.();
+            if (!ready.current && loads.current === 1 && ref.current === loaded) staleRef.current?.();
           }, READY_WITHIN_MS);
         }}
       />

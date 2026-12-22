@@ -1372,6 +1372,12 @@ export type HubMode = 'local' | 'server';
 export type BoardView = 'draft' | 'published';
 export const BOARD_VIEWS: readonly BoardView[] = ['draft', 'published'];
 
+/** A script that failed at its last run and those before it: how many in a row, and when the first of them started. */
+export interface RefreshFailing {
+  times: number;
+  since: string;
+}
+
 /** State of a widget's refresh script, as the runner reports it. */
 export interface RefreshStatus {
   /** Whether the last run succeeded; null when the script has not run yet. */
@@ -1387,6 +1393,8 @@ export interface RefreshStatus {
   missingSecrets?: string[];
   /** When the script last ended its refresh window for the day (`bin/board window end`); left out when never. */
   windowEnded?: string;
+  /** Only while `ok` is false, and only from a runner or connector that counts (an older one does not). */
+  failing?: RefreshFailing;
   /** The script runs again, or is about to, because the person entered a secret it declares; left out otherwise. */
   retrying?: boolean;
 }
@@ -4316,7 +4324,8 @@ export type NoticeFacts =
   | { kind: 'storage-over' }
   | { kind: 'routine-failed'; routine: RoutineRef; tile: NoticeTile | null; skipped: RoutineSkip | null; message: string | null; messageSaid?: Said }
   | { kind: 'job-failed'; run: string; tile: NoticeTile; job: string; message: string | null; messageSaid?: Said }
-  | { kind: 'refresh-failed'; tile: NoticeTile; failed: boolean; missingSecrets: string[] }
+  /** `changed`: the failing began shortly after a change of the tile, which its history can take back; said only once its repair is offered. */
+  | { kind: 'refresh-failed'; tile: NoticeTile; failed: boolean; missingSecrets: string[]; changed?: true }
   // New.
   | { kind: 'share'; ref: string; owner: { id: string; name: string }; tile: NoticeTile }
   /** Several tiles shared with the account in one go by one person; `folder` names the owner's folder that holds them all, null when none does. */

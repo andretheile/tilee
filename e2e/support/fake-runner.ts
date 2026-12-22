@@ -243,6 +243,8 @@ interface RefreshStatus {
   message: string;
   /** Declared secrets that were not set for the last run. */
   missingSecrets?: string[];
+  /** How many runs in a row failed, and since when; an older runner does not say it. */
+  failing?: { times: number; since: string };
   retrying?: boolean;
 }
 

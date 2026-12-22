@@ -62,6 +62,7 @@ import { openTile } from '../sheet.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
 import { useFit } from '../fit.ts';
 import { endedSentence, endedText, endedTitle, shownConnect, shownTitle } from '../tile-names.ts';
+import { wall } from '../wall.ts';
 
 /**
  * Where a tile is shown: on the board or in a folder (`pinned`), on Shared with me (`shared`), each as
@@ -1113,7 +1114,7 @@ function TileBar({
           <AlertIcon size={14} />
         </span>
       )}
-      {mark && (
+      {mark && !wall && (
         <span className="tile-alert tile-mark" role="img" aria-label={t('Something is wrong with {title}. The notices say what.', { title })} title={t('Something is wrong. The notices say what.')}>
           <AlertIcon size={14} />
         </span>
@@ -1121,16 +1122,17 @@ function TileBar({
       {owner && <OwnerMark owner={owner} editable={editable} />}
       {viewOnly && <span className="tile-view-only">{t('View only')}</span>}
       {children}
-      {(onFull || menu || full || onClose) && (
+      {/* On a wall (wall.ts) only the way out of an opened tile: the rest is for the board's owner, not for passers-by. */}
+      {(onClose || (!wall && (onFull || menu || full))) && (
         // The buttons that show under the pointer and on keyboard focus; at rest they take no room (styles.css).
         <span className="tile-actions">
-          {onFull && (
+          {!wall && onFull && (
             <button type="button" className="tile-action tile-full-open" aria-label={t('Open {title} in full screen', { title })} title={t('Full screen')} onClick={onFull}>
               <ExpandIcon size={14} />
             </button>
           )}
-          {menu}
-          {full && (
+          {!wall && menu}
+          {!wall && full && (
             <button
               type="button"
               className="tile-action tile-sheet-full"
@@ -1149,7 +1151,7 @@ function TileBar({
           )}
         </span>
       )}
-      {collapse && (
+      {!wall && collapse && (
         // Last, at the bar's end: there at rest on a collapsed tile, and in the same place under the pointer.
         <button
           type="button"
@@ -1458,7 +1460,8 @@ function RoutineStatus({ view }: { view: RoutineView }) {
  * run missed (its name in the tooltip) and Enter it, else that it failed or did not run and Details,
  * which opens the notices, where the script's or the runner's own words are (the tile's menu has the
  * script's too). While a run goes on because the person entered a key, only "Trying again…". In a narrow
- * tile the sentence wraps; in the narrowest the strip is its mark and its button (styles.css).
+ * tile the sentence wraps; in the narrowest the strip is its mark and its button (styles.css). On a wall
+ * (wall.ts) it says so without the button: neither the settings nor the notices are there.
  */
 function RefreshProblem({ title, strip, onSecrets, client }: { title: string; strip: RefreshStrip; onSecrets?: () => void; client: BoardClient }) {
   if (strip.kind === 'retrying') {
@@ -1477,7 +1480,7 @@ function RefreshProblem({ title, strip, onSecrets, client }: { title: string; st
       <div className="tile-refresh-error tile-missing-secrets" role="note" title={t('Not entered yet: {list}', { list: joinAnd(strip.names) })}>
         <KeyIcon size={12} />
         <p>{sentence}</p>
-        {onSecrets && (
+        {onSecrets && !wall && (
           <button type="button" className="button button-small" onClick={onSecrets}>
             {t('Enter it')}
           </button>
@@ -1490,9 +1493,11 @@ function RefreshProblem({ title, strip, onSecrets, client }: { title: string; st
     <div className="tile-refresh-error" role="note" title={sentence}>
       <AlertIcon size={12} />
       <p>{sentence}</p>
-      <button type="button" className="button button-small" onClick={() => client.openNotices()}>
-        {t('Details')}
-      </button>
+      {!wall && (
+        <button type="button" className="button button-small" onClick={() => client.openNotices()}>
+          {t('Details')}
+        </button>
+      )}
     </div>
   );
 }

@@ -135,6 +135,19 @@ describe('shell static asset caching, pre-compression, and BREACH guards', () =>
     expect(unhashed.headers.get('content-encoding')).toBeNull();
   });
 
+  it('answers a file of the build that is gone with a plain 404, never with the page: a page left open over an update asks for old names of its parts', async () => {
+    await setupShellHub();
+    // The German catalog and the help's texts are files the page loads when it needs them, by names
+    // that change with every build (shell/src/chunks.ts). The page must see a failure, not its HTML.
+    for (const address of ['/assets/de-OLDHASH.js', '/assets/help-OLDHASH.js', '/assets/missing.css']) {
+      const res = await hub!.shellApp.request(`${BASE}${address}`, { headers: { 'accept-encoding': 'zstd, br, gzip', accept: '*/*' } });
+      expect(res.status, address).toBe(404);
+      expect(res.headers.get('content-type'), address).toMatch(/^text\/plain/);
+      expect(res.headers.get('cache-control'), address).toBe('no-store');
+      expect(await res.text(), address).toBe('Not found');
+    }
+  });
+
   it('never caches or compresses dynamic shell HTML or authenticated /api/* JSON (BREACH guard)', async () => {
     await setupShellHub();
     const code = hub!.context.server!.accounts.createInvite(null);

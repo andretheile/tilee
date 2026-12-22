@@ -1,0 +1,76 @@
+# Version updates for the packages and the actions, as pull requests to dev: main takes only pull
+# requests from dev, and dev is what the dev stage runs before anything reaches main. The checks of
+# test.yml run on these pull requests like on any other.
+#
+# GitHub's *security* updates (switched on in the repository's settings, not here) do not follow this
+# file: for an ecosystem with `target-branch`, GitHub documents that the options of this ecosystem no
+# longer apply to security updates and that they always use the default branch. Such a pull request
+# goes to main, without the cooldown and the groups below. Merge it there, and then main back into
+# dev, or close it and let the version update to dev bring the fix.
+#
+# Every cooldown below holds a new release back for some days after its publication, so that a
+# release that was published by a stolen account or key is found and withdrawn before a pull request
+# offers it. (Security updates do not wait.)
+version: 2
+updates:
+  # The packages of the pnpm workspace (pnpm-workspace.yaml): hub, shell, runner, rules and
+  # provisioner, with the one pnpm-lock.yaml at the root. The ecosystem is called `npm` also for pnpm;
+  # GitHub lists pnpm 7 to 12 as supported, and package.json names pnpm 10.33.4.
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: Europe/Berlin
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 5
+    groups:
+      # All minor and patch updates of a week in one pull request. A major update is in no group, and
+      # so is a pull request of its own: it can break the build and wants its own reading.
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # The types describe the Node that runs the code: the images and test.yml's NODE_VERSION are
+      # Node 24, and package.json's engines allow 22.22 and later. A new major of @types/node would
+      # let the type check accept what the images' Node does not have. Its majors are changed by
+      # hand, together with the Node of the images (the packages' range is ^25 today, ahead of them).
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  # The actions of the workflows. They are pinned to a commit with the tag in a comment
+  # (`@<commit> # v4.2.2`), and Dependabot keeps both. The workflows are found with the directory `/`;
+  # the local action .github/actions/setup uses actions too, and is found only by its own directory.
+  # Cooldown by semver parts is not offered for this ecosystem, only `default-days`.
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/setup
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: Europe/Berlin
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  # Not configured: `docker`. The base images are named in `ARG NODE_IMAGE=node:24.22.3-trixie-slim@sha256:…`
+  # (and PYTHON_IMAGE, DOCKER_CLI_IMAGE) and used as `FROM ${NODE_IMAGE}` in docker/*.Dockerfile.
+  # Dependabot's Dockerfile parser reads only lines that begin with FROM and a literal image; it does
+  # not read ARG lines or resolve ${…}, so it would open no pull request for them, and a configuration
+  # here would look as if the images were watched. They are raised by hand, in a commit of their
+  # own, as docker/README.md says (the same value in hub, workspace and provisioner, and the
+  # provisioner's `node --version` check, and NODE_VERSION in test.yml).

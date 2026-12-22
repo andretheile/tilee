@@ -31,7 +31,10 @@ export async function openSettings(page: Page): Promise<Locator> {
   const window = settingsWindow(page);
   // A page loaded at a settings address opens the window by itself (a reload with the window open):
   // wait for that window, where a look this early would find none yet and reach for the menu under it.
-  if (/^\/settings(\/|$)/.test(new URL(page.url()).pathname)) await expect(window).toBeVisible();
+  // One that was just closed goes back in the browser's history, and the address follows a moment later:
+  // then there is no window to wait for.
+  const atSettings = () => /^\/settings(\/|$)/.test(new URL(page.url()).pathname);
+  if (atSettings()) await expect.poll(async () => (await window.isVisible()) || !atSettings()).toBe(true);
   if (!(await window.isVisible())) {
     const menu = await accountMenu(page);
     await menu.locator('.menu-item[data-entry="settings"]').click();
