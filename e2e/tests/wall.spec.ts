@@ -128,6 +128,22 @@ test('with the keyboard the way out is the first thing Tab reaches; an opened ti
   await expect(wallButton(page)).toBeFocused();
 });
 
+test('on an Apple system Cmd+K opens no chat, which a wall does not have', async ({ world }) => {
+  const { page } = await world.user('wallmac', { viewport: TABLET });
+  await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' }));
+  await page.addInitScript(() => Object.defineProperty(navigator, 'userAgentData', { get: () => undefined }));
+  await wall(page);
+  await page.keyboard.press('Meta+k');
+  await page.waitForTimeout(300);
+  await expect(page.locator('.board-page')).not.toHaveAttribute('data-chat-open');
+  await expect(page.locator('.chat-panel')).toHaveCount(0);
+  // Off the wall the same key opens it.
+  await page.goto('/?wall=0');
+  await expect(page.locator('.board-dock')).toBeVisible();
+  await page.keyboard.press('Meta+k');
+  await expect(page.locator('.chat-panel')).toBeVisible();
+});
+
 test('the settings start it, keep the night’s times in this browser, and say what this browser cannot do; German in German', async ({ world }) => {
   const { page } = await world.user('walls', { name: 'Ada Example', viewport: { width: 390, height: 844 } });
   await page.addInitScript(() => delete (Navigator.prototype as { wakeLock?: unknown }).wakeLock);
