@@ -212,6 +212,28 @@ describe('what the export writes, the import takes', () => {
   });
 });
 
+describe('the assistant\'s notes in the repo\'s part', () => {
+  it('come back in their places with every set closed to all but the runner; and those of an archive from before there were sets for preparing the volumes to move', async () => {
+    const back = async (memoryMode: number) => {
+      const { archive, dir } = await exported(({ repo }) => {
+        for (const rel of ['people.md', 'board/people.md', 'board/trips/rome.md', 'tiles/coach/people.md']) write(path.join(repo, 'memory', rel), rel);
+        fs.chmodSync(path.join(repo, 'memory'), memoryMode);
+      });
+      const out = path.join(dir, 'x');
+      expect(check(archive, out).ok).toBe(true);
+      const target = path.join(dir, 'vol-repo');
+      fs.mkdirSync(target);
+      const x = tool(['extract', '--part', 'repo', '--archive', path.join(out, 'repo.tar.gz'), '--target', target, '--allowance', ALLOWANCE]);
+      expect(x.ok, x.stderr).toBe(true);
+      expect(fs.readFileSync(path.join(target, 'memory/tiles/coach/people.md'), 'utf8')).toBe('tiles/coach/people.md');
+      return Object.fromEntries(['', '/board', '/board/trips', '/tiles', '/tiles/coach'].map((rel) => [`memory${rel}`, (fs.statSync(path.join(target, `memory${rel}`)).mode & 0o777).toString(8)]));
+    };
+    const modes = { memory: '750', 'memory/board': '700', 'memory/board/trips': '770', 'memory/tiles': '750', 'memory/tiles/coach': '700' };
+    expect(await back(0o2750)).toEqual(modes);
+    expect(await back(0o2770)).toEqual(modes);
+  });
+});
+
 describe('the kept originals in the file space\'s part', () => {
   /** The file space with kept originals as the runner leaves them: a ledger, a widget's folder, a file, a leftover of a copy cut off. */
   const keptFiles = (files: string) => {
