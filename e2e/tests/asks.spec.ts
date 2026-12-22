@@ -292,6 +292,7 @@ test('in the opened tile, whose opening press may still count, a line offers the
   await expect(rides(page, 'rides').locator('#auto')).toContainText(/^no_press/);
   await pinnedTile.locator('iframe').scrollIntoViewIfNeeded();
   const box = (await pinnedTile.locator('iframe').boundingBox())!;
+  const ask = (await rides(page, 'rides').locator('#ask').boundingBox())!;
   const devtools = await page.context().newCDPSession(page);
   const count = async (id: string) => (await devtools.send('Runtime.evaluate', { expression: `document.querySelectorAll('[data-testid="${id}"]').length`, userGesture: false })).result.value as number;
   await page.mouse.click(5, 5);
@@ -303,8 +304,11 @@ test('in the opened tile, whose opening press may still count, a line offers the
     expect(await count('ask-window')).toBe(0);
   }
   expect(await count('tile-ask-offer')).toBe(1);
-  // It was still asking: with a press in it now, the window opens.
-  await rides(page, 'rides').locator('#ask').click();
+  // It was still asking: with a press in it now, the window opens. The mouse alone presses the button:
+  // Playwright's click looks into the tile first, which opens the window over it. The line has moved the
+  // tile's page down, and the button with it.
+  const top = (await devtools.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(`${pinned('rides')} iframe`)}).getBoundingClientRect().top`, userGesture: false })).result.value as number;
+  await page.mouse.click(ask.x + ask.width / 2, top + (ask.y - box.y) + ask.height / 2);
   await expect(askWindow(page)).toBeVisible();
 });
 
