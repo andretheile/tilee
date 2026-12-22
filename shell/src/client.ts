@@ -134,6 +134,7 @@ import {
   type TileRunResponse,
   type ShareLogEntry,
   type SharedResponse,
+  type SharePersonBody,
   type SharesResponse,
   type ShareAccess,
   type StaySignedIn,
@@ -2600,7 +2601,7 @@ export class BoardClient implements DataSource {
 
   #setAudience(name: string, audience: Audience): void {
     const shares = { ...(this.#state.shares?.widgets ?? {}) };
-    if (audience.lists.length === 0 && !audience.instance && !audience.public && !audience.page) delete shares[name];
+    if (audience.lists.length === 0 && !audience.persons?.length && !audience.instance && !audience.public && !audience.page) delete shares[name];
     else shares[name] = audience;
     this.#set({ shares: { widgets: shares } });
   }
@@ -2610,9 +2611,27 @@ export class BoardClient implements DataSource {
     this.#setAudience(name, audience);
   }
 
-  /** Shares several of one's own tiles with the same lists (and everyone on the server) in one go, each besides what it has; a folder's Share. */
-  async shareTiles(names: string[], lists: { id: string; access: ShareAccess }[], instance: false | ShareAccess): Promise<void> {
-    const { widgets } = await this.#call<SharesResponse>('POST', '/api/shares', { widgets: names, lists, instance });
+  /** Shares a tile with one person, by their exact handle, or changes what they may do; whom else it is shared with stays. */
+  async sharePerson(name: string, handle: string, access: ShareAccess): Promise<Audience> {
+    const audience = await this.#call<Audience>('PUT', `/api/shares/${encodeURIComponent(name)}/people/${encodeURIComponent(handle)}`, { access } satisfies SharePersonBody);
+    this.#setAudience(name, audience);
+    return audience;
+  }
+
+  /** Stops sharing a tile with one person; a list they are on still shows it to them. */
+  async stopPerson(name: string, handle: string): Promise<void> {
+    this.#setAudience(name, await this.#call<Audience>('DELETE', `/api/shares/${encodeURIComponent(name)}/people/${encodeURIComponent(handle)}`));
+  }
+
+  /** The user no longer wants what `owner` shares with them one by one; a list of theirs is left by itself (removeMember). */
+  async leaveOwner(owner: string): Promise<void> {
+    await this.#call('DELETE', `/api/shared/${encodeURIComponent(owner)}`);
+    await this.loadLists();
+  }
+
+  /** Shares several of one's own tiles with the same people, lists (and everyone on the server) in one go, each besides what it has; a folder's Share. */
+  async shareTiles(names: string[], to: { lists: { id: string; access: ShareAccess }[]; persons: { id: string; access: ShareAccess }[]; instance: false | ShareAccess }): Promise<void> {
+    const { widgets } = await this.#call<SharesResponse>('POST', '/api/shares', { widgets: names, ...to });
     for (const [name, audience] of Object.entries(widgets)) this.#setAudience(name, audience);
   }
 

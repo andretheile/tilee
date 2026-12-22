@@ -44,11 +44,13 @@ import {
   type DataBy,
   type DataResponse,
   type EmbedInfo,
+  type EndedShare,
   type PageResponse,
   type PageViewer,
   type PageWidget,
   type Problem,
   type ShareAccess,
+  type SharedTitle,
   type SharedWidget,
   type ThemeFile,
   type TilePeople,
@@ -225,16 +227,21 @@ function peopleOf(ctx: HubContext, viewer: string, target: SharedTarget): { peop
 
 /**
  * The references (`@owner/name`) on a board: the ones shared with `user`
- * as widgets for `/api/board`, every other one as a warning.
+ * as widgets for `/api/board`, every other one as a warning. While a tile is shared, its title is kept
+ * for this board (sharing.ts, noteTitle), so that a share that ended still has a name: `ended` says
+ * what the board itself showed before, and nothing the hub knows since. Every reason it ended for
+ * reads the same; a reference this board never showed is not in it.
  */
 export async function resolveReferences(
   ctx: HubContext,
   user: string,
   board: BoardFile,
-): Promise<{ widgets: Record<string, WidgetInfo>; problems: Problem[] }> {
+): Promise<{ widgets: Record<string, WidgetInfo>; problems: Problem[]; ended: Record<string, EndedShare> }> {
   const widgets: Record<string, WidgetInfo> = {};
+  const ended: Record<string, EndedShare> = {};
   const problems: Problem[] = [];
   const refs = new Set([...allPinnedWidgets(board.pinned), ...board.now.map((e) => e.widget)].filter((w) => w.startsWith('@')));
+  ctx.server?.sharing.keepTitles(user, refs);
   for (const ref of refs) {
     const parsed = parseWidgetRef(ref);
     if (!parsed) continue;
@@ -249,8 +256,11 @@ export async function resolveReferences(
     const target = await sharedWidget(ctx, user, parsed.owner, parsed.name);
     if (!target) {
       problems.push(problemOf('warning', 'board.json', say('problem.not_shared', { ref })));
+      const kept = ctx.server.sharing.keptTitle(user, parsed.owner, parsed.name);
+      if (kept) ended[ref] = kept;
       continue;
     }
+    ctx.server.sharing.noteTitle(user, parsed.owner, parsed.name, titleOnly(target.manifest));
     const embed = embedInfo(ctx.server, target.owner.id, target.manifest);
     widgets[ref] = {
       manifest: target.manifest,
@@ -263,7 +273,14 @@ export async function resolveReferences(
       ...(target.manifest.kind === 'site' ? await othersSiteInfo(ctx, target.owner.id, target.manifest, target.revision) : {}),
     };
   }
-  return { widgets, problems };
+  return { widgets, problems, ended };
+}
+
+/** What a tile is called, in each language its manifest has. */
+function titleOnly(manifest: WidgetManifest): SharedTitle {
+  const en = manifest.en?.title;
+  const de = manifest.de?.title;
+  return { title: manifest.title, ...(en !== undefined ? { en: { title: en } } : {}), ...(de !== undefined ? { de: { title: de } } : {}) };
 }
 
 /**
@@ -302,7 +319,7 @@ export async function boardFrameHosts(ctx: HubContext, user: string): Promise<st
 // --- live updates -------------------------------------------------------------------------------
 
 /**
- * The users who may see the widget right now and could hear about it: members of its lists, and,
+ * The users who may see the widget right now and could hear about it: whom it is shared with by name, and,
  * when it is shared with everyone, every user with an open stream. Each one passes the same check
  * as a read.
  */

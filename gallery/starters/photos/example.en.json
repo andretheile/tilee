@@ -1,0 +1,10 @@
+{
+  "example": true,
+  "album": { "title": "Summer at the lake", "count": 48, "readAt": "@hour", "problem": null },
+  "photos": [
+    { "key": "lake", "day": "@today-120d", "caption": "First morning at the lake" },
+    { "key": "sea", "day": "@today-112d", "caption": "The last evening by the sea" },
+    { "key": "hills", "day": "@today-104d", "caption": "Up into the hills with Grandma" }
+  ],
+  "refreshedAt": "@hour"
+}

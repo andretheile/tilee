@@ -7,10 +7,10 @@
 import type { Page } from '@playwright/test';
 import { de } from '../../shell/src/i18n/de.ts';
 import { apiCall, boardFiles, expect, isSamePage, markPage, pinned, test, type World } from '../support/server.ts';
-import { chooseInMenu, openSetting, tileMenuEntry } from '../support/menu.ts';
+import { chooseInMenu, moreWays, openSetting, tileMenuEntry } from '../support/menu.ts';
 
 /** The step before another account's widget goes on the board, as the page says it. */
-const PAGE_SENTENCE = '{name} wrote this tile’s page, and a tile’s page can pass on what you put into it.';
+const PAGE_SENTENCE = 'This tile comes from {name}, who may see what you type into it. Only add it if you trust them.';
 const catalog: Record<string, string> = de;
 const say = (lang: 'en' | 'de', key: string, values: Record<string, string> = {}) =>
   (lang === 'de' ? (catalog[key] ?? `(no German for ${key})`) : key).replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
@@ -102,6 +102,9 @@ test('"on my page" switched on and off reaches an open page at once, and so does
   const echo = alice.page.locator(pinned('echo'));
   await (await tileMenuEntry(echo, 'Share')).click();
   const dialog = alice.page.getByRole('dialog', { name: 'Share “Echo”' });
+  // The page is one of the ways that few need: closed at first.
+  await expect(dialog.getByRole('checkbox', { name: /On my page/ })).toHaveCount(0);
+  await moreWays(dialog);
   await expect(dialog.getByText(`Anyone who opens localhost:${new URL(server.url).port}/${alice.handle}, signed in or not`)).toBeVisible();
   await dialog.getByRole('checkbox', { name: /On my page/ }).check();
   await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveAttribute('title', /everyone who opens your page/);

@@ -74,7 +74,7 @@ export function PeopleStep({ title, owner, myName, info, onAnswer }: StepProps) 
                 : t('This tile is {owner}’s (@{handle}). It would show your name to {owner}.', { owner: owner.name, handle: owner.id })
               : rest > 0
                 ? t('This is your tile. It would show your name to the one person you share it with.|This is your tile. It would show your name to the {n} people you share it with.', { n: rest })
-                : t('This is your tile. It would show your name to the people on the lists you share it with.')}{' '}
+                : t('This is your tile. It would show your name to the people you share it with by name.')}{' '}
             {myName
               ? t('It would be given the name you chose, “{name}”, and an id of this tile alone, never your handle.', { name: myName })
               : t('It would be given the name you chose, and an id of this tile alone, never your handle.')}{' '}
@@ -109,9 +109,9 @@ export function PeopleStep({ title, owner, myName, info, onAnswer }: StepProps) 
 }
 
 interface SwitchProps {
-  /** The tile's people besides the owner, by the lists chosen now. */
+  /** The tile's people besides the owner: named one by one, or on the lists chosen now. */
   people: number;
-  /** Whether it is shared with a list now. */
+  /** Whether it is shared with somebody by name now, alone or on a list. */
   listed: boolean;
   /** Whether it is shared with everyone on the server now, which the switch does not go with. */
   everyone: boolean;
@@ -139,7 +139,7 @@ export function PeopleSwitch({ people, listed, everyone, author, on, disabled, o
             </span>
             <span className="share-option-text">
               <span className="share-option-name">{t('Let this tile know the people it is shared with')}</span>
-              <span className="share-option-meta">{t('Only the people on the lists you share it with, and you')}</span>
+              <span className="share-option-meta">{t('Only the people you share it with by name, alone or on a list, and you')}</span>
             </span>
           </label>
         </li>
@@ -152,9 +152,9 @@ export function PeopleSwitch({ people, listed, everyone, author, on, disabled, o
       <p className="share-hint" data-testid="people-author">
         {author ? authorSentence(author) : t('Your own builder wrote its page. A tile’s page can pass on what it knows.')}
       </p>
-      {!on && !listed && <p className="share-hint">{t('Share it with a list first: it knows only people named on a list.')}</p>}
+      {!on && !listed && <p className="share-hint">{t('Share it with someone first: it knows only people it is shared with by name.')}</p>}
       {everyone && <p className="share-hint">{t('It is shared with everyone on this server. A tile that knows its people is shared with people by name only.')}</p>}
-      {tooMany && <p className="share-hint">{t('Its lists name {n} people besides you; a tile knows at most 30 people, you included.', { n: people })}</p>}
+      {tooMany && <p className="share-hint">{t('It is shared with {n} people by name; a tile knows at most 30 people, you included.', { n: people })}</p>}
     </section>
   );
 }

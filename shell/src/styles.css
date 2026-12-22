@@ -2705,6 +2705,15 @@ a.menu-item {
   display: none;
 }
 
+/* Someone else's tile that the person may only look at: said all the time, not only under the pointer. */
+.tile-view-only {
+  flex: none;
+  margin-right: 8px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  white-space: nowrap;
+}
+
 .tile-shared .tile-bar {
   flex-wrap: wrap;
   height: auto;
@@ -3092,10 +3101,139 @@ a.menu-item {
   font-size: var(--fs-m);
 }
 
-.share-access[data-access='edit'] {
-  border-color: color-mix(in srgb, var(--board-success) 55%, var(--board-border));
-  color: color-mix(in srgb, var(--board-success) 62%, var(--board-fg));
+/* Sharing with one person: the field first, then what they may do and the button on one line where there is room. */
+.share-person {
+  display: grid;
+  gap: 8px;
+}
+
+.share-person-label {
+  font-size: var(--fs-m);
   font-weight: var(--fw-strong);
+}
+
+.share-person .input {
+  width: 100%;
+  height: 38px;
+}
+
+.share-person-do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.share-person-do > .button {
+  margin-left: auto;
+}
+
+.share-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.share-suggestion {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 3px 12px 3px 5px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-m);
+  cursor: pointer;
+}
+
+.share-suggestion:hover {
+  background: var(--hover);
+}
+
+.share-suggestion-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Two people may have the same name: the handle is always there, and never cut. */
+.share-suggestion-handle {
+  flex: none;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.share-told:empty {
+  display: none;
+}
+
+/* A person it is shared with: who, what they may do, and the way to stop. */
+.share-person-row {
+  gap: 10px;
+  padding: 8px 8px 8px 12px;
+}
+
+.share-person-row .share-access {
+  margin-right: 0;
+}
+
+/* The page and copies for others: closed until somebody looks for them. */
+.share-more {
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+}
+
+.share-more > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 11px 12px;
+  border-radius: var(--radius-xl);
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.share-more > summary:hover {
+  background: var(--hover);
+}
+
+.share-more > summary::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-right: 1.5px solid var(--board-muted);
+  border-bottom: 1.5px solid var(--board-muted);
+  transform: translateY(-2px) rotate(-45deg);
+}
+
+.share-more[open] > summary::before {
+  transform: translateY(-3px) rotate(45deg);
+}
+
+.share-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.share-more-meta {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
+}
+
+.share-more-body {
+  display: grid;
+  gap: 18px;
+  padding: 6px 12px 14px;
 }
 
 .share-option:hover {
@@ -8580,7 +8718,8 @@ pre.routine-change-before {
     min-width: min(7.5em, 100%);
   }
 
-  .tile-shared .tile-owner {
+  .tile-shared .tile-owner,
+  .tile-shared .tile-view-only {
     order: 1;
   }
 }
@@ -10950,8 +11089,39 @@ pre.routine-change-before {
     position: relative;
   }
 
-  .share-link-actions .button {
+  .share-link-actions .button,
+  .share-person .input,
+  .share-person .button,
+  .share-access {
     height: 44px;
+  }
+
+  .share-suggestion,
+  .share-more > summary {
+    min-height: 44px;
+  }
+
+  .share-more > summary {
+    align-items: center;
+  }
+
+  .share-person-row .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Who, on a line of its own; what they may do and the way to stop below it. */
+  .share-person-row {
+    flex-wrap: wrap;
+  }
+
+  .share-person-row .member-names {
+    flex: 1 1 60%;
+  }
+
+  .share-person-row .share-access {
+    flex: 1 1 auto;
+    margin-left: 34px;
   }
 
   .member .icon-button {

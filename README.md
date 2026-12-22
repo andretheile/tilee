@@ -35,7 +35,7 @@ Here the builder finds a sourdough planner that someone on the server offered, p
 
 ![In the gallery, a weekly whiteboard that someone on the server offered is added to the board, with no AI connected yet.](docs/media/gallery.gif)
 
-**Share one tile, not your board.** With lists of people, with everyone on your server, or by a public link. Give a list edit rights, and two people changing the tile at once do not silently undo each other.
+**Share one tile, not your board.** With one person by their handle, with several at once, with everyone on your server, or by a public link. Give them edit rights, and two people changing the tile at once do not silently undo each other.
 
 Here the assistant clears the shopping list and adds what the sourdough planner is missing, and the list is then shared with the family, who may edit it:
 

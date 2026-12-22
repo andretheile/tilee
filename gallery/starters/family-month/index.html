@@ -1,0 +1,2099 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden; padding: var(--board-gap, 16px); }
+  h2, h3, p { margin: 0; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  .one { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tiny { display: none; flex: none; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* A person: their first letters in a round mark. Dashed is a suggestion nobody agreed to yet. */
+  .avatar {
+    flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+    font-size: var(--t-xs); font-weight: 700; color: var(--board-fg); border: 1.5px solid transparent;
+    background: color-mix(in srgb, var(--board-accent) 24%, var(--board-surface));
+  }
+  .avatar.p1 { background: color-mix(in srgb, var(--board-success) 24%, var(--board-surface)); }
+  .avatar.p2 { background: color-mix(in srgb, var(--board-warning) 24%, var(--board-surface)); }
+  .avatar.p3 { background: color-mix(in srgb, var(--board-fg) 12%, var(--board-surface)); }
+  .avatar.maybe { border: 1.5px dashed var(--board-muted); background: none; }
+  .avatar.nobody { border: 1.5px solid var(--board-danger); background: none; color: var(--board-danger); }
+  .danger { color: var(--board-danger); }
+
+  /* The cover: who brings and who collects next, then the days after. */
+  .cover { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .half { display: grid; min-width: 0; }
+  .half b { font-size: clamp(18px, 8vmin, 24px); font-weight: 650; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .half span { color: var(--board-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .coming { display: grid; }
+  .coming li { display: grid; grid-template-columns: 5.2em minmax(0, 1fr); gap: 8px; padding: 5px 0; border-top: 1px solid var(--board-border); }
+  .more { font-size: var(--t-s); }
+
+  /* Opened: the month, a row a day. */
+  .page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  .head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .head h2 { font-size: var(--t-xl); font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .step { flex: none; width: 32px; padding: 4px 0; text-align: center; }
+  .sum { margin-left: auto; text-align: right; font-size: var(--t-s); color: var(--board-muted); }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; }
+  .said { color: var(--board-muted); font-size: var(--t-s); }
+  .list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  .week { flex: none; display: grid; }
+  .week-head, .day { display: grid; grid-template-columns: 42px minmax(0, 1fr) minmax(0, 1fr) 16px; column-gap: 8px; align-items: center; }
+  .week-head { padding: 0 6px 5px; color: var(--board-muted); font-size: var(--t-s); }
+  .day {
+    width: 100%; padding: 7px 6px; border: 0; border-top: 1px solid var(--board-border); border-radius: 0; text-align: left;
+    background: none; color: inherit; font: inherit; cursor: pointer;
+  }
+  .day:hover { background: color-mix(in srgb, var(--board-fg) 4%, var(--board-surface)); }
+  .day:disabled { cursor: default; }
+  .day.is-today { background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface)); }
+  .day.is-past, .day.is-past .about .plan { color: var(--board-muted); }
+  .day.is-past b { font-weight: 400; }
+  .date { display: grid; line-height: 1.25; }
+  .date b { font-size: var(--t-l); }
+  .date span { font-size: var(--t-xs); color: var(--board-muted); }
+  .slot { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .slot > span:last-child { display: grid; line-height: 1.25; min-width: 0; }
+  .slot b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot small { font-size: var(--t-xs); color: var(--board-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot .danger b, .slot .danger small { color: var(--board-danger); }
+  .wide { grid-column: 2 / 4; color: var(--board-muted); }
+  .tick { width: 14px; height: 14px; color: var(--board-success); }
+  .about { grid-column: 2 / -1; padding-top: 4px; font-size: var(--t-s); color: var(--board-muted); }
+  .about span { display: block; overflow-wrap: anywhere; }
+  .about .plan { color: var(--board-fg); }
+  .about .danger { color: var(--board-danger); }
+  .on { flex: none; display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; white-space: normal; }
+  .on span { min-width: 0; font-weight: 400; color: var(--board-muted); }
+  .on span:last-child { margin-left: auto; }
+  .fits { flex: none; display: grid; gap: 6px; }
+  .fits h3 { font-size: var(--t-m); font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips .t-button { max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+
+  .sheet {
+    position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0; padding: var(--board-gap, 16px);
+    display: flex; flex-direction: column; gap: 12px; background: var(--board-surface);
+  }
+  .sheet > * { flex: none; }
+  .sheet h2 { font-size: var(--t-xl); font-weight: 650; }
+  .sheet h3 { font-size: var(--t-m); font-weight: 600; }
+  .sheet .lead { color: var(--board-muted); font-size: var(--t-s); }
+  .part { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--board-border); min-width: 0; }
+  .field { display: grid; gap: 3px; min-width: 0; align-content: end; }
+  .field > span, legend { color: var(--board-muted); font-size: var(--t-s); padding: 0; }
+  .field input, .field select, .field textarea { width: 100%; min-width: 0; }
+  textarea.t-field { min-height: 70px; resize: vertical; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; }
+  input[type='radio'], input[type='checkbox'] { accent-color: var(--board-accent); }
+  fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+  .check { display: flex; align-items: center; gap: 7px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }
+  .who { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 8px; align-items: center; padding: 5px 0; }
+  .who small { grid-column: 2; color: var(--board-muted); font-size: var(--t-s); }
+  /* One line of times: a shift code, a weekday, an activity. */
+  .hours { display: grid; grid-template-columns: 5.5em minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 6px; align-items: center; }
+  .hours > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hours > b small { display: block; font-weight: 400; color: var(--board-muted); font-size: var(--t-xs); }
+  .hours .t-field { min-width: 0; width: 100%; padding-left: 6px; padding-right: 4px; }
+  .hours.is-free .from, .hours.is-free .to { visibility: hidden; }
+  .row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .row > :first-child { flex: 1; min-width: 0; }
+  .task { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; align-items: end; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .delete { margin-left: auto; color: var(--board-danger); }
+  .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
+  .error { color: var(--board-danger); font-size: var(--t-s); }
+  .warn { padding: 8px 10px; border-radius: var(--t-radius); background: color-mix(in srgb, var(--board-warning) 14%, var(--board-surface)); }
+
+  body.read-only .edit { display: none; }
+  body.blank .cover, body.blank .page { display: none; }
+
+  .lines { display: grid; gap: 8px; }
+  #d-ways { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+
+  @media (max-width: 480px) {
+    .head { flex-wrap: wrap; }
+    .sum { flex: 1 0 100%; margin: 0; text-align: left; }
+  }
+  @media (max-width: 420px) {
+    .lines { gap: 14px; }
+    .hours { grid-template-columns: 4.2em minmax(0, 1fr) minmax(0, 1fr); }
+    .hours > .kind { grid-column: 2 / 4; }
+    .hours > .from { grid-column: 2; }
+    .hours.is-free .from, .hours.is-free .to { display: none; }
+    .task { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+    .task > :first-child { grid-column: 1 / -1; }
+  }
+  @media (max-height: 240px) { .coming li:nth-child(n + 3) { display: none; } }
+  @media (max-height: 200px) { .coming, .more { display: none; } }
+  @media (max-height: 170px) { #empty span, #empty svg { display: none; } }
+  @media (max-height: 100px) {
+    body { justify-content: center; }
+    .cover { display: none; }
+    body:not(.blank) .tiny { display: block; }
+  }
+  @media (pointer: coarse) {
+    .step { width: 44px; }
+    .check, .who { min-height: 44px; }
+  }
+</style>
+</head>
+<body>
+<div class="cover t-cover">
+  <p class="t-label one" id="when"></p>
+  <div class="pair" id="pair"></div>
+  <ul class="coming" id="coming" aria-label="{{t.comingDays}}"></ul>
+  <p class="more t-muted one" id="more" hidden></p>
+</div>
+<p class="tiny" id="tiny"></p>
+
+<div class="page t-detail">
+  <div class="head">
+    <button class="step t-button" id="prev" type="button" aria-label="{{t.monthBefore}}">‹</button>
+    <h2 id="month" aria-live="polite"></h2>
+    <button class="step t-button" id="next" type="button" aria-label="{{t.monthAfter}}">›</button>
+    <span class="sum" id="sum"></span>
+  </div>
+  <div class="bar edit">
+    <button class="t-button" id="read" type="button">{{t.readPlan}}</button>
+    <button class="t-button t-primary" id="agree" type="button" hidden></button>
+    <button class="t-button" id="settings" type="button">{{t.settings}}</button>
+  </div>
+  <p class="said" id="said" role="status" hidden></p>
+  <div class="list t-fade" id="list"></div>
+</div>
+
+<div class="t-empty" id="empty" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16V20H4zM4 10.5h16M8 3.5v4M16 3.5v4"/><path d="M8.5 15.5l2.2 2.2 4.8-4.8"/></svg>
+  <strong>{{t.emptyTitle}}</strong>
+  <span id="empty-text">{{t.emptyText}}</span>
+  <button class="t-button t-primary t-detail edit" id="start" type="button">{{t.addPerson}}</button>
+</div>
+<div class="error t-detail" id="error" role="status" hidden></div>
+
+<form class="sheet t-detail" id="day-sheet" hidden autocomplete="off" novalidate>
+  <h2 id="day-title"></h2>
+  <label class="check" id="d-kita-row"><input type="checkbox" id="d-none"><span>{{t.noNurseryDay}}</span></label>
+  <div class="part" id="d-ways">
+    <fieldset><legend>{{t.whoBrings}}</legend><div id="d-bring"></div></fieldset>
+    <fieldset><legend>{{t.whoCollects}}</legend><div id="d-collect"></div></fieldset>
+  </div>
+  <div class="part" id="d-hours"></div>
+  <div class="part" id="d-sport"></div>
+  <div class="part">
+    <label class="field" id="d-activity-field"><span>{{t.startsThisDay}}</span><select class="t-field" id="d-activity"></select></label>
+    <label class="field"><span>{{t.note}}</span><input class="t-field" id="d-note" maxlength="120"></label>
+  </div>
+  <div class="error" role="status" hidden></div>
+  <div class="actions">
+    <button class="t-button t-primary" type="submit" id="d-save"></button>
+    <button class="t-button" type="button" id="d-reset">{{t.backToSuggestion}}</button>
+    <button class="t-button" type="button" data-close>{{t.cancel}}</button>
+  </div>
+</form>
+
+<form class="sheet t-detail" id="read-sheet" hidden autocomplete="off" novalidate>
+  <h2>{{t.readPlan}}</h2>
+  <p class="lead">{{t.readLead}}</p>
+  <label class="field" id="r-who-field"><span>{{t.whoseShifts}}</span><select class="t-field" id="r-who"></select></label>
+  <div class="actions">
+    <button class="t-button t-primary" type="button" id="r-choose">{{t.chooseFile}}</button>
+    <input type="file" id="r-file" accept=".xls,.xlsx,.xlsm,.csv,.txt" hidden>
+    <button class="t-button" type="button" id="r-paste">{{t.pasteInstead}}</button>
+  </div>
+  <label class="field" id="r-text-field" hidden><span>{{t.pasteLabel}}</span><textarea class="t-field" id="r-text"></textarea></label>
+  <p class="said one" id="r-name" role="status" hidden></p>
+  <div class="part" id="r-found" hidden>
+    <div class="grid">
+      <label class="field" id="r-sheet-field"><span>{{t.whichSheet}}</span><select class="t-field" id="r-sheet"></select></label>
+      <label class="field" id="r-month-field"><span>{{t.whichMonth}}</span><select class="t-field" id="r-month"></select></label>
+    </div>
+    <label class="field"><span id="r-row-label"></span><select class="t-field" id="r-row"></select></label>
+  </div>
+  <div class="part" id="r-check" hidden>
+    <h3 id="r-count"></h3>
+    <p class="warn" id="r-warn" hidden></p>
+    <p class="lead">{{t.codesLead}}</p>
+    <div class="lines" id="r-codes"></div>
+    <p class="lead" id="r-blank"></p>
+  </div>
+  <div class="error" role="status" hidden></div>
+  <div class="actions">
+    <button class="t-button t-primary" type="submit" id="r-take" hidden></button>
+    <button class="t-button" type="button" data-close>{{t.cancel}}</button>
+  </div>
+</form>
+
+<form class="sheet t-detail" id="settings-sheet" hidden autocomplete="off" novalidate>
+  <h2>{{t.settings}}</h2>
+  <div class="part">
+    <h3>{{t.people}}</h3>
+    <div class="chips" id="s-people"></div>
+  </div>
+  <div class="part">
+    <h3>{{t.nursery}}</h3>
+    <div class="grid">
+      <label class="field"><span>{{t.opens}}</span><input class="t-field" type="time" id="s-open"></label>
+      <label class="field"><span>{{t.usuallyBrought}}</span><input class="t-field" type="time" id="s-bring"></label>
+      <label class="field"><span>{{t.latestBrought}}</span><input class="t-field" type="time" id="s-bringBy"></label>
+      <label class="field"><span>{{t.usuallyCollected}}</span><input class="t-field" type="time" id="s-collect"></label>
+      <label class="field"><span>{{t.closes}}</span><input class="t-field" type="time" id="s-close"></label>
+      <label class="field"><span>{{t.wayHome}}</span><input class="t-field" type="number" min="0" max="180" step="1" inputmode="numeric" id="s-way"></label>
+    </div>
+    <fieldset><legend>{{t.openOn}}</legend><div class="checks" id="s-days"></div></fieldset>
+  </div>
+  <div class="part">
+    <h3>{{t.closedDays}}</h3>
+    <div id="s-closed"></div>
+    <div class="grid">
+      <label class="field"><span>{{t.firstDay}}</span><input class="t-field" type="date" id="s-closed-from"></label>
+      <label class="field"><span>{{t.lastDay}}</span><input class="t-field" type="date" id="s-closed-to"></label>
+    </div>
+    <div class="actions"><button class="t-button" type="button" id="s-closed-add">{{t.addClosed}}</button></div>
+  </div>
+  <div class="part">
+    <h3>{{t.activities}}</h3>
+    <p class="lead">{{t.activitiesLead}}</p>
+    <div class="lines" id="s-tasks"></div>
+    <div class="actions"><button class="t-button" type="button" id="s-task-add">{{t.addActivity}}</button></div>
+  </div>
+  <div class="part">
+    <label class="field"><span>{{t.remindAt}}</span><input class="t-field" type="time" id="s-remind"></label>
+  </div>
+  <div class="error" role="status" hidden></div>
+  <div class="actions">
+    <button class="t-button t-primary" type="submit">{{t.save}}</button>
+    <button class="t-button" type="button" data-close>{{t.cancel}}</button>
+  </div>
+</form>
+
+<form class="sheet t-detail" id="person-sheet" hidden autocomplete="off" novalidate>
+  <h2 id="person-title"></h2>
+  <label class="field"><span>{{t.name}}</span><input class="t-field" id="p-name" maxlength="30"></label>
+  <label class="field" id="p-is-field" hidden><span>{{t.thisIs}}</span><select class="t-field" id="p-is"></select></label>
+  <label class="field"><span>{{t.howTheyWork}}</span><select class="t-field" id="p-plan">
+    <option value="shifts">{{t.planShifts}}</option>
+    <option value="week">{{t.planWeek}}</option>
+    <option value="ask">{{t.planAsk}}</option>
+  </select></label>
+  <div class="part" id="p-week"><p class="lead">{{t.weekLead}}</p><div class="lines" id="p-week-rows"></div></div>
+  <div class="part" id="p-codes"><p class="lead">{{t.codesOf}}</p><div class="lines" id="p-code-rows"></div></div>
+  <div class="part" id="p-more">
+    <label class="field"><span>{{t.wayToWork}}</span><input class="t-field" type="number" min="0" max="240" step="1" inputmode="numeric" id="p-way"></label>
+    <label class="check"><input type="checkbox" id="p-sport"><span>{{t.sportOnTheWay}}</span></label>
+  </div>
+  <div class="error" role="status" hidden></div>
+  <div class="actions">
+    <button class="t-button t-primary" type="submit">{{t.save}}</button>
+    <button class="t-button" type="button" data-close>{{t.cancel}}</button>
+    <button class="t-button delete" type="button" id="p-delete">{{t.delete}}</button>
+  </div>
+</form>
+
+<script>
+  // Reading a shift plan. The file stays in this page: nothing of it is sent or stored but the codes
+  // of the one name the person picks. A file becomes sheets, `{ name, rows: [[cell]] }`, a cell a
+  // text or a number, a date in it "YYYY-MM-DD" and a time "HH:MM"; then `findDays` looks for the
+  // days in a sheet, across its columns or down its rows, and for the names beside them.
+  const FILE_MAX = 10 * 1024 * 1024;
+  const UNPACKED_MAX = 60 * 1024 * 1024;
+  const ROWS_MAX = 3000;
+  const COLUMNS_MAX = 400;
+
+  /** What stops a file from being read; its code names the sentence (`whyNot`). */
+  class FileProblem extends Error {
+    constructor(code) { super(code); this.code = code; }
+  }
+
+  const two = (n) => String(n).padStart(2, '0');
+  /** A time as a time field shows it, which has no 24:00. */
+  const midnight = (time) => (time === '24:00' ? '00:00' : time);
+  const oneLine = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
+  /** A spreadsheet's number shown as a date or a time: days since 1899-12-30 (or 1904-01-01). */
+  function dated(n, from1904) {
+    if (n >= 0 && n < 1) {
+      const minutes = Math.round(n * 1440);
+      return `${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
+    }
+    return new Date(Date.UTC(1899, 11, 30) + Math.floor(n + (from1904 ? 1462 : 0)) * 86400000).toISOString().slice(0, 10);
+  }
+  const isDateFormat = (id, text) => (id >= 14 && id <= 22) || (id >= 27 && id <= 36) || (id >= 45 && id <= 47) || (id >= 50 && id <= 58)
+    || (typeof text === 'string' && /[dmyhs]/i.test(text.replace(/"[^"]*"|\\.|\[[^\]]*\]|general|standard/gi, '')));
+
+  /** Rows out of cells set one by one, and merged cells filled with the text of their first. */
+  function sheetRows() {
+    const rows = [];
+    const set = (r, c, value) => {
+      if (r < 0 || c < 0 || r >= ROWS_MAX || c >= COLUMNS_MAX) return;
+      (rows[r] ??= [])[c] = typeof value === 'string' ? oneLine(value) : value;
+    };
+    return {
+      set,
+      merge(r1, c1, r2, c2) {
+        const value = rows[r1]?.[c1];
+        if (value === undefined || value === '') return;
+        for (let r = r1; r <= Math.min(r2, ROWS_MAX - 1); r++) for (let c = c1; c <= Math.min(c2, COLUMNS_MAX - 1); c++) set(r, c, value);
+      },
+      done() {
+        const width = rows.reduce((w, row) => Math.max(w, row ? row.length : 0), 0);
+        return Array.from({ length: rows.length }, (_, r) => Array.from({ length: width }, (__, c) => rows[r]?.[c] ?? ''));
+      },
+    };
+  }
+
+  // .xlsx: a zip of XML files.
+  async function unzip(bytes) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let end = bytes.length - 22;
+    while (end >= 0 && end > bytes.length - 66000 && view.getUint32(end, true) !== 0x06054b50) end--;
+    if (end < 0 || view.getUint32(end, true) !== 0x06054b50) throw new FileProblem('fileBroken');
+    const files = new Map();
+    let at = view.getUint32(end + 16, true);
+    for (let n = view.getUint16(end + 10, true); n > 0 && view.getUint32(at, true) === 0x02014b50; n--) {
+      const nameLength = view.getUint16(at + 28, true);
+      const name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength));
+      files.set(name.replace(/^\//, ''), { method: view.getUint16(at + 10, true), size: view.getUint32(at + 20, true), start: view.getUint32(at + 42, true) });
+      at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+    }
+    let left = UNPACKED_MAX;
+    return {
+      names: [...files.keys()],
+      async xml(name) {
+        const file = files.get(name);
+        if (!file) return null;
+        const from = file.start + 30 + view.getUint16(file.start + 26, true) + view.getUint16(file.start + 28, true);
+        const packed = bytes.subarray(from, from + file.size);
+        if (file.method !== 0 && file.method !== 8) throw new FileProblem('fileBroken');
+        const stream = new Blob([packed]).stream();
+        const reader = (file.method === 8 ? stream.pipeThrough(new DecompressionStream('deflate-raw')) : stream).getReader();
+        const decoder = new TextDecoder();
+        let text = '';
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          left -= value.length;
+          if (left < 0) { reader.cancel(); throw new FileProblem('fileTooLarge'); }
+          text += decoder.decode(value, { stream: true });
+        }
+        const doc = new DOMParser().parseFromString(text + decoder.decode(), 'application/xml');
+        if (doc.getElementsByTagName('parsererror').length) throw new FileProblem('fileBroken');
+        return doc;
+      },
+    };
+  }
+  const tags = (node, name) => [...node.getElementsByTagNameNS('*', name)];
+
+  async function readXlsx(bytes) {
+    const zip = await unzip(bytes);
+    const book = await zip.xml('xl/workbook.xml');
+    if (!book) throw new FileProblem(zip.names.includes('EncryptedPackage') ? 'fileLocked' : 'fileUnknown');
+    const targets = new Map(tags((await zip.xml('xl/_rels/workbook.xml.rels')) ?? book, 'Relationship').map((r) => [r.getAttribute('Id'), r.getAttribute('Target')]));
+    const stringsDoc = await zip.xml('xl/sharedStrings.xml');
+    // The text of a string, without what is only its reading aid (rPh, in Japanese files).
+    const textOf = (node) => tags(node, 't').filter((x) => x.parentNode.localName !== 'rPh').map((x) => x.textContent).join('');
+    const strings = stringsDoc ? tags(stringsDoc, 'si').map(textOf) : [];
+    const styles = await zip.xml('xl/styles.xml');
+    const formats = new Map(styles ? tags(styles, 'numFmt').map((f) => [Number(f.getAttribute('numFmtId')), f.getAttribute('formatCode')]) : []);
+    const cellFormats = styles ? tags(styles, 'cellXfs').flatMap((x) => tags(x, 'xf')) : [];
+    const dates = cellFormats.map((x) => isDateFormat(Number(x.getAttribute('numFmtId')), formats.get(Number(x.getAttribute('numFmtId')))));
+    const from1904 = tags(book, 'workbookPr').some((x) => ['1', 'true'].includes(x.getAttribute('date1904')));
+    const sheets = [];
+    for (const entry of tags(book, 'sheet')) {
+      if (/hidden/i.test(entry.getAttribute('state') ?? '')) continue;   // put away by the plan's maker
+      const id = [...entry.attributes].find((a) => a.localName === 'id' && a.name !== 'id')?.value;
+      const target = targets.get(id);
+      const doc = target && await zip.xml(target.startsWith('/') ? target.slice(1) : `xl/${target}`);
+      if (!doc) continue;
+      const rows = sheetRows();
+      const place = (ref) => {
+        const m = /^([A-Z]+)(\d+)$/.exec(ref ?? '');
+        return m ? [Number(m[2]) - 1, [...m[1]].reduce((n, x) => n * 26 + x.charCodeAt(0) - 64, 0) - 1] : null;
+      };
+      let row = -1;
+      for (const r of tags(doc, 'row')) {
+        row = r.hasAttribute('r') ? Number(r.getAttribute('r')) - 1 : row + 1;
+        let column = -1;
+        for (const c of tags(r, 'c')) {
+          const at = place(c.getAttribute('r'));
+          column = at ? at[1] : column + 1;
+          const type = c.getAttribute('t');
+          const raw = tags(c, 'v')[0]?.textContent;
+          if (type === 'inlineStr') rows.set(row, column, textOf(c));
+          else if (raw === undefined || type === 'e') continue;
+          else if (type === 's') rows.set(row, column, strings[Number(raw)] ?? '');
+          else if (type === 'str') rows.set(row, column, raw);
+          else if (type === 'd') rows.set(row, column, raw.slice(0, 10));
+          else if (type !== 'b') rows.set(row, column, dates[Number(c.getAttribute('s') ?? 0)] ? dated(Number(raw), from1904) : Number(raw));
+        }
+      }
+      for (const m of tags(doc, 'mergeCell')) {
+        const [a, b] = (m.getAttribute('ref') ?? '').split(':').map(place);
+        if (a && b) rows.merge(a[0], a[1], b[0], b[1]);
+      }
+      sheets.push({ name: entry.getAttribute('name') ?? '', rows: rows.done() });
+    }
+    return sheets;
+  }
+
+  // .xls: Excel 97 to 2003. A small file system in the file, and in it a stream of records.
+  function xlsStream(bytes) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const size = 1 << view.getUint16(30, true);
+    const miniSize = 1 << view.getUint16(32, true);
+    if (size < 128 || size > 65536 || miniSize > size) throw new FileProblem('fileBroken');
+    const sector = (n) => bytes.subarray((n + 1) * size, (n + 2) * size);
+    const numbers = (part) => Array.from({ length: Math.floor(part.length / 4) }, (_, i) => new DataView(part.buffer, part.byteOffset, part.byteLength).getUint32(i * 4, true));
+    const tableSectors = numbers(bytes.subarray(76, 512)).slice(0, 109);
+    const most = Math.ceil(bytes.length / size) + 1;
+    for (let next = view.getUint32(68, true), n = 0; next < 0xfffffffa && n < most; n++) {
+      const list = numbers(sector(next));
+      next = list.pop() ?? 0xfffffffe;
+      tableSectors.push(...list);
+    }
+    const table = [];
+    for (const n of tableSectors) if (n < most) for (const next of numbers(sector(n))) table.push(next);
+    const chain = (start, links, part, limit) => {
+      const parts = [];
+      for (let n = start, i = 0; n < 0xfffffffa && i < limit; n = links[n] ?? 0xfffffffe, i++) parts.push(part(n));
+      const all = new Uint8Array(parts.reduce((sum, p) => sum + p.length, 0));
+      parts.reduce((at, p) => { all.set(p, at); return at + p.length; }, 0);
+      return all;
+    };
+    const folder = chain(view.getUint32(48, true), table, sector, most);
+    const entries = [];
+    for (let at = 0; at + 128 <= folder.length; at += 128) {
+      const entry = new DataView(folder.buffer, at, 128);
+      const name = new TextDecoder('utf-16le').decode(folder.subarray(at, at + Math.max(0, Math.min(64, entry.getUint16(64, true)) - 2)));
+      entries.push({ name, type: entry.getUint8(66), start: entry.getUint32(116, true), length: entry.getUint32(120, true) });
+    }
+    if (entries.some((e) => e.name === 'EncryptedPackage')) throw new FileProblem('fileLocked');
+    const book = entries.find((e) => e.type === 2 && e.name.toLowerCase() === 'workbook');
+    if (!book) throw new FileProblem(entries.some((e) => e.name.toLowerCase() === 'book') ? 'fileOld' : 'fileUnknown');
+    if (book.length >= view.getUint32(56, true)) return chain(book.start, table, sector, most).subarray(0, book.length);
+    const small = chain(entries.find((e) => e.type === 5)?.start ?? 0xfffffffe, table, sector, most);
+    const miniTable = numbers(chain(view.getUint32(60, true), table, sector, most));
+    return chain(book.start, miniTable, (n) => small.subarray(n * miniSize, (n + 1) * miniSize), Math.ceil(small.length / miniSize) + 1).subarray(0, book.length);
+  }
+
+  /** The strings of a workbook, which go on over the records' ends: a text cut there starts again with its width. */
+  function sharedStrings(parts) {
+    let part = 0;
+    let at = 8;
+    const u8 = () => {
+      while (part < parts.length && at >= parts[part].length) { part++; at = 0; }
+      return part < parts.length ? parts[part][at++] : 0;
+    };
+    const u16 = () => u8() | (u8() << 8);
+    const u32 = () => u16() + u16() * 65536;
+    const strings = [];
+    const total = parts[0].length >= 8 ? new DataView(parts[0].buffer, parts[0].byteOffset).getUint32(4, true) : 0;
+    while (strings.length < total && part < parts.length) {
+      let left = u16();
+      const flags = u8();
+      let wide = flags & 1;
+      let skip = (flags & 8 ? u16() * 4 : 0) + (flags & 4 ? u32() : 0);
+      let text = '';
+      while (left > 0 && part < parts.length) {
+        if (at >= parts[part].length) {
+          part++;
+          at = 0;
+          if (part >= parts.length) break;
+          wide = parts[part][at++] & 1;
+        }
+        text += String.fromCharCode(wide ? parts[part][at] | (parts[part][at + 1] << 8) : parts[part][at]);
+        at += wide ? 2 : 1;
+        left--;
+      }
+      while (skip > 0 && part < parts.length) { u8(); skip--; }
+      strings.push(text);
+    }
+    return strings;
+  }
+
+  function readXls(bytes) {
+    const stream = xlsStream(bytes);
+    const view = new DataView(stream.buffer, stream.byteOffset, stream.byteLength);
+    const records = (from, each) => {
+      for (let at = from; at + 4 <= stream.length;) {
+        const type = view.getUint16(at, true);
+        const length = view.getUint16(at + 2, true);
+        if (at + 4 + length > stream.length || each(type, at + 4, length) === false) return;
+        at += 4 + length;
+      }
+    };
+    if (stream.length < 8 || view.getUint16(0, true) !== 0x809 || view.getUint16(4, true) !== 0x600) throw new FileProblem('fileOld');
+    // A short text: its length (of `lengthSize` bytes), its width, its letters.
+    const text = (at, lengthSize) => {
+      const count = lengthSize === 1 ? view.getUint8(at) : view.getUint16(at, true);
+      const wide = view.getUint8(at + lengthSize) & 1;
+      const from = at + lengthSize + 1;
+      return new TextDecoder(wide ? 'utf-16le' : 'iso-8859-1').decode(stream.subarray(from, from + count * (wide ? 2 : 1)));
+    };
+    const found = [];
+    const formats = new Map();
+    const cellFormats = [];
+    const stringParts = [];
+    let from1904 = false;
+    let inStrings = false;
+    records(0, (type, at, length) => {
+      if (type === 0x2f) throw new FileProblem('fileLocked');
+      if (type === 0x85 && view.getUint8(at + 4) === 0 && view.getUint8(at + 5) === 0) found.push({ start: view.getUint32(at, true), name: text(at + 6, 1) });
+      if (type === 0x22) from1904 = view.getUint16(at, true) === 1;
+      if (type === 0x41e) formats.set(view.getUint16(at, true), text(at + 2, 2));
+      if (type === 0xe0) cellFormats.push(view.getUint16(at + 2, true));
+      if (type === 0xfc || (type === 0x3c && inStrings)) stringParts.push(stream.subarray(at, at + length));
+      inStrings = type === 0xfc || (type === 0x3c && inStrings);
+      return type !== 0x0a;
+    });
+    const strings = stringParts.length ? sharedStrings(stringParts) : [];
+    const dates = cellFormats.map((id) => isDateFormat(id, formats.get(id)));
+    const packed = (raw) => {   // RK: a number in four bytes
+      let n;
+      if (raw & 2) n = raw >> 2;
+      else {
+        const eight = new DataView(new ArrayBuffer(8));
+        eight.setInt32(4, raw & ~3, true);
+        n = eight.getFloat64(0, true);
+      }
+      return raw & 1 ? n / 100 : n;
+    };
+    return found.map(({ start, name }) => {
+      const rows = sheetRows();
+      const merges = [];
+      let formula = null;
+      const number = (r, c, format, n) => rows.set(r, c, dates[format] ? dated(n, from1904) : n);
+      records(start, (type, at, length) => {
+        const [r, c, format] = length >= 6 ? [view.getUint16(at, true), view.getUint16(at + 2, true), view.getUint16(at + 4, true)] : [0, 0, 0];
+        if (type === 0xfd) rows.set(r, c, strings[view.getUint32(at + 6, true)] ?? '');
+        else if (type === 0x204 || type === 0xd6) rows.set(r, c, text(at + 6, 2));
+        else if (type === 0x203) number(r, c, format, view.getFloat64(at + 6, true));
+        else if (type === 0x27e) number(r, c, format, packed(view.getInt32(at + 6, true)));
+        else if (type === 0xbd) for (let i = 0; 4 + (i + 1) * 6 <= length - 2; i++) number(r, c + i, view.getUint16(at + 4 + i * 6, true), packed(view.getInt32(at + 6 + i * 6, true)));
+        else if (type === 0x06) {
+          if (view.getUint16(at + 12, true) !== 0xffff) number(r, c, format, view.getFloat64(at + 6, true));
+          else if (view.getUint8(at + 6) === 0) formula = [r, c];   // its text is the next STRING record
+        } else if (type === 0x207 && formula) {
+          rows.set(formula[0], formula[1], text(at, 2));
+          formula = null;
+        } else if (type === 0xe5) {
+          for (let i = 0; i < view.getUint16(at, true) && 2 + (i + 1) * 8 <= length; i++) merges.push([0, 4, 2, 6].map((o) => view.getUint16(at + 2 + i * 8 + o, true)));
+        }
+        return type !== 0x0a;
+      });
+      for (const [r1, c1, r2, c2] of merges) rows.merge(r1, c1, r2, c2);
+      return { name, rows: rows.done() };
+    });
+  }
+
+  /** Text: rows of a table copied out of a program (tabs), or a .csv; or a page with tables, as some programs name .xls. */
+  function readText(text) {
+    if (/^\s*<(!doctype|html|table|head|meta|\?xml)/i.test(text)) {
+      const doc = new DOMParser().parseFromString(text, 'text/html');
+      return [...doc.querySelectorAll('table')].filter((x) => !x.querySelector('table')).map((node) => {
+        const rows = sheetRows();
+        const taken = new Set();
+        [...node.rows].forEach((row, r) => {
+          let c = 0;
+          for (const cell of row.cells) {
+            while (taken.has(`${r} ${c}`)) c++;
+            const [down, across] = [Math.min(cell.rowSpan || 1, ROWS_MAX), Math.min(cell.colSpan || 1, COLUMNS_MAX)];
+            for (let i = 0; i < down; i++) for (let j = 0; j < across; j++) { taken.add(`${r + i} ${c + j}`); rows.set(r + i, c + j, cell.textContent); }
+            c += across;
+          }
+        });
+        return { name: '', rows: rows.done() };
+      });
+    }
+    const first = text.split('\n').slice(0, 30).join('\n');
+    const separator = ['\t', ';', ','].reduce((best, s) => (first.split(s).length > first.split(best).length ? s : best), '\t');
+    const rows = sheetRows();
+    let [r, c, cell, quoted] = [0, 0, '', false];
+    const put = () => { rows.set(r, c, cell); cell = ''; };
+    for (let i = 0; i < text.length && r < ROWS_MAX; i++) {
+      const x = text[i];
+      if (quoted) {
+        if (x === '"' && text[i + 1] === '"') { cell += x; i++; } else if (x === '"') quoted = false;
+        else cell += x;
+      } else if (x === '"' && cell === '') quoted = true;
+      else if (x === separator) { put(); c++; } else if (x === '\n') { put(); r++; c = 0; } else cell += x;
+    }
+    put();
+    return [{ name: '', rows: rows.done() }];
+  }
+
+  async function readFile(buffer) {
+    const bytes = new Uint8Array(buffer);
+    if (bytes.length > FILE_MAX) throw new FileProblem('fileTooLarge');
+    if (bytes.length === 0) throw new FileProblem('fileUnknown');
+    const starts = (...head) => head.every((x, i) => bytes[i] === x);
+    try {
+      if (starts(0x50, 0x4b)) return await readXlsx(bytes);
+      if (starts(0xd0, 0xcf, 0x11, 0xe0)) return readXls(bytes);
+      if (starts(0xff, 0xfe)) return readText(new TextDecoder('utf-16le').decode(bytes));
+      if (bytes.subarray(0, 2000).includes(0)) throw new FileProblem('fileUnknown');
+      let text;
+      try {
+        text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      } catch {
+        text = new TextDecoder('windows-1252').decode(bytes);
+      }
+      return readText(text);
+    } catch (error) {
+      throw error instanceof FileProblem ? error : new FileProblem('fileBroken');
+    }
+  }
+
+  // ------------------------------------------------------------ the days and the names in a sheet
+  const MONTHS = ['jan', 'feb', 'mar|mär|mrz|maer', 'apr', 'may|mai', 'jun', 'jul', 'aug', 'sep', 'oct|okt', 'nov', 'dec|dez'].map((m) => new RegExp(`(?<!\\p{L})(?:${m})\\p{L}*`, 'iu'));
+  const WEEKDAYS = { mo: 0, di: 1, tu: 1, mi: 2, we: 2, do: 3, th: 3, fr: 4, sa: 5, so: 6, su: 6 };
+  const WEEKDAY = /^(mo|mon|monday|montag|di|die|dienstag|tu|tue|tues|tuesday|mi|mit|mittwoch|we|wed|wednesday|do|don|donnerstag|th|thu|thur|thurs|thursday|fr|fre|fri|friday|freitag|sa|sam|sat|saturday|samstag|sonnabend|so|son|sonntag|su|sun|sunday)$/i;
+  const weekdayIn = (cell) => {
+    const word = String(cell).split(/[^\p{L}]+/u).find((w) => WEEKDAY.test(w));
+    return word ? WEEKDAYS[word.slice(0, 2).toLowerCase()] : null;
+  };
+
+  /** The day a cell names: `{ d, m?, y? }`, or null. `monthFirst` reads 1/5 as 5 January. */
+  function dayIn(cell, monthFirst = false) {
+    if (typeof cell === 'number') {
+      if (!Number.isInteger(cell)) return null;
+      if (cell >= 1 && cell <= 31) return { d: cell };
+      return cell >= 40000 && cell <= 60000 ? dayIn(dated(cell, false)) : null;   // a date whose format was lost
+    }
+    let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cell);
+    if (m) return { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) };
+    m = /^(?:(\p{L}{2,10})\.?,?\s*)?(\d{1,2})(?:([./])\s*(?:(\d{1,2})(?:[./]\s*(\d{4}|\d{2})?)?)?)?(?:\s*,?\s*(\p{L}{2,10})\.?)?$/u.exec(cell);
+    if (!m) return null;
+    let [d, month] = [Number(m[2]), m[4] ? Number(m[4]) : null];
+    if (monthFirst && m[3] === '/' && month) [d, month] = [month, d];
+    if (d < 1 || d > 31 || month > 12 || month === 0) return null;
+    const year = m[5] ? Number(m[5]) + (m[5].length === 2 ? 2000 : 0) : null;
+    return { d, ...(month ? { m: month } : {}), ...(year ? { y: year } : {}) };
+  }
+
+  /** The longest run of days one after the other in a row: `[{ at, d, m?, y? }]`, a day over several columns with each. */
+  function runIn(row, monthFirst) {
+    let best = [];
+    let run = [];
+    const days = (list) => new Set(list.map((x) => `${x.m ?? ''} ${x.d}`)).size;
+    const close = () => { if (days(run) > days(best)) best = run; };
+    row.forEach((cell, at) => {
+      const day = cell === '' ? null : dayIn(cell, monthFirst);
+      if (!day) return;
+      const last = run.at(-1);
+      const follows = last && ((day.d === last.d && day.m === last.m) || (day.d === last.d + 1 && day.m === last.m) || (day.d === 1 && last.d >= 28 && (!day.m || day.m === (last.m % 12) + 1)));
+      if (!follows) { close(); run = []; }
+      run.push({ at, ...day });
+    });
+    close();
+    return days(best) >= 5 ? best : null;
+  }
+
+  /** The days across the columns of `rows`: blocks of `{ first, last (rows), days }`, and how sure that is. */
+  function blocksOf(rows) {
+    const heads = [];
+    rows.forEach((row, r) => {
+      const runs = [runIn(row, false), runIn(row, true)].filter(Boolean).sort((a, b) => b.length - a.length);
+      if (!runs.length) return;
+      const days = runs[0];
+      const last = heads.at(-1);
+      const same = last && r - last.row <= 2 && last.days[0].at === days[0].at && last.days[0].d === days[0].d && last.days.length === days.length;
+      if (same) heads[heads.length - 1] = { ...(last.days[0].m ? last : { ...last, days }), row: r, top: last.top };
+      else heads.push({ row: r, top: r, days });
+    });
+    const blocks = heads.map((head, i) => {
+      const first = head.row + 1;
+      const last = (heads[i + 1]?.top ?? rows.length) - 1;
+      // The weekday of each day, from its own cell or from a row of weekdays close by.
+      const near = [head.row, head.row + 1, head.top - 1, head.top].filter((r) => rows[r]);
+      const weekdays = head.days.map((day) => near.map((r) => weekdayIn(rows[r][day.at])).find((w) => w !== null) ?? null);
+      return { first, last, days: head.days.map((day, n) => ({ ...day, weekday: weekdays[n] })) };
+    }).filter((b) => b.last >= b.first);
+    const all = blocks.flatMap((b) => b.days);
+    const score = new Set(all.map((d) => `${d.y} ${d.m} ${d.d}`)).size + (all.some((d) => d.m) ? 100 : 0) + (all.some((d) => d.weekday !== null) ? 50 : 0);
+    return { blocks, score };
+  }
+
+  /**
+   * What a sheet holds: its days, and the names one can pick, each with the entry of every day:
+   * `{ blocks, rows, lines: [name], inside: [name] }`, or null. `lines` stand beside the days (a row
+   * a person); `inside` are names written in the cells (a row a duty, whose name is then the entry).
+   */
+  function findDays(sheet) {
+    const across = blocksOf(sheet.rows);
+    const turned = (sheet.rows[0] ?? []).map((_, c) => sheet.rows.map((row) => row[c]));
+    const down = blocksOf(turned);
+    const best = down.blocks.length && down.score > across.score ? { ...down, rows: turned } : { ...across, rows: sheet.rows };
+    if (!best.blocks.length) return null;
+    const lines = new Map();    // name -> [{ block, row }]
+    const inside = new Map();
+    // The rows that have entries, with the words that stand before the first day; a word most rows share
+    // (a title over all of them, a ward) names nobody.
+    const places = best.blocks.flatMap((block) => {
+      const own = new Set(block.days.map((d) => d.at));
+      const from = block.days[0].at;
+      const list = [];
+      for (let r = block.first; r <= block.last; r++) {
+        const row = best.rows[r];
+        const entries = block.days.map((d) => oneLine(row[d.at])).filter(Boolean);
+        if (!entries.length || entries.every((e) => WEEKDAY.test(e.replace(/\.$/, '')))) continue;
+        const words = row.filter((cell, c) => c < from && !own.has(c) && typeof cell === 'string' && /\p{L}/u.test(cell));
+        list.push({ block, row: r, entries, words: [...new Set(words)] });
+      }
+      return list;
+    });
+    const shared = new Map();
+    for (const { words } of places) for (const word of words) shared.set(word, (shared.get(word) ?? 0) + 1);
+    const names = (word) => places.length < 3 * best.blocks.length || shared.get(word) <= places.length / 2;
+    const used = new Map();
+    for (const { block, row, entries, words } of places) {
+      const label = (words.filter(names).join(' · ') || words.at(-1) || `${row + 1}`).slice(0, 60);
+      const key = `${best.blocks.indexOf(block)} ${label}`;
+      const n = (used.get(key) ?? 0) + 1;
+      used.set(key, n);
+      const name = n === 1 ? label : `${label} (${n})`;
+      lines.set(name, [...(lines.get(name) ?? []), { block, row }]);
+      for (const entry of new Set(entries)) {
+        for (const part of entry.split(/[/,;&+]/).map(oneLine)) {
+          if (/\p{L}{3}/u.test(part) && !/^\p{Lu}{1,4}$/u.test(part) && part.length <= 40 && !guessCode(part)) inside.set(part, (inside.get(part) ?? 0) + 1);
+        }
+      }
+    }
+    if (!lines.size) return null;
+    const order = (a, b) => a.localeCompare(b);
+    return { ...best, lineRows: lines, lines: [...lines.keys()], inside: [...inside.keys()].filter((name) => !lines.has(name)).sort(order).slice(0, 300) };
+  }
+
+  /** The month the words of a sheet, its name or its file name: `{ y?, m }`, or null. */
+  function monthIn(texts) {
+    for (const text of texts) {
+      if (typeof text !== 'string' || text.length > 200) continue;
+      const year = /(?<!\d)(20\d\d)(?!\d)/.exec(text)?.[1];
+      const m = MONTHS.findIndex((x) => x.test(text));
+      if (m >= 0 && (year || text.length <= 40)) return { m: m + 1, ...(year ? { y: Number(year) } : {}) };
+      const digits = /(?<!\d)(0?[1-9]|1[0-2])[._/-](20\d\d)(?!\d)/.exec(text) ?? /(?<!\d)(20\d\d)[._-](0[1-9]|1[0-2])(?!\d)/.exec(text);
+      if (digits) return digits[1].length === 4 ? { y: Number(digits[1]), m: Number(digits[2]) } : { y: Number(digits[2]), m: Number(digits[1]) };
+    }
+    return null;
+  }
+
+  /** The dates of a block's days, `month` ("YYYY-MM") being that of most of them. */
+  function datesOf(days, month) {
+    const [year, number] = month.split('-').map(Number);
+    let turn = 0;
+    const turns = days.map((day, i) => (i > 0 && day.d < days[i - 1].d ? ++turn : turn));
+    const size = (t) => turns.filter((x) => x === t).length;
+    const main = [...new Set(turns)].reduce((a, b) => (size(b) > size(a) ? b : a), 0);
+    return days.map((day, i) => {
+      const at = new Date(Date.UTC(year, number - 1 + turns[i] - main, 1));
+      const y = day.y ?? (day.m ? year + (day.m - number > 6 ? -1 : day.m - number < -6 ? 1 : 0) : at.getUTCFullYear());
+      const date = new Date(Date.UTC(y, (day.m ?? at.getUTCMonth() + 1) - 1, day.d));
+      return date.getUTCDate() === day.d ? date.toISOString().slice(0, 10) : null;   // no 31 February
+    });
+  }
+
+  const weekdayOf = (date) => (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+  /** How many days of the plan carry another weekday than their date has in `month`. */
+  function wrongWeekdays(found, month) {
+    return found.blocks.reduce((sum, b) => sum + datesOf(b.days, month).filter((date, i) => date && b.days[i].weekday !== null && b.days[i].weekday !== weekdayOf(date)).length, 0);
+  }
+
+  /** The month of a plan as far as it says it itself, "YYYY-MM"; `today` helps where it does not. */
+  function monthOf(found, texts, today) {
+    const [year, number] = today.split('-').map(Number);
+    const first = found.blocks[0].days.find((d) => d.m && d.d <= 28) ?? found.blocks[0].days.find((d) => d.m);
+    const named = first ? { m: first.m, y: first.y } : monthIn(texts);
+    const at = (n) => new Date(Date.UTC(year, number - 1 + n, 1)).toISOString().slice(0, 7);
+    const near = [1, 0, 2, -1, 3, 4, 5, 6].map(at);
+    if (named?.y) return { month: `${named.y}-${two(named.m)}`, sure: true };
+    const fits = near.filter((m) => !named || Number(m.slice(5)) === named.m);
+    const month = fits.find((m) => wrongWeekdays(found, m) === 0) ?? fits[0] ?? near[0];
+    return { month, sure: Boolean(named) };
+  }
+
+  /** The entries of the picked name, by date: `Map(date -> entry)`, "" for a day without one. */
+  function entriesOf(found, name, inside, month) {
+    const entries = new Map();
+    const add = (date, entry) => {
+      if (!date) return;
+      const before = entries.get(date);
+      entries.set(date, !before ? entry : !entry || before.split(' + ').includes(entry) ? before : `${before} + ${entry}`);
+    };
+    for (const block of found.blocks) {
+      const dates = datesOf(block.days, month);
+      if (!inside) {
+        for (const { block: b, row } of found.lineRows.get(name) ?? []) if (b === block) block.days.forEach((d, i) => add(dates[i], oneLine(found.rows[row][d.at])));
+        continue;
+      }
+      dates.forEach((date) => add(date, ''));
+      for (const [line, places] of found.lineRows) for (const { block: b, row } of places) {
+        if (b !== block) continue;
+        block.days.forEach((d, i) => { if (oneLine(found.rows[row][d.at]).split(/[/,;&+]/).map(oneLine).includes(name)) add(dates[i], line); });
+      }
+    }
+    return new Map([...entries].map(([date, entry]) => [date, entry.slice(0, 40)]).sort(([a], [b]) => (a < b ? -1 : 1)));
+  }
+
+  /** What an entry says of itself: free, its hours, or nothing (then the person says it; an "x" can be a day of work). */
+  function guessCode(code) {
+    if (/^([-–—]+|frei|off|free|day off|u|ur|url|urlaub|fza|fzg|vacation|holiday|leave|rest|ruhe)$/i.test(code)) return { off: true };
+    const m = /(?<!\d)([01]?\d|2[0-4])(?:[:.]([0-5]\d))?\s*(?:h|uhr)?\s*(?:-|–|—|bis|to)\s*([01]?\d|2[0-4])(?:[:.]([0-5]\d))?(?!\d)/i.exec(code);
+    return m ? { from: midnight(`${two(m[1])}:${m[2] ?? '00'}`), to: midnight(`${two(m[3])}:${m[4] ?? '00'}`) } : null;
+  }
+</script>
+<script>
+  // Data (dataVersion 1). Dates are "YYYY-MM-DD", times "HH:MM" of the family's day, weekdays 0 (Monday) to 6.
+  // { "people": [ { "id": string, "name": string,
+  //                 "plan": "shifts" | "week" | "ask",   works by a shift plan; the same hours every week; or
+  //                                                      helps out (is never suggested, only picked by hand)
+  //                 "way"?: number,                      minutes between work and the nursery or home
+  //                 "week"?: [7 × { "from", "to", "home"?: true } | null],   for "week": the hours of each weekday
+  //                 "sport"?: true,                      likes to do sport on the way to or from the nursery
+  //                 "rosterName"?: string,               the name in the shift plan, to find it again next month
+  //                 "is"?: string } ],                   the id board.people has for this person, where tied
+  //   "place": { "open", "bring", "bringBy", "collect", "close",   times: opens, usually brought, latest brought,
+  //              "way": minutes from home, "days": [weekdays] },   usually collected, closes
+  //   "closed": [ { "from": date, "to": date } ],        days the nursery is closed
+  //   "codes": [ { "who": person id, "code": string, "from", "to" } | { "who", "code", "off": true } ],
+  //                 a shift of the plan; one that ends at or before its beginning ends the next day, so
+  //                 the same time twice is 24 hours (also in "week" and "work")
+  //   "rosters": [ { "who": person id, "from": date, "codes": [string | null] } ],
+  //                 the shifts day by day from `from`: a code, "" for a day off, null where no plan is known
+  //   "days": [ { "date": date, "bring"?: person id, "collect"?: person id,   what the family agreed on
+  //               "none"?: true,                         the child does not go that day
+  //               "work"?: [ { "who", "from", "to", "home"? } | { "who", "off": true } ],   other hours that day
+  //               "sport"?: [ { "who", "when": "bring" | "collect" | "other", "text": string } ],
+  //               "activity"?: activity id, "note"?: string } ],
+  //   "activities": [ { "id", "name", "hours": number, "next": number } ],   needs someone at home for `hours`
+  //                 on the day it starts and for `next` hours the next morning (0: not), such as sourdough bread
+  //   "remind": "HH:MM",                                 when Today says the next day's plan, the evening before
+  //   "plan"?: [ { "date", "bring"?, "bringAt"?, "collect"?, "collectAt"?, "agreed"?: true, "open"?: true } ] }
+  //
+  // Only what was agreed on is in `days`. A suggestion is worked out here and never stored as one: who can
+  // bring and collect by their hours (`reach`), then the better of them (`planMonth`). `plan` is for a
+  // reader that does not run this page, such as an assistant: the coming days as this page last worked
+  // them out, written with every change made here; `open` is a way nobody can take. Whoever changes
+  // anything else in this data takes `plan` out, and the page writes it anew with its next change.
+  // For Today the page says the next days ("Tue: Kim brings 07:45, Alex collects 16:00"), each from the
+  // evening before, and the ways still open; the person looking is "you" where the tile knows its people.
+  const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
+  const $ = (id) => document.getElementById(id);
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
+  const plural = (text, n, values = {}) => {
+    const [one, other = one] = text.split('|');
+    return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { ...values, n: new Intl.NumberFormat(board.locale).format(n) });
+  };
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const PLACE = { open: '07:30', bring: '08:00', bringBy: '09:00', collect: '16:00', close: '16:30', way: 10, days: [0, 1, 2, 3, 4] };
+  const KEEP_DAYS = 62;     // what is longer past goes with the next change
+  const AT_HOME = [7 * 60, 22 * 60];   // when an activity can take someone's time at home
+  const SPORT_MIN = 40;     // minutes beside a way from which a day is offered for sport
+  const SHORT_GAP = 45;     // nobody at home for so many minutes does not end an activity, such as the way to the nursery
+
+  // ------------------------------------------------------------ dates and times
+  const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+  const plus = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+  const between = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
+  const today = () => new Date().toLocaleDateString('en-CA');   // the viewer's local date
+  const minuteNow = () => new Date().getHours() * 60 + new Date().getMinutes();
+  const monthAfter = (month, n) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 7);
+  const datesIn = (month) => Array.from({ length: between(`${month}-01`, `${monthAfter(month, 1)}-01`) }, (_, i) => plus(`${month}-01`, i));
+  const minutes = (s) => {
+    const m = /^(\d{2}):(\d{2})$/.exec(s ?? '');
+    return m && Number(m[1]) * 60 + Number(m[2]) <= 1440 && Number(m[2]) < 60 ? Number(m[1]) * 60 + Number(m[2]) : null;
+  };
+  const written = (date, options) => new Intl.DateTimeFormat(board.locale, { timeZone: 'UTC', ...options }).format(new Date(`${date}T00:00:00Z`));
+  const shortDay = (date) => written(date, { weekday: 'short', day: 'numeric', month: 'short' });
+  const twelve = () => new Intl.DateTimeFormat(board.locale, { hour: 'numeric' }).resolvedOptions().hour12;
+  const clock = (n) => new Intl.DateTimeFormat(board.locale, { hour: twelve() ? 'numeric' : '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(new Date((((n % 1440) + 1440) % 1440) * 60000));
+  const hhmm = (n) => `${two(Math.floor(n / 60))}:${two(n % 60)}`;
+  const span = (from, to) => `${clock(from)}–${clock(to)}`;
+  const listed = (words) => new Intl.ListFormat(board.locale, { type: 'conjunction' }).format(words);
+
+  // ------------------------------------------------------------ data and changes
+  const asObject = (data) => (data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+  function parts(data) {
+    const d = asObject(data);
+    const list = (v) => (Array.isArray(v) ? v : []).filter((x) => x && typeof x === 'object');
+    const place = { ...PLACE };
+    for (const key of ['open', 'bring', 'bringBy', 'collect', 'close']) if (minutes(asObject(d.place)[key]) !== null) place[key] = d.place[key];
+    if (Number(asObject(d.place).way) >= 0) place.way = Number(d.place.way);
+    if (Array.isArray(asObject(d.place).days)) place.days = d.place.days.filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+    return {
+      people: list(d.people).filter((p) => typeof p.name === 'string' && p.id !== undefined).map((p) => ({ ...p, id: String(p.id), plan: ['shifts', 'week'].includes(p.plan) ? p.plan : 'ask' })),
+      place,
+      closed: list(d.closed).filter((c) => isDate(c.from)).map((c) => ({ from: c.from, to: isDate(c.to) && c.to >= c.from ? c.to : c.from })),
+      codes: list(d.codes).filter((c) => typeof c.code === 'string'),
+      rosters: list(d.rosters).filter((r) => isDate(r.from) && Array.isArray(r.codes)),
+      days: list(d.days).filter((x) => isDate(x.date)),
+      activities: list(d.activities).filter((a) => typeof a.name === 'string' && a.id !== undefined),
+      remind: minutes(d.remind) === null ? '19:30' : d.remind,
+    };
+  }
+
+  /** A day's entry changed by `fn`; one that says nothing any more goes. */
+  const withDay = (date, fn) => (p) => {
+    const { date: _date, ...entry } = fn(p.days.find((d) => d.date === date) ?? { date });
+    const kept = Object.fromEntries(Object.entries(entry).filter(([, v]) => v !== undefined && v !== '' && v !== false && !(Array.isArray(v) && v.length === 0)));
+    const days = p.days.filter((d) => d.date !== date);
+    return { ...p, days: Object.keys(kept).length ? [...days, { date, ...kept }].sort((a, b) => (a.date < b.date ? -1 : 1)) : days };
+  };
+  /** The shifts of `entries` (Map of date to code or null) put over those a person has. */
+  const withShifts = (who, entries) => (p) => {
+    const all = new Map();
+    for (const r of p.rosters) if (r.who === who) r.codes.forEach((code, i) => { if (typeof code === 'string') all.set(plus(r.from, i), code); });
+    for (const [date, code] of entries) all.set(date, code);
+    const dates = [...all.keys()].sort();
+    const rosters = p.rosters.filter((r) => r.who !== who);
+    if (!dates.length) return { ...p, rosters };
+    return { ...p, rosters: [...rosters, { who, from: dates[0], codes: Array.from({ length: between(dates[0], dates.at(-1)) + 1 }, (_, i) => all.get(plus(dates[0], i)) ?? null) }] };
+  };
+  /** Without what is long past. */
+  function trimmed(p) {
+    const first = plus(today(), -KEEP_DAYS);
+    return {
+      ...p,
+      days: p.days.filter((d) => d.date >= first),
+      closed: p.closed.filter((c) => c.to >= first),
+      rosters: p.rosters.map((r) => (r.from >= first ? r : { ...r, from: first, codes: r.codes.slice(between(r.from, first)) })).filter((r) => r.codes.length),
+    };
+  }
+
+  // board.people is null where the tile does not know its people; board.me null for someone unnamed.
+  const knows = () => Array.isArray(board.people);
+  const tiedTo = (person) => (knows() && person && board.people.some((b) => b.id === person.is) ? person.is : null);
+  const isMe = (person) => Boolean(knows() && board.me && tiedTo(person) === board.me.id);
+
+  // ------------------------------------------------------------ who can bring, who can collect
+  const FREE = { off: true };
+  /** What a person works on a day: `{ from, to, home, code }` in minutes, FREE, or null where no plan is known. */
+  function workOn(p, person, date) {
+    const hours = (from, to, home, code) => {
+      const [a, b] = [minutes(from), minutes(to)];
+      return a === null || b === null ? null : { from: a, to: b <= a ? b + 1440 : b, home: home === true, code };
+    };
+    const own = p.days.find((d) => d.date === date)?.work;
+    const that = Array.isArray(own) ? own.find((w) => w && w.who === person.id) : null;
+    if (that) return that.off ? FREE : hours(that.from, that.to, that.home);
+    if (person.plan === 'week') {
+      const day = Array.isArray(person.week) ? person.week[weekdayOf(date)] : null;
+      return day ? hours(day.from, day.to, day.home) : FREE;
+    }
+    if (person.plan !== 'shifts') return null;
+    const code = codeOn(p, person.id, date);
+    if (code === null) return null;
+    if (code === '') return FREE;
+    const shift = p.codes.find((c) => c.who === person.id && c.code === code);
+    return !shift ? null : shift.off ? { off: true, code } : hours(shift.from, shift.to, false, code);
+  }
+  function codeOn(p, who, date) {
+    for (const r of p.rosters) {
+      const code = r.who === who ? r.codes[between(r.from, date)] : undefined;
+      if (typeof code === 'string') return code;
+    }
+    return null;
+  }
+  /** Their hours that touch the day, with those of a night before it (`night`); null where the day is not known. */
+  function hoursOn(p, person, date) {
+    const that = workOn(p, person, date);
+    if (!that) return null;
+    const before = workOn(p, person, plus(date, -1));
+    const list = [];
+    if (before && !before.off && before.to > 1440) list.push({ ...before, from: before.from - 1440, to: before.to - 1440, night: before.to - 1440 >= 180 });
+    if (!that.off) list.push(that);
+    return list;
+  }
+
+  /**
+   * Whether a person can bring or collect (`kind`) on a day, and when: `{ ok, at, night, home }`, or
+   * `{ ok: false, by }` with the hours that stand against it, or `{ ok: false, unknown }`.
+   */
+  function reach(p, person, date, kind) {
+    const usual = minutes(p.place[kind]);
+    if (person.plan === 'ask') return { ok: true, at: usual };
+    const hours = hoursOn(p, person, date);
+    if (!hours) return { ok: false, unknown: true };
+    const way = Math.max(0, Number(person.way) || 0);
+    let first = kind === 'bring' ? minutes(p.place.open) : usual;
+    let last = kind === 'bring' ? minutes(p.place.bringBy) : minutes(p.place.close);
+    for (const h of hours) {
+      if (h.home) continue;   // from home one can step out for it
+      if (h.from <= usual && h.to + way <= last) first = Math.max(first, h.to + way);
+      else if (h.to > usual && h.from - way >= first) last = Math.min(last, h.from - way);
+      else if (h.to + way > first && h.from - way < last) return { ok: false, by: h };
+      if (first > last) return { ok: false, by: h };
+    }
+    const at = Math.min(Math.max(usual, first), last);
+    return { ok: true, at, night: kind === 'bring' && hours.some((h) => h.night), home: hours.some((h) => h.home && h.from < at && h.to > at) };
+  }
+
+  const isClosed = (p, date) => p.closed.some((c) => c.from <= date && date <= c.to);
+  const goesOn = (p, date) => p.place.days.includes(weekdayOf(date)) && !isClosed(p, date);
+
+  /**
+   * A month, day by day: `{ date, goes, entry, bring, collect, gap }`. A way (`bring`, `collect`) is
+   * `{ who, at, agreed?, against?, night? }`, `{ open: true }` where nobody can, or `{ wait: true }`
+   * where someone's shifts are not known yet. Of all who can, two different people are suggested sooner
+   * than one for both ways, and sooner who had fewer ways so far in the month, can at the usual time, is
+   * not working from home and does not come from a night at work.
+   */
+  function planMonth(p, month) {
+    const own = p.people.filter((x) => x.plan !== 'ask');
+    const count = new Map(p.people.map((x) => [x.id, 0]));
+    return datesIn(month).map((date) => {
+      const entry = p.days.find((d) => d.date === date) ?? null;
+      const day = { date, entry, goes: goesOn(p, date) && !entry?.none, bring: null, collect: null, gap: null };
+      if (day.goes) {
+        const waits = own.some((x) => reach(p, x, date, 'bring').unknown);
+        const least = Math.min(...own.map((x) => count.get(x.id)));
+        // What each way can be: what was agreed on, or everyone who can, with what speaks against them.
+        const choices = ['bring', 'collect'].map((kind) => {
+          const usual = minutes(p.place[kind]);
+          const agreed = p.people.find((x) => x.id === entry?.[kind]);
+          if (agreed) {
+            const can = reach(p, agreed, date, kind);
+            return [{ cost: 0, way: { who: agreed, agreed: true, at: can.ok ? can.at : usual, night: can.night, ...(can.by ? { against: can.by } : {}) } }];
+          }
+          if (waits) return [{ cost: 0, way: { wait: true } }];
+          const able = own.map((who) => ({ who, ...reach(p, who, date, kind) })).filter((x) => x.ok).map(({ who, at, night, home }) => ({
+            cost: (night ? 30 : 0) + (at === usual ? 0 : 3) + (home ? 2 : 0) + count.get(who.id) - least, way: { who, at, night },
+          }));
+          return able.length ? able : [{ cost: 0, way: { open: true } }];
+        });
+        let best = null;
+        for (const a of choices[0]) for (const b of choices[1]) {
+          const cost = a.cost + b.cost + (a.way.who && a.way.who === b.way.who ? 3 : 0);
+          if (!best || cost < best.cost) best = { cost, bring: a.way, collect: b.way };
+        }
+        day.bring = best.bring;
+        day.collect = best.collect;
+        for (const { who } of [day.bring, day.collect]) if (who) count.set(who.id, count.get(who.id) + 1);
+      }
+      day.gap = gapOn(p, day);
+      return day;
+    });
+  }
+
+  /** When somebody is at home: a person's day without their hours out of the house and the ways to them. */
+  function homeOf(p, person, date) {
+    const hours = hoursOn(p, person, date);
+    if (!hours) return null;
+    const way = Math.max(0, Number(person.way) || 0);
+    let parts = [[0, 1440]];
+    for (const h of hours) if (!h.home) parts = parts.flatMap(([a, b]) => [[a, Math.min(b, h.from - way)], [Math.max(a, h.to + way), b]]).filter(([a, b]) => b > a);
+    return parts;
+  }
+  /** Several lists of times as one, times less than `gap` minutes apart joined. */
+  function joined(lists, gap = 0) {
+    const out = [];
+    for (const [a, b] of lists.flat().sort((x, y) => x[0] - y[0])) {
+      if (out.length && a - out.at(-1)[1] <= gap) out.at(-1)[1] = Math.max(out.at(-1)[1], b);
+      else out.push([a, b]);
+    }
+    return out;
+  }
+  /** The first quarter of an hour or more in which the child is at home and nobody else is. */
+  function gapOn(p, day) {
+    const own = p.people.filter((x) => x.plan !== 'ask');
+    if (!own.length) return null;
+    const ways = [day.bring, day.collect];
+    if (day.goes && ways.some((w) => !w?.who || w.who.plan === 'ask' || w.against)) return null;
+    const homes = own.map((x) => homeOf(p, x, day.date));
+    if (homes.some((h) => h === null)) return null;
+    const home = joined(homes);
+    const needed = day.goes ? [[0, day.bring.at - p.place.way], [day.collect.at + p.place.way, 1440]] : [[0, 1440]];
+    for (const [from, to] of needed) {
+      let at = from;
+      for (const [a, b] of [...home, [1440, 1440]]) {
+        if (Math.min(a, to) - at >= 15) return { from: at, to: Math.min(a, to) };
+        at = Math.max(at, b);
+        if (at >= to) break;
+      }
+    }
+    return null;
+  }
+
+  /** The time for sport beside a way: after bringing until the next hours, before collecting since the last. */
+  function sportTime(p, person, date, kind, at) {
+    const hours = hoursOn(p, person, date) ?? [];
+    if (kind === 'bring') {
+      const next = hours.filter((h) => h.to > at).reduce((m, h) => Math.min(m, Math.max(h.from, at)), minutes(p.place.collect));
+      return next - at >= 20 ? { from: at, to: next } : null;
+    }
+    const last = hours.filter((h) => h.from < at).reduce((m, h) => Math.max(m, Math.min(h.to, at)), minutes(p.place.bring));
+    return at - last >= 20 ? { from: last, to: at } : null;
+  }
+
+  /** The next days on which an activity can start, `{ date, from, next? }`, at most `most` in three weeks. */
+  function daysFor(p, activity, from, most) {
+    const own = p.people.filter((x) => x.plan !== 'ask');
+    const homeOn = (date) => {
+      const homes = own.map((x) => homeOf(p, x, date));
+      return homes.some((h) => h === null) || !homes.length ? null : joined(homes, SHORT_GAP);
+    };
+    const start = (date, need, [open, end]) => {
+      const fits = (homeOn(date) ?? []).map(([a, b]) => [Math.ceil(Math.max(a, open) / 15) * 15, Math.min(b, end)]).find(([a, b]) => b - a >= need);
+      return fits ? fits[0] : null;
+    };
+    const found = [];
+    for (let i = 0; i < 21 && found.length < most; i++) {
+      const date = plus(from, i);
+      const at = start(date, (Number(activity.hours) || 0) * 60, i === 0 && from === today() ? [Math.max(AT_HOME[0], minuteNow()), AT_HOME[1]] : AT_HOME);
+      if (at === null) continue;
+      const need = (Number(activity.next) || 0) * 60;
+      const next = need ? start(plus(date, 1), need, [AT_HOME[0], 14 * 60]) : null;
+      if (!need || next !== null) found.push({ date, from: at, ...(need ? { next } : {}) });
+    }
+    return found;
+  }
+
+  // The months worked out for what is shown, each once.
+  let months = new Map();
+  const dayOn = (date) => {
+    const month = date.slice(0, 7);
+    if (!months.has(month)) months.set(month, new Map(planMonth(view, month).map((d) => [d.date, d])));
+    return months.get(month).get(date);
+  };
+  const isOpen = (day) => day.goes && [day.bring, day.collect].some((w) => w.open || w.against);
+  const isWaiting = (day) => day.goes && [day.bring, day.collect].some((w) => w.wait);
+  const isAgreed = (day) => day.goes && [day.bring, day.collect].every((w) => w.agreed && !w.against);
+  const isSuggested = (day) => day.goes && [day.bring, day.collect].some((w) => w.who && !w.agreed);
+  /** The coming days on which the child goes, from today (until collected) on. */
+  function coming(most, ahead = 30) {
+    const days = [];
+    for (let i = 0; i < ahead && days.length < most; i++) {
+      const day = dayOn(plus(today(), i));
+      if (day.goes && !(i === 0 && minuteNow() > (day.collect.at ?? minutes(view.place.close)) + 15)) days.push(day);
+    }
+    return days;
+  }
+
+  /** `plan`, for a reader that does not run this page: the coming days as they stand after a change. */
+  function planFor(p) {
+    const from = today();
+    return [0, 1, 2].flatMap((n) => planMonth(p, monthAfter(from.slice(0, 7), n))).filter((d) => d.goes && d.date >= from && !(d.bring.wait && d.collect.wait)).map((d) => {
+      const way = (w, name) => (w.who ? { [name]: w.who.id, [`${name}At`]: hhmm(w.at) } : {});
+      return { date: d.date, ...way(d.bring, 'bring'), ...way(d.collect, 'collect'), ...(isAgreed(d) ? { agreed: true } : {}), ...(isOpen(d) ? { open: true } : {}) };
+    });
+  }
+
+  let stored = parts(null);   // as the board last delivered it
+  let view = stored;          // stored, with own changes still on their way on top
+  let pending = [];
+  let loaded = false;
+  let errorTimer;
+
+  function show() {
+    view = pending.reduce((p, own) => own.fn(p), stored);
+    render();
+  }
+
+  // A change shows at once and is stored with board.update, which runs it again on newer data when
+  // someone else changed something meanwhile; a failure goes back to what is stored and says so. This
+  // frame's own changes go out one after another.
+  let queue = Promise.resolve();
+  const inTurn = (send) => {
+    const sent = queue.then(send, send);
+    queue = sent.catch(() => {});
+    return sent;
+  };
+  function change(fn) {
+    if (board.readOnly) return Promise.resolve();
+    const next = (data) => {
+      const p = trimmed(fn(parts(data)));
+      return { ...asObject(data), ...p, plan: planFor(p) };
+    };
+    const own = { fn, seen: [], stored: false };
+    pending.push(own);
+    show();
+    return inTurn(() => board.update(next))
+      .then((value) => {
+        own.stored = true;
+        if (!own.seen.includes(JSON.stringify(value))) return;
+        pending = pending.filter((p) => p !== own);
+        show();
+      })
+      .catch((err) => {
+        pending = pending.filter((p) => p !== own);
+        show();
+        failed(err);
+        throw err;
+      });
+  }
+
+  const reasonOf = (err) => fill(T.couldNotSave, { reason: err && err.message ? err.message : err });
+  function failed(err) {
+    $('error').textContent = reasonOf(err);
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  // ------------------------------------------------------------ showing it
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const option = (value, text) => {
+    const node = el('option', '', text);
+    node.value = value;
+    return node;
+  };
+  const TICK = '<svg class="tick" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
+  let shown = null;   // the month the opened tile shows
+
+  function avatar(person, maybe) {
+    const node = el('span', `avatar ${person ? `p${view.people.findIndex((x) => x.id === person.id) % 4}` : 'nobody'}${maybe ? ' maybe' : ''}`, person ? initials(person.name) : '?');
+    node.setAttribute('aria-hidden', 'true');
+    return node;
+  }
+  /** The hours of a person's day in words: "E 07:00–15:30", "at home 09:00–17:00", "D 08:00–08:00 (24 h)", "off". */
+  function hoursText(work) {
+    if (work.off) return work.code ? fill(T.offWith, { code: work.code }) : T.off;
+    const hours = span(work.from, work.to);
+    const time = work.to - work.from === 1440 ? fill(T.wholeDay, { time: hours }) : hours;
+    // An entry that is its hours is not said twice.
+    return work.home ? fill(T.atHome, { time }) : work.code && !guessCode(work.code)?.from ? `${work.code} ${time}` : time;
+  }
+  const activityOf = (id) => view.activities.find((a) => a.id === id);
+
+  /** A day in one sentence, `{ day }` first: what the list says to a screen reader, and Today to everyone. */
+  function sentence(day, name = (x) => x.name, label = shortDay(day.date)) {
+    const [a, b] = [day.bring, day.collect];
+    const taken = (w) => w.who && !w.against;
+    if (a.wait || b.wait) return fill(T.sayWait, { day: label });
+    if (!taken(a) && !taken(b)) return fill(T.sayNobody, { day: label });
+    if (!taken(b)) return fill(isMe(a.who) && name !== plainName ? T.sayYouBringOpen : T.sayBringOpen, { day: label, a: name(a.who), at: clock(a.at) });
+    if (!taken(a)) return fill(isMe(b.who) && name !== plainName ? T.sayYouCollectOpen : T.sayCollectOpen, { day: label, b: name(b.who), to: clock(b.at) });
+    const you = name === plainName ? [false, false] : [isMe(a.who), isMe(b.who)];
+    const values = { day: label, a: name(a.who), b: name(b.who), at: clock(a.at), to: clock(b.at) };
+    if (a.who === b.who) return fill(you[0] ? T.sayYouBoth : T.sayBoth, values);
+    return fill(you[0] ? T.sayYouBring : you[1] ? T.sayYouCollect : T.sayDay, values);
+  }
+  const plainName = (x) => x.name;
+
+  function slot(way, kind) {
+    const node = el('span', 'slot');
+    const words = el('span', way.open || way.against ? 'danger' : '');
+    if (way.wait) words.append(el('small', '', T.noPlanYet));
+    else if (way.who) {
+      node.append(avatar(way.against ? null : way.who, !way.agreed));
+      words.append(el('b', '', way.who.name), el('small', '', way.against ? T.cannot : clock(way.at)));
+    } else {
+      node.append(avatar(null));
+      words.append(el('b', '', T.nobody), el('small', '', kind === 'bring' ? T.canBring : T.canCollect));
+    }
+    node.append(words);
+    return node;
+  }
+
+  /** A day of the opened month: a button that opens the day. */
+  function dayRow(day) {
+    const now = today();
+    const row = el('button', `day${day.date === now ? ' is-today' : ''}${day.date < now ? ' is-past' : ''}`);
+    row.type = 'button';
+    row.dataset.date = day.date;
+    row.disabled = board.readOnly === true;
+    const date = el('span', 'date');
+    date.append(el('b', '', written(day.date, { day: 'numeric' })), el('span', '', written(day.date, { weekday: 'short' })));
+    row.append(date);
+    let words;
+    if (day.goes && !(day.bring.wait && day.collect.wait)) {
+      row.append(slot(day.bring, 'bring'), slot(day.collect, 'collect'));
+      const state = el('span', 'state');
+      if (isAgreed(day)) state.innerHTML = TICK;
+      row.append(state);
+      words = [sentence(day, plainName), isAgreed(day) ? T.agreed : isSuggested(day) ? T.suggested : ''];
+    } else {
+      const text = day.goes ? T.noPlanYet : isClosed(view, day.date) ? T.closedDay : day.entry?.none ? T.noNursery : T.noNurseryWeekend;
+      row.append(el('span', 'wide', text), el('span', 'state'));
+      words = [`${shortDay(day.date)}: ${text}`];
+    }
+    const about = el('span', 'about');
+    const line = (text, className = '') => { about.append(el('span', className, text)); words.push(text); };
+    for (const kind of ['bring', 'collect']) if (day[kind]?.against) line(fill(T.against, { name: day[kind].who.name, time: hoursText(day[kind].against) }), 'danger');
+    if (day.gap) line(fill(T.nobodyHome, { time: span(day.gap.from, day.gap.to) }), 'danger');
+    if (day.bring?.night) line(fill(T.afterNight, { name: day.bring.who.name }));
+    for (const s of day.entry?.sport ?? []) {
+      const person = view.people.find((x) => x.id === s.who);
+      if (person) line(fill(s.when === 'bring' ? T.sportAfter : s.when === 'collect' ? T.sportBefore : T.sportOther, { name: person.name, text: s.text }), 'plan');
+    }
+    if (activityOf(day.entry?.activity)) line(activityOf(day.entry.activity).name, 'plan');
+    if (day.entry?.note) line(day.entry.note, 'plan');
+    const hours = view.people.filter((x) => x.plan !== 'ask').map((x) => [x, workOn(view, x, day.date)]).filter(([, work]) => work);
+    if (hours.some(([, work]) => !work.off)) line(hours.map(([x, work]) => `${x.name}: ${hoursText(work)}`).join(' · '));
+    if (about.childNodes.length) row.append(about);
+    row.setAttribute('aria-label', words.filter(Boolean).join('. '));
+    row.addEventListener('click', () => openDay(day.date));
+    return row;
+  }
+
+  /** What is left to do in the days still to come: "2 days open · 16 to agree on". */
+  function sumOf(days) {
+    const ahead = days.filter((d) => d.date >= today() && d.goes);
+    const [open, agree, waits] = [isOpen, isSuggested, isWaiting].map((test) => ahead.filter(test).length);
+    return [open ? plural(T.openDays, open) : '', agree ? plural(T.toAgree, agree) : '', waits ? plural(T.waitDays, waits) : ''].filter(Boolean).join(' · ') || (ahead.length ? T.allAgreed : '');
+  }
+
+  /** Days on which something would go well, each a button that puts it there; null where there are none. */
+  function goodDays(title, what, days) {
+    if (!days.length) return null;
+    const box = el('div', 'fits');
+    const chips = el('div', 'chips');
+    for (const { date, text, put } of days) {
+      const chip = el('button', 't-button', text);
+      chip.type = 'button';
+      chip.disabled = board.readOnly === true;
+      chip.setAttribute('aria-label', `${fill(T.putOn, { activity: what, day: shortDay(date) })}: ${text}`);
+      chip.addEventListener('click', () => {
+        change(withDay(date, put)).then(() => say(fill(T.wasPut, { activity: what, day: shortDay(date) }))).catch(() => {});
+      });
+      chips.append(chip);
+    }
+    box.append(el('h3', '', title), chips);
+    return box;
+  }
+
+  function renderMonth() {
+    const month = shown ?? (shown = (coming(1)[0]?.date ?? today()).slice(0, 7));
+    const now = today();
+    $('month').textContent = written(`${month}-01`, { month: 'long', year: 'numeric' });
+    const all = datesIn(month).map(dayOn);
+    // The month that runs begins with the week that runs; an earlier or a later one is whole.
+    const from = month === now.slice(0, 7) ? plus(now, -weekdayOf(now)) : `${month}-01`;
+    const days = all.filter((d) => d.date >= from);
+    const agree = all.filter((d) => d.date >= now && isSuggested(d)).length;
+    $('sum').textContent = sumOf(all);
+    $('agree').hidden = agree === 0;
+    $('agree').textContent = plural(T.agreeAll, agree);
+    $('read').hidden = !view.people.some((x) => x.plan === 'shifts');
+
+    const focused = document.activeElement?.closest?.('.day')?.dataset.date;
+    const list = [];
+    for (const day of days) {
+      if (!list.length || weekdayOf(day.date) === 0) {
+        const week = el('div', 'week');
+        const head = el('div', 'week-head');
+        head.append(el('span', ''), el('span', '', T.brings), el('span', '', T.collects), el('span', ''));
+        week.append(head);
+        list.push(week);
+      }
+      list.at(-1).append(dayRow(day));
+    }
+    // Where someone is at home long enough for an activity, and where a way leaves time for sport.
+    if (month === now.slice(0, 7) || month === monthAfter(now.slice(0, 7), 1)) {
+      const first = month === now.slice(0, 7) ? now : `${month}-01`;
+      for (const activity of view.activities) {
+        const found = daysFor(view, activity, first, 4).filter((d) => d.date.slice(0, 7) === month && !dayOn(d.date).entry?.activity);
+        list.push(goodDays(fill(T.goodDays, { activity: activity.name }), activity.name, found.map((d) => ({
+          date: d.date,
+          text: fill(d.next === undefined ? T.fitsDay : T.fitsTwo, { day: shortDay(d.date), from: clock(d.from), next: d.next === undefined ? '' : clock(d.next) }),
+          put: (entry) => ({ ...entry, activity: activity.id }),
+        }))));
+      }
+      for (const person of view.people.filter((x) => x.sport === true)) {
+        const found = all.filter((d) => d.date >= now && d.goes && !(d.entry?.sport ?? []).some((x) => x.who === person.id)).flatMap((d) => {
+          const ways = ['bring', 'collect'].filter((kind) => d[kind].who === person && !d[kind].against).map((kind) => ({ kind, time: sportTime(view, person, d.date, kind, d[kind].at) }));
+          const best = ways.filter((x) => x.time && x.time.to - x.time.from >= SPORT_MIN && (d.date > now || x.time.to - minuteNow() >= SPORT_MIN))[0];
+          return best ? [{ date: d.date, text: `${shortDay(d.date)}, ${span(best.time.from, best.time.to)}`, put: (entry) => ({ ...entry, sport: [...(entry.sport ?? []), { who: person.id, when: best.kind, text: T.sport }] }) }] : [];
+        });
+        list.push(goodDays(fill(T.sportDays, { name: person.name }), T.sport, found.slice(0, 4)));
+      }
+    }
+    // At the end of the month that runs, the way on to the next one, which is the one to plan.
+    if (month === now.slice(0, 7)) {
+      const after = monthAfter(month, 1);
+      const on = el('button', 't-button on');
+      on.type = 'button';
+      on.append(el('b', '', written(`${after}-01`, { month: 'long' })), el('span', '', sumOf(datesIn(after).map(dayOn))), el('span', '', '›'));
+      on.addEventListener('click', () => { turnMonth(1); $('next').focus(); });
+      list.push(on);
+    }
+    $('list').replaceChildren(...list.filter(Boolean));
+    if (focused) $('list').querySelector(`.day[data-date="${focused}"]`)?.focus();
+  }
+
+  function renderCover() {
+    const [first, ...rest] = coming(4);
+    $('when').textContent = !first ? T.nothingAhead : first.date === today() ? `${T.today} · ${shortDay(first.date)}` : first.date === plus(today(), 1) ? `${T.tomorrow} · ${shortDay(first.date)}` : shortDay(first.date);
+    const half = (way, kind) => {
+      const node = el('div', 'half');
+      const against = way.open || way.against;
+      node.append(el('span', '', way.who && !against ? fill(kind === 'bring' ? T.bringsAt : T.collectsAt, { time: clock(way.at) }) : kind === 'bring' ? T.brings : T.collects),
+        el('b', against ? 'danger' : '', way.wait ? '–' : against ? T.nobody : way.who.name));
+      return node;
+    };
+    $('pair').replaceChildren(...(first ? [half(first.bring, 'bring'), half(first.collect, 'collect')] : []));
+    $('coming').replaceChildren(...rest.map((day) => {
+      const li = el('li');
+      const name = (way) => (way.who && !way.against ? way.who.name : T.nobody);
+      li.append(el('span', 't-muted one', written(day.date, { weekday: 'short', day: 'numeric' })),
+        el('span', `one${isOpen(day) ? ' danger' : ''}`, isWaiting(day) ? T.noPlanYet : `${name(day.bring)} → ${name(day.collect)}`));
+      return li;
+    }));
+    const shownDates = new Set([first, ...rest].filter(Boolean).map((d) => d.date));
+    const open = Array.from({ length: 30 }, (_, i) => dayOn(plus(today(), i))).filter((d) => isOpen(d) && !shownDates.has(d.date));
+    $('more').hidden = !open.length;
+    $('more').textContent = open.length ? plural(T.moreOpen, open.length, { days: listed(open.slice(0, 3).map((d) => shortDay(d.date))) }) : '';
+    $('tiny').textContent = first ? sentence(first, plainName) : T.nothingAhead;
+  }
+
+  function render() {
+    months = new Map();
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const empty = loaded && view.people.length === 0;
+    document.body.classList.toggle('blank', empty);
+    // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
+    document.body.classList.toggle('is-empty', empty && board.data !== null);
+    $('empty').hidden = !empty;
+    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    renderCover();
+    renderMonth();
+    if (loaded) sayNow();
+  }
+
+  function say(text) {
+    $('said').textContent = text;
+    $('said').hidden = !text;
+  }
+
+  // ------------------------------------------------------------ Today
+  // At most three lines: the next day, what is still open (or that a month's plan is missing), and the
+  // day after next. A day's line shows from the evening before until the child is collected, also when
+  // nobody opens the board in between, so that it can reach a phone at that time.
+  const LINE_MAX = 80;
+  const plainLine = (text) => {
+    const chars = Array.from(text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim());
+    return chars.length > LINE_MAX ? `${chars.slice(0, LINE_MAX - 1).join('')}…` : chars.join('');
+  };
+  const localTime = (date, n) => new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)), 0, n);
+  function linesForNow() {
+    const now = today();
+    const days = coming(3, 14).filter((d) => !isWaiting(d));
+    const dayLine = (day) => {
+      let text = sentence(day, (x) => x.name, written(day.date, { weekday: 'short' }));
+      if (!isAgreed(day) && !isOpen(day)) text = fill(T.notAgreed, { text });
+      // What else that day brings, where it fits: the viewer's sport (anyone's where the tile does not know them), an activity.
+      const sport = (day.entry?.sport ?? []).filter((s) => !knows() || isMe(view.people.find((x) => x.id === s.who))).map((s) => s.text);
+      for (const extra of [...sport, activityOf(day.entry?.activity)?.name]) {
+        if (extra && Array.from(`${text} · ${extra}`).length <= LINE_MAX) text = `${text} · ${extra}`;
+      }
+      return { text: plainLine(text), from: localTime(plus(day.date, -1), minutes(view.remind)), until: localTime(day.date, (day.collect.at ?? minutes(view.place.close)) + 15) };
+    };
+    const lines = days.slice(0, 1).map(dayLine);
+    const open = Array.from({ length: 14 }, (_, i) => dayOn(plus(now, i))).filter((d) => isOpen(d) && d.date !== days[0]?.date && d.date > now);
+    const nextMonth = monthAfter(now.slice(0, 7), 1);
+    const missing = Number(now.slice(8)) >= 25 ? view.people.filter((x) => x.plan === 'shifts' && !datesIn(nextMonth).some((d) => codeOn(view, x.id, d) !== null)) : [];
+    if (open.length) lines.push({ text: plainLine(plural(T.nowOpen, open.length, { days: listed(open.slice(0, 3).map((d) => shortDay(d.date))) })), until: localTime(open.at(-1).date, minutes(view.place.close)) });
+    else if (missing.length) lines.push({ text: plainLine(fill(T.nowMissing, { name: missing[0].name, month: written(`${nextMonth}-01`, { month: 'long' }) })), until: localTime(plus(now, 14), 0) });
+    return [...lines, ...days.slice(1).map(dayLine)].slice(0, 3).map((line) => (line.from && line.from <= new Date() ? { text: line.text, until: line.until } : line));
+  }
+  function sayNow() {
+    board.setNow(view.people.length ? linesForNow() : []).catch(() => {});
+  }
+
+  // ------------------------------------------------------------ the forms
+  // A form lies over the page, and the person's form over the settings; what is under one rests.
+  const sheets = [];   // the open ones, `{ sheet, opener }`, the last on top
+  let armed = false;
+
+  function rest() {
+    const top = sheets.at(-1)?.sheet;
+    for (const node of document.body.children) if (node.tagName !== 'SCRIPT') node.inert = Boolean(top) && node !== top;
+  }
+  function openSheet(sheet, first) {
+    sheets.push({ sheet, opener: document.activeElement });
+    sheet.hidden = false;
+    sheet.scrollTop = 0;
+    sheet.querySelector('.error').hidden = true;
+    rest();
+    first.focus();
+  }
+  function closeSheet() {
+    const { sheet, opener } = sheets.pop() ?? {};
+    if (!sheet) return;
+    sheet.hidden = true;
+    rest();
+    if (sheets.length) fillPeople();
+    const next = opener?.dataset.date ? $('list').querySelector(`.day[data-date="${opener.dataset.date}"]`) : opener;
+    if (next && document.contains(next) && next.getClientRects().length) next.focus();
+    else (sheets.length ? $('s-people').querySelector('button') : $(view.people.length ? 'settings' : 'start')).focus();
+  }
+  function sheetError(sheet, message, field) {
+    const box = sheet.querySelector('.error');
+    box.textContent = message;
+    box.hidden = false;
+    (field ?? box).scrollIntoView({ block: 'nearest' });
+    field?.focus();
+  }
+  function submit(sheet, fn, done = () => {}) {
+    const buttons = [...sheet.querySelectorAll('button')].filter((b) => !b.disabled);
+    buttons.forEach((b) => { b.disabled = true; });
+    return change(fn)
+      .then(() => { closeSheet(); done(); })
+      .catch((err) => sheetError(sheet, reasonOf(err)))
+      .finally(() => buttons.forEach((b) => { b.disabled = false; }));
+  }
+
+  const timeField = (className, label, value) => {
+    const input = el('input', `t-field ${className}`);
+    input.type = 'time';
+    input.value = midnight(value ?? '');
+    input.setAttribute('aria-label', label);
+    return input;
+  };
+  /**
+   * A line of times: what it is about, what kind of day (`kinds`: `[value, text]`, those in `timed`
+   * with a beginning and an end), from and to. `read()` gives `{ kind, from, to }`, or null while a
+   * time is missing or nothing is chosen. The same time twice is 24 hours, in every form.
+   */
+  function hoursRow({ label, small, kinds, timed, kind, from, to }) {
+    const row = el('div', 'hours');
+    const name = el('b', '', label);
+    name.title = label;
+    if (small) name.append(el('small', 'one', small));
+    const select = el('select', 't-field kind');
+    select.append(...kinds.map(([value, text]) => option(value, text)));
+    select.value = kind;
+    select.setAttribute('aria-label', label);
+    const [a, b] = [timeField('from', `${label}: ${T.from}`, from), timeField('to', `${label}: ${T.to}`, to)];
+    const mark = () => row.classList.toggle('is-free', !timed.includes(select.value));
+    select.addEventListener('change', () => {
+      mark();
+      if (timed.includes(select.value) && !a.value) a.focus();
+    });
+    mark();
+    row.append(name, select, a, b);
+    row.read = () => {
+      if (!timed.includes(select.value)) return select.value ? { kind: select.value } : null;
+      return a.value && b.value ? { kind: select.value, from: a.value, to: b.value } : null;
+    };
+    row.fix = () => (select.value ? (a.value ? b : a) : select);   // the field to go to when read() is null
+    return row;
+  }
+  /** What every line of a form says; null, with the form saying so, where one is not filled in. */
+  function readRows(sheet, box, message) {
+    const rows = [...box.children];
+    const wrong = rows.find((row) => !row.read());
+    if (wrong) sheetError(sheet, fill(message, { what: wrong.querySelector('b').firstChild.textContent }), wrong.fix());
+    return wrong ? null : rows.map((row) => row.read());
+  }
+
+  // A day: who brings and collects, other hours that day, sport, an activity, a note.
+  let dayShown = null;
+  const picked = (kind) => $(`d-${kind}`).querySelector('input:checked')?.value ?? '';
+
+  function openDay(date) {
+    if (board.readOnly) return;
+    dayShown = date;
+    const day = dayOn(date);
+    const entry = day.entry ?? {};
+    $('day-title').textContent = written(date, { weekday: 'long', day: 'numeric', month: 'long' });
+    const usual = goesOn(view, date);
+    $('d-kita-row').hidden = !usual;
+    $('d-none').checked = entry.none === true;
+    for (const kind of ['bring', 'collect']) {
+      const choice = (value, name, small, checked) => {
+        const label = el('label', 'who');
+        const input = el('input');
+        input.type = 'radio';
+        input.name = kind;
+        input.value = value;
+        input.checked = checked;
+        label.append(input, el('span', '', name), el('small', '', small));
+        return label;
+      };
+      const now = day[kind]?.who?.id ?? '';
+      const people = view.people.map((x) => {
+        const can = reach(view, x, date, kind);
+        const why = x.plan === 'ask' ? T.whyAsk : can.unknown ? T.whyUnknown : !can.ok ? fill(T.whyWorks, { time: hoursText(can.by) }) : can.night ? fill(T.whyNight, { time: clock(can.at) }) : fill(T.whyCan, { time: clock(can.at) });
+        return choice(x.id, x.name, why, x.id === now);
+      });
+      $(`d-${kind}`).replaceChildren(...people, choice('', T.undecided, '', !now));
+      for (const input of $(`d-${kind}`).querySelectorAll('input')) input.addEventListener('change', dayFields);
+    }
+    const own = view.people.filter((x) => x.plan !== 'ask');
+    $('d-hours').replaceChildren(el('h3', '', T.hoursThatDay), ...own.map((x) => {
+      const other = Array.isArray(entry.work) ? entry.work.find((w) => w?.who === x.id) : null;
+      const planned = workOn({ ...view, days: [] }, x, date);
+      const row = hoursRow({
+        label: x.name, kinds: [['plan', planned ? fill(T.asPlanned, { hours: hoursText(planned) }) : T.asPlannedUnknown], ['work', T.worksOther], ['home', T.worksHome], ['off', T.free]], timed: ['work', 'home'],
+        kind: !other ? 'plan' : other.off ? 'off' : other.home ? 'home' : 'work', from: other?.from, to: other?.to,
+      });
+      row.dataset.who = x.id;
+      return row;
+    }));
+    $('d-hours').hidden = !own.length;
+    $('d-sport').replaceChildren(...view.people.filter((x) => x.sport === true || (entry.sport ?? []).some((s) => s.who === x.id)).map((x) => {
+      const has = (entry.sport ?? []).find((s) => s.who === x.id);
+      const grid = el('div', 'grid');
+      grid.dataset.who = x.id;
+      const when = el('label', 'field');
+      const select = el('select', 't-field');
+      select.dataset.now = has?.when ?? '';
+      when.append(el('span', '', fill(T.sportOf, { name: x.name })), select);
+      const what = el('label', 'field');
+      const input = el('input', 't-field');
+      input.maxLength = 40;
+      input.value = has?.text ?? '';
+      input.placeholder = T.sportExample;
+      what.append(el('span', '', T.what), input);
+      select.addEventListener('change', () => { select.dataset.now = select.value; what.hidden = !select.value; });
+      grid.append(when, what);
+      return grid;
+    }));
+    $('d-sport').hidden = !$('d-sport').childNodes.length;
+    $('d-activity-field').hidden = !view.activities.length;
+    $('d-activity').replaceChildren(option('', T.nothing), ...view.activities.map((a) => option(String(a.id), a.name)));
+    $('d-activity').value = activityOf(entry.activity) ? String(entry.activity) : '';
+    $('d-note').value = entry.note ?? '';
+    $('d-reset').hidden = !entry.bring && !entry.collect;
+    dayFields();
+    openSheet($('day-sheet'), usual ? $('d-none') : $('d-note'));
+  }
+
+  /** What depends on the choices above it: the times for sport, and what the button says. */
+  function dayFields() {
+    const goes = goesOn(view, dayShown) && !$('d-none').checked;
+    $('d-ways').hidden = !goes;
+    $('d-save').textContent = goes && (picked('bring') || picked('collect')) ? T.agreeDay : T.save;
+    for (const grid of $('d-sport').children) {
+      const person = view.people.find((x) => x.id === grid.dataset.who);
+      const select = grid.querySelector('select');
+      const times = goes ? ['bring', 'collect'].filter((kind) => picked(kind) === person.id).map((kind) => {
+        const can = reach(view, person, dayShown, kind);
+        const time = sportTime(view, person, dayShown, kind, can.ok ? can.at : minutes(view.place[kind]));
+        return option(kind, fill(kind === 'bring' ? T.whenAfter : T.whenBefore, { time: time ? span(time.from, time.to) : T.noTime }));
+      }) : [];
+      select.replaceChildren(option('', T.noSport), ...times, option('other', T.whenOther));
+      select.value = [...select.options].some((o) => o.value === select.dataset.now) ? select.dataset.now : select.dataset.now ? 'other' : '';
+      grid.lastChild.hidden = !select.value;
+    }
+  }
+  $('d-none').addEventListener('change', dayFields);
+
+  $('day-sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const rows = readRows($('day-sheet'), { children: $('d-hours').querySelectorAll('.hours') }, T.needTimes);
+    if (!rows) return;
+    const whose = [...$('d-hours').querySelectorAll('.hours')].map((row) => row.dataset.who);
+    const work = rows.map((r, i) => ({ who: whose[i], ...(r.kind === 'off' ? { off: true } : { from: r.from, to: r.to, ...(r.kind === 'home' ? { home: true } : {}) }), kind: r.kind }))
+      .filter((r) => r.kind !== 'plan').map(({ kind: _kind, ...r }) => r);
+    const sport = [...$('d-sport').children].map((grid) => ({ who: grid.dataset.who, when: grid.querySelector('select').value, text: oneLine(grid.querySelector('input').value) || T.sport })).filter((s) => s.when);
+    const none = goesOn(view, dayShown) && $('d-none').checked;
+    const goes = goesOn(view, dayShown) && !none;
+    const activity = activityOf($('d-activity').value)?.id;
+    const fields = { none, work, sport, activity, note: oneLine($('d-note').value), ...(goes ? { bring: picked('bring'), collect: picked('collect') } : none ? { bring: '', collect: '' } : {}) };
+    submit($('day-sheet'), withDay(dayShown, (entry) => ({ ...entry, ...fields })));
+  });
+  $('d-reset').addEventListener('click', () => submit($('day-sheet'), withDay(dayShown, (entry) => ({ ...entry, bring: '', collect: '' }))));
+
+  // The month's suggestions, as they stand on the page, agreed on at once.
+  $('agree').addEventListener('click', () => {
+    const month = shown;
+    const seen = datesIn(month).filter((date) => date >= today()).map(dayOn).filter(isSuggested);
+    if (!seen.length) return;
+    change((p) => seen.reduce((next, day) => withDay(day.date, (entry) => ({ ...entry, bring: entry.bring || day.bring.who?.id, collect: entry.collect || day.collect.who?.id }))(next), p))
+      .then(() => say(plural(T.wasAgreed, seen.length))).catch(() => {});
+  });
+  const turnMonth = (n) => {
+    shown = monthAfter(shown, n);
+    say('');
+    renderMonth();
+    $('list').scrollTop = 0;
+  };
+  $('prev').addEventListener('click', () => turnMonth(-1));
+  $('next').addEventListener('click', () => turnMonth(1));
+
+  // Reading a plan: a file or pasted rows, then whose line, then what each code means.
+  let reading = null;   // { sheets: [{ name, found, texts }], sheet, month, sure, entries }
+  let readTurn = 0;
+  const whyNot = { fileBroken: T.fileBroken, fileLocked: T.fileLocked, fileOld: T.fileOld, fileTooLarge: T.fileTooLarge, fileUnknown: T.fileUnknown };
+
+  function openRead() {
+    if (board.readOnly) return;
+    const who = view.people.filter((x) => x.plan === 'shifts');
+    $('r-who').replaceChildren(...who.map((x) => option(x.id, x.name)));
+    $('r-who-field').hidden = who.length < 2;
+    $('r-text').value = '';
+    $('r-text-field').hidden = true;
+    $('r-name').hidden = true;
+    readTurn++;
+    noPlan();
+    openSheet($('read-sheet'), who.length < 2 ? $('r-choose') : $('r-who'));
+  }
+  function noPlan() {
+    reading = null;
+    $('r-found').hidden = true;
+    $('r-check').hidden = true;
+    $('r-take').hidden = true;
+    $('read-sheet').querySelector('.error').hidden = true;
+  }
+  const readsFor = () => view.people.find((x) => x.id === $('r-who').value);
+
+  /** Read what `load` gives; the name of the file stands beside it, and helps to find its month. */
+  async function read(load, name) {
+    const turn = ++readTurn;
+    noPlan();
+    $('r-name').textContent = name ? fill(T.readingFile, { name }) : '';
+    $('r-name').hidden = !name;
+    try {
+      const all = await load();
+      if (turn !== readTurn) return;   // another file was chosen meanwhile
+      const found = all.map((sheet) => ({ name: sheet.name, found: findDays(sheet), texts: [sheet.name, ...sheet.rows.slice(0, 12).flat(), name] })).filter((x) => x.found);
+      $('r-name').textContent = name;
+      if (!found.length) return sheetError($('read-sheet'), T.noDays);
+      reading = { sheets: found };
+      $('r-sheet').replaceChildren(...found.map((x, i) => option(String(i), x.name || String(i + 1))));
+      $('r-sheet-field').hidden = found.length < 2;
+      // The sheet that has the person's line, or the first.
+      const line = readsFor()?.rosterName;
+      $('r-sheet').value = String(Math.max(0, found.findIndex((x) => line && x.found.lines.concat(x.found.inside).includes(line))));
+      $('r-found').hidden = false;
+      showSheet();
+    } catch (error) {
+      if (turn !== readTurn) return;
+      $('r-name').textContent = name;
+      sheetError($('read-sheet'), whyNot[error.code] ?? T.fileBroken);
+    }
+  }
+
+  function showSheet() {
+    const { found, texts } = reading.sheets[Number($('r-sheet').value)];
+    const { month, sure } = monthOf(found, texts, today());
+    const now = today().slice(0, 7);
+    const near = [...new Set([month, ...[-2, -1, 0, 1, 2, 3, 4, 5, 6].map((n) => monthAfter(now, n))])].sort();
+    $('r-month').replaceChildren(...near.map((m) => option(m, written(`${m}-01`, { month: 'long', year: 'numeric' }))));
+    $('r-month').value = month;
+    $('r-month-field').hidden = sure && found.blocks[0].days.some((d) => d.m && d.y);
+    showLines();
+  }
+
+  function showLines() {
+    const person = readsFor();
+    const { found } = reading.sheets[Number($('r-sheet').value)];
+    $('r-row-label').textContent = fill(T.whichLine, { name: person?.name ?? '' });
+    const group = (label, names, sign) => {
+      const node = el('optgroup');
+      node.label = label;
+      node.append(...names.map((name) => option(sign + name, name)));
+      return node;
+    };
+    $('r-row').replaceChildren(option('', T.choose), group(T.lineNames, found.lines, 'l'), ...(found.inside.length ? [group(T.cellNames, found.inside, 'i')] : []));
+    const all = [...found.lines.map((name) => `l${name}`), ...found.inside.map((name) => `i${name}`)];
+    const same = (name) => all.find((x) => x.slice(1) === name);
+    const parts = all.filter((x) => person && x.slice(1).toLowerCase().split(/[^\p{L}]+/u).includes(person.name.toLowerCase()));
+    $('r-row').value = (person?.rosterName && same(person.rosterName)) || (parts.length === 1 ? parts[0] : '');
+    showCodes();
+  }
+
+  function showCodes() {
+    const person = readsFor();
+    const { found } = reading.sheets[Number($('r-sheet').value)];
+    const line = $('r-row').value;
+    const month = $('r-month').value;
+    $('read-sheet').querySelector('.error').hidden = true;
+    $('r-check').hidden = !line;
+    $('r-take').hidden = !line;
+    if (!line) return;
+    const entries = entriesOf(found, line.slice(1), line[0] === 'i', month);
+    reading.entries = entries;
+    const dates = [...entries.keys()];
+    $('r-count').textContent = dates.length ? plural(T.daysFound, dates.length, { from: shortDay(dates[0]), to: shortDay(dates.at(-1)) }) : T.noDays;
+    const wrong = wrongWeekdays(found, month);
+    $('r-warn').hidden = wrong === 0;
+    $('r-warn').textContent = fill(T.weekdaysWrong, { month: written(`${month}-01`, { month: 'long', year: 'numeric' }) });
+    const codes = new Map();
+    for (const code of entries.values()) if (code) codes.set(code, (codes.get(code) ?? 0) + 1);
+    $('r-codes').replaceChildren(...[...codes].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([code, n]) => {
+      const known = view.codes.find((c) => c.who === person?.id && c.code === code) ?? guessCode(code);
+      return hoursRow({
+        label: code, small: plural(T.times, n), kinds: [['', T.choose], ['work', T.worksFrom], ['off', T.free]], timed: ['work'],
+        kind: !known ? '' : known.off ? 'off' : 'work', from: known?.from, to: known?.to,
+      });
+    }));
+    const blank = [...entries.values()].filter((code) => !code).length;
+    $('r-blank').hidden = blank === 0;
+    $('r-blank').textContent = plural(T.blankDays, blank);
+    $('r-take').hidden = dates.length === 0;
+    $('r-take').textContent = plural(T.takeDays, dates.length);
+  }
+
+  $('read').addEventListener('click', openRead);
+  $('r-choose').addEventListener('click', () => $('r-file').click());
+  $('r-file').addEventListener('change', () => {
+    const file = $('r-file').files[0];
+    $('r-file').value = '';   // so that the same file can be chosen again
+    if (file) read(async () => (file.size > FILE_MAX ? Promise.reject(new FileProblem('fileTooLarge')) : readFile(await file.arrayBuffer())), file.name);
+  });
+  $('r-paste').addEventListener('click', () => {
+    $('r-text-field').hidden = false;
+    $('r-text').focus();
+  });
+  $('r-text').addEventListener('input', () => {
+    const text = $('r-text').value;
+    if (text.trim()) read(async () => readText(text), '');
+    else { readTurn++; noPlan(); }
+  });
+  $('r-who').addEventListener('change', () => { if (reading) showLines(); });
+  $('r-sheet').addEventListener('change', showSheet);
+  $('r-month').addEventListener('change', showCodes);
+  $('r-row').addEventListener('change', showCodes);
+
+  $('read-sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!reading?.entries || $('r-take').hidden) return;
+    const sheet = $('read-sheet');
+    const rows = readRows(sheet, $('r-codes'), T.needCode);
+    if (!rows) return;
+    const who = $('r-who').value;
+    const month = $('r-month').value;
+    const line = $('r-row').value.slice(1);
+    const names = [...$('r-codes').children].map((row) => row.querySelector('b').firstChild.textContent);
+    const codes = rows.map((r, i) => ({ who, code: names[i], ...(r.kind === 'off' ? { off: true } : { from: r.from, to: r.to }) }));
+    const { entries } = reading;
+    submit(sheet, (p) => withShifts(who, entries)({
+      ...p,
+      codes: [...p.codes.filter((c) => c.who !== who || !names.includes(c.code)), ...codes],
+      people: p.people.map((x) => (x.id === who ? { ...x, rosterName: line } : x)),
+    }), () => {
+      reading = null;
+      shown = month;
+      renderMonth();
+      say(fill(T.planTaken, { month: written(`${month}-01`, { month: 'long' }) }));
+    });
+  });
+
+  // The settings: the people, the nursery, its closed days, the activities, the evening reminder.
+  let closedDraft = [];
+
+  function fillPeople() {
+    $('s-people').replaceChildren(...view.people.map((x) => {
+      const button = el('button', 't-button', x.name);
+      button.type = 'button';
+      button.setAttribute('aria-label', fill(T.changePerson, { name: x.name }));
+      button.addEventListener('click', () => openPerson(x));
+      return button;
+    }), (() => {
+      const add = el('button', 't-button', T.addPerson);
+      add.type = 'button';
+      add.addEventListener('click', () => openPerson(null));
+      return add;
+    })());
+  }
+  function removable(node, label, remove) {
+    const button = el('button', 't-button', '×');
+    button.type = 'button';
+    button.setAttribute('aria-label', label);
+    button.addEventListener('click', remove);
+    node.append(button);
+    return node;
+  }
+  function fillClosed() {
+    $('s-closed').replaceChildren(...closedDraft.map((c) => {
+      const text = c.from === c.to ? shortDay(c.from) : `${shortDay(c.from)} – ${shortDay(c.to)}`;
+      const row = el('div', 'row');
+      row.append(el('span', '', text));
+      return removable(row, fill(T.removeWhat, { what: text }), () => {
+        closedDraft = closedDraft.filter((x) => x !== c);
+        fillClosed();
+        $('s-closed-from').focus();
+      });
+    }));
+  }
+  function addTask(activity) {
+    const row = el('div', 'task');
+    row.dataset.id = activity?.id ?? newId();
+    const field = (label, value, type) => {
+      const node = el('label', 'field');
+      const input = el('input', 't-field');
+      input.type = type;
+      if (type === 'number') { input.min = '0'; input.max = '15'; input.step = '0.5'; input.inputMode = 'decimal'; } else input.maxLength = 40;
+      input.value = value;
+      node.append(el('span', '', label), input);
+      return node;
+    };
+    row.append(field(T.activity, activity?.name ?? '', 'text'), field(T.hoursAtHome, String(activity?.hours ?? 3), 'number'), field(T.hoursNext, String(activity?.next ?? 0), 'number'));
+    removable(row, T.removeActivity, () => { row.remove(); $('s-task-add').focus(); });
+    $('s-tasks').append(row);
+    return row;
+  }
+  function openSettings() {
+    if (board.readOnly) return;
+    fillPeople();
+    for (const key of ['open', 'bring', 'bringBy', 'collect', 'close']) $(`s-${key}`).value = view.place[key];
+    $('s-way').value = String(view.place.way);
+    $('s-days').replaceChildren(...[0, 1, 2, 3, 4, 5, 6].map((n) => {
+      const label = el('label', 'check');
+      const box = el('input');
+      box.type = 'checkbox';
+      box.value = String(n);
+      box.checked = view.place.days.includes(n);
+      label.append(box, el('span', '', weekdayName(n, 'short')));
+      return label;
+    }));
+    closedDraft = view.closed.filter((c) => c.to >= today()).sort((a, b) => (a.from < b.from ? -1 : 1));
+    fillClosed();
+    $('s-closed-from').value = '';
+    $('s-closed-to').value = '';
+    $('s-tasks').replaceChildren();
+    view.activities.forEach(addTask);
+    $('s-remind').value = view.remind;
+    openSheet($('settings-sheet'), $('s-people').querySelector('button'));
+  }
+  const weekdayName = (n, length) => written(plus('2024-01-01', n), { weekday: length });   // a Monday
+
+  $('settings').addEventListener('click', openSettings);
+  $('s-closed-add').addEventListener('click', () => {
+    const [from, to] = [$('s-closed-from').value, $('s-closed-to').value || $('s-closed-from').value];
+    if (!isDate(from) || !isDate(to) || to < from) return sheetError($('settings-sheet'), T.needDates, $('s-closed-from'));
+    $('settings-sheet').querySelector('.error').hidden = true;
+    closedDraft = [...closedDraft, { from, to }].sort((a, b) => (a.from < b.from ? -1 : 1));
+    fillClosed();
+    $('s-closed-from').value = '';
+    $('s-closed-to').value = '';
+    $('s-closed-from').focus();
+  });
+  $('s-task-add').addEventListener('click', () => addTask(null).querySelector('input').focus());
+
+  $('settings-sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const sheet = $('settings-sheet');
+    const place = { way: Math.max(0, Math.round(Number($('s-way').value) || 0)), days: [...$('s-days').querySelectorAll('input:checked')].map((b) => Number(b.value)) };
+    for (const key of ['open', 'bring', 'bringBy', 'collect', 'close']) place[key] = $(`s-${key}`).value;
+    const order = [['open', 'bring'], ['bring', 'bringBy'], ['bringBy', 'collect'], ['collect', 'close']].find(([a, b]) => !place[a] || !place[b] || place[a] > place[b]);
+    if (order) return sheetError(sheet, T.needOrder, $(`s-${order[1]}`));
+    // Days typed in but not added yet are meant too.
+    const [from, to] = [$('s-closed-from').value, $('s-closed-to').value || $('s-closed-from').value];
+    const closed = isDate(from) && isDate(to) && to >= from ? [...closedDraft, { from, to }] : closedDraft;
+    const activities = [...$('s-tasks').children].map((row) => {
+      const [name, hours, next] = [...row.querySelectorAll('input')].map((input) => input.value);
+      return { id: row.dataset.id, name: oneLine(name), hours: Math.min(15, Math.max(0, Number(hours) || 0)), next: Math.min(7, Math.max(0, Number(next) || 0)) };
+    }).filter((a) => a.name);
+    const remind = $('s-remind').value || view.remind;
+    submit(sheet, (p) => ({ ...p, place, closed: [...p.closed.filter((c) => c.to < today()), ...closed], activities, remind }));
+  });
+
+  // A person: their name, how they work, the hours that go with it.
+  let editing = null;
+
+  function openPerson(person) {
+    if (board.readOnly) return;
+    editing = person;
+    armed = false;
+    $('person-title').textContent = person ? person.name : T.addPerson;
+    $('p-name').value = person?.name ?? '';
+    const ties = knows() && board.people.length > 0;
+    $('p-is').replaceChildren(option('', T.nobodyHere), ...(ties ? board.people.map((b) => option(b.id, b.name)) : []));
+    $('p-is').value = tiedTo(person) ?? '';
+    $('p-is-field').hidden = !ties;
+    $('p-plan').value = person?.plan ?? 'week';
+    const kinds = [['work', T.worksOut], ['home', T.worksHome], ['off', T.free]];
+    const week = Array.isArray(person?.week) ? person.week : [0, 1, 2, 3, 4].map(() => ({ from: '09:00', to: '17:00' }));
+    $('p-week-rows').replaceChildren(...[0, 1, 2, 3, 4, 5, 6].map((n) => {
+      const day = week[n];
+      return hoursRow({ label: weekdayName(n, 'short'), kinds, timed: ['work', 'home'], kind: !day ? 'off' : day.home ? 'home' : 'work', from: day?.from, to: day?.to });
+    }));
+    $('p-code-rows').replaceChildren(...view.codes.filter((c) => person && c.who === person.id).map((c) => hoursRow({
+      label: c.code, kinds: [['work', T.worksFrom], ['off', T.free]], timed: ['work'], kind: c.off ? 'off' : 'work', from: c.from, to: c.to,
+    })));
+    $('p-way').value = String(Number(person?.way ?? 20) || 0);
+    $('p-sport').checked = person?.sport === true;
+    $('p-delete').hidden = !person;
+    $('p-delete').classList.remove('armed');
+    $('p-delete').textContent = T.delete;
+    personFields();
+    openSheet($('person-sheet'), $('p-name'));
+  }
+  function personFields() {
+    const plan = $('p-plan').value;
+    $('p-week').hidden = plan !== 'week';
+    $('p-codes').hidden = plan !== 'shifts';
+    $('p-codes').querySelector('.lead').textContent = $('p-code-rows').childNodes.length ? T.codesOf : T.codesNone;
+    $('p-more').hidden = plan === 'ask';
+  }
+  $('p-plan').addEventListener('change', personFields);
+
+  $('person-sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const sheet = $('person-sheet');
+    const name = oneLine($('p-name').value);
+    if (!name) return sheetError(sheet, T.needName, $('p-name'));
+    const plan = $('p-plan').value;
+    const id = editing?.id ?? newId();
+    const fields = { name, plan };
+    let codes = null;
+    if (plan === 'week') {
+      const rows = readRows(sheet, $('p-week-rows'), T.needTimes);
+      if (!rows) return;
+      fields.week = rows.map((r) => (r.kind === 'off' ? null : { from: r.from, to: r.to, ...(r.kind === 'home' ? { home: true } : {}) }));
+    }
+    if (plan === 'shifts') {
+      const rows = readRows(sheet, $('p-code-rows'), T.needCode);
+      if (!rows) return;
+      codes = rows.map((r, i) => ({ who: id, code: $('p-code-rows').children[i].querySelector('b').firstChild.textContent, ...(r.kind === 'off' ? { off: true } : { from: r.from, to: r.to }) }));
+    }
+    if (plan !== 'ask') Object.assign(fields, { way: Math.max(0, Math.round(Number($('p-way').value) || 0)), sport: $('p-sport').checked || undefined });
+    const is = $('p-is-field').hidden ? null : $('p-is').value;
+    submit(sheet, (p) => {
+      const people = p.people.some((x) => x.id === id) ? p.people : [...p.people, { id }];
+      return {
+        ...p,
+        people: people.map((x) => {
+          const next = { ...x, ...(x.id === id ? fields : {}) };
+          if (is !== null && (x.id === id || (is && x.is === is))) next.is = x.id === id && is ? is : undefined;   // one name each
+          return Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined));
+        }),
+        codes: codes ? [...p.codes.filter((c) => c.who !== id || !codes.some((own) => own.code === c.code)), ...codes] : p.codes,
+      };
+    });
+  });
+
+  $('p-delete').addEventListener('click', () => {
+    if (!editing) return;
+    if (!armed) {   // the board has no confirm(): the first press asks, the second deletes
+      armed = true;
+      $('p-delete').classList.add('armed');
+      $('p-delete').textContent = T.deleteSure;
+      return;
+    }
+    const { id } = editing;
+    submit($('person-sheet'), (p) => p.days.reduce((next, day) => withDay(day.date, (entry) => ({
+      ...entry,
+      bring: entry.bring === id ? '' : entry.bring,
+      collect: entry.collect === id ? '' : entry.collect,
+      work: (entry.work ?? []).filter((w) => w.who !== id),
+      sport: (entry.sport ?? []).filter((s) => s.who !== id),
+    }))(next), { ...p, people: p.people.filter((x) => x.id !== id), codes: p.codes.filter((c) => c.who !== id), rosters: p.rosters.filter((r) => r.who !== id) }));
+  });
+
+  $('start').addEventListener('click', () => openPerson(null));
+  for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', closeSheet);
+  for (const sheet of document.querySelectorAll('.sheet')) {
+    sheet.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeSheet(); });
+  }
+
+  board.onData((data) => {
+    stored = parts(data);
+    loaded = true;
+    const json = JSON.stringify(data);
+    for (const own of pending) own.seen.push(json);
+    pending = pending.filter((own) => !own.stored);   // a stored change is in this data (rarely: the next)
+    show();
+  });
+  // Its people known or changed: Today is said again, for the person looking. Older boards have none.
+  if (typeof board.onPeople === 'function') board.onPeople(render);
+  // The next day comes on also while nobody touches the board.
+  setInterval(render, 15 * 60 * 1000);
+</script>
+</body>
+</html>
