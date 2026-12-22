@@ -22,6 +22,7 @@ import type {
   ThemePalette,
   ThemeStyle,
 } from './types.ts';
+import { STYLE_LOOKS, wornTheme } from './looks.ts';
 
 /**
  * The standard look: the `calm` style in light, on the mist gradient, with a stone-grey accent.
@@ -687,10 +688,12 @@ function own<T>(table: Readonly<Record<string, T>>, key: unknown): T | undefined
   return typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined;
 }
 
-export function resolveTheme(theme: ThemeFile, systemPrefersDark: boolean): ThemeTokens {
+export function resolveTheme(file: ThemeFile, systemPrefersDark: boolean): ThemeTokens {
   // A style that is missing or unknown is the standard look's; validateTheme never leaves one out.
-  const style: ThemeStyle = own(STYLE_PRESETS, theme.style) ? theme.style : DEFAULT_THEME.style;
+  const style: ThemeStyle = own(STYLE_PRESETS, file.style) ? file.style : DEFAULT_THEME.style;
   const preset = STYLE_PRESETS[style];
+  const look = STYLE_LOOKS[style];
+  const theme = wornTheme({ ...file, style });
   const mode = themeScheme({ mode: theme.mode, style }, systemPrefersDark);
   const plate = own(COLOR_PLATES, theme.palette);
   const palette = plate ? plate[mode] : preset[mode];
@@ -747,7 +750,7 @@ export function resolveTheme(theme: ThemeFile, systemPrefersDark: boolean): Them
     ...colours,
     border: palette.border,
     radius: theme.radius ?? preset.radius,
-    font: own(FONT_STACKS, theme.font ?? preset.font) ?? FONT_STACKS.system,
+    font: (theme.font === undefined ? look.font : undefined) ?? own(FONT_STACKS, theme.font ?? preset.font) ?? FONT_STACKS.system,
     gap: own(GAPS, theme.density) ?? GAPS.comfortable,
     density: theme.density,
     fontSize,

@@ -7,6 +7,8 @@
 
 :root {
   --board-gap: 16px;
+  /* Between tiles. A look may set another; the tiles keep `--board-gap`, which many use for their own edges. */
+  --grid-gap: var(--board-gap);
 
   --row: 88px;
   --bar: 36px;
@@ -759,7 +761,7 @@ a {
 .grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: var(--board-gap);
+  gap: var(--grid-gap);
 }
 
 .grid {
@@ -1314,7 +1316,7 @@ button.tile-collapse:disabled {
   }
 
   .grid[data-narrow]:not([data-arranging]) > .cell {
-    --frame-h: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap) - var(--bar-row));
+    --frame-h: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--grid-gap) - var(--bar-row));
     height: auto;
   }
 
@@ -3686,7 +3688,7 @@ a.menu-item {
 .shared-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: var(--board-gap);
+  gap: var(--grid-gap);
   align-items: start;
 }
 
@@ -3699,7 +3701,7 @@ a.menu-item {
 }
 
 .shared-item > .tile {
-  height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap));
+  height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--grid-gap));
 }
 
 .shared-caption {
@@ -8381,7 +8383,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 
 .grid[data-arranging] {
   /* Room to drop a tile below the last row. */
-  padding-bottom: calc(var(--row) + var(--board-gap));
+  padding-bottom: calc(var(--row) + var(--grid-gap));
 }
 
 .grid[data-arranging] .cell {
@@ -8955,7 +8957,7 @@ pre.routine-change-before {
     grid-column: 1;
     grid-row: auto;
     order: var(--order);
-    height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap));
+    height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--grid-gap));
   }
 
   /* A tile collapsed to its bar is as high as its bar, and the column closes up below it. */

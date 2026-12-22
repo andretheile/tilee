@@ -1,0 +1,73 @@
+// What a style changes besides its colours, corners and font (theme.ts): the few parts of a look
+// that code has to know. Everything else of a look is CSS, `:root[data-style='<key>']` in the
+// shell's own file for it (shell/src/looks/) and `tile` here for the tiles.
+//
+// No component asks for a style by its name: it reads the look's field. A look that puts a part of
+// the page somewhere else adds a field here that says so, and the component reads that field.
+//
+// The styles from before this table have no entry in it beyond their place in the picker, and look
+// as they always did (hub/test/theme.test.ts).
+
+import type { ThemeFile, ThemeStyle } from './types.ts';
+
+/** A setting of theme.json that a look may bring itself. */
+export type LookSetting = 'palette' | 'accent' | 'font' | 'radius' | 'density' | 'background';
+
+/** One font file of a look, in shell/src/looks/fonts/. */
+export interface LookFont {
+  family: string;
+  /** The file's name there. */
+  file: string;
+  /** As `@font-face` takes it: `400`, or `200 800` for a variable font. */
+  weight: string;
+}
+
+export interface StyleLook {
+  /** In the picker under "Earlier styles". */
+  earlier?: true;
+  /** The font stack of its text, where the person chose no font. Its first name is one of `fonts`. */
+  font?: string;
+  /** The fonts it brings: the page loads each file once, for itself and for its tiles. */
+  fonts?: readonly LookFont[];
+  /**
+   * What it brings itself: the settings do not offer it, and what theme.json holds of it does not
+   * show while the look does (wornTheme). It stays in the file and shows again after the look.
+   */
+  own?: readonly LookSetting[];
+  /**
+   * CSS for its tiles, after the SDK's base in the same lowest layer (`board`), so that a tile's own
+   * rules win over it as they win over the base. It styles the SDK's own parts (`t-` classes) and
+   * the body, and uses the `--board-*` variables.
+   */
+  tile?: string;
+}
+
+export const STYLE_LOOKS: Record<ThemeStyle, StyleLook> = {
+  calm: {},
+  contrast: {},
+  atelier: { earlier: true },
+  clean: { earlier: true },
+  paper: { earlier: true },
+  soft: { earlier: true },
+  neon: { earlier: true },
+};
+
+/** The CSS a tile gets for the board's style; empty for a style that has none. */
+export function tileLook(style: ThemeStyle): string {
+  return STYLE_LOOKS[style].tile ?? '';
+}
+
+/** `theme` as its style shows it: without what the look brings itself. The same object where it brings nothing. */
+export function wornTheme(theme: ThemeFile): ThemeFile {
+  const own = STYLE_LOOKS[theme.style].own;
+  if (!own?.length) return theme;
+  const worn = { ...theme };
+  for (const setting of own) {
+    if (setting === 'background') {
+      worn.background = { kind: 'none' };
+      worn.tileOpacity = 1;
+    } else if (setting === 'density') worn.density = 'comfortable';
+    else delete worn[setting];
+  }
+  return worn;
+}
