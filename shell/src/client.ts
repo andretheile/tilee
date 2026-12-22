@@ -70,6 +70,7 @@ import {
   type DataResponse,
   type EmbedHostsResponse,
   type HistoryResponse,
+  type EarlierContentsResponse,
   type InternetSettings,
   type NewAccountsResponse,
   type AdminAccountsResponse,
@@ -171,7 +172,7 @@ import {
 } from '@tilee/hub/shared';
 import { withoutTile } from './folders.ts';
 import { errorText, secretNameText } from './i18n/errors.ts';
-import { language, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
+import { languageMeant, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
 import { firstFree } from './layout.ts';
 import { sameSaid, withFinished, type TodayDone } from './today.ts';
 import { saidText, toldText, type Told } from './i18n/said.ts';
@@ -209,6 +210,13 @@ interface WidgetHistoryView {
   data: WidgetHistoryResponse | null;
   /** The hub has no history of this widget yet (a widget not committed, or one whose history the workspace has not reported). */
   missing: boolean;
+  error: string | null;
+}
+
+/** A tile's earlier contents: loading (neither), loaded, or failed. */
+interface WidgetContentsView {
+  name: string;
+  data: EarlierContentsResponse | null;
   error: string | null;
 }
 
@@ -320,6 +328,8 @@ export interface ClientState {
   historyError: string | null;
   /** The history of the widget whose History is open, kept current while it is. */
   widgetHistory: WidgetHistoryView | null;
+  /** The earlier contents of the tile whose History is open. */
+  widgetContents: WidgetContentsView | null;
   triggers: readonly TriggerState[];
   /** Server mode: the audience of each of the user's shared widgets (for badges). */
   shares: SharesResponse | null;
@@ -835,6 +845,12 @@ const ERROR_REPORTS_PER_WINDOW = 5;
 const ERROR_REPORT_WINDOW_MS = 30_000;
 /** Widget URLs are valid for 12 hours in server mode; fetch fresh ones well before. */
 const URL_REFRESH_MS = 60 * 60 * 1000;
+/**
+ * The board is asked for again after an event changed it in place while its answer was on the way
+ * (see #boardHeard); one such follow-up starts at most this often, so that a steady stream of events
+ * (an agent that writes a tile's file again and again) does not become a steady stream of requests.
+ */
+const BOARD_AGAIN_MS = 1000;
 /** The page asks for its notices again this often while it is open, besides the `notices` events. */
 const NOTICES_EVERY_MS = 60 * 60 * 1000;
 /**
@@ -1145,7 +1161,7 @@ type Reload = 'always' | 'server' | 'loaded';
  * `event` is the event after which it loads again, `on` when; `resync` when a resync loads it again,
  * after the event stream was down (none: never).
  */
-type Load = ({ path: string; error?: 'sharedError' | 'routinesError' } | { load: 'loadTileChats' | 'loadHistory' | 'loadWidgetHistory' }) & {
+type Load = ({ path: string; error?: 'sharedError' | 'routinesError' } | { load: 'loadTileChats' | 'loadHistory' | 'loadWidgetHistory' | 'loadWidgetContents' }) & {
   event?: string;
   on?: Reload;
   resync?: Reload;
@@ -1165,6 +1181,8 @@ const LOADS = {
   tileChats: { load: 'loadTileChats', event: 'tile-chats', on: 'loaded', resync: 'loaded' },
   history: { load: 'loadHistory', event: 'history', on: 'loaded', resync: 'loaded' },
   widgetHistory: { load: 'loadWidgetHistory', event: 'history', on: 'loaded', resync: 'loaded' },
+  // Its earlier contents: a `data` event of that tile loads them again.
+  widgetContents: { load: 'loadWidgetContents', resync: 'loaded' },
   // The model settings, changed in the settings or with a chat command.
   models: { path: '/api/agents/models', event: 'models', on: 'loaded', resync: 'loaded' },
   routines: { path: '/api/routines', error: 'routinesError', event: 'routines', on: 'loaded', resync: 'loaded' },
@@ -1201,6 +1219,7 @@ function firstState(): ClientState {
     history: null,
     historyError: null,
     widgetHistory: null,
+    widgetContents: null,
     triggers: [],
     shares: null,
     lists: null,
@@ -1317,6 +1336,7 @@ export class BoardClient implements DataSource {
   readonly #earlyOutcomes = new Map<string, TriggerOutcome>();
   /** Loads of a widget's history started. */
   #widgetHistoryLoads = 0;
+  #widgetContentsLoads = 0;
   /** Who waits for the outcome of a trigger: setting or deleting a secret. */
   readonly #outcomeWaiters = new Map<string, (outcome: TriggerOutcome) => void>();
   /** Steps of a connection that arrived before the hub's answer to starting it. */
@@ -1341,6 +1361,15 @@ export class BoardClient implements DataSource {
   #boardRequest = 0;
   /** The refreshes the stream told of since the last request for the board began: its answer may be older than they are. */
   #refreshedSince: Record<string, RefreshStatus> = {};
+  /**
+   * How many other events changed `state.board` in place so far (a widget's revision, the workspace).
+   * An answer of `refreshBoard` replaces the whole board, so one whose request began before such an
+   * event may not have it: the board is asked for once more (#boardAgain).
+   */
+  #boardHeard = 0;
+  #boardAgain: number | undefined;
+  /** When the last of those follow-ups began. */
+  #boardAgainAt = 0;
   #running = false;
   /** A request for the notices is on its way; `#noticesAgain`: one more is asked for after it. */
   #noticesLoading = false;
@@ -1385,6 +1414,7 @@ export class BoardClient implements DataSource {
     this.#forgetDone();
     window.clearTimeout(this.#retry);
     window.clearTimeout(this.#urlTimer);
+    window.clearTimeout(this.#boardAgain);
     window.clearTimeout(this.#noticesSoon);
     this.#noticesSoon = undefined;
     window.clearInterval(this.#noticesHourly);
@@ -1402,6 +1432,18 @@ export class BoardClient implements DataSource {
   readonly #onVisibility = (): void => {
     if (document.visibilityState === 'visible') void this.loadNotices();
     else this.settleToday(true);
+  };
+
+  /**
+   * A wall found that the hub answers while its stream is gone, or may be dead without the browser
+   * knowing (Wall.tsx): the stream opens anew, or the board that never came is asked for again.
+   */
+  readonly reconnect = (): void => {
+    if (!this.#running) return;
+    if (this.#state.auth === 'unknown') return void this.refreshBoard();
+    window.clearTimeout(this.#retry);
+    this.#set({ connection: 'reconnecting' });
+    this.#connect();
   };
 
   #disconnect(): void {
@@ -1422,6 +1464,13 @@ export class BoardClient implements DataSource {
       this.#set({ connection: 'live' });
       // Anything may have changed while the stream was down, also before it was ever up.
       if (resync) this.#resync();
+      else {
+        // The first time the stream is up: what the hub said between the page's first reads and now
+        // went past it. The board changes the most then (the page's own first requests make the
+        // hub tell it), and so does the data its tiles read; the rest loads again with the next event.
+        void this.refreshBoard();
+        this.#reloadData();
+      }
     };
     events.onerror = () => {
       if (!this.#wasLive) this.#missedFirst = true;
@@ -1455,11 +1504,13 @@ export class BoardClient implements DataSource {
       if (view !== undefined && view !== board?.view) return;
       const widget = board?.widgets[name];
       if (!board || !widget || widget.revision === revision) return;
+      this.#boardHeard++;
       this.#set({ board: { ...board, widgets: { ...board.widgets, [name]: { ...widget, revision } } } });
     });
     on<{ name: string; data: unknown; updatedAt: string; by?: DataBy }>('data', ({ name, data, updatedAt, by }) => {
       this.#apply(name, { data, updatedAt, by: by ?? null });
       this.#linesFollow(name);
+      if (this.#state.widgetContents?.name === name) void this.loadWidgetContents();
     });
     on<WorkspaceStatus>('workspace', (workspace) => {
       this.#setWorkspace(workspace);
@@ -1502,6 +1553,7 @@ export class BoardClient implements DataSource {
     on<{ ref: string; revision: string }>('shared-widget', ({ ref, revision }) => {
       const { board, shared } = this.#state;
       const widget = board?.widgets[ref];
+      if (board && widget) this.#boardHeard++;
       this.#set({
         board: board && widget ? { ...board, widgets: { ...board.widgets, [ref]: { ...widget, revision } } } : board,
         shared: shared ? { widgets: shared.widgets.map((w) => (w.ref === ref ? { ...w, revision } : w)) } : shared,
@@ -1604,7 +1656,7 @@ export class BoardClient implements DataSource {
     // Whatever shows the library, a connector's tiles, or the assistant's tables and the kept originals loads them again.
     const { libraryStamp, connectorsStamp, tablesAndKeptStamp } = this.#state;
     this.#set({ libraryStamp: libraryStamp + 1, connectorsStamp: connectorsStamp + 1, tablesAndKeptStamp: tablesAndKeptStamp + 1 });
-    for (const name of this.#data.keys()) void this.#fetchData(name);
+    this.#reloadData();
   }
 
   #reloadSharing(): void {
@@ -1620,6 +1672,7 @@ export class BoardClient implements DataSource {
     window.clearTimeout(this.#todayTimer);
     this.#forgetDone();
     window.clearTimeout(this.#urlTimer);
+    window.clearTimeout(this.#boardAgain);
     window.clearTimeout(this.#noticesSoon);
     this.#noticesSoon = undefined;
     this.#data.clear();
@@ -1639,6 +1692,9 @@ export class BoardClient implements DataSource {
     const request = ++this.#boardRequest;
     this.#refreshedSince = {};
     const view = this.#state.view;
+    // This answer is the newest word on everything an event changed before the request began.
+    const heard = this.#boardHeard;
+    window.clearTimeout(this.#boardAgain);
     try {
       // While the server restarts this waits quietly; the banner says so (reach.ts).
       const res = await hubGet(`/api/board${view === 'published' ? '?view=published' : ''}`, { headers: { Accept: 'application/json' } });
@@ -1652,6 +1708,8 @@ export class BoardClient implements DataSource {
       const board = withRefreshes(answer, this.#refreshedSince);
       const firstLoad = this.#state.auth !== 'signed-in';
       this.#set({ board, loadError: null, auth: 'signed-in' });
+      // An event that changed the board while this answer was on its way may be missing from it: ask once more.
+      if (heard !== this.#boardHeard) this.#askBoardAgain();
       if (board.mode === 'server' && board.user) this.#reportsOnBoard(board.user, board.arranged?.at ?? null);
       this.#reconcileEdits();
       this.#flushOutbox();
@@ -1673,6 +1731,18 @@ export class BoardClient implements DataSource {
         this.#set({ loadError: errorWords(error) });
       }
     }
+  }
+
+  /** The board is asked for again, at once unless a follow-up began less than BOARD_AGAIN_MS ago. */
+  #askBoardAgain(): void {
+    window.clearTimeout(this.#boardAgain);
+    this.#boardAgain = window.setTimeout(
+      () => {
+        this.#boardAgainAt = Date.now();
+        void this.refreshBoard();
+      },
+      Math.max(0, this.#boardAgainAt + BOARD_AGAIN_MS - Date.now()),
+    );
   }
 
   /** Server mode: show the owner's draft (the default) or the published board. */
@@ -1699,11 +1769,12 @@ export class BoardClient implements DataSource {
         () => {},
       );
       // The account's language; while it has none, the page's (this browser's choice, else its
-      // languages) is saved to it the first time a page learns it. The hub saves it only while the
+      // languages) is saved to it the first time a page learns it: the one it should be in, also when
+      // the German texts did not come and it is in English for now. The hub saves it only while the
       // account still has none, and answers the one it has: one set meanwhile stays, and is shown.
       if (chosen) setLanguage(chosen);
       else
-        void this.#call<MeResponse>('PUT', '/api/me', { language: language(), ifNone: true }).then(
+        void this.#call<MeResponse>('PUT', '/api/me', { language: languageMeant(), ifNone: true }).then(
           (now) => {
             if (now.language) setLanguage(now.language);
           },
@@ -1751,6 +1822,7 @@ export class BoardClient implements DataSource {
   /** The workspace as the hub says it is now, wherever the page keeps it. */
   #setWorkspace(workspace: WorkspaceStatus): void {
     const { board, history } = this.#state;
+    if (board) this.#boardHeard++;
     this.#set({
       board: board ? { ...board, workspace } : board,
       history: history ? { ...history, workspace } : history,
@@ -2036,7 +2108,7 @@ export class BoardClient implements DataSource {
 
   /** Asks for a code to `address`; its mail is in the page's language. */
   startCode(body: { purpose: 'signup'; invite?: string; address: string } | { purpose: 'reset'; address: string }): Promise<CodeStarted> {
-    return send<CodeStarted>('POST', '/api/codes', { ...body, language: language() });
+    return send<CodeStarted>('POST', '/api/codes', { ...body, language: languageMeant() });
   }
 
   /** The code this browser holds, so that a reloaded page goes on; null when it holds none. */
@@ -2071,7 +2143,7 @@ export class BoardClient implements DataSource {
    * the page has (termsHash).
    */
   async signUp(account: { handle: string; name: string; password?: string; terms?: string }): Promise<void> {
-    const { user } = await send<MeResponse>('POST', '/api/signup', { ...account, language: language() });
+    const { user } = await send<MeResponse>('POST', '/api/signup', { ...account, language: languageMeant() });
     await this.#signedIn(user);
   }
 
@@ -2083,7 +2155,7 @@ export class BoardClient implements DataSource {
 
   /** The password, then a code to the new address. */
   startAddress(address: string, password: string): Promise<AddressStarted> {
-    return send<AddressStarted>('POST', '/api/me/address', { address, password, language: language() });
+    return send<AddressStarted>('POST', '/api/me/address', { address, password, language: languageMeant() });
   }
 
   resendAddress(): Promise<CodeResent> {
@@ -2145,7 +2217,7 @@ export class BoardClient implements DataSource {
   /** `terms` as for signUp. */
   async acceptInvite(code: string, account: { handle: string; name: string; password?: string; terms?: string }): Promise<void> {
     // The new account gets the language its invitation's page was in.
-    const { user } = await send<MeResponse>('POST', `/api/invites/${encodeURIComponent(code)}/accept`, { ...account, language: language() });
+    const { user } = await send<MeResponse>('POST', `/api/invites/${encodeURIComponent(code)}/accept`, { ...account, language: languageMeant() });
     await this.#signedIn(user);
   }
 
@@ -2205,6 +2277,51 @@ export class BoardClient implements DataSource {
       else if (error instanceof HubError && error.code === 'unknown_widget') settle({ data: null, missing: true, error: null });
       else settle({ data: this.#state.widgetHistory?.data ?? null, missing: false, error: errorWords(error) });
     }
+  }
+
+  // --- what was in a tile before -----------------------------------------------------------
+
+  /** Opens the earlier contents of the person's tile `name`: they load now, and again when its data changes. */
+  openWidgetContents(name: string): Promise<void> {
+    this.#set({ widgetContents: { name, data: null, error: null } });
+    return this.loadWidgetContents();
+  }
+
+  closeWidgetContents(name: string): void {
+    if (this.#state.widgetContents?.name === name) this.#set({ widgetContents: null });
+  }
+
+  async loadWidgetContents(): Promise<void> {
+    const name = this.#state.widgetContents?.name;
+    if (!name) return;
+    // Only the last load counts, as for the versions.
+    const load = ++this.#widgetContentsLoads;
+    const settle = (data: EarlierContentsResponse | null, error: string | null) => {
+      if (load === this.#widgetContentsLoads && this.#state.widgetContents?.name === name) this.#set({ widgetContents: { name, data, error } });
+    };
+    try {
+      settle(await this.#call<EarlierContentsResponse>('GET', `/api/widgets/${encodeURIComponent(name)}/contents`), null);
+    } catch (error) {
+      settle(this.#state.widgetContents?.data ?? null, errorWords(error));
+    }
+  }
+
+  /** Puts earlier contents of the tile back, over the version `base` the person looks at. `otherVersion`: also in another form than the tile reads now. */
+  async putBackContents(name: string, id: number, base: string, otherVersion: boolean): Promise<void> {
+    await this.#call<PutDataResponse>('POST', `/api/widgets/${encodeURIComponent(name)}/contents/${id}/restore`, { base, ...(otherVersion ? { otherVersion } : {}) });
+  }
+
+  /** Undoes what `run` changed in `tile`, one of the person's or `@owner/name`. */
+  async undoContents(tile: string, run: string, otherVersion: boolean): Promise<void> {
+    const ref = parseWidgetRef(tile);
+    const at = ref ? `/api/shared/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.name)}` : `/api/widgets/${encodeURIComponent(tile)}`;
+    await this.#call<PutDataResponse>('POST', `${at}/contents/undo`, { run, ...(otherVersion ? { otherVersion } : {}) });
+  }
+
+  /** Deletes the tile's earlier contents; what is in it now stays. */
+  async deleteWidgetContents(name: string): Promise<void> {
+    await this.#call<{ deleted: number }>('DELETE', `/api/widgets/${encodeURIComponent(name)}/contents`);
+    await this.loadWidgetContents();
   }
 
   /**
@@ -4650,6 +4767,19 @@ export class BoardClient implements DataSource {
     const cached = this.#data.get(name);
     if (cached) return Promise.resolve(cached);
     return this.#fetchData(name);
+  }
+
+  /**
+   * Reads again what the tiles read: the data stored and the data on its way. A request on its way
+   * may have begun before the stream was up, and so may not have what changed since, so another
+   * one follows it.
+   */
+  #reloadData(): void {
+    for (const name of new Set([...this.#data.keys(), ...this.#inflight.keys()])) {
+      const running = this.#inflight.get(name);
+      if (running) void running.then(() => this.#fetchData(name));
+      else void this.#fetchData(name);
+    }
   }
 
   #fetchData(name: string): Promise<DataEntry> {

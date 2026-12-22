@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig, OPERATOR_FILE_MAX_BYTES, type HubConfig } from '../src/config.ts';
 import { readOperatorFile } from '../src/operator-texts.ts';
@@ -19,11 +19,14 @@ import { isReservedHandle, RESERVED_HANDLES, TERMS_ADDRESSES, TERMS_LIST_SHOWN }
 import { helpFacts, UNKNOWN_FACTS } from '../../shell/src/help.ts';
 import { helpDe } from '../../shell/src/i18n/help/de.ts';
 import { helpEn } from '../../shell/src/i18n/help/en.ts';
-import { setLanguage } from '../../shell/src/i18n/index.ts';
+import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
 import type { SigninOptions } from '../src/shared/types.ts';
 import { freePort, removeTempDirs, tempDir } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
 import { createWorld, type World } from './world.ts';
+
+// The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.
+beforeAll(loadGerman);
 
 const MAIN = path.join(import.meta.dirname, '..', 'src', 'main.ts');
 // Markup, a line end of Windows and a letter outside ASCII: the hash is of the bytes as they are.

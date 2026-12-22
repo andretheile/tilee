@@ -52,6 +52,7 @@ import { secureDelete, transaction } from './accounts.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import {
   beforeRun,
+  changesOfRun,
   dropAll,
   dropEarlier,
   dropOld,
@@ -64,6 +65,8 @@ import {
   keepBefore,
   listEarlier,
   oneEarlier,
+  presentWriter,
+  runStands,
   UNKNOWN_WRITER,
   type DataWriter,
   type EarlierRecord,
@@ -461,6 +464,24 @@ export class DataStore {
   beforeRun(user: string, widget: string, run: string, by: string | null): ReturnType<typeof beforeRun> {
     assertWidget(widget);
     return beforeRun(this.#db(user), widget, run, by, this.#now());
+  }
+
+  /** What a run changed in the widget's data (changesOfRun, earlier-data.ts); null when nothing is kept of it. */
+  changesOfRun(user: string, widget: string, run: string, by: string | null): ReturnType<typeof changesOfRun> {
+    assertWidget(widget);
+    return changesOfRun(this.#db(user), widget, run, by, this.#now());
+  }
+
+  /** How a run's change of the widget's data stands: still to be undone, put back, or no longer kept. */
+  runStands(user: string, widget: string, run: string, by: string | null): ReturnType<typeof runStands> {
+    assertWidget(widget);
+    return runStands(this.#db(user), widget, run, by, this.#now());
+  }
+
+  /** Who wrote what the widget's data is now; null when that is not known. */
+  presentWriter(user: string, widget: string): ReturnType<typeof presentWriter> {
+    assertWidget(widget);
+    return presentWriter(this.#db(user), widget);
   }
 
   /** Deletes a widget's earlier contents, their bytes included; its data stays. Returns how many went. */

@@ -21,6 +21,7 @@
 
 import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { oneLine } from '@tilee/rules/text';
+import { CHANGE_LISTS_MAX, CHANGE_NAME_MAX } from '@tilee/rules/data-changes';
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { choicesFor, INTERNET_DEFAULTS, isModelName, MODEL_DEFAULTS, type ModelSettings } from './models.ts';
@@ -46,6 +47,7 @@ import {
   tileConversation,
   tileOfConversation,
   WIDGET_NAME_PATTERN,
+  WIDGET_REF_PATTERN,
   type ChatMode,
   type InternetLevel,
   type Said,
@@ -58,9 +60,12 @@ import {
   type ChatResponse,
   type ChatRun,
   type Conversation,
+  type DataChanges,
+  type ListChanges,
   type OfferCard,
   type PostMessageResponse,
   type RoutineRef,
+  type RunContents,
   type RunErrorKind,
   type RunKind,
   type RunAgentName,
@@ -311,6 +316,8 @@ interface ChatHubOptions {
   onSettings?(user: string): void;
   /** Whether the user's widget is in this server's gallery now (an entry of theirs that no administrator removed). */
   offered?(user: string, widget: string): boolean;
+  /** What the run changed in the contents of `tile`, a tile of the user's or `@owner/name`; null when nothing is kept of it. */
+  contentsChanged?(user: string, tile: string, run: string): { changes: DataChanges | null } | null;
   /** How many routines the run proposed or changed that still wait for the user. */
   proposals?(user: string, run: string): number;
   /** Whether the user allowed this routine: a routine's run starts only then. */
@@ -371,7 +378,8 @@ const routineOf = (id: string | null, title: string | null): RoutineRef | undefi
 /**
  * What stands under an agent's answer besides its text, as `chat_messages.offers` keeps it (and
  * `chat_runs.offers` while the run goes): the offer cards, the tiles the run prepared a copy for
- * others of, the tiles in the gallery it changed, and the next steps it suggests. Stored as the
+ * others of, the tiles in the gallery it changed, those whose contents it changed, and the next steps
+ * it suggests. Stored as the
  * list of cards alone where there is nothing else (as every answer until the others were added),
  * else as an object of them.
  */
@@ -381,6 +389,8 @@ export interface AnswerParts {
   changedOffered?: string[];
   /** The tiles whose instructions for the assistant the run changed. */
   playbooks?: string[];
+  /** The tiles whose contents the run changed, and what: never in an archive (withoutContents). */
+  contents?: RunContents[];
   next?: string[];
 }
 
@@ -406,17 +416,19 @@ export function answerPartsOf(raw: string | null): AnswerParts {
       return offers ? { offers } : {};
     }
     if (!parsed || typeof parsed !== 'object') return {};
-    const { offers, prepared, changedOffered, playbooks, next } = parsed as Record<string, unknown>;
+    const { offers, prepared, changedOffered, playbooks, contents, next } = parsed as Record<string, unknown>;
     const cards = cardsOf(offers);
     const copies = widgetsOf(prepared);
     const changed = widgetsOf(changedOffered);
     const instructions = widgetsOf(playbooks);
+    const written = contentsOf(contents);
     const steps = Array.isArray(next) ? next.filter((t): t is string => typeof t === 'string' && nextStepProblem(t) === null).slice(0, NEXT_STEPS_MAX) : [];
     return {
       ...(cards ? { offers: cards } : {}),
       ...(copies ? { prepared: copies } : {}),
       ...(changed ? { changedOffered: changed } : {}),
       ...(instructions ? { playbooks: instructions } : {}),
+      ...(written ? { contents: written } : {}),
       ...(steps.length ? { next: steps } : {}),
     };
   } catch {
@@ -430,15 +442,57 @@ export function answerPartsJson(parts: AnswerParts): string | null {
   const prepared = parts.prepared?.slice(0, ANSWER_TILES_MAX) ?? [];
   const changedOffered = parts.changedOffered?.slice(0, ANSWER_TILES_MAX) ?? [];
   const playbooks = parts.playbooks?.slice(0, ANSWER_TILES_MAX) ?? [];
+  const contents = contentsOf(parts.contents) ?? [];
   const next = parts.next?.slice(0, NEXT_STEPS_MAX) ?? [];
-  if (prepared.length === 0 && changedOffered.length === 0 && playbooks.length === 0 && next.length === 0) return offers.length > 0 ? JSON.stringify(offers) : null;
+  if (prepared.length === 0 && changedOffered.length === 0 && playbooks.length === 0 && contents.length === 0 && next.length === 0) return offers.length > 0 ? JSON.stringify(offers) : null;
   return JSON.stringify({
     ...(offers.length ? { offers } : {}),
     ...(prepared.length ? { prepared } : {}),
     ...(changedOffered.length ? { changedOffered } : {}),
     ...(playbooks.length ? { playbooks } : {}),
+    ...(contents.length ? { contents } : {}),
     ...(next.length ? { next } : {}),
   });
+}
+
+/** An answer's parts as an archive has them: without what its run changed in tiles, which is not in one either. */
+export function withoutContents(raw: string | null): string | null {
+  const { contents: _, ...parts } = answerPartsOf(raw);
+  return answerPartsJson(parts);
+}
+
+/** Under an answer stand at most this many names of one kind of change, of at most this many lists. */
+const ANSWER_NAMES_MAX = 3;
+const ANSWER_LISTS_MAX = Math.min(3, CHANGE_LISTS_MAX);
+const CHANGE_KINDS = ['added', 'removed', 'ticked', 'unticked', 'changed'] as const;
+
+/** The tiles whose contents a run changed, only well-formed ones and within the limits. */
+function contentsOf(value: unknown): RunContents[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const tiles = (value as unknown[]).flatMap((one): RunContents[] => {
+    const { tile, changes } = (one ?? {}) as { tile?: unknown; changes?: unknown };
+    if (typeof tile !== 'string' || !(WIDGET_NAME_PATTERN.test(tile) || WIDGET_REF_PATTERN.test(tile))) return [];
+    return [{ tile, changes: changesOf(changes) }];
+  });
+  return tiles.length > 0 ? tiles.slice(0, ANSWER_TILES_MAX) : undefined;
+}
+
+function changesOf(value: unknown): DataChanges | null {
+  const { lists, other } = (value ?? {}) as { lists?: unknown; other?: unknown };
+  if (!Array.isArray(lists)) return null;
+  const kept = (lists as unknown[]).flatMap((one): ListChanges[] => {
+    const raw = (one ?? {}) as Record<string, unknown>;
+    if (typeof raw.list !== 'string') return [];
+    const list: ListChanges = { list: raw.list.slice(0, CHANGE_NAME_MAX) };
+    for (const kind of CHANGE_KINDS) {
+      const { count, names } = (raw[kind] ?? {}) as { count?: unknown; names?: unknown };
+      if (!Number.isSafeInteger(count) || (count as number) < 1 || !Array.isArray(names)) continue;
+      const texts = names.filter((n): n is string => typeof n === 'string' && n !== '' && [...n].length <= CHANGE_NAME_MAX && !CONTROL_OR_BIDI.test(n));
+      list[kind] = { count: count as number, names: texts.slice(0, ANSWER_NAMES_MAX) };
+    }
+    return [list];
+  });
+  return { lists: kept.slice(0, ANSWER_LISTS_MAX), other: other === true || kept.length > ANSWER_LISTS_MAX };
 }
 
 function widgetsOf(value: unknown): string[] | undefined {
@@ -695,6 +749,12 @@ export class ChatHub {
       queued: this.queued(user, conversation),
       queuedInMode: this.queuedInMode(user, conversationMode(conversation)),
     };
+  }
+
+  /** Whether run `id` is one of the user's, of their assistant: in a chat, or a routine's. */
+  isAssistantRun(user: string, id: string): boolean {
+    const row = this.#run(user, id);
+    return row !== null && conversationMode(conversationOf(row.conversation)) === 'assistant';
   }
 
   /** Runs waiting for their turn in a conversation. */
@@ -1512,6 +1572,19 @@ export class ChatHub {
     return { result: 'ok' };
   }
 
+  /**
+   * A run changed the contents of `tile` (data-write.ts): remembered with the run until it ends, when
+   * its answer says what changed. The first ANSWER_TILES_MAX tiles count.
+   */
+  wroteContents(user: string, id: string, tile: string): void {
+    const row = this.#run(user, id);
+    if (!row || row.status !== 'running') return;
+    const parts = answerPartsOf(row.offers);
+    const contents = parts.contents ?? [];
+    if (contents.length >= ANSWER_TILES_MAX || contents.some((c) => c.tile === tile)) return;
+    this.#db.prepare('UPDATE chat_runs SET offers = ? WHERE id = ? AND user_id = ?').run(answerPartsJson({ ...parts, contents: [...contents, { tile, changes: null }] }), id, user);
+  }
+
   /** Stops a waiting run at once, or asks the runner to stop a running one. */
   cancel(user: string, id: string): CancelResult {
     const row = this.#run(user, id);
@@ -1647,14 +1720,28 @@ export class ChatHub {
     // A builder's run that changed a tile's instructions for the assistant says so under its answer,
     // however it ended: the person reads what their assistant follows now.
     const playbooks = row.conversation === 'builder' ? (extra.playbooks ?? []).slice(0, ANSWER_TILES_MAX) : [];
+    // What it changed in tiles, however it ended: that is when a person wants it back most.
+    const contents = (under.contents ?? []).flatMap(({ tile }) => {
+      try {
+        const kept = this.#options.contentsChanged?.(user, tile, id);
+        return kept ? [{ tile, changes: changesOf(kept.changes) }] : [];
+      } catch (error) {
+        // A tile's data that cannot be read now keeps no run from ending.
+        this.#options.log?.(`the changes of run ${id} could not be read: ${(error as Error).message}`);
+        return [];
+      }
+    });
     const parts = {
       ...(offers ? { offers } : {}),
       ...(copies.length ? { prepared: copies } : {}),
       ...(changed.length ? { changedOffered: changed } : {}),
       ...(playbooks.length ? { playbooks } : {}),
+      ...(contents.length ? { contents } : {}),
       ...(next ? { next } : {}),
     };
-    if (text || suggestion || offers || copies.length > 0 || playbooks.length > 0) {
+    // A chat run that says nothing says at least that; a routine that has nothing to say stays silent.
+    const onlyContents = contents.length > 0 && row.origin === 'chat';
+    if (text || suggestion || offers || copies.length > 0 || playbooks.length > 0 || onlyContents) {
       // The agent's own words, or the hub's sentence for an answer that is a suggestion, offer cards or changed instructions only.
       const said = text
         ? plain(cut(text, ANSWER_MAX))
@@ -1664,7 +1751,9 @@ export class ChatHub {
             ? say('chat.copy_only')
             : playbooks.length > 0
               ? say('chat.playbooks_only')
-              : say('chat.suggestion_only');
+              : suggestion
+                ? say('chat.suggestion_only')
+                : say('chat.contents_only');
       told = said.text;
       this.#say(user, { ...about, role: 'agent', ...(suggestion ? { suggestion } : {}), ...parts, ...(extra.model ? { model: extra.model } : {}) }, said);
     } else if ((this.#options.proposals?.(user, id) ?? 0) > 0) {

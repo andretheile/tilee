@@ -22,7 +22,7 @@ const EXAMPLES = [
   'examples/weather/index.html', 'examples/weather/refresh.mjs', 'examples/weather/widget.json',
 ];
 /** The builder's topic files (in git's order). */
-const MANUAL = ['manual/cover.md', 'manual/home.md', 'manual/jobs.md', 'manual/layout.md', 'manual/library.md', 'manual/look.md', 'manual/package-tiles.md', 'manual/phone.md', 'manual/playbooks.md', 'manual/projects.md', 'manual/python.md', 'manual/routines.md', 'manual/sites.md', 'manual/sources.md', 'manual/spreadsheets.md', 'manual/storage.md'];
+const MANUAL = ['manual/cover.md', 'manual/home.md', 'manual/jobs.md', 'manual/layout.md', 'manual/library.md', 'manual/look.md', 'manual/package-tiles.md', 'manual/phone.md', 'manual/playbooks.md', 'manual/projects.md', 'manual/python.md', 'manual/repair.md', 'manual/routines.md', 'manual/sites.md', 'manual/sources.md', 'manual/spreadsheets.md', 'manual/storage.md'];
 const HUB = 'http://hub:4400';
 
 const read = (dir: string, rel: string) => fs.readFileSync(path.join(dir, rel));
@@ -124,12 +124,13 @@ describe('the tooling of an existing workspace', () => {
       ['tooling.created', 'manual/package-tiles.md'],
       ['tooling.created', 'manual/spreadsheets.md'],
       ['tooling.created', 'manual/playbooks.md'],
+      ['tooling.created', 'manual/repair.md'],
       ['tooling.created', 'examples/package-tile/widget.json'],
       ['tooling.created', 'examples/package-tile/index.html'],
       ['tooling.created', 'examples/package-tile/refresh.py'],
       ['tooling.created', 'examples/package-tile/connect.py'],
       ['tooling.created', 'examples/package-tile/job.py'],
-      ['tooling.committed', 'bin/board,AGENTS.md,ASSISTANT.md,examples/connect/widget.json,examples/connect/connect.mjs,examples/connect/refresh.mjs,examples/todo/widget.json,examples/todo/index.html,examples/weather/widget.json,examples/weather/index.html,examples/weather/refresh.mjs,manual/storage.md,manual/jobs.md,manual/python.md,manual/library.md,manual/sites.md,manual/home.md,manual/routines.md,manual/sources.md,manual/layout.md,manual/look.md,manual/cover.md,manual/phone.md,manual/projects.md,manual/package-tiles.md,manual/spreadsheets.md,manual/playbooks.md,examples/package-tile/widget.json,examples/package-tile/index.html,examples/package-tile/refresh.py,examples/package-tile/connect.py,examples/package-tile/job.py'],
+      ['tooling.committed', 'bin/board,AGENTS.md,ASSISTANT.md,examples/connect/widget.json,examples/connect/connect.mjs,examples/connect/refresh.mjs,examples/todo/widget.json,examples/todo/index.html,examples/weather/widget.json,examples/weather/index.html,examples/weather/refresh.mjs,manual/storage.md,manual/jobs.md,manual/python.md,manual/library.md,manual/sites.md,manual/home.md,manual/routines.md,manual/sources.md,manual/layout.md,manual/look.md,manual/cover.md,manual/phone.md,manual/projects.md,manual/package-tiles.md,manual/spreadsheets.md,manual/playbooks.md,manual/repair.md,examples/package-tile/widget.json,examples/package-tile/index.html,examples/package-tile/refresh.py,examples/package-tile/connect.py,examples/package-tile/job.py'],
     ]);
     const record = JSON.parse(read(ws.dir, '.board/tooling.json').toString());
     expect(Object.keys(record.files).sort()).toEqual([...TOOLING_FILES].sort());

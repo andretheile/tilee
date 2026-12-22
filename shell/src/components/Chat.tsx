@@ -55,6 +55,7 @@ import { SettingProposalCard } from './ProjectSettings.tsx';
 import { OfferCards } from './OfferCards.tsx';
 import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
 import { PlaybooksChanged } from './Playbooks.tsx';
+import { ContentsChanged } from './ChatContents.tsx';
 import { ChatTopics } from './ChatTopics.tsx';
 import {
   AgentIcon,
@@ -80,6 +81,7 @@ import {
   WrenchIcon,
 } from './icons.tsx';
 import { shownTitle } from '../tile-names.ts';
+import { wall } from '../wall.ts';
 
 const TEXT_MAX = 8000;
 const NO_MESSAGES: readonly ChatMessage[] = [];
@@ -356,7 +358,8 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
     } else if (onShow?.() !== true) show();
   };
   // Cmd+K on Apple systems, never while typing (shortcut.ts); also while the dock is not shown.
-  useChatShortcut(server, toggle);
+  // Not on a wall (wall.ts), which has no chat to show.
+  useChatShortcut(server && !wall, toggle);
   // A tile's or a folder's menu asked for its chat (client.chatAbout): it opens, on that chat. Only an
   // ask made while this page is there.
   const asked = state.chatAsked;
@@ -1428,6 +1431,9 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     passedOn={message.suggestion ? passedOn.has(message.suggestion.request) : false}
                     onPassOn={message.suggestion && mode === 'assistant' && !state.noBuilder ? () => void passOn(message.suggestion!.request) : undefined}
                   />
+                  {message.role === 'agent' && message.run && message.contents && message.contents.length > 0 && (
+                    <ContentsChanged run={message.run} contents={message.contents} client={client} state={state} online={reachable} />
+                  )}
                   {proposed && (
                     <div className="chat-proposals" data-run={message.run}>
                       {proposed.map((routine) => (

@@ -7,17 +7,20 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import type { HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
 import { HUB_RESERVE, libraryReport, MIRROR_SENDING, MIRROR_SENDING_PER_CLIENT, SMALL_ACCOUNT, tilePages, type LibraryBounds, type LibraryFetch } from '../src/tile-libraries.ts';
 import { MAX_PARTS } from '../src/tile-library-rules.ts';
-import { setLanguage } from '../../shell/src/i18n/index.ts';
+import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
 import { saidText } from '../../shell/src/i18n/said.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
 import { boardFiles, freePort, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
+
+// The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.
+beforeAll(loadGerman);
 
 afterAll(removeTempDirs);
 
