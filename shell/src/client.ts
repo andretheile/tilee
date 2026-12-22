@@ -110,6 +110,7 @@ import {
   type PageSettingsResponse,
   type PinnedEntry,
   type PostMessageResponse,
+  type IntakeReading,
   type ProposedContents,
   type ProposedLookResponse,
   type ProposedResponse,
@@ -190,6 +191,7 @@ import { languageMeant, rememberLanguage, setLanguage, t, type Language } from '
 import { firstFree } from './layout.ts';
 import { sameSaid, withFinished, type TodayDone } from './today.ts';
 import { saidText, toldText, type Told } from './i18n/said.ts';
+import { readingWords, type FileReading } from './file-reading.ts';
 import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
 import { accountMark } from './marks.ts';
 import { readReports, reportsKey, writeReports, type KeptReports } from './chat-reports.ts';
@@ -360,6 +362,8 @@ export interface ClientState {
   peopleAnswers: PeopleAnswersResponse['answers'] | null;
   /** Server mode: the changes of tiles the assistant proposed, as each stands. */
   proposed: ProposedResponse | null;
+  /** A file that a tile's own reader reads for this page, and what came of it, in a window (FileReading.tsx). */
+  fileReading: FileReading | null;
   /** What the user's frames marked in their name lately. */
   markNotice: MarkNoticeState | null;
   sharedError: string | null;
@@ -1317,6 +1321,7 @@ function firstState(): ClientState {
     askStops: null,
     peopleAnswers: null,
     proposed: null,
+    fileReading: null,
     markNotice: null,
     sharedError: null,
     shareLog: null,
@@ -1720,6 +1725,8 @@ export class BoardClient implements DataSource {
       if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     });
 
+    on<IntakeReading>('intake', (reading) => this.#readingMoved(reading));
+
     // The Now zone, as data: the board carries it.
     on('now', () => void this.refreshBoard());
     // Secrets and connect scripts.
@@ -1791,6 +1798,7 @@ export class BoardClient implements DataSource {
     // A run that went in a conversation not loaded yet may have ended meanwhile: loading it tells.
     for (const conversation of Object.keys(this.#state.chatRuns) as Conversation[]) if (!this.#state.chats[conversation]) void this.loadChat(conversation);
     if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
+    void this.#askReading();
     void this.loadSecrets();
     void this.loadMailbox();
     void this.loadConnectors();
@@ -2509,11 +2517,20 @@ export class BoardClient implements DataSource {
   }
 
   /**
-   * Its tile changed since: the user asks for it to be read once more, in fixed words that quote nothing
-   * of what was read. What a routine proposed, the routine reads again; else the chat it came from does,
-   * or the assistant's when that one is gone. The chat then shows it.
+   * Its tile changed since: the user asks for it to be read once more. What the tile's own reader made, it
+   * reads again itself, and what comes of that takes the place of this one.
    */
-  async readProposedAgain({ id, tile, conversation, routine }: ProposedContents): Promise<void> {
+  async readProposedAgain(made: ProposedContents): Promise<void> {
+    if (!made.reader) return this.askProposedAgain(made);
+    await this.readFile({ tile: made.tile, name: made.from, given: null, again: made }, () => Promise.resolve({ proposal: made.id }));
+  }
+
+  /**
+   * The assistant reads it once more, in fixed words that quote nothing of what was read. What a routine
+   * proposed, the routine reads again; else the chat it came from does, or the assistant's when that one
+   * is gone. The chat then shows it.
+   */
+  async askProposedAgain({ id, tile, conversation, routine }: ProposedContents): Promise<void> {
     if (routine) await this.runRoutine(routine);
     const at = routine || conversationMode(conversation) !== 'assistant' || (conversation !== 'assistant' && !this.#state.tileChats?.some((c) => c.conversation === conversation)) ? 'assistant' : conversation;
     if (!routine) {
@@ -2536,6 +2553,70 @@ export class BoardClient implements DataSource {
       throw failure;
     } finally {
       this.#loadNoticesSoon();
+    }
+  }
+
+  // --- a file that a tile's own reader reads ------------------------------------------------
+
+  /** Those this page started and has not heard the end of, by their ids: also one whose window was closed. */
+  #readings = new Map<string, FileReading>();
+  /** What the hub said of one before its id was known here. */
+  #readingsHeard = new Map<string, IntakeReading>();
+
+  /**
+   * The tile's own reader reads a file, without the assistant: `source` says how the hub has it (an upload,
+   * or a proposal made from it before). The window shows that it is read, then the proposal or why there is none.
+   */
+  async readFile(what: Pick<FileReading, 'tile' | 'name' | 'given' | 'again'>, source: () => Promise<{ upload: string } | { proposal: number }>): Promise<void> {
+    const asked: FileReading = { ...what, n: ++this.#readingsAsked, reading: null, error: null };
+    this.#set({ fileReading: asked });
+    try {
+      const reading = await this.#call<IntakeReading>('POST', `/api/widgets/${encodeURIComponent(what.tile)}/intake`, await source(), false);
+      this.#readings.set(reading.id, asked);
+      const heard = this.#readingsHeard.get(reading.id);
+      this.#readingsHeard.clear();
+      this.#readingMoved(heard ?? reading);
+    } catch (failure) {
+      this.#readingShown({ ...asked, error: failure });
+    }
+  }
+  #readingsAsked = 0;
+
+  /** Closes the window. What is still read goes on: its proposal then waits in the notices, and anything else is said on the board. */
+  closeReading(): void {
+    this.#set({ fileReading: null });
+  }
+
+  /** The person's way on when the reader did not take the file: the assistant looks at it, in the tile's chat. */
+  async askAboutReading({ tile, given, again }: FileReading): Promise<void> {
+    this.closeReading();
+    if (given) await this.takeFiles(tile, given.chat, [given.file]);
+    else if (again) await this.askProposedAgain(again);
+  }
+
+  #readingMoved(reading: IntakeReading): void {
+    const asked = this.#readings.get(reading.id);
+    if (!asked) return void this.#readingsHeard.set(reading.id, reading);
+    if (reading.state !== 'reading') this.#readings.delete(reading.id);
+    // The tile holds all of it by now: the one that waited for the tile as it was has nothing left to do.
+    if (reading.state === 'same' && asked.again) void this.refuseProposed(asked.again.id).catch(() => {});
+    if (reading.state === 'proposed') void this.loadProposed();
+    this.#readingShown({ ...asked, reading });
+  }
+
+  #readingShown(now: FileReading): void {
+    if (this.#state.fileReading?.n === now.n) return this.#set({ fileReading: now });
+    if (readingWords(now) !== null) this.#set({ editNotice: { edit: 'data', message: () => readingWords(now) ?? '', tone: 'info' } });
+  }
+
+  /** The page may have missed how they ended. One the hub no longer knows came to nothing. */
+  async #askReading(): Promise<void> {
+    for (const [id, { tile, name }] of [...this.#readings]) {
+      try {
+        this.#readingMoved(await this.#call<IntakeReading>('GET', `/api/intakes/${id}`));
+      } catch (failure) {
+        if (failure instanceof HubError && failure.status === 404) this.#readingMoved({ id, tile, name, state: 'failed', why: 'away' });
+      }
     }
   }
 

@@ -811,6 +811,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'library.problem.script_missing': (v) => t('widget.json names {command}, which is not in this offer.', vals(v)),
   'library.problem.not_named': () => t('widget.json does not name this script; an offer holds only the scripts its widget.json names.'),
   'library.problem.queries': () => t('A tile with queries cannot be offered: they would read the database of whoever takes it.'),
+  'library.problem.intake': () => t('A tile with a script of its own that reads files ("intake" in widget.json) cannot be offered yet. Without it, it can.'),
   'library.problem.project': () => t('A tile that runs a project of this workspace cannot be offered: the project would not come with it, and nothing of a project is passed on.'),
   'library.problem.project_unknown': (v) => t('widget.json names the project {name}, which your workspace does not have.', vals(v)),
   'library.problem.project_repository': (v) => t('The project {name} comes from a repository: only a project of packages from PyPI can go with a tile.', vals(v)),

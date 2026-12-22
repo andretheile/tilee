@@ -2,19 +2,23 @@
 // page: the person sees what it would do, and only their press puts it into the tile. The same card
 // stands under the answer and in the notices, and "Look" draws the tile with the new contents.
 //
+// What a tile's own reader made of a file (file-reading.ts) is proposed in the same way, and what it did not
+// know in the file stands before anything else.
+//
 // What the card says of the change is what the hub found when it compared both contents
 // (contents-words.ts), never what the assistant or the file says of it. Names and the source are a
 // stranger's text: shown as text, the source in quotation marks. What the facts have no word for is
 // said in words too, and then "Look" is the button that stands out.
 
 import { Fragment, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { parseWidgetRef, tokensForAnotherAccount, type ProposedContents, type RunProposed } from '@tilee/hub/shared';
+import { parseWidgetRef, tokensForAnotherAccount, type ProposedContents, type RunProposed, type Unsure } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
+import { quoted, unsureWords } from '../file-reading.ts';
 import { proposedThings, proposedWords, toldWhole } from '../contents-words.ts';
 import { useThemeTokens } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { shownTitle } from '../tile-names.ts';
-import { CheckIcon, CloseIcon, PencilIcon, SpinnerIcon } from './icons.tsx';
+import { CheckIcon, CloseIcon, PencilIcon, SpinnerIcon, WarningIcon } from './icons.tsx';
 import { PreviewFrame } from './Preview.tsx';
 
 /** A tile's title as the page knows it, for one of the person's or one that is shared with them. */
@@ -22,8 +26,7 @@ export function contentsTitle(state: ClientState, tile: string): string {
   return shownTitle(state.board?.widgets[tile]?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === tile)?.manifest) ?? parseWidgetRef(tile)?.name ?? tile;
 }
 
-/** Where it came from, in quotation marks that nothing in it can close. */
-const source = (from: string): string => t('from “{source}”', { source: from.replace(/[“”„"«»]/g, "'") });
+const source = (from: string): string => t('from “{source}”', { source: quoted(from) });
 
 const waits = (made: ProposedContents): boolean => made.state === 'open' || made.state === 'changed';
 
@@ -50,14 +53,25 @@ function endedWords(made: ProposedContents | null): string {
   }
 }
 
-/** The names of what would change, by kind, and that there is more than these lines can say. */
+/** What a tile's own reader did not know in a file: before anything else that is said of it. */
+export function NotKnown({ unsure }: { unsure: Unsure }) {
+  return (
+    <p className="routine-proposal-internet" data-testid="not-known">
+      <WarningIcon size={13} />
+      <span>{unsureWords(unsure)}</span>
+    </p>
+  );
+}
+
+/** What its reader did not know, the names of what would change, by kind, and that there is more than these lines can say. */
 export function ProposedThings({ made }: { made: ProposedContents }) {
   if (made.state !== 'open' && made.state !== 'taken') return null;
   const rows = proposedThings(made.changes);
   const more = made.state === 'open' && !toldWhole(made.changes);
-  if (rows.length === 0 && !more) return null;
+  if (rows.length === 0 && !more && !made.unsure) return null;
   return (
     <>
+      {made.unsure && <NotKnown unsure={made.unsure} />}
       {rows.length > 0 && (
         <dl className="routine-proposal-what">
           {rows.map(({ kind, label, things }) => (
