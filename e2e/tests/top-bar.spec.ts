@@ -621,7 +621,7 @@ test('at rest a tile\'s bar is its title and its marks, one of them for somethin
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu', { name: 'More for Weather' });
   await expect(menu.getByTestId('tile-note')).toHaveText(['Updated 12 minutes ago', 'Shared with everyone on this server.']);
-  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Chat about Weather', 'Share', 'History', 'Put into folder…', 'Arrange']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Chat about Weather', 'Add from a file…', 'Share', 'History', 'Put into folder…', 'Arrange']);
   await expect(menu.getByRole('menuitem', { name: 'Run the refresh script now' })).toBeFocused();
   await page.keyboard.press('Escape');
   // A refresh that failed shows at rest as the tile's one mark; the notices say what.
@@ -698,7 +698,7 @@ test('on a phone a tile\'s bar holds its title, which opens it, the arrow that c
   const menu = page.getByRole('menu', { name: 'More for Weather' });
   await expect(menu.getByTestId('tile-note')).toHaveText(['Updated 5 minutes ago']);
   // Arrange on a phone too, where it orders the column (phone-arrange.spec.ts).
-  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Chat about Weather', 'Share', 'History', 'Put into folder…', 'Arrange']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Chat about Weather', 'Add from a file…', 'Share', 'History', 'Put into folder…', 'Arrange']);
   await menu.getByRole('menuitem', { name: 'Run the refresh script now' }).tap();
   await runner.waitForTrigger('refresh');
   await tile.getByRole('button', { name: 'More for Weather' }).tap();
