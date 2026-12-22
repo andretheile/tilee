@@ -362,6 +362,44 @@ export function oneEarlier(db: DatabaseSync, widget: string, id: number, now: nu
   return row ? { ...recordOf(row), json: row.json } : null;
 }
 
+/** The kept changes of a tile by one run, the first first; with `by`, only those recorded as that person's. */
+const RUN_CHANGES = "widget = ?1 AND changed_run = ?2 AND (?3 IS NULL OR changed_by = ?3) AND changed_until > ?4 AND summary IS NOT 'null' ORDER BY id";
+
+/**
+ * What `run` changed in a tile, as its answer says it: null when nothing is kept of a change by it, and
+ * `changes` null when it cannot be told in one, as when somebody else's change stands between two of its.
+ */
+export function changesOfRun(db: DatabaseSync, widget: string, run: string, by: string | null, now: number): { changes: DataChanges | null } | null {
+  const rows = db.prepare(`SELECT summary FROM earlier_data WHERE ${RUN_CHANGES}`).all(widget, run, by, cutoff(now)) as { summary: string | null }[];
+  const [only] = rows;
+  if (!only) return null;
+  return { changes: rows.length === 1 && only.summary !== null ? (JSON.parse(only.summary) as DataChanges) : null };
+}
+
+/**
+ * How `run`'s change of a tile stands: `kept` while what was there before is, `back` while exactly that
+ * was put back and nothing changed since, `gone` when nothing is kept of it.
+ */
+export function runStands(db: DatabaseSync, widget: string, run: string, by: string | null, now: number): 'kept' | 'back' | 'gone' {
+  const first = db.prepare(`SELECT id, stored_at FROM earlier_data WHERE ${RUN_CHANGES}`).get(widget, run, by, cutoff(now)) as { id: number; stored_at: string } | undefined;
+  if (!first) return 'gone';
+  const back = db
+    .prepare(
+      `SELECT 1 FROM data_writers w JOIN widget_data d ON d.widget = w.widget AND d.updated_at = w.updated_at JOIN earlier_data e ON e.id = w.change_id
+       WHERE w.widget = ? AND e.id > ? AND e.put_back = ?`,
+    )
+    .get(widget, first.id, first.stored_at);
+  return back ? 'back' : 'kept';
+}
+
+/** Who wrote what a tile holds now, in which run, and the row of the contents it replaced; null when it is not known. */
+export function presentWriter(db: DatabaseSync, widget: string): { writer: EarlierRecord['writer']; run: string | null; change: number | null } | null {
+  const row = db
+    .prepare('SELECT w.writer, w.by_id, w.other, w.run, w.change_id FROM data_writers w JOIN widget_data d ON d.widget = w.widget AND d.updated_at = w.updated_at WHERE w.widget = ?')
+    .get(widget) as { writer: ContentsWriterKind; by_id: string | null; other: number; run: string | null; change_id: number | null } | undefined;
+  return row ? { writer: { kind: row.writer, by: row.by_id, other: row.other === 1 }, run: row.run, change: row.change_id } : null;
+}
+
 /**
  * What undoing `run`'s change of a tile would put back: the contents before it and the version they
  * replace; `changed` when somebody else changed the tile after its first write, so that putting them
@@ -369,9 +407,7 @@ export function oneEarlier(db: DatabaseSync, widget: string, id: number, now: nu
  * whose writes are recorded as that person's.
  */
 export function beforeRun(db: DatabaseSync, widget: string, run: string, by: string | null, now: number): { id: number; base: string } | 'changed' | 'none' {
-  const changes = db
-    .prepare(`SELECT id FROM earlier_data WHERE widget = ?1 AND changed_run = ?2 AND (?3 IS NULL OR changed_by = ?3) AND changed_until > ?4 AND summary IS NOT 'null' ORDER BY id`)
-    .all(widget, run, by, cutoff(now)) as { id: number }[];
+  const changes = db.prepare(`SELECT id FROM earlier_data WHERE ${RUN_CHANGES}`).all(widget, run, by, cutoff(now)) as { id: number }[];
   const [change] = changes;
   if (!change) return 'none';
   const last = db

@@ -8,6 +8,7 @@ import { z } from 'zod';
 import type { Env } from './auth.ts';
 import { BUILDER_OFF_MESSAGE } from './builder-switch.ts';
 import { CHAT_TEXT_MAX, NEXT_STEPS_MAX, nextStepProblem, QUEUE_MAX, SUGGESTION_MAX } from './chat.ts';
+import { withStanding } from './contents-api.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError, sayingError, readBody, bodyMax } from './http.ts';
 import type { Sentence } from './said.ts';
@@ -244,14 +245,14 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ ok: true });
   });
 
-  app.get('/api/chat', (c) => {
+  app.get('/api/chat', async (c) => {
     const asked = c.req.query('conversation') || DEFAULT_CONVERSATION;
     if (!isConversation(asked)) return apiError(c, 400, 'invalid_conversation', CONVERSATION_IS);
     const user = c.get('user');
     if (!hasConversation(server, user, asked)) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
     const sessionHash = c.get('session');
     const state = server.chat.state(user, asked);
-    const messages = state.messages.map((message) => {
+    const messages = (await withStanding(ctx, user, state.messages)).map((message) => {
       if (message.role !== 'agent' && message.notice !== 'told') return message;
       const files = server.givenFiles.resolveRefsForChat(user, message.text, sessionHash, server.sealer, ctx.config.widgetOrigin);
       return files.length > 0 ? { ...message, files } : message;

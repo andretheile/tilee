@@ -437,6 +437,51 @@ describe('bin/board suggest-build', () => {
   });
 });
 
+describe('bin/board data undo', () => {
+  it('in a chat with the assistant, says that it is undone, or why not, and where the user finds it', async () => {
+    const { run, token: runToken } = hub.issueRunToken('ann');
+    const env = { BOARD_TOKEN: runToken, BOARD_RUN: run, BOARD_RUN_MODE: 'assistant' };
+    const asked: string[] = [];
+    let refusal: { status: number; code: string } | null = null;
+    hub.undoAnswer = (widget) => (asked.push(widget), refusal);
+    for (const name of ['todo', '@alex/shopping']) {
+      const out = await board(['data', 'undo', name], env);
+      expect(out.status, out.stderr).toBe(0);
+      expect(out.stdout).toContain(`Undone: "${name}" holds again what it held before the assistant's last change.`);
+    }
+    expect(asked).toEqual(['todo', '@alex/shopping']);
+    for (const [status, code, says] of [
+      [409, 'not_last', 'under History, with "Put this back"'],
+      [409, 'changed', 'was changed since by someone or something else'],
+      [404, 'not_kept', 'is no longer kept'],
+      [409, 'other_version', 'in another form then'],
+    ] as const) {
+      refusal = { status, code };
+      const out = await board(['data', 'undo', 'todo'], env);
+      expect(out.status, code).toBe(1);
+      expect(out.stderr, code).toContain('Nothing was undone');
+      expect(out.stderr, code).toContain(says);
+    }
+    refusal = { status: 403, code: 'read_only' };
+    expect((await board(['data', 'undo', '@alex/shopping'], env)).stderr).toContain('is shared with the user to view only');
+    hub.undoAnswer = null;
+    expect((await board(['data', 'undo', '../x'], env)).status).toBe(2);
+    expect((await board(['data', 'undo'], env)).status).toBe(2);
+    hub.endTestRun('ann', run, 'Undone.');
+  });
+
+  it('explains where it does not work: a routine, a builder run, no run, a local board', async () => {
+    const { run, token: runToken } = hub.issueRunToken('ann', 'routine');
+    const routine = await board(['data', 'undo', 'todo'], { BOARD_TOKEN: runToken, BOARD_RUN: run, BOARD_RUN_MODE: 'assistant' });
+    expect(routine.status).toBe(1);
+    expect(routine.stderr).toContain("This is a routine's run: data undo works only in a chat with the assistant");
+    hub.endTestRun('ann', run, 'The day ahead.');
+    expect((await board(['data', 'undo', 'todo'], { BOARD_TOKEN: token, BOARD_RUN: 'run_b', BOARD_RUN_MODE: 'builder' })).stderr).toContain('This is a builder run');
+    expect((await board(['data', 'undo', 'todo'])).stderr).toContain('BOARD_RUN is not set');
+    expect((await onLocal(['data', 'undo', 'todo'], { BOARD_RUN: 'run_y' })).stderr).toContain('This board is local: it has no chat');
+  });
+});
+
 describe('bin/board suggest', () => {
   it('in a chat run, of the builder or the assistant, sends one to three next steps, which the hub puts under the answer', async () => {
     for (const mode of ['assistant', 'builder'] as const) {

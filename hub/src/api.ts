@@ -186,7 +186,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   };
   registerSharingRoutes(app, ctx, workspaceWriteRate);
   // What a tile's data was before, for its owner, and putting it back.
-  registerContentsRoutes(app, ctx);
+  registerContentsRoutes(app, ctx, workspaceWriteRate);
   // A tile that knows its people.
   registerPeopleRoutes(app, ctx);
   registerPublicRoutes(app, ctx);

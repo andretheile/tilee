@@ -14,10 +14,10 @@ import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { normalizeHandle } from './accounts.ts';
-import { authEnded, writerOfRequest, type Env } from './auth.ts';
+import { writerOfRequest, type Env } from './auth.ts';
 import { undoRun } from './contents-api.ts';
 import { publicLinkUrl, type HubContext, type ServerParts } from './context.ts';
-import { megabytes, writeData } from './data-write.ts';
+import { editorsWrite, notShared, writeData } from './data-write.ts';
 import { apiError, baseParam, readBody, bodyMax } from './http.ts';
 import {
   audienceViewers,
@@ -453,27 +453,12 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     return c.json({ widgets } satisfies SharedResponse);
   });
 
-  const notShared = (c: Context) => apiError(c, 404, 'not_found', 'this widget is not shared with you');
-
   app.get('/api/shared/:owner/:widget/data', async (c) => {
     const target = await sharedWidget(ctx, c.get('user'), c.req.param('owner') ?? '', c.req.param('widget') ?? '');
     // One answer for every reason: not shared, no such user or widget, not published, your own.
     if (!target) return notShared(c);
     return c.json(dataBody(ctx, ctx.store.get(target.owner.id, target.name), target.named, { owner: target.owner.id, widget: target.name }));
   });
-
-  /** The person's right to change a widget shared with them, at this moment: null while it holds. */
-  const editRight = (c: Context<Env>, editor: string, owner: string, widget: string): Response | null => {
-    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
-    const now = sharedWidgetNow(ctx, editor, owner, widget);
-    if (!now) return notShared(c);
-    if (now.access !== 'edit') return apiError(c, 403, 'read_only', `${now.owner.name} shares this widget with you to view, not to change`);
-    return null;
-  };
-  const ownersFull =
-    (name: string) =>
-    ({ limit }: { limit: number }): string =>
-      `${name}'s widgets have reached the ${megabytes(limit)} this server keeps for them, so this change was not saved; ${name} has to make room first`;
 
   // An editor changes the data, as the owner does in their browser. A person with a session gets here,
   // and the run of their assistant in a chat (auth.ts); what they may do is the one check's answer,
@@ -482,24 +467,11 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
   app.put('/api/shared/:owner/:widget/data', async (c) => {
     const tooMany = workspaceWriteRate(c);
     if (tooMany) return tooMany;
-    const editor = c.get('user');
-    const owner = c.req.param('owner') ?? '';
-    const widget = c.req.param('widget') ?? '';
-    const target = await sharedWidget(ctx, editor, owner, widget);
-    if (!target) return notShared(c);
+    const write = await editorsWrite(ctx, c, c.req.param('owner') ?? '', c.req.param('widget') ?? '');
+    if (!write) return notShared(c);
     const base = baseParam(c);
     if (base instanceof Response) return base;
-    const written = await writeData(ctx, c, {
-      owner: target.owner.id,
-      widget: target.name,
-      by: editor,
-      writer: writerOfRequest(c),
-      base,
-      named: target.named,
-      right: () => editRight(c, editor, owner, widget),
-      snapshot: { user: target.owner.id, view: 'published' },
-      full: ownersFull(target.owner.name),
-    });
+    const written = await writeData(ctx, c, { ...write, writer: writerOfRequest(c), base });
     if (written instanceof Response) return written;
     return c.json(written satisfies PutDataResponse);
   });
@@ -523,20 +495,8 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
   // What an editor's own assistant changed there, undone by the editor (a session's alone): only that
   // one change, and nothing is told of what the widget held before.
   app.post('/api/shared/:owner/:widget/contents/undo', limit, async (c) => {
-    const editor = c.get('user');
-    const owner = c.req.param('owner') ?? '';
-    const widget = c.req.param('widget') ?? '';
-    const target = await sharedWidget(ctx, editor, owner, widget);
-    if (!target) return notShared(c);
-    return undoRun(ctx, c, {
-      owner: target.owner.id,
-      widget: target.name,
-      by: editor,
-      named: target.named,
-      right: () => editRight(c, editor, owner, widget),
-      snapshot: { user: target.owner.id, view: 'published' },
-      full: ownersFull(target.owner.name),
-    });
+    const write = await editorsWrite(ctx, c, c.req.param('owner') ?? '', c.req.param('widget') ?? '');
+    return write ? undoRun(ctx, c, write) : notShared(c);
   });
 
   // Nothing else under /api/shared changes anything: not the code, not a layout, not an audience.

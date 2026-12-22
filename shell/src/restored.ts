@@ -24,7 +24,7 @@ export function restoredOf(message: string, versions: readonly { sha: string; at
 }
 
 /** "21 Dec, 11:22 PM" in the person's zone; with the year when it is another one. */
-function savedAt(at: number, now: number): string {
+export function savedAt(at: number, now: number): string {
   const other = new Date(at).getFullYear() !== new Date(now).getFullYear();
   return formatDate(at, { day: 'numeric', month: 'short', ...(other ? { year: 'numeric' as const } : {}), hour: 'numeric', minute: '2-digit' });
 }

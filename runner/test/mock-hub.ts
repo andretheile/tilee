@@ -1226,6 +1226,8 @@ export class MockHub {
   readonly seen: Array<{ method: string; path: string; by: 'run' | 'workspace' | 'none' }> = [];
   /** What POST /api/workspace/routines/run answers to a body; a run started, unless a test says otherwise. */
   routineRunAnswer: ((body: unknown) => { status: number; body: unknown } | null) | null = null;
+  /** The refusal of `bin/board data undo` for a widget; undone, unless a test says otherwise. */
+  undoAnswer: ((widget: string) => { status: number; code: string } | null) | null = null;
 
   private async handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://hub');
@@ -3093,7 +3095,7 @@ export class MockHub {
   private runTokenAllows(method: string, path: string, run: string, user: UserState): boolean {
     const kind = this.isRoutineRun(user, run) ? 'routine' : user.chat.runs.get(run)?.mode === 'builder' ? 'builder' : 'assistant';
     if (!runTokenMay(kind, method, path)) return false;
-    const own = /^\/api\/workspace\/runs\/([^/]+)\/(?:suggestion|next|tell|arrange)$/.exec(path);
+    const own = /^\/api\/workspace\/runs\/([^/]+)\/(?:suggestion|next|tell|arrange|undo)$/.exec(path);
     return !own || decodeURIComponent(own[1] ?? '') === run;
   }
 
@@ -3127,6 +3129,18 @@ export class MockHub {
       if (run.origin === 'routine') return (this.json(res, 200, { shown: false, reason: 'routine' }), true);
       user.chat.next.set(run.id, texts as string[]); // a second replaces the first
       this.json(res, 200, { shown: true });
+      return true;
+    }
+
+    // ---- "undo that" (bin/board data undo), an assistant's chat run only; the mock answers with undoAnswer
+    if ((m = /^\/api\/workspace\/runs\/([^/]+)\/undo$/.exec(path)) && method === 'POST') {
+      const run = user.chat.runs.get(decodeURIComponent(m[1] ?? ''));
+      if (!run) throw new ApiError(404, 'unknown_run', 'No such run');
+      if (run.origin === 'routine') throw new ApiError(403, 'token_not_allowed', 'A run token cannot use this path');
+      const { widget } = (await this.body(req, 4096)) as { widget?: unknown };
+      const refused = this.undoAnswer?.(String(widget));
+      if (refused) throw new ApiError(refused.status, refused.code, 'nothing was undone');
+      this.json(res, 200, { updatedAt: new Date().toISOString(), by: null });
       return true;
     }
 

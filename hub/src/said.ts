@@ -31,6 +31,7 @@ export const HUB_SAID = {
   'chat.offers_only': 'I found something in the gallery that may fit.',
   'chat.copy_only': 'The copy for others is ready.',
   'chat.playbooks_only': 'I changed the instructions for the assistant.',
+  'chat.contents_only': 'I changed what is in a tile.',
   'chat.signed_in': 'Signed in to {agent} again. Send your message again to go on.',
   'chat.took_over': '{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.',
   'chat.agent_gone': '{next} takes the place of {agent} here: sign in to it in Settings, Your AI, to choose it.',

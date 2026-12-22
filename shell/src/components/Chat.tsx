@@ -55,6 +55,7 @@ import { SettingProposalCard } from './ProjectSettings.tsx';
 import { OfferCards } from './OfferCards.tsx';
 import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
 import { PlaybooksChanged } from './Playbooks.tsx';
+import { ContentsChanged } from './ChatContents.tsx';
 import { ChatTopics } from './ChatTopics.tsx';
 import {
   AgentIcon,
@@ -1430,6 +1431,9 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     passedOn={message.suggestion ? passedOn.has(message.suggestion.request) : false}
                     onPassOn={message.suggestion && mode === 'assistant' && !state.noBuilder ? () => void passOn(message.suggestion!.request) : undefined}
                   />
+                  {message.role === 'agent' && message.run && message.contents && message.contents.length > 0 && (
+                    <ContentsChanged run={message.run} contents={message.contents} client={client} state={state} online={reachable} />
+                  )}
                   {proposed && (
                     <div className="chat-proposals" data-run={message.run}>
                       {proposed.map((routine) => (
