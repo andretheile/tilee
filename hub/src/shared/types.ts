@@ -3,7 +3,7 @@
 import type { ThemeTokens } from './theme.ts';
 import type { WidgetSetupStep } from './setup.ts';
 import type { DataChanges } from '@tilee/rules/data-changes';
-import type { FitCannot, FitGap, FitRule } from '@tilee/rules/fits';
+import type { FitCannot, FitDays, FitGap, FitRule } from '@tilee/rules/fits';
 import { canBeSeen, itemChangeOf, type ItemChange } from '@tilee/rules/item-change';
 import type { JobAsk } from '@tilee/rules/job-ask';
 import type { RefreshWindow } from '@tilee/rules/refresh-window';
@@ -12,7 +12,7 @@ import { PROJECT_NAME_PATTERN, projectNameReserved } from '@tilee/rules/project-
 
 export type { RefreshWindow } from '@tilee/rules/refresh-window';
 export type { ChangedThings, DataChanges, ListChanges } from '@tilee/rules/data-changes';
-export { FIT_LIST_MAX, type FitEach, type FitEntries, type FitRule } from '@tilee/rules/fits';
+export { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitRule, type FitWeekday } from '@tilee/rules/fits';
 
 // The board's model has its home in rules/board-rules.ts, which the runner applies too.
 import {
@@ -277,7 +277,7 @@ export interface FitTile {
  * another form (`dataVersion`) than when the person allowed the rule.
  */
 export type FitResult =
-  | { can: true; looked: number; count: number; gaps: Omit<FitGap, 'key'>[]; unread: number; alone?: true }
+  | { can: true; looked: number; count: number; gaps: Omit<FitGap, 'key'>[]; unread: number; days?: FitDays; alone?: true }
   | { can: false; why: FitCannot | 'tile' | 'version'; tile: string; name: string; since: string };
 
 /** A rule of the person's (fits.ts), in `GET /api/rules`: watched, or an assistant's proposal that waits for "Watch this". */

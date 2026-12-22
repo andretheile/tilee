@@ -333,6 +333,84 @@ describe('the line in Today', () => {
   });
 });
 
+describe('a rule that asks for an entry on each day', () => {
+  const DAILY = { say: 'Every weekday somebody collects', each: { tile: 'football', list: 'days', day: 'date', within: 3, every: ['mon', 'tue', 'wed', 'thu', 'fri'], except: { tile: 'away', list: 'closed', day: 'from', until: 'to' } }, must: { filled: ['collect'] }, gap: 'Nobody collects' };
+  const on = (...days: number[]) => ({ days: days.map((day) => ({ date: `2027-01-${String(day).padStart(2, '0')}`, collect: 'kim' })) });
+  const news = () => fits().lines('alice', () => true, clock)[0]?.news;
+  beforeEach(async () => {
+    await store('away', { times: [], closed: [] });
+  });
+
+  it('says which days have none, before the yes and in Today, and leaves out those another tile has as closed', async () => {
+    await store('football', on(4, 6));
+    await store('away', { closed: [{ from: '2027-01-07', to: '2027-01-10' }] });
+    const { token } = await runOf();
+    const made = await propose(token, DAILY);
+    expect(made.body).toMatchObject({
+      rule: DAILY, tiles: [{ tile: 'football' }, { tile: 'away' }],
+      result: { can: true, looked: 3, count: 1, unread: 0, days: { asked: 3, missing: 1, left: 1 }, gaps: [{ name: '', day: '2027-01-05', text: 'Nobody collects', missing: true }] },
+    });
+    await press(made.body.id, { watch: true });
+    expect(await shown()).toEqual(['Nobody collects · 5 Jan']);
+    // The other tile alone changes: it is no longer closed on the 7th.
+    await store('away', { closed: [] });
+    await settle();
+    expect(await shown()).toEqual(['Nobody collects · 5 Jan, 7 Jan']);
+    await store('football', on(4, 5, 6, 7));
+    await settle();
+    expect(await lines()).toEqual([]);
+    // The tile with the closed days is gone from the board: the rule says so, and never asks for all of them.
+    await upload('alice', [tile('football', 0)]);
+    fits().changed('alice');
+    await settle();
+    expect((await rules())[0]!.result).toMatchObject({ can: false, why: 'tile', tile: 'away' });
+    expect(await problems()).toHaveLength(1);
+    expect(await lines()).toEqual([]);
+  });
+
+  it('is refused with what is there instead, and without a day', async () => {
+    await store('football', on(4));
+    await store('away', { closed: [{ start: '2027-01-07' }] });
+    const { token } = await runOf();
+    const said = async (each: Record<string, unknown>) => ((await propose(token, { ...DAILY, each: { ...DAILY.each, ...each } })).body as any).error?.message as string;
+    expect(await said({})).toContain('no entry there has the field "from" ("away"); the entries have "start"');
+    expect(await said({ except: { tile: 'holidays', list: 'closed', day: 'from' } })).toContain('"holidays" is not on the board');
+    expect(await said({ except: { list: 'closed', day: 'from' } })).toContain('the data of "football" has no list "closed" of entries; its lists are "days"');
+    expect(await said({ every: ['monday'] })).toContain('each.every is "day" or a list of weekdays');
+  });
+
+  it('tells the phone when a day comes into view without one, but not each morning again while days are open', async () => {
+    await store('football', on(4, 5, 6, 7));
+    await watched(DAILY);
+    expect(news()).toBeUndefined();
+    const midnight = async (day: number) => {
+      clock = Date.parse(`2027-01-${String(day - 1).padStart(2, '0')}T23:00:00Z`);
+      await fits().tick();
+    };
+    // On the 5th the 8th comes into view: told at eight.
+    await midnight(5);
+    expect([await shown(), news()]).toEqual([['Nobody collects · 8 Jan'], '2027-01-05T07:00:00.000Z']);
+    // On the 8th the 11th does as well: Today names both, the phone has nothing new.
+    await midnight(8);
+    expect([await shown(), news()]).toEqual([['Nobody collects · 8 Jan, 11 Jan'], '2027-01-05T07:00:00.000Z']);
+    // An entry without somebody is the same day still open.
+    await store('football', { days: [...on(4, 5, 6, 7).days, { date: '2027-01-08', collect: '' }] });
+    await settle();
+    expect(news()).toBe('2027-01-05T07:00:00.000Z');
+    // Everything is entered; what comes into view after that is news again.
+    await store('football', on(8, 11));
+    await settle();
+    expect(await lines()).toEqual([]);
+    await midnight(9);
+    expect(news()).toBe('2027-01-09T07:00:00.000Z');
+    // Somebody takes an entry back, nearer than that: told at once.
+    clock += 12 * 3_600_000;
+    await store('football', on(8));
+    await settle();
+    expect([await shown(), news()]).toEqual([['Nobody collects · 11 Jan, 12 Jan'], new Date(clock).toISOString()]);
+  });
+});
+
 describe('a rule that cannot be checked any more', () => {
   const cannot = async () => (await rules()).map((rule) => (rule.result?.can === false ? `${rule.result.why} ${rule.result.tile} ${rule.result.name}`.trim() : 'checked'));
 

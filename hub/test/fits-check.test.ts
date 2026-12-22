@@ -205,6 +205,125 @@ describe('the five things', () => {
   });
 });
 
+describe('each of these days has an entry', () => {
+  // 4 January 2027 is a Monday.
+  const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri'];
+  const daily = (more: Record<string, unknown> = {}, must: unknown = { filled: 'collect' }) => ({ say: 'Somebody collects', each: { tile: 'kita', list: 'days', day: 'date', within: 7, every: WEEKDAYS, ...more }, must, gap: 'Nobody collects' });
+  const on = (date: unknown, collect: unknown = 'kim', more: Record<string, unknown> = {}) => ({ date, collect, ...more });
+  const run = (days: unknown[], value: unknown = daily(), more: Record<string, unknown> = {}, now = NOON) => check(value, { kita: { days, ...more } }, now);
+  /** The days that do not fit; those without an entry with a minus. */
+  const open = (outcome: FitOutcome) => (outcome.can ? outcome.gaps.map((gap) => `${gap.missing ? '-' : ''}${gap.day!.slice(5)}`) : `${outcome.why} ${outcome.tile} ${outcome.name}`);
+  const FULL = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-11'].map((date) => on(date));
+
+  it('has one form, whatever way it is said', () => {
+    expect(rule(daily({ every: ['fri', 'mon', 'fri'] })).each.every).toEqual(['mon', 'fri']);
+    expect(rule(daily({ every: 'day' })).each.every).toEqual(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+    const full = rule(daily({ except: { list: 'closed', day: 'from', until: 'to', where: { kind: 'holiday' } } }));
+    expect(full.each.except).toEqual({ tile: 'kita', list: 'closed', day: 'from', until: 'to', where: { kind: 'holiday' } });
+    expect(rule(full)).toEqual(full);
+    expect(fitTiles(rule(daily({ except: { tile: 'holidays', list: 'days', day: 'on' } }, { nothingIn: { tile: 'away', list: 'times', day: 'from' } })))).toEqual(['kita', 'away', 'holidays']);
+    const ways: [Record<string, unknown>, RegExp][] = [
+      [{ every: [] }, /"day" or a list of weekdays: "mon"/], [{ every: 'monday' }, /"day" or a list/], [{ every: ['mon', 'Tue'] }, /"day" or a list/], [{ every: 5 }, /"day" or a list/], [{ every: null }, /"day" or a list/],
+      [{ day: undefined, within: undefined }, /every needs each\.day/], [{ within: undefined }, /needs each\.within/], [{ every: undefined, except: { list: 'closed', day: 'date' } }, /needs each\.every/],
+      [{ except: 'closed' }, /names entries/], [{ except: { list: 'closed' } }, /except\.day is missing/], [{ except: { list: 'closed', day: 'date', within: 3 } }, /not "within"/], [{ except: { list: '__proto__', day: 'date' } }, /each\.except\.list/],
+      [{ except: { list: 'closed', day: 'date', except: {} } }, /not "except"/],
+    ];
+    for (const [more, message] of ways) expect(refused(daily(more)), JSON.stringify(more)).toMatch(message);
+    expect(refused({ ...daily(), gap: '{title}: nobody collects' })).toMatch(/no fields in braces/);
+  });
+
+  it('a day without one does not fit, nor does one whose entry does not; other days are not asked', () => {
+    expect(run(FULL)).toMatchObject({ can: true, looked: 6, count: 0, days: { asked: 6, missing: 0, left: 0 } });
+    // Friday is not there, Tuesday is empty; nobody asks about Saturday, yesterday or the day after the last.
+    const outcome = run([on('2027-01-03', ''), on('2027-01-04'), on('2027-01-05', ' '), on('2027-01-06'), on('2027-01-07'), on('2027-01-09', ''), on('2027-01-11'), on('2027-01-12', '')]);
+    expect(open(outcome)).toEqual(['01-05', '-01-08']);
+    expect(outcome).toMatchObject({ looked: 6, count: 2, days: { asked: 6, missing: 1, left: 0 }, gaps: [{ text: 'Nobody collects' }, { name: '', text: 'Nobody collects', missing: true }] });
+    // Nothing entered at all is every day without one, and never "nothing to look at".
+    expect(run([])).toMatchObject({ looked: 6, count: 6, days: { asked: 6, missing: 6 } });
+    expect(open(run([], daily({ within: 1, every: 'day' })))).toEqual(['-01-04', '-01-05']);
+    expect(run([], daily({ within: 0, every: ['tue'] }))).toMatchObject({ looked: 0, count: 0, days: { asked: 0, missing: 0 } });
+    // A rule without `every` has none of it.
+    expect(check(CARS, { football: { matches: [] } })).not.toHaveProperty('days');
+  });
+
+  it('only entries `where` keeps count for a day, and one that lasts counts for each of its days', () => {
+    const way = (date: string, kind: string, who = 'kim') => ({ date, kind, who });
+    const ways = [way('2027-01-04', 'bring'), way('2027-01-04', 'collect'), way('2027-01-05', 'bring'), way('2027-01-06', 'collect', '')];
+    expect(open(run(ways, daily({ within: 2, where: { kind: 'collect' } }, { filled: 'who' })))).toEqual(['-01-05', '01-06']);
+    // From Sunday to Wednesday, and one that began long ago and ends today.
+    const lasts = daily({ until: 'to', within: 4 });
+    expect(open(run([on('2027-01-03', 'kim', { to: '2027-01-06' })], lasts))).toEqual(['-01-07', '-01-08']);
+    expect(open(run([on('2026-01-03', '', { to: '2027-01-05' }), on('2027-01-07', 'kim', { to: '2028-01-01' })], lasts))).toEqual(['01-04', '-01-06']);
+    // Begins on a day nobody asks about: it is named by the first that is.
+    expect(open(run([on('2027-01-09', '', { to: '2027-01-12' })], daily({ until: 'to', every: ['mon'], within: 10 })))).toEqual(['-01-04', '01-11']);
+  });
+
+  it('an entry whose day cannot be read has none; one whose value cannot be read is there', () => {
+    const outcome = run([...FULL.slice(1), on('Monday')]);
+    expect(open(outcome)).toEqual(['-01-04']);
+    expect(outcome).toMatchObject({ unread: 1 });
+    const cars = run([{ date: '2027-01-04', cars: 'some' }], daily({ within: 0 }, { atLeast: 2, in: 'cars' }));
+    expect(cars).toMatchObject({ count: 0, unread: 1, days: { asked: 1, missing: 0 } });
+  });
+
+  it('days that are left out are asked for nothing: no entry, and nothing in one', () => {
+    const closed = daily({ except: { list: 'closed', day: 'from', until: 'to' } });
+    const days = [on('2027-01-04'), on('2027-01-05', ''), on('2027-01-06')];
+    // From Saturday to Tuesday, and Friday; the weekend is none of the days, and none is counted twice.
+    const outcome = run(days, closed, { closed: [{ from: '2027-01-02', to: '2027-01-05' }, { from: '2027-01-05', to: null }, { from: '2027-01-08', to: '2027-01-10' }] });
+    expect(open(outcome)).toEqual(['-01-07', '-01-11']);
+    expect(outcome).toMatchObject({ looked: 3, days: { asked: 3, missing: 2, left: 3 } });
+    expect(run([], closed, { closed: [{ from: '2020-01-01', to: '2030-01-01' }] })).toMatchObject({ looked: 0, count: 0, days: { asked: 0, left: 6 } });
+    // One that cannot be read leaves out nothing, and is counted.
+    expect(run(FULL.slice(1), closed, { closed: [{ from: 'Christmas', to: null }, { from: '2027-02-01', to: null }, 'x'] })).toMatchObject({ count: 1, unread: 2, days: { left: 0 } });
+    // The list itself has to be there; empty it leaves out nothing.
+    expect(open(run(FULL, closed))).toBe('list kita closed');
+    expect(open(run(FULL, closed, { closed: [{ day: '2027-01-04' }] }))).toBe('field kita from');
+    expect(run(FULL, closed, { closed: [] })).toMatchObject({ count: 0, days: { asked: 6, left: 0 } });
+  });
+
+  it('the same list can say which days are left out, also while it says so of none', () => {
+    const marked = daily({ except: { list: 'days', day: 'date', where: { closed: true } } });
+    expect(open(run([...FULL.slice(2), on('2027-01-05', '', { closed: true })], marked))).toEqual(['-01-04']);
+    // No entry has the mark at the moment: no day is left out, and the rule can still be checked.
+    expect(open(run(FULL.slice(1), marked))).toEqual(['-01-04']);
+    // What cannot be read there counts once.
+    expect(run([...FULL, on('soon', '', { closed: true })], marked)).toMatchObject({ unread: 1 });
+  });
+
+  it('in the person’s calendar, also where the clocks change', () => {
+    const late = Date.parse('2027-01-04T22:59:00Z');
+    const today = daily({ within: 0, every: 'day' });
+    expect([open(run([], today, {}, late)), open(run([], today, {}, late + 60_000))]).toEqual([['-01-04'], ['-01-05']]);
+    // The Sundays of 28 March and 31 October 2027, and what is entered at 23:30 on them.
+    for (const [now, time, days] of [['2027-03-27T11:00:00Z', '2027-03-28T21:30:00Z', ['-03-27', '-03-29']], ['2027-10-30T10:00:00Z', '2027-10-31T22:30:00Z', ['-10-30', '-11-01']]] as const) {
+      expect(open(run([on(time)], daily({ within: 2, every: 'day' }), {}, Date.parse(now)))).toEqual(days);
+    }
+  });
+
+  it('a day keeps its key whether it has no entry or one that does not fit, and has one for each', () => {
+    const keys = (days: unknown[], value = daily({ within: 1 })) => {
+      const outcome = run(days, value);
+      return outcome.can && outcome.keys;
+    };
+    expect(keys([on('2027-01-04')])).toEqual(['2027-01-05']);
+    expect(keys([on('2027-01-04'), on('2027-01-05', '', { id: 7, title: 'x' })])).toEqual(['2027-01-05']);
+    expect(keys([on('2027-01-04'), on('2027-01-05', ''), on('2027-01-05', '')])).toEqual(['2027-01-05', '2027-01-05 2']);
+    // One that began earlier has the same tomorrow.
+    expect(keys([on('2026-12-30', '', { to: '2027-01-08' })], daily({ within: 1, until: 'to' }))).toEqual(['2026-12-30']);
+  });
+
+  it('is quick with a year of days, a full list and a full list of days left out', () => {
+    const day = (i: number) => new Date(Date.parse('2027-01-04T00:00:00Z') + i * 86_400_000).toISOString().slice(0, 10);
+    const days = Array.from({ length: FIT_LIST_MAX }, () => on(day(0), 'kim', { to: day(365) }));
+    const closed = Array.from({ length: FIT_LIST_MAX }, () => ({ from: day(0), to: day(364) }));
+    const value = daily({ within: 366, every: 'day', until: 'to', except: { list: 'closed', day: 'from', until: 'to' } });
+    const began = performance.now();
+    expect(run(days, value, { closed })).toMatchObject({ looked: FIT_LIST_MAX + 1, count: 1, days: { asked: 2, missing: 1, left: 365 } });
+    expect(performance.now() - began).toBeLessThan(500);
+  });
+});
+
 describe('what it cannot check it says', () => {
   const matches = [{ title: 'a', date: '2027-01-05', drivers: ['x'] }];
   it('a list, a field or a date that is not there', () => {

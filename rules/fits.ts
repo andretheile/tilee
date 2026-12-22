@@ -13,6 +13,11 @@
 // the field with the last day that still belongs to it, or the time it ends, `before` the first day that
 // no longer does (as calendars write it). `where` keeps the entries whose field has one value.
 //
+// `every` makes it about days as well: { "tile": "kita", "list": "days", "day": "date", "within": 14,
+// "every": ["mon", "tue", "wed", "thu", "fri"], "except": { "list": "closed", "day": "from", "until": "to" } }.
+// Each of these weekdays must have an entry, so that a day nobody has entered does not fit either, and only
+// entries on them are asked. `except` names entries, as `each` does, whose days are left out of both.
+//
 // `must`, exactly one of five things:
 //   { "filled": "driver" }                      the field is filled in; or up to three: ["bring", "collect"]
 //   { "atLeast": 4, "in": "drivers" }           a list or a number is at least so much
@@ -32,6 +37,7 @@
 //   that is too long: the rule cannot be checked (`can: false`, with what is missing);
 // - an entry whose date is missing, or whose date or number cannot be read, is left out and counted
 //   (`unread`), in the other list also one that does not say whom or what it is for;
+// - with `every`, how many days it asked for, how many have no entry and how many `except` left out (`days`);
 // - when nothing here is ever named there, though both name somebody, `alone` says so: the one probably
 //   holds ids and the other names.
 
@@ -51,6 +57,9 @@ export const FIT_WITHIN_MAX = 366;
 export const FIT_WITHIN_DEFAULT = 30;
 /** With `filled`, at most this many fields. */
 export const FIT_FILLED_MAX = 3;
+/** The weekdays `every` names, in the order it keeps them. */
+export const FIT_WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+export type FitWeekday = (typeof FIT_WEEK)[number];
 /** Of the entries that do not fit, this many are named; the count says how many there are. */
 export const FIT_GAPS_NAMED = 50;
 
@@ -69,6 +78,10 @@ export interface FitEntries {
 export interface FitEach extends FitEntries {
   /** With `day`: how many days ahead count, today being 0. */
   within?: number;
+  /** With `day`: each of these weekdays must have an entry, and only entries on them are asked. */
+  every?: FitWeekday[];
+  /** With `every`: the days on which one of these entries is are left out. */
+  except?: FitEntries;
 }
 
 export interface FitOther extends FitEntries {
@@ -162,6 +175,13 @@ function entriesOf(value: Item, which: string, ownTile: string | null): Checked<
   return { value: out };
 }
 
+/** The weekdays `every` asks for: "day" for all seven, or a list of them. */
+function everyOf(value: unknown): FitWeekday[] | null {
+  if (value === 'day') return [...FIT_WEEK];
+  if (!Array.isArray(value) || value.length === 0 || value.length > 7 || value.some((one) => !(FIT_WEEK as readonly unknown[]).includes(one))) return null;
+  return FIT_WEEK.filter((one) => value.includes(one));
+}
+
 function mustOf(value: unknown, each: FitEach): Checked<FitMust> {
   const kinds = '"filled", "atLeast" with "in", "nothingIn", "somethingIn", or "date" with "notAfter"';
   if (!isObject(value)) return { error: `must is one of ${kinds}` };
@@ -223,23 +243,40 @@ export function fitRuleOf(value: unknown): { rule: FitRule } | { error: string }
   if (wrong) return { error: wrong };
   const say = textOf(value.say, 'say', FIT_SAY_MAX);
   if ('error' in say) return say;
-  if (!isObject(value.each)) return { error: 'each is { "tile", "list", "day", "within", "where" }: the entries the rule is about' };
-  const wrongEach = unknownKey(value.each, [...ENTRY_KEYS, 'within'], 'each');
+  if (!isObject(value.each)) return { error: 'each is { "tile", "list", "day", "within", "where", "every", "except" }: the entries the rule is about' };
+  const wrongEach = unknownKey(value.each, [...ENTRY_KEYS, 'within', 'every', 'except'], 'each');
   if (wrongEach) return { error: wrongEach };
   const entries = entriesOf(value.each, 'each', null);
   if ('error' in entries) return entries;
   const each: FitEach = entries.value;
-  const { within } = value.each;
+  const { within, every, except } = value.each;
   if (within !== undefined) {
     if (each.day === undefined) return { error: 'each.within needs each.day' };
     if (typeof within !== 'number' || !Number.isInteger(within) || within < 0 || within > FIT_WITHIN_MAX) return { error: `each.within is a whole number of days, 0 to ${FIT_WITHIN_MAX}` };
   }
   if (each.day !== undefined) each.within = within === undefined ? FIT_WITHIN_DEFAULT : (within as number);
+  if (every !== undefined) {
+    const days = everyOf(every);
+    if (!days) return { error: `each.every is "day" or a list of weekdays: ${FIT_WEEK.map((one) => `"${one}"`).join(', ')}` };
+    if (each.day === undefined) return { error: 'each.every needs each.day: the field with the day' };
+    if (within === undefined) return { error: 'each.every needs each.within: how many days ahead must have an entry already' };
+    each.every = days;
+  }
+  if (except !== undefined) {
+    if (each.every === undefined) return { error: 'each.except needs each.every: it leaves out days' };
+    const wrongExcept = isObject(except) ? unknownKey(except, ENTRY_KEYS, 'each.except') : 'each.except names entries whose days are left out: { "list", "day" }';
+    if (wrongExcept) return { error: wrongExcept };
+    const left = entriesOf(except as Item, 'each.except', each.tile);
+    if ('error' in left) return left;
+    if (left.value.day === undefined) return { error: 'each.except.day is missing: the field with the day that is left out' };
+    each.except = left.value;
+  }
   const must = mustOf(value.must, each);
   if ('error' in must) return must;
   const gap = textOf(value.gap, 'gap', FIT_GAP_MAX);
   if ('error' in gap) return gap;
   for (const [, name] of gap.value.matchAll(PLACE)) if (!isName(name)) return { error: `gap: {${name!.slice(0, 40)}} must name a field of the entry` };
+  if (each.every && gap.value.match(PLACE)) return { error: 'gap has no fields in braces with each.every: a day without an entry has none. The days are added to it' };
   const rule: FitRule = { say: say.value, each, must: must.value, gap: gap.value };
   if (value.gaps !== undefined) {
     const gaps = textOf(value.gaps, 'gaps', FIT_GAP_MAX);
@@ -257,12 +294,12 @@ export function fitOther(rule: FitRule): FitOther | null {
 
 /** The tiles a rule reads, the one it is about first. */
 export function fitTiles(rule: FitRule): string[] {
-  return [...new Set([rule.each.tile, fitOther(rule)?.tile ?? rule.each.tile])];
+  return [...new Set([rule.each.tile, fitOther(rule)?.tile ?? rule.each.tile, rule.each.except?.tile ?? rule.each.tile])];
 }
 
-/** An entry that does not fit. */
+/** An entry that does not fit, or with `every` a day that has none. */
 export interface FitGap {
-  /** The same for the same entry as long as its day stays. */
+  /** The same for the same entry as long as its day stays. With `every` it begins with the day, and is the same whether the day has no entry or one that does not fit. */
   key: string;
   /** What the entry is called; '' when it has no name. */
   name: string;
@@ -270,6 +307,15 @@ export interface FitGap {
   day: string | null;
   /** The rule's `gap` for it. */
   text: string;
+  /** There is no entry on this day. */
+  missing?: true;
+}
+
+/** What `every` came to: the days it asked for, how many of them have no entry, and how many `except` left out besides. */
+export interface FitDays {
+  asked: number;
+  missing: number;
+  left: number;
 }
 
 /**
@@ -281,7 +327,7 @@ export type FitCannot = 'list' | 'field' | 'date' | 'long';
 export type FitOutcome =
   | {
       can: true;
-      /** The entries it looked at: those the rule is about, in its days. */
+      /** The entries it looked at: those the rule is about, in its days; with `every`, a day without one counts too. */
       looked: number;
       /** How many of them do not fit, and the first FIT_GAPS_NAMED, by their day. */
       count: number;
@@ -290,6 +336,8 @@ export type FitOutcome =
       keys: string[];
       /** Entries left out because something in them is missing or cannot be read. */
       unread: number;
+      /** With `every`. */
+      days?: FitDays;
       /** With `same`: both lists name somebody, and never the same one. */
       alone?: true;
     }
@@ -476,6 +524,58 @@ class Track<T extends string | number> {
   }
 }
 
+/** The days `every` asks for, from today on, and which of them have an entry. */
+class AskedDays {
+  readonly #days: string[];
+  readonly #at: Map<string, number>;
+  readonly #asked: boolean[];
+  readonly #has: boolean[];
+
+  constructor(today: string, within: number, every: readonly FitWeekday[]) {
+    this.#days = Array.from({ length: within + 1 }, (_, i) => addDays(today, i));
+    this.#at = new Map(this.#days.map((day, i) => [day, i]));
+    // FIT_WEEK begins with Monday, getUTCDay with Sunday.
+    const first = new Date(`${today}T00:00:00Z`).getUTCDay() + 6;
+    this.#asked = this.#days.map((_, i) => every.includes(FIT_WEEK[(first + i) % 7]!));
+    this.#has = this.#days.map(() => false);
+  }
+
+  /** The places of the days asked for in a span. */
+  *#in({ from, to }: Span): Generator<number> {
+    if (to < this.#days[0]! || from > this.#days.at(-1)!) return;
+    const last = this.#at.get(to) ?? this.#days.length - 1;
+    for (let i = this.#at.get(from) ?? 0; i <= last; i += 1) if (this.#asked[i]) yield i;
+  }
+
+  /** Asks no more for the days of `span`; returns how many it asked for. */
+  leaveOut(span: Span): number {
+    let n = 0;
+    for (const i of this.#in(span)) {
+      this.#asked[i] = false;
+      n += 1;
+    }
+    return n;
+  }
+
+  /** The days of `span` have an entry; returns the first of them, null when it is on none that is asked for. */
+  has(span: Span): string | null {
+    let first: string | null = null;
+    for (const i of this.#in(span)) {
+      this.#has[i] = true;
+      first ??= this.#days[i]!;
+    }
+    return first;
+  }
+
+  get asked(): number {
+    return this.#asked.filter(Boolean).length;
+  }
+
+  missing(): string[] {
+    return this.#days.filter((_, i) => this.#asked[i] && !this.#has[i]);
+  }
+}
+
 /** The rule's `gap` with the entry's fields in it; a place that is empty goes with the punctuation around it. */
 function gapText(gap: string, item: Item): string {
   const filled = gap.replace(PLACE, (_, name: string) => {
@@ -485,8 +585,11 @@ function gapText(gap: string, item: Item): string {
   return filled.replace(/\s+/g, ' ').replace(/^[\s:,;·–-]+|[\s:,;·–-]+$/gu, '');
 }
 
-/** One list of the contents with what the rule asks of it, or why it cannot be checked. */
-function listOf(contents: unknown, entries: FitEntries, fields: readonly (string | undefined)[], calendar: Calendar): { items: unknown[] } | (FitOutcome & { can: false }) {
+/**
+ * One list of the contents with what the rule asks of it, or why it cannot be checked. With `mayLack`, no
+ * entry needs the field of `where`: then none of them counts, which is right for a list of exceptions.
+ */
+function listOf(contents: unknown, entries: FitEntries, fields: readonly (string | undefined)[], calendar: Calendar, mayLack = false): { items: unknown[] } | (FitOutcome & { can: false }) {
   const cannot = (why: FitCannot, name: string) => ({ can: false as const, why, tile: entries.tile, name });
   const items = isObject(contents) ? get(contents, entries.list) : undefined;
   if (!Array.isArray(items)) return cannot('list', entries.list);
@@ -495,7 +598,7 @@ function listOf(contents: unknown, entries: FitEntries, fields: readonly (string
   if (!items.some(isObject)) return cannot('list', entries.list);
   const [asked, wanted] = entries.where ? Object.entries(entries.where)[0]! : [undefined, undefined];
   // A thing not ticked yet often has no such field at all, which `where` counts as false.
-  const held = [entries.day, entries.until, entries.before, wanted === false || wanted === null ? undefined : asked, ...fields];
+  const held = [entries.day, entries.until, entries.before, mayLack || wanted === false || wanted === null ? undefined : asked, ...fields];
   for (const field of held) if (field !== undefined && !items.some((item) => isObject(item) && Object.hasOwn(item, field))) return cannot('field', field);
   for (const field of [entries.day, entries.until, entries.before]) if (field !== undefined && noneRead(items, field, calendar)) return cannot('date', field);
   return { items };
@@ -521,6 +624,10 @@ export function checkFit(rule: FitRule, contents: (tile: string) => unknown, now
   if ('can' in list) return list;
   const there = other ? listOf(contents(other.tile), other, [theirs], calendar) : null;
   if (there && 'can' in there) return there;
+  const { except } = each;
+  // A list where nothing is marked as closed at the moment leaves out no day: that asks for more, never for less.
+  const out = except ? listOf(contents(except.tile), except, [], calendar, true) : null;
+  if (out && 'can' in out) return out;
   if ('date' in must) for (const field of [must.date, must.notAfter]) if (noneRead(list.items, field, calendar)) return { can: false, why: 'date', tile: each.tile, name: field };
 
   // Left out here, by their places, and there; an entry of one list that is read as both counts once.
@@ -559,11 +666,28 @@ export function checkFit(rule: FitRule, contents: (tile: string) => unknown, now
 
   const today = localDate(now, timeZone);
   const last = addDays(today, each.within ?? 0);
+  const asked = each.every ? new AskedDays(today, each.within ?? 0, each.every) : null;
+  let left = 0;
+  if (asked && except && out) {
+    const itself = except.tile === each.tile && except.list === each.list;
+    for (const [i, item] of (out as { items: unknown[] }).items.entries()) {
+      if (isObject(item) && !matches(item, except.where)) continue;
+      const span = isObject(item) ? spanOf(item, except, calendar) : null;
+      if (span) left += asked.leaveOut(span);
+      else if (itself) unread.add(i);
+      else unreadThere += 1;
+    }
+  }
   let looked = 0;
   let namesOne = false;
   let meetsOne = false;
   const gaps: FitGap[] = [];
   const keys = new Map<string, number>();
+  const add = (base: string, gap: Omit<FitGap, 'key'>): void => {
+    const nth = (keys.get(base) ?? 0) + 1;
+    keys.set(base, nth);
+    gaps.push({ key: nth === 1 ? base : `${base} ${nth}`, ...gap });
+  };
   for (const [i, item] of list.items.entries()) {
     if (!isObject(item)) {
       unread.add(i);
@@ -576,12 +700,15 @@ export function checkFit(rule: FitRule, contents: (tile: string) => unknown, now
     }
     if (!matches(item, each.where)) continue;
     const span = each.day === undefined ? null : spanOf(item, each, calendar);
+    let day: string | null = null;
     if (each.day !== undefined) {
       if (!span) {
         unread.add(i);
         continue;
       }
       if (span.to < today || span.from > last) continue;
+      day = asked ? asked.has(span) : span.from < today ? today : span.from;
+      if (day === null) continue;
     }
     let fits: boolean | null;
     if ('filled' in must) fits = must.filled.every((field) => isFilled(get(item, field)));
@@ -604,15 +731,23 @@ export function checkFit(rule: FitRule, contents: (tile: string) => unknown, now
     }
     looked += 1;
     if (fits) continue;
-    const day = span && (span.from < today ? today : span.from);
     const id = get(item, 'id');
     const name = nameOf(item);
-    const base = `${typeof id === 'string' || typeof id === 'number' ? `#${id}` : name} ${span?.from ?? ''}`;
-    const nth = (keys.get(base) ?? 0) + 1;
-    keys.set(base, nth);
-    gaps.push({ key: nth === 1 ? base : `${base} ${nth}`, name, day, text: gapText(rule.gap, item) });
+    add(asked ? span!.from : `${typeof id === 'string' || typeof id === 'number' ? `#${id}` : name} ${span?.from ?? ''}`, { name, day, text: gapText(rule.gap, item) });
   }
+  const missing = asked?.missing() ?? [];
+  for (const day of missing) add(day, { name: '', day, text: rule.gap, missing: true });
+  looked += missing.length;
   gaps.sort((a, b) => ((a.day ?? '') < (b.day ?? '') ? -1 : (a.day ?? '') > (b.day ?? '') ? 1 : 0));
   const alone = other?.same !== undefined && namesOne && named.size > 0 && !meetsOne;
-  return { can: true, looked, count: gaps.length, gaps: gaps.slice(0, FIT_GAPS_NAMED), keys: gaps.map((gap) => gap.key), unread: unread.size + unreadThere, ...(alone ? { alone: true as const } : {}) };
+  return {
+    can: true,
+    looked,
+    count: gaps.length,
+    gaps: gaps.slice(0, FIT_GAPS_NAMED),
+    keys: gaps.map((gap) => gap.key),
+    unread: unread.size + unreadThere,
+    ...(asked ? { days: { asked: asked.asked, missing: missing.length, left } } : {}),
+    ...(alone ? { alone: true as const } : {}),
+  };
 }

@@ -19,11 +19,12 @@
 //   allowed the rule counts as one: the same words may mean something else in it now.
 // - To the phone, where the person has the tile's lines on it (line-tells.ts): when an entry newly does not
 //   fit (`news`), not when one of several is solved. What only came into view because a day began is told
-//   at eight in the morning, not at midnight.
+//   at eight in the morning, not at midnight. A rule that asks for an entry on each day (`every`) tells of
+//   such a day only when nothing was open before: else a plan made week by week would call each morning.
 
 import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { checkFit, fitTiles, type FitOutcome, type FitRule } from '@tilee/rules/fits';
+import { checkFit, fitOther, fitTiles, type FitOutcome, type FitRule } from '@tilee/rules/fits';
 import { localDate, zonedTime } from '@tilee/rules/wall-clock';
 import { transaction } from './accounts.ts';
 import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
@@ -581,11 +582,15 @@ export class FitHub {
       const were = known === null ? null : (JSON.parse(known) as Known);
       const day = localDate(now, zone);
       const keys = outcome.keys.map(hashed);
+      // With `every` a key begins with its day: these were further ahead than the last check looked.
+      const seenTo = were === null ? '' : new Date(Date.parse(`${were.day}T00:00:00Z`) + (rule.each.within ?? 0) * DAY_MS).toISOString().slice(0, 10);
+      const cameIntoView = new Set(keys.filter((_, i) => outcome.keys[i]!.slice(0, 10) > seenTo));
       const fresh = were === null || row.watched === 0 ? [] : keys.filter((key) => !were.keys.includes(key));
       if (fresh.length > 0) {
         later = null;
+        const onlyTheNextDay = rule.each.every !== undefined && were!.keys.length > 0 && fresh.every((key) => cameIntoView.has(key));
         // What a new day brought into view waits for the morning.
-        news = new Date(were!.day === day ? now : Math.max(now, onDay(day, NEWS_HOUR, zone))).toISOString();
+        if (!onlyTheNextDay) news = new Date(were!.day === day ? now : Math.max(now, onDay(day, NEWS_HOUR, zone))).toISOString();
       } else if (keys.length === 0) news = null;
       known = JSON.stringify({ day, keys } satisfies Known);
       const still = new Set(keys);
@@ -645,8 +650,8 @@ function onDay(day: string, hour: number, zone: string): number {
 /** An outcome as it is kept and shown; one that cannot be checked since the last check that said so. */
 function resultOf(outcome: FitOutcome | { can: false; why: 'tile' | 'version'; tile: string; name: string }, before: FitResult | null, now: number): FitResult {
   if (!outcome.can) return { can: false, why: outcome.why, tile: outcome.tile, name: outcome.name, since: before && !before.can ? before.since : new Date(now).toISOString() };
-  const { looked, count, gaps, unread, alone } = outcome;
-  return { can: true, looked, count, gaps: gaps.map(({ name, day, text }) => ({ name, day, text })), unread, ...(alone ? { alone } : {}) };
+  const { looked, count, gaps, unread, days, alone } = outcome;
+  return { can: true, looked, count, gaps: gaps.map(({ key: _, ...gap }) => gap), unread, ...(days ? { days } : {}), ...(alone ? { alone } : {}) };
 }
 
 /** Names from a tile as data in a message: quoted, a few of them. */
@@ -670,9 +675,8 @@ function refusedOf(rule: FitRule, outcome: FitOutcome, contents: (tile: string) 
       return `the data of "${tile}" has no list "${name}" of entries; its lists are ${listed(lists)}`;
     }
     if (why === 'long') return `the list "${name}" of "${tile}" is too long to be checked`;
-    const list = tile === rule.each.tile && itemsOf(tile, rule.each.list).length > 0 ? rule.each.list : null;
-    const other = 'nothingIn' in rule.must ? rule.must.nothingIn : 'somethingIn' in rule.must ? rule.must.somethingIn : null;
-    const items = [...(list === null ? [] : itemsOf(tile, list)), ...(other?.tile === tile && other.list !== list ? itemsOf(tile, other.list) : [])];
+    const lists = new Set([rule.each, fitOther(rule), rule.each.except].flatMap((read) => (read?.tile === tile ? [read.list] : [])));
+    const items = [...lists].flatMap((list) => itemsOf(tile, list));
     if (why === 'field') return `no entry there has the field "${name}" ("${tile}"); the entries have ${fields(items)}`;
     const example = items.find((item) => Object.hasOwn(item, name) && item[name] !== null && item[name] !== '');
     return `"${name}" of "${tile}" holds no date the hub can read (YYYY-MM-DD, with a time or without), but for example ${cut(JSON.stringify(example?.[name]) ?? '', 60)}`;
