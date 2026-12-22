@@ -328,7 +328,17 @@ PY
 
 git_() { git --git-dir="$GITDIR" --work-tree="$INSTALL" "$@"; }
 
-# Exactly that commit, from the repository, by its id; git checks every object against its id.
+# A fetch by git, which checks every object against its id. git tidies its folder after a fetch, and
+# newer versions do that in a process of its own, which goes on for a moment after the fetch: it would
+# still hold this deployer's lock when the deployer is done, and write into a folder that on_branch
+# removes. Here git tidies up before the fetch ends.
+fetch() {
+  local dir="$1"
+  shift
+  logged git --git-dir="$dir" -c maintenance.autoDetach=false -c gc.autoDetach=false -c transfer.fsckObjects=true fetch --quiet --no-tags "$@"
+}
+
+# Exactly that commit, from the repository, by its id.
 fetch_commit() {
   local commit="$1"
   if [[ ! -d "$GITDIR" ]]; then
@@ -336,7 +346,7 @@ fetch_commit() {
     git --git-dir="$GITDIR" config core.bare false
   fi
   if ! git --git-dir="$GITDIR" cat-file -e "$commit^{commit}" 2>/dev/null; then
-    logged git --git-dir="$GITDIR" -c transfer.fsckObjects=true fetch --quiet --no-tags --depth=1 "$GIT_URL" "$commit" || return 1
+    fetch "$GITDIR" --depth=1 "$GIT_URL" "$commit" || return 1
   fi
   [[ "$(git --git-dir="$GITDIR" rev-parse --verify --quiet "$commit^{commit}")" == "$commit" ]]
 }
@@ -585,7 +595,7 @@ on_branch() {
   local tmp code=0
   tmp="$(mktemp -d "$STATE/branch.XXXXXX")"
   if ! git init -q --bare "$tmp" \
-    || ! logged git --git-dir="$tmp" -c transfer.fsckObjects=true fetch --quiet --no-tags "$GIT_URL" "refs/heads/$BRANCH:refs/heads/$BRANCH" \
+    || ! fetch "$tmp" "$GIT_URL" "refs/heads/$BRANCH:refs/heads/$BRANCH" \
     || ! git --git-dir="$tmp" merge-base --is-ancestor "$1" "refs/heads/$BRANCH" 2>/dev/null; then
     code=1
   fi
