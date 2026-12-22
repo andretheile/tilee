@@ -39,6 +39,7 @@ import { modelNameProblem, modelNameText } from '@tilee/rules/model-names';
 import { errorText } from './log.ts';
 import { HUB_ID, MAX_WIDGETS, WIDGET_NAME } from './limits.ts';
 import { playbookOf } from '@tilee/rules/snapshot';
+import type { NotesLook } from './notes-look.ts';
 import { Outbox } from './outbox.ts';
 import { BOARD_NOTES, notesFolder, type MemoryKept, type RunNotes } from './repo-files.ts';
 import { failure, redactSaid, say, type Said, type Sentence } from './said.ts';
@@ -83,26 +84,31 @@ export const ASSISTANT_PREAMBLE =
 const NOTES_KEYS_MAX = 2 * MAX_WIDGETS;
 
 /**
- * Whose notes a trigger gives the run: `notes`, {own, read, make}, each key checked before it is ever part
+ * Whose notes a trigger gives the run: `notes`, {own, read, make, look}, each key checked before it is ever part
  * of a path. Null when it carries none (a hub from before the notes were separate), an error's text
  * when it is anything else.
  */
 export function notesOfTrigger(value: unknown): RunNotes | string | null {
   if (value === undefined) return null;
-  const { own, read, make } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const { own, read, make, look } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   const key = (v: unknown): v is string => typeof v === 'string' && WIDGET_NAME.test(v);
   if (own !== null && !key(own)) return `"notes" names no tile or folder: ${JSON.stringify(own)?.slice(0, 80)}`;
   const keys = (v: unknown): v is string[] => Array.isArray(v) && v.length <= NOTES_KEYS_MAX && v.every(key);
   if (read !== 'all' && !keys(read)) return '"notes" needs "read": "all" or the names of tiles';
   if (make !== undefined && !keys(make)) return '"notes" has a "make" that is no list of tiles and folders';
-  return { own, read, ...(make ? { make } : {}) };
+  if (look !== undefined && typeof look !== 'boolean') return '"notes" has a "look" that is not true or false';
+  return { own, read, ...(make ? { make } : {}), ...(look ? { look } : {}) };
 }
 
 /**
  * The line that tells an assistant or routine run where its notes are. It is enough by itself: a
  * person may have changed their ASSISTANT.md, and the runner then keeps theirs.
  */
-export function notesLine({ own, read }: RunNotes): string {
+export function notesLine({ own, read, look }: RunNotes): string {
+  if (look) {
+    // said-ignore: the lines for the agent
+    return `Your notes are in ${notesFolder(own)}/, those of the tiles' chats each in ${notesFolder('<tile>')}/ by its name. This run only looks through them: it changes, adds and deletes none, and what it changes all the same is put back. What the user should decide you suggest with bin/board notes clash, over and same.`;
+  }
   // said-ignore: the lines for the agent
   const mine = `Your notes for this conversation are in ${notesFolder(own)}/ and nowhere else.`;
   if (read === 'all') {
@@ -221,6 +227,8 @@ interface ChatOptions {
   startAtEnd?: (text: string) => number;
   /** Fetches and writes the files a message carries; without it, there is no file space. */
   uploads?: Uploads;
+  /** Keeps the notes as they are for a run that only looks through them, and puts them back after it. */
+  notesLook?: NotesLook;
 }
 
 /**
@@ -340,6 +348,8 @@ interface Current {
   notes: RunNotes | null;
   /** They were opened for this run, and are not closed again yet. */
   notesOpen?: boolean;
+  /** The folders of the notes that the run was only to look through and changed: they are as they were. */
+  notesPutBack?: string[];
   /** Assistant runs: the check after the run, while it records the state before the run. */
   check: AssistantCheck | null;
   process: AgentRun | null;
@@ -723,7 +733,9 @@ export class Chat {
     const zone = this.opts.timeZone?.();
     if (zone) env.BOARD_TIME_ZONE = zone;
     delete env.BOARD_NOTES;
+    delete env.BOARD_NOTES_LOOK;
     if (current.notes) env.BOARD_NOTES = path.join(this.opts.dir, notesFolder(current.notes.own));
+    if (current.notes?.look) env.BOARD_NOTES_LOOK = '1';
     const workspaceToken = this.opts.env.BOARD_TOKEN;
     if (workspaceToken) for (const [key, value] of Object.entries(env)) if (value === workspaceToken) delete env[key];
     delete env.BOARD_TOKEN;
@@ -918,6 +930,9 @@ export class Chat {
    * With that, the run's own notes are opened, and those it may read, and every other set is closed:
    * the kernel then refuses it to the run's commands and to its CLI's file tools alike, whatever path
    * they were told. Only one assistant or routine run goes at a time, so none has another's open.
+   *
+   * Before a run that only looks through the notes they are kept as they are (notes-look.ts); one whose
+   * notes cannot be kept does not start, and neither does any run while an earlier one's are not back.
    */
   private async keepMemory(current: Current): Promise<Sentence | null> {
     if (!current.notes) return null;
@@ -926,7 +941,9 @@ export class Chat {
     try {
       // Also when it fails: a part of them may be open then.
       current.notesOpen = true;
+      await this.opts.notesLook?.putBack();
       this.logKept(await this.exec.keepMemory(this.opts.dir, current.notes), current.run);
+      if (current.notes.look) await this.opts.notesLook?.keep();
       return null;
     } catch (error) {
       this.opts.log.error('run.memory-not-kept', { run: current.run, error: errorText(error) });
@@ -941,7 +958,7 @@ export class Chat {
    */
   async betweenRuns<T>(write: () => Promise<T>): Promise<T | 'working'> {
     if (this.slots.assistant || this.waiting.assistant) return 'working';
-    const done = this.notesChanged.then(write);
+    const done = this.notesChanged.then(() => this.opts.notesLook?.putBack()).then(write);
     this.notesChanged = done.then(
       () => {},
       () => {},
@@ -951,10 +968,18 @@ export class Chat {
 
   /**
    * Closes every set of notes: when the run that had some open has ended, however it ended, and when
-   * the runner starts. The next run closes what this could not, or does not start.
+   * the runner starts. The next run closes what this could not, or does not start. What a run changed
+   * that was only to look is put back first.
    */
-  async closeNotes(current?: { run: string; notesOpen?: boolean }): Promise<void> {
+  async closeNotes(current?: Pick<Current, 'run' | 'notesOpen' | 'notesPutBack'>): Promise<void> {
     if (current) current.notesOpen = false;
+    try {
+      const putBack = (await this.opts.notesLook?.putBack()) ?? [];
+      if (current) current.notesPutBack = putBack;
+      if (putBack.length) this.opts.log.warn('run.notes-put-back', { run: current?.run, sets: putBack.length, reason: 'the run was only to look through the notes' });
+    } catch (error) {
+      this.opts.log.error('run.notes-not-put-back', { run: current?.run, error: (error as { code?: string }).code ?? 'EIO', effect: 'the next run, and the next change by their owner, puts them back first' });
+    }
     try {
       this.logKept(await this.exec.keepMemory(this.opts.dir, 'closed'), current?.run);
     } catch (error) {
@@ -1181,8 +1206,9 @@ export class Chat {
     if (current.stopError) outcome = { ...outcome, result: { ok: false, text: outcome.result.text, error: current.stopError } };
     const end = await after(outcome.result);
     const result = end.result;
+    const reverted = [...(current.notesPutBack ?? []), ...(end.reverted ?? [])].slice(0, REVERTED_MAX);
     const extra = {
-      ...(end.reverted?.length ? { reverted: end.reverted } : {}),
+      ...(reverted.length ? { reverted } : {}),
       ...(end.stray ? { stray: end.stray } : {}),
       ...(end.stray && end.moved?.length ? { moved: end.moved } : {}),
       ...(end.folders?.widgets.length ? { widgets: end.folders.widgets } : {}),
@@ -1195,7 +1221,7 @@ export class Chat {
     outbox.push({ type: 'end', ok: result.ok, text: result.text, error: result.error, commit: end.commit, ...extra });
     log.info('run.end', {
       run: current.run, agent: current.agent, mode: current.mode, ok: result.ok, error: result.error?.kind, ms: Date.now() - started, commit: end.commit?.slice(0, 7),
-      reverted: end.reverted?.length || undefined, model: outcome.model ?? undefined, effortIgnored: effortIgnored || undefined, modelAs: modelAs ?? undefined,
+      reverted: reverted.length || undefined, model: outcome.model ?? undefined, effortIgnored: effortIgnored || undefined, modelAs: modelAs ?? undefined,
     });
     this.opts.afterRun();
     await outbox.idle();

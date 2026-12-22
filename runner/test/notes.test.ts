@@ -9,9 +9,10 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ASSISTANT_PREAMBLE, notesLine, notesOfTrigger } from '../src/chat.ts';
 import { plainExec, type Exec } from '../src/exec.ts';
-import { BOARD_NOTES, notesFolder, type RunNotes } from '../src/repo-files.ts';
+import { NotesLook } from '../src/notes-look.ts';
+import { BOARD_NOTES, notesFolder, RepoFiles, type RunNotes } from '../src/repo-files.ts';
 import { agentWorkspace, call, signIn, startAgentRunner } from './agents-helpers.ts';
-import { cleanupTmp, tmpDir, until } from './helpers.ts';
+import { cleanupTmp, TEMPLATE_DIR, tmpDir, until, write } from './helpers.ts';
 import { MockHub, type ChatRun } from './mock-hub.ts';
 
 const cleanups: Array<() => unknown> = [];
@@ -26,6 +27,8 @@ describe('the notes a trigger names', () => {
     expect(notesOfTrigger({ own: 'coach', read: [] })).toEqual({ own: 'coach', read: [] });
     expect(notesOfTrigger({ own: 'health', read: ['coach', 'sleep'], more: 1 })).toEqual({ own: 'health', read: ['coach', 'sleep'] });
     expect(notesOfTrigger({ own: null, read: 'all', make: ['coach'] })).toEqual({ own: null, read: 'all', make: ['coach'] });
+    expect(notesOfTrigger({ own: null, read: 'all', look: true })).toEqual({ own: null, read: 'all', look: true });
+    expect(notesOfTrigger({ own: null, read: 'all', look: false })).toEqual(BOARD_NOTES);
     // A hub from before names none.
     expect(notesOfTrigger(undefined)).toBeNull();
   });
@@ -36,6 +39,7 @@ describe('the notes a trigger names', () => {
       expect(notesOfTrigger({ own: 'coach', read: ['ok', own] }), JSON.stringify(own)).toBe('"notes" needs "read": "all" or the names of tiles');
     }
     for (const make of [null, 'coach', ['..'], Array(5000).fill('coach')]) expect(notesOfTrigger({ own: null, read: 'all', make })).toBe('"notes" has a "make" that is no list of tiles and folders');
+    for (const look of [null, 'true', 1]) expect(notesOfTrigger({ own: null, read: 'all', look })).toBe('"notes" has a "look" that is not true or false');
     for (const read of [undefined, null, 'ALL', 'coach', {}, Array(5000).fill('coach')]) expect(typeof notesOfTrigger({ own: 'coach', read }), JSON.stringify(read)?.slice(0, 40)).toBe('string');
     for (const value of [null, 'coach', 7, []]) expect(typeof notesOfTrigger(value), JSON.stringify(value)).toBe('string');
   });
@@ -52,6 +56,54 @@ describe('the line about the notes', () => {
     expect(notesLine(BOARD_NOTES)).toBe(
       "Your notes for this conversation are in memory/board/ and nowhere else. You may read the notes of the tiles' chats too, each in memory/tiles/<tile>/ by its name; write there only when the user asks you to.",
     );
+    expect(notesLine({ ...BOARD_NOTES, look: true })).toBe(
+      "Your notes are in memory/board/, those of the tiles' chats each in memory/tiles/<tile>/ by its name. This run only looks through them: it changes, adds and deletes none, and what it changes all the same is put back. What the user should decide you suggest with bin/board notes clash, over and same.",
+    );
+  });
+});
+
+describe('what a run that only looks through the notes changes', () => {
+  const setup = (files: Record<string, string>) => {
+    const dir = tmpDir('look-');
+    for (const [rel, text] of Object.entries(files)) write(dir, `memory/${rel}`, text);
+    const stateFile = path.join(tmpDir('state-'), 'notes-look.json');
+    const at = (rel: string) => path.join(dir, 'memory', rel);
+    return { look: () => new NotesLook({ files: new RepoFiles({ root: dir }), stateFile }), stateFile, at, read: (rel: string) => fs.readFileSync(at(rel), 'utf8') };
+  };
+  const FILES = { 'board/emil.md': 'Emil', 'board/people/nora.md': 'Nora', 'tiles/coach/knee.md': 'Knee', 'tiles/savings/boat.md': 'Boat' };
+
+  it('is put back, also after the runner started again; a new page stays, and nothing else is touched', async () => {
+    const s = setup(FILES);
+    await s.look().keep();
+    fs.writeFileSync(s.at('board/emil.md'), 'Somebody');
+    fs.rmSync(s.at('board/people'), { recursive: true });
+    fs.renameSync(s.at('tiles/coach/knee.md'), s.at('tiles/coach/leg.md'));
+    write(s.at('board'), '.check.json', '{"marks":[]}');
+    const boat = fs.statSync(s.at('tiles/savings/boat.md')).ino;
+    expect(await s.look().putBack()).toEqual(['memory/board/', 'memory/tiles/coach/']);
+    for (const [rel, text] of Object.entries(FILES)) expect(s.read(rel)).toBe(text);
+    expect([s.read('tiles/coach/leg.md'), s.read('board/.check.json')]).toEqual(['Knee', '{"marks":[]}']);
+    expect(fs.statSync(s.at('tiles/savings/boat.md')).ino).toBe(boat);
+    // Once: what their owner changes afterwards is theirs.
+    expect(fs.existsSync(s.stateFile)).toBe(false);
+    fs.rmSync(s.at('board/emil.md'));
+    expect(await s.look().putBack()).toEqual([]);
+    expect(fs.existsSync(s.at('board/emil.md'))).toBe(false);
+  });
+
+  it('comes back beside what took its name, and a file of the runner\'s that is none is let be', async () => {
+    const s = setup(FILES);
+    await s.look().keep();
+    fs.rmSync(s.at('board/people/nora.md'));
+    write(s.at('board'), 'people/nora.md/x.md', 'a folder by its name');
+    expect(await s.look().putBack()).toEqual(['memory/board/']);
+    expect([s.read('board/nora-put-back.md'), s.read('board/people/nora.md/x.md')]).toEqual(['Nora', 'a folder by its name']);
+    fs.writeFileSync(s.stateFile, '{"memory');
+    expect(await s.look().putBack()).toEqual([]);
+    // No notes yet.
+    const none = setup({});
+    await none.look().keep();
+    expect(await none.look().putBack()).toEqual([]);
   });
 });
 
@@ -88,6 +140,7 @@ describe('a run and its notes', () => {
     return s.user.chat.runs.get(res.json.run.id)!;
   }
   const ended = (s: Setup, run: ChatRun) => s.hub.waitFor(() => run.endedAt, 30_000, `run ${run.id}`);
+  const endOf = (s: Setup, run: ChatRun) => s.user.chat.events.get(run.id)!.find((e) => e.type === 'end') as { text: string; reverted?: string[] };
   const envOf = (s: Setup, run: ChatRun) => JSON.parse(fs.readFileSync(path.join(s.ws.home, '.fake-agents', `env-${run.id}.json`), 'utf8')) as Record<string, string>;
   const prompts = (s: Setup): string[] => {
     const dir = path.join(s.ws.home, '.fake-agents', 'sessions');
@@ -132,6 +185,39 @@ describe('a run and its notes', () => {
     expect(failed.status).toBe('failed');
     expect(s.asked[0]).toEqual(s.user.notes);
     expect(s.asked.at(-1)).toBe('closed');
+  }, 60_000);
+
+  it('that only looks through them is told so, and what it changes is put back before they are closed', async () => {
+    const s = await setup();
+    const look: RunNotes = { own: null, read: 'all', look: true };
+    s.user.notes = look;
+    const pageOf = (page: string) => `---\ntitle: ${page}\nkind: topic\n---\nOf ${page}\n`;
+    const pages = ['board/emil.md', 'board/nora.md', 'tiles/coach/knee.md'];
+    for (const page of pages) write(s.ws.dir, `memory/${page}`, pageOf(page));
+    fs.mkdirSync(path.join(s.ws.dir, 'bin'), { recursive: true });
+    fs.copyFileSync(path.join(TEMPLATE_DIR, 'bin', 'board'), path.join(s.ws.dir, 'bin', 'board'));
+    fs.chmodSync(path.join(s.ws.dir, 'bin', 'board'), 0o755);
+    write(s.ws.dir, 'tidy.sh', 'rm memory/board/nora.md\nbin/board notes over emil "He has moved out"\nbin/board notes add emil "Has moved out." --from you\necho "look=$BOARD_NOTES_LOOK"\n');
+    const run = await start(s, 'Tidy [fake:run tidy.sh] [fake:shell-edit memory/tiles/coach/knee.md] [fake:shell-edit memory/board/new.md]');
+    await ended(s, run);
+    expect(run.status).toBe('done');
+    expect(s.asked.splice(0)).toEqual([look, 'closed']);
+    const answer = endOf(s, run);
+    expect(answer.text).toContain('look=1');
+    expect(answer.text).toContain('This run only looks through the notes and changes none');
+    // Its person reads which notes were put back; no page is named, and the log has only the number.
+    expect(answer.reverted).toEqual(['memory/board/', 'memory/tiles/coach/']);
+    expect(s.log.events.find((e) => e.event === 'run.notes-put-back')).toMatchObject({ fields: { run: run.id, sets: 2 } });
+    const read = (rel: string) => fs.readFileSync(path.join(s.ws.dir, 'memory', rel), 'utf8');
+    expect(pages.map(read)).toEqual(pages.map(pageOf));
+    expect(read('board/new.md')).toContain('written by');
+    expect(JSON.parse(read('board/.check.json')).marks).toMatchObject([{ why: 'over', of: [{ page: 'emil' }], says: 'He has moved out', kept: false }]);
+    // Any other run changes them as ever.
+    s.user.notes = { own: null, read: 'all' };
+    const next = await start(s, 'Note it [fake:shell-edit memory/board/emil.md]');
+    await ended(s, next);
+    expect(read('board/emil.md')).toContain('written by');
+    expect(endOf(s, next)).not.toHaveProperty('reverted');
   }, 60_000);
 
   it('does not start with a key that is none', async () => {
