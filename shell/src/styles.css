@@ -11795,7 +11795,14 @@ pre.routine-change-before {
     padding: 12px 0;
   }
 
-  .page-switch {
+  .taken-off-dialog .share-hint a {
+    display: inline-block;
+    margin: -14px 0;
+    padding: 14px 0;
+  }
+
+  .page-switch,
+  .taken-off-notice > .button {
     min-height: 44px;
   }
 
