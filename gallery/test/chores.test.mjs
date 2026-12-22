@@ -2,7 +2,7 @@
 // end, days across the summer-time change, months from the 31st, before the start), the example
 // as it is shown, ticking with the keyboard alone, two people ticking at the same moment, a chore
 // and a person added, and a viewer; where it knows its people, a name tied to one of them, and
-// Today's lines for each person looking.
+// Today's lines for each person looking; a turn that is swapped, by hand of the data or by a question.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
@@ -65,6 +65,24 @@ describe('the chores starter: whose turn it is', () => {
     assert.equal(s.started, false);
     assert.equal(s.who, 'c');
     assert.equal(s.period, '2026-12-01');
+  });
+
+  it('a swap gives the turn to who helps out and their next own turn to whose it was, in any order of entries', async (t) => {
+    if (!board) return t.skip('no Chromium');
+    const turns = (chore, people = PEOPLE) => board.frame('w').evaluate(([c, list]) => Array.from({ length: 9 }, (_, k) => turnOf(c, k, list)).join(''), [chore, people]);
+    const weekly = { start: '2026-11-02', every: { n: 1, unit: 'weeks' } };
+    assert.equal(await turns(weekly), 'abcabcabc');
+    // Turn 3 (Ana's) is done by Cem; Ana does turn 5, Cem's next.
+    assert.equal(await turns({ ...weekly, swaps: [{ period: '2026-11-23', by: 'c' }] }), 'abccbaabc');
+    // Then turn 5, now Ana's, goes to Ben, who gives his next one, turn 7.
+    const two = [{ period: '2026-12-07', by: 'b' }, { period: '2026-11-23', by: 'c' }];
+    assert.equal(await turns({ ...weekly, swaps: two }), 'abccbbaac');
+    assert.equal(await turns({ ...weekly, swaps: [...two].reverse() }), 'abccbbaac');
+    // The board's id for somebody is the name tied to it; a helper outside the rota gives no turn.
+    assert.equal(await turns({ ...weekly, swaps: [{ period: '2026-11-23', by: 'pp_ben' }] }, PEOPLE.map((p) => (p.id === 'b' ? { ...p, is: 'pp_ben' } : p))), 'abcbacabc');
+    assert.equal(await turns({ ...weekly, swaps: [{ period: '2026-11-23', by: 'x' }] }), 'abcxbcabc');
+    // Whose turn it is anyway, a day no turn begins on, and entries that are none change nothing.
+    assert.equal(await turns({ ...weekly, swaps: [{ period: '2026-11-23', by: 'a' }, { period: '2026-11-24', by: 'c' }, { period: '2026-10-26', by: 'c' }, null, { by: 'c' }] }), 'abcabcabc');
   });
 });
 
@@ -317,6 +335,73 @@ describe('the chores starter with its people', () => {
       await board.frame('alex').evaluate(() => document.querySelector('#first .chore[data-id="c1"] .done').click());
       await until(async () => (await said(board, 'alex')).length === 2, { message: 'the ticked line gone' });
       assert.deepEqual(await said(board, 'alex'), ["Bins and recycling: Sophie's turn", 'Your turn: Clear out the fridge']);
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('"Can someone swap?" hands the question to the board, whose first yes is entered as the swap; the rota and Today follow', async (t) => {
+    const html = renderStarter('chores', 'en');
+    const data = example();
+    data.people = data.people.map((p) => (p.id === 'alex' ? { ...p, is: ALEX.id } : p));   // Jordan and Sophie are tied to nobody
+    const list = [ALEX, SOPHIE];
+    const board = await openBoard({
+      alex: { html, data, user: { id: 'alex', name: 'Alex' }, people: { list, me: ALEX.id, owner: true }, asks: { asks: [], can: true }, width: 380, height: 700 },
+      sophie: { html, data, user: { id: 'sophie', name: 'Sophie' }, people: { list, me: SOPHIE.id }, asks: { asks: [], can: true }, width: 380, height: 700 },
+      cover: { html, data, user: { id: 'alex', name: 'Alex' }, people: { list, me: ALEX.id, owner: true }, asks: { asks: [], can: true }, view: 'cover', width: 270, height: 254 },
+      page: { html, data, readOnly: true, width: 380, height: 700 },
+    });
+    if (!board) return t.skip('no Chromium');
+    const buttons = (frame) => board.locator(frame).getByRole('button', { name: /ask whether someone swaps/ }).filter({ visible: true }).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+    const turn = (frame) => board.locator(frame).locator('#list .chore[data-id="c1"] .turn').textContent();
+    try {
+      // For each turn that runs and is not done; not on the cover, and not where nobody can be asked.
+      assert.deepEqual(await buttons('alex'), ['Bathroom: ask whether someone swaps with Alex', 'Bins and recycling: ask whether someone swaps with Sophie', 'Clear out the fridge: ask whether someone swaps with Alex']);
+      assert.deepEqual([await buttons('cover'), await buttons('page')], [[], []]);
+      await board.locator('alex').getByRole('button', { name: 'Bathroom: ask whether someone swaps with Alex' }).click();
+      await until(async () => (await board.log()).asks.length === 1, { message: 'the board is asked for its window' });
+      const change = { list: 'chores', id: 'c1', add: { swaps: { period: '2026-11-23', by: '$person' } }, once: 'period' };
+      assert.deepEqual((await board.log()).asks, [{ frame: 'alex', request: { text: 'Can someone swap with me? Bathroom, until Sun 29 Nov. In return, I do your next turn.', until: '2026-11-29', change }, refused: null }]);
+      await board.locator('sophie').getByRole('button', { name: 'Bathroom: ask whether someone swaps with Alex' }).click();
+      await until(async () => (await board.log()).asks.length === 2, { message: 'asked by someone else' });
+      assert.equal((await board.log()).asks[1].request.text, 'Can someone swap with Alex? Bathroom, until Sun 29 Nov. In return, Alex does your next turn.');
+      assert.deepEqual((await board.log()).writes, []);
+      await board.shell(() => window.fakeShell.asks('alex', [{ id: 'ask_1', text: 'Can someone swap?', answers: ['Yes', 'No'], need: 1, until: '2026-11-29T22:59:00.000Z', asked: 2, counts: [0, 1], named: [], change: { list: 'chores', id: 'c1' } }]));
+      await until(async () => (await buttons('alex')).length === 2, { message: 'asked already' });
+      assert.match(await board.locator('alex').locator('#list .chore[data-id="c1"]').textContent(), /Swap asked, 1 of 2 answered/);
+      // Sophie said yes: the hub entered the board's id for her, and she is tied to no name of the rota.
+      await board.shell(([d, by]) => { window.fakeShell.change('starter', { ...d, chores: d.chores.map((c) => (c.id === 'c1' ? { ...c, swaps: [{ period: '2026-11-23', by }] } : c)) }, null); window.fakeShell.asks('alex', []); }, [data, SOPHIE.id]);
+      await until(async () => (await turn('alex')).startsWith('Sophie for Alex'), { message: 'Sophie does it' });
+      assert.equal(await turn('page'), '? for Alex · until Sun 29 Nov', 'a page names nobody the tile knows only from the board');
+      assert.deepEqual(await buttons('alex'), ['Bins and recycling: ask whether someone swaps with Sophie', 'Clear out the fridge: ask whether someone swaps with Alex']);
+      await until(async () => (await said(board, 'sophie'))[0] === 'Your turn: Bathroom', { message: 'Today says it to Sophie' });
+      assert.ok(!(await said(board, 'alex')).includes('Your turn: Bathroom'));
+      // Ticked, it is done by her; the swap stays with the turn.
+      await board.locator('sophie').getByRole('button', { name: 'Bathroom done (Sophie)' }).click();
+      await until(async () => (await board.stored()).chores[0].done.some((d) => d.period === '2026-11-23'), { message: 'ticked' });
+      assert.deepEqual((await board.stored()).chores[0].done[0], { period: '2026-11-23', by: SOPHIE.id, at: TODAY });
+      assert.deepEqual((await board.stored()).chores[0].swaps, [{ period: '2026-11-23', by: SOPHIE.id }]);
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('a question stays within its length and its time, also for long names and a turn of many months (German page)', async (t) => {
+    const long = 'Treppenhaus und Keller gründlich putzen!';
+    const data = { people: [{ id: 'a', name: 'Maximiliane-Charlotte Mustermeier', is: ALEX.id }, { id: 'b', name: 'Ben' }], chores: [{ id: 'c', name: long, every: { n: 6, unit: 'months' }, start: '2026-11-23', done: [] }, { name: 'Ohne Kennung', every: { n: 1, unit: 'weeks' }, start: '2026-11-23', done: [] }] };
+    const board = await openBoard({ w: { html: renderStarter('chores', 'de'), data, people: { list: [JORDAN], me: JORDAN.id }, asks: { asks: [], can: true }, width: 380, height: 700 } }, { locale: 'de-DE' });
+    if (!board) return t.skip('no Chromium');
+    try {
+      // A chore without an id of its own has no place a yes could be entered at.
+      assert.equal(await board.locator('w').getByRole('button', { name: /fragen, ob jemand/ }).count(), 1);
+      await board.locator('w').getByRole('button', { name: /fragen, ob jemand/ }).click();
+      await until(async () => (await board.log()).asks.length === 1, { message: 'handed over' });
+      const [{ request }] = (await board.log()).asks;
+      assert.ok(Array.from(request.text).length <= 160, request.text);
+      assert.match(request.text, /^Kann jemand mit Maximiliane-Charlotte Mustermeier tauschen\? Treppen/);
+      assert.equal('until' in request, false);
       assert.deepEqual(await board.problems(), []);
     } finally {
       await board.close();

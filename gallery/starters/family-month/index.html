@@ -69,6 +69,8 @@
   .about span { display: block; overflow-wrap: anywhere; }
   .about .plan { color: var(--board-fg); }
   .about .danger { color: var(--board-danger); }
+  /* Under a day somebody is still needed for: the way to ask the others, or how that stands. */
+  .asks { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 6px 8px 56px; font-size: var(--t-s); color: var(--board-muted); }
   .on { flex: none; display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; white-space: normal; }
   .on span { min-width: 0; font-weight: 400; color: var(--board-muted); }
   .on span:last-child { margin-left: auto; }
@@ -865,7 +867,9 @@
   //                 the same time twice is 24 hours (also in "week" and "work")
   //   "rosters": [ { "who": person id, "from": date, "codes": [string | null] } ],
   //                 the shifts day by day from `from`: a code, "" for a day off, null where no plan is known
-  //   "days": [ { "date": date, "bring"?: person id, "collect"?: person id,   what the family agreed on
+  //   "days": [ { "date": date, "bring"?: person id, "collect"?: person id,   what the family agreed on;
+  //               an id of `people`, or the one board.people has for somebody (who said yes to a question)
+  //               "id"?: the date once more,             what a question's first yes finds the day by
   //               "none"?: true,                         the child does not go that day
   //               "work"?: [ { "who", "from", "to", "home"? } | { "who", "off": true } ],   other hours that day
   //               "sport"?: [ { "who", "when": "bring" | "collect" | "other", "text": string } ],
@@ -882,6 +886,9 @@
   // anything else in this data takes `plan` out, and the page writes it anew with its next change.
   // For Today the page says the next days ("Tue: Kim brings 07:45, Alex collects 16:00"), each from the
   // evening before, and the ways still open; the person looking is "you" where the tile knows its people.
+  // A way nobody can take can be put to the others: that opens the board's own window, filled in, and
+  // nobody is asked before the person's press there. Where the tile knows its people, the first yes is
+  // entered as the day's `bring` or `collect`.
   const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const $ = (id) => document.getElementById(id);
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
@@ -921,17 +928,20 @@
   function parts(data) {
     const d = asObject(data);
     const list = (v) => (Array.isArray(v) ? v : []).filter((x) => x && typeof x === 'object');
+    const people = list(d.people).filter((p) => typeof p.name === 'string' && p.id !== undefined).map((p) => ({ ...p, id: String(p.id), plan: ['shifts', 'week'].includes(p.plan) ? p.plan : 'ask' }));
+    // Whoever said yes to a question is entered by the board's id for them: here they are the one tied to it.
+    const own = (id) => people.find((x) => x.id !== id && x.is !== undefined && x.is === id)?.id ?? id;
     const place = { ...PLACE };
     for (const key of ['open', 'bring', 'bringBy', 'collect', 'close']) if (minutes(asObject(d.place)[key]) !== null) place[key] = d.place[key];
     if (Number(asObject(d.place).way) >= 0) place.way = Number(d.place.way);
     if (Array.isArray(asObject(d.place).days)) place.days = d.place.days.filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
     return {
-      people: list(d.people).filter((p) => typeof p.name === 'string' && p.id !== undefined).map((p) => ({ ...p, id: String(p.id), plan: ['shifts', 'week'].includes(p.plan) ? p.plan : 'ask' })),
+      people,
       place,
       closed: list(d.closed).filter((c) => isDate(c.from)).map((c) => ({ from: c.from, to: isDate(c.to) && c.to >= c.from ? c.to : c.from })),
       codes: list(d.codes).filter((c) => typeof c.code === 'string'),
       rosters: list(d.rosters).filter((r) => isDate(r.from) && Array.isArray(r.codes)),
-      days: list(d.days).filter((x) => isDate(x.date)),
+      days: list(d.days).filter((x) => isDate(x.date)).map((x) => ({ ...x, ...(x.bring === undefined ? {} : { bring: own(x.bring) }), ...(x.collect === undefined ? {} : { collect: own(x.collect) }) })),
       activities: list(d.activities).filter((a) => typeof a.name === 'string' && a.id !== undefined),
       remind: minutes(d.remind) === null ? '19:30' : d.remind,
     };
@@ -968,6 +978,8 @@
   // board.people is null where the tile does not know its people; board.me null for someone unnamed.
   const knows = () => Array.isArray(board.people);
   const tiedTo = (person) => (knows() && person && board.people.some((b) => b.id === person.is) ? person.is : null);
+  /** Somebody who said yes and is none of the tile's own people: the board's name for them, where it gives one. */
+  const helper = (id) => (typeof id === 'string' && id.startsWith('pp_') ? { id, is: id, plan: 'ask', name: (knows() && board.people.find((b) => b.id === id)?.name) || T.someone } : undefined);
   const isMe = (person) => Boolean(knows() && board.me && tiedTo(person) === board.me.id);
 
   // ------------------------------------------------------------ who can bring, who can collect
@@ -1055,7 +1067,7 @@
         // What each way can be: what was agreed on, or everyone who can, with what speaks against them.
         const choices = ['bring', 'collect'].map((kind) => {
           const usual = minutes(p.place[kind]);
-          const agreed = p.people.find((x) => x.id === entry?.[kind]);
+          const agreed = p.people.find((x) => x.id === entry?.[kind]) ?? helper(entry?.[kind]);
           if (agreed) {
             const can = reach(p, agreed, date, kind);
             return [{ cost: 0, way: { who: agreed, agreed: true, at: can.ok ? can.at : usual, night: can.night, ...(can.by ? { against: can.by } : {}) } }];
@@ -1073,7 +1085,7 @@
         }
         day.bring = best.bring;
         day.collect = best.collect;
-        for (const { who } of [day.bring, day.collect]) if (who) count.set(who.id, count.get(who.id) + 1);
+        for (const { who } of [day.bring, day.collect]) if (who) count.set(who.id, (count.get(who.id) ?? 0) + 1);
       }
       day.gap = gapOn(p, day);
       return day;
@@ -1228,8 +1240,9 @@
   }
 
   const reasonOf = (err) => fill(T.couldNotSave, { reason: err && err.message ? err.message : err });
-  function failed(err) {
-    $('error').textContent = reasonOf(err);
+  const failed = (err) => showError(reasonOf(err));
+  function showError(message) {
+    $('error').textContent = message;
     $('error').hidden = false;
     clearTimeout(errorTimer);
     errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
@@ -1252,7 +1265,7 @@
   let shown = null;   // the month the opened tile shows
 
   function avatar(person, maybe) {
-    const node = el('span', `avatar ${person ? `p${view.people.findIndex((x) => x.id === person.id) % 4}` : 'nobody'}${maybe ? ' maybe' : ''}`, person ? initials(person.name) : '?');
+    const node = el('span', `avatar ${person ? `p${Math.max(0, view.people.findIndex((x) => x.id === person.id)) % 4}` : 'nobody'}${maybe ? ' maybe' : ''}`, person ? initials(person.name) : '?');
     node.setAttribute('aria-hidden', 'true');
     return node;
   }
@@ -1276,7 +1289,7 @@
     if (!taken(a)) return fill(isMe(b.who) && name !== plainName ? T.sayYouCollectOpen : T.sayCollectOpen, { day: label, b: name(b.who), to: clock(b.at) });
     const you = name === plainName ? [false, false] : [isMe(a.who), isMe(b.who)];
     const values = { day: label, a: name(a.who), b: name(b.who), at: clock(a.at), to: clock(b.at) };
-    if (a.who === b.who) return fill(you[0] ? T.sayYouBoth : T.sayBoth, values);
+    if (a.who.id === b.who.id) return fill(you[0] ? T.sayYouBoth : T.sayBoth, values);
     return fill(you[0] ? T.sayYouBring : you[1] ? T.sayYouCollect : T.sayDay, values);
   }
   const plainName = (x) => x.name;
@@ -1337,6 +1350,44 @@
     return row;
   }
 
+  // Asking the others who can bring or collect. Older boards ask nobody, and `canAsk` is false wherever
+  // nobody can be asked (a page, a preview, who may only look).
+  const ASK_AHEAD = 85;   // days; a question lasts 90 at most
+  const askText = (date, kind) => fill(kind === 'bring' ? T.askBring : T.askCollect, { day: written(date, { weekday: 'long', day: 'numeric', month: 'long' }), time: clock(minutes(view.place[kind])) });
+  /** The open question about a way: the one with its words, or one of that day in another language. */
+  function askOf(date, kind) {
+    const asks = board.asks || [];
+    const other = askText(date, kind === 'bring' ? 'collect' : 'bring');
+    return asks.find((a) => a.text === askText(date, kind)) ?? asks.find((a) => a.change && a.change.list === 'days' && a.change.id === date && a.text !== other) ?? null;
+  }
+  function ask(date, kind) {
+    const text = askText(date, kind);
+    // The first yes finds the day by its `id`, so the day gets one now, also a day nothing was said of yet.
+    if (knows() && view.days.find((d) => d.date === date)?.id !== date) change(withDay(date, (entry) => ({ ...entry, id: date }))).catch(() => {});
+    board.ask({ text, until: localTime(date, minutes(view.place[kind])), ...(knows() ? { change: { list: 'days', id: date, set: { [kind]: '$person' } } } : {}) })
+      .catch((err) => showError(err && err.code === 'no_press' ? T.askNoPress : T.askFailed));
+  }
+  /** Under a day nobody can take a way of: a button for each such way, or how its question stands; null where there is neither. */
+  function askRow(day) {
+    if (!isOpen(day) || day.date > plus(today(), ASK_AHEAD)) return null;
+    const row = el('div', 'asks');
+    for (const kind of ['bring', 'collect']) {
+      if (!(day[kind].open || day[kind].against) || localTime(day.date, minutes(view.place[kind])) <= new Date()) continue;
+      const asked = askOf(day.date, kind);
+      if (asked) {
+        row.append(el('span', '', fill(kind === 'bring' ? T.askedBring : T.askedCollect, { n: asked.counts.reduce((sum, n) => sum + n, 0), of: asked.asked })));
+      } else if (board.canAsk === true) {
+        const button = el('button', 't-button', kind === 'bring' ? T.askWhoBrings : T.askWhoCollects);
+        button.type = 'button';
+        button.dataset.ask = `${day.date} ${kind}`;
+        button.setAttribute('aria-label', `${button.textContent}: ${shortDay(day.date)}`);
+        button.addEventListener('click', () => ask(day.date, kind));
+        row.append(button);
+      }
+    }
+    return row.childNodes.length ? row : null;
+  }
+
   /** What is left to do in the days still to come: "2 days open · 16 to agree on". */
   function sumOf(days) {
     const ahead = days.filter((d) => d.date >= today() && d.goes);
@@ -1378,6 +1429,7 @@
     $('read').hidden = !view.people.some((x) => x.plan === 'shifts');
 
     const focused = document.activeElement?.closest?.('.day')?.dataset.date;
+    const focusedAsk = document.activeElement?.dataset?.ask;
     const list = [];
     for (const day of days) {
       if (!list.length || weekdayOf(day.date) === 0) {
@@ -1387,7 +1439,7 @@
         week.append(head);
         list.push(week);
       }
-      list.at(-1).append(dayRow(day));
+      list.at(-1).append(...[dayRow(day), askRow(day)].filter(Boolean));
     }
     // Where someone is at home long enough for an activity, and where a way leaves time for sport.
     if (month === now.slice(0, 7) || month === monthAfter(now.slice(0, 7), 1)) {
@@ -1420,6 +1472,7 @@
     }
     $('list').replaceChildren(...list.filter(Boolean));
     if (focused) $('list').querySelector(`.day[data-date="${focused}"]`)?.focus();
+    if (focusedAsk) $('list').querySelector(`[data-ask="${focusedAsk}"]`)?.focus();
   }
 
   function renderCover() {
@@ -1613,7 +1666,8 @@
         return label;
       };
       const now = day[kind]?.who?.id ?? '';
-      const people = view.people.map((x) => {
+      const helps = day[kind]?.who && !view.people.some((x) => x.id === now) ? [day[kind].who] : [];
+      const people = [...view.people, ...helps].map((x) => {
         const can = reach(view, x, date, kind);
         const why = x.plan === 'ask' ? T.whyAsk : can.unknown ? T.whyUnknown : !can.ok ? fill(T.whyWorks, { time: hoursText(can.by) }) : can.night ? fill(T.whyNight, { time: clock(can.at) }) : fill(T.whyCan, { time: clock(can.at) });
         return choice(x.id, x.name, why, x.id === now);
@@ -2092,6 +2146,7 @@
   });
   // Its people known or changed: Today is said again, for the person looking. Older boards have none.
   if (typeof board.onPeople === 'function') board.onPeople(render);
+  if (typeof board.onAsks === 'function') board.onAsks(render);
   // The next day comes on also while nobody touches the board.
   setInterval(render, 15 * 60 * 1000);
 </script>

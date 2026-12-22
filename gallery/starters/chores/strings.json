@@ -51,7 +51,15 @@
     "fieldIs": "This is …",
     "nobody": "nobody",
     "people": "People",
-    "nowYours": "Your turn: {chore}"
+    "nowYours": "Your turn: {chore}",
+    "swap": "Can someone swap?",
+    "swapLabel": "{chore}: ask whether someone swaps with {name}",
+    "swapText": "Can someone swap with {name}? {chore}, until {date}. In return, {name} does your next turn.",
+    "swapMine": "Can someone swap with me? {chore}, until {date}. In return, I do your next turn.",
+    "swapAsked": "Swap asked, {n} of {of} answered",
+    "insteadOf": "for {name}",
+    "askNoPress": "Press “Can someone swap?” once more.",
+    "askFailed": "Nobody can be asked from here right now."
   },
   "de": {
     "chores": "Aufgaben",
@@ -105,6 +113,14 @@
     "fieldIs": "Das ist …",
     "nobody": "niemand",
     "people": "Personen",
-    "nowYours": "Du bist dran: {chore}"
+    "nowYours": "Du bist dran: {chore}",
+    "swap": "Kann jemand tauschen?",
+    "swapLabel": "{chore}: fragen, ob jemand mit {name} tauscht",
+    "swapText": "Kann jemand mit {name} tauschen? {chore}, bis {date}. Dafür übernimmt {name} deine nächste Runde.",
+    "swapMine": "Kann jemand mit mir tauschen? {chore}, bis {date}. Dafür übernehme ich deine nächste Runde.",
+    "swapAsked": "Tausch angefragt, {n} von {of} haben geantwortet",
+    "insteadOf": "für {name}",
+    "askNoPress": "Drück noch einmal auf „Kann jemand tauschen?“.",
+    "askFailed": "Von hier kann gerade niemand gefragt werden."
   }
 }

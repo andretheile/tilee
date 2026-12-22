@@ -2,7 +2,7 @@
 // itself .xls, a .csv, pasted rows; made-up plans in gallery/test/family-month-files/), finding its
 // days, its month and a person's line in it; who can bring and collect beside every kind of shift,
 // and what is suggested; a plan read in on the page, of which only the one person's shifts are
-// stored; agreeing on days, also two people at once; and Today's lines.
+// stored; agreeing on days, also two people at once; asking who can take an open way; and Today's lines.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -610,6 +610,80 @@ describe('the family month starter: on the page', () => {
       await page.locator('#next').click();
       assert.equal(await page.locator('#month').textContent(), 'December 2026');
       assert.equal((await board.writes()).length, 0);
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('asks who can take an open way: the board gets the question, and the first yes stands in the day, also of someone who is none of its people', async (t) => {
+    const NEIGHBOUR = { id: 'pp_noorNNNNNNNNNNNNN', name: 'Noor' };
+    const data = example();
+    data.people = data.people.map((p) => (p.id === 'alex' ? { ...p, is: ALEX.id } : p));
+    const people = { list: [KIM, ALEX, NEIGHBOUR], me: KIM.id, owner: true };
+    const board = await openBoard({
+      w: { html: EN, data, people, asks: { asks: [], can: true }, width: 758, height: 786 },
+      looking: { html: EN, people: { ...people, me: NEIGHBOUR.id, owner: false }, readOnly: true, asks: { asks: [], can: false }, width: 390, height: 760 },
+      page: { html: EN, readOnly: true, width: 390, height: 760 },
+    });
+    if (!board) return t.skip('no Chromium');
+    const asked = () => board.log().then((log) => log.asks);
+    const day = (date) => board.stored().then((d) => d.days.find((x) => x.date === date));
+    const about = async (name, date) => row(board.locator(name), date).getAttribute('aria-label');
+    try {
+      const page = board.locator('w');
+      for (const name of ['w', 'looking', 'page']) await board.locator(name).locator('#next').click();
+      const buttons = (name) => board.locator(name).getByRole('button', { name: /^Ask who/ }).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+      assert.deepEqual(await buttons('w'), ['Ask who can collect: Thu 3 Dec', 'Ask who can collect: Thu 17 Dec']);
+      assert.deepEqual([await buttons('looking'), await buttons('page')], [[], []]);
+      await page.getByRole('button', { name: 'Ask who can collect: Thu 3 Dec' }).click();
+      await until(async () => (await asked()).length === 1, { message: 'the board is asked for its window' });
+      assert.deepEqual(await asked(), [{ frame: 'w', request: { text: 'Who can collect on Thursday 3 December at 16:00?', until: '2026-12-03T15:00:00.000Z', change: { list: 'days', id: '2026-12-03', set: { collect: '$person' } } }, refused: null }]);
+      assert.deepEqual(await day('2026-12-03'), { date: '2026-12-03', id: '2026-12-03' }, 'the yes finds the day');
+      assert.match(await about('w', '2026-12-03'), /nobody can collect/, 'and nothing else is said of it yet');
+      const question = { id: 'ask_1', text: 'Who can collect on Thursday 3 December at 16:00?', answers: ['Yes', 'No'], need: 1, until: '2026-12-03T15:00:00.000Z', asked: 2, counts: [0, 1], named: [], change: { list: 'days', id: '2026-12-03' } };
+      for (const name of ['w', 'looking']) {
+        await board.shell(([frame, q]) => window.fakeShell.asks(frame, [q]), [name, question]);
+        await until(async () => (await board.locator(name).locator('.asks').allTextContents()).includes('Asked who can collect: 1 of 2 answered'), { message: `asked, seen by ${name}` });
+      }
+      assert.deepEqual(await buttons('w'), ['Ask who can collect: Thu 17 Dec']);
+      // The first yes, as the hub enters it.
+      const yes = (date, who) => board.shell(([d, by]) => {
+        const now = window.fakeShell.stored('starter');
+        window.fakeShell.change('starter', { ...now, days: now.days.map((x) => (x.id === d ? { ...x, collect: by } : x)) }, null);
+      }, [date, who]);
+      await yes('2026-12-03', NEIGHBOUR.id);
+      for (const name of ['w', 'looking']) await board.shell((frame) => window.fakeShell.asks(frame, []), name);
+      await until(async () => /Noor collects 16:00/.test(await about('w', '2026-12-03')), { message: 'Noor collects' });
+      assert.match(await about('looking', '2026-12-03'), /Noor collects 16:00/);
+      assert.match(await about('page', '2026-12-03'), /Someone collects 16:00/, 'a page does not say who');
+      // The day's form knows her, and keeps her when it is saved.
+      await row(page, '2026-12-03').click();
+      assert.equal(await page.locator('#d-collect .who', { hasText: 'Noor' }).locator('input').isChecked(), true);
+      await page.locator('#d-note').fill('Bring the rain trousers');
+      await page.locator('#d-save').click();
+      await until(async () => (await day('2026-12-03')).note, { message: 'saved' });
+      assert.equal((await day('2026-12-03')).collect, NEIGHBOUR.id);
+      // Someone the tile has a name for is that person.
+      await yes('2026-12-03', ALEX.id);
+      await until(async () => /Alex can’t/.test(await about('w', '2026-12-03')), { message: 'Alex, whose hours speak against it' });
+      assert.equal(await page.getByRole('button', { name: 'Ask who can collect: Thu 3 Dec' }).count(), 1, 'so it can be asked once more');
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('asks without entering anything where it does not know its people, in German', async (t) => {
+    const board = await openBoard({ w: { html: renderStarter('family-month', 'de'), data: example('de'), asks: { asks: [], can: true }, width: 360, height: 588 } }, { locale: 'de-DE' });
+    if (!board) return t.skip('no Chromium');
+    try {
+      const page = board.locator('w');
+      await page.locator('#next').click();
+      await page.getByRole('button', { name: /^Fragen, wer abholen kann: Do\., 3\. Dez/ }).click();
+      await until(async () => (await board.log()).asks.length === 1, { message: 'handed over' });
+      assert.deepEqual((await board.log()).asks[0].request, { text: 'Wer kann am Donnerstag, 3. Dezember um 16:00 abholen?', until: '2026-12-03T15:00:00.000Z' });
+      assert.deepEqual(await board.writes(), []);
       assert.deepEqual(await board.problems(), []);
     } finally {
       await board.close();

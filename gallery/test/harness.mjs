@@ -78,7 +78,7 @@ window.fakeShell = (() => {
   const frames = new Map();    // name -> { el, cfg, answered }
   const widgets = new Map();   // widget -> { data, updatedAt, by, version }
   // unanswered: writes taken in whose answer is not posted yet (held ones are not taken in).
-  const log = { writes: [], errors: [], links: [], refused: 0, stored: 0, unanswered: 0, marks: [], now: [], empty: [] };
+  const log = { writes: [], errors: [], links: [], refused: 0, stored: 0, unanswered: 0, marks: [], now: [], empty: [], asks: [] };
   let hold = false;
   const queue = [];
   const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -90,6 +90,8 @@ window.fakeShell = (() => {
   const post = (f, message) => f.el.contentWindow && f.el.contentWindow.postMessage(message, '*');
   // Given only to a frame whose tile knows its people (cfg.people: { list, me, owner }).
   const peopleFor = (f) => (f.cfg.people ? { people: { people: clone(f.cfg.people.list), me: f.cfg.people.me, marks: clone(widgets.get(f.cfg.widget).marks) } } : {});
+  // Given only to a frame on a person's own board (cfg.asks: { asks, can }): the open questions, and whether they may ask.
+  const asksFor = (f) => (f.cfg.asks ? { asks: clone(f.cfg.asks) } : {});
   const deliver = (widget) => {
     for (const g of frames.values()) if (g.cfg.widget === widget && g.answered) post(g, { type: 'board:data', ...stateFor(g) });
   };
@@ -140,8 +142,16 @@ window.fakeShell = (() => {
       case 'board:ready':
         if (f.answered) return;
         f.answered = true;
-        post(f, { type: 'board:init', name: f.cfg.widget, theme: f.cfg.theme, readOnly: Boolean(f.cfg.readOnly), ...stateFor(f), ...peopleFor(f) });
+        post(f, { type: 'board:init', name: f.cfg.widget, theme: f.cfg.theme, readOnly: Boolean(f.cfg.readOnly), ...stateFor(f), ...peopleFor(f), ...asksFor(f) });
         break;
+      // What a tile wants to ask, only right after a press on this frame: the page opens its window and asks nobody yet.
+      case 'board:ask': {
+        const pressed = navigator.userActivation && navigator.userActivation.isActive && document.activeElement === f.el;
+        const code = !f.cfg.asks || !f.cfg.asks.can ? 'not_here' : !pressed ? 'no_press' : null;
+        log.asks.push({ frame: f.cfg.name, request: clone(m.request), refused: code });
+        later(() => post(f, { type: 'board:ask-result', id: m.id, ...(code ? { ok: false, error: code, code } : { ok: true }) }));
+        break;
+      }
       // A mark of the person looking, only right after their press on this frame.
       case 'board:mark': {
         const w = widgets.get(f.cfg.widget);
@@ -234,6 +244,12 @@ window.fakeShell = (() => {
       const f = frames.get(name);
       f.cfg.theme = theme;
       post(f, { type: 'board:theme', theme });
+    },
+    /** The open questions of a frame's tile as the board tells them anew. */
+    asks(name, asks) {
+      const f = frames.get(name);
+      f.cfg.asks = { ...f.cfg.asks, asks };
+      post(f, { type: 'board:asks', asks: clone(f.cfg.asks) });
     },
     hold(value) { hold = value; },
     release() { hold = false; queue.splice(0).forEach(([f, m]) => store(f, m)); },
@@ -331,6 +347,7 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
       title: f.title,
       into: f.into,
       people: f.people,
+      asks: f.asks,
     });
   }
   for (const name of Object.keys(frames)) await page.waitForFunction((n) => window.fakeShell.ready(n), name);
