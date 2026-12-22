@@ -22,7 +22,7 @@
 //   that is whoever asks for the set the entry is in; the hub has let only the owner ask.
 
 import {
-  aboutOf, factsOf, findFact, fromOthers, isNotePath, linkedPage, NOTE_LIMITS, noteHash, noteLine, pageText, parsePage, repaired, titleOf, withChange, withoutFact,
+  aboutOf, factsOf, findFact, fromOthers, isNotePath, NOTE_LIMITS, noteHash, noteLine, pageFinder, pageText, parsePage, repaired, titleOf, withChange, withoutFact,
   type NoteChange, type NoteEntry, type NoteFact, type NoteLeft, type NotePage, type NotePageShown, type NoteRefusal, type NotesOutline,
 } from '@tilee/rules/note-pages';
 import { WIDGET_NAME_PATTERN } from '@tilee/rules/board-rules';
@@ -34,6 +34,8 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** Links of one page in the outline: more are on the page itself. */
 const OUTLINE_LINKS = 60;
+/** Links to one page that it shows. */
+const FROM_LINKS = 500;
 
 /** Which set, by the key of the tile or folder whose chat it belongs to; null is the board's. */
 type SetKey = string | null;
@@ -44,6 +46,7 @@ interface NoteFile {
   /** What links call it: its path without `.md`. */
   name: string;
   id: string | null;
+  title: string;
   text: string;
   page: NotePage;
   facts: NoteFact[];
@@ -125,7 +128,8 @@ export class Notes {
         const text = Buffer.from(data, 'base64').toString('utf8');
         const page = parsePage(text);
         if (!path.endsWith('.md')) page.isPage = false;
-        return { set, path, name: path.replace(/\.md$/, ''), id: page.id, text, page, facts: factsOf(page) };
+        const name = path.replace(/\.md$/, '');
+        return { set, path, name, id: page.id, title: titleOf(page, name), text, page, facts: factsOf(page) };
       }),
       left: result.left as NoteLeft[],
       more: Number(result.more) || 0,
@@ -135,7 +139,8 @@ export class Notes {
   private async outline(set: SetKey): Promise<NotesOutline> {
     const notes = await this.read(set);
     const files = notes.files.filter((file) => mayRead({ set }, file));
-    return { entries: files.map((file) => entryOf(files, file)), left: notes.left, more: notes.more, sets: set === null ? await this.others() : null };
+    const linked = pageFinder(files);
+    return { entries: files.map((file) => entryOf(linked, file)), left: notes.left, more: notes.more, sets: set === null ? await this.others() : null };
   }
 
   /** The sets beside the board's that hold anything, with how many files and folders lie in each. */
@@ -155,7 +160,8 @@ export class Notes {
     const file = notes.files.find((f) => f.path === path);
     if (!file || !mayRead({ set: file.set }, file)) throw new Refusal('gone', 'it is no longer there');
     const files = notes.files.filter((other) => mayRead({ set: file.set }, other));
-    const { links: _, facts: __, ...entry } = entryOf(files, file);
+    const linked = pageFinder(files);
+    const { links: _, facts: __, ...entry } = entryOf(linked, file);
     return {
       ...entry,
       sha: noteHash(file.text),
@@ -169,17 +175,17 @@ export class Notes {
             other: fact.other || fromOthers(fact.source),
             sha: noteHash(raw),
             links: links.map((link) => {
-              const to = linkedPage(files, link.to);
-              return { ...link, page: to?.path ?? null, title: to ? titleOf(to.page, to.name) : null };
+              const to = linked(link.to);
+              return { ...link, page: to?.path ?? null, title: to?.title ?? null };
             }),
           },
         };
       }),
-      from: files.flatMap((other) =>
-        other === file
-          ? []
-          : other.facts.flatMap((fact) => fact.links.filter((link) => linkedPage(files, link.to) === file).map((link) => ({ page: other.path, title: titleOf(other.page, other.name), why: link.why, needs: link.needs }))),
-      ),
+      from: files
+        .flatMap((other) =>
+          other === file ? [] : other.facts.flatMap((fact) => fact.links.filter((link) => linked(link.to) === file).map((link) => ({ page: other.path, title: other.title, why: link.why, needs: link.needs }))),
+        )
+        .slice(0, FROM_LINKS),
     };
   }
 
@@ -270,14 +276,14 @@ function findFactAt(page: NotePage, at: number): NoteFact {
   return part.fact;
 }
 
-function entryOf(files: readonly NoteFile[], file: NoteFile): NoteEntry {
+function entryOf(linked: (to: string) => NoteFile | null, file: NoteFile): NoteEntry {
   const { page, facts } = file;
-  const links = facts.flatMap((fact) => fact.links.map((link) => ({ fact: fact.id, ...link, page: linkedPage(files, link.to)?.path ?? null })));
+  const links = facts.flatMap((fact) => fact.links.map((link) => ({ fact: fact.id, ...link, page: linked(link.to)?.path ?? null })));
   return {
     path: file.path,
     page: page.isPage,
     id: page.id,
-    title: titleOf(page, file.name),
+    title: file.title,
     kind: page.kind,
     about: aboutOf(page),
     facts: facts.length,

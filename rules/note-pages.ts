@@ -48,17 +48,17 @@ export function fromOthers(source: string | null): boolean {
   return source !== null && /^(?:mail|calendar|web|service:.*|tile:@.*)$/.test(source);
 }
 
-const HEAD_LINE = /^([A-Za-z][A-Za-z0-9_-]*):[ \t]*(.*)$/;
+// A file may hold anything, a long line of blanks or of brackets too: each of these reads it once. None
+// begins with blanks, or lets the same blanks be taken in two ways, which would try each of them anew.
+const HEAD_LINE = /^([A-Za-z][A-Za-z0-9_-]*):(.*)$/;
 const PAGE_ID = /^p-[a-z0-9]{4,32}$/;
 const FACT_ID = /^f-[a-z0-9]{4,32}$/;
 const RUN = /^[A-Za-z0-9_-]{4,64}$/;
 /** A fact's mark, at the end of one of its lines: the last one counts, any before it is text. */
-const MARK = /[ \t]*<!--[ \t]*(f-[a-z0-9]{4,32})((?:[ \t]+[^\s<>]+){0,3})[ \t]*-->[ \t]*$/gm;
+const MARK = /<!--[ \t]*(f-[a-z0-9]{4,32})((?:[ \t]+[^\s<>]+){0,3})[ \t]*-->[ \t]*$/gm;
 const DATE = /^(\d{4}-\d{2}-\d{2})(?::[ \t]*|[ \t]+|$)/;
 /** One link, with the word that says a dependency before it. */
 const LINK = /(?:\b(needs)[ \t]+)?\[\[([^[\]|\n]{1,160})(?:\|([^[\]\n]{0,400}))?\]\]/g;
-/** What stands between and after the links at the end of a fact. */
-const TRAILING = new RegExp(`(?:[ \\t]*[,;]?[ \\t]*${LINK.source})+[ \\t]*[,;]?[ \\t]*$`);
 
 const IDS = '0123456789abcdefghjkmnpqrstvwxyz';
 
@@ -96,12 +96,33 @@ function linksOf(text: string): NoteLink[] {
   return links;
 }
 
+/** Where `text` up to `end` ends without the blanks before it. */
+function beforeBlanks(text: string, end: number): number {
+  while (end > 0 && (text[end - 1] === ' ' || text[end - 1] === '\t')) end -= 1;
+  return end;
+}
+
+/** `text` without the links at its end, and without what stands before, between and after them: blanks and one `,` or `;`. */
+function withoutLastLinks(text: string): string {
+  const before = (end: number): number => {
+    const at = beforeBlanks(text, end);
+    return at > 0 && (text[at - 1] === ',' || text[at - 1] === ';') ? beforeBlanks(text, at - 1) : at;
+  };
+  let left = text.length;
+  let end = before(left);
+  for (const link of [...text.matchAll(LINK)].reverse()) {
+    if (link.index + link[0].length !== end) break;
+    left = end = before(link.index);
+  }
+  return text.slice(0, left);
+}
+
 function factOf(raw: string): NoteFact {
   let text = raw.replace(/^[-*][ \t]+/, '');
   const fact: NoteFact = { id: null, date: null, text: '', links: [], source: null, run: null, other: false, raw };
   const mark = [...text.matchAll(MARK)].at(-1);
   if (mark) {
-    text = text.slice(0, mark.index) + text.slice(mark.index + mark[0].length);
+    text = text.slice(0, beforeBlanks(text, mark.index)) + text.slice(mark.index + mark[0].length);
     const words = mark[2]!.trim().split(/[ \t]+/).filter(Boolean);
     fact.id = mark[1]!;
     if (words.at(-1) === 'other') fact.other = words.pop() !== undefined;
@@ -115,8 +136,7 @@ function factOf(raw: string): NoteFact {
     text = text.slice(date[0].length);
   }
   fact.links = linksOf(text);
-  fact.text = text
-    .replace(TRAILING, '')
+  fact.text = withoutLastLinks(text)
     .replace(LINK, (_, needs: string | undefined, to: string, why: string | undefined) => `${needs ? 'needs ' : ''}${why?.trim() || to.trim()}`)
     .split('\n')
     .map((line) => line.trim())
@@ -147,7 +167,11 @@ export function parsePage(file: string): NotePage {
   const seen = new Set<string>();
   let text: string[] = [];
   const flush = () => {
-    if (text.some((line) => line.trim() !== '')) page.parts.push({ text: text.join('\n').replace(/^\n+|\n+$/g, '') });
+    // The empty lines around it are no part of it.
+    let last = text.length;
+    while (last > 0 && text[last - 1] === '') last -= 1;
+    const first = text.findIndex((line) => line !== '');
+    if (text.some((line) => line.trim() !== '')) page.parts.push({ text: text.slice(first, last).join('\n') });
     text = [];
   };
   while (at < lines.length) {
@@ -268,12 +292,19 @@ export function withoutFact(page: NotePage, at: number): NotePage {
 /** Whether a link leads to somebody else's notes. */
 export const isFar = (to: string): boolean => to.startsWith('@');
 
-/** The page a link of this set leads to: by its file's name, by its id, or by the id of one of its facts. */
-export function linkedPage<T extends { name: string; id: string | null; facts: readonly { id: string | null }[] }>(pages: readonly T[], to: string): T | null {
-  if (isFar(to)) return null;
-  if (PAGE_ID.test(to)) return pages.find((page) => page.id === to) ?? null;
-  if (FACT_ID.test(to)) return pages.find((page) => page.facts.some((fact) => fact.id === to)) ?? null;
-  return pages.find((page) => page.name === to) ?? null;
+/** Finds the page of this set that a link leads to: by its file's name, by its id, or by the id of one of its facts. */
+export function pageFinder<T extends { name: string; id: string | null; facts: readonly { id: string | null }[] }>(pages: readonly T[]): (to: string) => T | null {
+  // Each name and id once, the first page's: a set may hold a hundred thousand links and facts.
+  const found = new Map<string, T>();
+  const add = (key: string | null, page: T) => {
+    if (key !== null && !found.has(key)) found.set(key, page);
+  };
+  for (const page of pages) {
+    if (!isFar(page.name) && !PAGE_ID.test(page.name) && !FACT_ID.test(page.name)) add(page.name, page);
+    add(page.id, page);
+    for (const fact of page.facts) add(fact.id, page);
+  }
+  return (to) => found.get(to) ?? null;
 }
 
 /** A file of the notes as a question or a change may name it: plain names, at most two folders deep. */

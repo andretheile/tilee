@@ -119,7 +119,7 @@ export interface NotePageShown extends Omit<NoteEntry, 'links' | 'facts'> {
   sha: string;
   text: string;
   parts: ({ fact: NoteFactShown } | { text: string })[];
-  /** The links that lead here. */
+  /** The links that lead here: the first 500, should there ever be more. */
   from: { page: string; title: string; why: string; needs: boolean }[];
 }
 

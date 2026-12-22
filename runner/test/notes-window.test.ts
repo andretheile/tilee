@@ -102,6 +102,19 @@ describe('the outline of a set and one page', () => {
     expect(factOf(await s.page('coach', 'swimming.md'), 'f-swim0001').other).toBe(true);
   });
 
+  it('answers in no time for a set that is full of links, and names the first 500 that lead to a page', async () => {
+    // As much as a set may hold: each fact links to one of the last page.
+    const facts = (p: number) => Array.from({ length: 1700 }, (_, f) => `- [[f-31x${f}xx]] <!-- f-${p}x${f}xx -->`).join('\n');
+    const s = setup(Object.fromEntries(Array.from({ length: 32 }, (_, p) => [`board/p${p}.md`, facts(p)])));
+    const start = performance.now();
+    const outline = await s.list(null);
+    const page = await s.page(null, 'p31.md');
+    expect(performance.now() - start).toBeLessThan(10_000);
+    expect(outline.entries.map((e) => [e.facts, e.links.length, e.links[0]!.page])).toEqual(Array.from({ length: 32 }, () => [1700, 60, 'p31.md']));
+    expect(page.from).toHaveLength(500);
+    expect(page.from[0]).toEqual({ page: 'p0.md', title: 'P0', why: '', needs: false });
+  });
+
   it('refuses every other set and path before it is part of one', async () => {
     const s = setup({ 'board/people.md': '- Likes tea\n', 'tiles/coach/emil.md': EMIL });
     write(s.dir, 'secret.md', 'x');
@@ -277,6 +290,8 @@ describe('beside a run', () => {
     const changing = ask({ type: 'notes-change', change: { do: 'change', path: 'emil.md', fact: { id: 'f-emil0001', sha }, text: 'Swims on Fridays.' } });
     await until(() => order.includes('write'), 10_000, 'the write');
     const run = await chat('Look [fake:mark going] [fake:wait-for go]');
+    // The run has looked at the folder already when the note is written, and does not put it back.
+    await until(() => log.has('run.check-begun'), 10_000, 'the check\'s begin');
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(order).toEqual(['write']);
     letGo();
