@@ -5,7 +5,8 @@
 // German in German. On a hub of invitations /gallery is the sign-in page, without the link. "Try it"
 // opens a tile whole, with its fields. And the three starters to try under the form of the sign-in page:
 // nothing of them is asked for before their place is in sight, they never take the keyboard or stand
-// beside a task, and without their list the page is as it was.
+// beside a task, and without their list the page is as it was. On a large screen a small still board
+// stands beside the form of the pages a person arrives on.
 
 import type { Page } from '@playwright/test';
 import { codeOf, newBrowserContext, nthMail, startMailHub } from '../support/mail.ts';
@@ -184,6 +185,8 @@ test('the sign-in page of an open hub has three starters to try under its form, 
     await page.goto('/');
     await expect(page.getByRole('link', { name: 'See what you can build' })).toBeAttached();
     await expect(page.getByText('Small apps for you and the people around you, built by your own AI.')).toBeInViewport();
+    // A phone has the sentence alone, without the small board of a large screen.
+    await expect(page.getByTestId('sample-board')).toBeHidden();
     await expect(page.getByLabel('Handle')).toBeFocused();
     // The whole form is on the first screen, and the heading below it says that there is more.
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeInViewport({ ratio: 1 });
@@ -248,6 +251,12 @@ test('on a large screen the starters arrive in German without moving the form; w
     await page.goto('/');
     const part = page.getByRole('region', { name: G('Try a few tiles') });
     await expect(part.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 });
+    // The small board beside the form: a picture in the page's language, which a screen reader passes by.
+    const sample = page.getByTestId('sample-board');
+    await expect(sample).toBeInViewport({ ratio: 1 });
+    await expect(sample).toHaveAttribute('aria-hidden', 'true');
+    await expect(sample.locator('.sample-name')).toHaveText([G('To-do'), G('Weather'), G('Trip to Lisbon')]);
+    await expect(sample.locator('button, a, input, iframe')).toHaveCount(0);
     await page.waitForTimeout(500);
     expect(early).toEqual([]);
     const asking = page.waitForRequest('**/api/visitors/gallery*');
@@ -294,6 +303,8 @@ test('on a large screen the starters arrive in German without moving the form; w
       await page.mouse.wheel(0, 400);
       await page.waitForTimeout(400);
       await expect(page.getByTestId('starters-to-try')).toHaveCount(0);
+      // The small board stands where a person arrives, at the sign-in and the sign-up, and not beside a new password or a link that does not work.
+      await expect(page.getByTestId('sample-board')).toHaveCount(/^\/(forgot|invite|reset)/.test(path) ? 0 : 1);
     }
     // The app's request waits in this browser: a failed sign-in elsewhere comes back to `/`, still on its way there.
     await page.goto('/');

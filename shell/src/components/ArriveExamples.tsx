@@ -56,7 +56,7 @@ export function ArriveExamples({ client, tokens, choose }: Props) {
       <p className="arrive-examples-title" id={heading}>
         {t('Examples with made-up data')}
       </p>
-      <ul>
+      <div className="arrive-examples-tiles">
         {/* In the page they keep the order of their ids and `order` puts the best first: a frame that moves in the page loads again. */}
         {chosen
           .map((entry, order) => ({ entry, order }))
@@ -64,7 +64,7 @@ export function ArriveExamples({ client, tokens, choose }: Props) {
           .map(({ entry, order }) => (
             <Example key={`${entry.id}:${entry.version}`} entry={entry} order={order} client={client} tokens={tokens} live={live.ids.has(entry.id)} observe={live.observe(entry.id)} onStale={onStale} />
           ))}
-      </ul>
+      </div>
     </div>
   );
 }
@@ -94,13 +94,13 @@ function Example({ entry, order, client, tokens, live, observe, onStale }: Examp
     };
   }, [wanted, client, entry]);
   return (
-    <li className="arrive-example" style={{ order }} ref={observe} data-entry={entry.id} data-live={live && full ? '' : undefined}>
+    <div className="arrive-example" style={{ order }} ref={observe} data-entry={entry.id} data-live={live && full ? '' : undefined}>
       <span className="arrive-example-name">{entry.title}</span>
       <div className="arrive-example-cover">
         {live && full && entry.preview && (
           <PreviewFrame url={entry.preview} name={entry.widget} example={full.example} title={entry.title} tokens={tokens} onStale={onStale} tryIn={null} />
         )}
       </div>
-    </li>
+    </div>
   );
 }

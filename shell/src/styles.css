@@ -12522,13 +12522,10 @@ pre.routine-change-before {
   font-weight: var(--fw-strong);
 }
 
-.arrive-examples > ul {
+.arrive-examples-tiles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .arrive-example {
