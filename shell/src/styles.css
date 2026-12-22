@@ -13296,18 +13296,20 @@ button.ws-offline:hover {
   flex: none;
 }
 
-/*
- * The widget itself, as a tile on a piece of the board: the card around it is a card, not the tile. In a
- * row of cards one with more facts is higher, and the previews beside it take that height.
- */
-.gallery-card > .tile.gallery-preview {
+/* The widget itself, as a tile on a piece of the board: what is around it is a card, not the tile. */
+.tile.gallery-preview {
   --ground: 8px;
-  flex: 1 0 214px;
+  height: 290px;
   border: 0;
   background: var(--board-bg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: none;
+}
+
+/* In a row of cards one with more facts is higher, and the previews beside it take that height. */
+.gallery-card > .tile.gallery-preview {
+  flex: 1 0 214px;
 }
 
 .gallery-preview > :is(.preview, .gallery-plain) {
