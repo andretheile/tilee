@@ -97,7 +97,7 @@ export function Backdrop({ background, tokens, pictureUrl }: BackdropProps) {
     inset: blur > 0 ? `${-blur * 2}px` : undefined,
     '--dim': dim,
   } as React.CSSProperties;
-  return <div className="board-backdrop" data-kind={background.kind} aria-hidden="true" style={style} />;
+  return <div className="board-backdrop" data-kind={background.kind} data-preset={background.kind === 'gradient' ? background.preset : undefined} aria-hidden="true" style={style} />;
 }
 
 /**

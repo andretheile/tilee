@@ -384,7 +384,8 @@ const TILES: Record<string, [string, string]> = {
 function wideFiles(): Record<string, string> {
   const files: Record<string, string> = {
     'board.json': JSON.stringify({ version: 1, title: 'My day', pinned: OWN }),
-    'theme.json': JSON.stringify({ version: 1, mode: 'light' }),
+    // A style with the line in a row of its own above the tiles.
+    'theme.json': JSON.stringify({ version: 1, mode: 'light', style: 'calm' }),
   };
   for (const [name, [title, text]] of Object.entries(TILES)) {
     const entry = OWN.find((e) => e.widget === name) ?? OWN.flatMap((e) => e.subTiles ?? []).find((e) => e.widget === name)!;

@@ -44,11 +44,12 @@ function tokens(text: string, comments: Array<[number, number]> = []): string[] 
 }
 
 /**
- * The bound on the inlined SDK's size: a little over its 48,646 bytes since board.update keeps several
+ * The bound on the inlined SDK's size: a little over its 54,133 bytes since board.update keeps several
  * changes in order while the hub cannot be reached, a tile can open a question to the people who have
- * it and read its open ones, and takes the CSS and the fonts of the board's look (see the test below).
+ * it and read its open ones, takes the CSS and the fonts of the board's look, and has the parts a look
+ * draws (a figure, a box to tick, a meter) and board.fitRows from the base (see the test below).
  */
-const SDK_MAX_BYTES = 48_800;
+const SDK_MAX_BYTES = 54_300;
 
 describe('widget SDK source', () => {
   it('is inlined without its comment lines, and every other token is as in the file', () => {

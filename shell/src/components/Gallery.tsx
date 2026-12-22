@@ -163,8 +163,8 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   const ideaFilter = !noBuilder && (filter === 'all' || filter === 'ideas');
 
   return (
-    <div className="page page-sub gallery-page" data-has-dock="" data-chat-open={chat.open ? '' : undefined}>
-      <TopBar bar={bar} board={board} state={state} client={client} place="gallery" heading={<BackToBoard board={board} />} onFirstSteps={firstSteps(state, client)} />
+    <div className="page page-sub gallery-page" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
+      <TopBar bar={bar} board={board} state={state} client={client} place="gallery" heading={<BackToBoard board={board} />} chat={chat.bar} onFirstSteps={firstSteps(state, client)} />
       <ActingBanner state={state} client={client} />
       {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
       <main className="sub-main">
@@ -289,7 +289,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
       {/* The server's links. */}
       <PageFoot options={state.mailOptions} />
       <ToTop bar={bar} />
-      {chat.dock}
+      {!chat.inBar && chat.dock}
       {chat.panel}
       {sharing.dialog}
     </div>

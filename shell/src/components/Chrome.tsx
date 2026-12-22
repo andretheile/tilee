@@ -152,6 +152,8 @@ interface TopBarProps {
   place: BarPlace;
   /** The board's name, or on another page the way back to the board. */
   heading: React.ReactNode;
+  /** The chat's button, in a look that has it here (looks.ts, `chat`). */
+  chat?: React.ReactNode;
   /** The heading is a folder's, with the way back: on a wall it is all that shows of the bar. */
   folder?: boolean;
   /** The page's own entries, first in the bar's menu. */
@@ -167,12 +169,13 @@ interface TopBarProps {
 /**
  * The bar of the board and of the pages around it (Shared with me, the gallery, a tile's full view):
  * the heading, then one row: the workspace while it is being made or wakes, the connection while it
- * is not live, the bell of the notices and the person's button. On a wide screen it stays in view,
- * smaller once the page scrolls; on a phone it scrolls away and the heading goes under it
- * (styles.css). The person's menu holds the page's own entries, the places (the gallery, Shared with
- * me, the help, First steps) and the person's; a board without accounts has a "…" in its place.
+ * is not live, the chat in a look that has it here, the bell of the notices and the person's button.
+ * On a wide screen it stays in view, smaller once the page scrolls; on a phone it scrolls away and the
+ * heading goes under it (styles.css). The person's menu holds the page's own entries, the places (the
+ * gallery, Shared with me, the help, First steps) and the person's; a board without accounts has a "…"
+ * in its place.
  */
-export function TopBar({ bar, board, state, client, place, heading, folder = false, more = [], onSettings = () => openSettingsFrom(), onFirstSteps, makingSaid = false }: TopBarProps) {
+export function TopBar({ bar, board, state, client, place, heading, chat = null, folder = false, more = [], onSettings = () => openSettingsFrom(), onFirstSteps, makingSaid = false }: TopBarProps) {
   const server = board.mode === 'server';
   usePinnedBar(bar);
   const workspaceSteps = () => {
@@ -194,6 +197,7 @@ export function TopBar({ bar, board, state, client, place, heading, folder = fal
       <div className="topbar-actions">
         {server && <WorkspaceIndicator workspace={board.workspace} missing={state.workspaceMode === 'hub'} making={workspaceBeingMade(board, state)} makingSaid={makingSaid} onFirstSteps={workspaceSteps} />}
         <ConnectionIndicator connection={state.connection} />
+        {chat}
         <NoticesBell board={board} state={state} client={client} />
         {/* A board without accounts has no person: the same menu behind a "…". */}
         <AccountMenu
@@ -259,7 +263,8 @@ function usePinnedBar(bar: React.RefObject<HTMLElement | null>): void {
         const root = document.documentElement;
         const height = () => el.getBoundingClientRect().height;
         const full = height();
-        root.style.overflowAnchor = 'none';
+        // On the body too: the browser holds the window by either of them.
+        for (const held of [root, document.body]) held.style.overflowAnchor = 'none';
         el.style.setProperty('--bar-rest', `${full}px`);
         el.dataset.scrolled = '';
         const small = height();
@@ -267,7 +272,7 @@ function usePinnedBar(bar: React.RefObject<HTMLElement | null>): void {
         // What sticks under the smaller bar (Arrange's bar) stands this far down.
         root.style.setProperty('--bar-pinned', `${small}px`);
         void el.offsetHeight;
-        root.style.overflowAnchor = '';
+        for (const held of [root, document.body]) held.style.overflowAnchor = '';
       } else {
         delete el.dataset.scrolled;
         el.style.removeProperty('--bar-rest');

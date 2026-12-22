@@ -106,21 +106,21 @@ Interactive widgets show a change at once, then store it; on rejection they show
 
 ## Design rules
 
-Every widget gets a base under its own styles, which always win. Use it; write CSS only for the widget's own layout and parts, never the body's font, size or colours.
+Every widget gets a base under its own styles, which always win. Use the classes, give them no size of your own: the board's look draws them. Write CSS only for the widget's own layout and parts, never the body's font, size or colours.
 
 | Gets | Names |
 |---|---|
 | Colours | `--board-bg`, `--board-surface`, `--board-fg`, `--board-muted`, `--board-border`, `--board-accent`, `--board-accent-fg` (on accent), `--board-danger`, `--board-warning`, `--board-success` |
-| Type | the body at 13px in the board's font, tabular figures; `--t-xs` 11, `--t-s` 12, `--t-m` 13, `--t-l` 14, `--t-xl` 18 px, `--t-2xl` the lead figure |
+| Type | the body at 13px in the board's font, tabular figures; `--t-xs` 11, `--t-s` 12, `--t-m` 13, `--t-l` 14, `--t-xl` 18 px |
 | Space | `--board-gap` (padding), `--t-gap-s` 6, `--t-gap` 10 px, `--t-radius` (corners) |
-| Classes | `t-muted`, `t-label` (small capitals), `t-row` (lines between rows), `t-button`, `t-primary`, `t-chip`, `t-field` (input, select), `t-empty`, `t-fade` (fades a list's foot), `t-cover`, `t-detail` |
+| Classes | `t-figure t-lead t-row t-check t-meter t-now t-chip t-warn t-urgent t-muted t-label t-button t-primary t-field t-empty t-fade t-cover t-detail` |
 
 - Colours only from the variables, tints with `color-mix(in srgb, var(--board-accent) 15%, var(--board-surface))`; never hex, `rgb()` or colour names, which break dark mode.
 - Shadows only `var(--board-shadow)` on raised parts and `var(--board-glow)` on one highlight.
 - Fill the tile: `html, body { height: 100% }`, no outer margin or border. The board shows the `title`; never repeat it.
 - Adapt to tiles from 200x88 px (300x32 as a folder's cover line) to the board's width, and to a phone (356 px wide, as high as its content, `t-fill` on `<body>` for one that must fill; opened 390x714, check 390x390 too; a finger), never sideways. Read `manual/phone.md` before a chart, a list or a form.
-- Lead with the most important number or line, large; short labels; one accent.
-- At rest a tile is a cover: its lead figure or line, at most three items, at most one kind of action. Put add fields, forms, full lists, legends and explanations in `t-detail`. Sizes: 3x2 a figure, 3x3 a short list, 6x4 a chart. Read `manual/cover.md` before you write or reshape a widget's page.
+- Lead with the most important number (`t-figure`) or line (`t-lead`); short labels; one accent.
+- At rest a tile is a cover: that lead, as many items as fit, at most one kind of action. Put add fields, forms, full lists, legends and explanations in `t-detail`. Read `manual/cover.md` before you write or reshape a widget's page: sizes, classes, `board.fitRows`.
 - Empty: `is-empty` on `<body>` and a `t-empty` naming the first step. A tile the person fills invites while its data is `null` and sets it once emptied (`data !== null && <nothing>`); one a script, routine or you fill sets it while `null` (as above). Missing fields never throw.
 - Never write the user's items, numbers or text into `index.html`: store them with `bin/board data set`.
 - Charts: inline SVG coloured with the variables (see `examples/weather`) or a library from a CDN below; label only the values that matter.

@@ -110,8 +110,8 @@ export function webManifest(appName: string): string {
     id: '/',
     start_url: '/',
     display: 'standalone',
-    background_color: '#ffffff',
-    theme_color: '#ffffff',
+    background_color: '#f4f5f7',
+    theme_color: '#f4f5f7',
     icons,
   });
 }

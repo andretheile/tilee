@@ -1040,6 +1040,20 @@ a {
     min-width: 44px;
     min-height: 44px;
   }
+
+  /* Its words stay where they are; the press reaches further. */
+  .link-button.today-more {
+    position: relative;
+  }
+
+  .link-button.today-more::after {
+    content: '';
+    position: absolute;
+    top: calc(50% - 22px);
+    right: -8px;
+    left: -8px;
+    height: 44px;
+  }
 }
 
 @media (hover: none) {
@@ -1405,7 +1419,7 @@ button.tile-collapse:disabled {
 .tile-more-button::after {
   content: '';
   position: absolute;
-  inset: -8px -6px;
+  inset: -9px -7px;
 }
 
 .tile-more-button:hover {
@@ -3291,7 +3305,7 @@ button.tile-news-text {
 .dialog-notice {
   padding: 9px 12px;
   border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-warning) 12%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 12%, transparent));
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
   font-size: var(--fs-m);
 }
@@ -5357,6 +5371,19 @@ button.tile-news-text {
   cursor: pointer;
 }
 
+@media (pointer: coarse) {
+  .chat-tiles {
+    padding-block: 4px;
+  }
+
+  .chat-tile-chip,
+  .chat-tile-add {
+    min-width: 44px;
+    height: 44px;
+    padding: 0 14px;
+  }
+}
+
 .chat-view {
   position: relative;
   display: flex;
@@ -6111,7 +6138,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 .chat-notice[data-tone='warning'] {
-  background: color-mix(in srgb, var(--board-warning) 12%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 12%, transparent));
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
 }
 
@@ -7201,7 +7228,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 /*
- * calm, the standard: hairlines and one soft shadow, titles in the text colour, a tile's actions under
+ * calm, the standard before day: hairlines and one soft shadow, titles in the text colour, a tile's actions under
  * the pointer or with keyboard focus, one focus ring. A field's line keeps 3:1 against its ground.
  */
 :root[data-style='calm'] {
@@ -8342,7 +8369,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   gap: 8px;
   padding: 9px 11px;
   border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-warning) 10%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 10%, transparent));
   color: color-mix(in srgb, var(--board-warning) 55%, var(--board-fg));
   font-size: var(--fs-m);
   line-height: 1.45;
@@ -8703,8 +8730,10 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
     .account-button,
     .menu,
     .notices-panel,
+    .today-headline,
     .today-lines,
     .today-more,
+    .today-foot .arranged-line,
     .tile-bar,
     .tile-refresh-error,
     .tile-error,
@@ -8819,7 +8848,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--board-warning) 35%, var(--board-border));
   border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-warning) 7%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 7%, var(--board-surface)));
   font-size: var(--fs-m);
 }
 
@@ -8868,7 +8897,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--board-warning) 45%, var(--board-border));
   border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-warning) 8%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 8%, var(--board-surface)));
   color: var(--board-fg);
   font-size: var(--fs-m);
   line-height: 1.45;
@@ -8904,7 +8933,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   margin: 4px 0 0;
   padding: 7px 9px;
   border-radius: var(--radius-m);
-  background: color-mix(in srgb, var(--board-warning) 11%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 11%, transparent));
   color: color-mix(in srgb, var(--board-warning) 65%, var(--board-fg));
   font-size: var(--fs-s);
   line-height: 1.45;
@@ -8930,7 +8959,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   margin: 0;
   padding: 7px 9px;
   border-radius: var(--radius-m);
-  background: color-mix(in srgb, var(--board-warning) 10%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 10%, transparent));
 }
 
 .routine-proposal-internet svg {
@@ -9801,7 +9830,7 @@ pre.routine-change-before {
 
 .acting-banner {
   border-color: color-mix(in srgb, var(--board-warning) 40%, var(--board-border));
-  background: color-mix(in srgb, var(--board-warning) 9%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 9%, var(--board-surface)));
 }
 
 .acting-banner > svg {
@@ -10110,7 +10139,7 @@ pre.routine-change-before {
   padding: 8px 14px;
   border: 1px solid color-mix(in srgb, var(--board-warning) 40%, var(--board-border));
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-warning) 10%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 10%, var(--board-surface)));
   box-shadow: var(--shadow-raised);
   color: var(--board-fg);
   font-size: var(--fs-m);
@@ -10322,7 +10351,7 @@ pre.routine-change-before {
 .secret-row[data-state='wanted'] {
   border-style: dashed;
   border-color: color-mix(in srgb, var(--board-warning) 45%, var(--board-border));
-  background: color-mix(in srgb, var(--board-warning) 5%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 5%, var(--board-surface)));
 }
 
 .secret-head {
@@ -10520,7 +10549,7 @@ pre.routine-change-before {
 
 /* A tile whose refresh script ran without a secret it declares: the strip in the warning's colour. */
 .tile-missing-secrets {
-  background: color-mix(in srgb, var(--board-warning) 11%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 11%, transparent));
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
 }
 
@@ -11238,7 +11267,7 @@ pre.routine-change-before {
   margin: 2px 0 0;
   padding: 8px 10px;
   border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-warning) 11%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 11%, transparent));
   color: color-mix(in srgb, var(--board-warning) 65%, var(--board-fg));
   font-size: var(--fs-m);
   line-height: 1.45;
@@ -12032,7 +12061,7 @@ pre.routine-change-before {
 }
 
 .ws[data-s='slow'] {
-  background: color-mix(in srgb, var(--board-warning) 9%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 9%, var(--board-surface)));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-warning) 30%, var(--board-border));
 }
 

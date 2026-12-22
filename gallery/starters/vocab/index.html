@@ -7,7 +7,7 @@
   html, body { margin: 0; height: 100%; }
   body {
     position: relative; display: flex; flex-direction: column; gap: 12px; overflow: hidden;
-    padding: var(--board-gap, 16px);
+    padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px);
   }
   section { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
   .btn.primary { box-shadow: var(--board-glow); }
@@ -17,7 +17,6 @@
      boxes; a session, and adding cards, are the opened tile's. */
   .rest { flex: 1; }
   .big { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-  .count { font-size: clamp(30px, 14vmin, 56px); font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
   .label { color: var(--board-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rest .btn { align-self: flex-start; }
@@ -66,13 +65,12 @@
   @media (max-height: 100px) {
     body { justify-content: center; padding-top: 4px; padding-bottom: 4px; }
     .rest .btn, .foot, .top, .answers, .back { display: none !important; }
-    .count { font-size: 26px; }
   }
 </style>
 </head>
 <body>
 <section class="rest" id="rest">
-  <div class="big"><span class="count" id="due"></span><span class="label" id="due-label"></span></div>
+  <div class="big"><span class="count t-figure" id="due"></span><span class="label" id="due-label"></span></div>
   <div class="line t-muted" id="deck"></div>
   <button class="btn primary t-button t-primary t-detail" id="start" type="button">{{t.start}}</button>
   <div class="boxes" id="boxes" role="img"></div>

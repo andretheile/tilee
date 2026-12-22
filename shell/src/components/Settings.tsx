@@ -23,6 +23,7 @@ import {
   modelNameProblem,
   RUN_KINDS,
   STYLE_LOOKS,
+  presetAccent,
   STYLE_PRESETS,
   THEME_PALETTES,
   themeScheme,
@@ -306,6 +307,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
 
   const scheme = themeScheme(draft, prefersDark());
   const preset = STYLE_PRESETS[draft.style];
+  const ownAccent = presetAccent(draft.style, scheme);
   const tokens = drawnTheme(draft, scheme === 'dark');
   const background = draft.background;
   /** A setting the style brings itself is not offered; one line says what it brings. */
@@ -396,9 +398,9 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
               role="radio"
               aria-checked={draft.accent === undefined}
               className="accent-swatch accent-own"
-              title={t("The style's own: {color}", { color: preset.accent })}
+              title={t("The style's own: {color}", { color: ownAccent })}
               aria-label={t("The style's own accent")}
-              style={{ '--swatch': preset.accent } as React.CSSProperties}
+              style={{ '--swatch': ownAccent } as React.CSSProperties}
               onClick={() => set({ accent: undefined })}
             >
               <span>{t('Style')}</span>
@@ -421,7 +423,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
                 id={ids.accent}
                 type="color"
                 aria-label={t('Custom accent colour')}
-                value={draft.accent ?? preset.accent}
+                value={draft.accent ?? ownAccent}
                 onChange={(event) => set({ accent: event.target.value.toLowerCase() })}
               />
             </label>
@@ -580,7 +582,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
         <button type="button" className="button" onClick={() => change({ ...DEFAULT_THEME })}>
           {t('Back to the defaults')}
         </button>
-        <span className="field-hint">{t('Calm, light, the Mist gradient and a stone-grey accent. Your picture stays until you remove it.')}</span>
+        <span className="field-hint">{t('Calm, light, and the Mist gradient. Your picture stays until you remove it.')}</span>
       </footer>
     </fieldset>
   );

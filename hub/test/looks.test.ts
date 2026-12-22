@@ -1,11 +1,11 @@
 // What a look may bring besides its colours (shared/looks.ts): settings of its own, which hide what
 // theme.json holds of them without touching it, a font; and the page's store of the fonts
-// (shell/src/looks/font-store.ts). No style has any of it yet, so a style is given it here.
+// (shell/src/looks/font-store.ts). An earlier style, which has none of it, is given it here.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fontStore } from '../../shell/src/looks/font-store.ts';
 import { STYLE_LOOKS, tileLook, wornTheme, type StyleLook } from '../src/shared/looks.ts';
-import { DEFAULT_THEME, FONT_STACKS, resolveTheme, themeBase, themeTokenSet } from '../src/shared/theme.ts';
+import { FONT_STACKS, resolveTheme, themeBase, themeTokenSet } from '../src/shared/theme.ts';
 import type { FrameFont, ThemeFile } from '../src/shared/types.ts';
 import { sdkScriptTag } from '../src/sdk.ts';
 
@@ -38,14 +38,14 @@ describe('a look that brings settings itself', () => {
 describe('a look\'s font', () => {
   it('shows where the person chose none', () => {
     calmBrings({ font: '"Example Sans", sans-serif' });
-    expect(resolveTheme(DEFAULT_THEME, false).font).toBe('"Example Sans", sans-serif');
-    expect(resolveTheme({ ...DEFAULT_THEME, font: 'serif' }, false).font).toBe(FONT_STACKS.serif);
+    expect(resolveTheme(themeBase('calm'), false).font).toBe('"Example Sans", sans-serif');
+    expect(resolveTheme({ ...themeBase('calm'), font: 'serif' }, false).font).toBe(FONT_STACKS.serif);
   });
 });
 
 describe('a look\'s CSS for its tiles', () => {
   it('goes into the tile\'s document with the SDK; a style without any adds nothing to it', () => {
-    const tag = () => sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet(DEFAULT_THEME) });
+    const tag = () => sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet(themeBase('calm')) });
     expect(tileLook('calm')).toBe('');
     expect(tag()).not.toContain('"look":');
     calmBrings({ tile: '@layer board { .t-chip { border-radius: 0; } }' });

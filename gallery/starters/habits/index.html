@@ -7,12 +7,11 @@
   html, body { margin: 0; height: 100%; }
   body {
     position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
-    padding: var(--board-gap, 16px);
+    padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px);
   }
 
   /* Today's progress, large. */
   .top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-  .score { font-size: var(--t-2xl); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
   .label { color: var(--board-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* What is still open today, for tiles too small for the list. */
   .open { display: none; margin: 0; color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -38,15 +37,8 @@
   /* "Today" is wider than its day: it starts a little before the day's circle and reaches a little
      past it, into the tile's padding, so that it keeps a gap to the day before it in both languages. */
   .head .today { text-align: left; text-indent: -2px; white-space: nowrap; color: var(--board-accent); font-weight: 700; }
-  .day {
-    height: 26px; padding: 0; display: grid; place-items: center; cursor: pointer;
-    border: 1.5px solid color-mix(in srgb, var(--board-muted) 50%, var(--board-surface)); border-radius: 50%; background: none; color: var(--board-accent-fg);
-  }
-  .day svg { width: 12px; height: 12px; visibility: hidden; }
-  .day[aria-pressed="true"] { background: var(--board-accent); border-color: var(--board-accent); }
-  .day[aria-pressed="true"] svg { visibility: visible; }
-  .day.today { border-color: var(--board-accent); border-width: 2px; }
-  .day:disabled { cursor: default; }
+  .day { --t-check-size: 26px; }
+  .day:not(.today, [aria-pressed="true"], :disabled) { border-color: color-mix(in srgb, var(--board-muted) 50%, var(--board-surface)); }
   /* Weeks, a column per week from Monday to Sunday, only in wide tiles: a day not done is a faint
      cell, a day done a strong one, so that the two differ at a glance. */
   .heat { display: none; grid-template-rows: repeat(7, 8px); grid-auto-flow: column; grid-auto-columns: 8px; gap: 2px; }
@@ -54,7 +46,7 @@
   .heat i.on { background: var(--board-accent); }
   .heat i.later { background: none; }
 
-  /* The cover: the first three habits, those still open today first, each with today's button alone;
+  /* The cover: as many habits as fit, those still open today first, each with today's button alone;
      opened, every habit with its last seven days, each name a button to change it, and the button to add. */
   #first { flex: none; overflow: visible; }
   #first .heat { display: none; }
@@ -76,9 +68,6 @@
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
   body.read-only .foot { display: none; }
-  /* Only to look at: a dot for a day not done, a tick for a day done, and no circle that asks for a press. */
-  body.read-only .day { border-color: transparent; background: radial-gradient(circle, var(--board-muted) 2.5px, transparent 3px); color: var(--board-accent); }
-  body.read-only .day[aria-pressed="true"] { background: none; }
   body.blank .top, body.blank .head { display: none; }
 
   @media (min-width: 540px) {
@@ -99,14 +88,12 @@
      taken back by a negative margin, so the row keeps its height. */
   @media (pointer: coarse) {
     .days { gap: 18px; }
-    .day { position: relative; }
-    .day::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
     .name { position: relative; z-index: 1; padding: 13px 0; margin: -13px 0; }
   }
 </style>
 </head>
 <body>
-<header class="top"><span class="score" id="score">–</span><span class="label" id="label"></span></header>
+<header class="top"><span class="score t-figure" id="score">–</span><span class="label" id="label"></span></header>
 <p class="open" id="open"></p>
 <ul class="t-cover" id="first" aria-label="{{t.habits}}"></ul>
 <p class="more t-cover t-muted" id="more" hidden></p>
@@ -149,13 +136,11 @@
   /** The weeks the heat map shows: about two thirds of what the name and the days leave free. */
   const heatWeeks = () => Math.max(HEAT_WEEKS, Math.min(HEAT_MAX, Math.floor((document.body.clientWidth * 0.65 - 257) / 10)));
   const $ = (id) => document.getElementById(id);
-  const FIRST = 3;   // habits the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
     return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n });
   };
-  const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 1.5 1 2 2 2 3 1-2 1-5 1-7z"/></svg>';
 
   // ------------------------------------------------------------ dates
@@ -309,8 +294,7 @@
     for (const d of cover ? [day] : days) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `day${d === day ? ' today' : ''}`;
-      b.innerHTML = CHECK;
+      b.className = `day t-check${d === day ? ' today' : ''}`;
       b.setAttribute('aria-pressed', String(done.has(d)));
       b.setAttribute('aria-label', `${h.name}, ${d === day ? T.today : fmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(at(d))}`);
       b.disabled = board.readOnly === true;
@@ -358,11 +342,12 @@
     const focused = document.activeElement;
     const keep = focused && focused.closest && focused.closest('li') ? [focused.getAttribute('aria-label'), focused.dataset.id] : null;
     const keptIn = focused?.closest?.('ul')?.id ?? 'list';
-    const first = [...list.filter((h) => !h.done.includes(day)), ...doneToday].slice(0, FIRST);
-    $('first').replaceChildren(...first.map((h) => rowFor(h, day, days, true)));
     $('first').hidden = list.length === 0;
-    $('more').hidden = list.length <= FIRST;
-    $('more').textContent = fill(T.more, { n: list.length - FIRST });
+    const first = [...list.filter((h) => !h.done.includes(day)), ...doneToday];
+    board.fitRows($('first'), first, (h) => rowFor(h, day, days, true), (n) => {
+      $('more').hidden = n === 0;
+      $('more').textContent = fill(T.more, { n });
+    });
     $('list').replaceChildren(...list.map((h) => rowFor(h, day, days)));
     if (keep) {
       // Keep the focus on the button that had it, so that tapping on with the keyboard works.

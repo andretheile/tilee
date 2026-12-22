@@ -19,7 +19,8 @@ interface StyleText {
 }
 
 export const STYLE_TEXT: Record<ThemeStyle, StyleText> = {
-  calm: { name: () => t('Calm'), text: () => t('Clear to read, quiet lines') },
+  day: { name: () => t('Calm'), text: () => t('Your day first, quiet lines') },
+  calm: { name: () => t('Calm, first version'), text: () => t('Clear to read, quiet lines') },
   atelier: { name: () => t('Atelier'), text: () => t('Ceramic stone and terracotta') },
   clean: { name: () => t('Clean'), text: () => t('Calm and plain') },
   paper: { name: () => t('Paper'), text: () => t('Warm paper and ink') },

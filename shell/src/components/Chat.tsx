@@ -12,7 +12,7 @@
 // Under the answer of a run that proposed a routine, or changed one, the chat
 // shows the routine in full with Allow and Discard, as the routines panel does.
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   AGENT_LABELS,
   AGENT_NAMES,
@@ -25,6 +25,7 @@ import {
   isFolder,
   parseWidgetRef,
   runAgentLabel,
+  STYLE_LOOKS,
   TILE_CHATS_MAX,
   type AgentName,
   type BoardResponse,
@@ -231,6 +232,42 @@ function useDockGivesWay(el: HTMLDivElement | null): void {
   }, [el]);
 }
 
+/** Where the top bar stays in view while the page scrolls (styles.css), so that the chat can stand in it. */
+const BAR_STAYS = '(min-width: 721px) and (min-height: 501px)';
+
+function subscribeBar(onChange: () => void): () => void {
+  const media = window.matchMedia(BAR_STAYS);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+
+/** A scroll of fewer pixels than this is no direction. */
+const ASIDE_AFTER = 8;
+
+/**
+ * In a look that has the chat in the bar, the dock of a phone steps aside while the page scrolls down
+ * (`data-aside` on its wrap) and comes back with the first scroll up, at the page's end, where the
+ * last row has room above it, and when it has something new to say. It keeps its place for the
+ * keyboard, which brings it back too (day.css).
+ */
+function useDockStepsAside(el: HTMLDivElement | null, news: ChatNews): void {
+  useEffect(() => {
+    if (!el || el.closest('.tile-sheet')) return;
+    delete el.dataset.aside;
+    let at = window.scrollY;
+    const look = () => {
+      const by = window.scrollY - at;
+      if (Math.abs(by) < ASIDE_AFTER) return;
+      at = window.scrollY;
+      const end = document.documentElement.scrollHeight - window.innerHeight;
+      if (by > 0 && at > 0 && at < end - ASIDE_AFTER) el.dataset.aside = '';
+      else delete el.dataset.aside;
+    };
+    window.addEventListener('scroll', look, { passive: true });
+    return () => window.removeEventListener('scroll', look);
+  }, [el, news]);
+}
+
 /**
  * Opens the chat about a tile, or a folder by its key, from its menu: the chat the list in the chat's
  * head opens (client.chatAbout). None once the account has the most tile chats and this one is not
@@ -276,8 +313,12 @@ export interface ChatDock {
   /** Opens the chat as it is (its conversation chosen elsewhere). */
   show: () => void;
   close: () => void;
-  /** The dock with the chat button, at the foot of the screen. */
+  /** The dock with the chat button, at the foot of the screen; also in an opened tile's sheet. */
   dock: React.ReactNode;
+  /** The look has the button in the top bar here (looks.ts, `chat`): the page shows no dock of its own. */
+  inBar: boolean;
+  /** The button for the top bar, while `inBar`. */
+  bar: React.ReactNode;
   /** The chat panel while it is open. */
   panel: React.ReactNode;
 }
@@ -383,25 +424,25 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
   // The dock's place: on the page, or in an opened tile's sheet, where it is drawn anew.
   const [wrap, setWrap] = useState<HTMLDivElement | null>(null);
   useDockGivesWay(wrap);
+  const barStays = useSyncExternalStore(subscribeBar, () => window.matchMedia(BAR_STAYS).matches);
+  const atBar = STYLE_LOOKS[tokens.style].chat === 'bar';
+  const inBar = server && !wall && atBar && barStays;
   const docked = server && !open;
   // While the chat is open the dock is not there: the panel has its own close.
+  const news: ChatNews =
+    Object.values(state.chats).some((c) => Boolean(c?.run)) || Object.keys(state.chatRuns).length > 0
+      ? 'working'
+      : state.chatEnded
+        ? state.chatEnded.ok
+          ? 'answered'
+          : 'failed'
+        : null;
+  useDockStepsAside(atBar ? wrap : null, news);
+  const chatButton = <ChatButton ref={button} news={news} report={Object.keys(state.chatReports).length > 0} onOpen={toggle} />;
   const dock = docked ? (
     <div ref={setWrap} className="board-dock-wrap">
       <nav className="board-dock" data-floats="" aria-label={t('Board controls')}>
-        <ChatButton
-          ref={button}
-          news={
-            Object.values(state.chats).some((c) => Boolean(c?.run)) || Object.keys(state.chatRuns).length > 0
-              ? 'working'
-              : state.chatEnded
-                ? state.chatEnded.ok
-                  ? 'answered'
-                  : 'failed'
-                : null
-          }
-          report={Object.keys(state.chatReports).length > 0}
-          onOpen={toggle}
-        />
+        {chatButton}
       </nav>
     </div>
   ) : null;
@@ -423,7 +464,7 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
         }}
       />
     ) : null;
-  return { open: server && open, show, close, dock, panel };
+  return { open: server && open, show, close, dock, inBar, bar: inBar && docked ? chatButton : null, panel };
 }
 
 /**

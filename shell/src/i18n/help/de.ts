@@ -214,7 +214,7 @@ export const helpDe: HelpWriter = (f) => {
             `${b(t('Style'))}: wie das ganze Board gezeichnet wird, mit eigenen Farben, Ecken und eigener Schrift. Unter ${b(t('Earlier styles'))} stehen die von früher; ein Board, das einen davon hat, behält ihn.`,
             `${b(t('Colour plate'))}, ${b(t('Accent'))}, ${b(t('Font'))}, ${b(t('Text size'))}, ${b(t('Spacing'))} und ${b(t('Corners'))} ändern je eine Sache.`,
             `${b(t('Background'))}: keiner, ein Verlauf oder ${b(t('Your picture'))} nach ${b(t('Upload a picture'))} (PNG, JPEG oder WebP, bis 5 MB). Mit einem Hintergrund können Kacheln ihn durchscheinen lassen.`,
-            `${b(t('Back to the defaults'))} setzt das Standardaussehen: ${b(t('Calm'))}, hell, den Verlauf ${b(t('Mist'))} und einen steingrauen Akzent. Dein Bild bleibt, bis du es entfernst.`,
+            `${b(t('Back to the defaults'))} setzt das Standardaussehen: ${b(t('Calm'))}, hell und den Verlauf ${b(t('Mist'))}. Dein Bild bleibt, bis du es entfernst.`,
           ),
           by(
             f.pages,

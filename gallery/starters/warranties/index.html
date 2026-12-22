@@ -7,11 +7,11 @@
   html, body { margin: 0; height: 100%; }
   body {
     position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
-    padding: var(--board-gap, 16px);
+    padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px);
   }
 
   /* How many return windows are open, large; the one that closes first under it. */
-  .headline { margin: 0; font-size: clamp(16px, 6vmin, 21px); font-weight: 650; line-height: 1.2; }
+  .headline { margin: 0; }
   .sub { color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub b { color: var(--board-fg); font-weight: 600; }
   .tiny { display: none; align-items: baseline; gap: 8px; min-width: 0; margin: 0; font-weight: 600; }
@@ -34,20 +34,17 @@
   .right { text-align: right; white-space: nowrap; }
   .line { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--board-muted); }
   .line .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chip { flex: none; margin-left: auto; font-size: var(--t-xs); }
-  .soon .chip { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
-  .urgent .chip { background: var(--board-danger); color: var(--board-surface); }
+  .chip { flex: none; margin-left: auto; }
   li.return .line { color: var(--board-fg); }
   /* How much of the warranty has passed: a thin bar under the item. */
-  .bar { flex: 1; min-width: 40px; height: 4px; border-radius: 2px; background: var(--board-border); overflow: hidden; }
-  .bar span { display: block; height: 100%; background: var(--board-accent); }
+  .bar { flex: 1; min-width: 40px; }
   li.expired .name, li.expired .right { color: var(--board-muted); }
   .fold {
     margin: 0 6px; padding: 3px 0; border: 0; background: none; cursor: pointer; color: var(--board-muted); font-size: var(--t-s);
   }
   .fold:hover { color: var(--board-fg); }
 
-  /* The cover: what to bring back or what runs out first, and the next three, to read; opened, every
+  /* The cover: what to bring back or what runs out first, and the next ones, as many as fit, to read; opened, every
      purchase, each a button to change it, the ones that ran out, and the button to add one. */
   #first { flex: none; margin: 0 -6px; }
   .more { flex: none; margin: 0; font-size: var(--t-s); }
@@ -79,7 +76,7 @@
     .sub { white-space: normal; }
   }
   @media (max-height: 100px) {
-    body { justify-content: center; padding-left: 12px; padding-right: 12px; }
+    body { justify-content: center; }
     .top, .foot { display: none; }
     body:not(.blank) .tiny { display: flex; gap: 6px; }
     .tiny .chip { margin-left: 0; padding: 0 6px; }
@@ -91,7 +88,7 @@
 </head>
 <body>
 <header class="top">
-  <p class="headline" id="headline"></p>
+  <p class="headline t-lead" id="headline"></p>
   <div class="sub" id="sub"></div>
 </header>
 <p class="tiny" id="tiny"></p>
@@ -162,8 +159,8 @@
   const SOON_DAYS = 30;
   const URGENT_DAYS = 7;
   const mark = (days) => (days <= URGENT_DAYS ? 'urgent' : days <= SOON_DAYS ? 'soon' : '');
+  const chipClass = (days) => `chip t-chip ${{ urgent: 't-urgent', soon: 't-warn' }[mark(days)] ?? ''}`;
   const $ = (id) => document.getElementById(id);
-  const FIRST = 3;   // purchases the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
@@ -259,18 +256,18 @@
       const days = toDays(s.returnBy) - toDays(day);
       if (mark(days)) li.classList.add(mark(days));
       right.textContent = cents(item.price) ? money(cents(item.price)) : '';
-      line.append(el('span', 'text', fill(T.returnBy, { date: shortDate(s.returnBy) })), el('span', 'chip t-chip', relative(days)));
+      line.append(el('span', 'text', fill(T.returnBy, { date: shortDate(s.returnBy) })), el('span', chipClass(days), relative(days)));
     } else if (s.state === 'warranty') {
       const days = toDays(s.until) - toDays(day);
       right.textContent = fill(T.until, { date: longDate(s.until) });
-      const bar = el('span', 'bar');
+      const bar = el('span', 'bar t-meter');
       const done = el('span');
       done.style.width = `${Math.round(s.elapsed * 100)}%`;
       bar.append(done);
       line.append(bar);
       if (mark(days)) {
         li.classList.add(mark(days));
-        line.append(el('span', 'chip t-chip', fill(T.endsIn, { when: relative(days) })));
+        line.append(el('span', chipClass(days), fill(T.endsIn, { when: relative(days) })));
       }
     } else {
       right.textContent = s.until ? fill(T.endedOn, { date: longDate(s.until) }) : '';
@@ -305,7 +302,7 @@
       const days = toDays(first.s.returnBy) - toDays(day);
       $('sub').append(el('b', '', first.item.name), ` ${fill(T.soonest, { date: shortDate(first.s.returnBy), when: relative(days) })}`);
       $('tiny').className = `tiny ${mark(days)}`;
-      $('tiny').append(el('span', 'chip t-chip', relative(days)), el('span', 'what', first.item.name));
+      $('tiny').append(el('span', chipClass(days), relative(days)), el('span', 'what', first.item.name));
     } else if (warranties.length) {
       const first = warranties[0];
       $('sub').textContent = fill(T.nextEnds, { name: first.item.name, date: longDate(first.s.until) });
@@ -317,10 +314,11 @@
 
     const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : undefined;
     const next = [...returns, ...warranties];
-    $('first').replaceChildren(...next.slice(0, FIRST).map((r) => rowFor(r.item, r.s, day, true)));
     $('first').hidden = next.length === 0;
-    $('more').hidden = next.length <= FIRST;
-    $('more').textContent = fill(T.more, { n: next.length - FIRST });
+    board.fitRows($('first'), next, (r) => rowFor(r.item, r.s, day, true), (n) => {
+      $('more').hidden = n === 0;
+      $('more').textContent = fill(T.more, { n });
+    });
     $('returns').replaceChildren(...returns.map((r) => rowFor(r.item, r.s, day)));
     $('warranties').replaceChildren(...warranties.map((r) => rowFor(r.item, r.s, day)));
     $('expired').replaceChildren(...expired.map((r) => rowFor(r.item, r.s, day)));

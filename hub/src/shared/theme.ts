@@ -6,7 +6,7 @@
 // one, replaces the style's palette with one of a fixed list (COLOR_PLATES); no colour of it comes
 // from the file. `clean` is a plainer look for a board that names it.
 //
-// Every other preset keeps text at WCAG AA (4.5:1; `calm` and `contrast` at AAA, 7:1) in light and dark with
+// Every other preset keeps text at WCAG AA (4.5:1; `day`, `calm` and `contrast` at AAA, 7:1) in light and dark with
 // any accent: the accent's shade is moved in OKLCH lightness, keeping its hue, until it reads as text
 // on the tile and the page, and `accentFg` is whichever of white and ink reads on it. When tiles are
 // translucent over a background, the text colours are also checked against the darkest (light mode)
@@ -25,7 +25,7 @@ import type {
 import { STYLE_LOOKS, wornTheme } from './looks.ts';
 
 /**
- * The standard look: the `calm` style in light, on the mist gradient, with a stone-grey accent.
+ * The standard look: the `day` style in light, on the mist gradient, with the style's own accent.
  * It is what shows where no theme was chosen (the pages before a board, Explore, a board whose
  * theme.json is missing or names no style, a public page whose board has none), what "Back to the
  * defaults" writes, and the theme.json of a new board, written out as the settings write it.
@@ -33,12 +33,11 @@ import { STYLE_LOOKS, wornTheme } from './looks.ts';
 export const DEFAULT_THEME: ThemeFile = {
   version: 1,
   mode: 'light',
-  style: 'calm',
+  style: 'day',
   fontSize: 'medium',
   density: 'comfortable',
   background: { kind: 'gradient', preset: 'mist' },
   tileOpacity: 1,
-  accent: '#57534e',
 };
 
 /**
@@ -123,6 +122,8 @@ export interface StylePreset {
   light: Palette;
   dark: Palette;
   accent: string;
+  /** The accent in dark, where a lighter shade of `accent` would not do. */
+  accentDark?: string;
   radius: number;
   font: ThemeFont;
   /** The contrast every text colour keeps: AA (4.5) or AAA (7). Null for `clean`, which keeps its look. */
@@ -291,7 +292,41 @@ export const COLOR_PLATES: Record<ThemePalette, { light: Palette; dark: Palette 
 
 /** The palettes. Values are design decisions; the contrast test guards what they must keep. */
 export const STYLE_PRESETS: Record<ThemeStyle, StylePreset> = {
-  // The standard: contrast's pure page colours and 7:1 text (WCAG AAA), with a second text level
+  // The updated original, "Calm" in the settings: calm's 7:1 text with a cool ink for an accent, and
+  // tiles that stand above the page in dark too. Its second text level and its lines keep their
+  // measure on the mist gradient, where Today sets its text without a plate.
+  day: {
+    light: {
+      bg: '#f4f5f7',
+      surface: '#ffffff',
+      fg: '#000000',
+      muted: '#494949',
+      border: '#dcdfe4',
+      danger: '#a3001b',
+      warning: '#5e3c00',
+      success: '#00592c',
+      shadow: '0 0 0 1px rgb(17 24 39 / 0.07), 0 1px 2px rgb(17 24 39 / 0.05), 0 8px 20px -12px rgb(17 24 39 / 0.18)',
+    },
+    dark: {
+      bg: '#0c0d10',
+      surface: '#17191d',
+      fg: '#ffffff',
+      muted: '#b9bdc4',
+      border: '#2c3037',
+      danger: '#ff9aa8',
+      warning: '#ffd27a',
+      success: '#6ff0ae',
+      shadow: 'inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 1px rgb(255 255 255 / 0.06), 0 8px 20px -10px rgb(0 0 0 / 0.6)',
+    },
+    accent: '#26303d',
+    accentDark: '#e6e9ef',
+    radius: 16,
+    font: 'system',
+    minContrast: 7,
+    glow: false,
+    darkFirst: false,
+  },
+  // The standard before `day`: contrast's pure page colours and 7:1 text (WCAG AAA), with a second text level
   // that reads as second, quiet hairlines and one soft shadow. The second level keeps 7:1 also on
   // the mist gradient itself (light: #e7e2ef at its darkest, dark: #1e2633 at its lightest), where
   // the pages around the board set text without a plate.
@@ -688,6 +723,12 @@ function own<T>(table: Readonly<Record<string, T>>, key: unknown): T | undefined
   return typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined;
 }
 
+/** The style's own accent in light or dark. */
+export function presetAccent(style: ThemeStyle, mode: 'light' | 'dark'): string {
+  const preset = STYLE_PRESETS[style];
+  return (mode === 'dark' ? preset.accentDark : undefined) ?? preset.accent;
+}
+
 export function resolveTheme(file: ThemeFile, systemPrefersDark: boolean): ThemeTokens {
   // A style that is missing or unknown is the standard look's; validateTheme never leaves one out.
   const style: ThemeStyle = own(STYLE_PRESETS, file.style) ? file.style : DEFAULT_THEME.style;
@@ -699,7 +740,7 @@ export function resolveTheme(file: ThemeFile, systemPrefersDark: boolean): Theme
   const palette = plate ? plate[mode] : preset[mode];
   const customPalette = plate !== undefined;
   const tileOpacity = effectiveTileOpacity(theme);
-  const chosen = normalizeHexColor(theme.accent ?? '') ?? preset.accent;
+  const chosen = normalizeHexColor(theme.accent ?? '') ?? presetAccent(style, mode);
   const direction = mode === 'light' ? 'darker' : 'lighter';
 
   // Where text sits: tiles and the page, and while tiles are translucent the worst a tile can be.

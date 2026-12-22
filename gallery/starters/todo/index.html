@@ -5,12 +5,11 @@
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body { display: flex; flex-direction: column; gap: 10px; overflow: hidden; padding: var(--board-gap, 16px); }
+  body { display: flex; flex-direction: column; gap: 10px; overflow: hidden; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
   .bar { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-  .count { font-size: var(--t-s); }
-  /* The cover: how many are open, the first three, each ticked off with a press, and how many more;
+  .count.t-muted { font-size: var(--t-s); }
+  /* The cover: how many are open, as many of them as fit, each ticked off with a press, and how many more;
      opened, every task with its delete button, the field to add one and "Clear done". */
-  :root[data-view='cover'] .count { font-size: var(--t-l); font-weight: 650; color: var(--board-fg); }
   #first { flex: none; overflow: visible; }
   /* "Add one below" is for the opened tile, where the field is; the cover of a fresh list says to open it. */
   :root[data-view='cover'] #empty-hint { display: none; }
@@ -21,15 +20,7 @@
   .link { border: 0; padding: 0; background: none; cursor: pointer; font-size: var(--t-s); color: var(--board-accent); }
   ul { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
   li { align-items: flex-start; }
-  .check {
-    flex: none; width: 18px; height: 18px; margin-top: 1px; padding: 0;
-    display: grid; place-items: center; cursor: pointer;
-    border: 1.5px solid var(--board-muted); border-radius: 50%; background: none;
-    color: var(--board-accent-fg);
-  }
-  .check svg { width: 11px; height: 11px; visibility: hidden; }
-  li.done .check { background: var(--board-accent); border-color: var(--board-accent); }
-  li.done .check svg { visibility: visible; }
+  .check { margin-top: 1px; }
   .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   /* The day of a task that has one, under its text. */
   .due { display: block; color: var(--board-muted); font-size: var(--t-s); }
@@ -57,9 +48,6 @@
   .field > span { color: var(--board-muted); font-size: var(--t-s); }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   body.read-only .add, body.read-only .delete, body.read-only .link, body.read-only .by { display: none; }
-  /* Only to look at: a dot for what is open, a tick for what is done, and no circle that asks for a press. */
-  body.read-only .check { cursor: default; border-color: transparent; background: radial-gradient(circle, var(--board-muted) 2.5px, transparent 3px); color: var(--board-accent); }
-  body.read-only li.done .check { background: none; }
   @media (max-height: 170px) { .bar, .by, .more, .due { display: none; } li { padding: 4px 0; } }
   @media (max-height: 120px) { .add, #empty-hint, #empty-invite { display: none; } }
   @media (max-height: 100px) {
@@ -72,8 +60,6 @@
   @media (pointer: coarse) {
     li { min-height: 44px; padding-top: 0; padding-bottom: 0; align-items: center; }
     .text { padding: 4px 0; }
-    .check { position: relative; }
-    .check::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
     .delete, .day { width: 44px; height: 44px; padding: 0; }
     .day { margin-right: -10px; }
     .delete { margin-right: -12px; }
@@ -117,8 +103,7 @@
   const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const $ = (id) => document.getElementById(id);
-  const FIRST = 3;   // open tasks the cover shows; the opened tile shows them all
-  const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  if (document.documentElement.dataset.view === 'cover') $('count').className = 'count t-lead';
   const CALENDAR = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.25" y="3.25" width="11.5" height="10.5" rx="1.5"/><path d="M2.5 6.75h11M5.25 1.75v3M10.75 1.75v3"/></svg>';
 
   // A day is "YYYY-MM-DD"; days compare as they are written.
@@ -159,11 +144,10 @@
     li.className = ['t-row', item.done && 'done', due && due < now && 'late'].filter(Boolean).join(' ');
     const check = document.createElement('button');
     check.type = 'button';
-    check.className = 'check';
+    check.className = 'check t-check';
     check.setAttribute('role', 'checkbox');
     check.setAttribute('aria-checked', String(item.done));
     check.setAttribute('aria-label', item.text);
-    check.innerHTML = CHECK;
     check.disabled = board.readOnly;
     check.addEventListener('click', () => change(setDone(item.id, !item.done)));
     const text = document.createElement('span');
@@ -203,9 +187,10 @@
     const done = items.filter((i) => i.done).length;
     const open = items.length - done;
     const todo = items.filter((i) => !i.done);
-    $('first').replaceChildren(...todo.slice(0, FIRST).map((item) => row(item, false)));
-    $('more').hidden = todo.length <= FIRST;
-    $('more').textContent = fill(T.more, { n: todo.length - FIRST });
+    board.fitRows($('first'), todo, (item) => row(item, false), (n) => {
+      $('more').hidden = n === 0;
+      $('more').textContent = fill(T.more, { n });
+    });
     if (focusedDay) dayButton(focusedDay)?.focus();
     else if (focused && focusedIn) [...$(focusedIn).querySelectorAll('.check')].find((b) => b.getAttribute('aria-label') === focused)?.focus();
     // Nothing ever stored: the list is fresh, stays open and invites; used and emptied, the board shows its bar.

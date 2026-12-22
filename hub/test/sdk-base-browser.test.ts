@@ -6,12 +6,13 @@ import fs from 'node:fs';
 import { chromium, type Browser, type Frame } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { injectSdk, sdkScriptTag } from '../src/sdk.ts';
-import { DEFAULT_THEME, themeTokenSet } from '../src/shared/theme.ts';
+import { themeBase, themeTokenSet } from '../src/shared/theme.ts';
 import { widgetCsp } from '../src/widget-server.ts';
 
 const BOARD = 'http://board.test';
 const TILES = 'http://tiles.test';
-const tokens = themeTokenSet(DEFAULT_THEME);
+// A style that draws nothing of its own in the tiles: what shows is the base.
+const tokens = themeTokenSet(themeBase('calm'));
 
 let browser: Browser | null = null;
 
@@ -82,6 +83,91 @@ describe('the base a tile gets', () => {
     );
     expect(await computed(frame, [['body', 'font-size'], ['.t-chip', 'font-size'], ['.t-button', 'border-radius']])).toEqual(['15px', '20px', '2px']);
     await frame.page().close();
+  });
+});
+
+describe('a box to tick', () => {
+  it('shows its tick by aria-checked or aria-pressed, its own or the button\'s around it, and is flat where it cannot be pressed', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const frame = await tile(
+      '<!doctype html><html><head><meta charset="utf-8"></head><body>' +
+        '<button id="open" class="t-check" role="checkbox" aria-checked="false" aria-label="a"></button>' +
+        '<button id="done" class="t-check" role="checkbox" aria-checked="true" aria-label="b"></button>' +
+        '<button id="row" role="checkbox" aria-checked="true"><span id="in" class="t-check"></span>c</button>' +
+        '<button id="flat" class="t-check" aria-pressed="false" aria-label="d" disabled></button><p id="ready"></p></body></html>',
+    );
+    const drawn = (id: string) =>
+      frame.evaluate(`(() => { const e = document.getElementById(${JSON.stringify(id)}); const s = getComputedStyle(e); return [s.backgroundColor !== 'rgba(0, 0, 0, 0)', s.borderTopColor !== 'rgba(0, 0, 0, 0)', getComputedStyle(e, '::before').visibility, e.offsetWidth]; })()`);
+    expect(await drawn('open')).toEqual([false, true, 'hidden', 18]);
+    expect(await drawn('done')).toEqual([true, true, 'visible', 18]);
+    expect(await drawn('in')).toEqual([true, true, 'visible', 18]);
+    expect(await drawn('flat')).toEqual([false, false, 'hidden', 18]);
+    await frame.page().close();
+  });
+});
+
+describe('a list on the cover with as many rows as fit (board.fitRows)', () => {
+  // A line of 20 pixels, rows of 20, a line that says how many are left out, and 10 pixels of padding, in a frame of 300.
+  const page = (count: number, css = '') =>
+    `<!doctype html><html><head><meta charset="utf-8"><style>html, body { margin: 0; height: 100%; } body { box-sizing: border-box; padding: 10px; } p, li { margin: 0; height: 20px; } ul { margin: 0; padding: 0; list-style: none; } ${css}</style></head>` +
+    '<body><p>Things</p><div id="box"><ul id="list"></ul></div><p id="more"></p><p id="ready" hidden></p><script>' +
+    'let made = 0; const more = document.getElementById("more");' +
+    `const draw = (n) => board.fitRows(document.getElementById("list"), Array.from({ length: n }, (_, i) => i), (item, index) => { made += 1; const li = document.createElement("li"); li.textContent = item + ":" + index; return li; }, (left) => { more.hidden = left === 0; more.textContent = "+ " + left; });` +
+    `draw(${count});</script></body></html>`;
+  const shown = (frame: Frame) => frame.evaluate('[document.querySelectorAll("li").length, document.getElementById("more").hidden ? "" : document.getElementById("more").textContent]');
+  const sized = (frame: Frame, height: number) => frame.page().evaluate(`document.querySelector('iframe').height = ${height}`);
+
+  it('fills the frame, says how many are left out, and follows the frame\'s height without making a row twice', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const frame = await tile(page(30), 'cover');
+    // 280 pixels: the line, 12 rows and "+ 18".
+    expect(await shown(frame)).toEqual([12, '+ 18']);
+    expect(await frame.evaluate('document.querySelector("li:last-child").textContent')).toBe('11:11');
+    await sized(frame, 200);
+    await expect.poll(() => shown(frame)).toEqual([7, '+ 23']);
+    await sized(frame, 300);
+    await expect.poll(() => shown(frame)).toEqual([12, '+ 18']);
+    // The row tried and taken off again is kept for the next time.
+    expect(await frame.evaluate('made')).toBe(13);
+    // Too low for more than one, there is one; folded away, the rows stay as they are.
+    await sized(frame, 40);
+    await expect.poll(() => shown(frame)).toEqual([1, '+ 29']);
+    await sized(frame, 0);
+    await frame.page().waitForTimeout(100);
+    expect(await shown(frame)).toEqual([1, '+ 29']);
+    await frame.page().close();
+  });
+
+  it('shows them all where they fit, fewer items the next time, and says nothing is left out', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const frame = await tile(page(13), 'cover');
+    // Without the line for the rest there is room for one more.
+    expect(await shown(frame)).toEqual([13, '']);
+    await frame.evaluate('draw(2)');
+    expect(await shown(frame)).toEqual([2, '']);
+    await frame.evaluate('draw(0)');
+    await sized(frame, 200);
+    await frame.page().waitForTimeout(100);
+    expect(await shown(frame)).toEqual([0, '']);
+    await frame.page().close();
+  });
+
+  it('measures a list in a part that scrolls, and at the board\'s larger text; a list nobody sees gets three', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const within = await tile(page(30, 'body { display: flex; flex-direction: column; } #box { flex: 1; min-height: 0; overflow-y: auto; }'), 'cover');
+    expect(await shown(within)).toEqual([12, '+ 18']);
+    await within.page().evaluate(`document.querySelector('iframe').contentWindow.postMessage(${JSON.stringify({ type: 'board:theme', theme: { ...tokens.light, zoom: 1.5 } })}, '*')`);
+    // 200 of the page's own pixels in the frame's 300.
+    await expect.poll(() => shown(within)).toEqual([7, '+ 23']);
+    await within.page().close();
+    // The same where the page itself is as high as the frame.
+    const plain = await tile(page(30), 'cover');
+    await plain.page().evaluate(`document.querySelector('iframe').contentWindow.postMessage(${JSON.stringify({ type: 'board:theme', theme: { ...tokens.light, zoom: 1.5 } })}, '*')`);
+    await expect.poll(() => shown(plain)).toEqual([7, '+ 23']);
+    await plain.page().close();
+    const unseen = await tile(page(30, '#box { display: none; }'), 'cover');
+    expect(await shown(unseen)).toEqual([3, '+ 27']);
+    await unseen.page().close();
   });
 });
 

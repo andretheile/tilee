@@ -81,7 +81,8 @@ function files(): Record<string, string> {
         { widget: 'plain', x: 6, y: 0, w: 6, h: 4 },
       ],
     }),
-    'theme.json': JSON.stringify({ version: 1, mode: 'light' }),
+    // A style with the chat in the dock at the foot, which the notices keep clear of.
+    'theme.json': JSON.stringify({ version: 1, mode: 'light', style: 'calm' }),
     'widgets/chores/widget.json': JSON.stringify({ version: 1, title: 'Chores', size: { w: 6, h: 4 }, people: true }),
     'widgets/chores/index.html': PROBE,
     'widgets/plain/widget.json': JSON.stringify({ version: 1, title: 'Plain', size: { w: 6, h: 4 } }),
