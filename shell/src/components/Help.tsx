@@ -64,9 +64,6 @@ function useHelpWriter(language: Language): { writer: HelpWriter | null; failed:
   return { writer, failed: failed && !writer, retry: () => setAttempt((n) => n + 1) };
 }
 
-/** The heading of a part in the short help, or of a section on a part's page, which the address brings into view and gives the focus. */
-const headingId = (id: string) => `help-${id}`;
-
 /** Room for the list of all parts beside the text, and for the page's headings on its other side (styles.css has the same widths). */
 const ROOM_FOR_TOPICS = '(min-width: 1024px)';
 const ROOM_FOR_HEADINGS = '(min-width: 1280px)';
@@ -102,12 +99,17 @@ export function HelpPage({ client, base, part }: { client: BoardClient; base: st
     document.title = (part ? [title, t('Documentation'), brand] : [t('Help'), brand]).filter(Boolean).join(' · ');
   }, [part, title, brand, language]);
 
-  // The place the address names, a part in the short help or a heading on a part's page, once the text
-  // is there and whenever the address changes: in view, with the focus on its heading, so that Tab goes
-  // on inside it. A part's page reached from another page of the help without such a place has the focus
-  // on its own heading; one opened directly begins where every page does.
+  // The place the address names is a heading with that id: a part's in the short help, a section's on a
+  // part's page. Within a page the browser goes there by itself, as often as a link is pressed. Here is
+  // what it cannot do: go there once the text has come, or when another page of the help is shown. The
+  // heading has the focus then too, so that Tab goes on inside it. On Back from another page the browser
+  // puts the page where the reader left it, after this.
+  // A part's page reached from another page of the help without such a place has the focus on its own
+  // heading; one opened directly begins where every page does.
   const top = useRef<HTMLHeadingElement>(null);
   const toTop = useCallback(() => {
+    // The page's own address, without the place it named; Back leads to that place.
+    if (window.location.hash) window.history.pushState(null, '', window.location.pathname);
     window.scrollTo(0, 0);
     top.current?.focus({ preventScroll: true });
   }, []);
@@ -116,18 +118,12 @@ export function HelpPage({ client, base, part }: { client: BoardClient; base: st
     if (!loaded) return;
     const moved = shown.current !== undefined && shown.current !== part;
     shown.current = part;
-    const show = (): boolean => {
-      const id = window.location.hash.slice(1);
-      const heading = id ? document.getElementById(headingId(id)) : null;
-      if (!heading) return false;
-      heading.scrollIntoView({ block: 'start' });
-      heading.focus({ preventScroll: true });
-      return true;
-    };
-    if (!show() && moved && part) top.current?.focus({ preventScroll: true });
-    const changed = () => void show();
-    window.addEventListener('hashchange', changed);
-    return () => window.removeEventListener('hashchange', changed);
+    const id = window.location.hash.slice(1);
+    const place = id ? document.getElementById(id) : null;
+    if (place) {
+      place.scrollIntoView({ block: 'start' });
+      place.focus({ preventScroll: true });
+    } else if (moved && part) top.current?.focus({ preventScroll: true });
   }, [loaded, part]);
 
   const besideTopics = useMedia(ROOM_FOR_TOPICS);
@@ -171,7 +167,7 @@ export function HelpPage({ client, base, part }: { client: BoardClient; base: st
         <div className="docs-body">
           {text && besideTopics && (
             <div className="docs-side">
-              <TopicMenu text={text} base={base} part={part} />
+              <TopicMenu text={text} base={base} part={part} onTop={toTop} />
             </div>
           )}
           <main className="docs-main" data-testid="help" data-loaded={loaded ? '' : undefined}>
@@ -187,7 +183,7 @@ export function HelpPage({ client, base, part }: { client: BoardClient; base: st
                 {!besideTopics && (
                   <details key={part} className="help-fold">
                     <summary>{t('All topics')}</summary>
-                    <TopicMenu text={text} base={base} part={part} />
+                    <TopicMenu text={text} base={base} part={part} onTop={toTop} />
                   </details>
                 )}
                 {!besideHeadings && headed.length > 1 && (
@@ -249,8 +245,8 @@ function Overview({ text, facts, base }: { text: HelpText; facts: HelpFacts; bas
           const { title, short } = text.parts[id];
           const page = `${base}/${id}`;
           return (
-            <section key={id} id={id} className="help-part" aria-labelledby={headingId(id)} data-part={id}>
-              <h3 id={headingId(id)} className="help-part-title" tabIndex={-1}>
+            <section key={id} className="help-part" aria-labelledby={id} data-part={id}>
+              <h3 id={id} className="help-part-title" tabIndex={-1}>
                 {title}
               </h3>
               <Markdown text={short} />
@@ -293,8 +289,8 @@ function Topic({ text, facts, base, part, sections: shown }: { text: HelpText; f
     <div className="help-topic" data-topic={part}>
       {shown.map(({ id, title, body }) =>
         id ? (
-          <section key={id} aria-labelledby={headingId(id)}>
-            <h2 id={headingId(id)} className="help-heading" tabIndex={-1}>
+          <section key={id} aria-labelledby={id}>
+            <h2 id={id} className="help-heading" tabIndex={-1}>
               {title}
             </h2>
             <Markdown text={body} />
@@ -344,8 +340,13 @@ function Headings({ sections: shown, titled = false }: { sections: readonly Help
   );
 }
 
-/** Every part by its heading, in the groups of the short help. */
-function TopicMenu({ text, base, part }: { text: HelpText; base: string; part: HelpPartId }) {
+/** Every part by its heading, in the groups of the short help. `onTop`: goes to the top of the page shown now, for its own link. */
+function TopicMenu({ text, base, part, onTop }: { text: HelpText; base: string; part: HelpPartId; onTop: () => void }) {
+  const go = (id: HelpPartId) => (event: React.MouseEvent<HTMLAnchorElement>) => {
+    linkTo(`${base}/${id}`)(event);
+    // The link did not leave the click to the browser (a new tab), and the page is this one already.
+    if (id === part && event.defaultPrevented) onTop();
+  };
   return (
     <nav className="help-menu" aria-label={t('All topics')} data-testid="help-menu">
       {HELP_GROUPS.map((group) => (
@@ -356,7 +357,7 @@ function TopicMenu({ text, base, part }: { text: HelpText; base: string; part: H
           <ul aria-labelledby={`help-menu-${group.id}`}>
             {group.parts.map((id) => (
               <li key={id}>
-                <a className="help-menu-link" href={`${base}/${id}`} onClick={linkTo(`${base}/${id}`)} aria-current={id === part ? 'page' : undefined}>
+                <a className="help-menu-link" href={`${base}/${id}`} onClick={go(id)} aria-current={id === part ? 'page' : undefined}>
                   {text.parts[id].title}
                 </a>
               </li>
