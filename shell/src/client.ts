@@ -4967,8 +4967,11 @@ export class BoardClient implements DataSource {
   }
 
   #draft(to: ChatMode, text: string): void {
-    this.#set({ chatDraft: { text, to, n: (this.#state.chatDraft?.n ?? 0) + 1 } });
+    this.#set({ chatDraft: { text, to, n: ++this.#drafts } });
   }
+
+  /** Counts the drafts, so that the open chat gives its field the focus for each, also after it took the one before. */
+  #drafts = 0;
 
   /**
    * Asks the builder for a copy of a tile for others, or to change that copy: the hub posts `text` to
