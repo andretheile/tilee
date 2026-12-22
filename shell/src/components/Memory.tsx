@@ -1,0 +1,621 @@
+// The tile of what the assistant knows (a widget.json of kind "memory"): the page draws it from the
+// notes in the person's workspace, for the person alone. At rest it says what is new, with a small
+// picture; opened, it shows one page in the middle, what that is linked with around it, and the page
+// itself beside it, to be corrected there (Knows.tsx); or everything at once.
+//
+// - Every dot is a button with its page's name and kind, in the order of the list beside the picture,
+//   and that list says what the picture says, so nobody needs the picture.
+// - What a page is about shows by its form, never by a colour alone: a person is a circle with a letter,
+//   everything else a square with a sign (memory-map.ts says where each stands).
+// - Nothing moves by itself. A page that is pressed slides to the middle once, where motion is wanted.
+// - It is asked of the workspace when the tile comes into view and the workspace is there; a press asks
+//   in any case, which wakes one that sleeps.
+
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
+import type { BoardResponse, Conversation, PageKind } from '@tilee/hub/shared';
+import { isWaking, type BoardClient, type ClientState } from '../client.ts';
+import { useToday } from '../hooks.ts';
+import { t } from '../i18n/index.ts';
+import { lite } from '../lite.ts';
+import { around, atRest, byWeight, CENTRE, newestPage, pageKey, sky, smallAround, withoutPage, type Around, type KnownPage, type PageLink, type Pages, type SetKey } from '../memory-map.ts';
+import { pagesOf, useKnown, type Known } from '../memory-notes.ts';
+import { BackIcon, SearchIcon } from './icons.tsx';
+import { DoneNotice, KnowsDialog, Loading, nameOfSet, NotePage, pageKind, type Done } from './Knows.tsx';
+import { useWaking, WaitingForWorkspace } from './Waking.tsx';
+
+/** Neighbours in the picture, and in a narrow one, as on a phone. */
+const AROUND = 8;
+const AROUND_NARROW = 6;
+const NARROW = 520;
+const AROUND_REST = 5;
+/** Found pages shown under the search field. */
+const FOUND_MOST = 8;
+/** Assistants up to this number stand side by side, more of them in a list to choose from. */
+const SIDE_BY_SIDE = 3;
+
+interface MemoryProps {
+  client: BoardClient;
+  board: BoardResponse;
+  state: ClientState;
+}
+
+/** Why there is nothing to ask for here, or null where there is: the tile is of a board with a workspace. */
+function withoutAssistant(board: BoardResponse, state: ClientState): string | null {
+  if (board.mode !== 'server') return t('What your assistant knows needs a hub in server mode.');
+  return state.workspaceMode === 'hub' ? t('This tile shows what your assistant knows. There is one when your board has a workspace.') : null;
+}
+
+const onlyOlder = (known: Known): boolean => [...(known.outlines?.values() ?? [])].some((outline) => outline.entries.length > 0);
+
+/** Whether the element is in view, or near enough to be in a moment. */
+function useInView(ref: RefObject<HTMLElement | null>): boolean {
+  const [seen, setSeen] = useState(typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (!ref.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((records) => setSeen(records.at(-1)?.isIntersecting === true), { rootMargin: '120px 0px' });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [ref]);
+  return seen;
+}
+
+/** The element's size, whole pixels, as it is drawn and whenever it changes. */
+function useSize(ref: RefObject<HTMLElement | null>): { width: number; height: number } | null {
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const read = () => {
+      const [width, height] = [Math.round(element.clientWidth), Math.round(element.clientHeight)];
+      setSize((old) => (old && old.width === width && old.height === height ? old : { width, height }));
+    };
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  return size;
+}
+
+// --- a page's mark --------------------------------------------------------------------------------
+
+const SIGNS: Record<Exclude<PageKind, 'person'>, string> = {
+  place: 'M4 11l8-7 8 7M6.5 9.5V20h11V9.5M10.5 20v-5h3v5',
+  plan: 'M6 21V4M6 5h11l-2.5 4L17 13H6',
+  habit: 'M19 12a7 7 0 1 1-2.2-5.1M19.5 3.5v4h-4',
+  topic: 'M5 6h14M5 12h14M5 18h8',
+};
+
+/** What a page is about, by its form: a circle with the first letter of the name, or a square with a sign. */
+function Mark({ page }: { page: Pick<KnownPage, 'kind' | 'title'> }) {
+  return (
+    <span className="memory-mark" data-kind={page.kind} aria-hidden="true">
+      {page.kind === 'person' ? (
+        ([...page.title.trim()][0]?.toLocaleUpperCase() ?? '?')
+      ) : (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+          <path d={SIGNS[page.kind]} />
+        </svg>
+      )}
+    </span>
+  );
+}
+
+/** A mark grows a little with every page it is linked with, up to seven. */
+const markSize = (page: KnownPage, least: number): number => least + 2 * Math.min(7, page.links.length);
+const place = (at: { x: number; y: number }, unit: '%' | 'px', size?: number) => ({ left: `${at.x}${unit}`, top: `${at.y}${unit}`, ...(size ? { '--mark': `${size}px` } : {}) }) as CSSProperties;
+const called = (page: KnownPage): string => `${page.title}, ${pageKind(page.kind)}`;
+
+// --- at rest --------------------------------------------------------------------------------------
+
+/** The day it is where the person is, as the notes write days. */
+function dayOf(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/** "3 new this week, 1 to check"; without anything new how many pages there are. */
+function countText(fresh: number, check: number, pages: number): string {
+  if (fresh === 0) return t('{n} page|{n} pages', { n: pages });
+  const news = t('{n} new this week', { n: fresh });
+  return check > 0 ? `${news}, ${t('{n} to check', { n: check })}` : news;
+}
+
+/** The tile on the board. A press anywhere on it opens it, as its title does, which the keyboard has. */
+export function MemoryRest({ client, board, state, onOpen }: MemoryProps & { onOpen: (() => void) | undefined }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const none = withoutAssistant(board, state);
+  const inView = useInView(ref);
+  const known = useKnown(client, { active: none === null && inView && board.workspace?.online === true, line: true });
+  const today = dayOf(useToday());
+  const rest = useMemo(() => atRest(known.pages, today), [known.pages, today]);
+  const centre = (known.line && rest.pages.get(known.line.page)) ?? newestPage(rest.pages);
+  const quiet =
+    none ??
+    (known.outlines
+      ? known.pages.size > 0
+        ? null
+        : onlyOlder(known)
+          ? t('Your assistant has older notes. Open the tile to see them.')
+          : t('It fills as you talk with your assistant.')
+      : board.workspace?.online
+        ? (known.error ?? t('Loading…'))
+        : isWaking(board.workspace)
+          ? t('Your workspace is starting.')
+          : t('Your workspace is offline.'));
+  return (
+    <div className="memory-rest" ref={ref} data-opens={onOpen ? '' : undefined} data-testid="memory-rest" onClick={onOpen}>
+      {quiet !== null ? (
+        <p className="memory-quiet" role={known.outlines || none ? undefined : 'status'}>
+          {quiet}
+        </p>
+      ) : (
+        <>
+          {known.line && (
+            <p className="memory-line" dir="auto">
+              {known.line.text}
+            </p>
+          )}
+          {centre && <SmallPicture around={smallAround(rest.pages, centre, AROUND_REST)} />}
+          <p className="memory-count">{countText(rest.fresh, rest.check, known.pages.size)}</p>
+          {/* Where the tile is only a line high. */}
+          <p className="memory-short">{[rest.fresh > 0 ? t('{n} new', { n: rest.fresh }) : t('{n} page|{n} pages', { n: known.pages.size }), rest.names.slice(0, 3).join(', ')].filter(Boolean).join(' · ')}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A picture to look at, not to press. */
+export function SmallPicture({ around: { centre, neighbours, sides } }: { around: Around }) {
+  return (
+    <div className="memory-small" aria-hidden="true">
+      <svg className="memory-lines">
+        {sides.map(([a, b], index) => (
+          <line key={index} className="memory-side" x1={`${a.x}%`} y1={`${a.y}%`} x2={`${b.x}%`} y2={`${b.y}%`} />
+        ))}
+        {neighbours.map((one) => (
+          <line key={one.page.key} x1={`${CENTRE.x}%`} y1={`${CENTRE.y}%`} x2={`${one.x}%`} y2={`${one.y}%`} />
+        ))}
+      </svg>
+      {neighbours.map((one) => (
+        <span key={one.page.key} className="memory-dot" data-kind={one.page.kind} data-name={one.above ? 'above' : 'below'} style={place(one, '%')}>
+          <Mark page={one.page} />
+          <bdi className="memory-name">{one.page.title}</bdi>
+        </span>
+      ))}
+      <span className="memory-dot" data-kind={centre.kind} data-centre="" data-name="below" style={place(CENTRE, '%')}>
+        <Mark page={centre} />
+        <bdi className="memory-name">{centre.title}</bdi>
+      </span>
+    </div>
+  );
+}
+
+// --- opened ---------------------------------------------------------------------------------------
+
+/** The tile opened: the picture, and the page in its middle. */
+export function MemoryOpen({ client, board, state }: MemoryProps) {
+  const none = withoutAssistant(board, state);
+  const known = useKnown(client, { active: none === null, line: false });
+  const waking = useWaking(client);
+  // Whose notes: undefined is everybody's.
+  const [set, setSet] = useState<SetKey | undefined>(undefined);
+  const [at, setAt] = useState<string | null>(null);
+  const [before, setBefore] = useState<readonly string[]>([]);
+  const [all, setAll] = useState(false);
+  /** The page whose name takes the focus as soon as it is in the middle. */
+  const [focus, setFocus] = useState<{ key: string } | null>(null);
+  const [done, setDone] = useState<{ at: string; set: SetKey; done: Done } | null>(null);
+  const [gone, setGone] = useState<{ page: string; read: Known['outlines'] } | null>(null);
+  const [older, setOlder] = useState<{ set: SetKey } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const chatsKnown = state.tileChats !== null;
+  useEffect(() => {
+    if (!chatsKnown && none === null) void client.loadTileChats().catch(() => {});
+  }, [client, chatsKnown, none]);
+
+  const pages = useMemo(() => {
+    const own = pagesOf(known.pages, set);
+    // A page the person deleted is gone at once, before the notes are read again.
+    return gone && gone.read === known.outlines ? withoutPage(own, gone.page) : own;
+  }, [known.pages, known.outlines, set, gone]);
+  // The page in the middle may be gone since, or not be this assistant's.
+  const centre = (at !== null ? pages.get(at) : undefined) ?? newestPage(pages);
+  /** Another page to the middle; from the list or a field its name takes the focus, from the picture the dot keeps it. */
+  const go = useCallback(
+    (key: string, { focus = true, back = false }: { focus?: boolean; back?: boolean } = {}) => {
+      if (!back && centre && centre.key !== key) setBefore((keys) => [...keys, centre.key].slice(-50));
+      setAt(key);
+      setAll(false);
+      if (centre?.key !== key) setDone((one) => (one?.at === key ? one : null));
+      setFocus(focus ? { key } : null);
+    },
+    [centre],
+  );
+  // A page put back is in the middle only once the notes were read again.
+  const shownKey = all ? undefined : centre?.key;
+  useEffect(() => {
+    if (!focus || focus.key !== shownKey) return;
+    root.current?.querySelector<HTMLElement>('.knows-page-head h3')?.focus({ preventScroll: true });
+    setFocus(null);
+  }, [focus, shownKey]);
+  const back = [...before].reverse().find((key) => pages.has(key) && key !== centre?.key);
+
+  const sets = [...(known.outlines?.entries() ?? [])].filter(([, outline]) => outline.entries.some((entry) => entry.page)).map(([key]) => key);
+  const olderSets = [...(known.outlines?.entries() ?? [])].filter(([key, outline]) => (set === undefined || set === key) && (outline.entries.some((entry) => !entry.page) || outline.left.length > 0));
+  if (none !== null) return <div className="memory"><p className="memory-empty">{none}</p></div>;
+  if (known.outlines === null || (pages.size === 0 && sets.length === 0)) {
+    return (
+      <div className="memory" ref={root}>
+        <div className="memory-empty">
+          {known.error ? (
+            <>
+              <p className="form-error" role="alert">
+                {known.error}
+              </p>
+              <button type="button" className="button" onClick={known.again}>
+                {t('Try again')}
+              </button>
+            </>
+          ) : known.outlines === null ? (
+            waking ? <WaitingForWorkspace /> : <Loading />
+          ) : (
+            <>
+              <p>{olderSets.length > 0 ? t('Your assistant has notes from before there were pages. It can sort them into pages that are linked with each other; then you see them here.') : t('It fills as you talk with your assistant.')}</p>
+              {olderSets.map(([key]) => (
+                <button key={key ?? ''} type="button" className="button" onClick={() => setOlder({ set: key })}>
+                  {key === null ? t('Older notes') : t('Older notes of “{title}”', { title: nameOfSet(state, key) })}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+        {older && <KnowsDialog set={older.set} client={client} onClose={() => setOlder(null)} />}
+      </div>
+    );
+  }
+  return (
+    <div className="memory" ref={root} data-testid="memory" data-view={all ? 'all' : 'one'}>
+      <div className="memory-tools">
+        <Find pages={pages} state={state} several={set === undefined && sets.length > 1} onGo={go} />
+        {sets.length > 1 && (
+          <Whose
+            sets={sets}
+            chosen={set}
+            state={state}
+            onChoose={(to) => {
+              setSet(to);
+              setDone(null);
+            }}
+          />
+        )}
+        <button type="button" className="button memory-all" onClick={() => setAll(!all)}>
+          {all ? t('One page at a time') : t('Everything at once')}
+        </button>
+      </div>
+      {known.error && (
+        <p className="form-error memory-trouble" role="alert">
+          {known.error}
+        </p>
+      )}
+      {pages.size === 0 || !centre ? (
+        <p className="memory-empty">{t('It fills as you talk with your assistant.')}</p>
+      ) : all ? (
+        <Everything pages={pages} onGo={(key) => go(key)} />
+      ) : (
+        <div className="memory-parts">
+          <Picture pages={pages} centre={centre} onGo={(key) => go(key, { focus: key === centre.key })} back={back === undefined ? undefined : () => (setBefore(before.slice(0, before.lastIndexOf(back))), go(back, { back: true }))} root={root} />
+          <div className="memory-page">
+            {done && <DoneNotice done={done.done} conversation={conversationOf(state, done.set)} client={client} onDone={() => (setDone(null), setGone(null))} />}
+            <NotePage
+              key={centre.key}
+              set={centre.set}
+              path={centre.path}
+              state={state}
+              client={client}
+              beside={{
+                title: centre.title,
+                kind: centre.kind,
+                whose: sets.length > 1 ? nameOfAssistant(state, centre.set) : null,
+                fresh: state.notesStamp,
+                links: <Links pages={pages} page={centre} onGo={go} />,
+              }}
+              onOpen={(path) => {
+                if (path !== null) return go(pageKey(centre.set, path));
+                setGone({ page: centre.key, read: known.outlines });
+                setAt(back ?? null);
+              }}
+              onDone={(what) => setDone({ at: centre.key, set: centre.set, done: what })}
+              // The chat stands beside the opened tile.
+              onChat={(run) => client.showAnswer(run.conversation, run.message!)}
+            />
+            {olderSets.map(([key]) => (
+              <button key={key ?? ''} type="button" className="button button-small memory-older" onClick={() => setOlder({ set: key })}>
+                {key === null ? t('Older notes') : t('Older notes of “{title}”', { title: nameOfSet(state, key) })}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {older && <KnowsDialog set={older.set} client={client} onClose={() => setOlder(null)} />}
+    </div>
+  );
+}
+
+const nameOfAssistant = (state: ClientState, set: SetKey): string => (set === null ? t('Board') : nameOfSet(state, set));
+const conversationOf = (state: ClientState, set: SetKey): Conversation | null => (set === null ? 'assistant' : (state.tileChats?.find((chat) => chat.widget === set)?.conversation ?? null));
+
+/** Whose notes the picture shows. */
+function Whose({ sets, chosen, state, onChoose }: { sets: readonly SetKey[]; chosen: SetKey | undefined; state: ClientState; onChoose: (set: SetKey | undefined) => void }) {
+  const name = useId();
+  const choices: { key: string; set: SetKey | undefined; label: string }[] = [{ key: '*', set: undefined, label: t('Everything#notes') }, ...sets.map((set) => ({ key: set ?? '', set, label: nameOfAssistant(state, set) }))];
+  if (sets.length > SIDE_BY_SIDE) {
+    return (
+      <select className="input memory-whose" aria-label={t('Whose notes')} value={choices.find((choice) => choice.set === chosen)?.key} onChange={(event) => onChoose(choices.find((choice) => choice.key === event.target.value)?.set)}>
+        {choices.map((choice) => (
+          <option key={choice.key} value={choice.key}>
+            {choice.label}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  return (
+    <div className="segmented segmented-wrap memory-whose" role="radiogroup" aria-label={t('Whose notes')}>
+      {choices.map((choice) => (
+        <label key={choice.key}>
+          <input type="radio" name={name} checked={choice.set === chosen} onChange={() => onChoose(choice.set)} />
+          <span dir="auto">{choice.label}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** The field that finds a page by its name or its first words. */
+function Find({ pages, state, several, onGo }: { pages: Pages; state: ClientState; several: boolean; onGo: (key: string) => void }) {
+  const [query, setQuery] = useState('');
+  const list = useId();
+  const wanted = query.trim().toLocaleLowerCase();
+  const found = wanted ? [...pages.values()].filter((page) => `${page.title}\n${page.about}`.toLocaleLowerCase().includes(wanted)).sort((a, b) => Number(b.title.toLocaleLowerCase().startsWith(wanted)) - Number(a.title.toLocaleLowerCase().startsWith(wanted)) || byWeight(a, b)) : [];
+  const open = (page: KnownPage) => {
+    setQuery('');
+    onGo(page.key);
+  };
+  return (
+    <form
+      className="memory-find"
+      role="search"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (found[0]) open(found[0]);
+      }}
+      onKeyDown={(event) => {
+        // Escape leaves the search first, and the tile only with the next press.
+        if (event.key !== 'Escape' || !query) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setQuery('');
+        event.currentTarget.querySelector('input')?.focus();
+      }}
+    >
+      <SearchIcon size={14} />
+      <input className="input" type="search" value={query} placeholder={t('Find a person, a place or a plan')} aria-label={t('Find a person, a place or a plan')} aria-controls={wanted ? list : undefined} onChange={(event) => setQuery(event.target.value)} />
+      {wanted && (
+        <div className="memory-found" id={list}>
+          <p className="sr-only" role="status">
+            {t('{n} page|{n} pages', { n: found.length })}
+          </p>
+          {found.length === 0 ? (
+            <p className="field-hint">{t('No page has these words.')}</p>
+          ) : (
+            <ul className="knows-list">
+              {found.slice(0, FOUND_MOST).map((page) => (
+                <li key={page.key}>
+                  <button type="button" className="knows-entry" onClick={() => open(page)}>
+                    <span className="knows-entry-title" dir="auto">
+                      {page.title}
+                    </span>
+                    <span className="knows-entry-meta">{[pageKind(page.kind), several ? nameOfAssistant(state, page.set) : null].filter(Boolean).join(' · ')}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </form>
+  );
+}
+
+/**
+ * An arrow on the line, `share` of the way along it, where no mark and no name covers it: its place and its
+ * turn, towards the page the other depends on.
+ */
+function arrow(from: { x: number; y: number }, to: { x: number; y: number }, share: number): string {
+  const angle = Math.atan2(to.y - from.y, to.x - from.x);
+  return `translate(${(from.x + (to.x - from.x) * share).toFixed(1)} ${(from.y + (to.y - from.y) * share).toFixed(1)}) rotate(${((angle * 180) / Math.PI).toFixed(1)})`;
+}
+
+const ARROW = 'M-7-6 5 0-7 6z';
+
+/** One page in the middle and what it is linked with around it. */
+function Picture({ pages, centre, onGo, back, root }: { pages: Pages; centre: KnownPage; onGo: (key: string) => void; back: (() => void) | undefined; root: RefObject<HTMLElement | null> }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const size = useSize(ref);
+  const shown = useMemo(() => around(pages, centre, size && size.width < NARROW ? AROUND_NARROW : AROUND), [pages, centre, size]);
+  useSlide(ref, centre.key);
+  const px = (at: { x: number; y: number }) => ({ x: (at.x / 100) * (size?.width ?? 0), y: (at.y / 100) * (size?.height ?? 0) });
+  const middle = px(CENTRE);
+  return (
+    <section className="memory-picture" aria-label={t('“{title}” and what it is linked with', { title: centre.title })} data-testid="memory-picture">
+      <div className="memory-ways">
+        {back && (
+          <button type="button" className="knows-back" onClick={back}>
+            <BackIcon size={13} /> {t('Back')}
+          </button>
+        )}
+        {shown.more > 0 && (
+          <button type="button" className="button button-small memory-more" onClick={() => root.current?.querySelectorAll<HTMLElement>('.memory-links .knows-entry')[shown.neighbours.length]?.focus()}>
+            {t('+ {n} more', { n: shown.more })}
+          </button>
+        )}
+      </div>
+      <div className="memory-field" ref={ref}>
+        {size && (
+          <>
+            <svg className="memory-lines" aria-hidden="true" key={centre.key}>
+              {shown.sides.map(([a, b], index) => (
+                <line key={index} className="memory-side" x1={`${a.x}%`} y1={`${a.y}%`} x2={`${b.x}%`} y2={`${b.y}%`} />
+              ))}
+              {shown.neighbours.map((one) => {
+                const end = px(one);
+                const needs = one.link.needs;
+                return (
+                  <g key={one.page.key}>
+                    {one.behind.map((dot, index) => (
+                      <g key={index}>
+                        <line className="memory-side" x1={`${one.x}%`} y1={`${one.y}%`} x2={`${dot.x}%`} y2={`${dot.y}%`} />
+                        <circle className="memory-behind" cx={`${dot.x}%`} cy={`${dot.y}%`} r="4" />
+                      </g>
+                    ))}
+                    <line x1={`${CENTRE.x}%`} y1={`${CENTRE.y}%`} x2={`${one.x}%`} y2={`${one.y}%`} />
+                    {(needs === 'it' || needs === 'both') && <path className="memory-arrow" d={ARROW} transform={arrow(middle, end, needs === 'both' ? 0.68 : 0.58)} />}
+                    {(needs === 'this' || needs === 'both') && <path className="memory-arrow" d={ARROW} transform={arrow(end, middle, needs === 'both' ? 0.52 : 0.45)} />}
+                  </g>
+                );
+              })}
+            </svg>
+            {/* One list, by the page: the dot that was pressed is the one in the middle then, and keeps the focus. */}
+            {[{ page: centre, above: false, ...CENTRE }, ...shown.neighbours].map(({ page, above, ...at }) => {
+              const isCentre = page === centre;
+              return (
+                <button
+                  key={page.key}
+                  type="button"
+                  className="memory-dot"
+                  data-kind={page.kind}
+                  data-page={page.key}
+                  data-centre={isCentre ? '' : undefined}
+                  data-name={above ? 'above' : 'below'}
+                  style={place(at, '%', markSize(page, isCentre ? 58 : 34))}
+                  aria-label={called(page)}
+                  aria-current={isCentre || undefined}
+                  onClick={() => onGo(page.key)}
+                >
+                  <Mark page={page} />
+                  <bdi className="memory-name">{page.title}</bdi>
+                </button>
+              );
+            })}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Another page comes to the middle: what both pictures show slides from where it stood to where it
+ * stands, once, and what is new appears. Not with reduced motion, nor in lite drawing.
+ */
+function useSlide(ref: RefObject<HTMLElement | null>, centre: string): void {
+  const stood = useRef(new Map<string, { left: number; top: number }>());
+  const last = useRef(centre);
+  useLayoutEffect(() => {
+    const from = stood.current;
+    const now = new Map<string, { left: number; top: number }>();
+    const moves = last.current !== centre && !lite && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    last.current = centre;
+    for (const dot of ref.current?.querySelectorAll<HTMLElement>('.memory-dot') ?? []) {
+      const at = { left: dot.offsetLeft, top: dot.offsetTop };
+      now.set(dot.dataset.page!, at);
+      if (!moves) continue;
+      const old = from.get(dot.dataset.page!);
+      const start = old && `${old.left - at.left}px ${old.top - at.top}px`; // i18n-ignore
+      dot.animate(start ? { translate: [start, '0 0'] } : { opacity: [0, 1] }, { duration: 260, easing: 'ease-out' });
+    }
+    if (moves) for (const lines of ref.current?.querySelectorAll('.memory-lines') ?? []) lines.animate({ opacity: [0, 0, 1] }, { duration: 340 });
+    stood.current = now;
+  });
+}
+
+/** All the picture says, in words: every page this one is linked with, why, and which depends on which. */
+function Links({ pages, page, onGo }: { pages: Pages; page: KnownPage; onGo: (key: string) => void }) {
+  const heading = useId();
+  return (
+    <div className="memory-links">
+      <h4 id={heading}>{t('Linked with')}</h4>
+      {page.links.length === 0 ? (
+        <p className="field-hint">{t('Nothing yet.')}</p>
+      ) : (
+        <ul className="knows-list" aria-labelledby={heading}>
+          {page.links.map((link) => {
+            const other = pages.get(link.to)!;
+            const needs = needsText(link, page);
+            return (
+              <li key={link.to}>
+                <button type="button" className="knows-entry" data-kind={other.kind} data-page={link.to} onClick={() => onGo(link.to)}>
+                  <Mark page={other} />
+                  <span className="knows-entry-title" dir="auto">
+                    {other.title}
+                    <span className="sr-only">, {pageKind(other.kind)}</span>
+                  </span>
+                  {link.why.length > 0 && (
+                    <span className="knows-entry-meta" dir="auto">
+                      {link.why.join(', ')}
+                    </span>
+                  )}
+                  {needs && <span className="knows-entry-about">{needs}</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function needsText(link: PageLink, page: KnownPage): string | null {
+  if (link.needs === 'it') return t('“{title}” depends on this', { title: page.title });
+  if (link.needs === 'this') return t('Depends on “{title}”', { title: page.title });
+  return link.needs === 'both' ? t('Each depends on the other') : null;
+}
+
+/** Every page as a dot, for looking; a press leads to the page. */
+function Everything({ pages, onGo }: { pages: Pages; onGo: (key: string) => void }) {
+  const ref = useRef<HTMLElement>(null);
+  const size = useSize(ref);
+  // Its height is its own doing: only the width and the room there was at first decide.
+  const room = useRef<number | null>(null);
+  if (size && room.current === null) room.current = Math.max(360, Math.min(size.height, 1200));
+  const width = size?.width ?? 0;
+  const all = useMemo(() => (width > 0 ? sky(pages, width, room.current ?? 360) : null), [pages, width]);
+  const at = useMemo(() => new Map(all?.stars.map((star) => [star.page.key, star])), [all]);
+  return (
+    <section className="memory-sky" ref={ref} aria-label={t('Everything at once')} data-testid="memory-sky">
+      {all && (
+        <>
+          <div className="memory-sky-field" style={{ height: `${all.height}px` }}>
+            <svg className="memory-lines" aria-hidden="true">
+              {all.stars.flatMap((star) =>
+                star.page.links.flatMap(({ to }) => {
+                  const other = at.get(to);
+                  return other && star.page.key < to ? [<line key={`${star.page.key}\n${to}`} className="memory-side" x1={star.x} y1={star.y} x2={other.x} y2={other.y} />] : [];
+                }),
+              )}
+            </svg>
+            {all.stars.map((star) => (
+              <button key={star.page.key} type="button" className="memory-dot memory-star" data-kind={star.page.kind} data-page={star.page.key} data-name={star.named ? 'below' : 'hover'} style={place(star, 'px', markSize(star.page, 14))} aria-label={called(star.page)} onClick={() => onGo(star.page.key)}>
+                <Mark page={star.page} />
+                <bdi className="memory-name">{star.page.title}</bdi>
+              </button>
+            ))}
+          </div>
+          {all.more > 0 && <p className="field-hint">{t('{n} more page is not in the picture. Find it by its name.|{n} more pages are not in the picture. Find them by their names.', { n: all.more })}</p>}
+        </>
+      )}
+    </section>
+  );
+}

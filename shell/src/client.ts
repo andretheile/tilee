@@ -111,6 +111,7 @@ import {
   type AssistantWishesResponse,
   type NoteChange,
   type NotePageResponse,
+  type MemoryTileResponse,
   type NotesListResponse,
   type NotesOutline,
   type PageSettingsResponse,
@@ -463,6 +464,8 @@ export interface ClientState {
   connectors: ConnectorsResponse | null;
   /** Server mode: counts the `connectors` events, so that an open yes card loads its tile again. */
   connectorsStamp: number;
+  /** Server mode: counts what may have changed an assistant's notes (a run of one ended, the person changed them), so that what shows them asks again. */
+  notesStamp: number;
   /** Server mode, MCP: the apps the person let in and the board's address for them, once Apps with access was opened. */
   apps: AppGrantsResponse | null;
   /** Server mode: a widget's connect script the dialog shows, if any. */
@@ -1379,6 +1382,7 @@ function firstState(): ClientState {
     mailbox: null,
     connectors: null,
     connectorsStamp: 0,
+    notesStamp: 0,
     apps: null,
     connect: null,
     pushAddresses: null,
@@ -3735,6 +3739,8 @@ export class BoardClient implements DataSource {
       const asked = Object.entries(this.#state.copyAsks).find(([, ask]) => ask.run === run && !ask.ended);
       if (asked) this.#set({ copyAsks: { ...this.#state.copyAsks, [asked[0]]: { run, ended: true } } });
     }
+    // Whatever an assistant wrote down is in its files when its run has ended.
+    if ('run' in event && typeof event.run === 'object' && event.run.status !== 'queued' && event.run.status !== 'running') this.#set({ notesStamp: this.#state.notesStamp + 1 });
     const chat = this.#state.chats[conversation];
     if ('run' in event && typeof event.run === 'object' && event.run.origin !== 'routine') {
       const { status } = event.run;
@@ -4335,7 +4341,18 @@ export class BoardClient implements DataSource {
 
   /** Changes a page; refused with `notes_changed` when it is another one now, which the error's details then hold. */
   async changeNotes(set: string | null, change: NoteChange): Promise<NotePageResponse> {
-    return this.#call<NotePageResponse>('POST', '/api/notes/change', { set, change });
+    const changed = await this.#call<NotePageResponse>('POST', '/api/notes/change', { set, change });
+    this.#set({ notesStamp: this.#state.notesStamp + 1 });
+    return changed;
+  }
+
+  /** Puts the tile of what the assistant knows on the board: the name it got, once the workspace wrote it. */
+  async addMemoryTile(): Promise<string> {
+    const { trigger } = await this.#call<MemoryTileResponse>('POST', '/api/notes/tile', {});
+    const outcome = await this.#outcomeOf(trigger, 75_000, () => ({ id: trigger, type: 'memory-tile', ok: false, message: t('The workspace did not answer. Look at the board: the tile may be there in a moment.') }));
+    if (!outcome.ok || !outcome.widget) throw new RefusedError(outcome.message || t('The tile could not be added.'), outcome.message ? (outcome.messageSaid ?? null) : null);
+    await this.refreshBoard();
+    return outcome.widget;
   }
 
   async loadWishes(): Promise<AssistantWish[]> {

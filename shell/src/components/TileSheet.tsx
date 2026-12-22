@@ -37,6 +37,7 @@ export function TileSheet({
   open = true,
   labelledBy,
   full = false,
+  wide = false,
   onLeaveFull,
   onClose,
   children,
@@ -47,6 +48,8 @@ export function TileSheet({
   labelledBy: string;
   /** As large as the window. */
   full?: boolean;
+  /** Its normal size is a wide one: a picture with its text beside it. */
+  wide?: boolean;
   /** Its normal size again. */
   onLeaveFull?: () => void;
   onClose: () => void;
@@ -79,6 +82,7 @@ export function TileSheet({
       aria-labelledby={labelledBy}
       tabIndex={-1}
       data-full={full ? '' : undefined}
+      data-wide={wide ? '' : undefined}
       // Escape as large as the window: the normal size first. The key's own default is what would
       // close the dialog, so the key, not the dialog's cancel, is where that is decided.
       onKeyDown={(event) => {

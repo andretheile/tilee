@@ -798,6 +798,26 @@
   }
 }
 
+/* ---------------------------------------------------------------- what the assistant knows, as a picture */
+
+/* Printed in black and grey: the red says today, and nothing here does. */
+:root[data-style='leaf'] :is(.memory-rest, .memory, .memory-example) {
+  --memory-mark-bg: var(--board-surface);
+  --memory-mark-line: var(--board-fg);
+  --memory-centre-bg: var(--board-fg);
+  --memory-centre-fg: var(--board-surface);
+  --memory-link: color-mix(in srgb, var(--board-fg) 60%, var(--board-surface));
+}
+
+:root[data-style='leaf'] .memory-mark:not([data-kind='person']) {
+  border-radius: 0;
+}
+
+:root[data-style='leaf'] .memory-page .knows-page-head h3 {
+  font-family: var(--print);
+  font-weight: var(--fw-bold);
+}
+
 /* ---------------------------------------------------------------- its card in the settings */
 
 /* The leaf at the left with the weekday under the day, two tiles under their rules at the right. */

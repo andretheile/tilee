@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   hasOwnPage,
   hasPinnedWidget,
@@ -52,6 +52,7 @@ import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
 import { assistantName, hasAssistantHere, KnowsDialog, notesOfTile } from './Knows.tsx';
+import { MemoryOpen, MemoryRest } from './Memory.tsx';
 import { waitingWord } from './Waking.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
 import { useTileFiles } from './TileFiles.tsx';
@@ -312,7 +313,7 @@ function problemsFor(problems: readonly Problem[], name: string): Problem[] {
 export function Tile(props: TileProps) {
   const { name, board, tokens, client, zone, onClose, titleId, folder = null, folderCover, places, full, collapse } = props;
   const ref = parseWidgetRef(name);
-  if (!ref) return <OwnTile {...props} />;
+  if (!ref) return board.widgets[name]?.manifest.kind === 'memory' ? <MemoryTile {...props} /> : <OwnTile {...props} />;
   const info = board.widgets[name];
   const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
   const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
@@ -400,6 +401,44 @@ function phoneSwitch(board: BoardResponse, key: string, client: BoardClient, noL
   if (!phone || noLines || (board.view ?? 'draft') !== 'draft') return undefined;
   const on = phone.on.includes(key);
   return { on, held: phone.held.includes(key), toggle: () => void client.setPhone(key, !on).catch(() => {}) };
+}
+
+/**
+ * What the assistant knows, drawn by the page (Memory.tsx) and for the person alone. So nothing is
+ * offered here that would hand a tile on, put something into it or tell somebody else of it; and a
+ * wall, which has taken it off its board already (Board.tsx), draws nothing of it either.
+ */
+function MemoryTile({ name, board, client, zone, onClose, titleId, folder = null, folderCover, places, full, collapse }: TileProps) {
+  const state = useSyncExternalStore(client.subscribe, client.getState);
+  const [knowsOpen, setKnowsOpen] = useState(false);
+  if (wall) return null;
+  const title = shownTitle(board.widgets[name]!.manifest);
+  const displayTitle = folderCover?.name ?? title;
+  const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
+  const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
+  const collapsed = collapse?.collapsed === true;
+  return (
+    <article className="tile" data-widget={name} data-kind="memory" data-zone={zone} data-state="ok" data-collapsed={collapsed ? '' : undefined} aria-label={displayTitle}>
+      <TileBar
+        title={displayTitle}
+        mark={tileWrong(board, name, [], false) || folderCover?.wrong === true}
+        onOpen={opener}
+        onClose={onClose}
+        titleId={titleId}
+        folder={folderCover !== undefined}
+        onFull={fuller}
+        full={full}
+        collapse={collapse}
+        menu={folderCover ? folderCover.menu : <TileMenu title={title} onKnows={hasAssistantHere(board, state) ? { label: t('What your assistant knows'), open: () => setKnowsOpen(true) } : undefined} places={places} />}
+      />
+      {folderCover?.news}
+      <div className="tile-body" data-fit={zone === 'pinned' ? 'full' : undefined} inert={collapsed}>
+        {zone === 'full' ? <MemoryOpen client={client} board={board} state={state} /> : <MemoryRest client={client} board={board} state={state} onOpen={opener} />}
+      </div>
+      {folderCover?.foot}
+      {knowsOpen && <KnowsDialog set={null} client={client} onClose={() => setKnowsOpen(false)} />}
+    </article>
+  );
 }
 
 function OwnTile({
@@ -658,7 +697,7 @@ function OwnTile({
               // Only when what it was taken from has a newer version.
               onUpdate={info.update ? { to: info.update.to, open: () => setUpdateOpen(true) } : undefined}
               // Only on the owner's draft board, for a tile of their own: a tile in a folder has the folder's assistant.
-              onKnows={parseWidgetRef(name) === null && hasAssistantHere(board, client.getState()) ? { title: assistantName(board, name, title), open: () => setKnowsOpen(true) } : undefined}
+              onKnows={parseWidgetRef(name) === null && hasAssistantHere(board, client.getState()) ? { label: t('What “{title}” knows', { title: assistantName(board, name, title) }), open: () => setKnowsOpen(true) } : undefined}
               onHistory={() => setHistoryOpen(true)}
               places={places}
             />

@@ -36,7 +36,7 @@ import {
   type ThemeTokens,
 } from '@tilee/hub/shared';
 import { cameByKey, focusByPage } from '../focus.ts';
-import { addToFolder, dissolved, withCollapsed, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../folders.ts';
+import { addToFolder, dissolved, withCollapsed, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutOwnersTiles, withoutTile } from '../folders.ts';
 import { besideDay, movedOnPhone, openPlaces, wholeRows, type Rect } from '../layout.ts';
 import { lookFonts } from '../looks/fonts.ts';
 import { useQuiet } from '../collapse.ts';
@@ -170,7 +170,9 @@ function takeArrange(): ArrangeTarget | null {
 }
 
 
-export function Board({ board, tokens, client, state }: BoardProps) {
+export function Board({ board: whole, tokens, client, state }: BoardProps) {
+  // A wall is read by whoever passes: what the assistant knows is not on it.
+  const board = useMemo(() => (wall ? withoutOwnersTiles(whole) : whole), [whole]);
   // Pages exist only when the instance has them (PAGES): otherwise nothing here offers them.
   const pagesOn = board.mode === 'server' && board.pages === true;
   const [queryArrange] = useState(() => {
@@ -553,7 +555,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
         inHead={inHead}
         // The folder's chat, as the list in the chat's head opens it.
         onChat={chatAboutRun(client, folder.folder, name)}
-        onKnows={hasAssistantHere(board, state) ? { title: name, open: () => setKnows(folder.folder) } : undefined}
+        onKnows={hasAssistantHere(board, state) ? { label: t('What “{title}” knows', { title: name }), open: () => setKnows(folder.folder) } : undefined}
         // Its own tiles shared with the same people in one go; the folder itself is not shared.
         onShare={published ? undefined : ask('share')}
         places={[
@@ -815,7 +817,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
         // outside it the page cannot be used while it is open. Its key is the page's own among its
         // siblings: the share window beside it is keyed by the same tile's name, and two equal keys make
         // React mount the window again at every render while the old ones stay in the page.
-        <TileSheet key={`sheet:${sheetTile}`} name={sheetTile} open={sheet !== null} labelledBy={sheetTitleId} full={sheetFull} onLeaveFull={() => setSheetFull(false)} onClose={closeTile}>
+        <TileSheet key={`sheet:${sheetTile}`} name={sheetTile} open={sheet !== null} labelledBy={sheetTitleId} full={sheetFull} wide={board.widgets[sheetTile]?.manifest.kind === 'memory'} onLeaveFull={() => setSheetFull(false)} onClose={closeTile}>
           <Tile
             name={sheetTile}
             full={{ on: sheetFull, toggle: () => setSheetFull(!sheetFull) }}

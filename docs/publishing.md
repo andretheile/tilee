@@ -70,7 +70,7 @@ The data is the person's: the widget's own writes and yours (below) both change 
 | `people` | `true`, or left out: the widget is made to know the people it is shared with. It switches nothing on: only the account's person does, when sharing it, and each of those people agrees or not |
 | `en`, `de` | Each `{ "title", "description" }`, as `title` and `description`, either left out: the widget's title and description in English and in German. The page names the tile in its own language where one is given, else by `title` |
 
-Nothing else: a field the hub does not know is refused. A published widget has no `refresh` and no `connect` script, no `jobs`, no `queries`, no `secrets`, names no `project`, is no `embed` and no `site` (a site is published on its own path, below). Leave `from` out too: the hub writes `"from": { "source": "<your source's name>", "version": "<your version>" }` into the copy the account keeps, which is how it knows the widget is yours. The account keeps a `widget.json` written anew from these fields as checked (`size` 4 by 3 and `dataVersion` 1 when you left them out), not your text.
+Nothing else: a field the hub does not know is refused. A published widget has no `refresh` and no `connect` script, no `jobs`, no `queries`, no `secrets`, names no `project`, is no `embed`, no `memory` and no `site` (a site is published on its own path, below). Leave `from` out too: the hub writes `"from": { "source": "<your source's name>", "version": "<your version>" }` into the copy the account keeps, which is how it knows the widget is yours. The account keeps a `widget.json` written anew from these fields as checked (`size` 4 by 3 and `dataVersion` 1 when you left them out), not your text.
 
 ### What else the hub refuses in a widget
 

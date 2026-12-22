@@ -38,7 +38,8 @@ function sortTiles(folder: PinnedFolder, board: BoardResponse, state: ClientStat
     }
     const manifest = board.widgets[widget]?.manifest;
     const title = shownTitle(manifest) ?? widget;
-    if (tileReach(manifest) === 'page') out.left.push({ widget, title, why: t('A site is shown to others only on your page.') });
+    if (tileReach(manifest) === 'owner') out.left.push({ widget, title, why: t('It shows what your assistant knows, for you alone.') });
+    else if (tileReach(manifest) === 'page') out.left.push({ widget, title, why: t('A site is shown to others only on your page.') });
     else if (published !== null && !published.has(widget)) out.left.push({ widget, title, why: t('Your agent has not committed it yet.') });
     else out.own.push({ widget, title });
   }

@@ -973,6 +973,121 @@
   border-radius: 0;
 }
 
+/* ---------------------------------------------------------------- what the assistant knows, as a picture */
+
+/*
+ * No marks: a name stands in brackets, and they say what it is. (Emil) is a person, [Kindergarten] a
+ * place, <Holiday> a plan, {Swimming} a habit and /Recycling/ a topic. A screen reader has the word for it.
+ */
+:root[data-style='terminal'] {
+  --bracket: '/';
+  --bracket-end: '/';
+}
+
+:root[data-style='terminal'] :is(.memory-dot, .knows-entry)[data-kind='person'] {
+  --bracket: '(';
+  --bracket-end: ')';
+}
+
+:root[data-style='terminal'] :is(.memory-dot, .knows-entry)[data-kind='place'] {
+  --bracket: '[';
+  --bracket-end: ']';
+}
+
+:root[data-style='terminal'] :is(.memory-dot, .knows-entry)[data-kind='plan'] {
+  --bracket: '<';
+  --bracket-end: '>';
+}
+
+:root[data-style='terminal'] :is(.memory-dot, .knows-entry)[data-kind='habit'] {
+  --bracket: '{';
+  --bracket-end: '}';
+}
+
+:root[data-style='terminal'] :is(.memory-name, .memory-links .knows-entry-title)::before {
+  content: var(--bracket);
+  content: var(--bracket) / '';
+}
+
+:root[data-style='terminal'] :is(.memory-name, .memory-links .knows-entry-title)::after {
+  content: var(--bracket-end);
+  content: var(--bracket-end) / '';
+}
+
+:root[data-style='terminal'] .memory-mark {
+  display: none;
+}
+
+/* The place of a dot is the middle of its name. */
+:root[data-style='terminal'] .memory-dot {
+  justify-content: center;
+  min-height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+:root[data-style='terminal'] .memory-small .memory-dot {
+  min-height: 0;
+}
+
+:root[data-style='terminal'] .memory-name {
+  padding: 0 0.5ch;
+}
+
+:root[data-style='terminal'] .memory-dot[data-centre] > .memory-name {
+  background: var(--reverse);
+  color: var(--reverse-fg);
+}
+
+:root[data-style='terminal'] button.memory-dot:hover > .memory-name {
+  text-decoration: underline;
+}
+
+:root[data-style='terminal'] .memory-lines .memory-side {
+  stroke-dasharray: 3 4;
+}
+
+/* With everything at once a name is as wide as several dots: the brackets are the dot, and the name stands under them. */
+:root[data-style='terminal'] .memory-star > .memory-mark {
+  display: grid;
+  width: auto;
+  height: auto;
+  border: 0;
+  background: var(--board-surface);
+  font-size: 0;
+}
+
+:root[data-style='terminal'] .memory-star svg {
+  display: none;
+}
+
+:root[data-style='terminal'] .memory-star > .memory-mark::before {
+  content: var(--bracket) var(--bracket-end);
+  font-size: var(--fs-m);
+  line-height: 1.25;
+}
+
+:root[data-style='terminal'] .memory-star > .memory-name {
+  top: calc(50% + 0.6em);
+}
+
+:root[data-style='terminal'] .memory-star > .memory-name::before,
+:root[data-style='terminal'] .memory-star > .memory-name::after {
+  content: none;
+}
+
+:root[data-style='terminal'] .memory-links .knows-entry {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+:root[data-style='terminal'] .memory-links .knows-entry-about {
+  grid-column: 1 / -1;
+}
+
+/* Off the title, which stands in the frame's line. */
+:root[data-style='terminal'] .memory-rest {
+  padding-top: 6px;
+}
+
 /* ---------------------------------------------------------------- its card in the settings */
 
 .style-sample[data-sample='terminal'] {
