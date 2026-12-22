@@ -786,10 +786,19 @@ interface WidgetSize {
   h: number;
 }
 
+/** A tile's `takes` has at most this many characters. */
+export const TAKES_MAX = 160;
+
 export interface WidgetManifest {
   version: 1;
   title: string;
   description?: string;
+  /**
+   * What the assistant can put into the tile from a file, a picture or a mail, one line of at most
+   * TAKES_MAX characters, such as "A photo of a meter, or the reading as a number"; `bin/board widgets`
+   * prints it for the assistant. Only the tile's owner gets it.
+   */
+  takes?: string;
   size: WidgetSize;
   dataVersion: number;
   /** `secrets`: the names the script gets; left out when it declares none. */
@@ -2961,6 +2970,59 @@ export interface RunContents {
   stands?: 'back' | 'gone';
 }
 
+/** A proposed change waits this long for the person's answer, and what became of it is told as long. */
+export const PROPOSED_DAYS = 14;
+/** What a proposal says it came from has at most this many characters. */
+export const PROPOSED_FROM_MAX = 80;
+
+/**
+ * How a proposed change stands: `open`; `changed` while it still waits, but the tile changed since it was
+ * made, so that it can only be made again; `taken` over; `back`: taken over and undone; `no`; `again`:
+ * the person asked for it to be made again; `replaced` by a newer one; `gone`: not kept any longer, or the
+ * tile is no longer there or no longer the person's to change.
+ */
+export type ProposedState = 'open' | 'changed' | 'taken' | 'back' | 'no' | 'again' | 'replaced' | 'gone';
+
+/**
+ * New contents for a tile that the assistant made from a file, a picture, a mail or a page, and that only
+ * the person puts into it (hub/src/proposed-data.ts). `changes` is what the hub found when it compared
+ * them with what the tile holds, never what the assistant says of them.
+ */
+export interface ProposedContents {
+  id: number;
+  /** The tile's name, or `@owner/name` for one somebody shares with the person. */
+  tile: string;
+  at: string;
+  /** What it was made from, in the assistant's words, such as a file's name: one line of text, never more than that. */
+  from: string;
+  run: string;
+  conversation: Conversation;
+  /** The routine whose run made it. */
+  routine?: string;
+  state: ProposedState;
+  /** What taking it over changes, or changed; null when that cannot be told, and once the answer was no. */
+  changes: DataChanges | null;
+  /** It was taken over and what was there before can be put back, as nothing changed the tile since. */
+  undo?: true;
+}
+
+/** `GET /api/proposed`: the newest first. One that is not in it is no longer kept. */
+export interface ProposedResponse {
+  proposed: ProposedContents[];
+}
+
+/** `GET /api/proposed/:id`: one that still waits, with the whole contents, for "Look". */
+export interface ProposedLookResponse {
+  proposed: ProposedContents;
+  data: unknown;
+}
+
+/** A tile's proposed change, under the answer of the run that made it. */
+export interface RunProposed {
+  id: number;
+  tile: string;
+}
+
 export interface RuntimeError {
   widget: string;
   message: string;
@@ -4113,6 +4175,8 @@ export interface ChatMessage {
   playbooks?: string[];
   /** On an agent's answer, a routine's report included: the tiles whose contents its run changed, at most three. */
   contents?: RunContents[];
+  /** On an agent's answer, a routine's report included: the changes of tiles its run proposed, each waiting for the person (GET /api/proposed says how they stand). */
+  proposed?: RunProposed[];
   /**
    * On an answer of a run that ended well, a routine's report included: what the agent suggests the person would likely say
    * next (`bin/board suggest`), at most three, each one line of at most 80 characters. The page
@@ -4676,6 +4740,8 @@ export type NoticeFacts =
   | { kind: 'setting-proposal'; proposal: string; project: string; projectTitle: string; setting: string; label: SettingWords | null; by: 'builder' | 'assistant' }
   | { kind: 'table-grant'; table: string }
   | { kind: 'tile-run'; tile: NoticeTile; connector: string; state: 'waits' | 'changed' }
+  /** Contents the assistant proposes for a tile, from a file or a mail (`state` is `open` or `changed`). */
+  | { kind: 'proposed-data'; proposed: ProposedContents; tile: NoticeTile }
   | { kind: 'signin'; agent: AgentName; expiresAt: string; ended: boolean }
   | { kind: 'terms'; state: 'new' | 'changed' }
   | { kind: 'address' }
@@ -4722,7 +4788,7 @@ export type NoticeFacts =
 export type NoticeKind = NoticeFacts['kind'];
 
 /** The kinds of the group Waiting (notices.ts lists each only there): what a person's devices are told of (device-waits.ts). */
-export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'signin', 'terms', 'address', 'ask', 'ask-prepared'] as const satisfies readonly NoticeKind[];
+export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'proposed-data', 'signin', 'terms', 'address', 'ask', 'ask-prepared'] as const satisfies readonly NoticeKind[];
 export type WaitingNoticeKind = (typeof NOTICE_WAITING_KINDS)[number];
 /** An entry of the group Waiting. */
 export type WaitingNotice = Notice & { kind: WaitingNoticeKind };
@@ -4829,6 +4895,8 @@ export type HubEvent =
   | { event: 'projects'; data: Record<string, never> }
   /** A file was given to the person, or removed; the list under Settings, Database loads again. */
   | { event: 'given-files'; data: Record<string, never> }
+  /** A change of a tile's contents was proposed or answered: GET /api/proposed again. */
+  | { event: 'proposed'; data: Record<string, never> }
   /** The account's notices may have changed: the page asks GET /api/notices again. */
   | { event: 'notices'; data: Record<string, never> }
   /**
@@ -4853,6 +4921,8 @@ export type WidgetToShellMessage =
   | { type: 'board:open-link'; url: string }
   /** A press on a free spot of the tile's cover: the board opens the tile, when a person pressed it. */
   | { type: 'board:open' }
+  /** A file is dragged over the tile, which takes none itself: the board lays its own drop field over the tile. */
+  | { type: 'board:file-drag' }
   /**
    * Whether the tile's page says it has nothing to show (`is-empty` on its body): once after its first
    * data was handled, then at every change. The board shows such a tile collapsed, unless the person chose.

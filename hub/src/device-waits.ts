@@ -52,6 +52,7 @@ export const WAIT_WORDS = {
     tableGrant: 'The assistant asks to write to the table {table}',
     tileRunChanged: '{tile} changed: allow it at home again',
     tileRunWaits: '{tile} waits for your yes to run at home',
+    proposedData: 'A change of {tile} waits for your yes',
     signinEnded: 'Your sign-in to {agent} has ended',
     signinSoon: 'Your sign-in to {agent} ends soon',
     termsChanged: 'The terms of use of this server have changed',
@@ -72,6 +73,7 @@ export const WAIT_WORDS = {
     tableGrant: 'Der Assistent bittet, in die Tabelle {table} zu schreiben',
     tileRunChanged: '{tile} hat sich geändert: Erlaube sie zu Hause noch einmal',
     tileRunWaits: '{tile} wartet auf dein Ja, um zu Hause zu laufen',
+    proposedData: 'Eine Änderung in {tile} wartet auf dein Ja',
     signinEnded: 'Deine Anmeldung bei {agent} ist abgelaufen',
     signinSoon: 'Deine Anmeldung bei {agent} läuft bald ab',
     termsChanged: 'Die Nutzungsbedingungen dieses Servers haben sich geändert',
@@ -109,6 +111,9 @@ export function waitingNotice(notice: WaitingNotice, language: Language): { titl
       return about(fill(w.tableGrant!, { table: notice.table }), '/settings/database');
     case 'tile-run':
       return about(fill(notice.state === 'changed' ? w.tileRunChanged! : w.tileRunWaits!, { tile: tileName }), '/settings/connectors');
+    case 'proposed-data':
+      // Neither what it changes nor the file's name leaves the board. It opens with the bell, where the answer is.
+      return about(fill(w.proposedData!, { tile: tileName }), '/?notices');
     case 'signin':
       return about(fill(notice.ended ? w.signinEnded! : w.signinSoon!, { agent: AGENT_LABELS[notice.agent] }), '/settings/agent-sign-in');
     case 'terms':

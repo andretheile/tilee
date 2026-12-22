@@ -46,6 +46,9 @@ export type RunTokenKind = 'builder' | 'assistant' | 'routine';
  *   GET, HEAD       /api/workspace/arrange                the summary of the person's board (bin/board arrange)
  *   PUT             /api/workspace/runs/:run/arrange      its own run, the day's order of the board
  *                                                         (arrange-api.ts refuses all but the arranging routine's)
+ *   POST            /api/workspace/runs/:run/propose      its own run, new contents for a tile that wait for the
+ *                                                         person's yes (bin/board data propose; proposed-api.ts
+ *                                                         takes a routine's for the person's own tiles only)
  * An assistant's run in a chat only (no routine's):
  *   GET, HEAD, PUT  /api/shared/:owner/:widget/data       a widget another user shares with its
  *                                                         user; writing needs the share's `edit`
@@ -85,6 +88,7 @@ export function runTokenMay(kind: RunTokenKind, method: string, pathname: string
   if (/^\/api\/workspace\/runs\/[^/]+\/tell$/.test(pathname)) return mode === 'assistant' && method === 'POST';
   if (pathname === '/api/workspace/asks' || /^\/api\/workspace\/asks\/people\/[^/]+(\/[^/]+)?$/.test(pathname)) return mode === 'assistant' && read;
   if (/^\/api\/workspace\/runs\/[^/]+\/asks$/.test(pathname)) return mode === 'assistant' && method === 'POST';
+  if (/^\/api\/workspace\/runs\/[^/]+\/propose$/.test(pathname)) return mode === 'assistant' && method === 'POST';
   if (pathname === '/api/workspace/arrange') return mode === 'assistant' && read;
   if (/^\/api\/workspace\/runs\/[^/]+\/arrange$/.test(pathname)) return mode === 'assistant' && method === 'PUT';
   if (pathname === '/api/workspace/files') return read;

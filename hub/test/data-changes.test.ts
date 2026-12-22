@@ -81,6 +81,23 @@ describe('what is something else', () => {
   });
 });
 
+describe('told in full, for a yes before it happens', () => {
+  const full = (before: unknown, after: unknown) => dataChanges(before, after, { full: true });
+
+  it('a thing that is ticked and changed in anything else counts as both', () => {
+    const [before, after] = [items({ ...milk, amount: 1 }), items({ ...milk, amount: 900, done: true })];
+    expect(dataChanges(before, after)?.lists).toEqual([{ list: 'items', ticked: { count: 1, names: ['Milk'] } }]);
+    expect(full(before, after)).toEqual({ lists: [{ list: 'items', ticked: { count: 1, names: ['Milk'] }, changed: { count: 1, names: ['Milk'] } }], other: false });
+    expect(full(items(milk), items({ ...milk, done: true }))?.lists).toEqual([{ list: 'items', ticked: { count: 1, names: ['Milk'] } }]);
+  });
+
+  it('what a tile without contents gets is added to it', () => {
+    expect(full(null, items(milk))).toEqual({ lists: [{ list: 'items', added: { count: 1, names: ['Milk'] } }], other: false });
+    expect(full(null, { ...items(milk), title: 'A' })).toEqual({ lists: [{ list: 'items', added: { count: 1, names: ['Milk'] } }], other: true });
+    for (const nothingToSay of [{}, [], 'text', 7]) expect(full(null, nothingToSay)).toEqual({ lists: [], other: true });
+  });
+});
+
 describe('nothing changed', () => {
   it('is null, also when only the order of keys differs', () => {
     expect(dataChanges(items(milk), items({ done: false, text: 'Milk', id: 'a' }))).toBeNull();

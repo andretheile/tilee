@@ -53,6 +53,7 @@ import { WidgetHistoryDialog } from './WidgetHistory.tsx';
 import { PlaybookDialog } from './Playbooks.tsx';
 import { waitingWord } from './Waking.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
+import { useTileFiles } from './TileFiles.tsx';
 import { PeopleStep } from './People.tsx';
 import { TileAsks } from './AskOthers.tsx';
 import { newsSwitch, tellsNews, TileNewsLine } from './TileNews.tsx';
@@ -457,6 +458,9 @@ function OwnTile({
     client.noteTileTrouble(name, stopped !== null ? { stopped: true, message: stopped } : threw !== null ? { stopped: false, message: threw } : null);
   }, [client, name, stopped, threw]);
   useEffect(() => () => client.noteTileTrouble(name, null), [client, name]);
+  // A file for the assistant to read into the tile, chosen in its menu or dropped on it: on the owner's own
+  // draft board, for a tile with contents of its own. A folder's cover is the folder's.
+  const files = useTileFiles(client, board, name, folder, board.mode === 'server' && !wall && view === 'draft' && info !== undefined && !info.embed && info.manifest.kind !== 'embed' && info.manifest.kind !== 'site' && !folderCover);
   // At rest its title opens it, over the board or its folder, and so does a press on a free spot of
   // its cover; a folder's cover opens the folder.
   const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
@@ -582,7 +586,9 @@ function OwnTile({
       data-shared={shared ? '' : undefined}
       data-collapsed={collapsed ? '' : undefined}
       aria-label={displayTitle}
+      {...files?.drag}
     >
+      {files?.field}
       <TileBar
         title={displayTitle}
         hint={notes.join('\n')}
@@ -621,6 +627,7 @@ function OwnTile({
                     : undefined
               }
               onChat={chatAbout(board, client, name, folderCover !== undefined, displayTitle)}
+              onFile={files?.choose}
               onShare={onShare ? () => onShare(name) : undefined}
               onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined}
               phone={phoneSwitch(board, name, client, embed !== undefined || site !== undefined)}
@@ -721,6 +728,7 @@ function OwnTile({
               onOpen={opener}
               onEmpty={onEmpty}
               onExtent={zone === 'pinned' ? fit.report : undefined}
+              onFileDrag={files?.over}
               onFault={(message) => setFault({ revision: info.revision, message })}
               onRuntimeError={(message, stack) => {
                 client.reportWidgetError(name, message, stack);

@@ -110,6 +110,7 @@ import { PublishHub } from './publish.ts';
 import { PUBLISH_SITE_BODY_MAX_BYTES } from './publish-api.ts';
 import { ProjectHub } from './projects.ts';
 import { ProjectSettingsStore } from './project-settings.ts';
+import { proposedTo } from './proposed-api.ts';
 import { adminNoticesChanged, noticesChanged } from './notice-events.ts';
 import { NoticeStore } from './notices.ts';
 import { sharedWidget } from './shares.ts';
@@ -913,7 +914,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     projectSettings,
     // Set in createHub, once the context it works on exists.
     deletions: null as unknown as AccountDeletions,
-    notices: new NoticeStore(db, { tileRuns: tileRunInfos, sharedTile: sharedWidget, hubNative: isHubNativeBoard }, options.now),
+    notices: new NoticeStore(db, { tileRuns: tileRunInfos, sharedTile: sharedWidget, hubNative: isHubNativeBoard, proposed: proposedTo }, options.now),
     // Apps with access, only while MCP is on.
     oauth,
     oauthClients:
