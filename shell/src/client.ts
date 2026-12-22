@@ -1813,7 +1813,10 @@ export class BoardClient implements DataSource {
     });
     on<ConnectEvent>('connect', (event) => this.#connectEvent(event));
     // The first visit and the workspace; for administrators, new accounts and the accounts.
-    on<OnboardingResponse>('onboarding', (view) => this.#onboardingEvent(view));
+    on<OnboardingResponse>('onboarding', (view) => {
+      this.#onboardingHeard++;
+      this.#onboardingEvent(view);
+    });
     on('invitations', () => this.#reloadAdmin());
     // An administrator switched the builder of the person signed in off or on.
     on('builder', () => void this.#builderChanged());
@@ -3471,7 +3474,7 @@ export class BoardClient implements DataSource {
   async loadOnboarding(): Promise<void> {
     let onboarding: OnboardingResponse;
     try {
-      onboarding = await this.#call<OnboardingResponse>('GET', '/api/onboarding');
+      onboarding = await this.#askOnboarding(() => this.#call<OnboardingResponse>('GET', '/api/onboarding'));
     } catch {
       if (this.#state.onboarding || this.#state.auth === 'signed-out') return;
       // No answer yet (the hub busy, or not reached): asked again, and the board waits for it.
@@ -3486,6 +3489,20 @@ export class BoardClient implements DataSource {
     }
   }
 
+  /** How many times the hub's events told of the first visit and the workspace (`onboarding`). */
+  #onboardingHeard = 0;
+
+  /**
+   * An answer about the first visit. Where an event came while it was on its way, the event knows more
+   * of the workspace: a workspace that could not be made does not go back to being made.
+   */
+  async #askOnboarding(ask: () => Promise<OnboardingResponse>): Promise<OnboardingResponse> {
+    const heard = this.#onboardingHeard;
+    const answer = await ask();
+    const now = this.#state.onboarding;
+    return heard === this.#onboardingHeard || !now ? answer : { ...answer, workspace: now.workspace };
+  }
+
   #onboardingEvent(onboarding: OnboardingResponse): void {
     const { welcome, login } = this.#state;
     this.#set({ onboarding });
@@ -3497,14 +3514,14 @@ export class BoardClient implements DataSource {
 
   /** Keeps the person's choice of the AI, so that a reload or another device comes back to it. */
   async chooseOnboardingAgent(agent: AgentName): Promise<void> {
-    const { onboarding } = await this.#call<{ onboarding: OnboardingResponse }>('PUT', '/api/onboarding', { agent });
+    const onboarding = await this.#askOnboarding(async () => (await this.#call<{ onboarding: OnboardingResponse }>('PUT', '/api/onboarding', { agent })).onboarding);
     this.#set({ onboarding });
   }
 
   /** Goes on without an AI: the first visit is over, and the board shows. */
   async skipOnboarding(): Promise<void> {
     try {
-      const { onboarding } = await this.#call<{ onboarding: OnboardingResponse }>('PUT', '/api/onboarding', { skip: true });
+      const onboarding = await this.#askOnboarding(async () => (await this.#call<{ onboarding: OnboardingResponse }>('PUT', '/api/onboarding', { skip: true })).onboarding);
       this.#set({ onboarding });
     } catch (error) {
       if (!(error instanceof HubError && error.code === 'onboarding_done')) throw error;
@@ -3525,9 +3542,10 @@ export class BoardClient implements DataSource {
 
   /**
    * Whether the chat opens by itself as this load shows the board: once per load while `first` is
-   * true, and never for a person who went on without an AI, whom nobody there could answer. On a narrow screen only the first time this browser shows the account's board (for a person
-   * who went through /welcome here: in the load in which it ends), because there the open chat covers
-   * the tiles; the browser keeps a hash of the account's id for it.
+   * true, and never for a person who went on without an AI, whom nobody there could answer. On a
+   * narrow screen only the first time this browser shows the account's board (for a person who went
+   * through /welcome here: in the load in which it ends), because there the open chat covers the
+   * tiles; the browser keeps a hash of the account's id for it.
    */
   takeFirstChat(narrow = false): boolean {
     if (this.#firstChatTaken || !this.#state.onboarding?.first || this.#state.onboarding.skipped || this.#state.noBuilder) return false;

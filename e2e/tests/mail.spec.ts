@@ -6,7 +6,7 @@
 
 import type { Page } from '@playwright/test';
 import { codeOf, newBrowserContext, nthMail, PRIVACY_TEXT, registered, startMailHub, type MailHub } from '../support/mail.ts';
-import { createAccount, expect, PASSWORD, test as base, uniqueHandle } from '../support/server.ts';
+import { expect, PASSWORD, test as base, uniqueHandle } from '../support/server.ts';
 import { noticeOf, openNotices, settingsEntry } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 import { fitsWidth } from '../support/page.ts';
@@ -131,7 +131,7 @@ test('a handle is suggested from the name: the first name, the whole name where 
   const context = await newBrowserContext(browser, mail.server);
   try {
     const taken = uniqueHandle('berta');
-    await createAccount(mail.server, taken);
+    await registered(mail, taken, fresh('taken'));
     const page = await context.newPage();
     const address = fresh('berta');
     await typeAndEnter(page, await invitedWithCode(page, mail, address));

@@ -9,12 +9,14 @@
 //
 // It shows by itself while the account is not past the first steps and the person has not hidden it;
 // "Hide" and the offer's "Not now" are kept in this browser for the account (first-steps.ts), and the
-// account menu's "First steps" shows it again. The first step is done once the board has a tile, or once the person skipped it
-// (kept in this browser, first-steps.ts). The look is asked about only where the card has shown a new
-// board's first step, once, while nobody has chosen a look, and while one can be stored; it never
-// keeps an account from being past the first steps. An account is past them once that step is done, its workspace is ready and the
-// person has written to the builder (to the assistant, where an administrator switched the builder
-// off), whether or not an AI is connected now (the chat says what to do about a sign-in that ended). The browser keeps that too, so that the page asks nothing more for it.
+// account menu's "First steps" shows it again. The first step is done once the board has a tile, or
+// once the person skipped it (kept in this browser, first-steps.ts). The look is asked about only where
+// the card has shown a new board's first step, once, while nobody has chosen a look, and while one can
+// be stored; it never keeps an account from being past the first steps. An account is past them once
+// the first step is done, its workspace is ready and the person has written to the builder (to the
+// assistant, where an administrator switched the builder off), whether or not an AI is connected now
+// (the chat says what to do about a sign-in that ended). The browser keeps that too, so that the page
+// asks nothing more for it.
 //
 // While the server still makes the workspace of an account (an invited person's), the first step is
 // there already: what the person picks is added once the workspace is ready. Nothing is offered that
