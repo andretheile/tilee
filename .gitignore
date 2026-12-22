@@ -11,6 +11,8 @@ test-results/
 # The pictures of the agents' benchmark's looks in a browser (eval/bench.mjs run --look).
 /eval/**/*-pictures/
 playwright-report/
+# The pictures of the looks (pnpm looks).
+/e2e/looks/out/
 blob-report/
 coverage/
 
