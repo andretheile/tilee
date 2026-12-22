@@ -32,6 +32,7 @@ import {
   sharedWithMe,
 } from './shares.ts';
 import { FailureLimiter } from './limiter.ts';
+import { lookedToo } from './tile-news-api.ts';
 import { isEmptyAudience, LIST_MAX_MEMBERS, LIST_NAME_MAX, LISTS_PER_USER, PERSONS_PER_TILE, sharedByName, type AudienceRecord } from './sharing.ts';
 import { madeForPeople, namedPeople, notifyPeople, originPending, settlePeople, whosePage } from './people.ts';
 import { say } from './said.ts';
@@ -40,6 +41,7 @@ import {
   SHARE_ACCESS,
   TILE_PEOPLE_MAX,
   WIDGET_NAME_PATTERN,
+  widgetRef,
   type Audience,
   type ListsResponse,
   type MemberOf,
@@ -473,6 +475,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     if (base instanceof Response) return base;
     const written = await writeData(ctx, c, { ...write, writer: writerOfRequest(c), base });
     if (written instanceof Response) return written;
+    lookedToo(ctx, c, widgetRef(write.owner, write.widget), written.updatedAt);
     return c.json(written satisfies PutDataResponse);
   });
 

@@ -535,7 +535,8 @@ export function notifyPeople(ctx: HubContext, owner: string, widget: string, per
  * published page is no longer the one it was switched on for or no longer asks for it, goes with every
  * answer and mark, and the share log says so; the answers and marks of anyone no longer among a tile's
  * people go. Everyone concerned hears of it. A published snapshot the hub does not hold yet is
- * judged later. The questions to the people of the owner's tiles follow (asks.ts).
+ * judged later. The questions to the people of the owner's tiles follow (asks.ts), and what is kept of
+ * when each person last looked at them (tile-news.ts).
  */
 export function settlePeople(ctx: HubContext, owner: string): void {
   const server = ctx.server;
@@ -575,4 +576,5 @@ export function settlePeople(ctx: HubContext, owner: string): void {
     if (gone.length > 0) notifyPeople(ctx, owner, widget, [...people, ...gone]);
   }
   server.asks.settle(owner);
+  server.tileNews.settle(owner);
 }

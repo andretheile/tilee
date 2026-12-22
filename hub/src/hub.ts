@@ -78,6 +78,7 @@ import { UsageStore } from './usage.ts';
 import { RoutineHub } from './routines.ts';
 import { ArrangedBoards } from './arranged.ts';
 import { AskHub } from './asks.ts';
+import { TileNewsHub } from './tile-news.ts';
 import { RuntimeErrorLog } from './runtime-errors.ts';
 import { SecretReports } from './secret-reports.ts';
 import { MailboxStore } from './mailboxes.ts';
@@ -643,6 +644,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     // Made with the context, below.
     lineTells: null as unknown as LineTells,
     asks: null as unknown as AskHub,
+    tileNews: null as unknown as TileNewsHub,
     // Made with the context below, where the server has notifications on devices on.
     devices: null,
     deviceWaits: null,
@@ -1178,6 +1180,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   }
   if (server) server.lineTells = new LineTells({ db: server.db, context, now: options.now, tickMs: options.lineTellTickMs, log: options.log ?? ((line) => console.error(line)) });
   if (server) server.asks = new AskHub({ db: server.db, context, now: options.now, tickMs: options.askTickMs, log: options.log ?? ((line) => console.error(line)) });
+  if (server) server.tileNews = new TileNewsHub({ db: server.db, context, now: options.now });
   if (server) server.deletions = new AccountDeletions(context, { log: options.log ?? ((line) => console.error(line)), now: options.now, times: options.deletionTimes, afterStep: options.deletionAfterStep });
   // Every write into an account's folders asks whether it still stands.
   const unregisterAccountCheck = server ? registerAccountCheck(config.dataDir, (user) => server.accounts.stands(user)) : () => {};

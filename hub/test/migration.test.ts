@@ -125,8 +125,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 69', async () => {
-    expect(SCHEMA_VERSION).toBe(69);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 70', async () => {
+    expect(SCHEMA_VERSION).toBe(70);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');

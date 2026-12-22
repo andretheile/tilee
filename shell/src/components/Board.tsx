@@ -53,6 +53,7 @@ import { signinFailureText, useSigninFailure } from './SignIns.tsx';
 import { FolderShareDialog, folderAudience, ShareLikeFolderDialog } from './FolderShare.tsx';
 import { useSharing } from './ShareDialog.tsx';
 import { Tile, TileLine, tileWrong } from './Tile.tsx';
+import { FolderNewsLine } from './TileNews.tsx';
 import type { TileMenuEntry } from './PushAddress.tsx';
 import { DissolveFolderDialog, PutIntoFolderDialog, RenameFolderDialog } from './FolderDialogs.tsx';
 import { TileSheet, useHeldSheet } from './TileSheet.tsx';
@@ -1232,6 +1233,7 @@ function FolderCover({ folder, name, zone, places }: { folder: PinnedFolder; nam
   // The one mark of a tile, when any tile of the folder has something wrong; what waits for an answer is only among the notices.
   const wrongOne = (widget: string) => tileWrong(board, widget, zone.triggers, zone.trouble[widget] !== undefined);
   const wrong = tiles.some((tile) => wrongOne(tile.widget));
+  const news = <FolderNewsLine client={client} board={board} tiles={tiles.map((tile) => tile.widget)} titleOf={titleOf} title={name} onOpen={open} />;
   if (folder.cover !== undefined) {
     const foot = (
       <p className="folder-foot" onClick={open}>
@@ -1255,7 +1257,7 @@ function FolderCover({ folder, name, zone, places }: { folder: PinnedFolder; nam
         onSecrets={zone.onSecrets}
         onProjects={zone.onProjects}
         onHub={zone.onHub}
-        folderCover={{ name, open, foot, wrong }}
+        folderCover={{ name, open, foot, news, wrong }}
         places={places}
       />
     );
@@ -1276,6 +1278,7 @@ function FolderCover({ folder, name, zone, places }: { folder: PinnedFolder; nam
           </span>
         )}
       </header>
+      {news}
       <div className="folder-lines" onClick={open}>
         {lines.map((tile) => (
           <div className="folder-line" key={tile.widget} data-line={tile.widget}>

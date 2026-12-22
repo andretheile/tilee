@@ -583,6 +583,32 @@ export const de = {
   'A change was not saved. The board did not save this change: a tile saves only right after the person looking at it clicked, tapped or typed in it. Save in answer to what they do, in a click, change, input or submit handler.':
     'Eine Änderung wurde nicht gespeichert. Eine Kachel speichert nur direkt, nachdem die Person, die sie ansieht, in ihr geklickt, getippt oder geschrieben hat. Sie sollte also nur als Antwort darauf speichern, in einem Click-, Change-, Input- oder Submit-Handler.',
 
+  // --- What others changed since the person last looked (TileNews) ----------------------------------
+
+  // "Mira hat 3 Dinge hinzugefügt", "Mira und Theo haben 5 Dinge geändert", "Jemand hat etwas entfernt".
+  '{who} added {what}': '{who} hat {what} hinzugefügt',
+  '{who} added {what}#several': '{who} haben {what} hinzugefügt',
+  '{who} removed {what}': '{who} hat {what} entfernt',
+  '{who} removed {what}#several': '{who} haben {what} entfernt',
+  '{who} ticked off {what}': '{who} hat {what} abgehakt',
+  '{who} ticked off {what}#several': '{who} haben {what} abgehakt',
+  '{who} unticked {what}': '{who} hat {what} wieder auf offen gesetzt',
+  '{who} unticked {what}#several': '{who} haben {what} wieder auf offen gesetzt',
+  '{who} changed {what}': '{who} hat {what} geändert',
+  '{who} changed {what}#several': '{who} haben {what} geändert',
+  'something#news': 'etwas',
+  '{n} things#news': '{n} Dinge',
+  Someone: 'Jemand',
+  'others#news': 'andere',
+  'Changed since you last looked': 'Geändert, seit du zuletzt hingesehen hast',
+  '{news}. Open {title}': '{news}. {title} öffnen',
+  // Auf einem Ordner: "Neu in Einkaufsliste", "Neu in Putzplan, To-do und 2 weiteren".
+  'New in {tiles}': 'Neu in {tiles}',
+  '{n} more#tiles': '{n} weiteren',
+  'Say what others changed': 'Sagen, was andere geändert haben',
+  'A line under the title says how many things others changed since you last looked. Only you see it.':
+    'Eine Zeile unter dem Titel sagt, wie viele Dinge andere geändert haben, seit du zuletzt hingesehen hast. Nur du siehst sie.',
+
   // --- Who sees a widget: the badge on its tile (Tile) ---------------------------------------------
   'everyone on this server': 'alle auf diesem Server',
   'everyone on this server#shared with': 'allen auf diesem Server',

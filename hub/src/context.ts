@@ -4,6 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { AccountStore } from './accounts.ts';
 import type { ArrangedBoards } from './arranged.ts';
 import type { AskHub } from './asks.ts';
+import type { TileNewsHub } from './tile-news.ts';
 import type { AgentAccessStore } from './agent-access.ts';
 import type { CheckHub } from './checks.ts';
 import type { CodeHub } from './codes.ts';
@@ -110,6 +111,8 @@ export interface ServerParts {
   people: PeopleStore;
   /** Questions to the people who have a tile, their answers, and the timer that ends them. */
   asks: AskHub;
+  /** When each person last looked at a tile others may change, and what these changed since. */
+  tileNews: TileNewsHub;
   /** Sealed addresses of shared and public widget documents. */
   sealer: Sealer;
   /** Event streams of the public pages, keyed by the hash of the link's token. */

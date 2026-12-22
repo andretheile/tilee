@@ -54,6 +54,12 @@ const VIA_LIST = 'list';
 const VIA_PERSON = 'person';
 
 /**
+ * Whether somebody admitted by `via` may be told who changed a tile: by name or as a user of the server,
+ * not by its owner's page alone.
+ */
+export const namesTold = (via: readonly string[]): boolean => via.some((way) => way !== VIA_PAGE);
+
+/**
  * Who looks. Every read of someone else's widget names one:
  *
  * - `user`: a signed-in account, with the lists it is on looked up here;
@@ -705,11 +711,10 @@ export class SharingStore {
       via.push(VIA_INSTANCE);
       if (accessOf(instance.access) === 'edit') edit = true;
     }
-    const named = via.length > 0;
     if (this.#onPage(owner, widget)) via.push(VIA_PAGE);
     if (via.length === 0) return null;
     // Only an account that exists edits; a stand-in never writes.
-    return { via, access: edit && user ? 'edit' : 'view', named };
+    return { via, access: edit && user ? 'edit' : 'view', named: namesTold(via) };
   }
 
   /** On the owner's page, and the page is on (a reserved handle never has one). */
@@ -756,6 +761,21 @@ export class SharingStore {
       )
       .all(owner, widget, owner, owner, widget) as { user_id: string }[];
     return rows.map((r) => r.user_id);
+  }
+
+  /** The owner's widgets that somebody else may change now: one person, a member of a list, or everyone on the server. */
+  editedByOthers(owner: string): Set<string> {
+    const rows = this.#db
+      .prepare(
+        `SELECT widget FROM person_shares WHERE owner_id = ?1 AND access = 'edit'
+         UNION SELECT a.widget FROM audience_lists a
+           JOIN lists l ON l.id = a.list_id AND l.owner_id = a.owner_id
+           JOIN list_members m ON m.list_id = a.list_id
+           WHERE a.owner_id = ?1 AND a.access = 'edit' AND m.user_id <> ?1
+         UNION SELECT widget FROM instance_shares WHERE owner_id = ?1 AND access = 'edit'`,
+      )
+      .all(owner) as { widget: string }[];
+    return new Set(rows.map((r) => r.widget));
   }
 
   /** The owner's lists by id, for the "view as" choices. */

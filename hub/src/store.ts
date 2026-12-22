@@ -53,6 +53,7 @@ import { USER_ID_PATTERN } from './config.ts';
 import {
   beforeRun,
   changesOfRun,
+  changesSince,
   dropAll,
   dropEarlier,
   dropOld,
@@ -458,6 +459,12 @@ export class DataStore {
   earlierContents(user: string, widget: string, id: number): (EarlierRecord & { json: string }) | null {
     assertWidget(widget);
     return oneEarlier(this.#db(user), widget, id, this.#now());
+  }
+
+  /** What the writers `counts` admits changed in the widget's data since a time (changesSince, earlier-data.ts). */
+  changesSince(user: string, widget: string, since: string, counts: (writer: EarlierRecord['writer']) => boolean): ReturnType<typeof changesSince> {
+    assertWidget(widget);
+    return changesSince(this.#db(user), widget, since, this.#now(), counts);
   }
 
   /** What undoing a run's change of the widget's data would put back (beforeRun, earlier-data.ts). */

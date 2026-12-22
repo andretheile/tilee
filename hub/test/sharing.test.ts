@@ -804,6 +804,7 @@ describe('references on a board', () => {
       revision: expect.any(String),
       url: expect.stringMatching(/^http:\/\/localhost:4401\/s\/[A-Za-z0-9_-]+\/$/),
       shared: { owner: { id: 'alice', name: 'Alice Example' }, via: ['list'], access: 'view' },
+      news: { on: true },
     });
     expect(shared?.refresh).toBeUndefined();
     expect((await doc(shared!.url)).status).toBe(200);

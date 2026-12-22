@@ -1089,6 +1089,8 @@ export function importAccountArchive(
       // Questions about the tiles it had, and what others stopped of them; an archive has neither.
       ['asks', 'owner_id'],
       ['ask_tile_stops', 'owner_id'],
+      // When people last looked at them.
+      ['tile_looks', 'owner_id'],
       ['pages', 'user_id'],
       ['embed_hosts', 'user_id'],
       ['push_addresses', 'owner_id'],

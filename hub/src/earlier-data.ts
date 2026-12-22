@@ -339,7 +339,7 @@ function recordOf(row: EarlierRow): EarlierRecord {
   return {
     id: row.id,
     storedAt: row.stored_at,
-    writer: { kind: row.writer, by: row.by_id, other: row.other === 1 },
+    writer: writerIn(row),
     dataVersion: row.data_version,
     change: {
       at: row.changed_at,
@@ -361,6 +361,50 @@ export function oneEarlier(db: DatabaseSync, widget: string, id: number, now: nu
   const row = db.prepare(`SELECT ${RECORD}, json FROM earlier_data WHERE id = ? AND widget = ? AND ${THERE}`).get(id, widget, cutoff(now)) as unknown as (EarlierRow & { json: string }) | undefined;
   return row ? { ...recordOf(row), json: row.json } : null;
 }
+
+/** One change of a tile since a time: who made it (as the store has them), and what it did; null when that cannot be told. */
+export interface ChangeSince {
+  by: string | null;
+  changes: DataChanges | null;
+}
+
+/**
+ * What was changed in a tile since `since` by the writers `counts` admits, the first first, read from the
+ * summaries alone. A change that began before `since` and went on after it has no `changes`: its summary
+ * holds what was there already. `gone`: a change that counts is no longer kept, or may not be, so the
+ * list is not all of it.
+ */
+export function changesSince(db: DatabaseSync, widget: string, since: string, now: number, counts: (writer: EarlierRecord['writer']) => boolean): { changes: ChangeSince[]; gone: boolean } {
+  // Most tiles were not written at all since then, and a board asks for all of its tiles at once.
+  if (!db.prepare('SELECT 1 FROM widget_data WHERE widget = ? AND updated_at > ?').get(widget, since)) return { changes: [], gone: false };
+  // Also what came to nothing: it is no news, but it says that nothing before it is missing.
+  const rows = db.prepare(`SELECT ${RECORD} FROM earlier_data WHERE widget = ? AND changed_until > ? ORDER BY id`).all(widget, since) as unknown as EarlierRow[];
+  const changes = rows
+    .filter((row) => row.summary !== NOTHING)
+    .map(recordOf)
+    .filter((kept) => counts(kept.change.writer))
+    .map(({ change }): ChangeSince => ({ by: change.writer.by, changes: change.at > since ? change.changes : null }));
+  return { changes, gone: missesSome(db, widget, since, now, rows, counts) };
+}
+
+function missesSome(db: DatabaseSync, widget: string, since: string, now: number, rows: readonly EarlierRow[], counts: (writer: EarlierRecord['writer']) => boolean): boolean {
+  // What is there now was written since by somebody who counts, and what it replaced was not kept: the
+  // first contents of a tile, contents too large to keep, or the person deleted them.
+  const present = db
+    .prepare(
+      `SELECT w.writer, w.by_id, w.other FROM data_writers w JOIN widget_data d ON d.widget = w.widget AND d.updated_at = w.updated_at
+       WHERE w.widget = ? AND COALESCE(w.last_at, w.since) > ? AND NOT EXISTS (SELECT 1 FROM earlier_data e WHERE e.id = w.change_id)`,
+    )
+    .get(widget, since) as Pick<EarlierRow, 'writer' | 'by_id' | 'other'> | undefined;
+  if (present && counts(writerIn(present))) return true;
+  const [first] = rows;
+  // The oldest go first: while one from before `since` is kept, or the first since then replaced contents
+  // from before it, none between them is missing.
+  if (!first || first.stored_at <= since || db.prepare('SELECT 1 FROM earlier_data WHERE widget = ? AND changed_until <= ? LIMIT 1').get(widget, since)) return false;
+  return counts(writerIn(first)) || rows.length >= EARLIER_CONTENTS_PER_TILE || since <= cutoff(now);
+}
+
+const writerIn = (row: Pick<EarlierRow, 'writer' | 'by_id' | 'other'>): EarlierRecord['writer'] => ({ kind: row.writer, by: row.by_id, other: row.other === 1 });
 
 /** The kept changes of a tile by one run, the first first; with `by`, only those recorded as that person's. */
 const RUN_CHANGES = "widget = ?1 AND changed_run = ?2 AND (?3 IS NULL OR changed_by = ?3) AND changed_until > ?4 AND summary IS NOT 'null' ORDER BY id";
