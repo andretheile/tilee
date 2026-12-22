@@ -313,3 +313,27 @@ test('signing out sends first what waits', async ({ world, server }) => {
   const again = await world.page(alice.handle);
   expect(await ticked(again, 'todo')).toEqual(['x Milk', '- Bread', '- Apples']);
 });
+
+test('a list that its last tick leaves empty is not collapsed while the tick waits, so that the line under its bar is seen', async ({ world, server }) => {
+  const { alice, bob } = await together(world, server);
+  for (const [page, widget] of [[alice.page, 'counter'], [bob.page, `@${alice.handle}/counter`]] as const) {
+    await open(page);
+    const tile = page.locator(pinned(widget));
+    const frame = frameOf(page, widget);
+    await expect(frame.locator('#n')).toBeVisible();
+    await page.context().setOffline(true);
+    await frame.locator('#inc').click();
+    await expect(tile.getByTestId('tile-changes-wait')).toBeVisible();
+    // Its page says that it has nothing to show any more.
+    await frame.locator('body').evaluate((body) => body.classList.add('is-empty'));
+    await page.clock.fastForward(1000);
+    await page.waitForTimeout(300);
+    await expect(tile.getByTestId('tile-changes-wait')).toBeVisible();
+    await online(page);
+    // Stored: it is an empty tile like any other.
+    await expect(async () => {
+      await page.clock.fastForward(1000);
+      await expect(tile).toHaveAttribute('data-collapsed', '', { timeout: 300 });
+    }).toPass();
+  }
+});

@@ -420,7 +420,8 @@ function OwnTile({
   const trigger = lastRefresh(triggers, name);
   const strips = info ? tileStrips({ info, board, onHub: onHub === true, runsAt, jobRunning, routineError, trigger }) : null;
   // A tile with a strip under its bar has something to tell the person: never collapsed by itself.
-  const telling = strips !== null && stripShown(strips);
+  const changesWait = client.getState().waitingTiles.includes(name);
+  const telling = changesWait || (strips !== null && stripShown(strips));
   const { quiet, onEmpty } = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling);
   const collapsed = collapse?.collapsed === true;
   // In the phone's column: the frame's drawn band, a card as high as it is, or an embed's or a site's
@@ -596,7 +597,7 @@ function OwnTile({
         </p>
       )}
       {job && <JobStrip widget={name} client={client} />}
-      {client.getState().waitingTiles.includes(name) && <ChangesWait />}
+      {changesWait && <ChangesWait />}
       {routineProblem && (
         <div className="tile-refresh-error" role="alert">
           <p>{routineProblem}</p>
@@ -818,7 +819,8 @@ export function SharedTile({
   const currentError = runtimeError?.revision === revision ? runtimeError.message : null;
   // Its page is shown, with no step in its place that asks the person.
   const framed = !embed && !site && currentFault === null && !(people && people.answer === null && onPeopleAnswer);
-  const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed);
+  // While its changes wait it says so under its bar: not collapsed by itself (as in OwnTile).
+  const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed && !changesWait);
   const collapsed = collapse?.collapsed === true;
   // In the phone's column (OwnTile says how).
   const bodyFit: BodyFit = embed || site ? 'full' : framed ? 'frame' : 'card';
