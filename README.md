@@ -21,6 +21,8 @@ Tilee is a board of **tiles**. A tile is a small app made for one situation in y
 
 > *"Add a stock section to my sourdough planner and compare it with the bake plan, so I see what to buy before I start."*
 
+![A clip with made-up data. Someone types this request into the chat of the Builder, next to a sourdough planner on the board. The tile gets a section “Stock”, which marks that 30 g of whole wheat flour have to be bought.](docs/media/build.gif)
+
 **One person builds, everyone uses.** Only the person who builds needs an AI. The family, club or small team a tile is shared with opens it and uses it without one. Clay Shirky called software made for one particular group [situated software](https://gwern.net/doc/technology/2004-03-30-shirky-situatedsoftware). An agent makes it quick enough to be worth building for five people.
 
 ## What it does
@@ -47,6 +49,8 @@ Tilee is a board of **tiles**. A tile is a small app made for one situation in y
 - **Ask the others.** "Who can drive on Saturday?" is answered with one press, and a yes can enter itself in the tile.
 - **See what changed.** A tile says "Mira added 3 things" since you last looked.
 - **What must fit.** Give your assistant a rule, such as "every match has four cars". From then on the server checks it without AI and tells you in Today what does not fit.
+
+![A clip with made-up people. Mira shares the tile “Rides” with Theo, who opens it on a phone. One car is missing for Saturday, so she asks who can drive. Theo presses Yes, and his name stands in the tile on both screens.](docs/media/together.gif)
 
 ### Your look
 

@@ -100,7 +100,6 @@ test('build', async ({ world, server, browser }) => {
   await open(desk);
   const planner = frame(desk, 'sourdough');
   await filmed(browser, 'build', [{ page: desk, ...DESK_ALONE }], async (film) => {
-
     film.say('Something is missing on your board? Say it.');
     await film.show(1300);
     await film.press(desk.locator('.chat-button').first(), { hold: 200 });
@@ -149,7 +148,6 @@ test('together', async ({ world, server, browser }) => {
   await open(theo.page);
   const screens = [{ page: mira.page, x: 50, y: 48, w: 1280 }, { page: theo.page, x: 1396, y: 48, w: 460, phone: true }];
   await filmed(browser, 'together', screens, async (film) => {
-
     film.say('Share one tile with one person.');
     await film.show(1200);
     const rides = mira.page.locator(pinned('rides'));
