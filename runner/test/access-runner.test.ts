@@ -217,6 +217,9 @@ describe('the end of an agent\'s time, end to end', () => {
     const s = await setup();
     await staySignedIn(s, 'claude', 4);
     expect(accessOf(s.runner).view('claude').signedInUntil).not.toBeNull();
+    // The runner tells a check of the CLIs asked for before the sign-out from one after it by its clock,
+    // which stands still here: on a slow machine one still running from the start would count as a new sign-in.
+    s.clock.advance(1);
     const res = await call(s.hub, s.cookie, 'POST', '/api/agents/claude/logout');
     await s.hub.waitFor(() => s.user.outcomes.find((o) => o.trigger.id === res.json.trigger), 30_000, 'the sign-out');
     await s.hub.waitFor(() => s.user.agents?.claude?.signedIn === false, 30_000, 'the report');
