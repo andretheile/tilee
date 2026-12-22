@@ -51,7 +51,8 @@ export function messageFor(error: unknown): string {
   return errorSentence(error);
 }
 
-export function AuthLayout({ title, lead, children, wide = false }: { title: string; lead?: React.ReactNode; children: React.ReactNode; wide?: boolean }) {
+/** `more` stands under all of it, in the page's whole width: the tiles to try of the sign-in page. */
+export function AuthLayout({ title, lead, children, wide = false, more }: { title: string; lead?: React.ReactNode; children: React.ReactNode; wide?: boolean; more?: React.ReactNode }) {
   useEffect(() => {
     document.title = title;
   }, [title]);
@@ -82,6 +83,7 @@ export function AuthLayout({ title, lead, children, wide = false }: { title: str
       <HelpMark corner className="auth-help-below" />
       {/* The server's links and, as none of these pages has a session, the language switch. */}
       <PageFoot language />
+      {more}
     </div>
   );
 }
@@ -143,7 +145,11 @@ function useSubmit(action: () => Promise<void | false>, message: (error: unknown
 
 // --- sign in -------------------------------------------------------------------------------
 
-export function SignInPage({ client }: { client: BoardClient }) {
+/**
+ * `tiles` is what a visitor can try under the form (StartersToTry.tsx), shown only where anyone may
+ * register; the page that shows this one gives it where no task waits for the sign-in.
+ */
+export function SignInPage({ client, tiles }: { client: BoardClient; tiles?: React.ReactNode }) {
   // An address or a handle once some account has an address.
   const options = useSigninOptions(client);
   const addresses = options?.addresses ?? false;
@@ -162,7 +168,7 @@ export function SignInPage({ client }: { client: BoardClient }) {
   // A sign-in through another service that failed there, once.
   const [failure] = useSigninFailure();
   return (
-    <AuthLayout title={t('Sign in')} lead={t('to your board')}>
+    <AuthLayout title={t('Sign in')} lead={t('to your board')} more={options?.registration === 'open' ? tiles : undefined}>
       {deleted && (
         <p className="dialog-notice" role="status" data-testid="account-deleted">
           {t('Your account @{handle} was deleted.', { handle: deleted })}

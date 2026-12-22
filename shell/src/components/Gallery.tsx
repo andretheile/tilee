@@ -369,9 +369,10 @@ export function GallerySection({
 
 /**
  * Watches the cards' previews and keeps at most 12 of those near the visible part live. `observe`
- * is the ref of a card's preview, which carries its id.
+ * is the ref of a card's preview, which carries its id. `margin` is how far beyond the visible part
+ * a card counts as near.
  */
-export function useLivePreviews(order: readonly string[]): { ids: ReadonlySet<string>; observe: (id: string) => (element: HTMLElement | null) => void } {
+export function useLivePreviews(order: readonly string[], margin = NEAR_MARGIN): { ids: ReadonlySet<string>; observe: (id: string) => (element: HTMLElement | null) => void } {
   const [near, setNear] = useState<ReadonlySet<string>>(() => new Set());
   const observer = useRef<IntersectionObserver | null>(null);
   const elements = useRef(new Map<string, HTMLElement>());
@@ -393,7 +394,7 @@ export function useLivePreviews(order: readonly string[]): { ids: ReadonlySet<st
           return next;
         });
       },
-      { rootMargin: NEAR_MARGIN },
+      { rootMargin: margin },
     );
     observer.current = watcher;
     for (const element of elements.current.values()) watcher.observe(element);
@@ -401,7 +402,7 @@ export function useLivePreviews(order: readonly string[]): { ids: ReadonlySet<st
       watcher.disconnect();
       observer.current = null;
     };
-  }, []);
+  }, [margin]);
 
   const observe = useCallback((id: string) => {
     let ref = refs.current.get(id);
@@ -518,8 +519,8 @@ export function CardFace({ entry, titleId, live, example, tokens, observe, onSta
             tokens={tokens}
             onStale={onStale}
             tryIn={trySlot}
-          />
             opens
+          />
         ) : (
           <div className="gallery-plain" aria-hidden="true">
             <span>{entry.title}</span>
