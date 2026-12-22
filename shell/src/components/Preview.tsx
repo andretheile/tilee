@@ -12,12 +12,14 @@
 //
 // A tile the person has already, drawn with contents that are only proposed (Proposed.tsx, `live`), takes
 // input at once and shows its open view, as it does opened on the board: it is no stranger's code there.
+// Escape pressed in it closes the dialog it is in, as in an opened tile.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { ShellToWidgetMessage, ThemeTokens } from '@tilee/hub/shared';
 import { guardFrame, ownWidgetVerdict, takeKeyboard } from '../focus-guard.ts';
 import { frameAddress } from '../frame-address.ts';
+import { keyFrom } from '../frames.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { previewAnswerer, type PreviewAnswerer } from '../preview.ts';
 import { CheckIcon, KeyboardIcon, TryIcon } from './icons.tsx';
@@ -34,12 +36,15 @@ function onMessage(event: MessageEvent): void {
   previews.get(event.source)?.(event.data);
 }
 
+const isEscape = (raw: unknown): boolean => typeof raw === 'object' && raw !== null && 'type' in raw && raw.type === 'board:key' && 'key' in raw && raw.key === 'Escape';
+
 /**
  * Answers the messages of one preview frame, and only those whose source is its window: keyed by
  * the frame, never by the name its SDK reports (an entry's widget may be named as one of the
- * viewer's own). Returns what tells it a new theme, and what ends it when the frame goes.
+ * viewer's own). `onEscape`: Escape was pressed in it and its tile did not use the key. Returns what
+ * tells it a new theme, and what ends it when the frame goes.
  */
-function connectPreview(frame: Window, answerer: PreviewAnswerer, onReady?: () => void): { setTheme: (tokens: ThemeTokens) => void; stop: () => void } {
+function connectPreview(frame: Window, answerer: PreviewAnswerer, onReady?: () => void, onEscape?: () => void): { setTheme: (tokens: ThemeTokens) => void; stop: () => void } {
   if (!listening) {
     window.addEventListener('message', onMessage);
     listening = true;
@@ -53,6 +58,7 @@ function connectPreview(frame: Window, answerer: PreviewAnswerer, onReady?: () =
     const wasReady = answerer.ready;
     post(answerer.receive(raw));
     if (!wasReady && answerer.ready) onReady?.();
+    if (onEscape && isEscape(raw)) onEscape();
   };
   previews.set(frame, handler);
   return {
@@ -145,13 +151,13 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
     ready.current = false;
     loads.current = 0;
     const answerer = previewAnswerer({ name: initial.name, example: initial.example, theme: () => tokensRef.current });
-    const connection = connectPreview(frame, answerer, () => (ready.current = true));
+    const connection = connectPreview(frame, answerer, () => (ready.current = true), live ? () => keyFrom(ref.current, 'Escape') : undefined);
     connectionRef.current = connection;
     return () => {
       connectionRef.current = null;
       connection.stop();
     };
-  }, [initial, shown, stopped, open]);
+  }, [initial, shown, stopped, open, live]);
 
   // The keyboard arriving in the frame: the person's, while it is tried; never the frame's own doing.
   useLayoutEffect(() => {

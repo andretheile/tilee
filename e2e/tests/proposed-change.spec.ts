@@ -113,6 +113,7 @@ test('a proposed change stands under the answer, is looked at, taken over and un
   await expect(list).toHaveText(['Aspirin', 'Vitamin D']);
   expect((await call('GET', '/api/data/echo')).body.data).toEqual(items('Aspirin', 'Vitamin D'));
   expect(asked).toEqual([]);
+  // The keyboard is in the tile now: Escape closes "Look" from there too.
   await page.keyboard.press('Escape');
   await expect(look).toHaveCount(0);
   await expect(card.getByRole('button', { name: 'Look: Medication plan' })).toBeFocused();
@@ -239,6 +240,20 @@ test('a file for a tile, from its menu or dropped on it, waits in the tile’s c
   await input.press('Enter');
   await expect.poll(() => runner.received.filter((t) => t.type === 'agent-run').length).toBe(1);
   expect(runner.received.find((t) => t.type === 'agent-run')!.attachments?.map((a) => a.name)).toEqual(['plan.txt', 'second.txt', 'third.txt']);
+});
+
+test('a file chosen in the menu of an opened tile goes to its chat as well', async ({ world }) => {
+  const { page } = await person(world, 'propo');
+  await page.goto('/widget/echo');
+  const sheet = page.locator('dialog.tile-sheet[open]');
+  await sheet.getByRole('button', { name: 'More for Medication plan' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('menuitem', { name: 'Add from a file…' }).click();
+  await (await chooser).setFiles({ name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('Ibuprofen 1-0-1') });
+  const chat = page.getByRole('complementary', { name: 'Chat' });
+  await expect(chat.getByRole('list', { name: 'Files attached to the message' }).locator('.chat-file')).toContainText('plan.txt');
+  await expect(chat.getByRole('textbox')).toHaveValue('Take this into the tile.');
+  await expect(sheet).toBeVisible();
 });
 
 for (const width of [360, 390]) {
