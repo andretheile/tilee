@@ -75,6 +75,7 @@
   .fits { flex: none; display: grid; gap: 6px; }
   .fits h3 { font-size: var(--t-m); font-weight: 600; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips .t-button { max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere; }
 
   .sheet {
     position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0; padding: var(--board-gap, 16px);
@@ -306,7 +307,7 @@
   const ROWS_MAX = 3000;
   const COLUMNS_MAX = 400;
 
-  /** What stops a file from being read; its code names the sentence (T.file…). */
+  /** What stops a file from being read; its code names the sentence (`whyNot`). */
   class FileProblem extends Error {
     constructor(code) { super(code); this.code = code; }
   }
@@ -1716,6 +1717,7 @@
   // Reading a plan: a file or pasted rows, then whose line, then what each code means.
   let reading = null;   // { sheets: [{ name, found, texts }], sheet, month, sure, entries }
   let readTurn = 0;
+  const whyNot = { fileBroken: T.fileBroken, fileLocked: T.fileLocked, fileOld: T.fileOld, fileTooLarge: T.fileTooLarge, fileUnknown: T.fileUnknown };
 
   function openRead() {
     if (board.readOnly) return;
@@ -1761,7 +1763,7 @@
     } catch (error) {
       if (turn !== readTurn) return;
       $('r-name').textContent = name;
-      sheetError($('read-sheet'), T[error.code] ?? T.fileBroken);
+      sheetError($('read-sheet'), whyNot[error.code] ?? T.fileBroken);
     }
   }
 
