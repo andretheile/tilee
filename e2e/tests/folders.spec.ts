@@ -1,7 +1,7 @@
 // Folders on the board against the server-mode hub: the cover of both kinds, the folder's page at its
 // own address with each tile in its sheet, Back, Escape and reload through both, the old address of a
 // tile in a folder, a phone, a shared tile in a folder, the folder's chat, and a board of the shape
-// from before folders under Problems. Then the commands of a tile's menu and of the folder's head,
+// from before folders under Problems. Then the commands of a tile's menu and of the folder's own,
 // by mouse and by keyboard (a new folder, into one, out of one, the cover tile, rename, dissolve),
 // what bin/board check reads of a folder the page made, the problem mark on a cover, and a tile's name
 // with its folder's in the notices and in Today. And a folder's Share: the owner's own tiles shared in
@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { AgentState, PinnedEntry } from '../support/fake-runner.ts';
-import { chooseInMenu, noticeOf, openNotices, tileMenuEntry } from '../support/menu.ts';
+import { noticeOf, openNotices, tileMenuEntry } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 import { TEMPLATE_WORKSPACE as TEMPLATE } from '../support/hub.ts';
 import { sideways } from '../support/page.ts';
@@ -46,6 +46,8 @@ function folderFiles(extra: PinnedEntry[] = []) {
 const coverOf = (page: Page, key: string) => page.locator(`.cell[data-folder="${key}"]`);
 const openButton = (page: Page, key: string, name: string) => coverOf(page, key).getByRole('button', { name: `Open ${name}`, exact: true });
 const sheet = (page: Page) => page.getByRole('dialog');
+/** The head of a folder's page, where the folder's own menu stands beside its name. */
+const headOf = (page: Page) => page.locator('.topbar-title-row');
 
 async function folderUser(world: World, prefix: string, viewport?: { width: number; height: number }) {
   const user = await world.user(prefix, { files: () => folderFiles(), viewport, touch: viewport !== undefined && viewport.width < 600 });
@@ -305,10 +307,10 @@ async function tileMenuByKeys(page: Page, widget: string, title: string) {
   await expect(menu).toBeVisible();
   return menu;
 }
-/** Focuses the menu's entry `name` with `key` (Tab in a tile's menu, the arrow in the top bar's), then presses Enter. */
-async function chooseByKeys(page: Page, menu: ReturnType<Page['locator']>, name: string | RegExp, key = 'Tab') {
+/** Focuses the menu's entry `name` with Tab, then presses Enter. */
+async function chooseByKeys(page: Page, menu: ReturnType<Page['locator']>, name: string | RegExp) {
   const entry = menu.getByRole('menuitem', { name });
-  for (let i = 0; i < 12 && !(await entry.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press(key);
+  for (let i = 0; i < 12 && !(await entry.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
   await expect(entry).toBeFocused();
   await page.keyboard.press('Enter');
 }
@@ -434,7 +436,7 @@ test('inside a folder, by mouse and by keyboard: a tile shown on the cover, the 
   await expect(tileOf(page, 'version')).toBeVisible();
 });
 
-test("the folder's head: renamed by mouse, dissolved by keyboard after one question that says no tile is removed and what becomes of its chat; a name is needed without a cover tile", async ({ world }) => {
+test("the folder's menu beside its name: renamed by mouse, dissolved by keyboard after one question that says no tile is removed and what becomes of its chat; a name is needed without a cover tile", async ({ world }) => {
   const { page, runner } = await world.user('head', { name: 'Ada Example', files: () => folderFiles() });
   await runner.connect();
   await runner.reportAgents({ claude: agent });
@@ -446,7 +448,7 @@ test("the folder's head: renamed by mouse, dissolved by keyboard after one quest
 
   // "Misc" has no cover tile: its name may not be emptied.
   await page.goto('/folder/misc');
-  await chooseInMenu(page, 'Rename…');
+  await (await tileMenuEntry(headOf(page), 'Rename…')).click();
   const rename = page.getByTestId('rename-folder');
   await expect(rename.getByRole('heading')).toHaveText('Rename the folder “Misc”');
   await openDialogs(page, 1);
@@ -463,11 +465,11 @@ test("the folder's head: renamed by mouse, dissolved by keyboard after one quest
 
   // "Plan" has a cover tile, whose title then names it; its chat is named in the question.
   await page.goto('/folder/plan');
-  await page.locator('.board-bar .account-button').focus();
+  await headOf(page).getByRole('button', { name: 'More for Plan', exact: true }).focus();
   await page.keyboard.press('Enter');
-  const more = page.locator('.board-bar .account-menu');
-  await expect(more).toBeVisible();
-  await chooseByKeys(page, more, 'Dissolve folder', 'ArrowDown');
+  const more = page.getByRole('menu', { name: 'More for Plan' });
+  await expect(more.getByRole('menuitem')).toHaveText(['Chat about Plan', 'Share', 'Rename…', 'Arrange', 'Dissolve folder']);
+  await chooseByKeys(page, more, 'Dissolve folder');
   const ask = page.getByTestId('dissolve-folder');
   await expect(ask.getByRole('heading')).toHaveText('Dissolve the folder “Plan”?');
   await openDialogs(page, 1);
@@ -477,7 +479,9 @@ test("the folder's head: renamed by mouse, dissolved by keyboard after one quest
   await page.keyboard.press('Escape');
   await expect(ask).toHaveCount(0);
   await expect(page).toHaveURL(/\/folder\/plan$/);
-  await chooseInMenu(page, 'Dissolve folder');
+  // The bar's menu has nothing of the folder; its cover on the board has the same menu as its page.
+  await page.goto('/');
+  await (await tileMenuEntry(coverOf(page, 'plan'), 'Dissolve folder')).click();
   await ask.getByRole('button', { name: 'Dissolve folder' }).focus();
   await page.keyboard.press('Enter');
   pinned = await sentLayout(runner, (p) => !folderIn(p, 'plan'));
@@ -644,21 +648,21 @@ test("\"Arrange\" in a tile's menu arranges the page the tile is on: the board, 
   const { page, runner } = await world.user('tilearrange', { files: () => folderFiles(), viewport: { width: 1440, height: 900 } });
   await runner.connect();
   await page.goto('/folder/plan');
-  // The same entry as the board's own menu, last in the tile's.
-  const menu = await tileMenu(page, 'version', 'Version');
-  await expect(menu.getByRole('menuitem').last()).toHaveText('Arrange');
-  await expect(menu.getByRole('menuitem', { name: 'Arrange' })).toHaveAttribute('title', 'Move, resize, remove and put back tiles');
-  await menu.getByRole('menuitem', { name: 'Arrange' }).click();
+  // The same entry as the board's own menu.
+  await tileOf(page, 'version').hover();
+  const entry = await tileMenuEntry(tileOf(page, 'version'), 'Arrange');
+  await expect(entry).toHaveAttribute('title', 'Move and resize tiles');
+  await entry.click();
   await expect(page.locator('main[data-arranging]')).toHaveCount(1);
   await expect(page).toHaveURL(/\/folder\/plan$/);
   await expect(page.locator('h1.board-title')).toHaveText('Plan');
   // Escape ends it.
   await page.keyboard.press('Escape');
   await expect(page.locator('main[data-arranging]')).toHaveCount(0);
-  // On the board, a folder's cover tile has it too.
+  // On the board, a folder's cover has it too.
   await page.goto('/');
-  await tileOf(page, 'echo').hover();
-  await (await tileMenuEntry(tileOf(page, 'echo'), 'Arrange')).click();
+  await coverOf(page, 'plan').hover();
+  await (await tileMenuEntry(coverOf(page, 'plan'), 'Arrange')).click();
   await expect(page.locator('main[data-arranging]')).toHaveCount(1);
   await expect(page).toHaveURL(/\/$/);
 });
@@ -708,7 +712,7 @@ test('a folder’s Share: one choice shares each of the owner’s own tiles in i
   const { alice, bob, call, list } = await familyWorld(world, 'fsh');
   const page = alice.page;
   await page.goto('/folder/family');
-  await chooseInMenu(page, 'Share', { exact: true });
+  await (await tileMenuEntry(headOf(page), 'Share', { exact: true })).click();
   const dialog = page.getByTestId('folder-share');
   await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('Share the tiles of “Family”');
   await expect(dialog.getByTestId('folder-share-own').locator('li')).toHaveText(['Echo', 'Version']);
@@ -754,8 +758,9 @@ test('a folder’s Share: one choice shares each of the owner’s own tiles in i
   const inside = await tileMenu(page, 'weather', 'Weather');
   await inside.getByRole('menuitem', { name: 'Take out of Family' }).click();
   await page.goto('/');
-  const again = await tileMenu(page, 'weather', 'Weather');
-  await again.getByRole('menuitem', { name: 'Put into folder…' }).click();
+  // (Shared, its menu is longer: this entry stands behind "More…".)
+  await tileOf(page, 'weather').hover();
+  await (await tileMenuEntry(tileOf(page, 'weather'), 'Put into folder…')).click();
   await page.getByTestId('put-into-folder').locator('.folder-choice[data-folder="family"]').click();
   await openDialogs(page, 0);
 });
@@ -764,7 +769,7 @@ test('a folder’s Share in German at a phone’s width: the dialog fits, and sh
   const { alice } = await familyWorld(world, 'fshde', { viewport: { width: 390, height: 844 }, lang: 'de' });
   const page = alice.page;
   await page.goto('/folder/family');
-  await chooseInMenu(page, G('Share'), { exact: true });
+  await (await tileMenuEntry(headOf(page), G('Share'), { exact: true })).click();
   const dialog = page.getByTestId('folder-share');
   await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(G('Share the tiles of “{folder}”', { folder: 'Family' }));
   await expect(dialog.getByTestId('folder-share-left')).toContainText(G('{name} shares this one themself.', { name: 'Bob Example' }));

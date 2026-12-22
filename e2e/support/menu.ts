@@ -1,9 +1,9 @@
 // The bar's one menu (the button with the initials at the top of the board, a "…" on a board without
 // accounts) and the settings window it opens. The menu holds the page's entries (Arrange, View
-// published, a folder's), the places (Gallery, Shared with me, Help, First steps) and the person's
-// (Settings, Sign out); the window lists every setting. The tests reach an entry as a person does: open the menu, press "Settings", press
-// the entry in the window's list. This is the one place that knows how, and of the bell's notices
-// panel too.
+// published), Help, First steps, and the person's (Settings, Sign out); the window lists every setting.
+// The tests reach an entry as a person does: open the menu, press "Settings", press the entry in the
+// window's list. This is the one place that knows how, and of the "+" beside the bell (Ready-made,
+// Describe it, Shared with me, Taken off the board), of a tile's menu and of the bell's notices panel too.
 
 import { expect, type Locator, type Page } from '@playwright/test';
 
@@ -85,10 +85,32 @@ export async function agentChecks(dialog: Locator, name: string): Promise<Locato
   return dialog.locator(`[data-checks-agent="${name}"]`).getByTestId('separation');
 }
 
-/** Opens the bar menu and presses its entry `name`: "Arrange", "Gallery", "Settings", "Sign out", …. */
+/** Opens the bar menu and presses its entry `name`: "Arrange", "Settings", "Sign out", …. */
 export async function chooseInMenu(page: Page, name: string | RegExp, options: { exact?: boolean } = {}): Promise<void> {
   const menu = await accountMenu(page);
   await menu.getByRole('menuitem', { name, exact: options.exact }).click();
+}
+
+/** The open menu of the "+" beside the bell; opened first when it is closed. */
+export async function addMenu(page: Page): Promise<Locator> {
+  const button = page.getByTestId('add-tile');
+  const menu = page.locator('.add-tile .menu');
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** Opens the menu of the "+" and presses one of its ways to a tile. */
+export async function chooseToAdd(page: Page, entry: 'gallery' | 'describe' | 'shared' | 'taken-off'): Promise<void> {
+  await (await addMenu(page)).locator(`[data-entry="${entry}"]`).click();
+}
+
+/** The list "Taken off the board", opened from the "+". */
+export async function takenOff(page: Page): Promise<Locator> {
+  await chooseToAdd(page, 'taken-off');
+  const dialog = page.getByTestId('taken-off');
+  await expect(dialog).toBeVisible();
+  return dialog;
 }
 
 /** An entry of the bar menu, the menu opened first. */
@@ -148,9 +170,23 @@ export async function tileMenu(tile: Locator): Promise<Locator> {
   return menu;
 }
 
-/** An entry of a tile's menu, `name` as `getByRole` takes it, the menu opened first. */
-export async function tileMenuEntry(tile: Locator, name: string | RegExp, options: { exact?: boolean } = {}): Promise<Locator> {
-  return (await tileMenu(tile)).getByRole('menuitem', { name, exact: options.exact });
+/**
+ * An entry of a tile's menu, `name` as `getByRole` takes it, the menu opened first; a switch with
+ * `role` "menuitemcheckbox". A long menu has its seldom needed entries behind "More…", pressed first
+ * when the entry is not among the others.
+ */
+export async function tileMenuEntry(tile: Locator, name: string | RegExp, options: { exact?: boolean; role?: 'menuitem' | 'menuitemcheckbox' } = {}): Promise<Locator> {
+  const menu = await tileMenu(tile);
+  const entry = menu.getByRole(options.role ?? 'menuitem', { name, exact: options.exact });
+  const more = menu.locator('[data-entry="more"]');
+  if ((await entry.count()) === 0 && (await more.count()) > 0) await more.click();
+  return entry;
+}
+
+/** Takes a tile off the board from its menu. */
+export async function takeOff(tile: Locator): Promise<void> {
+  await (await tileMenu(tile)).locator('[data-entry="take-off"]').click();
+  await expect(tile).toHaveCount(0);
 }
 
 /** Opens "More ways" in a tile's Share dialog: the page and copies for others, closed until somebody looks for them. */

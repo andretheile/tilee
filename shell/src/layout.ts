@@ -88,10 +88,3 @@ export function movedOnPhone<T extends { x: number; y: number; phone?: number }>
   [column[at], column[to]] = [column[to]!, column[at]!];
   return numbered(layout, column);
 }
-
-/** The entries with the one at `index` (just put there) last in the column on a phone, the others in their order. */
-export function lastOnPhone<T extends { x: number; y: number; phone?: number }>(layout: readonly T[], index: number): T[] {
-  const entry = layout[index];
-  if (!entry) return [...layout];
-  return numbered(layout, [...phoneOrder(layout.filter((_, i) => i !== index)), entry]);
-}

@@ -14,8 +14,9 @@ import { hubDown, subscribeReach } from '../reach.ts';
 import { settingsPath, type ShownEntry } from '../settings-place.ts';
 import { wall } from '../wall.ts';
 import { AccountMenu } from './Account.tsx';
+import { AddMenu, type PutBack } from './AddTile.tsx';
 import { workspaceBeingMade } from './FirstSteps.tsx';
-import { BackIcon, CloseIcon, EyeIcon, GalleryIcon, MoreIcon, PlugIcon, ReloadIcon, SpinnerIcon, ToTopIcon, UsersIcon, WarningIcon } from './icons.tsx';
+import { BackIcon, CloseIcon, EyeIcon, MoreIcon, PlugIcon, ReloadIcon, SpinnerIcon, ToTopIcon, WarningIcon } from './icons.tsx';
 import { NoticesBell } from './NoticesPanel.tsx';
 import { toldText, type Told } from '../i18n/said.ts';
 
@@ -141,8 +142,8 @@ export function openSettingsFrom(entry: ShownEntry | null = null): void {
   navigate(settingsPath(entry), { state: { [SETTINGS_ENTRY]: true }, scroll: false });
 }
 
-/** The page the bar stands on: its own entry in the bar's menu is marked as the current page. */
-type BarPlace = 'board' | 'shared' | 'lists' | 'gallery' | 'tile';
+/** The page the bar stands on: its own entry in the menu of the "+" is marked as the current page. */
+export type BarPlace = 'board' | 'shared' | 'lists' | 'gallery' | 'tile';
 
 interface TopBarProps {
   bar: React.RefObject<HTMLElement | null>;
@@ -164,18 +165,20 @@ interface TopBarProps {
   onFirstSteps?: () => void;
   /** The page itself says that the workspace is being set up (the First steps card): the bar does not. */
   makingSaid?: boolean;
+  /** How the board puts back a tile from the list of the "+"; another page goes to the board with it. */
+  putBack?: PutBack;
 }
 
 /**
  * The bar of the board and of the pages around it (Shared with me, the gallery, a tile's full view):
  * the heading, then one row: the workspace while it is being made or wakes, the connection while it
- * is not live, the chat in a look that has it here, the bell of the notices and the person's button.
- * On a wide screen it stays in view, smaller once the page scrolls; on a phone it scrolls away and the
- * heading goes under it (styles.css). The person's menu holds the page's own entries, the places (the
- * gallery, Shared with me, the help, First steps) and the person's; a board without accounts has a "…"
- * in its place.
+ * is not live, the chat in a look that has it here, the "+" with every way to a new tile (AddTile.tsx),
+ * the bell of the notices and the person's button. On a wide screen it stays in view, smaller once the
+ * page scrolls; on a phone it scrolls away and the heading goes under it (styles.css). The person's menu
+ * holds the page's own entries, the help and First steps, and the person's; a board without accounts has
+ * a "…" in its place, and no "+".
  */
-export function TopBar({ bar, board, state, client, place, heading, chat = null, folder = false, more = [], onSettings = () => openSettingsFrom(), onFirstSteps, makingSaid = false }: TopBarProps) {
+export function TopBar({ bar, board, state, client, place, heading, chat = null, folder = false, more = [], onSettings = () => openSettingsFrom(), onFirstSteps, makingSaid = false, putBack }: TopBarProps) {
   const server = board.mode === 'server';
   usePinnedBar(bar);
   const workspaceSteps = () => {
@@ -183,12 +186,6 @@ export function TopBar({ bar, board, state, client, place, heading, chat = null,
     // The First steps card is on the board.
     if (place !== 'board') navigate('/');
   };
-  const places: MoreEntry[] = server
-    ? [
-        { key: 'gallery', label: t('Gallery'), icon: <GalleryIcon size={14} />, href: '/gallery', current: place === 'gallery', title: t('Tiles to take, and ideas to ask for') },
-        { key: 'shared', label: t('Shared with me'), icon: <UsersIcon size={14} />, href: '/shared', current: place === 'shared' },
-      ]
-    : [];
   // On a wall (wall.ts) the board has no bar; its name stays for a screen reader.
   if (wall && place === 'board') return <header className={folder ? 'wall-folder' : 'sr-only'}>{heading}</header>;
   return (
@@ -198,6 +195,7 @@ export function TopBar({ bar, board, state, client, place, heading, chat = null,
         {server && <WorkspaceIndicator workspace={board.workspace} missing={state.workspaceMode === 'hub'} making={workspaceBeingMade(board, state)} makingSaid={makingSaid} onFirstSteps={workspaceSteps} />}
         <ConnectionIndicator connection={state.connection} />
         {chat}
+        {server && <AddMenu board={board} state={state} client={client} place={place} putBack={putBack} />}
         <NoticesBell board={board} state={state} client={client} />
         {/* A board without accounts has no person: the same menu behind a "…". */}
         <AccountMenu
@@ -205,7 +203,6 @@ export function TopBar({ bar, board, state, client, place, heading, chat = null,
           me={state.me}
           client={client}
           page={more}
-          places={places}
           onSettings={server ? onSettings : undefined}
           onFirstSteps={server ? onFirstSteps : undefined}
           actor={state.actor}

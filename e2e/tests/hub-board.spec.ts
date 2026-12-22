@@ -6,7 +6,7 @@
 import type { BrowserContext } from '@playwright/test';
 import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';
 import { expect, PASSWORD, test as base, uniqueHandle } from '../support/server.ts';
-import { boardHistory, chooseInMenu } from '../support/menu.ts';
+import { boardHistory, takenOff, takeOff } from '../support/menu.ts';
 
 const test = base.extend<object, { mail: MailHub }>({
   mail: [
@@ -60,19 +60,18 @@ test('a tile is removed from a board on the hub, and brought back from its histo
   await page.goto('/');
   await expect(page.locator('.tile[data-widget="todo"] iframe')).toBeVisible();
 
-  // Off the board first, then removed from the tray, which asks.
-  await chooseInMenu(page, 'Arrange');
-  const bar = page.getByRole('region', { name: 'Arranging the board' });
-  await page.locator('.arrange-layer[data-widget="todo"]').focus();
-  await page.keyboard.press('Delete');
-  const tray = bar.getByLabel('Tiles not on the board');
-  await expect(tray.getByRole('button', { name: /Put .* on the board/ })).toBeVisible();
-  await tray.getByRole('button', { name: /^Remove / }).click();
-  await expect(tray.getByText(/for good\? Its data is kept for 7 days/)).toBeVisible();
-  await tray.getByRole('group').getByRole('button', { name: 'Remove', exact: true }).click();
-  await expect(tray.getByText('Every tile is on the board.')).toBeVisible();
-  await bar.getByRole('button', { name: 'Done' }).click();
-  await expect(page.locator('.tile[data-widget="todo"]')).toHaveCount(0);
+  // Off the board first, then removed from the list of those that are off, which asks.
+  // (For three seconds after a take the hub keeps its tile on the board: the page may not have shown it yet.)
+  await page.waitForTimeout(3100);
+  await takeOff(page.locator('.tile[data-widget="todo"]'));
+  const list = await takenOff(page);
+  await expect(list.getByRole('button', { name: /^Put back: / })).toBeVisible();
+  await list.getByRole('button', { name: /^Remove / }).click();
+  await expect(list.getByText(/for good\? Its data is kept for 7 days/)).toBeVisible();
+  await list.getByRole('group').getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(list.getByText('Every tile is on the board.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
 
   // The history without a workspace: the hub's own states, and "Bring back" is on.
   const panel = await boardHistory(page);

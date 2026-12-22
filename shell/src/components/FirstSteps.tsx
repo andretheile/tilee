@@ -321,7 +321,7 @@ export function FirstSteps({ board, tokens, state, client, card, onAgents, onWor
         )}
         {current < 0 ? (
           <p className="first-steps-lead" role="status">
-            {t('Everything is set up.')}
+            {t('Everything is set up. Add another tile any time with +.')}
           </p>
         ) : (
           <ol className="first-steps-list" aria-label={t('Steps')} start={current + 1}>
