@@ -41,7 +41,7 @@ import {
 } from '@tilee/hub/shared';
 import { makePreview, MAX_FILE_BYTES, MAX_FILES, sizeText, unavailableText, uploadErrorText, uploadFile, type PendingFile } from '../attachments.ts';
 import { atText, availability, canRun, deadlines, untilText } from '../availability.ts';
-import { canReach, errorSentence, HubError, isWaking, notWoken, SUGGESTION_PREFIX, UnreachableError, type BoardClient, type ChatView, type ClientState } from '../client.ts';
+import { canReach, errorSentence, HubError, isWaking, neverConnected, notWoken, SUGGESTION_PREFIX, UnreachableError, type BoardClient, type ChatView, type ClientState } from '../client.ts';
 import { movedByItself } from '../fit.ts';
 import { fullTime, linkTo, navigate, pushedEntry, useNow, useNowUntil } from '../hooks.ts';
 import { MoreMenu, openSettingsFrom } from './Chrome.tsx';
@@ -488,7 +488,7 @@ export function usePageChat(options: Pick<ChatDockOptions, 'board' | 'state' | '
     onAgents: () => openSettingsFrom('agents'),
     onInternet: () => openSettingsFrom('agent'),
     onFirstSteps: () => {
-      client.showFirstSteps('workspace');
+      client.showFirstSteps('ai');
       navigate('/');
     },
   });
@@ -521,7 +521,7 @@ function sendErrorText(error: unknown, agent: string | null): string {
       case 'workspace_offline':
         return t('Your workspace is offline. Start it, then send the message again.');
       case 'no_active_agent':
-        return t('Connect an agent first.');
+        return t('Connect your AI first.');
       case 'not_signed_in':
         return agent ? t('Sign in to {agent} again first.', { agent }) : t('Sign in to your agent again first.');
       case 'agent_unavailable':
@@ -547,7 +547,7 @@ interface ChatPanelProps {
   onAgents: () => void;
   /** Opens the settings at the internet levels. */
   onInternet?: () => void;
-  /** Shows the First steps card at its workspace's step, for an account without a workspace. */
+  /** Shows the First steps card at its offer to connect an AI, for an account without a workspace. */
   onFirstSteps?: () => void;
   /** What lies under the chat: an opened tile's or folder's name; the board when left out. */
   under?: string;
@@ -725,7 +725,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
           </h2>
           <button type="button" className="chat-agent" onClick={onAgents} title={t('Agents: connect, sign out, or choose who answers')}>
             <span className="chat-agent-dot" data-ok={active && ready ? '' : undefined} aria-hidden="true" />
-            <span>{active ? AGENT_LABELS[active] : t('No agent connected')}</span>
+            <span>{active ? AGENT_LABELS[active] : t('No AI yet')}</span>
           </button>
         </div>
         <div className="chat-head-actions">
@@ -1154,7 +1154,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
     onGiven();
     void client.uploads().then(
       ({ available, reason }) => {
-        const why = noWorkspace ? t('No workspace yet') : available ? null : unavailableText(reason);
+        const why = noWorkspace ? t('No AI yet') : available ? null : unavailableText(reason);
         setAttachError(why ?? onAttach(given));
       },
       (failure: unknown) => setAttachError(errorSentence(failure)),
@@ -1165,7 +1165,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
   const attach = (list: File[]) => {
     if (list.length === 0) return;
     if (noWorkspace || uploadsWhy) {
-      setAttachError(noWorkspace ? t('No workspace yet') : uploadsWhy);
+      setAttachError(noWorkspace ? t('No AI yet') : uploadsWhy);
       return;
     }
     setAttachError(onAttach(list));
@@ -1534,6 +1534,25 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
                     <p>
                       {t("Such as “add a tile with tomorrow's weather” or “move the todo list to the top”. It works in your workspace, and the board changes as it saves.")}
                     </p>
+                    {(status === 'ready' || status === 'getting-ready') && (
+                      // The same first requests as the hub's greeting offers (Message); into the input, and nothing is sent.
+                      <div className="chat-suggests" role="group" aria-label={t('Suggestions: put one into your message')}>
+                        {[t('Show the weather where I live'), t('A list of things to do this week'), t('Make the colours warmer')].map((words) => (
+                          <button
+                            key={words}
+                            type="button"
+                            className="chat-suggest"
+                            onClick={() => {
+                              setText(words);
+                              setError(null);
+                              inputRef.current?.focus();
+                            }}
+                          >
+                            {words}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
                 {/* The way to the gallery from the empty builder chat. */}
@@ -1709,25 +1728,26 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
         {status === 'no-workspace' && (
           <div className="chat-state" role="status" data-testid="chat-no-workspace">
             <PlugIcon size={13} />
-            <p>{t("You don't have a workspace yet. The chat starts once you have one and your AI is connected.")}</p>
+            <p>{t("The chat works with your own AI, and you haven't connected one yet.")}</p>
             {onFirstSteps && (
               <button type="button" className="button button-small button-primary" onClick={onFirstSteps}>
-                {t('First steps')}
+                {t('Connect your AI')}
               </button>
             )}
           </div>
         )}
         {status === 'offline' && (
-          <p className="chat-state" role="status">
-            <PlugIcon size={13} /> {t('Your workspace is offline. Messages can be sent once it is running again.')}
-          </p>
+          <div className="chat-state" role="status">
+            <PlugIcon size={13} />
+            <p>{neverConnected(state) ?? t('Your workspace is offline. Messages can be sent once it is running again.')}</p>
+          </div>
         )}
         {status === 'no-agent' && (
           <div className="chat-state" role="status">
             <AgentIcon size={14} />
-            <p>{t('No agent is connected yet. Connect one with your own account to chat with it.')}</p>
+            <p>{t("The chat works with your own AI, and you haven't connected one yet.")}</p>
             <button type="button" className="button button-small button-primary" onClick={onAgents}>
-              {t('Connect an agent')}
+              {t('Connect your AI')}
             </button>
           </div>
         )}
@@ -1838,7 +1858,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
             type="button"
             className="chat-attach"
             aria-label={t('Attach files')}
-            title={noWorkspace ? t('No workspace yet') : (uploadsWhy ?? t('Attach files: choose them, drop them on the chat, or paste a picture'))}
+            title={noWorkspace ? t('No AI yet') : (uploadsWhy ?? t('Attach files: choose them, drop them on the chat, or paste a picture'))}
             data-unavailable={uploadsWhy ? '' : undefined}
             disabled={blocked || files.length >= MAX_FILES}
             onClick={() => {
@@ -1870,11 +1890,11 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
               status === 'getting-ready' && fresh
                 ? t('Getting {agent} ready…', { agent: AGENT_LABELS[fresh.agent] })
                 : status === 'no-workspace'
-                  ? t('No workspace yet')
+                  ? t('No AI yet')
                   : blocked
                   ? !online
-                    ? t('Workspace offline')
-                    : t('Connect an agent')
+                    ? neverConnected(state) ? t('No workspace yet') : t('Workspace offline')
+                    : t('Connect your AI')
                   : tileTitle !== null
                     ? t('Ask about {title}', { title: tileTitle })
                     : mode === 'assistant'

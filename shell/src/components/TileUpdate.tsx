@@ -13,7 +13,7 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { TakenTile, TileUpdate, TileUpdatePlaybook, TileUpdateScript, TriggerOutcome } from '@tilee/hub/shared';
-import { errorSentence, HubError, notWoken, type BoardClient } from '../client.ts';
+import { errorSentence, HubError, notWoken, offlineSentence, type BoardClient } from '../client.ts';
 import { secretsItGets } from '../gallery.ts';
 import { formatNumber, language, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
@@ -49,7 +49,7 @@ function updateErrorText(error: unknown): string {
       case 'needs_workspace':
         return t('A tile is updated in a workspace; this board has none.');
       case 'workspace_offline':
-        return t('Your workspace is offline. Start it, then try again.');
+        return offlineSentence(error);
       case 'take_pending':
         return t('Another tile is being added to your board right now. Try again once it is there.');
       case 'project_in_the_way':

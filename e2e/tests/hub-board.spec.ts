@@ -178,9 +178,9 @@ test('on a board on the hub, a gallery card with a script says it needs a worksp
     await expect(todo.getByTestId('gallery-needs-workspace')).toHaveCount(0);
     await expect(todo.getByRole('button', { name: 'Add to my board' })).toBeVisible();
     await weather.getByRole('button', { name: 'Get a workspace first' }).click();
-    await expect(page).toHaveURL(/\/$/);
-    const card = page.getByRole('region', { name: 'First steps' });
-    await expect(card.getByRole('heading', { name: 'Get your workspace' })).toBeFocused();
+    await expect(page).toHaveURL(/\/settings\/workspace$/);
+    const settings = page.getByRole('dialog', { name: 'Workspace' });
+    await expect(settings.getByText('Your board and its ready-made tiles work without one. Your own AI needs one.')).toBeVisible();
   } finally {
     await context.close();
   }

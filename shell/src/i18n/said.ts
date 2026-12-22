@@ -405,8 +405,8 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'workspace.handover_left': (v) =>
     t('Your workspace took over your board, but not all of it: {files}. These files are kept for you until {until}: download them here, with why each was not taken.', v),
   'workspace.handover_left_lost': (v) => t('Your workspace took over your board, but not all of it: {files}. These files could not be kept on the hub.', v),
-  'workspace.request_failed': () => t("Your managed workspace couldn't be made, so your board stays on the hub. You can ask for one again, or connect a workspace of your own in Settings, Workspace."),
-  'workspace.request_expired': () => t("Your managed workspace couldn't be made within a day, so your board stays on the hub. You can ask for one again, or connect a workspace of your own in Settings, Workspace."),
+  'workspace.request_failed': () => t("Your workspace couldn't be made, so your board stays as it was. You can ask for one again, or run it on your own computer, in Settings, Workspace."),
+  'workspace.request_expired': () => t("Your workspace couldn't be made within a day, so your board stays as it was. You can ask for one again, or run it on your own computer, in Settings, Workspace."),
 
   // --- Runs: why a run ended (runner) -----------------------------
   'run.stopped': () => t('The run was stopped.'),

@@ -18,7 +18,7 @@
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { askDays, checkAnswer, type JobAsk, type JobDefinition, type JobRequest, type JobRun, type JobsResponse } from '@tilee/hub/shared';
-import { errorSentence, HubError, notWoken, type BoardClient } from '../client.ts';
+import { errorSentence, HubError, notWoken, offlineSentence, type BoardClient } from '../client.ts';
 import { relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { formatDate, formatNumber, t, tx } from '../i18n/index.ts';
 import { CheckIcon, CloseIcon, JobIcon, PlayIcon, SpinnerIcon, StopIcon, WarningIcon } from './icons.tsx';
@@ -38,7 +38,7 @@ export function jobErrorText(error: unknown): string {
       case 'job_running':
         return t('Another job is running in your workspace. One runs at a time.');
       case 'workspace_offline':
-        return t('Your workspace is offline. Start it, then try again.');
+        return offlineSentence(error);
       case 'not_protected':
         return t('Jobs need a workspace that runs with separate users. It needs an update first.');
       case 'over_allowance':

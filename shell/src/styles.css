@@ -12544,6 +12544,7 @@ pre.routine-change-before {
 }
 
 .first-step-title {
+  margin: 0;
   font-size: var(--fs-l);
   font-weight: var(--fw-strong);
 }
@@ -12769,10 +12770,39 @@ pre.routine-change-before {
   min-height: 0;
 }
 
-.first-step-examples {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+/* The offer after the steps (AiOffer.tsx): as wide as a step's words; the list of AIs no wider than its lines need. */
+.ai-offer,
+.ai-offer-form {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ai-offer {
+  padding-top: 12px;
+  border-top: 1px solid var(--board-accent);
+  font-size: var(--fs-m);
+}
+
+.ai-offer > * {
+  max-width: 72ch;
+}
+
+.ai-offer p:not(.ws-title, .form-error) {
+  color: var(--board-muted);
+}
+
+.ai-offer .choices {
+  max-width: 560px;
+}
+
+/* Brought into view when an AI is picked, clear of the chat's button at a phone's foot. */
+.ai-offer-form .first-step-actions {
+  scroll-margin-block: 72px 96px;
+}
+
+.ai-offer .ws {
+  margin: 0;
 }
 
 .first-steps-help {
@@ -12977,6 +13007,11 @@ button.ws-offline:hover {
   flex-basis: 100%;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.chat-empty .chat-suggests {
+  justify-content: center;
+  margin: 6px 0;
 }
 
 .chat-suggest {

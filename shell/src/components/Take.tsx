@@ -19,7 +19,7 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { EntryProjectView, LibraryEntry, LibraryEntryFull, LibraryFile, TriggerOutcome } from '@tilee/hub/shared';
-import { errorSentence, HubError, isWaking, notWoken, type BoardClient } from '../client.ts';
+import { errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient } from '../client.ts';
 import { needsScriptStep, needsTakeStep, pageFile, playbookSentence, scriptFiles, secretsItGets, visibleSegments } from '../gallery.ts';
 import { language, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
@@ -49,7 +49,7 @@ export function takeErrorText(error: unknown): string {
     if (error.status === 429) return t('You took many tiles in the last hour, the most there may be. Try again later.');
     switch (error.code) {
       case 'workspace_offline':
-        return t('Your workspace is offline. Start it, then try again.');
+        return offlineSentence(error);
       case 'unknown_entry':
         return t('This is no longer in the gallery.');
       case 'take_pending':

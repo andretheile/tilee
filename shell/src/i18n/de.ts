@@ -5166,75 +5166,7 @@ export const de = {
   'Look at its history': 'Verlauf ansehen',
   'Have it repaired': 'Reparieren lassen',
   'Have it repaired all the same': 'Trotzdem reparieren lassen',
-  'The tile {name} last refreshed on {when  'Connect an agent first.': 'Verbinde zuerst einen Agenten.',
-  'First steps shows how to get a workspace.': '„Erste Schritte“ zeigt, wie du einen Arbeitsbereich bekommst.',
-  'For tiles of your own you need a workspace: {steps} shows how to get one.':
-    'Für eigene Kacheln brauchst du einen Arbeitsbereich: {steps} zeigt, wie du einen bekommst.',
-  'No agent connected': 'Kein Agent verbunden',
-  "You don't have a workspace yet. The chat starts once you have one and your AI is connected.":
-    'Du hast noch keinen Arbeitsbereich. Der Chat geht los, sobald du einen hast und deine KI verbunden ist.',
-  'No agent is connected yet. Connect one with your own account to chat with it.':
-    'Noch ist kein Agent verbunden. Verbinde einen mit deinem eigenen Konto, um mit ihm zu chatten.',
-  'Connect an agent': 'Agent verbinden',
-  "The coding agents in your workspace. Each one signs in with your own account, on its vendor's own site: this board never sees your password or your login.":
-    'Die Coding-Agenten in deinem Arbeitsbereich. Jeder meldet sich mit deinem eigenen Konto an, auf der Website seines Anbieters: Dieses Board sieht nie dein Passwort oder deine Anmeldung.',
-  "You don't have a workspace yet. Your AI signs in there, so a workspace comes first.":
-    'Du hast noch keinen Arbeitsbereich. Deine KI meldet sich dort an, deshalb kommt der Arbeitsbereich zuerst.',
-  'Connect your own workspace or request a hosted one for AI building, scripts, and routines.':
-    'Verbinde deinen eigenen Arbeitsbereich oder fordere einen gehosteten an – für KI-Bau, Skripte und Routinen.',
-  'Get your workspace': 'Hol dir deinen Arbeitsbereich',
-  'Your workspace is a private place where your AI builds your tiles and where their small scripts run.':
-    'Dein Arbeitsbereich ist ein privater Ort, an dem deine KI deine Kacheln baut und ihre kleinen Skripte laufen.',
-  '{app} offers no workspace to this account at the moment. Ask the person who runs it.':
-    '{app} bietet diesem Konto gerade keinen Arbeitsbereich an. Frag die Person, die den Server betreibt.',
-  'Your board waits for the workspace on your own computer to connect. Start it there with the command {place} showed you with its token; if you no longer have it, Replace token there shows a new one.':
-    'Dein Board wartet darauf, dass sich der Arbeitsbereich auf deinem Computer verbindet. Starte ihn dort mit dem Befehl, den dir {place} mit seinem Token gezeigt hat; hast du ihn nicht mehr, zeigt „Token ersetzen“ dort einen neuen.',
-  "The workspace you asked for couldn't be made.": 'Der Arbeitsbereich, um den du gebeten hast, konnte nicht eingerichtet werden.',
-  'You can ask for one again.': 'Du kannst noch einmal um einen bitten.',
-  '{app} makes one for you on its server.': '{app} richtet dir einen auf seinem Server ein.',
-  'Or use your own computer': 'Oder deinen eigenen Computer nutzen',
-  'Use your own computer': 'Deinen eigenen Computer nutzen',
-  '{app} has no place left for a new workspace right now. You can run one on your own computer instead.':
-    '{app} hat gerade keinen Platz für einen neuen Arbeitsbereich. Du kannst stattdessen einen auf deinem eigenen Computer betreiben.',
-  'On {app}, it runs on your own computer, which needs Docker there. {place} shows each step.':
-    'Auf {app} läuft er auf deinem eigenen Computer, der dafür Docker braucht. {place} zeigt jeden Schritt.',
-  'Possible once your workspace is ready.': 'Möglich, sobald dein Arbeitsbereich bereit ist.',
-  'Choose your AI': 'KI wählen',
-  'Ask for your first tile': 'Wünsch dir deine erste Kachel',
-  'Possible once your AI is connected.': 'Möglich, sobald deine KI verbunden ist.',
-  Examples: 'Beispiele',
-  'Hub board': 'Hub-Board',
-  'Managed workspace': 'Gehosteter Arbeitsbereich',
-  'Runs directly on the hub': 'Läuft direkt auf dem Hub',
-  'Current mode': 'Aktueller Modus',
-  'Your own workspace': 'Dein eigener Arbeitsbereich',
-  'No token': 'Kein Token',
-  'Run a workspace on your own computer, homelab, or server. It connects outward over HTTPS only and never needs open ports.':
-    'Betreibe einen Arbeitsbereich auf deinem eigenen Computer, Homelab oder Server. Er verbindet sich nur ausgehend über HTTPS und braucht keine offenen Ports.',
-  '{n} slot available|{n} slots available': '{n} Platz frei|{n} Plätze frei',
-  'Slots full': 'Alle Plätze belegt',
-  'Request a hosted workspace container on this server. You can connect your AI subscription once it is ready.':
-    'Fordere einen gehosteten Arbeitsbereich auf diesem Server an. Sobald er bereit ist, kannst du dein KI-Abo verbinden.',
-  'Request managed workspace': 'Gehosteten Arbeitsbereich anfordern',
-  'All hosted workspace slots on this server are currently full. You can keep using your hub board or connect your own workspace above.':
-    'Alle gehosteten Arbeitsbereichs-Plätze auf diesem Server sind gerade belegt. Du kannst dein Hub-Board weiter nutzen oder oben deinen eigenen Arbeitsbereich verbinden.',
-  'This token is shown only once. Copy it now and pass it to your workspace runner. Keep it secret.':
-    'Dieses Token wird nur dieses eine Mal angezeigt. Kopiere es jetzt und gib es an deinen Workspace-Runner weiter. Halte es geheim.',
-  'This tile includes a script and needs a workspace. First steps shows how to get one.':
-    'Diese Kachel enthält ein Skript und braucht einen Arbeitsbereich. „Erste Schritte“ zeigt, wie du einen bekommst.',
-  'This server does not offer managed workspaces. Connect your own workspace instead.':
-    'Dieser Server bietet keine gehosteten Arbeitsbereiche an. Verbinde stattdessen deinen eigenen Arbeitsbereich.',
-  'Your workspace then runs in a container on your own computer. First save the token in the file workspace-token beside compose.workspace.yaml, readable only by you: umask 077; cat > workspace-token, paste it, Enter, Ctrl-D. docker/README.md, "A workspace on your own computer", says each step.':
-    'Dein Arbeitsbereich läuft dann in einem Container auf deinem eigenen Computer. Speichere zuerst das Token in der Datei workspace-token neben compose.workspace.yaml, lesbar nur für dich: umask 077; cat > workspace-token, einfügen, Enter, Strg-D. docker/README.md, „A workspace on your own computer“, nennt jeden Schritt.',
-  'Your managed workspace is being made. If it cannot be made by {when}, your board stays on the hub and you can ask again.':
-    'Dein gehosteter Arbeitsbereich wird gerade gemacht. Kann er bis {when} nicht gemacht werden, bleibt dein Board auf dem Hub, und du kannst ihn noch einmal anfordern.',
-  'Disconnecting ends your workspace token, and your board runs on the hub again.':
-    'Trennen beendet dein Arbeitsbereichs-Token, und dein Board läuft wieder auf dem Hub.',
-  "Your managed workspace couldn't be made, so your board stays on the hub. You can ask for one again, or connect a workspace of your own in Settings, Workspace.":
-    'Dein gehosteter Arbeitsbereich konnte nicht gemacht werden, deshalb bleibt dein Board auf dem Hub. Du kannst noch einmal einen anfordern oder unter Einstellungen, Arbeitsbereich einen eigenen verbinden.',
-  "Your managed workspace couldn't be made within a day, so your board stays on the hub. You can ask for one again, or connect a workspace of your own in Settings, Workspace.":
-    'Dein gehosteter Arbeitsbereich konnte nicht innerhalb eines Tages gemacht werden, deshalb bleibt dein Board auf dem Hub. Du kannst noch einmal einen anfordern oder unter Einstellungen, Arbeitsbereich einen eigenen verbinden.',
-}; since then its script has failed {n} times in a row. Repair it and change only this tile. bin/board check shows the error.':
+  'The tile {name} last refreshed on {when}; since then its script has failed {n} times in a row. Repair it and change only this tile. bin/board check shows the error.':
     'Die Kachel {name} hat sich zuletzt am {when} aktualisiert; seitdem ist ihr Skript {n}-mal in Folge gescheitert. Repariere sie und ändere nur diese Kachel. bin/board check zeigt den Fehler.',
   'The tile {name} has not refreshed once yet; its script has failed {n} times in a row. Repair it and change only this tile. bin/board check shows the error.':
     'Die Kachel {name} hat sich noch kein einziges Mal aktualisiert; ihr Skript ist {n}-mal in Folge gescheitert. Repariere sie und ändere nur diese Kachel. bin/board check zeigt den Fehler.',

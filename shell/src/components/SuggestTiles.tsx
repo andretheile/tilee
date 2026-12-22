@@ -4,7 +4,7 @@
 // another through the client's take call, which refuses a second take while one waits. Where there is
 // room, what the tiles look like stands beside it (ArriveExamples.tsx).
 
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { LibraryEntry, ThemeTokens } from '@tilee/hub/shared';
 import { suggest, TICKED, TOPICS, WHO, type Answers, type Topic, type Who } from '../arriving.ts';
 import type { BoardClient } from '../client.ts';
@@ -35,8 +35,10 @@ interface Props {
   tokens: ThemeTokens;
   /** The server's name (APP_NAME). */
   app: string;
-  /** Step 2's workspace is ready: a starter with a script may be suggested. */
+  /** The board has a workspace, or gets one now: a starter with a script may be suggested. */
   workspaceReady: boolean;
+  /** The server is still making it, and the board takes nothing meanwhile: what the person adds waits for it. */
+  making: boolean;
   /** The person chose: the card holds this step until they added or skipped. */
   onChoosing: () => void;
   onSkip: () => void;
@@ -50,12 +52,14 @@ type View =
   | { kind: 'suggestions'; entries: LibraryEntry[] }
   | { kind: 'failed'; error: string };
 
-export function SuggestTiles({ client, tokens, app, workspaceReady, onChoosing, onSkip, onAdded }: Props) {
+export function SuggestTiles({ client, tokens, app, workspaceReady, making, onChoosing, onSkip, onAdded }: Props) {
   const [answers, setAnswers] = useState<Answers>({ who: null, topics: [] });
   const [view, setView] = useState<View>({ kind: 'questions' });
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [adding, setAdding] = useState<{ title: string; i: number; n: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** "Add" was pressed while the workspace is being made: added as soon as it is there. */
+  const [held, setHeld] = useState(false);
   const whoName = useId();
   const whoLabel = useId();
   const topicsLabel = useId();
@@ -77,6 +81,7 @@ export function SuggestTiles({ client, tokens, app, workspaceReady, onChoosing, 
 
   const change = () => {
     setError(null);
+    setHeld(false);
     setView({ kind: 'questions' });
   };
 
@@ -108,6 +113,22 @@ export function SuggestTiles({ client, tokens, app, workspaceReady, onChoosing, 
     }
   };
 
+  const press = (entries: LibraryEntry[]) => {
+    if (!making) return void add(entries);
+    setError(null);
+    setHeld(true);
+  };
+  // As this render has it: the ticks and the list of when the workspace is there.
+  const addHeld = useRef(() => {});
+  addHeld.current = () => {
+    if (view.kind === 'suggestions') void add(view.entries);
+  };
+  useEffect(() => {
+    if (!held || making) return;
+    setHeld(false);
+    addHeld.current();
+  }, [held, making]);
+
   const lang = language();
   // The step's words, and beside them the tiles they come to so far.
   const beside = (words: ReactNode) => (
@@ -121,6 +142,7 @@ export function SuggestTiles({ client, tokens, app, workspaceReady, onChoosing, 
     return beside(
       <>
         <p>{t('Answer two questions and {app} suggests a few ready-made tiles. They work without any AI.', { app })}</p>
+        {making && <p>{t('Your workspace is being set up, which takes about a minute. You can choose already.')}</p>}
         <div className="arrive-question">
           <p className="arrive-ask" id={whoLabel}>
             {t('Who uses your board?')}
@@ -202,7 +224,7 @@ export function SuggestTiles({ client, tokens, app, workspaceReady, onChoosing, 
               <input
                 type="checkbox"
                 checked={ticked.has(entry.id)}
-                disabled={adding !== null}
+                disabled={adding !== null || held}
                 onChange={(event) => {
                   const next = new Set(ticked);
                   if (event.target.checked) next.add(entry.id);
@@ -229,11 +251,16 @@ export function SuggestTiles({ client, tokens, app, workspaceReady, onChoosing, 
         </p>
       )}
       <div className="first-step-actions">
-        <button type="button" className={PRIMARY} disabled={count === 0 || adding !== null} onClick={() => void add(entries)}>
-          {adding && <SpinnerIcon size={12} />}
+        <button type="button" className={PRIMARY} disabled={count === 0 || adding !== null || held} onClick={() => press(entries)}>
+          {(adding || held) && <SpinnerIcon size={12} />}
           {t('Add 1 tile to my board|Add {n} tiles to my board', { n: count })}
         </button>
       </div>
+      {held && (
+        <p className="share-hint" role="status">
+          {t('Your workspace is still being set up. Your tiles come onto the board by themselves as soon as it is ready.')}
+        </p>
+      )}
       {adding && (
         <p className="share-hint" role="status">
           {t('Adding “{title}”… ({i} of {n})', adding)}
