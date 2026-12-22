@@ -25,7 +25,7 @@ import {
 } from '@tilee/hub/shared';
 import { AGENT_SERVICES, agentMark, agentRuns } from '../agent-names.ts';
 import { atText, availability, deadlines, leftText, PAUSE_CHOICES, STAY_LABELS, untilText, type Availability } from '../availability.ts';
-import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type ClientState, type LoginView } from '../client.ts';
+import { canReach, errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient, type ClientState, type LoginView } from '../client.ts';
 import { fullTime, relativeTime, useNow, useNowUntil } from '../hooks.ts';
 import { formatDate, t, useLanguage } from '../i18n/index.ts';
 import { AlertIcon, CheckIcon, ClockIcon, CloseIcon, CopyIcon, ExternalIcon, KeyIcon, LockIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
@@ -112,7 +112,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 function errorText(error: unknown): string {
   if (error instanceof HubError) {
-    if (error.code === 'workspace_offline' && !notWoken(error)) return t('Your workspace is offline. Start it, then try again.');
+    if (error.code === 'workspace_offline' && !notWoken(error)) return offlineSentence(error);
     if (error.code === 'not_signed_in') return t('Sign in to this agent first.');
     return errorSentence(error);
   }
@@ -281,7 +281,7 @@ interface AgentsPanelProps {
   client: BoardClient;
   /** Goes to the settings' Models and internet: model and thinking level. */
   onModels?: () => void;
-  /** Shows the First steps card at its workspace's step, for an account without a workspace. */
+  /** Shows the First steps card at its offer to connect an AI, for an account without a workspace. */
   onFirstSteps?: () => void;
 }
 
@@ -339,11 +339,11 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
         {noWorkspace && (
           <div className="dialog-notice dialog-notice-action" role="status" data-testid="agents-no-workspace">
             <p>
-              <PlugIcon size={13} /> {t("You don't have a workspace yet. Your AI signs in there, so a workspace comes first.")}
+              <PlugIcon size={13} /> {t("You haven't connected an AI yet.")}
             </p>
             {onFirstSteps && (
               <button type="button" className="button button-small button-primary" onClick={onFirstSteps}>
-                {t('First steps')}
+                {t('Connect your AI')}
               </button>
             )}
           </div>

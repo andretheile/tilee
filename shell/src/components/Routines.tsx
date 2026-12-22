@@ -43,7 +43,7 @@ import {
   type Weekday,
 } from '@tilee/hub/shared';
 import { availability, untilText } from '../availability.ts';
-import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type ClientState } from '../client.ts';
+import { canReach, errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, formatNumber, language, t, tx } from '../i18n/index.ts';
 import { cannotText, inlineLevelName, levelName, levelText, ROUTINE_WANTS } from '../internet.ts';
@@ -75,13 +75,13 @@ function errorText(error: unknown): string {
   if (error instanceof HubError) {
     switch (error.code) {
       case 'workspace_offline':
-        return t('Your workspace is offline. Start it, then try again.');
+        return offlineSentence(error);
       case 'routine_running':
         return t('A routine is running already. Try again when it is done.');
       case 'daily_limit':
         return t('Today’s routine runs are used up. Routines wait for tomorrow.');
       case 'no_active_agent':
-        return t('Connect an agent first.');
+        return t('Connect your AI first.');
       case 'not_signed_in':
         return t('Sign in to your agent again first.');
       case 'not_approved':

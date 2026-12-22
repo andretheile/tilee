@@ -355,8 +355,8 @@ export const HUB_SAID = {
     'Your workspace took over your board, but not all of it: {files}. These files are kept for you until {until}: download them here, with why each was not taken.',
   'workspace.handover_left_lost':
     'Your workspace took over your board, but not all of it: {files}. These files could not be kept on the hub.',
-  'workspace.request_failed': "Your managed workspace couldn't be made, so your board stays on the hub. You can ask for one again, or connect a workspace of your own in Settings, Workspace.",
-  'workspace.request_expired': "Your managed workspace couldn't be made within a day, so your board stays on the hub. You can ask for one again, or connect a workspace of your own in Settings, Workspace.",
+  'workspace.request_failed': "Your workspace couldn't be made, so your board stays as it was. You can ask for one again, or run it on your own computer, in Settings, Workspace.",
+  'workspace.request_expired': "Your workspace couldn't be made within a day, so your board stays as it was. You can ask for one again, or run it on your own computer, in Settings, Workspace.",
 
   // --- Check (checks.ts) --------------------------------------------------------------------------
   // What the hub keeps in place of a step's `expected` or `got` that looks like a login or an address.

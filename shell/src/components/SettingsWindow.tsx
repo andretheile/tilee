@@ -77,7 +77,7 @@ function modified(event: React.MouseEvent): boolean {
 }
 
 /** A part of an entry to show first: the internet levels of Models and internet, or a project's card under Projects. */
-export type SettingsFocus = 'internet' | { project: string } | null;
+export type SettingsFocus = 'internet' | 'leave-workspace' | { project: string } | null;
 
 interface SettingsWindowProps {
   state: ClientState;
@@ -420,7 +420,7 @@ function EntryContent({ entry, state, client, focus, onModels, onRoutines, onFir
     case 'sources':
       return <SourcesSettings state={state} client={client} />;
     case 'workspace':
-      return <WorkspaceSettings state={state} client={client} />;
+      return <WorkspaceSettings state={state} client={client} leaving={focus === 'leave-workspace'} />;
     case 'connectors':
       return <ConnectorSettings state={state} client={client} />;
     case 'page':

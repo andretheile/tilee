@@ -206,6 +206,7 @@ import { accountMark } from './marks.ts';
 import { readReports, reportsKey, writeReports, type KeptReports } from './chat-reports.ts';
 import { heardPageBuild } from './page-build.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from './reach.ts';
+import { settingsPlace } from './settings-place.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
 import { wall } from './wall.ts';
 import { rememberDevice, setIconBadge, thisDevice, unsubscribeHere } from './device-push.ts';
@@ -333,8 +334,8 @@ export type TodayHidden =
   | { kind: 'later'; widget: string; text: string; until: string }
   | { kind: 'note'; at: string };
 
-/** Where the First steps card is shown from: its heading, the first step (the tiles, also once done), or the workspace's step. */
-export type FirstStepsPart = 'card' | 'tiles' | 'workspace';
+/** Where the First steps card is shown from: its heading, the first step (the tiles, also once done), or its offer to connect an AI. */
+export type FirstStepsPart = 'card' | 'tiles' | 'ai';
 
 /** What went wrong in a tile's frame: it stopped (its document failed), or its script threw. */
 export interface TileTrouble {
@@ -573,10 +574,15 @@ export interface ClientState {
   /** The tile the board scrolls to and marks as soon as it stands there. */
   tileToShow: string | null;
   /**
-   * The First steps card was asked for (the account menu, a sentence for an account without a
-   * workspace): the board shows it, at its top or at the workspace's step, with the focus there.
+   * The First steps card was asked for (the account menu, a sentence for an account without an AI):
+   * the board shows it, at its top or at its offer to connect an AI, with the focus there.
    */
   firstStepsAsked: { part: FirstStepsPart; n: number } | null;
+  /**
+   * The AI the person chose on the First steps card while the workspace it signs in to is being made:
+   * the card starts its sign-in once the workspace is there. For this page only.
+   */
+  aiChosen: AgentName | null;
   /**
    * The entry or starter a take of this page waits for (an account has one take at a time): every
    * button that takes waits meanwhile.
@@ -728,6 +734,42 @@ const NOT_WOKEN = 'pageNotWoken';
 export function notWoken(error: unknown): boolean {
   return error instanceof HubError && error.code === 'workspace_offline' && error.details[NOT_WOKEN] === true;
 }
+
+/** The mark of a request to a workspace that has never connected, among a HubError's details (#call): why it is not there. */
+const NOT_THERE = 'pageNotThere';
+
+/**
+ * Why the account's workspace is not there although it is meant to be: the server is still making it,
+ * could not make it, or the board waits for the one on the person's own computer. Null for one that
+ * has connected before, and for a board on the hub.
+ */
+function whyNotThere(state: ClientState): 'making' | 'failed' | 'waiting' | null {
+  const workspace = state.board?.workspace;
+  if (workspace?.online || workspace?.lastSeen) return null;
+  if (state.workspaceMode === 'byo') return 'waiting';
+  const setup = state.onboarding?.workspace.state;
+  if (state.workspaceMode !== 'provisioned' || !setup || setup === 'ready') return null;
+  return setup === 'failed' ? 'failed' : 'making';
+}
+
+function notThereSentence(why: unknown): string | null {
+  switch (why) {
+    case 'making':
+      return t('Your workspace is still being set up. Try again in a moment.');
+    case 'failed':
+      return t("Your workspace couldn't be set up yet, so this has to wait. The person who runs this server has been told.");
+    case 'waiting':
+      return t('Your board waits for the workspace on your own computer, and nothing on it can change until then. Start it there, or keep your board here in {place}.', { place: settingsPlace('workspace') });
+    default:
+      return null;
+  }
+}
+
+/** Why there is no workspace to reach yet, in a sentence; null once it has connected before. */
+export const neverConnected = (state: ClientState): string | null => notThereSentence(whyNotThere(state));
+
+/** What a control says when the workspace is not connected (`workspace_offline`): start it, unless it was never there. */
+export const offlineSentence = (error: HubError): string => notThereSentence(error.details[NOT_THERE]) ?? t('Your workspace is offline. Start it, then try again.');
 
 /** What a control says after notWoken. */
 export const notWokenSentence = () => t('Your workspace could not be woken. Try again in a moment.');
@@ -999,7 +1041,7 @@ function loginErrorText(error: unknown): string {
   if (error instanceof HubError) {
     switch (error.code) {
       case 'workspace_offline':
-        return t('Your workspace is offline. Start it, then try again.');
+        return offlineSentence(error);
       case 'too_many_logins':
         return t('Too many sign-ins were started. Wait 10 minutes, then try again.');
       case 'not_installed':
@@ -1025,7 +1067,7 @@ function connectErrorText(error: unknown): string {
   if (error instanceof HubError) {
     switch (error.code) {
       case 'workspace_offline':
-        return t('Your workspace is offline. Start it, then try again.');
+        return offlineSentence(error);
       case 'workspace_not_protected':
         return t('Your workspace needs an update before a tile can connect a service: it cannot keep secrets yet. Ask your administrator to update it.');
       case 'too_many_connects':
@@ -1086,7 +1128,7 @@ export function mailboxErrorText(error: unknown): string {
   if (error instanceof HubError) {
     switch (error.code) {
       case 'workspace_offline':
-        return t('Your workspace is offline. Start it, then try again.');
+        return offlineSentence(error);
       case 'workspace_starting':
         return t('Your workspace is starting. Try again in a moment.');
       case 'workspace_not_protected':
@@ -1129,6 +1171,7 @@ export function errorSentence(error: unknown): string {
   if (notWoken(error)) return notWokenSentence();
   if (error instanceof HubError) {
     if (error.own) return error.message;
+    if (error.code === 'workspace_offline' && error.details[NOT_THERE]) return offlineSentence(error);
     const own = errorText(error.code, error.message);
     if (own) return own;
     const text = error.message.replace(/^[a-z_]+: /, '');
@@ -1422,6 +1465,7 @@ function firstState(): ClientState {
     newTiles: [],
     tileToShow: null,
     firstStepsAsked: null,
+    aiChosen: null,
     taking: null,
     notices: null,
     noticesPageDismissed: [],
@@ -1769,7 +1813,10 @@ export class BoardClient implements DataSource {
     });
     on<ConnectEvent>('connect', (event) => this.#connectEvent(event));
     // The first visit and the workspace; for administrators, new accounts and the accounts.
-    on<OnboardingResponse>('onboarding', (view) => this.#onboardingEvent(view));
+    on<OnboardingResponse>('onboarding', (view) => {
+      this.#onboardingHeard++;
+      this.#onboardingEvent(view);
+    });
     on('invitations', () => this.#reloadAdmin());
     // An administrator switched the builder of the person signed in off or on.
     on('builder', () => void this.#builderChanged());
@@ -2052,7 +2099,7 @@ export class BoardClient implements DataSource {
     this.#welcomeDecided = false;
     this.#firstChatTaken = false;
     this.#keptChatText = {};
-    this.#set({ me: user, auth: 'unknown', view: 'draft', onboarding: null, welcome: null, admin: false, noBuilder: false, newAccounts: null, adminAccounts: null, justSignedIn: null, terms: null, workspaceMode: null, workspacePairing: null });
+    this.#set({ me: user, auth: 'unknown', view: 'draft', onboarding: null, welcome: null, admin: false, noBuilder: false, newAccounts: null, adminAccounts: null, justSignedIn: null, terms: null, workspaceMode: null, workspacePairing: null, aiChosen: null });
     await this.refreshBoard();
     void this.#loadMe();
   }
@@ -3003,7 +3050,8 @@ export class BoardClient implements DataSource {
   /**
    * Runs a request; a 401 signs the client out, and the error is thrown again for the caller. A
    * `workspace_offline` of a request that waited for the workspace's wake (it slept when it was sent,
-   * or its wake failed meanwhile) is marked as one whose wake failed (notWoken).
+   * or its wake failed meanwhile) is marked as one whose wake failed (notWoken), and one to a workspace
+   * that has never connected with why it is not there (offlineSentence).
    */
   async #call<T>(method: string, url: string, body?: unknown, again?: boolean): Promise<T> {
     const sleeping = this.#sleeping();
@@ -3013,6 +3061,10 @@ export class BoardClient implements DataSource {
       if (error instanceof HubError && error.status === 401 && !PASSWORD_STEP_REFUSALS.has(error.code)) this.#signedOut();
       if (error instanceof HubError && error.code === 'workspace_offline' && (sleeping || wakeFailure(this.#state.board?.workspace) !== null)) {
         throw new HubError(error.message, error.code, error.status, error.own, { ...error.details, [NOT_WOKEN]: true }, error.said);
+      }
+      const notThere = whyNotThere(this.#state);
+      if (error instanceof HubError && error.code === 'workspace_offline' && notThere) {
+        throw new HubError(error.message, error.code, error.status, error.own, { ...error.details, [NOT_THERE]: notThere }, error.said);
       }
       throw error;
     }
@@ -3245,8 +3297,40 @@ export class BoardClient implements DataSource {
     if (view.ok) {
       const { welcome } = this.#state;
       this.#set({ justSignedIn: { agent: view.agent, at: Date.now() }, welcome: welcome ? { connected: view.agent } : welcome });
+      // Begun on the First steps card: on to the first request, without a press in between.
+      if (this.#loginFromCard) {
+        this.closeLogin();
+        if (this.#state.noBuilder) this.askAssistant(this.keptChatText(DEFAULT_CONVERSATION) ?? '');
+        else this.tellBuilder();
+      }
     }
     void this.loadAgents();
+  }
+
+  /** The sign-in that runs was begun on the First steps card: once it ends well, the chat opens. */
+  #loginFromCard = false;
+
+  /**
+   * "Continue with …" on the First steps card: the sign-in, which needs the workspace. Without one the
+   * server is asked for it first, and the choice waits (`aiChosen`) until it is there. How long the
+   * agent stays signed in is not asked here: the choice of before holds, or "Always".
+   */
+  async connectAi(agent: AgentName): Promise<void> {
+    if (this.#state.workspaceMode === 'hub') await this.requestManagedWorkspace();
+    if (this.#state.board?.workspace?.online || this.#sleeping()) this.signInFromCard(agent);
+    else this.#set({ aiChosen: agent });
+  }
+
+  /** The sign-in the First steps card begins, at once or as soon as the workspace is there. */
+  signInFromCard(agent: AgentName): void {
+    this.#set({ aiChosen: null });
+    this.#loginFromCard = true;
+    void this.beginLogin(agent, this.#state.agents?.agents[agent]?.access?.staySignedIn ?? 'always');
+  }
+
+  /** The person put the card away, or the workspace was not made: no sign-in starts by itself. */
+  dropChosenAi(): void {
+    if (this.#state.aiChosen) this.#set({ aiChosen: null });
   }
 
   /**
@@ -3309,6 +3393,7 @@ export class BoardClient implements DataSource {
   /** Cancels the sign-in in progress, or closes the dialog of one that ended or never started. */
   closeLogin(): void {
     const login = this.#state.login;
+    this.#loginFromCard = false;
     this.#set({ login: null });
     if (!login || login.phase === 'done' || login.phase === 'error' || login.phase === 'choose') return;
     if (!login.id) {
@@ -3389,7 +3474,7 @@ export class BoardClient implements DataSource {
   async loadOnboarding(): Promise<void> {
     let onboarding: OnboardingResponse;
     try {
-      onboarding = await this.#call<OnboardingResponse>('GET', '/api/onboarding');
+      onboarding = await this.#askOnboarding(() => this.#call<OnboardingResponse>('GET', '/api/onboarding'));
     } catch {
       if (this.#state.onboarding || this.#state.auth === 'signed-out') return;
       // No answer yet (the hub busy, or not reached): asked again, and the board waits for it.
@@ -3404,6 +3489,20 @@ export class BoardClient implements DataSource {
     }
   }
 
+  /** How many times the hub's events told of the first visit and the workspace (`onboarding`). */
+  #onboardingHeard = 0;
+
+  /**
+   * An answer about the first visit. Where an event came while it was on its way, the event knows more
+   * of the workspace: a workspace that could not be made does not go back to being made.
+   */
+  async #askOnboarding(ask: () => Promise<OnboardingResponse>): Promise<OnboardingResponse> {
+    const heard = this.#onboardingHeard;
+    const answer = await ask();
+    const now = this.#state.onboarding;
+    return heard === this.#onboardingHeard || !now ? answer : { ...answer, workspace: now.workspace };
+  }
+
   #onboardingEvent(onboarding: OnboardingResponse): void {
     const { welcome, login } = this.#state;
     this.#set({ onboarding });
@@ -3415,14 +3514,14 @@ export class BoardClient implements DataSource {
 
   /** Keeps the person's choice of the AI, so that a reload or another device comes back to it. */
   async chooseOnboardingAgent(agent: AgentName): Promise<void> {
-    const { onboarding } = await this.#call<{ onboarding: OnboardingResponse }>('PUT', '/api/onboarding', { agent });
+    const onboarding = await this.#askOnboarding(async () => (await this.#call<{ onboarding: OnboardingResponse }>('PUT', '/api/onboarding', { agent })).onboarding);
     this.#set({ onboarding });
   }
 
   /** Goes on without an AI: the first visit is over, and the board shows. */
   async skipOnboarding(): Promise<void> {
     try {
-      const { onboarding } = await this.#call<{ onboarding: OnboardingResponse }>('PUT', '/api/onboarding', { skip: true });
+      const onboarding = await this.#askOnboarding(async () => (await this.#call<{ onboarding: OnboardingResponse }>('PUT', '/api/onboarding', { skip: true })).onboarding);
       this.#set({ onboarding });
     } catch (error) {
       if (!(error instanceof HubError && error.code === 'onboarding_done')) throw error;
@@ -3442,17 +3541,14 @@ export class BoardClient implements DataSource {
   }
 
   /**
-   * Whether the board should open the chat on the builder by itself now: once per load, while the
-   * account has written no chat message yet.
-   */
-  /**
    * Whether the chat opens by itself as this load shows the board: once per load while `first` is
-   * true. On a narrow screen only the first time this browser shows the account's board (for a person
-   * who went through /welcome here: in the load in which it ends), because there the open chat covers
-   * the tiles; the browser keeps a hash of the account's id for it.
+   * true, and never for a person who went on without an AI, whom nobody there could answer. On a
+   * narrow screen only the first time this browser shows the account's board (for a person who went
+   * through /welcome here: in the load in which it ends), because there the open chat covers the
+   * tiles; the browser keeps a hash of the account's id for it.
    */
   takeFirstChat(narrow = false): boolean {
-    if (this.#firstChatTaken || !this.#state.onboarding?.first || this.#state.noBuilder) return false;
+    if (this.#firstChatTaken || !this.#state.onboarding?.first || this.#state.onboarding.skipped || this.#state.noBuilder) return false;
     const mark = accountMark(this.#state.board?.user ?? this.#state.me?.id ?? '');
     if (narrow && firstChatMarks().includes(mark)) return false;
     this.#firstChatTaken = true;
@@ -5271,8 +5367,8 @@ export class BoardClient implements DataSource {
   }
 
   /**
-   * Has the board show the First steps card, at its top or at the workspace's step. The page that
-   * asks goes to the board itself.
+   * Has the board show the First steps card, at its top or at its offer to connect an AI. The page
+   * that asks goes to the board itself.
    */
   showFirstSteps(part: FirstStepsPart = 'card'): void {
     this.#set({ firstStepsAsked: { part, n: (this.#state.firstStepsAsked?.n ?? 0) + 1 } });

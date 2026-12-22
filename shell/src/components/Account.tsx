@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { GALLERY_REPOSITORY_URL, SOURCE_REPOSITORY_URL, type AccountUser, type LinkInfo, type StorageResponse } from '@tilee/hub/shared';
 import { browserTimeZone, errorSentence, HubError, justDeleted, UnreachableError, type BoardClient } from '../client.ts';
+import { handlesFromName } from '../handle-from-name.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { formatDate, formatFixed, formatNumber, t, tx } from '../i18n/index.ts';
 import { toldText } from '../i18n/said.ts';
@@ -250,17 +251,17 @@ export function SignInPage({ client, tiles }: { client: BoardClient; tiles?: Rea
             {noBoardLeft()}
           </p>
         ) : (
-          <p className="auth-note">
-            {t('New here?')}{' '}
-            <a className="auth-link" href="/signup" onClick={linkTo('/signup')}>
+          <div className="auth-join">
+            <p className="auth-note">{t('New here? Your board starts with ready-made tiles, which need no AI.')}</p>
+            <a className="button button-block" href="/signup" onClick={linkTo('/signup')}>
               {t('Create a board')}
             </a>
             {boardsLeft(options.accountsLeft) && (
-              <span className="auth-note-line" data-testid="accounts-left">
+              <p className="auth-note" data-testid="accounts-left">
                 {boardsLeft(options.accountsLeft)}
-              </span>
+              </p>
             )}
-          </p>
+          </div>
         )
       ) : (
         <p className="auth-note">{t('There is no sign-up here. To join, ask the person who runs this board for an invite.')}</p>
@@ -334,8 +335,10 @@ export function InvitePage({ code, client }: { code: string; client: BoardClient
   // Back from another service (`?with=`): the account is made with that sign-in, without a password.
   const { identity: waiting, over } = useSignupIdentity(client);
   const identity = waiting.kind === 'ready' ? waiting.identity : null;
-  const [handle, setHandle] = useState('');
+  // The handle the person typed; until then the one suggested from their name.
+  const [typedHandle, setHandle] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const handle = typedHandle ?? handlesFromName(name)[0] ?? '';
   const [password, setPassword] = useState('');
   // The box, where the server has terms of use; never ticked beforehand.
   const [accepted, setAccepted] = useState(false);

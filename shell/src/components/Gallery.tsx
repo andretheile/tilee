@@ -16,7 +16,7 @@ import { saidText } from '../i18n/said.ts';
 import { showWhenThere } from '../show-place.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { language, t, useLanguage, type Language } from '../i18n/index.ts';
-import { BackToBoard, EditNotice, firstSteps, ToTop, TopBar } from './Chrome.tsx';
+import { BackToBoard, EditNotice, firstSteps, openSettingsFrom, ToTop, TopBar } from './Chrome.tsx';
 import { usePageChat } from './Chat.tsx';
 import { PageFoot } from './Foot.tsx';
 import { hasAssistantHere } from './Knows.tsx';
@@ -31,6 +31,7 @@ import { joinAnd } from './Tile.tsx';
 import { takeLabel, useTake, type TakeAction } from './Take.tsx';
 import { onBoardLine, TileUpdateDialog, updateLabel } from './TileUpdate.tsx';
 import { waitingWord } from './Waking.tsx';
+import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
 
 interface Props {
   board: BoardResponse;
@@ -724,7 +725,9 @@ function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onSta
             className="button button-primary"
             aria-describedby={titleId}
             onClick={() => {
-              client.showFirstSteps('workspace');
+              // The settings have every way to one; a server that offers none has no such entry, and the card says so.
+              if (offersOwnWorkspace(client.getState())) return openSettingsFrom('workspace');
+              client.showFirstSteps('ai');
               navigate('/');
             }}
           >

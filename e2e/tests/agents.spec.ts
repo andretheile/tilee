@@ -233,7 +233,7 @@ test('after the first sign-in the only signed-in agent answers the chat: no "Cha
   await page.goto('/');
   await page.getByRole('button', { name: 'Chat' }).click();
   const panel = page.getByRole('complementary', { name: 'Chat' });
-  await expect(panel.locator('.chat-state')).toContainText('No agent is connected yet.');
+  await expect(panel.locator('.chat-state')).toContainText("The chat works with your own AI, and you haven't connected one yet.");
 
   const agents = await openAgents(page);
   const claude = agents.locator('[data-agent="claude"]');
@@ -584,8 +584,8 @@ test('the chat is a sheet at phone width, and says when nobody can answer', asyn
   await expect(user.page.getByLabel('Message to the assistant')).toBeDisabled();
   await user.runner.connect();
   await user.runner.reportAgents(REPORT);
-  await expect(panel.locator('.chat-state')).toContainText('No agent is connected yet');
-  await panel.getByRole('button', { name: 'Connect an agent' }).click();
+  await expect(panel.locator('.chat-state')).toContainText("The chat works with your own AI, and you haven't connected one yet.");
+  await panel.getByRole('button', { name: 'Connect your AI' }).click();
   await expect(user.page.getByRole('dialog', { name: 'Your AI' })).toBeVisible();
   await user.page.getByRole('dialog', { name: 'Your AI' }).getByRole('button', { name: 'Done' }).click();
   const box = await panel.boundingBox();
