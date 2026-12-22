@@ -735,6 +735,8 @@ export interface UserState {
   rules: { id: string; rule: FitRule; watched: boolean; on: boolean; tiles: { tile: string; title: string }[]; result: unknown; proposedRun: string | null; replaces: string | null }[];
   /** Questions to other people (GET /api/workspace/asks), and whom the user may ask about a tile; a test sets them, a run prepares. */
   asks: { asks: unknown[]; prepared: Record<string, unknown>[] };
+  /** The notes others show the user (GET /api/workspace/shown-notes); null while the run is not in the board's chat, which the hub refuses. */
+  shownNotes: unknown[] | null;
   askPeople: Map<string, { people: { id: string; name: string; owner?: true; not?: 'no' | 'today' }[]; knows: boolean }>;
   /** The user's choices per agent; null fields mean the default. */
   models: Record<string, ModelSettings>;
@@ -897,7 +899,7 @@ function newUser(id: string): UserState {
       messages: [], runs: new Map(), conversations: { assistant: newConversationState(), builder: newConversationState() },
       events: new Map(), partial: new Map(), suggestions: new Map(), next: new Map(), routineRuns: new Map(), idleTimers: new Map(),
     },
-    now: [], tileLines: new Map(), todayLines: [], nowNote: null, routines: [], rules: [], asks: { asks: [], prepared: [] }, askPeople: new Map(), routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
+    now: [], tileLines: new Map(), todayLines: [], nowNote: null, routines: [], rules: [], asks: { asks: [], prepared: [] }, shownNotes: [], askPeople: new Map(), routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
     unprotectedReports: 0, secretsUnprotected: false, checks: new Map(), separation: {},
     internet: { assistant: 'search', routine: 'off', sites: [] },
     notes: { own: null, read: 'all' },
@@ -3310,6 +3312,11 @@ export class MockHub {
     // ---- questions to other people: read, and prepared by a run; nothing here sends one
     if (path === '/api/workspace/asks' && method === 'GET') {
       this.json(res, 200, user.asks);
+      return true;
+    }
+    if (path === '/api/workspace/shown-notes' && method === 'GET') {
+      if (user.shownNotes === null) throw new ApiError(403, 'board_chat_only', 'only the assistant in the chat of the board reads what others show of their notes');
+      this.json(res, 200, { from: user.shownNotes });
       return true;
     }
     if ((m = /^\/api\/workspace\/asks\/people\/([^/]+(?:\/[^/]+)?)$/.exec(path)) && method === 'GET') {

@@ -11,13 +11,23 @@
 //   POST /api/notes/tile          puts the tile that shows all this on the board; it holds nothing of it
 //   GET  /api/notes/wishes        how each assistant should be, in the person's words
 //   PUT  /api/notes/wish          { set, text }: another one; an empty text takes it away
+//   GET  /api/notes/shown         { shown, known }: whom the person shows notes to, and whom else they know
+//   POST /api/notes/show          { set, path, sha, person, facts, beside? }: `person` sees exactly these
+//                                 facts of the page, in the words of the file whose hash is `sha`; with
+//                                 `beside` these too, and what they see of it already stays in its words,
+//                                 but for the page's title, kind and first words with `head`
+//   POST /api/notes/unshow        { person, entry }: they see that fact or page no more; null is everything
 // For the runner (the workspace token):
-//   POST /api/workspace/notes-answers/:id   { outline }, { page } or { error, page? }
+//   POST /api/workspace/notes-answers/:id   { outline }, { page, was?, now? }, { pages } or { error, page? }
 //
 // - The notes are files of the workspace (runner/src/notes.ts). The hub asks for them when the person
 //   looks, passes the answer on and keeps nothing: no text and no file name goes into its database, a
 //   log or an address, which is why a page is named in the body.
-// - `mayRead` is the one place that decides whose notes somebody sees. Every answer passes it.
+// - `mayRead` is the one place that decides whose notes somebody sees here. Every answer passes it.
+// - What somebody else may see is a copy of single notes, kept and decided in entry-shares.ts. It is made
+//   here: when the person presses for it, of the words they had before them, and when they change such a
+//   note themselves. Nothing that an assistant writes, and nothing a run may call, makes one. After each
+//   run the workspace is asked whether what is shown is still there; what it changed waits for the person.
 // - A note's mark names the run that wrote it by its first characters. Whose conversation that was is
 //   looked up here, among the account's own runs only, so that the page can open the answer.
 // - A wish is the person's text, and only their session writes it. An assistant gets it before its
@@ -26,20 +36,22 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
-import type { Env } from './auth.ts';
+import { normalizeHandle } from './accounts.ts';
+import { authEnded, type Env } from './auth.ts';
 import { MESSAGES_SHOWN } from './chat.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { isHubNativeBoard } from './hub-board.ts';
+import { ENTRIES_PER_PERSON, PEOPLE_PER_OWNER } from './entry-shares.ts';
 import { apiError, bodyMax, readBody, workspaceOffline } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import {
   folderByKey, hasPinnedWidget, WIDGET_NAME_PATTERN, WISH_MAX,
-  type AssistantWish, type AssistantWishesResponse, type MemoryTileResponse, type NotePageResponse, type NotePageShown, type NoteRun, type NotesListResponse, type NotesOutline,
+  type AssistantWish, type AssistantWishesResponse, type MemoryTileResponse, type NotePageResponse, type NotePageShown, type NoteReader, type NoteReadersResponse, type NoteRun, type NotesListResponse, type NotesOutline, type ShownNotesResponse,
 } from './shared/types.ts';
 import { RunnerAnswers } from './runner-answers.ts';
 import type { DirectTrigger } from './triggers.ts';
 import { tileIn } from '@tilee/rules/note-tiles';
-import { CHECK_REASONS, isNotePath, NOTE_LEFT, NOTE_LIMITS, NOTE_PATH_MAX, NOTE_REFUSALS, PAGE_KINDS } from '@tilee/rules/note-pages';
+import { CHECK_REASONS, FACT_ID, farIn, isNotePath, NOTE_LEFT, NOTE_LIMITS, NOTE_PATH_MAX, NOTE_REFUSALS, PAGE_ID, PAGE_KINDS, type PageEntries } from '@tilee/rules/note-pages';
 import { codePoints, CONTROL_OR_BIDI } from '@tilee/rules/text';
 
 const ANSWER_ID = /^[0-9a-f-]{36}$/;
@@ -52,8 +64,8 @@ export const WISHES_MAX = 200;
 type SetKey = string | null;
 
 /**
- * Whether somebody sees an entry of a set of notes. Notes are their owner's alone; whatever is to be
- * seen by anybody else one day is decided here and nowhere else.
+ * Whether somebody gets a set of notes as it is in its workspace: its owner alone. Of what others are
+ * shown they get a copy, which entry-shares.ts decides about; nobody but the owner gets anything here.
  */
 function mayRead(reader: { user: string }, entry: { owner: string; set: SetKey }): boolean {
   return reader.user === entry.owner;
@@ -113,9 +125,31 @@ const pageSchema = z.strictObject({
   parts: z.array(z.union([z.strictObject({ fact: factSchema }), z.strictObject({ text: line(NOTE_LIMITS.fileBytes) })])).max(NOTE_LIMITS.fileBytes),
   from: z.array(z.strictObject({ page: line(NOTE_PATH_MAX), title: line(NOTE_PATH_MAX), why: line(NOTE_LIMITS.why), needs: z.boolean() })).max(NOTE_LIMITS.files * NOTE_LIMITS.links),
 });
+/** Pages as somebody else could be shown them. */
+const entriesSchema = z
+  .array(
+    z.strictObject({
+      path: line(NOTE_PATH_MAX),
+      sha,
+      id: z.string().regex(PAGE_ID),
+      head: z.strictObject({ title: line(NOTE_PATH_MAX), kind: z.enum(PAGE_KINDS), about: line(NOTE_LIMITS.about) }),
+      facts: z.array(
+        z.strictObject({
+          id: z.string().regex(FACT_ID),
+          page: z.string().regex(PAGE_ID),
+          date: day,
+          text: line(NOTE_LIMITS.fileBytes),
+          links: z.array(z.strictObject({ to: z.string().regex(PAGE_ID), why: line(NOTE_LIMITS.why), needs: z.boolean() })).max(NOTE_LIMITS.links),
+        }),
+      ),
+    }),
+  )
+  .max(NOTE_LIMITS.files);
 const errorSchema = z.strictObject({ code: z.enum(NOTE_REFUSALS), message: line(200) });
 const outlineAnswer = z.strictObject({ outline: outlineSchema });
 const pageAnswer = z.strictObject({ page: pageSchema.nullable() });
+const changedAnswer = z.strictObject({ page: pageSchema.nullable(), was: entriesSchema.optional(), now: entriesSchema.optional() });
+const entriesAnswer = z.strictObject({ pages: entriesSchema });
 const refusedAnswer = z.strictObject({ error: errorSchema, page: pageSchema.optional() });
 
 const setSchema = z.string({ error: 'set is the key of a tile or folder, or null for the board' }).regex(WIDGET_NAME_PATTERN, { error: 'set is the key of a tile or folder, or null for the board' }).nullable();
@@ -135,6 +169,8 @@ const changeBody = z.strictObject(
       z.strictObject({ do: z.literal('keep'), id: z.string().regex(/^c-[a-z0-9]{4,32}$/), kept: z.boolean() }),
       z.strictObject({ do: z.literal('no-offer') }),
       z.strictObject({ do: z.literal('still'), path: pathSchema, fact: factRef, stamp: z.string().regex(/^[0-9a-f]{8}$/).nullable() }),
+      z.strictObject({ do: z.literal('ids'), path: pathSchema, sha }),
+      z.strictObject({ do: z.literal('link'), path: pathSchema, text: z.string().min(1).max(4 * NOTE_LIMITS.fact), to: z.string().refine((to) => farIn(to) !== null, { error: 'not a page of somebody else' }), why: line(NOTE_LIMITS.why) }),
     ]),
   },
   { error: 'expected { "set", "change" }' },
@@ -143,6 +179,13 @@ const wishBody = z.strictObject(
   { set: setSchema, text: z.string({ error: 'text is required' }).max(4 * WISH_MAX, { error: `at most ${WISH_MAX} characters` }) },
   { error: 'expected { "set", "text" }' },
 );
+
+const handleSchema = z.string().min(1).max(100);
+const showBody = z.strictObject(
+  { set: setSchema, path: pathSchema, sha, person: handleSchema, facts: z.array(z.string().regex(FACT_ID)).max(1000), beside: z.strictObject({ head: z.boolean() }).optional() },
+  { error: 'expected { "set", "path", "sha", "person", "facts" }' },
+).refine(({ facts, beside }) => facts.length > 0 || beside?.head === true, { error: 'nothing to show' });
+const unshowBody = z.strictObject({ person: handleSchema, entry: z.union([z.string().regex(PAGE_ID), z.string().regex(FACT_ID)]).nullable() }, { error: 'expected { "person", "entry" }' });
 
 const HIDDEN = new RegExp(CONTROL_OR_BIDI.source, 'g');
 
@@ -230,6 +273,25 @@ export class NotesHub {
 type Unanswered = 'offline' | 'before' | 'timeout';
 const isUnanswered = (answer: unknown): answer is Unanswered => answer === 'offline' || answer === 'before' || answer === 'timeout';
 
+/** Those entries of a set as the workspace has them now, where it is awake and says it; null for no proper answer. */
+async function entriesNow(server: ServerParts, owner: string, set: SetKey, entries: string[]): Promise<PageEntries[] | null> {
+  if (!server.triggers.knows(owner, 'notes-entries')) return null;
+  const answer = entriesAnswer.safeParse(await server.notes.answers.ask(owner, (id) => server.triggers.push(owner, { type: 'notes-entries', id, set, entries }), WAIT_MS));
+  return answer.success ? answer.data.pages : null;
+}
+
+/**
+ * Looks whether what `owner` shows to others is still in their notes, and takes away what is not: after
+ * each run, and when their workspace is back. It never wakes one; without an answer everything stays.
+ */
+export async function checkShown(server: ServerParts, owner: string): Promise<void> {
+  for (const set of server.entryShares.sets(owner)) {
+    const asked = server.entryShares.entriesOf(owner, set);
+    const pages = await entriesNow(server, owner, set, asked);
+    if (pages && server.accounts.stands(owner)) server.entryShares.check(owner, set, asked, pages);
+  }
+}
+
 export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
   const server = ctx.server;
   if (!server) return;
@@ -259,13 +321,21 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     return apiError(c, 504, 'no_answer', 'the workspace did not answer in time');
   };
 
-  /** A page as its owner gets it: with the runs its notes came from, and with what others may change marked as theirs. */
-  const pageFor = (reader: { user: string }, entry: { owner: string; set: SetKey }, page: NotePageShown | null): NotePageResponse => {
+  /** A page as its owner gets it: with the runs its notes came from, with what others may change marked as theirs, and with who else sees any of it. */
+  const pageFor = (reader: { user: string }, entry: { owner: string; set: SetKey }, page: NotePageShown | null, readers: NoteReader[] = []): NotePageResponse => {
     if (!page || !mayRead(reader, entry)) return { page: null, runs: {} };
     const shared = server.sharing.editedByOthers(entry.owner);
     const facts = page.parts.flatMap((part) => ('fact' in part ? [part.fact] : []));
     for (const fact of facts) if (shared.has(tileIn(fact.source)?.tile ?? '')) fact.other = true;
-    return { page: { ...page, others: facts.filter((fact) => fact.other).length }, runs: server.notes.runs(entry.owner, facts.flatMap((fact) => (fact.run ? [fact.run] : []))) };
+    return { page: { ...page, others: facts.filter((fact) => fact.other).length }, runs: server.notes.runs(entry.owner, facts.flatMap((fact) => (fact.run ? [fact.run] : []))), ...(readers.length > 0 && { readers }) };
+  };
+
+  /** Who else sees anything of the page at `path`, by what the workspace has of it now. */
+  const readersOf = async (entry: { owner: string; set: SetKey }, path: string, pages?: readonly PageEntries[]): Promise<NoteReader[]> => {
+    if (!server.entryShares.shows(entry.owner, entry.set)) return [];
+    const now = pages ?? (await entriesNow(server, entry.owner, entry.set, server.entryShares.entriesOf(entry.owner, entry.set)));
+    const page = now?.find((one) => one.path === path);
+    return page ? server.entryShares.readers(entry.owner, entry.set, page) : [];
   };
 
   /** What the runner refused, in the hub's words; a page that changed meanwhile comes with it. */
@@ -287,7 +357,12 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const outline = outlineAnswer.safeParse(answer);
     if (!outline.success) return refusal(c, entry, answer);
     const nothing: NotesOutline = { entries: [], left: [], more: 0, sets: null };
-    return c.json({ outline: mayRead({ user: c.get('user') }, entry) ? outline.data.outline : nothing } satisfies NotesListResponse);
+    if (!mayRead({ user: c.get('user') }, entry)) return c.json({ outline: nothing } satisfies NotesListResponse);
+    const shown = server.entryShares.entriesOf(entry.owner, entry.set);
+    const pages = shown.length > 0 ? await entriesNow(server, entry.owner, entry.set, shown) : null;
+    if (pages) server.entryShares.check(entry.owner, entry.set, shown, pages);
+    const older = pages ? server.entryShares.older(entry.owner, entry.set, pages) : [];
+    return c.json({ outline: { ...outline.data.outline, ...(older.length > 0 && { older }) } } satisfies NotesListResponse);
   });
 
   app.post('/api/notes/page', small, async (c) => {
@@ -299,7 +374,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const answer = await ask(entry.owner, (id) => ({ type: 'notes-page', id, set: body.set, path: body.path }));
     if (isUnanswered(answer)) return unanswered(c, answer);
     const page = pageAnswer.safeParse(answer);
-    return page.success ? c.json(pageFor({ user: c.get('user') }, entry, page.data.page)) : refusal(c, entry, answer);
+    return page.success ? c.json(pageFor({ user: c.get('user') }, entry, page.data.page, await readersOf(entry, body.path))) : refusal(c, entry, answer);
   });
 
   // A page's text goes up whole, and JSON may write a character of it in six.
@@ -309,10 +384,90 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, changeBody);
     if (body instanceof Response) return body;
     const entry = { owner: c.get('user'), set: body.set };
-    const answer = await ask(entry.owner, (id) => ({ type: 'notes-change', id, set: body.set, change: body.change }));
+    const { change } = body;
+    if ((change.do === 'ids' || change.do === 'link') && workspaceStatus(server, entry.owner).online && !server.triggers.knows(entry.owner, 'notes-entries')) return beforeShown(c);
+    if (change.do === 'link') {
+      // Only a page or a note that the person sees; every other one is answered alike.
+      const far = farIn(change.to)!;
+      if (!server.entryShares.sees(entry.owner, far.owner, far.entry)) return apiError(c, 404, 'notes_gone', 'nobody shows you this note');
+    }
+    // What of these notes others see: right before the change and right after it.
+    const shown = server.entryShares.entriesOf(entry.owner, entry.set);
+    const answer = await ask(entry.owner, (id) => ({ type: 'notes-change', id, set: body.set, change, ...(shown.length > 0 && { shown }) }));
     if (isUnanswered(answer)) return unanswered(c, answer);
-    const page = pageAnswer.safeParse(answer);
-    return page.success ? c.json(pageFor({ user: c.get('user') }, entry, page.data.page)) : refusal(c, entry, answer);
+    const changed = changedAnswer.safeParse(answer);
+    if (!changed.success) {
+      // Some of it may have been done.
+      void checkShown(server, entry.owner);
+      return refusal(c, entry, answer);
+    }
+    const { page, was = [], now = [] } = changed.data;
+    // Without the two (a workspace that went back to an older version) nothing is known to be there any more.
+    if (shown.length > 0) server.entryShares.follow(entry.owner, entry.set, shown, was, now);
+    return c.json(pageFor({ user: c.get('user') }, entry, page, page ? await readersOf(entry, page.path, now) : []));
+  });
+
+  // --- what others see of them ----------------------------------------------------------------------
+
+  const beforeShown = (c: Context<Env>) => apiError(c, 409, 'runner_before_shown', 'your workspace runs a version from before notes could be shown to others; it needs an update');
+
+  app.get('/api/notes/shown', (c) => {
+    if (c.get('auth') !== 'session') return apiError(c, 403, 'token_not_allowed', 'only the person, on the page, sees whom they show notes to');
+    const user = c.get('user');
+    const shown = server.entryShares.overview(user);
+    const listed = new Set(shown.map((person) => person.id));
+    return c.json({ shown, known: server.sharing.known(user).filter((person) => !listed.has(person.id)) } satisfies ShownNotesResponse);
+  });
+
+  app.post('/api/notes/show', bodyMax(64 * 1024, 'the body is too large'), async (c) => {
+    const refused = refusedFor(c);
+    if (refused) return refused;
+    const body = await readBody(c, showBody);
+    if (body instanceof Response) return body;
+    const { set, path } = body;
+    const owner = c.get('user');
+    if (!server.accounts.person(owner)) return apiError(c, 409, 'people_only', 'only a person shows their notes to somebody, not a page account');
+    const person = normalizeHandle(body.person);
+    if (person === owner) return apiError(c, 400, 'own_notes', 'you always see your own notes');
+    const blocked = server.handleMisses.tooMany(c, [person], (handle) => server.sharing.knows(owner, handle) || server.entryShares.knows(owner, handle));
+    if (blocked) return blocked;
+    // A page account is nobody here, as everywhere a person is named.
+    if (!server.accounts.person(person)) return server.handleMisses.unknown(c, person);
+    await server.sleep.awake(owner, 'notes');
+    if (workspaceStatus(server, owner).online && !server.triggers.knows(owner, 'notes-entries')) return beforeShown(c);
+    const answer = await ask(owner, (id) => ({ type: 'notes-entries', id, set, path }));
+    if (isUnanswered(answer)) return unanswered(c, answer);
+    const found = entriesAnswer.safeParse(answer);
+    if (!found.success) return refusal(c, { owner, set }, answer);
+    const page = found.data.pages.find((one) => one.path === path);
+    // Another word of the page than those the person had before them: they look again.
+    const changed = () => apiError(c, 409, 'notes_changed', REFUSED.changed[2]);
+    if (!page) return apiError(c, ...REFUSED.gone);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    if (page.sha !== body.sha) return changed();
+    switch (server.entryShares.show(owner, person, set, page, body.facts, body.beside ?? null)) {
+      case 'changed':
+        return changed();
+      case 'never':
+        return apiError(c, 409, 'not_wanted', 'this person does not want to be shown notes by you');
+      case 'too_many_people':
+        return apiError(c, 409, 'too_many_readers', `you can show notes to at most ${PEOPLE_PER_OWNER} people`);
+      case 'too_many_entries':
+        return apiError(c, 409, 'too_many_shown', `you can show one person at most ${ENTRIES_PER_PERSON} notes`);
+      case 'too_long':
+        return apiError(c, 409, 'note_too_long', `a note that is shown has at most ${NOTE_LIMITS.fact} characters`);
+      case 'ok':
+        return c.json({ readers: server.entryShares.readers(owner, set, page) } satisfies NoteReadersResponse);
+    }
+  });
+
+  // Ending it needs no workspace, and answers the same whoever the handle is.
+  app.post('/api/notes/unshow', small, async (c) => {
+    if (c.get('auth') !== 'session') return apiError(c, 403, 'token_not_allowed', 'only the person, on the page, ends what they show');
+    const body = await readBody(c, unshowBody);
+    if (body instanceof Response) return body;
+    server.entryShares.stop(c.get('user'), normalizeHandle(body.person), body.entry);
+    return c.json({ ok: true });
   });
 
   // The tile that shows what the assistant knows, onto the person's board: the runner writes it, and its

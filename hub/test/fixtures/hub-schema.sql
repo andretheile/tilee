@@ -1,4 +1,4 @@
--- user_version 74
+-- user_version 75
 
 -- index ask_people_by_person on ask_people
 CREATE INDEX ask_people_by_person ON ask_people (person_id);
@@ -71,6 +71,12 @@ CREATE INDEX device_outbox_due ON device_outbox (due_at) WHERE sending = 0;
 
 -- index devices_by_user on devices
 CREATE INDEX devices_by_user ON devices (user_id);
+
+-- index entry_share_people_by_person on entry_share_people
+CREATE INDEX entry_share_people_by_person ON entry_share_people (person_id);
+
+-- index entry_shares_by_person on entry_shares
+CREATE INDEX entry_shares_by_person ON entry_shares (person_id, owner_id);
 
 -- index fit_rules_by_user on fit_rules
 CREATE INDEX fit_rules_by_user ON fit_rules (user_id);
@@ -266,6 +272,10 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 -- index sqlite_autoindex_devices_2 on devices
 
 -- index sqlite_autoindex_embed_hosts_1 on embed_hosts
+
+-- index sqlite_autoindex_entry_share_people_1 on entry_share_people
+
+-- index sqlite_autoindex_entry_shares_1 on entry_shares
 
 -- index sqlite_autoindex_fit_rules_1 on fit_rules
 
@@ -873,6 +883,27 @@ CREATE TABLE embed_hosts (
     host     TEXT NOT NULL,
     added_at TEXT NOT NULL,
     PRIMARY KEY (user_id, host)
+  ) STRICT;
+
+-- table entry_share_people on entry_share_people
+CREATE TABLE entry_share_people (
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    answer    TEXT NOT NULL CHECK (answer IN ('asked', 'yes', 'never')),
+    asked_at  TEXT NOT NULL,
+    PRIMARY KEY (owner_id, person_id),
+    CHECK (person_id <> owner_id)
+  ) STRICT;
+
+-- table entry_shares on entry_shares
+CREATE TABLE entry_shares (
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    entry     TEXT NOT NULL,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    sha       TEXT NOT NULL,
+    since     TEXT NOT NULL,
+    PRIMARY KEY (owner_id, entry, person_id),
+    CHECK (person_id <> owner_id)
   ) STRICT;
 
 -- table fit_rules on fit_rules

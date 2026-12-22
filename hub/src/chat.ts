@@ -816,6 +816,12 @@ export class ChatHub {
     return row !== null && conversationMode(conversationOf(row.conversation)) === 'assistant';
   }
 
+  /** Whether run `id` is one of the user's in the chat of their board: no tile's chat, no routine's run, no builder's. */
+  isBoardChatRun(user: string, id: string): boolean {
+    const row = this.#run(user, id);
+    return row !== null && row.conversation === 'assistant' && row.routine_id === null;
+  }
+
   /** Runs waiting for their turn in a conversation. */
   queued(user: string, conversation: Conversation): number {
     const row = this.#db

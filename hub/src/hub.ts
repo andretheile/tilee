@@ -73,7 +73,9 @@ import { ProvisionHub, type ProvisionTimes } from './provisioning.ts';
 import { PushStore } from './push.ts';
 import { JobHub } from './jobs.ts';
 import { AssistantGrantStore } from './assistant-grants.ts';
-import { NotesHub } from './notes-api.ts';
+import { checkShown, NotesHub } from './notes-api.ts';
+import { EntryShares } from './entry-shares.ts';
+import { HandleMisses } from './handle-misses.ts';
 import { TablesAndKeptHub } from './tables-and-kept.ts';
 import { QueryHub } from './queries.ts';
 import { UsageStore } from './usage.ts';
@@ -324,6 +326,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
   // before a text's addresses were reserved keeps its handle, the address is the text's, and the start
   // names the account.
   logOperatorTexts(config, accounts, log);
+  /** Of what this account shows of its notes, what is no longer in them goes. */
+  const lookAtShown = (user: string) => void checkShown(parts, user).catch((error: unknown) => (options.log ?? console.error)(`shown.check ${(error as Error).name}`));
   const triggers = new TriggerHub({
     timeoutMs: options.triggerTimeoutMs,
     onOutcome: (user, outcome, record, timedOut) => {
@@ -396,6 +400,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         parts.channels.runnerBack(user);
         // What a source published while the workspace slept goes now.
         parts.publishes.dispatch(user);
+        // What it deleted meanwhile, nobody else sees any more.
+        lookAtShown(user);
       }
       else {
         parts.logins.workspaceOffline(user);
@@ -447,6 +453,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       parts.channels.runEnded(user, run);
       // An app's tool call that waits for this run goes on.
       parts.mcpWaits?.ended(user, run.id);
+      // It may have deleted a note that somebody else sees.
+      lookAtShown(user);
     },
     proposals: (user, run) => parts.routines.proposedBy(user, run).length,
     // An answer says what its run changed in tiles, those shared with the person included.
@@ -743,6 +751,18 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         if (event === 'assistant-grants') noticesChanged(bus, user);
       }, now: options.now }),
     notes: new NotesHub({ db, now: options.now }),
+    entryShares: new EntryShares({
+      db,
+      store,
+      accounts,
+      now: options.now,
+      changed: (owner, people) => {
+        for (const user of new Set([owner, ...people])) bus.publish(user, { event: 'shown-notes', data: {} });
+        // Being shown something is asked in the bell, until there is an answer or nothing left to look at.
+        for (const person of people) noticesChanged(bus, person);
+      },
+    }),
+    handleMisses: new HandleMisses(),
     jobs: new JobHub({
       db,
       triggers,
@@ -1406,7 +1426,13 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         oauthSweep.unref();
       }
 
-      earlierSweep = setInterval(() => void context.store.sweepEarlier(), EARLIER_SWEEP_MS);
+      // Copies of notes that nobody sees any more: what a hub that stopped in between left behind.
+      const sweepShown = () => void server?.entryShares.sweep().catch((error: unknown) => (options.log ?? console.error)(`shown.sweep ${(error as Error).name}`));
+      sweepShown();
+      earlierSweep = setInterval(() => {
+        void context.store.sweepEarlier();
+        sweepShown();
+      }, EARLIER_SWEEP_MS);
       earlierSweep.unref();
 
       // The collector of a tile's libraries, and the round that tries again what failed for a while.

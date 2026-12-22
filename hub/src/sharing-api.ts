@@ -32,7 +32,6 @@ import {
   sharedWidgetNow,
   sharedWithMe,
 } from './shares.ts';
-import { FailureLimiter } from './limiter.ts';
 import { lookedToo } from './tile-news-api.ts';
 import { isEmptyAudience, LIST_MAX_MEMBERS, LIST_NAME_MAX, LISTS_PER_USER, PERSONS_PER_TILE, sharedByName, type AudienceRecord } from './sharing.ts';
 import { madeForPeople, namedPeople, notifyPeople, originPending, settlePeople, whosePage } from './people.ts';
@@ -56,11 +55,6 @@ import {
 } from './shared/types.ts';
 
 const MAX_BODY_BYTES = 16 * 1024;
-/**
- * How many handles that nobody has one account may name in an hour, on the lists page and in a tile's
- * Share together: enough for typing mistakes, too few to find out who has an account here.
- */
-const HANDLE_MISSES_PER_HOUR = 30;
 /** The most tiles one call shares: more than a folder holds. */
 const SHARE_MANY_MAX = 100;
 
@@ -118,22 +112,8 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
   const limit = bodyMax(MAX_BODY_BYTES, 'the body is too large');
 
   const unknownList = (c: Context) => apiError(c, 404, 'unknown_list', 'there is no such list');
-  // Handles: every way to name a person by their handle answers alike, with one count of misses.
-  const misses = new FailureLimiter(HANDLE_MISSES_PER_HOUR, 60 * 60_000, Date.now, 10_000, 'forget');
-  const unknownUser = (c: Context<Env>, handle: string) => {
-    misses.fail(c.get('user'));
-    return apiError(c, 404, 'unknown_user', `there is no user "${handle.slice(0, 40)}"`);
-  };
-  /**
-   * After too many handles nobody has, no new one is looked up for a while, whether somebody has it or
-   * not, so that the refusal tells nothing; the people the owner knows already are still taken.
-   */
-  const tooManyMisses = (c: Context<Env>, handles: readonly string[]): Response | null => {
-    const owner = c.get('user');
-    if (!misses.blocked(owner) || handles.every((handle) => handle === owner || sharing.knows(owner, handle))) return null;
-    c.header('Retry-After', String(Math.max(1, Math.ceil(misses.retryAfterMs(owner) / 1000))));
-    return apiError(c, 429, 'too_many_handles', 'you named many handles that nobody has here; try again later');
-  };
+  const unknownUser = (c: Context<Env>, handle: string) => server.handleMisses.unknown(c, handle);
+  const tooManyMisses = (c: Context<Env>, handles: readonly string[]) => server.handleMisses.tooMany(c, handles, (handle) => sharing.knows(c.get('user'), handle));
   const ownHandle = (c: Context) => apiError(c, 400, 'own_tile', 'you always see your own widgets; share them with other people');
   const tooManyPersons = (c: Context) => apiError(c, 409, 'too_many_persons', `a tile can be shared with at most ${PERSONS_PER_TILE} people one by one; make a list of them`);
 

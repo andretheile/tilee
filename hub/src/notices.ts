@@ -522,6 +522,9 @@ export class NoticeStore {
     for (const { key, at, prepared } of await server.asks.preparedWaiting(account)) add('waiting', key, at, { kind: 'ask-prepared', prepared, tile: { widget: prepared.ref, title: prepared.title } });
     for (const { key, at, ask } of await server.asks.ended(account)) add('new', key, at, { kind: 'ask-ended', ...asked(ask) });
 
+    // --- somebody wants to show it notes: asked once, until it answers.
+    for (const { owner, pages, at } of server.entryShares.offers(account).slice(0, PER_KIND)) add('waiting', `shown:${owner.id}:${at}`, at, { kind: 'shown-notes', owner, pages });
+
     // --- the account's gallery proposals that were answered.
     if (server.proposals) {
       const answered = this.#db

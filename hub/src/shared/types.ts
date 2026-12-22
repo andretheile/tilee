@@ -10,7 +10,7 @@ import type { JobAsk } from '@tilee/rules/job-ask';
 import type { RefreshWindow } from '@tilee/rules/refresh-window';
 import type { DeclaredSetting, SettingWords } from '@tilee/rules/project-settings';
 import { PROJECT_NAME_PATTERN, projectNameReserved } from '@tilee/rules/project-request';
-import type { NOTE_LIMITS, NotePageShown, NotesOutline } from '@tilee/rules/note-types';
+import type { NOTE_LIMITS, NotePageShown, NotesOutline, PageKind, ShownFact, ShownHead } from '@tilee/rules/note-types';
 
 export type { RefreshWindow } from '@tilee/rules/refresh-window';
 export type { ChangedThings, DataChanges, ListChanges } from '@tilee/rules/data-changes';
@@ -19,7 +19,8 @@ export { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitRule, ty
 import type { TileKind } from '@tilee/rules/tile-kinds';
 export { hasOwnPage, tileKind, tileReach, type TileKind, type TileReach } from '@tilee/rules/tile-kinds';
 
-export type { CheckedNote, NoteChange, NoteCheck as NoteQuestion, NoteChecks, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind } from '@tilee/rules/note-types';
+export type { CheckedNote, NoteChange, NoteCheck as NoteQuestion, NoteChecks, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind, ShownHead } from '@tilee/rules/note-types';
+export { farIn } from '@tilee/rules/note-types';
 export { stampOf, thingIn, tileIn, type Thing, type TileAddress } from '@tilee/rules/note-tiles';
 
 // The board's model has its home in rules/board-rules.ts, which the runner applies too.
@@ -2495,7 +2496,64 @@ export interface NoteRun {
 export interface NotePageResponse {
   page: NotePageShown | null;
   runs: Record<string, NoteRun>;
+  /** Who else sees anything of this page; left out when nobody does. */
+  readers?: NoteReader[];
 }
+
+/** Somebody the person shows a page to, and what they see of it. */
+export interface NoteReader {
+  id: string;
+  name: string;
+  /** The title, kind and first words they still see, where the page has others by now; null: as it is. */
+  head: ShownHead | null;
+  /** The notes they see, by their ids: null as it is now, else the older words they still see, until the person says that they may see the new ones. */
+  facts: Record<string, string | null>;
+}
+
+/** The answer to `POST /api/notes/show`: who sees anything of that page now. */
+export interface NoteReadersResponse {
+  readers: NoteReader[];
+}
+
+/** Somebody the person shows notes to, with the pages: what the hub knows without asking the workspace. */
+export interface ShownToPerson {
+  id: string;
+  name: string;
+  pages: { id: string; set: string | null; title: string; kind: PageKind; facts: number }[];
+}
+
+/** `GET /api/notes/shown`: whom the person shows notes to, and whom else they know by name, to choose from. */
+export interface ShownNotesResponse {
+  shown: ShownToPerson[];
+  known: AccountUser[];
+}
+
+/** A page of somebody else's notes, with what this reader sees of it and the links between such pages. */
+export interface ShownNotePage extends ShownHead {
+  id: string;
+  facts: (Omit<ShownFact, 'page'> & { id: string })[];
+}
+
+/** Somebody wants to show the person notes: how many pages, and nothing of what is on them. */
+export interface ShownOffer {
+  owner: AccountUser;
+  pages: number;
+  at: string;
+}
+
+/** `GET /api/shown-notes`, and the answer to every `PUT /api/shown-notes/:owner`. */
+export interface NotesFromOthersResponse {
+  offers: ShownOffer[];
+  from: { owner: AccountUser; pages: ShownNotePage[] }[];
+  /** From whom the person wants to be shown nothing. */
+  never: AccountUser[];
+}
+
+/** `GET /api/workspace/shown-notes`: the pages others show the person, for the assistant of their board. */
+export type ShownNotesOfRun = Pick<NotesFromOthersResponse, 'from'>;
+
+/** What a person says to being shown notes: look at them, not these, nothing from this person any more, or that they may ask again. */
+export type ShownAnswer = 'look' | 'stop' | 'never' | 'again';
 
 /** How an assistant should be, in the person's words: the board's (`set` null), a tile's or a folder's. */
 export interface AssistantWish {
@@ -2912,6 +2970,7 @@ export type TriggerType =
   // The person looks at their assistants' notes, or changes something there.
   | 'notes-list'
   | 'notes-page'
+  | 'notes-entries'
   | 'notes-change'
   // A connector: the tiles it runs, or the addresses they reach, changed.
   | 'tiles';
@@ -4867,6 +4926,8 @@ export type NoticeFacts =
   | { kind: 'ask'; ask: Ask; tile: NoticeTile }
   /** A routine prepared a question for the account to send. */
   | { kind: 'ask-prepared'; prepared: PreparedAsk; tile: NoticeTile }
+  /** Somebody wants to show the account pages of their notes: how many, and no word of them. No device is told of it. */
+  | { kind: 'shown-notes'; owner: AccountUser; pages: number }
   // Problems.
   | { kind: 'workspace-failed' }
   | { kind: 'wake-failed'; reason: 'start' | 'full' }
@@ -4905,7 +4966,7 @@ export type NoticeFacts =
 
 export type NoticeKind = NoticeFacts['kind'];
 
-/** The kinds of the group Waiting (notices.ts lists each only there): what a person's devices are told of (device-waits.ts). */
+/** The kinds of the group Waiting (notices.ts lists each only there) that a person's devices are told of (device-waits.ts): all but `shown-notes`, which can wait until they look. */
 export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'proposed-data', 'signin', 'terms', 'address', 'ask', 'ask-prepared'] as const satisfies readonly NoticeKind[];
 export type WaitingNoticeKind = (typeof NOTICE_WAITING_KINDS)[number];
 /** An entry of the group Waiting. */
@@ -4957,6 +5018,8 @@ export type HubEvent =
   | { event: 'trigger'; data: TriggerOutcome }
   | { event: 'shares'; data: Record<string, never> }
   | { event: 'shared'; data: Record<string, never> }
+  /** What others show the person of their notes changed, or whom the person shows theirs. */
+  | { event: 'shown-notes'; data: Record<string, never> }
   | { event: 'shared-widget'; data: { ref: string; revision: string } }
   | { event: 'shared-data'; data: { ref: string; data: unknown; updatedAt: string; by: DataBy } }
   | { event: 'agents'; data: Record<string, never> }

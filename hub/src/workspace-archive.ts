@@ -769,6 +769,7 @@ function accountHasHubContent(db: DatabaseSync, store: DataStore, account: strin
     ['lists', 'owner_id'],
     ['audience_lists', 'owner_id'],
     ['person_shares', 'owner_id'],
+    ['entry_shares', 'owner_id'],
     ['instance_shares', 'owner_id'],
     ['page_shares', 'owner_id'],
     ['public_links', 'owner_id'],
@@ -1136,6 +1137,9 @@ export function importAccountArchive(
       ['page_shares', 'owner_id'],
       ['public_links', 'owner_id'],
       ['share_log', 'owner_id'],
+      // The notes it showed to others: an archive names nobody who saw any, and these are other notes.
+      // What people answered to being shown some stays: a "never" is theirs.
+      ['entry_shares', 'owner_id'],
       // Questions about the tiles it had, and what others stopped of them; an archive has neither.
       ['asks', 'owner_id'],
       ['ask_tile_stops', 'owner_id'],

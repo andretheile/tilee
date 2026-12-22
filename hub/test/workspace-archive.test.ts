@@ -10,6 +10,7 @@ import type { FitRule } from '@tilee/rules/fits';
 import { AccountStore, openHubDb } from '../src/accounts.ts';
 import { runAdmin } from '../src/admin-commands.ts';
 import { AgentStore } from '../src/agents.ts';
+import { EntryShares } from '../src/entry-shares.ts';
 import { PageStore } from '../src/pages.ts';
 import { hashPassword, hashSecret } from '../src/secrets.ts';
 import { SecretReports } from '../src/secret-reports.ts';
@@ -95,6 +96,10 @@ async function aliceOnA(): Promise<{ dir: string; publicToken: string; pushToken
       JSON.stringify({ assistant: 'open', routine: 'search', sites: [] }),
     );
     db.prepare("INSERT INTO agent_access (user_id, agent, stay, signed_in_until, counting, paused, paused_until) VALUES ('alice', 'claude', '4', '2099-01-01T00:00:00.000Z', 1, 0, NULL), ('alice', 'codex', '1', '2020-01-01T00:00:00.000Z', 1, 0, NULL)").run();
+    // Notes she shows to bob: an archive holds neither the words nor who sees them.
+    const shares = new EntryShares({ db, store, accounts: new AccountStore(db), changed: () => {} });
+    shares.show('alice', 'bob', null, { path: 'x.md', sha: 'a'.repeat(64), id: 'p-shown001', head: { title: 'Shown page', kind: 'topic', about: '' }, facts: [{ id: 'f-shown001', page: 'p-shown001', date: null, text: 'Shown note', links: [] }] }, ['f-shown001']);
+    shares.answer('bob', 'alice', 'look');
     const pushToken = 'p'.repeat(43);
     db.prepare("INSERT INTO push_addresses (owner_id, widget, token, hash, created_at) VALUES ('alice', 'tasks', ?, ?, '2026-12-01T12:00:00.000Z')").run(pushToken, hashSecret(pushToken));
     return { dir, publicToken, pushToken };
@@ -116,6 +121,7 @@ describe('what an archive of the hub holds', () => {
     const full = admin(dir, ['export-account', 'alice', '--with-tokens', '--with-logins']);
     expect(full.code, full.err).toBe(0);
     for (const now of [publicToken, pushToken, 'sess-1', '2099-01-01']) expect(full.out).toContain(now);
+    for (const words of ['Shown page', 'Shown note', 'p-shown001', 'f-shown001', 'entry_share']) expect(plain.out + full.out).not.toContain(words);
     // The login of codex ran out: named, so that the export leaves its home out.
     expect(JSON.parse(full.err).summary.loginsEnded).toEqual(['codex']);
     // The role of an agent's answer is the agent's, not a notice.

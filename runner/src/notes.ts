@@ -7,7 +7,16 @@
 //                                      what only the person can decide about them, where what a tile
 //                                      said that others may change too (`theirs`) counts as somebody else's
 //   notes-page   { id, set, path }     one page
-//   notes-change { id, set, change }   the person changed or deleted something, or answered a suggestion
+//   notes-entries { id, set, path?, entries? }
+//                                      a page, or those that hold any of `entries` (ids of pages and
+//                                      facts), as somebody else could be shown them (note-types.ts,
+//                                      PageEntries): what the hub copies when the person shows it, and how
+//                                      it learns that something it shows is another one now, or gone
+//   notes-change { id, set, change, shown? }
+//                                      the person changed or deleted something, or answered a suggestion.
+//                                      `shown`: the ids of what somebody else sees of this set; what those
+//                                      entries were right before the change and right after it comes with the
+//                                      page (`was`, `now`), read while no run can write in between
 //
 // Each is answered once, on POST /api/workspace/notes-answers/:id. The notes stay in the workspace: the
 // hub passes an answer to the person's page and keeps nothing of it, and neither log names a file or a
@@ -29,8 +38,8 @@
 //   that is whoever asks for the set the entry is in; the hub has let only the owner ask.
 
 import {
-  aboutOf, checksOf, factsOf, findFact, fromOthers, isNotePath, markedNote, MARKS_FILE, marksText, NOTE_LIMITS, noteHash, noteLine, pageFinder, pageText, parseMarks, parsePage, repaired, sameMark, titleOf, withChange, withoutFact,
-  type NoteChange, type NoteChecks, type NoteEntry, type NoteFact, type NoteLeft, type NoteMark, type NoteMarks, type NotePage, type NotePageShown, type NoteRefusal, type NotesOutline,
+  aboutOf, checksOf, factsOf, farIn, findFact, fromOthers, isNotePath, markedNote, MARKS_FILE, marksText, NOTE_LIMITS, noteHash, noteLine, pageFinder, pageText, parseMarks, parsePage, repaired, repeatedIds, sameMark, titleOf, withChange, withFact, withoutFact,
+  type NoteChange, type NoteChecks, type NoteEntry, type NoteFact, type NoteLeft, type NoteMark, type NoteMarks, type NotePage, type NotePageShown, type NoteRefusal, type NotesOutline, type PageEntries,
 } from '@tilee/rules/note-pages';
 import { tileAddressText, tileIn } from '@tilee/rules/note-tiles';
 import { WIDGET_NAME_PATTERN } from '@tilee/rules/board-rules';
@@ -95,9 +104,9 @@ interface NotesOptions {
 }
 
 export class Notes {
-  static readonly TRIGGERS: ReadonlySet<string> = new Set(['notes-list', 'notes-page', 'notes-change']);
+  static readonly TRIGGERS: ReadonlySet<string> = new Set(['notes-list', 'notes-page', 'notes-entries', 'notes-change']);
   /** Only a look: no reason to say no to `sleep`, nor one to wake. */
-  static readonly QUERIES: readonly string[] = ['notes-list', 'notes-page'];
+  static readonly QUERIES: readonly string[] = ['notes-list', 'notes-page', 'notes-entries'];
 
   private readonly opts: NotesOptions;
   /** Suggestions that went with a note since the runner started, by their set, with the place each had, in case the note comes back. */
@@ -115,7 +124,8 @@ export class Notes {
       if (set !== null && (typeof set !== 'string' || !WIDGET_NAME_PATTERN.test(set))) throw new Refusal('invalid', 'not the notes of a tile, a folder or the board');
       if (trigger.type === 'notes-list') answer = { outline: await this.outline(set, trigger.check === true ? new Set(Array.isArray(trigger.theirs) ? (trigger.theirs as unknown[]).map(String) : []) : null, trigger.tiles === true) };
       else if (trigger.type === 'notes-page') answer = { page: this.shown(await this.read(set), trigger.path) };
-      else answer = await this.change(set, trigger.change as NoteChange);
+      else if (trigger.type === 'notes-entries') answer = { pages: this.entries(set, await this.read(set), trigger.path, Array.isArray(trigger.entries) ? new Set((trigger.entries as unknown[]).map(String)) : null) };
+      else answer = await this.change(set, trigger.change as NoteChange, Array.isArray(trigger.shown) ? new Set((trigger.shown as unknown[]).map(String)) : null);
     } catch (error) {
       // The words of a failure may name a file: only its code goes on.
       const code = error instanceof Refusal ? error.code : 'unavailable';
@@ -214,12 +224,48 @@ export class Notes {
     };
   }
 
-  private async change(set: SetKey, change: NoteChange): Promise<Record<string, unknown>> {
+  /**
+   * The page at `path` with all its facts, or every page that holds one of `wanted`, with those alone.
+   * A link leads to the page it means, by that page's id; one to anything else is left out. `once`: without
+   * those whose id stands at a second text too, which would have it when the first one goes.
+   */
+  private entries(set: SetKey, notes: NoteSet, path: unknown, wanted: ReadonlySet<string> | null, once = false): PageEntries[] {
+    const files = notes.files.filter((file) => mayRead({ set }, file));
+    const linked = pageFinder(files);
+    return files.flatMap((file): PageEntries[] => {
+      const { id, page, path: at } = file;
+      if (id === null || !page.isPage || (wanted === null && at !== path)) return [];
+      const twice = once ? repeatedIds(page) : null;
+      const facts = file.facts.filter((fact) => fact.id !== null && (wanted === null || wanted.has(fact.id)) && !twice?.has(fact.id));
+      if (wanted !== null && facts.length === 0 && !wanted.has(id)) return [];
+      return [
+        {
+          path: at,
+          sha: noteHash(file.text),
+          id,
+          head: { title: file.title, kind: page.kind, about: aboutOf(page) },
+          facts: facts.map((fact) => ({
+            id: fact.id!,
+            page: id,
+            date: fact.date,
+            text: fact.text,
+            links: fact.links.flatMap(({ to, why, needs }) => {
+              const other = linked(to);
+              return other && other !== file && other.id !== null && other.page.isPage ? [{ to: other.id, why, needs }] : [];
+            }),
+          })),
+        },
+      ];
+    });
+  }
+
+  private async change(set: SetKey, change: NoteChange, shown: ReadonlySet<string> | null): Promise<Record<string, unknown>> {
     const done = await this.opts.betweenRuns(async () => {
+      const was = shown && this.entries(set, await this.read(set), undefined, shown, true);
       const answer = await this.make(set, change);
       if (change.do === 'clear') this.gone.delete(set);
       else if (!('error' in answer)) await this.suggestions(set);
-      return answer;
+      return shown && !('error' in answer) ? { ...answer, was, now: this.entries(set, await this.read(set), undefined, shown) } : answer;
     });
     return done === 'working' ? refused('working') : done;
   }
@@ -262,6 +308,15 @@ export class Notes {
       return this.write(notes, set, change.path, change.text.replace(/\r\n?/g, '\n'));
     }
     if (!file) throw new Refusal('gone', 'it is no longer there');
+    if (change.do === 'ids' || change.do === 'link') {
+      if (!/\.md$/.test(file.path)) throw new Refusal('invalid', 'not a page');
+      const page = repaired(file.page, file.name);
+      if (change.do === 'ids') return noteHash(file.text) === change.sha ? this.write(notes, set, file.path, pageText(page)) : this.changed(notes, file);
+      const [text, why] = [noteLine(String(change.text), NOTE_LIMITS.fact), noteLine(String(change.why).replace(/[[\]|]/g, ' '), NOTE_LIMITS.why)];
+      if (!text || farIn(String(change.to)) === null) throw new Refusal('invalid', 'not a link');
+      const fact = { date: this.opts.today(), text, links: [{ to: change.to, why, needs: false }], source: 'you', run: null, other: false };
+      return this.write(notes, set, file.path, pageText(withFact(page, fact).page));
+    }
     if (!change.fact || typeof change.fact.sha !== 'string') throw new Refusal('invalid', 'not a note');
     const at = findFact(file.page, change.fact);
     if (at === 'changed') return this.changed(notes, file);

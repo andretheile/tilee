@@ -1907,6 +1907,33 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE routines ADD COLUMN tidies INTEGER NOT NULL DEFAULT 0 CHECK (tidies IN (0, 1));
   `,
+  // 75: single notes that a person shows to others (entry-shares.ts). entry_shares: that `person_id` may
+  // see the entry `entry` of `owner_id`'s notes, a page's head (`p-…`) or a fact (`f-…`), in the words whose
+  // hash is `sha`, and since when. The words are no part of it: a copy of them stands in the owner's
+  // data.sqlite (shown_notes), and a right without its copy shows nothing. entry_share_people: what a
+  // person answered to being shown notes by this owner: `asked` (not yet), `yes`, or `never` (nothing from
+  // this person). Both go with either account. A hub that does not know the tables shows nobody anything.
+  `
+  CREATE TABLE entry_shares (
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    entry     TEXT NOT NULL,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    sha       TEXT NOT NULL,
+    since     TEXT NOT NULL,
+    PRIMARY KEY (owner_id, entry, person_id),
+    CHECK (person_id <> owner_id)
+  ) STRICT;
+  CREATE INDEX entry_shares_by_person ON entry_shares (person_id, owner_id);
+  CREATE TABLE entry_share_people (
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    answer    TEXT NOT NULL CHECK (answer IN ('asked', 'yes', 'never')),
+    asked_at  TEXT NOT NULL,
+    PRIMARY KEY (owner_id, person_id),
+    CHECK (person_id <> owner_id)
+  ) STRICT;
+  CREATE INDEX entry_share_people_by_person ON entry_share_people (person_id);
+  `,
 ];
 
 /** The schema version this code works with. */

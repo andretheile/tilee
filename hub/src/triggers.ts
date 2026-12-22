@@ -240,7 +240,10 @@ export type DirectTrigger =
    */
   | { type: 'notes-list'; id: string; set: string | null; check: true; tiles: true; theirs: string[] }
   | { type: 'notes-page'; id: string; set: string | null; path: string }
-  | { type: 'notes-change'; id: string; set: string | null; change: NoteChange }
+  /** One page, or those that hold any of `entries`, as somebody else could be shown them (entry-shares.ts). */
+  | { type: 'notes-entries'; id: string; set: string | null; path?: string; entries?: string[] }
+  /** `shown`: what is shown of this set to anybody; the answer says what it was before the change, and is after it. */
+  | { type: 'notes-change'; id: string; set: string | null; change: NoteChange; shown?: string[] }
   /**
    * The person agreed to a project's request; the request's own
    * row, answered on POST /api/workspace/projects/requests/:id/done. `id` is the request's.

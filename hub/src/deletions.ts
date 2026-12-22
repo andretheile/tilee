@@ -719,6 +719,8 @@ export class AccountDeletions {
     const jobs = (db.prepare('SELECT id FROM workspace_jobs WHERE handle = ? AND id != ?').all(user, job) as { id: string }[]).map((r) => r.id);
     // Its questions and answers go with its row; those they concern hear of it once they are gone.
     const askedLeft = server.asks.leaving(user);
+    // So do the rights to notes it showed or was shown; the copies that only it saw go right after.
+    const notesLeft = server.entryShares.leaving(user);
     // What the step deletes is overwritten in the database's file, not only freed.
     secureDelete(db, () => transaction(db, () => {
       // The invitation it accepted is marked (its account deleted), and names it no more;
@@ -758,6 +760,7 @@ export class AccountDeletions {
       db.prepare('DELETE FROM users WHERE id = ?').run(user);
     }));
     askedLeft();
+    notesLeft();
     for (const id of jobs) server.provisioning?.forgetJob(id);
     return true;
   }

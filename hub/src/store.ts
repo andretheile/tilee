@@ -36,6 +36,9 @@
 // The same file keeps the contents the assistant proposed for tiles, the account's own and those shared
 // with it, until its person answers (proposed-data.ts). They do not count toward the limit either.
 //
+// The same file keeps a copy of the notes the account shows to others (shown-notes.ts), which only
+// entry-shares.ts asks for. They do not count toward the limit, and are never in an export.
+//
 // The same file keeps the last answer of each widget's query, so that a board
 // still shows something while its workspace restarts: per widget, query and parameters, the last
 // answer the database gave, with when it gave it. Nothing else of a query's rows is kept anywhere.
@@ -95,6 +98,7 @@ import {
   type ProposedAnswer,
   type ProposedRecord,
 } from './proposed-data.ts';
+import { allCopies, dropCopies, hasCopies, keepCopies, oneCopy, SHOWN_COLUMNS, SHOWN_SCHEMA, type ShownCopy } from './shown-notes.ts';
 import { Database } from './sqlite-db.ts';
 import { scrubFile, type ScrubAnswer } from './sqlite-scrub.ts';
 import { WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN } from './shared/types.ts';
@@ -274,7 +278,7 @@ const SCHEMA = `
     routine_title TEXT,
     at            TEXT
   ) STRICT;
-${EARLIER_SCHEMA}${PROPOSED_SCHEMA}`;
+${EARLIER_SCHEMA}${PROPOSED_SCHEMA}${SHOWN_SCHEMA}`;
 
 /** The columns of each table of SCHEMA. */
 const COLUMNS: Record<string, readonly string[]> = {
@@ -286,6 +290,7 @@ const COLUMNS: Record<string, readonly string[]> = {
   board_arranged: ['id', 'day', 'writes', 'entries', 'run', 'routine_id', 'routine_title', 'at'],
   ...EARLIER_COLUMNS,
   ...PROPOSED_COLUMNS,
+  ...SHOWN_COLUMNS,
 };
 
 /** What a file's tables lack of SCHEMA's columns, such as "widget_data without by_id, size"; null when nothing. */
@@ -562,6 +567,40 @@ export class DataStore {
     const closed = closeProposed(db, id, state);
     if (closed) this.#emptyLog(db);
     return closed;
+  }
+
+  // --- notes shown to others (shown-notes.ts) -----------------------------------------------------
+
+  /** One copy of what the user shows, in the words of this hash; null when there is none. */
+  shownCopy(user: string, entry: string, sha: string): ShownCopy | null {
+    return oneCopy(this.#db(user), entry, sha);
+  }
+
+  /** Every copy of what the user shows. */
+  shownCopies(user: string): ShownCopy[] {
+    return allCopies(this.#db(user));
+  }
+
+  /** Keeps `copies` beside those there are, and deletes every one that is not in `wanted` (`<entry> <sha>`), its bytes included. */
+  setShownCopies(user: string, copies: readonly ShownCopy[], wanted: readonly string[]): void {
+    const db = this.#db(user);
+    const gone = transaction(db, () => {
+      keepCopies(db, copies);
+      return dropCopies(db, wanted);
+    });
+    if (gone > 0) this.#emptyLog(db);
+  }
+
+  /** Accounts whose file holds a copy of anything: one file at a time, the loop let run between them. */
+  async withShownCopies(): Promise<string[]> {
+    const names = await fs.promises.readdir(path.join(this.#dataDir, 'users')).catch(() => [] as string[]);
+    const found: string[] = [];
+    for (const user of names) {
+      if (this.#closed) break;
+      if (USER_ID_PATTERN.test(user) && this.#inFile(user, (db) => (hasCopies(db) && db.prepare('SELECT 1 FROM shown_notes LIMIT 1').get() ? 1 : 0)) > 0) found.push(user);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    return found;
   }
 
   /**
@@ -920,6 +959,8 @@ export class DataStore {
       dropAll(db);
       // What was proposed was made from the data that is replaced.
       dropAllProposed(db);
+      // The notes it showed are those of the replaced workspace.
+      dropCopies(db, []);
       this.#unnamed.delete(user);
       const insertWidget = db.prepare('INSERT INTO widget_data (widget, json, updated_at, by_id, size, gone_since) VALUES (?, ?, ?, ?, ?, ?)');
       for (const item of data.widgets) {

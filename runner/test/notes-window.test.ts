@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { factsOf, marksText, NOTE_LIMITS, noteHash, parseMarks, parsePage, type NoteChange, type NoteChecks, type NoteMark, type NotePageShown, type NotesOutline } from '@tilee/rules/note-pages';
+import { factsOf, marksText, NOTE_LIMITS, noteHash, parseMarks, parsePage, type NoteChange, type NoteChecks, type NoteMark, type NotePageShown, type NotesOutline, type PageEntries } from '@tilee/rules/note-pages';
 import { plainExec, type Exec } from '../src/exec.ts';
 import { Notes } from '../src/notes.ts';
 import { RepoFiles } from '../src/repo-files.ts';
@@ -27,6 +27,9 @@ const SWIMMING = PAGE('p-swim0001', 'Swimming course', 'plan', '- 2026-12-11: Co
 interface Answer {
   outline?: NotesOutline;
   page?: NotePageShown | null;
+  pages?: PageEntries[];
+  was?: PageEntries[];
+  now?: PageEntries[];
   error?: { code: string; message: string };
 }
 
@@ -159,6 +162,68 @@ describe('the outline of a set and one page', () => {
     const some = await big.list('coach');
     expect(some.entries.length).toBe(Math.floor(NOTE_LIMITS.bytes / (60 * 1024)));
     expect((await big.change('coach', { do: 'text', path: 'one-more.md', sha: null, text: 'x'.repeat(60 * 1024) })).error?.code).toBe('limit');
+  });
+});
+
+describe('what somebody else can be shown', () => {
+  const OLD = '# Trips\n\n- 2026-12-01: By train.\n- By car. <!-- f-car00001 you -->\n- By bus. <!-- f-car00001 you -->\n';
+  const entries = async (s: ReturnType<typeof setup>, more: Record<string, unknown>) => (await s.ask('notes-entries', 'coach', more)).pages!;
+
+  it('is a page\'s head and its facts, each alone: no source, no run, and no link but to a page of the same notes', async () => {
+    const s = setup({ 'tiles/coach/emil.md': EMIL, 'tiles/coach/swimming.md': SWIMMING, 'tiles/savings/emil.md': EMIL });
+    expect(await entries(s, { path: 'emil.md' })).toEqual([
+      {
+        path: 'emil.md', sha: noteHash(EMIL), id: 'p-emil0001', head: { title: 'Emil', kind: 'person', about: 'Your son, five years old.' },
+        facts: [
+          { id: 'f-emil0001', page: 'p-emil0001', date: '2026-12-10', text: 'Swims on Thursdays.', links: [{ to: 'p-swim0001', why: 'his course', needs: false }] },
+          { id: 'f-emil0002', page: 'p-emil0001', date: '2026-12-12', text: 'Has a cold.', links: [] },
+        ],
+      },
+    ]);
+    // By their ids: the pages that hold any of them, with those alone; nothing of one that is not there, or of another set.
+    const some = await entries(s, { entries: ['f-emil0002', 'p-swim0001', 'f-nothere1'] });
+    expect(some.map((page) => [page.id, page.facts.map((fact) => fact.id)])).toEqual([['p-emil0001', ['f-emil0002']], ['p-swim0001', []]]);
+    expect(await entries(s, { entries: [] })).toEqual([]);
+    expect(await entries(s, { path: '../savings/emil.md' })).toEqual([]);
+  });
+
+  it('needs ids: a page without them is put into its form when the person asks for it, and from the text they saw', async () => {
+    const s = setup({ 'tiles/coach/trips.md': OLD, 'tiles/coach/old.txt': OLD });
+    expect(await entries(s, { path: 'trips.md' })).toEqual([]);
+    expect((await s.change('coach', { do: 'ids', path: 'trips.md', sha: noteHash('other') })).error?.code).toBe('changed');
+    expect(s.read('tiles/coach/trips.md')).toBe(OLD);
+    expect((await s.change('coach', { do: 'ids', path: 'trips.md', sha: noteHash(OLD) })).error).toBeUndefined();
+    const [page] = await entries(s, { path: 'trips.md' });
+    expect(page).toMatchObject({ head: { title: 'Trips', kind: 'topic' }, facts: [{ text: 'By train.' }, { id: 'f-car00001', text: 'By car.' }, { text: 'By bus.' }] });
+    expect(new Set(page!.facts.map((fact) => fact.id)).size).toBe(3);
+    expect((await s.change('coach', { do: 'ids', path: 'old.txt', sha: noteHash(OLD) })).error?.code).toBe('invalid');
+  });
+
+  it('comes with a change as it was right before and is right after it, without an id that stood at two texts', async () => {
+    const twice = EMIL.replace('- 2026-12-12', '- 2026-12-11: The code is 7731. <!-- f-emil0001 -->\n- 2026-12-12');
+    const s = setup({ 'tiles/coach/emil.md': EMIL, 'tiles/coach/swimming.md': SWIMMING });
+    const shown = ['p-emil0001', 'f-emil0001', 'f-swim0001'];
+    const text = (pages: PageEntries[] | undefined) => pages!.flatMap((page) => page.facts.map((fact) => `${fact.id} ${fact.text}`));
+    const { sha } = factOf(await s.page('coach', 'emil.md'), 'f-emil0001');
+    const changed = await s.ask('notes-change', 'coach', { change: { do: 'change', path: 'emil.md', fact: { id: 'f-emil0001', sha }, text: 'Swims on Fridays.' }, shown });
+    expect([text(changed.was), text(changed.now)]).toEqual([['f-emil0001 Swims on Thursdays.', 'f-swim0001 Costs 80 euros.'], ['f-emil0001 Swims on Fridays.', 'f-swim0001 Costs 80 euros.']]);
+    expect(changed.page?.id).toBe('p-emil0001');
+    // Nobody is shown anything: nothing more than the page.
+    expect(Object.keys(await s.change('coach', { do: 'text', path: 'emil.md', sha: noteHash(s.read('tiles/coach/emil.md')), text: twice }))).toEqual(['page']);
+    const gone = await s.ask('notes-change', 'coach', { change: { do: 'text', path: 'emil.md', sha: noteHash(twice), text: twice.replace(/^- 2026-12-10.*\n/m, '') }, shown });
+    expect([text(gone.was), text(gone.now)]).toEqual([['f-swim0001 Costs 80 euros.'], ['f-emil0001 The code is 7731.', 'f-swim0001 Costs 80 euros.']]);
+    const none = await s.ask('notes-change', 'coach', { change: { do: 'clear' }, shown });
+    expect([none.was!.length, none.now]).toEqual([2, []]);
+    // A change that is refused says nothing of them.
+    s.busy(true);
+    expect(await s.ask('notes-change', 'coach', { change: { do: 'clear' }, shown })).toEqual({ error: { code: 'working', message: 'the assistant is working' } });
+  });
+
+  it('is linked with somebody else\'s page by a note of the person\'s own, and with nothing else that way', async () => {
+    const s = setup({ 'tiles/coach/emil.md': EMIL });
+    const { page } = await s.change('coach', { do: 'link', path: 'emil.md', text: 'Nora has a page about him.', to: '@nora/p-emil0009', why: 'the same [one]' });
+    expect(page!.parts.at(-1)).toMatchObject({ fact: { date: '2026-12-22', text: 'Nora has a page about him.', source: 'you', links: [{ to: '@nora/p-emil0009', why: 'the same one', page: null }] } });
+    for (const to of ['p-emil0001', '@nora/kita', '@nora/p-emil0009]] [[x', 'https://example.org']) expect((await s.change('coach', { do: 'link', path: 'emil.md', text: 'x', to, why: '' })).error?.code, to).toBe('invalid');
   });
 });
 
