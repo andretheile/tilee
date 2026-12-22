@@ -4887,6 +4887,9 @@ export class BoardClient implements DataSource {
    * moments between let board.update try again on newer data.
    */
   async #changesSent(): Promise<void> {
+    if (this.#state.waitingTiles.length === 0) return;
+    // That can take as long as the network is away, so the page says what it waits for.
+    this.#set({ editNotice: { edit: 'data', message: () => t('Your last changes still wait for the network. This goes on by itself as soon as they are saved.'), tone: 'info' } });
     while (this.#state.waitingTiles.length > 0) await new Promise((resolve) => window.setTimeout(resolve, 100));
   }
 

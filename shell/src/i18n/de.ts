@@ -2772,6 +2772,7 @@ export const de = {
   'That did not work. Copy it again from the site and paste it here.':
     'Das hat nicht funktioniert. Kopiere es nochmal von der Website und füge es hier ein.',
   'A newer change replaced this one.': 'Eine neuere Änderung hat diese ersetzt.',
+  'Your last changes still wait for the network. This goes on by itself as soon as they are saved.': 'Deine letzten Änderungen warten noch auf das Netz. Sobald sie gespeichert sind, geht es von selbst weiter.',
   'Your changes are waiting for the network. Keep this page open.': 'Deine Änderungen warten auf das Netz. Lass diese Seite offen.',
   'Your last changes in “{title}” were not saved: somebody else changed it meanwhile, and the tile was closed. Look at it again.':
     'Deine letzten Änderungen in „{title}“ wurden nicht gespeichert: Jemand anderes hat sie inzwischen geändert, und die Kachel war geschlossen. Schau sie dir nochmal an.',

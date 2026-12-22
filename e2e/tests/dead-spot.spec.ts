@@ -308,6 +308,8 @@ test('signing out sends first what waits', async ({ world, server }) => {
   await expect(page.locator(pinned('todo')).getByTestId('tile-changes-wait')).toBeVisible();
   await page.getByRole('button', { name: 'Account: Alice Example' }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  // It says why nothing happens yet.
+  await expect(page.getByText('Your last changes still wait for the network. This goes on by itself as soon as they are saved.')).toBeVisible();
   await online(page);
   await expect(async () => {
     await page.clock.fastForward(1000);
