@@ -53,7 +53,7 @@ import { useSharing } from './ShareDialog.tsx';
 import { Tile, TileLine, tileWrong } from './Tile.tsx';
 import type { TileMenuEntry } from './PushAddress.tsx';
 import { DissolveFolderDialog, PutIntoFolderDialog, RenameFolderDialog } from './FolderDialogs.tsx';
-import { TileSheet } from './TileSheet.tsx';
+import { TileSheet, useHeldSheet } from './TileSheet.tsx';
 import { AlertIcon, ArrangeIcon, BackIcon, BoardMark, CloseIcon, EyeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, MoveDownIcon, MoveUpIcon, PencilIcon, RemoveIcon, ShareIcon, SpinnerIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
 import { wall } from '../wall.ts';
@@ -184,6 +184,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const showFirstSteps = useCallback(() => client.showFirstSteps('workspace'), [client]);
   // The tile opened over the board or a folder, as a sheet, at its own address.
   const sheet = boardSheetOf(path);
+  const sheetTile = useHeldSheet(sheet, state.waitingTiles);
   // The opened tile as large as the window (`?full`).
   const sheetFull = isFullSearch(useSearch());
   // The folder whose page is open, by the address.
@@ -731,21 +732,21 @@ export function Board({ board, tokens, client, state }: BoardProps) {
         />
       )}
       {!wall && !sheet && chat.panel}
-      {sheet && (
+      {sheetTile && (
         // The opened tile, over the board, which stays as it is behind it. The chat goes with the sheet:
         // outside it the page cannot be used while it is open. Its key is the page's own among its
         // siblings: the share window beside it is keyed by the same tile's name, and two equal keys make
         // React mount the window again at every render while the old ones stay in the page.
-        <TileSheet key={`sheet:${sheet}`} name={sheet} labelledBy={sheetTitleId} full={sheetFull} onLeaveFull={() => setSheetFull(false)} onClose={closeTile}>
+        <TileSheet key={`sheet:${sheetTile}`} name={sheetTile} open={sheet !== null} labelledBy={sheetTitleId} full={sheetFull} onLeaveFull={() => setSheetFull(false)} onClose={closeTile}>
           <Tile
-            name={sheet}
+            name={sheetTile}
             full={{ on: sheetFull, toggle: () => setSheetFull(!sheetFull) }}
             board={board}
             tokens={tokens}
             client={client}
             triggers={state.triggers}
             zone="full"
-            {...sharing.tileProps(sheet)}
+            {...sharing.tileProps(sheetTile)}
             onSecrets={zone.onSecrets}
             onProjects={zone.onProjects}
             onHub={zone.onHub}
@@ -754,8 +755,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             // Arranging from an opened tile arranges the page behind it, with the tile closed.
             places={arrangeEntries.map((entry) => ({ ...entry, run: () => (closeTile(), entry.run()) }))}
           />
-          {!wall && chat.dock}
-          {!wall && chat.panel}
+          {!wall && sheet && chat.dock}
+          {!wall && sheet && chat.panel}
         </TileSheet>
       )}
       {settings && (

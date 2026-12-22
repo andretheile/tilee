@@ -107,12 +107,14 @@ window.fakeShell = (() => {
     el.style.cssText = 'display:block;border:0;width:' + cfg.width + 'px;height:' + cfg.height + 'px;background:transparent';
     el.src = cfg.url;
     (cfg.into ? document.querySelector(cfg.into) : document.body).append(el);
-    frames.set(cfg.name, { el, cfg, answered: false });
+    frames.set(cfg.name, { el, cfg, answered: false, versions: new Map() });
   }
 
   function store(f, m) {
     const w = widgets.get(f.cfg.widget);
-    if ('base' in m && (m.base === '' ? null : m.base ?? null) !== w.updatedAt) {
+    // A write made of an earlier one of the same frame goes on top of that one's version.
+    const base = f.versions.get(m.after) ?? (m.base === '' ? null : m.base ?? null);
+    if ('base' in m && base !== w.updatedAt) {
       log.refused++;
       log.unanswered++;
       const s = stateFor(f);
@@ -126,6 +128,7 @@ window.fakeShell = (() => {
     w.updatedAt = 't' + w.version;
     w.by = f.cfg.user || null;
     const updatedAt = w.updatedAt;
+    f.versions.set(m.id, updatedAt);
     later(() => {
       deliver(f.cfg.widget);
       later(() => { post(f, { type: 'board:set-data-result', id: m.id, ok: true, updatedAt }); log.unanswered--; });

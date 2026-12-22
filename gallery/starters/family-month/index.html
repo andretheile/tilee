@@ -1195,14 +1195,8 @@
   }
 
   // A change shows at once and is stored with board.update, which runs it again on newer data when
-  // someone else changed something meanwhile; a failure goes back to what is stored and says so. This
-  // frame's own changes go out one after another.
-  let queue = Promise.resolve();
-  const inTurn = (send) => {
-    const sent = queue.then(send, send);
-    queue = sent.catch(() => {});
-    return sent;
-  };
+  // someone else changed something meanwhile; a failure goes back to what is stored and says so. Several
+  // changes at once keep their order in board.update, also while the network is away.
   function change(fn) {
     if (board.readOnly) return Promise.resolve();
     const next = (data) => {
@@ -1212,7 +1206,7 @@
     const own = { fn, seen: [], stored: false };
     pending.push(own);
     show();
-    return inTurn(() => board.update(next))
+    return board.update(next)
       .then((value) => {
         own.stored = true;
         if (!own.seen.includes(JSON.stringify(value))) return;

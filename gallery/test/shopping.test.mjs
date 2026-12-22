@@ -153,9 +153,9 @@ describe('the shopping starter on a board', () => {
       await board.locator('bob').getByRole('checkbox', { name: 'Brot' }).click();
       await add('ann', 'Äpfel');
       await add('bob', 'Kaffee');
-      // Each frame sends its own changes one after another: one write each is on its way, the
-      // second waits in its frame behind it. Each sees both own changes at once all the same.
-      await until(async () => (await board.shell(() => window.fakeShell.queued())) === 2, { message: 'a write of each on its way' });
+      // Each frame's two writes are with the board, its second made of its first, and each sees both
+      // own changes at once.
+      await until(async () => (await board.shell(() => window.fakeShell.queued())) === 4, { message: 'both writes of each on their way' });
       assert.equal(await board.locator('ann').getByRole('checkbox', { name: 'Milch' }).getAttribute('aria-checked'), 'true');
       assert.equal(await board.locator('ann').getByRole('checkbox', { name: 'Äpfel' }).getAttribute('aria-checked'), 'false');
       await board.shell(() => window.fakeShell.release());

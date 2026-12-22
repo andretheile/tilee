@@ -4,7 +4,7 @@
 
 import { MarkNotice } from './People.tsx';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { BoardResponse, MemberOf, OwnedList, SharedWidget, SharesResponse, ThemeTokens } from '@tilee/hub/shared';
+import { parseWidgetRef, type BoardResponse, type MemberOf, type OwnedList, type SharedWidget, type SharesResponse, type ThemeTokens } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, linkTo, relativeTime, useNow, useSearch } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
@@ -17,7 +17,7 @@ import { BackIcon, CheckIcon, CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, Tras
 import { initials } from './people.ts';
 import { unknownSentence } from './SharePerson.tsx';
 import { joinAnd, SharedTile } from './Tile.tsx';
-import { TileSheet } from './TileSheet.tsx';
+import { TileSheet, useHeldSheet } from './TileSheet.tsx';
 import { closeSheet, isFullSearch, openTile, setSheetFull } from '../sheet.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPath } from '../settings-place.ts';
@@ -61,9 +61,11 @@ interface SubPageProps {
   children: React.ReactNode;
   /** A tile opened over the page: its sheet, given the chat, which goes into it while it is open. */
   sheet?: ((chat: React.ReactNode) => React.ReactNode) | null;
+  /** Whether that sheet is open: one whose changes wait stays in the page closed (useHeldSheet). */
+  sheetOpen?: boolean;
 }
 
-function SubPage({ board, tokens, state, client, current, children, sheet = null }: SubPageProps) {
+function SubPage({ board, tokens, state, client, current, children, sheet = null, sheetOpen = sheet !== null }: SubPageProps) {
   const bar = useRef<HTMLElement>(null);
   const chat = usePageChat({ board, state, client, tokens });
   return (
@@ -84,13 +86,15 @@ function SubPage({ board, tokens, state, client, current, children, sheet = null
       {/* The server's links. */}
       <PageFoot options={state.mailOptions} />
       <ToTop bar={bar} />
-      {!sheet && chat.dock}
-      {!sheet && chat.panel}
+      {!sheetOpen && chat.dock}
+      {!sheetOpen && chat.panel}
       {sheet?.(
-        <>
-          {chat.dock}
-          {chat.panel}
-        </>,
+        sheetOpen && (
+          <>
+            {chat.dock}
+            {chat.panel}
+          </>
+        ),
       )}
     </div>
   );
@@ -109,14 +113,16 @@ interface SharedProps {
  * Shared with me: each tile as its cover, whose title opens it as a sheet over this page, at
  * /shared/<owner>/<name> (`sheet`).
  */
-export function SharedView({ board, tokens, state, client, sheet }: SharedProps & { sheet: { owner: string; name: string } | null }) {
+export function SharedView({ board, tokens, state, client, sheet: asked }: SharedProps & { sheet: { owner: string; name: string } | null }) {
   const title = t('Shared with me');
+  const sheet = parseWidgetRef(useHeldSheet(asked && `@${asked.owner}/${asked.name}`, state.waitingTiles) ?? '');
+  const sheetOpen = asked !== null;
   const opened = sheet ? state.shared?.widgets.find((w) => w.owner.id === sheet.owner && w.name === sheet.name) : undefined;
   // Not shared any more, but on the person's board while it was: its last title.
   const ended = sheet && !opened ? board.ended?.[`@${sheet.owner}/${sheet.name}`] : undefined;
   useEffect(() => {
-    document.title = (opened ? [shownTitle(opened.manifest), `${opened.owner.name} (@${opened.owner.id})`, board.appName] : [title, board.appName]).join(' · ');
-  }, [title, opened, board.appName]);
+    document.title = (opened && sheetOpen ? [shownTitle(opened.manifest), `${opened.owner.name} (@${opened.owner.id})`, board.appName] : [title, board.appName]).join(' · ');
+  }, [title, opened, sheetOpen, board.appName]);
   const sheetTitleId = useId();
   const closeTile = useCallback(() => closeSheet('/shared'), []);
   const sheetFull = isFullSearch(useSearch());
@@ -138,12 +144,14 @@ export function SharedView({ board, tokens, state, client, sheet }: SharedProps 
       state={state}
       client={client}
       current="shared"
+      sheetOpen={sheetOpen}
       sheet={
         sheet &&
         ((chat) => (
           <TileSheet
             key={`sheet:${sheet.owner}/${sheet.name}`}
             name={`@${sheet.owner}/${sheet.name}`}
+            open={sheetOpen}
             labelledBy={sheetTitleId}
             full={sheetFull}
             onLeaveFull={() => setSheetFull(false)}
@@ -165,7 +173,8 @@ export function SharedView({ board, tokens, state, client, sheet }: SharedProps 
                 full={{ on: sheetFull, toggle: () => setSheetFull(!sheetFull) }}
                 access={opened.access}
                 viewer={board.user}
-                write={opened.access === 'edit' ? (data, base) => client.putData(opened.ref, data, base) : undefined}
+                write={opened.access === 'edit' ? (data, base, how) => client.putData(opened.ref, data, base, how) : undefined}
+                changesWait={state.waitingTiles.includes(opened.ref)}
                 people={opened.people}
                 onPeopleAnswer={(answer) => client.answerPeople(opened.ref, answer)}
                 myName={state.me?.name ?? null}
@@ -234,7 +243,8 @@ export function SharedView({ board, tokens, state, client, sheet }: SharedProps 
                       place={<PlaceButton widgetRef={widget.ref} title={shownTitle(widget.manifest)} ownerName={widget.owner.name} size={widget.manifest.size} state={state} client={client} />}
                       access={widget.access}
                       viewer={board.user}
-                      write={widget.access === 'edit' ? (data, base) => client.putData(widget.ref, data, base) : undefined}
+                      write={widget.access === 'edit' ? (data, base, how) => client.putData(widget.ref, data, base, how) : undefined}
+                      changesWait={state.waitingTiles.includes(widget.ref)}
                       people={widget.people}
                       onPeopleAnswer={(answer) => client.answerPeople(widget.ref, answer)}
                       myName={state.me?.name ?? null}

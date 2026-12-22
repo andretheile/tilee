@@ -188,15 +188,8 @@
     render();
   }
 
-  // Own changes go out one after another, so that two quick taps never compete for the same
-  // version and are stored in their order; someone else's change is still taken in by board.update.
-  let queue = Promise.resolve();
-  function inTurn(send) {
-    const sent = queue.then(send);
-    queue = sent.catch(() => {});   // a failed change does not hold up the next one
-    return sent;
-  }
-
+  // Several changes at once keep their order in board.update, also while the network is away; a change
+  // someone else made meanwhile is still taken in by it.
   // Optimistic update: show the change at once, then store it. On failure, go back to what is
   // stored and say so.
   function change(fn) {
@@ -204,7 +197,7 @@
     const own = { fn, seen: [], stored: false };
     pending.push(own);
     show();
-    inTurn(() => board.update((data) => ({ items: fn(normalize(data)) })))
+    board.update((data) => ({ items: fn(normalize(data)) }))
       .then((value) => {
         // Stored. It stays on top until its data comes back through onData: maybe that happened already.
         own.stored = true;

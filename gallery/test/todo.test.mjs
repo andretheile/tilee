@@ -62,10 +62,10 @@ describe('the to-do starter', () => {
       await add(board, 'ann', 'Milk', 'New task');
       await add(board, 'ann', 'Eggs', 'New task');
       await board.locator('ann').getByRole('checkbox', { name: 'Milk' }).click();
-      // All three show at once; one write is on its way, the other two wait in the frame behind it.
+      // All three show at once, and all three are with the board, each made of the one before it.
       assert.deepEqual(await texts(board, 'ann'), ['Milk', 'Eggs']);
       assert.equal(await board.locator('ann').getByRole('checkbox', { name: 'Milk' }).getAttribute('aria-checked'), 'true');
-      await until(async () => (await board.shell(() => window.fakeShell.queued())) === 1, { message: 'one write on its way' });
+      await until(async () => (await board.shell(() => window.fakeShell.queued())) === 3, { message: 'all three writes on their way' });
       await board.shell(() => window.fakeShell.release());
       await until(async () => JSON.stringify(((await board.stored())?.items ?? []).map((i) => i.text + (i.done ? ' (done)' : ''))) === '["Milk (done)","Eggs"]', { message: 'all three stored, in their order' });
       assert.equal((await board.log()).refused, 0, 'none competed with another for the same version');

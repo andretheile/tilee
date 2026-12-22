@@ -4488,11 +4488,12 @@ export type HubEvent =
 /**
  * Messages from a widget frame to the shell. `base` is the
  * `updatedAt` a write of `board.update` was based on, null for "nothing stored"; `board.setData`
- * sends none and replaces whatever is there.
+ * sends none and replaces whatever is there. `after` names the write (its `id`) whose data this one
+ * was made of while that had no answer yet: this one goes on top of it, or in its place while it waits.
  */
 export type WidgetToShellMessage =
   | { type: 'board:ready' }
-  | { type: 'board:set-data'; id: number | string; data: unknown; base?: string | null }
+  | { type: 'board:set-data'; id: number | string; data: unknown; base?: string | null; after?: number | string }
   | { type: 'board:error'; message: string; stack?: string }
   | { type: 'board:open-link'; url: string }
   /** A press on a free spot of the tile's cover: the board opens the tile, when a person pressed it. */
@@ -4556,6 +4557,11 @@ export type ShellToWidgetMessage =
   | { type: 'board:theme'; theme: ThemeTokens }
   // `no_gesture`: the write came while the user had not just acted in the widget's frame.
   | ({ type: 'board:set-data-result'; id: number | string; ok: boolean; error?: string; code?: 'changed' | 'no_gesture' } & Partial<WidgetDataState>)
+  /**
+   * The write `id` waits because the hub cannot be reached (`waiting`), or is sent again now: the SDK
+   * gives up on an answer only while it does not wait. A hub that is only slow is never "waiting".
+   */
+  | { type: 'board:set-data-waits'; id: number | string; waiting: boolean }
   /** The answer to board:query, or why there is none. */
   | { type: 'board:query-result'; id: number | string; ok: true; result: QueryAnswer }
   | { type: 'board:query-result'; id: number | string; ok: false; error: string; code: string }
