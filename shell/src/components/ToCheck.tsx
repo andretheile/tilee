@@ -327,7 +327,8 @@ export function TidyOffer({ offer, state, client }: { offer: boolean; state: Cli
   useEffect(() => {
     if (offer && !known) void client.loadRoutines();
   }, [client, offer, known]);
-  if (said === null && (!offer || !known || state.routines!.routines.some((routine) => routine.tidies))) return null;
+  // While it is being set up the routine is there already: the box stays, and the focus with it.
+  if (said === null && !busy && (!offer || !known || state.routines!.routines.some((routine) => routine.tidies))) return null;
   const act = async (work: () => Promise<NonNullable<typeof said>>) => {
     setBusy(true);
     setError(null);

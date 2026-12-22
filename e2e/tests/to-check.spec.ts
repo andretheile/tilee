@@ -253,8 +253,11 @@ test('with more than thirty pages "Tidy notes" is offered: once a month, at once
   await expect(offer).toContainText('It changes nothing: what it finds waits for you under “To check”.');
   await shot(page, 'tidy-offer-1440');
   expect(await routines(page)).toEqual([]);
+  // The box stays the one it is while the routine is made, so that the focus is not lost with it.
+  await offer.evaluate((box) => box.setAttribute('data-same', ''));
   await offer.getByRole('button', { name: 'Yes, once a month' }).click();
   await expect(offer).toBeFocused();
+  await expect(offer).toHaveAttribute('data-same', '');
   await expect(offer).toContainText('It looks through your notes every month from now on. You can change that in Settings, Routines.');
   const [made] = await routines(page);
   expect(made).toMatchObject({ title: 'Tidy notes', schedule: { kind: 'monthly', day: Math.min(new Date().getDate(), 28), time: '10:00' }, quiet: true, tidies: true, approved: true, enabled: true, widget: null });
