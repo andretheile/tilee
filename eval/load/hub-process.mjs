@@ -97,12 +97,30 @@ export class HubProcess {
   /**
    * Starts the hub; resolves with the milliseconds from the spawn to its first answer. A hub started
    * again keeps its ports, as a server's hub does across a restart, so that the stand-ins find it
-   * where it was.
+   * where it was; with `newPorts` it takes others, for a hub no one stands beside. Another program
+   * can take a port in the moment before the hub does: then it is started again, on other ports, or
+   * a little later on the ones it keeps.
    */
-  async start({ timeoutMs = 120_000 } = {}) {
+  async start({ timeoutMs = 120_000, newPorts = false } = {}) {
     if (this.child) throw new Error('the hub runs already');
-    this.port ??= await freePort();
-    this.widgetPort ??= await freePort();
+    const keep = !newPorts && this.port !== undefined;
+    for (let attempt = 1; ; attempt++) {
+      if (!keep) {
+        this.port = await freePort();
+        this.widgetPort = await freePort();
+      }
+      const from = this.logSize();
+      try {
+        return await this.startOnce(timeoutMs);
+      } catch (error) {
+        if (attempt === 5 || !fs.readFileSync(this.log).subarray(from).includes('Port already in use')) throw error;
+        await this.stop();
+        if (keep) await sleep(attempt * 500);
+      }
+    }
+  }
+
+  async startOnce(timeoutMs) {
     const env = hubEnv({ ...this.options, port: this.port, widgetPort: this.widgetPort });
     const out = fs.openSync(this.log, 'a');
     const started = performance.now();
