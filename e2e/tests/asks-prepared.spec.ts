@@ -23,13 +23,14 @@ function files(): Record<string, string> {
 }
 const theirs = (ref: string) => ({ ...boardFiles(1), 'board.json': JSON.stringify({ version: 1, title: 'Board', pinned: [{ widget: ref, x: 0, y: 0, w: 5, h: 5 }] }) });
 
-/** Ada, whose assistant prepares `questions` in each run, and her rides shared with Theo and Ivy. */
-async function team(world: World, server: ServerHub, prefix: string, questions: object[], options: UserOptions = {}) {
+/** Ada, whose assistant prepares `questions` in each run (and proposes `proposal` for the tile, read from a picture), and her rides shared with Theo and Ivy. */
+async function team(world: World, server: ServerHub, prefix: string, questions: object[], options: UserOptions = {}, proposal?: object) {
   const prepared: { status: number; body: any }[] = [];
   const ada = await claudeReady(world, `${prefix}ada`, {
     files,
     onRun: async (run: Trigger & { run: string }, r: FakeRunner) => {
       for (const question of questions) prepared.push(await r.asAgent(run, 'POST', `/api/workspace/runs/${run.run}/asks`, { widget: 'rides', to: 'everyone', ...question }));
+      if (proposal) prepared.push(await r.asAgent(run, 'POST', `/api/workspace/runs/${run.run}/propose`, { widget: 'rides', base: (await r.asAgent(run, 'GET', '/api/data/rides')).body.updatedAt, from: 'plan.jpg', data: proposal }));
       await r.runEvents(run.run, [{ type: 'end', ok: true, text: 'I prepared it for you.', error: null, commit: null }]);
     },
     ...options,
@@ -165,4 +166,30 @@ test('from a routine it waits in the bell: looked at in the window, or turned do
   await expect(askWindow(ada.page)).toHaveCount(0);
   await expect(strip(theo.page, ref)).toContainText('Who can drive on Saturday?');
   await expect(noticeOf(await openNotices(ada.page), 'ask-prepared')).toHaveCount(0);
+});
+
+test('on a phone, a question and a change for the same tile stand under one answer, alike, and each goes by its own press', async ({ world, server }) => {
+  const change = { rides: [...RIDES.rides, { id: 'r3', text: 'Monday', who: '' }] };
+  const { ada, theo, ref, prepared } = await team(world, server, 'ap5', [{ text: 'Who can drive on Saturday?', change: { list: 'rides', id: 'r1', set: { who: '$name' } } }], { viewport: { width: 390, height: 844 }, touch: true }, change);
+  await ada.page.goto('/');
+  await say(ada.page, server);
+  await expect.poll(() => prepared.map((one) => one.status)).toEqual([201, 201]);
+  await ada.page.locator('.chat-button').click();
+  const card = cards(ada.page);
+  const proposed = ada.page.getByTestId('proposed-change');
+  const [first, second] = [(await proposed.boundingBox())!, (await card.boundingBox())!];
+  expect([first.x, first.width]).toEqual([second.x, second.width]);
+  expect(first.y + first.height).toBeLessThan(second.y);
+  for (const button of await ada.page.locator('.chat-proposals .button').all()) expect((await button.boundingBox())!.height, await button.innerText()).toBeGreaterThanOrEqual(44);
+
+  // The change taken over asks nobody.
+  await proposed.getByRole('button', { name: 'Take it over: Rides' }).click();
+  await expect(proposed).toContainText('Taken over');
+  await expect(card).toContainText('Nobody has been asked yet.');
+  await expect(strip(theo.page, ref)).toHaveCount(0);
+  // And the question still enters its yes in the tile as it is now.
+  await card.getByRole('button', { name: 'Ask 2 people' }).click();
+  await strip(theo.page, ref).getByRole('button', { name: 'Yes' }).click();
+  await expect(ada.page.locator('.chat-proposals [data-state="allowed"]').filter({ hasText: 'Theo Example said yes' })).toContainText('Entered in the tile.');
+  expect((await (await ada.page.request.get('/api/data/rides')).json()).data.rides).toEqual([{ id: 'r1', text: 'Saturday', who: 'Theo Example' }, RIDES.rides[1], change.rides[2]]);
 });

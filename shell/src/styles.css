@@ -10923,7 +10923,7 @@ pre.routine-change-before {
 
 @media (pointer: coarse) {
   .ask-answers .button,
-  .prepared-ask .button,
+  .chat-proposals .button,
   .tile-ask-line {
     min-height: 44px;
   }
