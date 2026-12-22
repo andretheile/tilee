@@ -6,12 +6,13 @@ import fs from 'node:fs';
 import { chromium, type Browser, type Frame } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { injectSdk, sdkScriptTag } from '../src/sdk.ts';
-import { DEFAULT_THEME, themeTokenSet } from '../src/shared/theme.ts';
+import { themeBase, themeTokenSet } from '../src/shared/theme.ts';
 import { widgetCsp } from '../src/widget-server.ts';
 
 const BOARD = 'http://board.test';
 const TILES = 'http://tiles.test';
-const tokens = themeTokenSet(DEFAULT_THEME);
+// A style that draws nothing of its own in the tiles: what shows is the base.
+const tokens = themeTokenSet(themeBase('calm'));
 
 let browser: Browser | null = null;
 
@@ -159,6 +160,11 @@ describe('a list on the cover with as many rows as fit (board.fitRows)', () => {
     // 200 of the page's own pixels in the frame's 300.
     await expect.poll(() => shown(within)).toEqual([7, '+ 23']);
     await within.page().close();
+    // The same where the page itself is as high as the frame.
+    const plain = await tile(page(30), 'cover');
+    await plain.page().evaluate(`document.querySelector('iframe').contentWindow.postMessage(${JSON.stringify({ type: 'board:theme', theme: { ...tokens.light, zoom: 1.5 } })}, '*')`);
+    await expect.poll(() => shown(plain)).toEqual([7, '+ 23']);
+    await plain.page().close();
     const unseen = await tile(page(30, '#box { display: none; }'), 'cover');
     expect(await shown(unseen)).toEqual([3, '+ 27']);
     await unseen.page().close();

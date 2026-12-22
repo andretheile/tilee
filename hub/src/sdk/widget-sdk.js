@@ -1392,9 +1392,8 @@
         walk(node, inner, innerScrolls, visible, lineOf(style));
       }
     };
-    // Lengths of the page's styles are in its own pixels, which the board's font size zooms (the root's zoom).
     var bodyStyle = window.getComputedStyle(body);
-    var zoom = (parseFloat(window.getComputedStyle(root).getPropertyValue('zoom')) || 1) * (parseFloat(bodyStyle.getPropertyValue('zoom')) || 1);
+    var zoom = zoomOf(bodyStyle);
     /** @param {CSSStyleDeclaration} style */
     var lineOf = function (style) {
       var size = parseFloat(style.lineHeight);
@@ -1408,6 +1407,15 @@
     var padBottom = (parseFloat(bodyStyle.paddingBottom) || 0) * zoom;
     if (top === Infinity) return { top: 0, bottom: Math.min(height, Math.ceil(padTop + padBottom)), more: more };
     return { top: Math.max(0, Math.floor(top - padTop)), bottom: Math.min(height, Math.ceil(bottom + padBottom)), more: more };
+  }
+
+  /**
+   * Lengths of the page's styles are in its own pixels, which the board's font size zooms (the root's
+   * zoom); a box on the screen is measured in the frame's.
+   * @param {CSSStyleDeclaration} bodyStyle
+   */
+  function zoomOf(bodyStyle) {
+    return (parseFloat(window.getComputedStyle(root).getPropertyValue('zoom')) || 1) * (parseFloat(bodyStyle.getPropertyValue('zoom')) || 1);
   }
 
   /**
@@ -1426,13 +1434,13 @@
   function runsOver(list) {
     var body = document.body;
     var style = window.getComputedStyle(body);
-    var end = root.clientHeight - (parseFloat(style.paddingBottom) || 0) - (parseFloat(style.marginBottom) || 0) + 1;
+    var end = root.clientHeight - ((parseFloat(style.paddingBottom) || 0) + (parseFloat(style.marginBottom) || 0)) * zoomOf(style) + 1;
     for (var part = /** @type {Element | null} */ (list); part && part !== body; part = part.parentElement) {
       if (part.scrollHeight > part.clientHeight + 1 && window.getComputedStyle(part).overflowY !== 'visible') return true;
     }
     return Array.from(body.children).some(function (child) {
-      var box = /** @type {HTMLElement} */ (child);
-      return box.offsetHeight > 0 && box.offsetTop + box.offsetHeight > end && !/^(absolute|fixed)$/.test(window.getComputedStyle(box).position);
+      var box = child.getBoundingClientRect();
+      return box.height > 0 && box.bottom > end && !/^(absolute|fixed)$/.test(window.getComputedStyle(child).position);
     });
   }
 
