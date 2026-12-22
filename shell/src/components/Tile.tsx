@@ -57,7 +57,7 @@ import { useTileFiles } from './TileFiles.tsx';
 import { PeopleStep } from './People.tsx';
 import { TileAsks } from './AskOthers.tsx';
 import { newsSwitch, tellsNews, TileNewsLine } from './TileNews.tsx';
-import { useAsks, useFrameAsks, waitsForMe, type AskStart } from '../asks.ts';
+import { useAsks, useFrameAsks, usePreparedAsks, waitsForMe, type AskStart } from '../asks.ts';
 import { hasSettings } from './ProjectSettings.tsx';
 import { TileSetupCard, useProject, useTileSetup } from './TileSetup.tsx';
 import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from './TileRun.tsx';
@@ -480,8 +480,9 @@ function OwnTile({
   const mayAsk = !wall && board.mode === 'server' && named && client.getState().actor === null;
   const [asking, setAsking] = useState<AskStart | null>(null);
   const asks = useAsks(board.mode === 'server' ? client : undefined, name);
+  const prepared = usePreparedAsks(board.mode === 'server' ? client : undefined, name).length > 0;
   const frameAsks = useFrameAsks(asks, mayAsk);
-  const { quiet, onEmpty } = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling && (wall || !asks.some(waitsForMe)));
+  const { quiet, onEmpty } = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling && (wall || !(prepared || asks.some(waitsForMe))));
   const collapsed = collapse?.collapsed === true;
   // In the phone's column: the frame's drawn band, a card as high as it is, or an embed's or a site's
   // full height. While the set-up is not known yet the frame is about to show: its band from last time.
@@ -902,9 +903,10 @@ export function SharedTile({
   const mayAsk = !wall && access === 'edit' && client.getState().actor === null;
   const [asking, setAsking] = useState<AskStart | null>(null);
   const asks = useAsks(client, dataKey);
+  const prepared = usePreparedAsks(client, dataKey).length > 0;
   const frameAsks = useFrameAsks(asks, mayAsk);
   // While its changes or a question wait it says so under its bar: not collapsed by itself (as in OwnTile).
-  const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed && !changesWait && (wall || !asks.some(waitsForMe)));
+  const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed && !changesWait && (wall || !(prepared || asks.some(waitsForMe))));
   const collapsed = collapse?.collapsed === true;
   // In the phone's column (OwnTile says how).
   const bodyFit: BodyFit = embed || site ? 'full' : framed ? 'frame' : 'card';

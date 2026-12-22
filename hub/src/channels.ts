@@ -25,20 +25,27 @@
 //   never closed (Telegram closes topics of forum groups only) or deleted: what the person wrote
 //   there stays theirs. A topic the person deleted is made anew.
 // - What goes out is only: the answer to a message that came in through that channel; a
-//   routine's result when the routine's `tell` names the channel (the person's to set); and what an
-//   assistant's run sends with `bin/board tell`, for the channels the person switched on for it. Cut
+//   routine's result when the routine's `tell` names the channel (the person's to set); what an
+//   assistant's run sends with `bin/board tell`, for the channels the person switched on for it; and
+//   questions from the people of a tile (asks.ts), unless the person switched those off here. Cut
 //   at 4,000 characters, at most 40 a day per account and channel; beyond that the board says that
 //   it was not sent, and why, in the conversation it came from. These texts are Markdown, read by
 //   markdown-text.ts when they go out: to Telegram as the text a person reads with its formatting as
 //   message entities (never a parse mode), by mail as that text alone. The hub's own sentences to a
 //   chat go out as they are. A tile chat's text goes into its topic; without one (topics off, or not
 //   made yet) into the chat with the tile chat's title on a line of its own in front, plain text.
+// - A question goes to the paired chat with a button per answer, and a question an assistant prepared for
+//   the person, where its answer or its routine's result goes to Telegram, with a button that sends it
+//   (ask-telegram.ts). A press (`callback_query`) counts for the account the chat is paired with at that
+//   moment, whatever its data says, and is handled here at once: it is no message, wakes no workspace and
+//   starts no run. The words of a question are made when it is sent, and none are kept in the outbox.
 // - The hub's one process sends and polls, from `start()` (hub.ts); the offset is moved on only by a
 //   compare-and-set in the same transaction that takes the update, so no update is taken twice.
 
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { transaction, type AccountStore } from './accounts.ts';
+import { askPress, pressSaid, type AskMessage, type AskPress } from './ask-telegram.ts';
 import type { EndedRun } from './chat.ts';
 import { removedTopicName, type TileChatRow } from './tile-chats.ts';
 import { CHAT_TEXT_MAX } from './chat.ts';
@@ -94,6 +101,8 @@ const DOWNLOAD_MS = 2 * 60_000;
 /** After a topic could not be made, the next try; and how many are made in one look. */
 const TOPIC_RETRY_MS = 10 * 60_000;
 const TOPICS_PER_LOOK = 20;
+/** Presses on the buttons of questions, per account and minute. */
+const PRESSES_PER_MINUTE = 60;
 
 /** What an account switched on for a channel (a row of channel_links). */
 interface ChannelLink {
@@ -101,6 +110,8 @@ interface ChannelLink {
   /** Telegram's chat number; null for mail. */
   chatId: string | null;
   assistant: boolean;
+  /** Questions from people about a tile go there. */
+  asks: boolean;
   since: string;
 }
 
@@ -307,12 +318,15 @@ interface OutboxRow {
   tile: string | null;
   /** A reply of the hub's into the topic a message came from. */
   thread_id: number | null;
+  /** The question this row sends, whose words and buttons are made when it goes (asks.ts, inTelegram). */
+  ask: string | null;
 }
 
 /** Where a row goes besides its chat: a tile chat's, or a topic a reply is for. */
 interface RowPlace {
   tile?: string | null;
   thread?: number | null;
+  ask?: string;
 }
 
 const isThread = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
@@ -401,6 +415,9 @@ export class ChannelHub {
   #outboxTimer: NodeJS.Timeout | null = null;
   #outboxNext: NodeJS.Timeout | null = null;
   readonly #draining = new Set<string>();
+  readonly #presses: RateLimiter;
+  /** Per account, the press being handled and those after it, in turn: the last one pressed is the answer. */
+  readonly #pressing = new Map<string, Promise<void>>();
   /** One download from Telegram at a time, so that at most one file is held in memory. */
   #downloads: Promise<unknown> = Promise.resolve();
   #closed = false;
@@ -424,6 +441,7 @@ export class ChannelHub {
     this.#triesPerChat = new FailureLimiter(TRIES_PER_CHAT, PAIRING_MS, this.#now, 10_000, 'refuse');
     this.#triesInAll = new FailureLimiter(TRIES_IN_ALL, PAIRING_MS, this.#now, 1, 'refuse');
     this.#strangerAnswers = new RateLimiter(STRANGER_ANSWERS_PER_MINUTE, 60_000, this.#now, 1);
+    this.#presses = new RateLimiter(PRESSES_PER_MINUTE, 60_000, this.#now, 10_000);
   }
 
   /** Whether the server has a bot. */
@@ -452,10 +470,10 @@ export class ChannelHub {
   }
 
   #link(user: string, channel: ChannelName): ChannelLink | null {
-    const row = this.#db.prepare('SELECT channel, chat_id, assistant, since FROM channel_links WHERE user_id = ? AND channel = ?').get(user, channel) as
-      | { channel: ChannelName; chat_id: string | null; assistant: number; since: string }
+    const row = this.#db.prepare('SELECT channel, chat_id, assistant, asks, since FROM channel_links WHERE user_id = ? AND channel = ?').get(user, channel) as
+      | { channel: ChannelName; chat_id: string | null; assistant: number; asks: number; since: string }
       | undefined;
-    return row ? { channel: row.channel, chatId: row.chat_id, assistant: row.assistant === 1, since: row.since } : null;
+    return row ? { channel: row.channel, chatId: row.chat_id, assistant: row.assistant === 1, asks: row.asks !== 0, since: row.since } : null;
   }
 
   /** The account's day, in its time zone, for the count of 40 messages a day. */
@@ -493,6 +511,7 @@ export class ChannelHub {
             paired: telegram?.chatId != null,
             since: telegram?.since ?? null,
             assistant: telegram?.assistant ?? false,
+            asks: telegram?.asks ?? true,
             pairingUntil: pairing ? this.#iso(pairing.expires_at) : null,
             sentToday: this.#sentToday(user, 'telegram'),
             topics: this.topicsOn(),
@@ -507,6 +526,7 @@ export class ChannelHub {
             devices: devices.list(user),
             assistant: this.#link(user, 'device')?.assistant ?? false,
             waits: this.#deviceWaits(user),
+            asks: this.#link(user, 'device')?.asks ?? true,
             sentToday: this.#sentToday(user, 'device'),
             max: DEVICES_MAX,
           }
@@ -590,6 +610,20 @@ export class ChannelHub {
     return went;
   }
 
+  /**
+   * A question about a tile, to the paired chat of somebody who was asked, unless they switched that off;
+   * counted toward the day, and gone without a word when the day's 40 are used up: it is in their bell too.
+   */
+  tellAsk(user: string, ask: string): boolean {
+    return this.#link(user, 'telegram')?.asks === true && this.#queueAsk(user, ask);
+  }
+
+  #queueAsk(user: string, ask: string): boolean {
+    const chatId = this.#link(user, 'telegram')?.chatId;
+    if (!this.#api || !chatId || this.#options.accounts.suspended(user)) return false;
+    return this.#queueTelegram(user, chatId, '', false, null, { ask }) !== null;
+  }
+
   /** Whether the account's devices are told when something starts to wait (channel_links.waits, schema step 66). */
   #deviceWaits(user: string): boolean {
     const row = this.#db.prepare("SELECT waits FROM channel_links WHERE user_id = ? AND channel = 'device'").get(user) as { waits: number } | undefined;
@@ -597,18 +631,26 @@ export class ChannelHub {
   }
 
   /**
-   * The device channel's two switches: whether `bin/board tell` goes to the account's devices too, and
-   * whether they are told when something starts to wait. False when the account has no device.
-   * Switched on, what waits now is old news (1, device-waits.ts); off, what was seen is forgotten.
+   * The device channel's switches: whether `bin/board tell` goes to the account's devices too, whether
+   * they are told when something starts to wait, and when that is a question from somebody. False when
+   * the account has no device. Switched on, what waits now is old news (1, device-waits.ts); off, what was
+   * seen is forgotten.
    */
-  setDevice(user: string, patch: { assistant?: boolean; waits?: boolean }): boolean {
-    if (!this.#link(user, 'device')) return false;
+  setDevice(user: string, patch: { assistant?: boolean; waits?: boolean; asks?: boolean }): boolean {
+    const link = this.#link(user, 'device');
+    if (!link) return false;
     if (patch.assistant !== undefined) this.#db.prepare("UPDATE channel_links SET assistant = ? WHERE user_id = ? AND channel = 'device'").run(patch.assistant ? 1 : 0, user);
     if (patch.waits !== undefined && patch.waits !== this.#deviceWaits(user)) {
       this.#db.prepare("UPDATE channel_links SET waits = ? WHERE user_id = ? AND channel = 'device'").run(patch.waits ? 1 : 0, user);
       const waits = this.#options.server().deviceWaits;
       if (patch.waits) waits?.changed(user);
-      else waits?.forget(user);
+      else waits?.forget(user, 'waits');
+    }
+    if (patch.asks !== undefined && patch.asks !== link.asks) {
+      this.#db.prepare("UPDATE channel_links SET asks = ? WHERE user_id = ? AND channel = 'device'").run(patch.asks ? 1 : 0, user);
+      const waits = this.#options.server().deviceWaits;
+      if (patch.asks) waits?.changed(user);
+      else waits?.forget(user, 'asks');
     }
     this.#options.publish(user);
     return true;
@@ -627,11 +669,15 @@ export class ChannelHub {
     if (!this.phoneReachable(user)) this.#options.server().lineTells.forget(user);
   }
 
-  /** Whether `bin/board tell` goes to Telegram too; false when the account has no chat. */
-  setTelegram(user: string, assistant: boolean): boolean {
-    const changed = this.#db.prepare("UPDATE channel_links SET assistant = ? WHERE user_id = ? AND channel = 'telegram' AND chat_id IS NOT NULL").run(assistant ? 1 : 0, user).changes;
-    if (changed > 0) this.#options.publish(user);
-    return changed > 0;
+  /** Whether `bin/board tell`, and whether questions from people, go to Telegram too; false when the account has no chat. */
+  setTelegram(user: string, patch: { assistant?: boolean; asks?: boolean }): boolean {
+    const link = this.#link(user, 'telegram');
+    if (!link?.chatId) return false;
+    this.#db
+      .prepare("UPDATE channel_links SET assistant = ?, asks = ? WHERE user_id = ? AND channel = 'telegram'")
+      .run((patch.assistant ?? link.assistant) ? 1 : 0, (patch.asks ?? link.asks) ? 1 : 0, user);
+    this.#options.publish(user);
+    return true;
   }
 
   /** Mail switched on or off, and whether `bin/board tell` goes there; on needs mail and a confirmed address. */
@@ -747,7 +793,7 @@ export class ChannelHub {
         const offset = this.#offset();
         const updates = await api.call<unknown>(
           'getUpdates',
-          { offset, timeout: this.#times.pollSeconds, limit: single ? 1 : 100, allowed_updates: ['message'] },
+          { offset, timeout: this.#times.pollSeconds, limit: single ? 1 : 100, allowed_updates: ['message', 'callback_query'] },
           { timeoutMs: this.#times.pollSeconds * 1000 + this.#times.requestMs, maxBytes: UPDATES_MAX_BYTES, signal },
         );
         if (!Array.isArray(updates)) throw new TelegramError('invalid', { detail: 'getUpdates' });
@@ -850,6 +896,7 @@ export class ChannelHub {
 
   /** What an update is, inside take()'s transaction; what must happen after it goes into `after`. */
   #decide(update: Record<string, unknown>, after: (() => void)[]): void {
+    if (update.callback_query !== undefined) return this.#decidePress(update.callback_query, after);
     const message = update.message;
     if (!isObject(message) || !isObject(message.chat)) return;
     // Only private chats; a group or a channel is answered not at all, and nothing of it is kept.
@@ -908,6 +955,58 @@ export class ChannelHub {
     };
     this.#db.prepare('INSERT INTO telegram_inbox (update_id, user_id, chat_id, message, received_at) VALUES (?, ?, ?, ?, ?)').run(update.update_id as number, user, chatId, JSON.stringify(payload), this.#now());
     after.push(() => this.#drain(user));
+  }
+
+  /**
+   * A press on a button under one of the hub's messages: only from the person whose private chat it is, and
+   * only while that chat is paired. It is handled after the transaction, one of the account's after another;
+   * one that is lost with a hub that ends just then left the message as it was, to be pressed again.
+   */
+  #decidePress(query: unknown, after: (() => void)[]): void {
+    if (!isObject(query) || typeof query.id !== 'string' || !/^[\w-]{1,64}$/.test(query.id) || !isObject(query.from) || !isObject(query.message) || !isObject(query.message.chat)) return;
+    const { chat, message_id: message } = query.message;
+    if ((chat as Record<string, unknown>).type !== 'private' || query.from.is_bot === true) return;
+    const id = (chat as Record<string, unknown>).id;
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || query.from.id !== id || !isThread(message)) return;
+    const press = askPress(query.data);
+    const linked = this.#db.prepare("SELECT user_id FROM channel_links WHERE channel = 'telegram' AND chat_id = ?").get(String(id)) as { user_id: string } | undefined;
+    if (!press || !linked || this.#options.accounts.suspended(linked.user_id)) return;
+    const user = linked.user_id;
+    const button = { query: query.id, chatId: String(id), message };
+    after.push(() => {
+      const next = (this.#pressing.get(user) ?? Promise.resolve()).then(() => this.#pressed(user, press, button)).catch((error: unknown) => {
+        if (!this.#closed) this.#options.log(`telegram.press-failed @${user}: ${error instanceof TelegramError ? error.short : ((error as NodeJS.ErrnoException).code ?? (error as Error).name)}`);
+      });
+      this.#pressing.set(user, next);
+      void next.then(() => {
+        if (this.#pressing.get(user) === next) this.#pressing.delete(user);
+      });
+    });
+  }
+
+  /** What a press does is asks.ts's to decide; here it is told on the screen, and the message says how it stands. */
+  async #pressed(user: string, press: AskPress, button: { query: string; chatId: string; message: number }): Promise<void> {
+    const signal = this.#running?.signal;
+    if (!this.#api || !signal || this.#closed) return;
+    const options = { timeoutMs: this.#times.requestMs, signal };
+    const say = (text: string) => this.#api!.call('answerCallbackQuery', { callback_query_id: button.query, ...(text ? { text } : {}) }, options);
+    if (!this.#presses.take(user)) return void (await say(pressSaid('fast', this.#language(user))));
+    const still = () => this.#link(user, 'telegram')?.chatId === button.chatId && !this.#options.accounts.suspended(user);
+    const { said, message } = await this.#options.server().asks.pressed(user, press, still);
+    if (signal.aborted || this.#closed) return;
+    // The word on the screen first; should it not go, the message still says what counts.
+    const told = say(said).catch(() => {});
+    if (message) await this.#editAsk(button.chatId, button.message, message, options);
+    await told;
+  }
+
+  async #editAsk(chatId: string, message: number, words: AskMessage, options: { timeoutMs: number; signal: AbortSignal }): Promise<void> {
+    try {
+      await this.#api!.call('editMessageText', { ...plainMessage(chatId, words.text), message_id: message, reply_markup: { inline_keyboard: words.buttons } }, options);
+    } catch (error) {
+      // The same answer pressed twice: the message says it already.
+      if (!(error instanceof TelegramError && error.kind === 'refused' && /not modified/i.test(error.detail))) throw error;
+    }
   }
 
   /**
@@ -977,8 +1076,8 @@ export class ChannelHub {
     this.#db.prepare("DELETE FROM channel_links WHERE channel = 'telegram' AND (chat_id = ? OR user_id = ?)").run(chatId, user);
     this.#db.prepare('DELETE FROM telegram_outbox WHERE chat_id = ? OR user_id = ?').run(chatId, user);
     this.#db
-      .prepare("INSERT INTO channel_links (user_id, channel, chat_id, assistant, since) VALUES (?, 'telegram', ?, ?, ?)")
-      .run(user, chatId, previous?.assistant ? 1 : 0, this.#iso());
+      .prepare("INSERT INTO channel_links (user_id, channel, chat_id, assistant, asks, since) VALUES (?, 'telegram', ?, ?, ?, ?)")
+      .run(user, chatId, previous?.assistant ? 1 : 0, previous?.asks === false ? 0 : 1, this.#iso());
     this.#queueTelegram(user, chatId, fill(BOT_TEXT[this.#language(user)].paired!, { handle: `@${user}`, app: this.#options.appName }), false);
     const replaced = previous?.chatId != null && previous.chatId !== chatId;
     // Topics belong to the chat they were made in: the account's chat before keeps its own, and this one gets new ones.
@@ -1229,6 +1328,9 @@ export class ChannelHub {
       const routine = this.#options.server().routines.get(user, run.routine.id);
       for (const channel of routine?.tell ?? []) this.#deliver(user, channel, run.answer, routine!.title, run.id, [], tile, routine!.widget);
     }
+    // What the run prepared for the person to ask goes after it, to be sent off from there.
+    const there = run.via === 'telegram' || (run.routine && (this.#options.server().routines.get(user, run.routine.id)?.tell ?? []).includes('telegram'));
+    if (there) for (const ask of this.#options.server().asks.preparedBy(user, run.id)) this.#queueAsk(user, ask);
   }
 
   /** The tile chat of a conversation: null for the board's assistant, undefined for a tile chat that is gone. */
@@ -1416,8 +1518,8 @@ export class ChannelHub {
     const now = this.#now();
     const id = Number(
       this.#db
-        .prepare('INSERT INTO telegram_outbox (user_id, chat_id, body, queued_at, due_at, notify, file, follows, tile, thread_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(user, chatId, text, now, now, notify ? 1 : 0, file?.file ?? null, file?.follows ?? null, place.tile ?? null, isThread(place.thread) ? place.thread : null).lastInsertRowid,
+        .prepare('INSERT INTO telegram_outbox (user_id, chat_id, body, queued_at, due_at, notify, file, follows, tile, thread_id, ask) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(user, chatId, text, now, now, notify ? 1 : 0, file?.file ?? null, file?.follows ?? null, place.tile ?? null, isThread(place.thread) ? place.thread : null, place.ask ?? null).lastInsertRowid,
     );
     queueMicrotask(() => void (file ? this.#pumpFiles() : this.#pumpOutbox()));
     return id;
@@ -1458,11 +1560,18 @@ export class ChannelHub {
       const place = this.#placeOf(row);
       if (place === null) continue;
       const options = { timeoutMs: this.#times.requestMs, signal: running.signal };
+      const ask = row.ask === null ? null : await this.#askOf(row, row.ask);
+      if (row.ask !== null && ask === null) {
+        // Answered, settled or taken back since it was queued: nothing is said.
+        this.#db.prepare('DELETE FROM telegram_outbox WHERE id = ?').run(row.id);
+        continue;
+      }
       /** The row into a topic, or (null) into the chat itself, with the tile chat's title in front there. */
       const send = async (thread: number | null): Promise<void> => {
         const heading = thread === null ? place.heading : null;
-        const message =
-          row.notify === 1
+        const message = ask
+          ? { ...plainMessage(row.chat_id, ask.text), reply_markup: { inline_keyboard: ask.buttons } }
+          : row.notify === 1
             ? markdownMessage(row.chat_id, row.body, { threadId: thread, heading })
             : plainMessage(row.chat_id, heading ? `${heading}\n${row.body}` : row.body, thread);
         try {
@@ -1497,6 +1606,16 @@ export class ChannelHub {
       }
       // A text that went (or was given up) lets its files go.
       void this.#pumpFiles();
+    }
+  }
+
+  /** A question's words and buttons as they are now; null when it cannot be read, too: it is in the person's bell. */
+  async #askOf(row: OutboxRow, ask: string): Promise<AskMessage | null> {
+    try {
+      return await this.#options.server().asks.inTelegram(row.user_id, ask);
+    } catch (error) {
+      if (!this.#closed) this.#options.log(`telegram.ask-failed @${row.user_id}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+      return null;
     }
   }
 

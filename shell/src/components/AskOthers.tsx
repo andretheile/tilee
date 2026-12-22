@@ -3,9 +3,11 @@
 // - The window that asks. It shows the question as the others will see it, whom it goes to and who will
 //   see the answers. Nobody is asked before its own button is pressed: also when a tile filled it in, whose
 //   press only opens it, and then the button takes no press in its first moment, so that a second quick
-//   press meant for the tile is not one here.
+//   press meant for the tile is not one here. One that an assistant or a routine prepared fills it in the
+//   same way (AskPrepared.tsx has its card).
 // - The strip at the top of the tile: a question that waits for this person, with its answers as
-//   buttons, and one line for the questions they asked or answered, which opens all of the tile's.
+//   buttons, one line for the questions they asked or answered, which opens all of the tile's, and one
+//   for a question that is prepared for them and not sent.
 // - "No more questions", from the tile or from whoever asks.
 //
 // A question's text and answers are somebody else's words, or a tile's: shown as text and nothing else.
@@ -29,9 +31,9 @@ import {
   type ItemChange,
 } from '@tilee/hub/shared';
 import { changeText, endedText, enteredText, entersName, needText, seesText, tallyText } from '../ask-words.ts';
-import { useAsks, waitsForMe, type AskStart } from '../asks.ts';
+import { usePreparedAsks, useAsks, waitsForMe, type AskStart } from '../asks.ts';
 import { errorSentence, type BoardClient } from '../client.ts';
-import { fullTime } from '../hooks.ts';
+import { fullTime, useNowUntil } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { Head, useModal } from './FolderDialogs.tsx';
@@ -42,7 +44,7 @@ import { initials } from './people.ts';
 const SETTLE_MS = 700;
 
 /** One thing at a time, with what went wrong in the page's words. */
-function useAct() {
+export function useAct() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const act = async (what: string, run: () => Promise<unknown>): Promise<boolean> => {
@@ -113,6 +115,7 @@ interface TileAsksProps {
 /** Under the tile's bar: the question that waits for this person, a line for the others, and the windows. */
 export function TileAsks({ client, dataKey, title, asking, onAsking }: TileAsksProps) {
   const asks = useAsks(client, dataKey);
+  const prepared = usePreparedAsks(client, dataKey);
   const [listed, setListed] = useState(false);
   const [stopping, setStopping] = useState<Ask | null>(null);
   const { busy, error, act } = useAct();
@@ -158,6 +161,12 @@ export function TileAsks({ client, dataKey, title, asking, onAsking }: TileAsksP
           </p>
         </section>
       )}
+      {prepared[0] && (
+        <button type="button" className="tile-ask-line" aria-haspopup="dialog" onClick={() => onAsking({ from: 'prepared', prepared: prepared[0]! })} data-testid="tile-ask-prepared">
+          <span className="tile-ask-line-text">{t('A question ready to send: {text}', { text: prepared[0].text })}</span>
+          <ChevronIcon size={12} />
+        </button>
+      )}
       {others.length > 0 && (
         <button type="button" className="tile-ask-line" aria-haspopup="dialog" onClick={() => setListed(true)} data-testid="tile-ask-line">
           <span className="tile-ask-line-text">{others.length === 1 ? lineText(others[0]!) : t('{n} open question|{n} open questions', { n: others.length })}</span>
@@ -169,7 +178,7 @@ export function TileAsks({ client, dataKey, title, asking, onAsking }: TileAsksP
           {error}
         </p>
       )}
-      {asking && !offer && <AskWindow key={asking.from === 'ask' ? asking.ask.id : asking.from} client={client} dataKey={dataKey} title={title} start={asking} earlier={asks.length} onEarlier={() => (onAsking(null), setListed(true))} onClose={() => onAsking(null)} />}
+      {asking && !offer && <AskWindow key={asking.from === 'ask' ? asking.ask.id : asking.from === 'prepared' ? asking.prepared.id : asking.from} client={client} dataKey={dataKey} title={title} start={asking} earlier={asks.length} onEarlier={() => (onAsking(null), setListed(true))} onClose={() => onAsking(null)} />}
       {listed && (
         <AsksDialog
           client={client}
@@ -202,8 +211,8 @@ function localField(time: number): string {
   return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
 }
 
-/** The time a tile gave, for the field: a day alone lasts until its end; none when it is over or no time. */
-function givenUntil(until: string | undefined): string {
+/** The time a tile or an assistant gave, for the field: a day alone lasts until its end; none when it is over or no time. */
+function givenUntil(until: string | null | undefined): string {
   if (!until) return '';
   const time = Date.parse(/^\d{4}-\d\d-\d\d$/.test(until) ? `${until}T23:59` : until);
   return Number.isFinite(time) && time > Date.now() ? localField(time) : '';
@@ -231,6 +240,8 @@ function draftOf(start: AskStart): Draft {
       change: checked && 'change' in checked ? checked.change : null,
     };
   }
+  // What a yes enters stays with the prepared question: the hub takes it from there.
+  if (start.from === 'prepared') return { text: start.prepared.text, answers: [...start.prepared.answers], need: start.prepared.need, until: givenUntil(start.prepared.until), change: null };
   if (start.from === 'ask') return { text: start.ask.text, answers: [...start.ask.answers], need: start.ask.need, until: '', change: null };
   return { text: '', answers: plain, need: 1, until: '', change: null };
 }
@@ -260,11 +271,13 @@ interface AskWindowProps {
   onClose: () => void;
 }
 
-function AskWindow({ client, dataKey, title, start, earlier, onEarlier, onClose }: AskWindowProps) {
+export function AskWindow({ client, dataKey, title, start, earlier, onEarlier, onClose }: AskWindowProps) {
   const modal = useModal(onClose);
   const id = useId();
   const [draft, setDraft] = useState(() => draftOf(start));
-  const change = useChange(client, dataKey, draft.change);
+  const prepared = start.from === 'prepared' ? start.prepared : null;
+  const filledIn = useChange(client, dataKey, draft.change);
+  const change = prepared?.change ?? filledIn;
   const [whom, setWhom] = useState<AskPeopleResponse | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [missing, setMissing] = useState<string | null>(null);
@@ -286,8 +299,9 @@ function AskWindow({ client, dataKey, title, start, earlier, onEarlier, onClose 
       const answer = await client.askPeople(dataKey);
       const can = answer.people.filter((person) => !person.not);
       setWhom(answer);
-      // Everyone at first, to take off whom it is not for; nobody where they are too many for one question.
-      setPicked(new Set(can.length <= ASK_PEOPLE_MAX ? can.map((person) => person.id) : []));
+      // Whom it was prepared for; else everyone at first, to take off whom it is not for, and nobody where they are too many for one question.
+      const meant = prepared && new Set(prepared.people.map((person) => person.id));
+      setPicked(new Set(meant ? can.filter((person) => meant.has(person.id)).map((person) => person.id) : can.length <= ASK_PEOPLE_MAX ? can.map((person) => person.id) : []));
     });
     // Once, when the window opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -336,11 +350,20 @@ function AskWindow({ client, dataKey, title, start, earlier, onEarlier, onClose 
         until: until ? until.toISOString() : null,
         people: people.filter((person) => picked.has(person.id)).map((person) => person.id),
         ...(draft.change ? { change: draft.change } : {}),
+        ...(prepared ? { prepared: prepared.id } : {}),
       }),
     );
     if (sent) onClose();
   };
   const wrong = missing ?? error;
+  const lead = {
+    menu: t('About “{title}”.', { title }),
+    ask: t('About “{title}”.', { title }),
+    tile: t('About “{title}”. The tile filled this in. Nobody is asked before you press the button below.', { title }),
+    prepared: prepared?.routine
+      ? t('About “{title}”. Your routine “{routine}” prepared this. Nobody is asked before you press the button below.', { title, routine: prepared.routine })
+      : t('About “{title}”. Your assistant prepared this. Nobody is asked before you press the button below.', { title }),
+  }[start.from];
   return (
     <dialog {...modal} className="dialog" aria-labelledby={`${id}-title`} data-testid="ask-window">
       <form
@@ -352,7 +375,7 @@ function AskWindow({ client, dataKey, title, start, earlier, onEarlier, onClose 
         }}
       >
         <div ref={top} tabIndex={-1} className="ask-top">
-          <Head id={`${id}-title`} title={t('Ask the others')} lead={start.from === 'tile' ? t('About “{title}”. The tile filled this in. Nobody is asked before you press the button below.', { title }) : t('About “{title}”.', { title })} onClose={onClose} />
+          <Head id={`${id}-title`} title={t('Ask the others')} lead={lead} onClose={onClose} />
         </div>
 
         <div className="field">
@@ -418,7 +441,7 @@ function AskWindow({ client, dataKey, title, start, earlier, onEarlier, onClose 
             <input className="input" type="datetime-local" min={localField(Date.now())} value={draft.until} aria-describedby={`${id}-until`} onChange={(event) => set({ until: event.target.value })} />
           </label>
           <p className="field-hint ask-pair-hint" id={`${id}-until`}>
-            {t('Without a time it ends after {n} days.', { n: ASK_DAYS })}
+            {t('Without a time it ends after {n} days.', { n: ASK_DAYS })} {t('Whoever does not answer is reminded once.')}
           </p>
         </div>
 
@@ -457,10 +480,16 @@ function AskWindow({ client, dataKey, title, start, earlier, onEarlier, onClose 
           </p>
         )}
         <footer className="dialog-foot">
-          {earlier > 0 && (
-            <button type="button" className="link-button ask-earlier" onClick={onEarlier}>
-              {t('Questions so far ({n})', { n: earlier })}
+          {prepared ? (
+            <button type="button" className="link-button ask-earlier" disabled={busy !== null} onClick={() => void act('drop', () => client.dropPrepared(prepared.id)).then((gone) => gone && onClose())}>
+              {t('Do not ask this')}
             </button>
+          ) : (
+            earlier > 0 && (
+              <button type="button" className="link-button ask-earlier" onClick={onEarlier}>
+                {t('Questions so far ({n})', { n: earlier })}
+              </button>
+            )
           )}
           <button type="button" className="button" onClick={onClose}>
             {t('Cancel')}
@@ -517,7 +546,7 @@ function PeoplePick({ whom, error, picked, onToggle, onAll, id }: { whom: AskPeo
   );
 }
 
-function personNote(person: AskablePerson): string | null {
+export function personNote(person: AskablePerson): string | null {
   if (person.not === 'no') return t('Cannot be asked');
   if (person.not === 'today') return t('Was asked often enough by you today');
   return person.owner ? t('The tile’s owner') : null;
@@ -560,7 +589,10 @@ function AskItem({ ask, client, onAskAnew }: { ask: Ask; client: BoardClient; on
   const { busy, error, act } = useAct();
   const [sure, setSure] = useState(false);
   const [again, setAgain] = useState(false);
+  const now = useNowUntil(ask.againFrom ? [Date.parse(ask.againFrom)] : []);
   const open = ask.ending === null;
+  // Once a day: until then it says from when, in place of the button.
+  const waits = ask.againFrom !== undefined && Date.parse(ask.againFrom) > now;
   const answered = ask.counts.reduce((sum, n) => sum + n, 0);
   const until = formatDate(ask.until, { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   const people = ask.people ?? null;
@@ -609,9 +641,10 @@ function AskItem({ ask, client, onAskAnew }: { ask: Ask; client: BoardClient; on
           </p>
         </>
       )}
+      {open && waits && answered < ask.asked && <p className="share-hint">{t('You can ask again from {time} on.', { time: formatDate(ask.againFrom!, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) })}</p>}
       {people && (
         <div className="ask-actions">
-          {ask.byMe && open && answered < ask.asked && (
+          {ask.byMe && open && answered < ask.asked && !waits && (
             <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void act('again', () => client.askAgain(ask.id)).then(setAgain)}>
               {busy === 'again' && <SpinnerIcon size={12} />} {t('Ask again')}
             </button>

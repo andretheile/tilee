@@ -1846,6 +1846,49 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX fit_rules_by_user ON fit_rules (user_id);
   `,
+  // 72: questions prepared by an assistant, the one reminder, and questions in Telegram (asks.ts,
+  // channels.ts). ask_prepared: a question a run wrote for its person (`asker_id`), about the tile
+  // `widget` of `owner_id`, sent to nobody; ask_prepared_people: whom it would go to. `run`, and
+  // `routine_id` and `routine_title` for a routine's: where it came from. `ask_id`: the question it
+  // became, once the person pressed for that; before, it is null, and a prepared question the person
+  // does not want is deleted. ask_people.remind_at: when whoever has not answered is reminded, null
+  // when never (or no more); `reminded_at`: when they were. channel_links.asks: the switch "Questions
+  // from people I share tiles with", for `telegram` 0 or 1, for `device` with the values of `waits`,
+  // whose choice it takes over; nothing reads it for `mail`. telegram_outbox.ask: the row is a question
+  // to be answered there, or a prepared one, whose words are made when it is sent. All of it goes with
+  // the accounts.
+  `
+  CREATE TABLE ask_prepared (
+    id            TEXT PRIMARY KEY,
+    asker_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget        TEXT NOT NULL,
+    text          TEXT NOT NULL,
+    answers       TEXT NOT NULL,
+    need          INTEGER NOT NULL,
+    until_at      TEXT,
+    change        TEXT,
+    run           TEXT NOT NULL,
+    routine_id    TEXT,
+    routine_title TEXT,
+    made_at       TEXT NOT NULL,
+    ask_id        TEXT UNIQUE REFERENCES asks (id) ON DELETE CASCADE
+  ) STRICT;
+  CREATE INDEX ask_prepared_by_asker ON ask_prepared (asker_id);
+  CREATE INDEX ask_prepared_by_tile ON ask_prepared (owner_id, widget);
+  CREATE TABLE ask_prepared_people (
+    prepared_id TEXT NOT NULL REFERENCES ask_prepared (id) ON DELETE CASCADE,
+    person_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    PRIMARY KEY (prepared_id, person_id)
+  ) STRICT;
+  CREATE INDEX ask_prepared_people_by_person ON ask_prepared_people (person_id);
+  ALTER TABLE ask_people ADD COLUMN remind_at TEXT;
+  ALTER TABLE ask_people ADD COLUMN reminded_at TEXT;
+  CREATE INDEX ask_people_to_remind ON ask_people (remind_at) WHERE remind_at IS NOT NULL;
+  ALTER TABLE channel_links ADD COLUMN asks INTEGER NOT NULL DEFAULT 1 CHECK (asks IN (0, 1, 2));
+  UPDATE channel_links SET asks = waits WHERE channel = 'device';
+  ALTER TABLE telegram_outbox ADD COLUMN ask TEXT;
+  `,
 ];
 
 /** The schema version this code works with. */

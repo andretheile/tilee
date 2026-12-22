@@ -34,6 +34,7 @@ import {
   type Conversation,
   type FitRuleInfo,
   type JobRequest,
+  type PreparedAsk,
   type ProjectSettingProposal,
   type Routine,
   type ThemeTokens,
@@ -51,6 +52,7 @@ import { Markdown } from './Markdown.tsx';
 import { settingsOfPath } from '../settings-place.ts';
 import { underSheet } from '../sheet.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
+import { PreparedAskCard } from './AskPrepared.tsx';
 import { FitProposal } from './Fits.tsx';
 import { RoutineProposal } from './Routines.tsx';
 import { JobRequestCard } from './Jobs.tsx';
@@ -1295,6 +1297,9 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
   for (const rule of state.fits?.rules ?? []) {
     if (rule.proposedRun) fitProposals.set(rule.proposedRun, [...(fitProposals.get(rule.proposedRun) ?? []), rule]);
   }
+  // And the questions to other people it prepared.
+  const preparedAsks = new Map<string, PreparedAsk[]>();
+  for (const one of state.asks?.prepared ?? []) preparedAsks.set(one.run, [one, ...(preparedAsks.get(one.run) ?? [])]);
   // The last notice of a run the agent could not do carries what to do, as long as that still applies.
   const lastUnavailable = chat?.messages.filter((m) => m.notice === 'unavailable').at(-1)?.id ?? null;
   // A run that did not start because its agent cannot be as strict as the level of internet asked:
@@ -1527,6 +1532,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
               const last = message.run !== null && lastOfRun.get(message.run) === message.id;
               const proposed = last && message.run ? proposals.get(message.run) : undefined;
               const fits = last && message.run ? fitProposals.get(message.run) : undefined;
+              const questions = last && message.run ? preparedAsks.get(message.run) : undefined;
               const asked = last && message.run ? requests.get(message.run) : undefined;
               const suggested = last && message.run ? settingProposals.get(message.run) : undefined;
               return (
@@ -1562,6 +1568,13 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
                     <div className="chat-proposals" data-run={message.run}>
                       {fits.map((info) => (
                         <FitProposal key={info.id} info={info} state={state} client={client} />
+                      ))}
+                    </div>
+                  )}
+                  {questions && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      {questions.map((prepared) => (
+                        <PreparedAskCard key={prepared.id} prepared={prepared} client={client} />
                       ))}
                     </div>
                   )}

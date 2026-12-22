@@ -346,8 +346,8 @@ describe('the cost', () => {
     } finally {
       server.db.prepare = prepare;
     }
-    // 28 at the time of writing (the account's look-up for the contents proposed for its tiles, which are in its data.sqlite, the one for rules of what must fit that cannot be checked, the two of the questions about a tile, the prepared copies' one, the one for instructions for the assistant that the hub switched off, and the one for values proposed for a project's setting): the bound keeps it from growing unnoticed.
-    expect(texts.length, texts.join('\n')).toBeLessThanOrEqual(28);
+    // 29 at the time of writing (the account's look-up for the contents proposed for its tiles, which are in its data.sqlite, the one for rules of what must fit that cannot be checked, the two of the questions about a tile and the one of those a routine prepared, the prepared copies' one, the one for instructions for the assistant that the hub switched off, and the one for values proposed for a project's setting): the bound keeps it from growing unnoticed.
+    expect(texts.length, texts.join('\n')).toBeLessThanOrEqual(29);
   });
 });
 

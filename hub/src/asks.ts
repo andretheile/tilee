@@ -20,6 +20,16 @@
 // asker's right at that moment and only where the place still holds what it held when it was sent
 // (item-write.ts).
 //
+// An assistant or a routine writes a question too, and sends none (prepare): it waits, seen by nobody but
+// the person whose run it is, until they press for it, on the board or in their own paired chat. That
+// press goes through the same checks as a question written by hand; the change it carries is the one it
+// was prepared with. No run, no token and no app reaches a path that sends.
+//
+// Somebody who was asked and whose Telegram is paired gets the question there with a button per answer
+// (ask-telegram.ts, channels.ts). Whoever has not answered is reminded once (ask-times.ts), by the hub's
+// timer alone: the entry in the bell comes anew, and with it what tells their devices, and the question
+// goes to their chat once more. "Ask again" takes the reminder's place.
+//
 // It goes at once with the tile, with the tile's last share, when its asker loses the tile, and with
 // either account; a person who loses the tile, or is no longer named to the asker, is taken off it with
 // their answer (settle). An ended question goes ASK_KEPT_DAYS after its end.
@@ -32,6 +42,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { askText, changedItemName, changedValues } from '@tilee/rules/ask';
 import { itemChangeOf, itemPlace, itemState, type ItemChange, type ItemWords, type PlainValues } from '@tilee/rules/item-change';
 import { transaction } from './accounts.ts';
+import { askMessage, goneMessage, preparedMessage, pressSaid, sentMessage, type AskMessage } from './ask-telegram.ts';
+import { inDaytime, remindAt, untilOf } from './ask-times.ts';
 import { askOutcome } from './ask-words.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { changeItem } from './item-write.ts';
@@ -49,18 +61,24 @@ import {
   ASK_NEED_ALL,
   ASK_OPEN_MAX,
   ASK_PEOPLE_MAX,
+  ASK_PREPARED_MAX,
+  ASK_PREPARED_PER_RUN,
   ASK_TEXT_MAX,
   ASKS_PER_DAY,
   ASKS_PER_DAY_TO_ONE,
   manifestTitle,
   NOTICE_NEW_DAYS,
+  parseWidgetRef,
   widgetRef,
+  WIDGET_NAME_PATTERN,
   type Ask,
   type AskablePerson,
   type AskEntered,
   type AskEnding,
   type AskStop,
   type Language,
+  type PrepareAskRequest,
+  type PreparedAsk,
   type TilePerson,
 } from './shared/types.ts';
 import { localDate } from '@tilee/rules/wall-clock';
@@ -98,6 +116,24 @@ interface PersonRow {
   asked_at: string;
   answer: number | null;
   answered_at: string | null;
+  reminded_at: string | null;
+}
+
+interface PreparedRow {
+  id: string;
+  asker_id: string;
+  owner_id: string;
+  widget: string;
+  text: string;
+  answers: string;
+  need: number;
+  until_at: string | null;
+  change: string | null;
+  run: string;
+  routine_id: string | null;
+  routine_title: string | null;
+  made_at: string;
+  ask_id: string | null;
 }
 
 /** Why a question was not sent, by the code the page is answered. */
@@ -127,6 +163,17 @@ export interface NewAsk {
   until: string | null;
   people: readonly string[];
   change?: unknown;
+  /** The prepared question this one is, or takes the place of. */
+  prepared?: string;
+}
+
+/** Why a run's question was not prepared; `detail`: the name it is about. */
+export type PrepareRefusal = AskRefusal | 'unknown_person' | 'ambiguous_person' | 'too_many_prepared';
+
+/** What a press in Telegram leads to: the short word on the screen, and what the message says from now on (null: as it was). */
+export interface PressAnswer {
+  said: string;
+  message: AskMessage | null;
 }
 
 export interface AskHubOptions {
@@ -281,6 +328,8 @@ export class AskHub {
       if (!this.#mayAsk(asker, owner, widget)) return { ok: false, reason: 'may_not_ask' };
       const checked = this.#checked(ask);
       if (typeof checked === 'string') return { ok: false, reason: checked };
+      const prepared = ask.prepared === undefined ? null : this.#preparedRow(asker, ask.prepared);
+      if (ask.prepared !== undefined && (!prepared || prepared.ask_id !== null || prepared.owner_id !== owner || prepared.widget !== widget)) return { ok: false, reason: 'not_found' };
       const askable = this.#askable(asker, owner, widget);
       const byId = new Map([...askable].map(([person, { id }]) => [id, person]));
       const people: string[] = [];
@@ -294,7 +343,7 @@ export class AskHub {
       if (people.length === 0) return { ok: false, reason: 'nobody_asked' };
       if (people.length > ASK_PEOPLE_MAX) return { ok: false, reason: 'too_many_asked' };
       if (ask.need !== ASK_NEED_ALL && ask.need > people.length) return { ok: false, reason: 'ask_need' };
-      const change = this.#changeOf(ask);
+      const change = this.#changeOf(prepared ? { ...ask, change: parsed(prepared.change) } : ask);
       if (typeof change === 'string') return { ok: false, reason: change };
       this.#endDue();
       const id = newId('as');
@@ -306,13 +355,21 @@ export class AskHub {
         this.#db
           .prepare('INSERT INTO asks (id, owner_id, widget, asker_id, text, answers, need, asked_at, until_at, timed, change, place) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
           .run(id, owner, widget, asker, checked.text, JSON.stringify(checked.answers), ask.need, at, checked.until, ask.until === null ? 0 : 1, change ? JSON.stringify(change.change) : null, change ? JSON.stringify(change.place) : null);
-        const insert = this.#db.prepare('INSERT INTO ask_people (ask_id, person_id, asked_at) VALUES (?, ?, ?)');
-        for (const person of people) insert.run(id, person, at);
+        const insert = this.#db.prepare('INSERT INTO ask_people (ask_id, person_id, asked_at, remind_at) VALUES (?, ?, ?, ?)');
+        for (const person of people) {
+          const remind = remindAt(Date.parse(at), ask.until === null ? null : Date.parse(checked.until), this.#zone(person));
+          insert.run(id, person, at, remind === null ? null : new Date(remind).toISOString());
+        }
         this.#noteSent(asker, people, at);
+        if (prepared) {
+          this.#db.prepare('UPDATE ask_prepared SET ask_id = ? WHERE id = ?').run(id, prepared.id);
+          this.#db.prepare('DELETE FROM ask_prepared_people WHERE prepared_id = ?').run(prepared.id);
+        }
         return null;
       });
       if (refused) return { ok: false, reason: refused };
-      this.#tellAll(this.#row(id)!, { notices: people });
+      this.#tellAll(this.#row(id)!, { notices: prepared?.routine_id ? [asker, ...people] : people });
+      for (const person of people) this.#server.channels.tellAsk(person, id);
       return { ok: true, id };
     } finally {
       release();
@@ -325,8 +382,13 @@ export class AskHub {
     for (const person of people) insert.run(send, asker, person, at);
   }
 
+  /** The person's clock. */
+  #zone(person: string): string {
+    return this.#server.routines.timezone(person);
+  }
+
   /** The question's words and its time, in the form they are kept in; or what is wrong with them. */
-  #checked(ask: NewAsk): { text: string; answers: string[]; until: string } | AskRefusal {
+  #checked(ask: Pick<NewAsk, 'text' | 'answers' | 'need' | 'until'>): { text: string; answers: string[]; until: string } | AskRefusal {
     const text = askText(ask.text, ASK_TEXT_MAX);
     if (text === null) return 'ask_text';
     const answers = ask.answers.map((answer) => askText(answer, ASK_ANSWER_MAX));
@@ -342,7 +404,7 @@ export class AskHub {
   }
 
   /** The change the question carries, checked, with what stands in its place now; null without one. */
-  #changeOf(ask: NewAsk): { change: ItemChange; place: PlainValues } | null | 'ask_change' | 'ask_place' {
+  #changeOf(ask: Pick<NewAsk, 'owner' | 'widget' | 'change'>): { change: ItemChange; place: PlainValues } | null | 'ask_change' | 'ask_place' {
     if (ask.change === undefined || ask.change === null) return null;
     const checked = itemChangeOf(ask.change, ASK_WORDS);
     if ('error' in checked) return 'ask_change';
@@ -355,8 +417,16 @@ export class AskHub {
     return { change, place };
   }
 
-  /** Asks those who have not answered once more: their notice comes anew. Only the asker, while it is open. */
-  async again(asker: string, id: string, still: () => boolean = () => true): Promise<'ok' | 'ended' | 'not_found' | 'ask_ended' | 'may_not_ask' | 'nobody_asked' | 'too_many_asks'> {
+  /** From when the question can be asked again: a day after the last time it was. Null when it can now. */
+  #againFrom(id: string): string | null {
+    const { at } = this.#db.prepare('SELECT MAX(asked_at) AS at FROM ask_people WHERE ask_id = ? AND times > 1').get(id) as { at: string | null };
+    if (at === null) return null;
+    const from = Date.parse(at) + DAY_MS;
+    return from > this.#now() ? new Date(from).toISOString() : null;
+  }
+
+  /** Asks those who have not answered once more, once a day: their notice comes anew. Only the asker, while it is open. */
+  async again(asker: string, id: string, still: () => boolean = () => true): Promise<'ok' | 'ended' | 'not_found' | 'ask_ended' | 'may_not_ask' | 'nobody_asked' | 'too_many_asks' | 'asked_again'> {
     const held = await this.#held(asker, id);
     if (!held) return 'not_found';
     try {
@@ -365,6 +435,7 @@ export class AskHub {
       if (!row || row.asker_id !== asker || !this.#has(asker, row.owner_id, row.widget)) return 'not_found';
       if (this.#isOver(row)) return 'ask_ended';
       if (!this.#mayAsk(asker, row.owner_id, row.widget)) return 'may_not_ask';
+      if (this.#againFrom(id) !== null) return 'asked_again';
       const askable = this.#askable(asker, row.owner_id, row.widget);
       const people = this.#people(id)
         .filter((p) => p.answer === null && askable.has(p.person_id) && !askable.get(p.person_id)!.not)
@@ -373,15 +444,228 @@ export class AskHub {
       if (this.#sentToday(asker) >= ASKS_PER_DAY) return 'too_many_asks';
       const at = this.#iso();
       transaction(this.#db, () => {
-        const update = this.#db.prepare('UPDATE ask_people SET times = times + 1, asked_at = ? WHERE ask_id = ? AND person_id = ? AND answer IS NULL');
+        // The hub's own reminder is not needed any more.
+        const update = this.#db.prepare('UPDATE ask_people SET times = times + 1, asked_at = ?, remind_at = NULL WHERE ask_id = ? AND person_id = ? AND answer IS NULL');
         for (const person of people) update.run(at, id, person);
         this.#noteSent(asker, people, at);
       });
-      for (const person of people) noticesChanged(this.#ctx.bus, person);
+      this.#publish([asker], people);
+      for (const person of people) this.#server.channels.tellAsk(person, id);
       return 'ok';
     } finally {
       held();
     }
+  }
+
+  // --- what an assistant prepares ------------------------------------------------------------
+
+  #preparedRow(asker: string, id: string): PreparedRow | null {
+    return (this.#db.prepare('SELECT * FROM ask_prepared WHERE id = ? AND asker_id = ?').get(id, asker) as PreparedRow | undefined) ?? null;
+  }
+
+  /**
+   * Keeps a question a run of `person` wrote, for that person to send or not. It is checked as one that is
+   * sent, so that its button works, and goes to nobody. The same question about the same tile that still
+   * waits is replaced, so that a routine never piles them up.
+   */
+  async prepare(person: string, run: string, ask: PrepareAskRequest, still: () => boolean = () => true): Promise<{ ok: true; prepared: PreparedAsk } | { ok: false; reason: PrepareRefusal | 'ended'; detail?: string }> {
+    const ref = parseWidgetRef(ask.widget);
+    const [owner, widget] = ref ? [ref.owner, ref.name] : [person, ask.widget];
+    if (!WIDGET_NAME_PATTERN.test(widget)) return { ok: false, reason: 'not_found' };
+    const accounts = this.#server.accounts;
+    const release = await this.#server.snapshots.hold(owner, 'published');
+    try {
+      if (!still()) return { ok: false, reason: 'ended' };
+      if (!this.#has(person, owner, widget)) return { ok: false, reason: 'not_found' };
+      if (!this.#mayAsk(person, owner, widget)) return { ok: false, reason: 'may_not_ask' };
+      const language = accounts.language(person) ?? 'en';
+      const until = ask.until === undefined || ask.until === null ? null : untilOf(ask.until, this.#zone(person));
+      if (until === null && typeof ask.until === 'string') return { ok: false, reason: 'ask_until' };
+      const need = ask.need ?? 1;
+      const checked = this.#checked({ text: ask.text, answers: ask.answers ?? (language === 'de' ? ['Ja', 'Nein'] : ['Yes', 'No']), need, until: until === null ? null : new Date(until).toISOString() });
+      if (typeof checked === 'string') return { ok: false, reason: checked };
+      const found = this.#named(this.#askable(person, owner, widget), ask.to);
+      if (!Array.isArray(found)) return { ok: false, ...found };
+      if (found.length === 0) return { ok: false, reason: 'nobody_asked' };
+      if (found.length > ASK_PEOPLE_MAX) return { ok: false, reason: 'too_many_asked' };
+      if (need !== ASK_NEED_ALL && need > found.length) return { ok: false, reason: 'ask_need' };
+      const change = this.#changeOf({ owner, widget, change: ask.change });
+      if (typeof change === 'string') return { ok: false, reason: change };
+      const from = this.#db.prepare("SELECT routine_id, routine_title FROM chat_runs WHERE id = ? AND user_id = ? AND origin = 'routine'").get(run, person) as { routine_id: string | null; routine_title: string | null } | undefined;
+      const id = newId('pa');
+      const refused = transaction(this.#db, (): PrepareRefusal | null => {
+        const same = this.#db.prepare('SELECT id FROM ask_prepared WHERE asker_id = ? AND owner_id = ? AND widget = ? AND text = ? AND ask_id IS NULL').get(person, owner, widget, checked.text) as { id: string } | undefined;
+        const { mine, waiting } = this.#db.prepare('SELECT COUNT(CASE WHEN run = ? THEN 1 END) AS mine, COUNT(CASE WHEN ask_id IS NULL THEN 1 END) AS waiting FROM ask_prepared WHERE asker_id = ? AND id IS NOT ?').get(run, person, same?.id ?? null) as { mine: number; waiting: number };
+        if (mine >= ASK_PREPARED_PER_RUN || waiting >= ASK_PREPARED_MAX) return 'too_many_prepared';
+        if (same) this.#db.prepare('DELETE FROM ask_prepared WHERE id = ?').run(same.id);
+        this.#db
+          .prepare('INSERT INTO ask_prepared (id, asker_id, owner_id, widget, text, answers, need, until_at, change, run, routine_id, routine_title, made_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(id, person, owner, widget, checked.text, JSON.stringify(checked.answers), need, until === null ? null : checked.until, change ? JSON.stringify(change.change) : null, run, from?.routine_id ?? null, from?.routine_title ?? null, this.#iso());
+        const insert = this.#db.prepare('INSERT INTO ask_prepared_people (prepared_id, person_id) VALUES (?, ?)');
+        for (const one of found) insert.run(id, one);
+        return null;
+      });
+      if (refused) return { ok: false, reason: refused };
+      this.#publish([person], from?.routine_id ? [person] : []);
+      return { ok: true, prepared: this.#preparedView(this.#preparedRow(person, id)!, language)! };
+    } finally {
+      release();
+    }
+  }
+
+  /** The people a run means: everyone who can be asked now, or each by the id or the name the window has for them. */
+  #named(askable: ReadonlyMap<string, AskablePerson>, to: PrepareAskRequest['to']): string[] | { reason: PrepareRefusal; detail: string } {
+    if (to === 'everyone') return [...askable].filter(([, { not }]) => !not).map(([person]) => person);
+    const plain = (text: string) => askText(text, 200)?.toLocaleLowerCase() ?? '';
+    const out = new Set<string>();
+    for (const one of to) {
+      const byId = [...askable].filter(([, { id }]) => id === one || `@${id}` === one);
+      const matches = byId.length > 0 ? byId : [...askable].filter(([, { name }]) => plain(name) === plain(one));
+      if (matches.length === 0) return { reason: 'unknown_person', detail: one };
+      if (matches.length > 1) return { reason: 'ambiguous_person', detail: one };
+      const [person, { not }] = matches[0]!;
+      if (not === 'no') return { reason: 'cannot_ask', detail: one };
+      out.add(person);
+    }
+    return [...out];
+  }
+
+  /** A prepared question as its person sees it, and nobody else; null when they may not ask about the tile now. The published snapshot must be at hand. */
+  #preparedView(row: PreparedRow, lang: Language): PreparedAsk | null {
+    const { asker_id: asker, owner_id: owner, widget } = row;
+    if (!this.#mayAsk(asker, owner, widget)) return null;
+    const to = new Set((this.#db.prepare('SELECT person_id FROM ask_prepared_people WHERE prepared_id = ?').all(row.id) as { person_id: string }[]).map((one) => one.person_id));
+    const change = parsed<ItemChange>(row.change);
+    return {
+      id: row.id,
+      ref: asker === owner ? widget : widgetRef(owner, widget),
+      title: this.#title(owner, widget, lang) ?? widget,
+      text: row.text,
+      answers: parsed<string[]>(row.answers)!,
+      need: row.need,
+      until: row.until_at,
+      people: [...this.#askable(asker, owner, widget)].flatMap(([person, askable]) => (to.has(person) ? [askable] : [])),
+      ...(change ? { change: { list: change.list, id: change.id, item: this.#itemName(row, change), values: changedValues(change) } } : {}),
+      run: row.run,
+      routine: row.routine_id === null ? null : (row.routine_title ?? ''),
+      at: row.made_at,
+      ask: row.ask_id,
+    };
+  }
+
+  /** What was prepared for the person, the newest first; what became a question names it. */
+  async prepared(person: string): Promise<PreparedAsk[]> {
+    const rows = this.#db.prepare('SELECT * FROM ask_prepared WHERE asker_id = ? ORDER BY made_at DESC, id LIMIT ?').all(person, LISTED_MAX) as unknown as PreparedRow[];
+    return this.#preparedViews(rows, person);
+  }
+
+  async #preparedViews(rows: readonly PreparedRow[], person: string): Promise<PreparedAsk[]> {
+    if (rows.length === 0) return [];
+    const lang = this.#server.accounts.language(person) ?? 'en';
+    const out: PreparedAsk[] = [];
+    for (const row of rows) {
+      const release = await this.#server.snapshots.hold(row.owner_id, 'published');
+      try {
+        const view = this.#preparedView(row, lang);
+        if (view) out.push(view);
+      } finally {
+        release();
+      }
+    }
+    return out;
+  }
+
+  /** What routines prepared and the person has not looked at to the end, for their bell; one whose time is over waits no more. */
+  async preparedWaiting(person: string): Promise<{ key: string; at: string; prepared: PreparedAsk }[]> {
+    const rows = this.#db
+      .prepare('SELECT * FROM ask_prepared WHERE asker_id = ? AND ask_id IS NULL AND routine_id IS NOT NULL AND (until_at IS NULL OR until_at > ?) ORDER BY made_at DESC, id LIMIT ?')
+      .all(person, this.#iso(), LISTED_MAX) as unknown as PreparedRow[];
+    return (await this.#preparedViews(rows, person)).map((prepared) => ({ key: `ask-prepared:${prepared.id}`, at: prepared.at, prepared }));
+  }
+
+  /** The ids of what a run prepared that still waits, in the order it was made. */
+  preparedBy(person: string, run: string): string[] {
+    return (this.#db.prepare('SELECT id FROM ask_prepared WHERE asker_id = ? AND run = ? AND ask_id IS NULL ORDER BY rowid').all(person, run) as { id: string }[]).map(({ id }) => id);
+  }
+
+  /**
+   * Sends a prepared question because the person pressed for it. `people`: those they saw it would go to, by
+   * the ids the window has for them; never anybody it was not prepared for. Pressed twice, it is sent once.
+   */
+  async sendPrepared(asker: string, id: string, people: readonly string[], still: () => boolean = () => true): Promise<{ ok: true; id: string } | { ok: false; reason: AskRefusal | 'ended' }> {
+    const row = this.#preparedRow(asker, id);
+    if (!row) return { ok: false, reason: 'not_found' };
+    if (row.ask_id !== null) return { ok: true, id: row.ask_id };
+    const [view] = await this.#preparedViews([row], asker);
+    if (!view) return { ok: false, reason: 'not_found' };
+    if (people.some((one) => !view.people.some((person) => person.id === one))) return { ok: false, reason: 'cannot_ask' };
+    const sent = await this.send(asker, { owner: row.owner_id, widget: row.widget, text: row.text, answers: view.answers, need: row.need, until: row.until_at, people, prepared: id }, still);
+    // Two presses at once: the second finds it sent.
+    const now = sent.ok ? null : this.#preparedRow(asker, id);
+    return now?.ask_id ? { ok: true, id: now.ask_id } : sent;
+  }
+
+  /** The person does not want it: it goes. One that was sent stays the question it is. */
+  dropPrepared(asker: string, id: string): boolean {
+    const row = this.#preparedRow(asker, id);
+    if (!row || row.ask_id !== null || this.#db.prepare('DELETE FROM ask_prepared WHERE id = ? AND ask_id IS NULL').run(id).changes === 0) return false;
+    this.#publish([asker], row.routine_id ? [asker] : []);
+    return true;
+  }
+
+  // --- in Telegram ---------------------------------------------------------------------------
+
+  /** The message for the person's paired chat, made when it is sent: a question they are asked, or one prepared for them. Null when it is no longer theirs, or settled. */
+  async inTelegram(person: string, id: string): Promise<AskMessage | null> {
+    const lang = this.#server.accounts.language(person) ?? 'en';
+    if (id.startsWith('pa_')) {
+      const row = this.#preparedRow(person, id);
+      const [view] = row && row.ask_id === null ? await this.#preparedViews([row], person) : [];
+      return view ? preparedMessage(view, lang, this.#zone(person)) : null;
+    }
+    const ask = await this.one(person, id);
+    return ask?.mine && ask.ending === null ? askMessage(ask, this.#how(person, id), lang) : null;
+  }
+
+  #how(person: string, id: string): 'asks' | 'again' | 'reminder' {
+    const mine = this.#people(id).find((p) => p.person_id === person);
+    if (mine?.reminded_at && mine.reminded_at >= mine.asked_at) return 'reminder';
+    return mine && mine.times > 1 ? 'again' : 'asks';
+  }
+
+  /**
+   * A press on a button in the chat paired with `person`, which `still` asks once more when the answer is
+   * kept. It counts for that person and for nothing else, whatever the button says it is: a question that is
+   * not asked of them, and one prepared for somebody else, are as if they were not there.
+   */
+  async pressed(person: string, press: { id: string; prepared: boolean; value: number }, still: () => boolean): Promise<PressAnswer> {
+    const lang = this.#server.accounts.language(person) ?? 'en';
+    const gone: PressAnswer = { said: pressSaid('gone', lang), message: goneMessage(lang) };
+    if (press.prepared) return (await this.#pressedPrepared(person, press.id, press.value === 1, lang, still)) ?? gone;
+    const done = await this.answer(person, press.id, press.value, still);
+    if (done === 'ended' || done === 'not_found') return gone;
+    // An answer the question does not have is no button of the hub's.
+    if (done === 'ask_answers') return { ...gone, message: null };
+    const ask = await this.one(person, press.id);
+    // Settled without their answer, the question is not shown to them any more; the message says how it stands.
+    if (!ask?.mine) return { said: pressSaid('settled', lang), message: { text: pressSaid('settled', lang), buttons: [] } };
+    return {
+      said: done === 'ask_ended' ? pressSaid('settled', lang) : pressSaid('yours', lang, ask.answers[ask.mine.answer ?? press.value] ?? ''),
+      message: askMessage(ask, 'asks', lang),
+    };
+  }
+
+  async #pressedPrepared(person: string, id: string, send: boolean, lang: Language, still: () => boolean): Promise<PressAnswer | null> {
+    const row = this.#preparedRow(person, id);
+    if (!row) return null;
+    const as = (message: AskMessage): PressAnswer => ({ said: '', message });
+    if (!send && row.ask_id === null) return still() && this.dropPrepared(person, id) ? as(sentMessage(row, null, lang)) : null;
+    const [view] = await this.#preparedViews([row], person);
+    if (!view) return null;
+    const sent = await this.sendPrepared(person, id, view.people.filter((one) => !one.not).map((one) => one.id), still);
+    if (!sent.ok) return sent.reason === 'ended' || sent.reason === 'not_found' ? null : { said: pressSaid(sent.reason === 'ask_until' ? 'late' : 'refused', lang), message: null };
+    const ask = await this.one(person, sent.id);
+    return as(sentMessage(row, ask?.people?.map((one) => one.name) ?? [], lang));
   }
 
   // --- answering -----------------------------------------------------------------------------
@@ -399,7 +683,7 @@ export class AskHub {
       if (this.#isOver(row)) return 'ask_ended';
       if (answer < 0 || answer >= parsed<string[]>(row.answers)!.length) return 'ask_answers';
       if (mine.answer === answer) return 'ok';
-      this.#db.prepare('UPDATE ask_people SET answer = ?, answered_at = ? WHERE ask_id = ? AND person_id = ?').run(answer, this.#iso(), id, person);
+      this.#db.prepare('UPDATE ask_people SET answer = ?, answered_at = ?, remind_at = NULL WHERE ask_id = ? AND person_id = ?').run(answer, this.#iso(), id, person);
       if (!this.#endIfDecided(id)) this.#tellAll(row, { notices: [person] });
       return 'ok';
     } finally {
@@ -567,6 +851,37 @@ export class AskHub {
     this.#publish([row.asker_id, row.owner_id, ...people], [row.asker_id, ...people]);
   }
 
+  // --- what a run is told --------------------------------------------------------------------
+
+  /**
+   * What came of the person's questions since `since`, for a run of theirs (chat.ts), the newest first: in
+   * English, as a text to quote. `tiles`: the tiles of their own it is about; null for the whole board.
+   * Read at once, without waiting for a board the hub does not hold: that one's answers are told in numbers.
+   */
+  settledSince(person: string, since: string, tiles: readonly string[] | null, most: number): { id: string; at: string; tile: string; outcome: string }[] {
+    const rows = this.#db.prepare("SELECT * FROM asks WHERE asker_id = ? AND ended_at > ? AND ending != 'closed' ORDER BY ended_at DESC, id LIMIT ?").all(person, since, LISTED_MAX) as unknown as AskRow[];
+    return rows
+      .filter((row) => tiles === null || (row.owner_id === person && tiles.includes(row.widget)))
+      .slice(0, most)
+      .map((row) => {
+        const people = this.#people(row.id);
+        const answers = parsed<string[]>(row.answers)!;
+        const numbers = {
+          title: row.widget,
+          text: row.text,
+          answers,
+          need: row.need,
+          ending: row.ending,
+          asked: people.length,
+          counts: answers.map((_, i) => people.filter((p) => p.answer === i).length),
+          gone: row.gone,
+          ...(row.entered ? { entered: row.entered } : {}),
+        };
+        const seen = this.#view(row, person, 'en') ?? numbers;
+        return { id: row.id, at: row.ended_at!, tile: seen.title, outcome: askOutcome(seen, 'en') };
+      });
+  }
+
   // --- no more questions ---------------------------------------------------------------------
 
   /** The person wants no more questions from the tile of this one, or from whoever asks it: what waits of that for them goes. */
@@ -648,7 +963,8 @@ export class AskHub {
   settle(owner: string): void {
     const rows = this.#db.prepare('SELECT * FROM asks WHERE owner_id = ?').all(owner) as unknown as AskRow[];
     const stops = this.#db.prepare('SELECT DISTINCT widget FROM ask_tile_stops WHERE owner_id = ?').all(owner) as { widget: string }[];
-    if (rows.length === 0 && stops.length === 0) return;
+    const prepared = this.#db.prepare('SELECT * FROM ask_prepared WHERE owner_id = ? AND ask_id IS NULL').all(owner) as unknown as PreparedRow[];
+    if (rows.length === 0 && stops.length === 0 && prepared.length === 0) return;
     const { snapshots, sharing } = this.#server;
     const board = snapshots.current(owner, 'published');
     if (board === undefined) {
@@ -675,6 +991,11 @@ export class AskHub {
       const left = this.#people(row.id).map((p) => p.person_id).filter((person) => !known.has(person) || (person !== owner && !shared.includes(person)));
       if (left.length > 0) this.#takeOff(row.id, left);
     }
+    // What was prepared about a tile its person may not ask about any more goes; else its page shows whom it still goes to.
+    for (const { id, asker_id: asker, widget } of prepared) {
+      if (!board.snapshot.widgets[widget] || (!suspended && !this.#mayAsk(asker, owner, widget))) this.dropPrepared(asker, id);
+      else this.#publish([asker], []);
+    }
   }
 
   /**
@@ -684,6 +1005,7 @@ export class AskHub {
   leaving(user: string): () => void {
     const asked = this.#db.prepare('SELECT a.id FROM asks a JOIN ask_people p ON p.ask_id = a.id WHERE p.person_id = ? AND a.asker_id != ? AND a.owner_id != ?').all(user, user, user) as { id: string }[];
     const own = this.#db.prepare('SELECT * FROM asks WHERE asker_id = ? OR owner_id = ?').all(user, user) as unknown as AskRow[];
+    const prepared = this.#db.prepare('SELECT DISTINCT q.asker_id FROM ask_prepared q JOIN ask_prepared_people p ON p.prepared_id = q.id WHERE p.person_id = ? OR q.owner_id = ?').all(user, user) as { asker_id: string }[];
     const told = own.flatMap((row) => [row.asker_id, row.owner_id, ...this.#people(row.id).map((p) => p.person_id)]).filter((person) => person !== user);
     return () => {
       for (const { id } of asked) {
@@ -691,6 +1013,8 @@ export class AskHub {
         if (!this.#endIfDecided(id)) this.#tellAll(this.#row(id)!);
       }
       this.#publish(told, told);
+      const askers = prepared.map(({ asker_id: asker }) => asker).filter((asker) => asker !== user);
+      this.#publish(askers, askers);
     };
   }
 
@@ -700,10 +1024,44 @@ export class AskHub {
     for (const { id } of due) this.#end(id, 'time');
   }
 
-  /** The timer's work: what is due ends, what ended long ago goes, and a change a restart interrupted is entered. */
+  /**
+   * Reminds whoever is due and has not answered, once, by day on their own clock: at night it is put off to
+   * the morning, and left out when the question is over by then. When it is due is kept with the question, so
+   * that a hub that was away reminds late rather than twice.
+   */
+  #remind(): void {
+    const now = this.#now();
+    const due = this.#db
+      .prepare(
+        `SELECT p.ask_id, p.person_id, a.until_at FROM ask_people p JOIN asks a ON a.id = p.ask_id
+         WHERE p.remind_at <= ? AND p.answer IS NULL AND a.ended_at IS NULL`,
+      )
+      .all(this.#iso()) as { ask_id: string; person_id: string; until_at: string }[];
+    for (const { ask_id: id, person_id: person, until_at: until } of due) {
+      const at = inDaytime(now, this.#zone(person));
+      if (at !== now) {
+        this.#db.prepare('UPDATE ask_people SET remind_at = ? WHERE ask_id = ? AND person_id = ?').run(at < Date.parse(until) ? new Date(at).toISOString() : null, id, person);
+        continue;
+      }
+      // Kept as done first: whatever happens next, there is never a second one.
+      this.#db.prepare('UPDATE ask_people SET remind_at = NULL, reminded_at = ? WHERE ask_id = ? AND person_id = ?').run(this.#iso(), id, person);
+      noticesChanged(this.#ctx.bus, person);
+      this.#server.channels.tellAsk(person, id);
+    }
+  }
+
+  /** What was prepared and never sent goes after as many days as a question without a time lasts. */
+  #dropOld(): void {
+    const old = this.#db.prepare('SELECT id, asker_id FROM ask_prepared WHERE ask_id IS NULL AND made_at <= ?').all(this.#iso(-ASK_DAYS * DAY_MS)) as { id: string; asker_id: string }[];
+    for (const { id, asker_id: asker } of old) this.dropPrepared(asker, id);
+  }
+
+  /** The timer's work: what is due ends, who is due is reminded, what is old goes, and a change a restart interrupted is entered. */
   tick(): void {
     if (this.#closed) return;
     this.#endDue();
+    this.#remind();
+    this.#dropOld();
     this.#db.prepare('DELETE FROM asks WHERE ended_at IS NOT NULL AND ended_at <= ?').run(this.#iso(-ASK_KEPT_DAYS * DAY_MS));
     this.#db.prepare('DELETE FROM ask_sent WHERE at <= ?').run(this.#iso(-DAY_MS));
     const left = this.#db.prepare("SELECT id FROM asks WHERE ending = 'settled' AND change IS NOT NULL AND entered IS NULL").all() as { id: string }[];
@@ -744,6 +1102,7 @@ export class AskHub {
     const list = tilePeople(this.#ctx, owner, widget);
     const named = list?.includes(person) ? yesPeople(this.#ctx, owner, widget, list) : new Map<string, TilePerson>();
     const change = parsed<ItemChange>(row.change);
+    const againFrom = person === asker && row.ended_at === null ? this.#againFrom(row.id) : null;
     return {
       id: row.id,
       ref: person === owner ? widget : widgetRef(owner, widget),
@@ -772,6 +1131,7 @@ export class AskHub {
             gone: row.gone,
           }
         : {}),
+      ...(againFrom ? { againFrom } : {}),
       ...(named.size > 0
         ? { named: people.flatMap((p) => (p.answer !== null && named.has(p.person_id) ? [{ id: named.get(p.person_id)!.id, name: named.get(p.person_id)!.name, answer: p.answer }] : [])) }
         : {}),
@@ -780,7 +1140,7 @@ export class AskHub {
     };
   }
 
-  #itemName(row: AskRow, change: ItemChange): string {
+  #itemName(row: Pick<AskRow, 'owner_id' | 'widget'>, change: ItemChange): string {
     const stored = this.#ctx.store.get(row.owner_id, row.widget);
     return stored ? changedItemName(JSON.parse(stored.json), change) : '';
   }
@@ -820,18 +1180,18 @@ export class AskHub {
     return out;
   }
 
-  /** What waits for the person's answer, for their notices: `key` is another one each time they are asked again. */
+  /** What waits for the person's answer, for their notices: `key` is another one each time they are asked again, and when they are reminded. */
   async waiting(person: string): Promise<{ key: string; at: string; ask: Ask }[]> {
     const rows = this.#db
       .prepare(
-        `SELECT a.*, p.times, p.asked_at AS last_asked FROM asks a JOIN ask_people p ON p.ask_id = a.id
-         WHERE p.person_id = ? AND p.answer IS NULL AND a.ended_at IS NULL AND a.until_at > ? ORDER BY p.asked_at DESC LIMIT ?`,
+        `SELECT a.*, p.times, p.reminded_at, MAX(p.asked_at, COALESCE(p.reminded_at, '')) AS last_asked FROM asks a JOIN ask_people p ON p.ask_id = a.id
+         WHERE p.person_id = ? AND p.answer IS NULL AND a.ended_at IS NULL AND a.until_at > ? ORDER BY last_asked DESC LIMIT ?`,
       )
-      .all(person, this.#iso(), LISTED_MAX) as unknown as (AskRow & { times: number; last_asked: string })[];
+      .all(person, this.#iso(), LISTED_MAX) as unknown as (AskRow & { times: number; reminded_at: string | null; last_asked: string })[];
     const asks = new Map((await this.#views(rows, person)).map((ask) => [ask.id, ask]));
     return rows.flatMap((row) => {
       const ask = asks.get(row.id);
-      return ask?.mine ? [{ key: `ask:${row.id}:${row.times}`, at: row.last_asked, ask }] : [];
+      return ask?.mine ? [{ key: `ask:${row.id}:${row.times}${row.reminded_at ? 'r' : ''}`, at: row.last_asked, ask }] : [];
     });
   }
 
