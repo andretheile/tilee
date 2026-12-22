@@ -415,8 +415,8 @@ function ownComputer(f: HelpFacts, whether: string): string {
     `${b(t('Disconnect workspace'))} ends the token, and your board runs on the server again, as your workspace last saved it.`,
     by(
       f.managedOnRequest,
-      `While your board runs on the server alone, ${b(t('Request managed workspace'))} asks the server instead for a workspace it runs for you, as long as it has places left.`,
-      `Where your server offers it, ${b(t('Request managed workspace'))} asks it instead for a workspace it runs for you.`,
+      `While your board runs on the server alone, ${b(t('Get a workspace on this server'))} asks the server instead for a workspace it runs for you, as long as it has places left.`,
+      `Where your server offers it, ${b(t('Get a workspace on this server'))} asks it instead for a workspace it runs for you.`,
       '',
     ),
   );

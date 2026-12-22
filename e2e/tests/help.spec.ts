@@ -315,7 +315,7 @@ test('a server open to anyone, with mail, passkeys, a privacy notice and workspa
     expect(seen.account).toContain('Add a passkey');
     expect(seen.account).toContain('E-mail address');
     expect(seen.own).toContain('Connect your own workspace');
-    expect(seen.own).not.toContain('Request managed workspace');
+    expect(seen.own).not.toContain('Get a workspace on this server');
     expect(seen.sharing).not.toContain('Show my page');
     expect(seen.more).not.toContain('invite someone new');
     expect(seen.more).toContain('Their privacy notice is linked below.');
@@ -350,7 +350,7 @@ test('a server with Telegram, workspaces on request, registration closed and an 
     expect(seen.account).toContain('Pair with Telegram');
     expect(seen.account).toContain('No new boards are being made on Example');
     expect(seen.own).toContain('Connect your own workspace');
-    expect(seen.own).toContain('Request managed workspace');
+    expect(seen.own).toContain('Get a workspace on this server');
     expect(seen.more).not.toContain('invite someone new');
     // The way to the people who run it is their imprint; there is no privacy notice to link.
     expect(seen.more).toContain('Who they are is in their imprint, linked below.');

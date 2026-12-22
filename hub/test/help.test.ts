@@ -157,7 +157,7 @@ describe('true for this server', () => {
         const own = language === 'de' ? de['Connect your own workspace'] : 'Connect your own workspace';
         if (options.workspaceMode === 'provisioned') expect(text.parts['own-computer'].body, said).not.toContain(own);
         else expect(text.parts['own-computer'].body, said).toContain(own);
-        const managed = language === 'de' ? de['Request managed workspace'] : 'Request managed workspace';
+        const managed = language === 'de' ? de['Get a workspace on this server'] : 'Get a workspace on this server';
         expect(text.parts['own-computer'].body.includes(managed), said).toBe(options.workspaceMode === 'hybrid');
         const signup = language === 'de' ? de['Create a board'] : 'Create a board';
         expect(text.parts.account.body.includes(signup), said).toBe(options.registration === 'open' && options.codes);

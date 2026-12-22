@@ -2703,6 +2703,31 @@ button.tile-news-text {
 }
 
 /* The files of a hand-over that waits, or that a workspace did not take. */
+/* The ways to the files and the instructions of a workspace of one's own, and the three steps that use them. */
+.workspace-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: var(--fs-m);
+}
+
+.workspace-links a {
+  color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
+  font-weight: var(--fw-strong);
+}
+
+@media (pointer: coarse) {
+  .workspace-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+.workspace-steps .first-step-state {
+  display: none;
+}
+
 .workspace-handover-files {
   margin: 4px 0;
   padding-left: 18px;

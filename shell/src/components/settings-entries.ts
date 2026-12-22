@@ -81,7 +81,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   agents: {
     heading: 'agent',
     icon: AgentIcon,
-    lead: () => t("The coding agents in your workspace. Each one signs in with your own account, on its vendor's own site: this board never sees your password or your login."),
+    lead: () => t("The AIs you connect with your own account. You sign in on the vendor's own site: this board never sees your password or your login."),
     words: () => t('AI agent login sign in connect disconnect account subscription plan usage limit Claude Anthropic ChatGPT OpenAI Codex Gemini Google Antigravity GitHub Copilot Grok OpenCode pause sleep workspace#search'),
   },
   agent: {
@@ -158,7 +158,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   workspace: {
     heading: 'data',
     icon: PlugIcon,
-    lead: () => t('Connect your own workspace or request a hosted one for AI building, scripts, and routines.'),
+    lead: () => t('The private place where your AI builds your tiles and where their small scripts and your routines run: on this server, or on your own computer.'),
     words: () => t('container computer server cloud hosted pairing#search'),
   },
   // A computer of the person's at home that runs the scripts of the tiles they allow there.

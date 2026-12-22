@@ -67,7 +67,7 @@ export const de = {
   Cancel: 'Abbrechen',
   'Cancel sign-in': 'Anmeldung abbrechen',
   Close: 'Schließen',
-  'Connect an agent first.': 'Verbinde zuerst einen Agenten.',
+  'Connect your AI first.': 'Verbinde zuerst deine KI.',
   Continue: 'Weiter',
   Copied: 'Kopiert',
   Copy: 'Kopieren',
@@ -519,9 +519,10 @@ export const de = {
   'Not connected to the hub; retrying shortly': 'Nicht mit dem Server verbunden; gleich ein neuer Versuch',
   '{n} problem|{n} problems': '{n} Problem|{n} Probleme',
   'Workspace offline': 'Arbeitsbereich offline',
-  // A board on the hub: there is no workspace to be offline.
   'No workspace yet': 'Noch kein Arbeitsbereich',
-  'First steps shows how to get a workspace.': '„Erste Schritte“ zeigt, wie du einen Arbeitsbereich bekommst.',
+  // A board on the hub: there is no workspace to be offline.
+  'No AI yet': 'Noch keine KI',
+  'Connect your AI to have tiles made just for you.': 'Verbinde deine KI und lass dir Kacheln nur für dich bauen.',
   // Arbeitsbereiche, die schlafen
   'Waking your workspace…': 'Dein Arbeitsbereich wird geweckt …',
   'Your workspace was asleep and is waking now. The board works meanwhile; what needs your workspace waits for it.':
@@ -913,6 +914,11 @@ export const de = {
 
   // --- Jobs on a tile and in the chat (Jobs) -------------------------------------------------------
   'Another job is running in your workspace. One runs at a time.': 'In deinem Arbeitsbereich läuft schon ein Job. Es läuft immer nur einer.',
+  'Your workspace is still being set up. Try again in a moment.': 'Dein Arbeitsbereich wird noch eingerichtet. Versuch es gleich noch einmal.',
+  "Your workspace couldn't be set up yet, so this has to wait. The person who runs this server has been told.":
+    'Dein Arbeitsbereich konnte noch nicht eingerichtet werden, darum muss das warten. Die Person, die diesen Server betreibt, weiß Bescheid.',
+  'Your board waits for the workspace on your own computer, and nothing on it can change until then. Start it there, or keep your board here in {place}.':
+    'Dein Board wartet auf den Arbeitsbereich auf deinem eigenen Computer, und bis dahin kann sich nichts darauf ändern. Starte ihn dort, oder behalte dein Board hier, unter {place}.',
   'Your workspace is offline. Start it, then try again.': 'Dein Arbeitsbereich ist offline. Starte ihn und versuch es dann nochmal.',
   'Your workspace could not be woken, so the job did not start. Try again in a moment.':
     'Dein Arbeitsbereich konnte nicht geweckt werden, deshalb ist der Job nicht gestartet. Versuch es gleich nochmal.',
@@ -1107,8 +1113,8 @@ export const de = {
   'Take one from {gallery}.': 'Nimm eine aus {gallery}.',
   'Or tell the builder what you’d like to see.': 'Oder sag dem Builder, was du sehen möchtest.',
   // A board on the hub, without a workspace, while the First steps card is hidden.
-  'For tiles of your own you need a workspace: {steps} shows how to get one.':
-    'Für eigene Kacheln brauchst du einen Arbeitsbereich: {steps} zeigt, wie du einen bekommst.',
+  'For tiles made just for you, {connect}.': 'Für Kacheln, die nur für dich gemacht sind, {connect}.',
+  'connect your AI': 'verbinde deine KI',
   // The gallery's lead, for the person on their own board, and a card a board without a workspace cannot take yet.
   'Not sure where to start? Answer two questions': 'Nicht sicher, womit du anfangen sollst? Zwei Fragen beantworten',
   'Needs your workspace': 'Braucht deinen Arbeitsbereich',
@@ -1269,7 +1275,6 @@ export const de = {
   'New conversation with the builder: it starts fresh; earlier messages stay here':
     'Neue Unterhaltung mit dem Builder: Sie beginnt von vorn, frühere Nachrichten bleiben hier',
   'Agents: connect, sign out, or choose who answers': 'Agenten: verbinden, abmelden oder wählen, wer antwortet',
-  'No agent connected': 'Kein Agent verbunden',
   'New conversation': 'Neue Unterhaltung',
   'Close the chat': 'Chat schließen',
   'Back to the board': 'Zurück zum Board',
@@ -1320,13 +1325,9 @@ export const de = {
   'Another agent…': 'Anderer Agent …',
 
   // --- Chat: the state above the input -------------------------------------------------------------
-  "You don't have a workspace yet. The chat starts once you have one and your AI is connected.":
-    'Du hast noch keinen Arbeitsbereich. Der Chat geht los, sobald du einen hast und deine KI verbunden ist.',
+  "The chat works with your own AI, and you haven't connected one yet.": 'Der Chat arbeitet mit deiner eigenen KI, und du hast noch keine verbunden.',
   'Your workspace is offline. Messages can be sent once it is running again.':
     'Dein Arbeitsbereich ist offline. Nachrichten lassen sich senden, sobald er wieder läuft.',
-  'No agent is connected yet. Connect one with your own account to chat with it.':
-    'Noch ist kein Agent verbunden. Verbinde einen mit deinem eigenen Konto, um mit ihm zu chatten.',
-  'Connect an agent': 'Agent verbinden',
   '{agent} is being checked. Messages you send now wait until the check is done, usually a minute or two.':
     '{agent} wird geprüft. Nachrichten, die du jetzt sendest, warten, bis die Prüfung fertig ist, meist ein bis zwei Minuten.',
   '{agent} is paused until you resume it. The chat and routines wait; refresh scripts keep running.':
@@ -1424,11 +1425,10 @@ export const de = {
   '{day} at {time}': '{day} um {time}',
 
   // --- Agents: the panel ---------------------------------------------------------------------------
-  "The coding agents in your workspace. Each one signs in with your own account, on its vendor's own site: this board never sees your password or your login.":
-    'Die Coding-Agenten in deinem Arbeitsbereich. Jeder meldet sich mit deinem eigenen Konto an, auf der Website seines Anbieters: Dieses Board sieht nie dein Passwort oder deine Anmeldung.',
+  "The AIs you connect with your own account. You sign in on the vendor's own site: this board never sees your password or your login.":
+    'Die KIs, die du mit deinem eigenen Konto verbindest. Du meldest dich auf der Website des Anbieters an: Dieses Board sieht weder dein Passwort noch deine Anmeldung.',
   'Your workspace is offline. Signing in and out needs it running.': 'Dein Arbeitsbereich ist offline. Zum An- und Abmelden muss er laufen.',
-  "You don't have a workspace yet. Your AI signs in there, so a workspace comes first.":
-    'Du hast noch keinen Arbeitsbereich. Deine KI meldet sich dort an, deshalb kommt der Arbeitsbereich zuerst.',
+  "You haven't connected an AI yet.": 'Du hast noch keine KI verbunden.',
   'Your workspace is waking. What you start here waits for it a moment.': 'Dein Arbeitsbereich wird geweckt. Was du hier startest, wartet einen Moment auf ihn.',
   'Your workspace does not run with separate users yet, so it cannot be checked whether each agent is kept from its own login. Your administrator can update it.':
     'Dein Arbeitsbereich läuft noch nicht mit getrennten Benutzern, deshalb lässt sich nicht prüfen, ob jeder Agent von seiner eigenen Anmeldung getrennt ist. Dein Admin kann ihn aktualisieren.',
@@ -1612,8 +1612,8 @@ export const de = {
     'Meldet dich in diesem Browser ab. Dein Board und deine Routinen laufen weiter, und deine anderen Geräte bleiben angemeldet.',
   'log out logout log off sign off leave switch account#search': 'ausloggen Logout abmelden verlassen Konto wechseln',
   Workspace: 'Arbeitsbereich',
-  'Connect your own workspace or request a hosted one for AI building, scripts, and routines.':
-    'Verbinde deinen eigenen Arbeitsbereich oder fordere einen gehosteten an – für KI-Bau, Skripte und Routinen.',
+  'The private place where your AI builds your tiles and where their small scripts and your routines run: on this server, or on your own computer.':
+    'Der private Ort, an dem deine KI deine Kacheln baut und an dem ihre kleinen Skripte und deine Routinen laufen: auf diesem Server oder auf deinem eigenen Computer.',
   Agent: 'Agent',
   'Which model answers and how hard it thinks, for each kind of run, and how much internet the assistant and routines have.':
     'Welches Modell antwortet und wie gründlich es nachdenkt, für jede Art von Lauf, und wie viel Internet der Assistent und die Routinen haben.',
@@ -2843,6 +2843,10 @@ export const de = {
   'Suggested for you': 'Vorschläge für dich',
   'Examples with made-up data': 'Beispiele mit ausgedachten Daten',
   'Each starts empty, ready for your own entries.': 'Jede startet leer, bereit für deine eigenen Einträge.',
+  'Your workspace is being set up, which takes about a minute. You can choose already.':
+    'Dein Arbeitsbereich wird gerade eingerichtet, das dauert etwa eine Minute. Aussuchen kannst du schon.',
+  'Your workspace is still being set up. Your tiles come onto the board by themselves as soon as it is ready.':
+    'Dein Arbeitsbereich wird noch eingerichtet. Deine Kacheln kommen von selbst auf das Board, sobald er bereit ist.',
   'Add 1 tile to my board|Add {n} tiles to my board': '1 Kachel zu meinem Board hinzufügen|{n} Kacheln zu meinem Board hinzufügen',
   'Change answers': 'Antworten ändern',
   'More in the gallery': 'Mehr in der Galerie',
@@ -2855,36 +2859,45 @@ export const de = {
   'You can change this any time in {place}, and adjust each look there.': 'Du kannst das jederzeit unter {place} ändern und dort jedes Aussehen anpassen.',
   'Use this look': 'Dieses Aussehen nehmen',
   'Your board has the look {look} now.': 'Dein Board hat jetzt das Aussehen {look}.',
-  'Get your workspace': 'Hol dir deinen Arbeitsbereich',
-  'Your workspace is a private place where your AI builds your tiles and where their small scripts run.':
-    'Dein Arbeitsbereich ist ein privater Ort, an dem deine KI deine Kacheln baut und ihre kleinen Skripte laufen.',
-  '{app} offers no workspace to this account at the moment. Ask the person who runs it.':
-    '{app} bietet diesem Konto gerade keinen Arbeitsbereich an. Frag die Person, die den Server betreibt.',
-  'Your board waits for the workspace on your own computer to connect. Start it there with the command {place} showed you with its token; if you no longer have it, Replace token there shows a new one.':
-    'Dein Board wartet darauf, dass sich der Arbeitsbereich auf deinem Computer verbindet. Starte ihn dort mit dem Befehl, den dir {place} mit seinem Token gezeigt hat; hast du ihn nicht mehr, zeigt „Token ersetzen“ dort einen neuen.',
+  'Your board is ready': 'Dein Board ist fertig',
+  'Want tiles made just for you?': 'Möchtest du Kacheln nur für dich?',
+  "Say what you'd like to see, and your own AI builds it.": 'Sag, was du sehen möchtest, und deine eigene KI baut es.',
+  'Pick the one you already use: you sign in on its own website, and {app} never sees your password.':
+    'Wähl die, die du schon nutzt: Du meldest dich auf ihrer eigenen Website an, und {app} sieht dein Passwort nie.',
+  '{app} sets up a private place for it on its server, your workspace, which takes about a minute.':
+    '{app} richtet ihr dafür auf dem Server einen privaten Ort ein, deinen Arbeitsbereich. Das dauert etwa eine Minute.',
+  'Your workspace is still being set up. The sign-in starts by itself as soon as it is ready.':
+    'Dein Arbeitsbereich wird noch eingerichtet. Die Anmeldung startet von selbst, sobald er bereit ist.',
+  'You stay signed in until you sign out; {place} changes that.': 'Du bleibst angemeldet, bis du dich abmeldest; ändern kannst du das unter {place}.',
+  'Then you sign in to {agent}: the window for it opens here by itself.':
+    'Danach meldest du dich bei {agent} an: Das Fenster dafür öffnet sich hier von selbst.',
+  'Everything is ready for your sign-in.': 'Alles ist bereit für deine Anmeldung.',
+  'Setting it up did not work last time. You can try again.': 'Das Einrichten hat beim letzten Mal nicht geklappt. Du kannst es noch einmal versuchen.',
+  "I'd rather run it on my own computer": 'Lieber auf meinem eigenen Computer',
+  '{app} offers no place for your own AI to this account at the moment. Ask the person who runs it. Ready-made tiles work without one.':
+    '{app} bietet diesem Konto gerade keinen Platz für eine eigene KI an. Frag die Person, die den Server betreibt. Fertige Kacheln funktionieren auch ohne.',
+  'Your board waits for your computer': 'Dein Board wartet auf deinen Computer',
+  'Nothing on your board can change until the workspace on your own computer has connected.':
+    'Auf deinem Board kann sich nichts ändern, bis sich der Arbeitsbereich auf deinem eigenen Computer verbunden hat.',
+  'Start it there with the command {place} showed you with its token; if you no longer have it, Replace token there shows a new one.':
+    'Starte ihn dort mit dem Befehl, den dir {place} mit seinem Token gezeigt hat; hast du ihn nicht mehr, zeigt „Token ersetzen“ dort einen neuen.',
+  'Keep my board here': 'Mein Board hier behalten',
+  "Your board isn't ready yet": 'Dein Board ist noch nicht bereit',
   'Open the workspace settings': 'Arbeitsbereich-Einstellungen öffnen',
-  "The workspace you asked for couldn't be made.": 'Der Arbeitsbereich, um den du gebeten hast, konnte nicht eingerichtet werden.',
-  'You can ask for one again.': 'Du kannst noch einmal um einen bitten.',
-  '{app} makes one for you on its server.': '{app} richtet dir einen auf seinem Server ein.',
   'Get a workspace on this server': 'Arbeitsbereich auf diesem Server holen',
-  'Or use your own computer': 'Oder deinen eigenen Computer nutzen',
-  'Use your own computer': 'Deinen eigenen Computer nutzen',
-  '{app} has no place left for a new workspace right now. You can run one on your own computer instead.':
-    '{app} hat gerade keinen Platz für einen neuen Arbeitsbereich. Du kannst stattdessen einen auf deinem eigenen Computer betreiben.',
-  'On {app}, it runs on your own computer, which needs Docker there. {place} shows each step.':
-    'Auf {app} läuft er auf deinem eigenen Computer, der dafür Docker braucht. {place} zeigt jeden Schritt.',
+  '{app} has no place left for your own AI right now. Ready-made tiles work without one.':
+    '{app} hat gerade keinen Platz mehr für deine eigene KI. Fertige Kacheln funktionieren auch ohne.',
+  'On {app}, your AI works on your own computer, which needs Docker there. Ready-made tiles work without one.':
+    'Auf {app} arbeitet deine KI auf deinem eigenen Computer, der dafür Docker braucht. Fertige Kacheln funktionieren auch ohne.',
+  'Show me the steps': 'Zeig mir die Schritte',
   'Connect your AI': 'Verbinde deine KI',
-  'Possible once your workspace is ready.': 'Möglich, sobald dein Arbeitsbereich bereit ist.',
-  'Choose your AI': 'KI wählen',
-  'Ask for your first tile': 'Wünsch dir deine erste Kachel',
-  'Possible once your AI is connected.': 'Möglich, sobald deine KI verbunden ist.',
+  'Your AI is connected': 'Deine KI ist verbunden',
   'The builder builds what you describe in your own words and puts it on your board.':
     'Der Builder baut, was du in deinen eigenen Worten beschreibst, und legt es auf dein Board.',
   'Write to the builder': 'Dem Builder schreiben',
   'Write to the assistant': 'Dem Assistenten schreiben',
   'The assistant answers about your data and your day, and can change your data and what is in Today.':
     'Der Assistent beantwortet Fragen zu deinen Daten und deinem Tag und kann deine Daten und das, was unter „Heute“ steht, ändern.',
-  Examples: 'Beispiele',
   'How it works': 'So funktioniert es',
 
   // --- /welcome, the first visit -------------------------------------------------------------------
@@ -4121,49 +4134,60 @@ export const de = {
   // Wie viele Boards noch frei sind: eine Auskunft, keine Werbung.
   '{n} board is left on this server.|{n} boards are left on this server.': 'Auf diesem Server ist noch {n} Board frei.|Auf diesem Server sind noch {n} Boards frei.',
   'No board is left on this server right now.': 'Auf diesem Server ist gerade kein Board mehr frei.',
-  'Hub board': 'Hub-Board',
+  'None yet': 'Noch keiner',
   'Your workspace': 'Dein Arbeitsbereich',
-  'Managed workspace': 'Gehosteter Arbeitsbereich',
-  'Runs directly on the hub': 'Läuft direkt auf dem Hub',
+  'On this server': 'Auf diesem Server',
+  'On your own computer': 'Auf deinem eigenen Computer',
+  'Your board and its ready-made tiles work without one. Your own AI needs one.':
+    'Dein Board und seine fertigen Kacheln funktionieren auch ohne. Deine eigene KI braucht einen.',
   Online: 'Online',
   'Offline · last seen {when}': 'Offline · zuletzt gesehen {when}',
   'Not connected yet': 'Noch nicht verbunden',
-  'Current mode': 'Aktueller Modus',
-  'Your own workspace': 'Dein eigener Arbeitsbereich',
   'Token active': 'Token aktiv',
-  'No token': 'Kein Token',
-  'Run a workspace on your own computer, homelab, or server. It connects outward over HTTPS only and never needs open ports.':
-    'Betreibe einen Arbeitsbereich auf deinem eigenen Computer, Homelab oder Server. Er verbindet sich nur ausgehend über HTTPS und braucht keine offenen Ports.',
+  'Not set up': 'Nicht eingerichtet',
+  'For a computer that is on whenever your AI or your tiles’ scripts should work, with Docker on it. It only connects out to this server, over HTTPS; no port has to be opened.':
+    'Für einen Computer mit Docker, der immer dann läuft, wenn deine KI oder die Skripte deiner Kacheln arbeiten sollen. Er verbindet sich nur nach außen mit diesem Server, über HTTPS; kein Port muss geöffnet werden.',
   'Connect your own workspace': 'Eigenen Arbeitsbereich verbinden',
   'Replace token': 'Token ersetzen',
   'Disconnect workspace': 'Arbeitsbereich trennen',
   'Replacing the token disconnects any currently connected workspace at once.':
     'Wenn du das Token ersetzt, wird ein aktuell verbundener Arbeitsbereich sofort getrennt.',
   'Current password': 'Aktuelles Passwort',
-  '{n} slot available|{n} slots available': '{n} Platz frei|{n} Plätze frei',
-  'Slots full': 'Alle Plätze belegt',
-  'Request a hosted workspace container on this server. You can connect your AI subscription once it is ready.':
-    'Fordere einen gehosteten Arbeitsbereich auf diesem Server an. Sobald er bereit ist, kannst du dein KI-Abo verbinden.',
-  'Request managed workspace': 'Gehosteten Arbeitsbereich anfordern',
-  'All hosted workspace slots on this server are currently full. You can keep using your hub board or connect your own workspace above.':
-    'Alle gehosteten Arbeitsbereichs-Plätze auf diesem Server sind gerade belegt. Du kannst dein Hub-Board weiter nutzen oder oben deinen eigenen Arbeitsbereich verbinden.',
+  '{n} place free|{n} places free': '{n} Platz frei|{n} Plätze frei',
+  'No place free': 'Kein Platz frei',
+  'The server makes one for you and runs it, which takes about a minute. Then you can connect your AI.':
+    'Der Server richtet dir einen ein und betreibt ihn; das dauert etwa eine Minute. Danach kannst du deine KI verbinden.',
+  'Every place is taken right now. Your board and its ready-made tiles work without one, or use your own computer below.':
+    'Gerade sind alle Plätze belegt. Dein Board und seine fertigen Kacheln funktionieren auch ohne, oder du nimmst unten deinen eigenen Computer.',
   'Your workspace token': 'Dein Arbeitsbereichs-Token',
-  'This token is shown only once. Copy it now and pass it to your workspace runner. Keep it secret.':
-    'Dieses Token wird nur dieses eine Mal angezeigt. Kopiere es jetzt und gib es an deinen Workspace-Runner weiter. Halte es geheim.',
+  'It is shown only once, so copy it now, and keep it secret.': 'Es wird nur dieses eine Mal angezeigt. Kopier es jetzt und halte es geheim.',
   'Start command': 'Startbefehl',
   'Copy command': 'Befehl kopieren',
   'This server has reached its maximum number of accounts right now.':
     'Dieser Server hat derzeit die maximale Anzahl an Konten erreicht.',
-  'This tile includes a script and needs a workspace. First steps shows how to get one.':
-    'Diese Kachel enthält ein Skript und braucht einen Arbeitsbereich. „Erste Schritte“ zeigt, wie du einen bekommst.',
-  'This server does not offer managed workspaces. Connect your own workspace instead.':
-    'Dieser Server bietet keine gehosteten Arbeitsbereiche an. Verbinde stattdessen deinen eigenen Arbeitsbereich.',
+  'This tile includes a script and needs a workspace, which {place} sets up.':
+    'Diese Kachel enthält ein Skript und braucht einen Arbeitsbereich; einrichten kannst du ihn unter {place}.',
+  'This server makes no workspaces. You can run one on your own computer instead.':
+    'Dieser Server richtet keine Arbeitsbereiche ein. Du kannst stattdessen einen auf deinem eigenen Computer betreiben.',
   'This account already has a workspace connected.':
     'Dieses Konto hat bereits einen Arbeitsbereich.',
   'Enter your current password to continue.':
     'Gib dein aktuelles Passwort ein, um fortzufahren.',
-  'Your workspace then runs in a container on your own computer. First save the token in the file workspace-token beside compose.workspace.yaml, readable only by you: umask 077; cat > workspace-token, paste it, Enter, Ctrl-D. docker/README.md, "A workspace on your own computer", says each step.':
-    'Dein Arbeitsbereich läuft dann in einem Container auf deinem eigenen Computer. Speichere zuerst das Token in der Datei workspace-token neben compose.workspace.yaml, lesbar nur für dich: umask 077; cat > workspace-token, einfügen, Enter, Strg-D. docker/README.md, „A workspace on your own computer“, nennt jeden Schritt.',
+  'Three steps on your computer': 'Drei Schritte auf deinem Computer',
+  'Get the files': 'Hol dir die Dateien',
+  'Download and unpack them, and open their folder in a terminal. Docker must be running on that computer.':
+    'Lade sie herunter, entpacke sie und öffne ihren Ordner in einem Terminal. Auf dem Computer muss Docker laufen.',
+  'Download the files (ZIP)': 'Dateien herunterladen (ZIP)',
+  'Every step in detail': 'Jeder Schritt im Einzelnen',
+  'Save the token': 'Speichere das Token',
+  'In that folder, start this command, paste the token, press Enter and then Ctrl-D. It puts the token into a file that only you can read.':
+    'Starte in diesem Ordner diesen Befehl, füge das Token ein und drück Enter und dann Strg-D. Er legt das Token in eine Datei, die nur du lesen kannst.',
+  'Save command': 'Befehl zum Speichern',
+  'Start it': 'Starte ihn',
+  'The first start takes several minutes. Once it has connected, your board can change again and you can connect your AI.':
+    'Der erste Start dauert mehrere Minuten. Sobald sich der Arbeitsbereich verbunden hat, kann sich dein Board wieder ändern, und du kannst deine KI verbinden.',
+  'From then on your board waits for your computer: nothing on it can change until the workspace there has connected, not even a ready-made tile. So have Docker and the files ready first. “Disconnect workspace”, here, ends the wait at any time.':
+    'Ab dann wartet dein Board auf deinen Computer: Nichts darauf kann sich ändern, bis sich der Arbeitsbereich dort verbunden hat, auch keine fertige Kachel kommt dazu. Halte also Docker und die Dateien bereit. „Arbeitsbereich trennen“ beendet das Warten hier jederzeit.',
   'an API key of a model provider, such as OpenRouter': 'einen API-Schlüssel eines Modell-Anbieters, etwa OpenRouter',
   'OpenCode#plan': 'OpenCode',
   'OpenCode has no API key yet. Put one in from a terminal of the workspace: opencode auth login, as the user opencode.':
@@ -4338,16 +4362,16 @@ export const de = {
   // A workspace of one's own.
   'This server makes and runs the workspaces itself: there is nothing to set up here.':
     'Dieser Server macht und betreibt die Arbeitsbereiche selbst: hier gibt es nichts einzurichten.',
-  'Your managed workspace is being made. If it cannot be made by {when}, your board stays on the hub and you can ask again.':
-    'Dein gehosteter Arbeitsbereich wird gerade gemacht. Kann er bis {when} nicht gemacht werden, bleibt dein Board auf dem Hub, und du kannst ihn noch einmal anfordern.',
+  'Your workspace is being made. If that does not work by {when}, your board stays as it was, and you can ask again.':
+    'Dein Arbeitsbereich wird eingerichtet. Klappt das bis {when} nicht, bleibt dein Board, wie es war, und du kannst noch einmal fragen.',
   'This workspace is made and run by the server. There is no token of your own to make here.':
     'Dieser Arbeitsbereich wird vom Server gemacht und betrieben. Hier gibt es kein eigenes Token zu machen.',
   'Whoever runs that workspace sees your chats with the agents, the files you attach and the codes of your AI sign-ins, and can change your board and what others see of it. Keep the token like a password. Changing your password ends it.':
     'Wer diesen Arbeitsbereich betreibt, sieht deine Chats mit den Agenten, die Dateien, die du anhängst, und die Codes deiner KI-Anmeldungen, und kann dein Board ändern und was andere davon sehen. Bewahre das Token wie ein Passwort auf. Wenn du dein Passwort änderst, endet es.',
   'A token lets a workspace act for your board. Enter your password to make one.':
     'Mit einem Token handelt ein Arbeitsbereich für dein Board. Gib dein Passwort ein, um eines zu machen.',
-  'Disconnecting ends your workspace token, and your board runs on the hub again.':
-    'Trennen beendet dein Arbeitsbereichs-Token, und dein Board läuft wieder auf dem Hub.',
+  'This ends the token of that workspace. Your board is kept on this server again and can change at once; your AI needs a new workspace.':
+    'Das beendet das Token dieses Arbeitsbereichs. Dein Board liegt dann wieder auf diesem Server und kann sich sofort ändern; deine KI braucht einen neuen Arbeitsbereich.',
   'A workspace of your own is for your own account only: stop acting for the page account first.':
     'Ein eigener Arbeitsbereich ist nur für dein eigenes Konto: handle zuerst nicht mehr für das Seitenkonto.',
   'Enough workspace tokens were made for this account today. Try again tomorrow.':
@@ -4359,10 +4383,10 @@ export const de = {
     "Dein Connector „{name}“ wurde zum ersten Mal mit seinem Token verbunden. Er führt die Skripte der Kacheln aus, zu denen du Ja gesagt hast, mit ihren Schlüsseln und Passwörtern, in deinem Heimnetz. Wenn du das nicht warst, entferne ihn in den Einstellungen unter Verbindungen.",
   'A workspace of your own was connected to your board with a new token. Whoever runs it sees your chats with the agents, the files you attach and the codes of your AI sign-ins. If this was not you, change your password: that ends it.':
     'Mit deinem Board wurde mit einem neuen Token ein eigener Arbeitsbereich verbunden. Wer ihn betreibt, sieht deine Chats mit den Agenten, die Dateien, die du anhängst, und die Codes deiner KI-Anmeldungen. Warst du das nicht, ändere dein Passwort: das beendet ihn.',
-  "Your managed workspace couldn't be made, so your board stays on the hub. You can ask for one again, or connect a workspace of your own in Settings, Workspace.":
-    'Dein gehosteter Arbeitsbereich konnte nicht gemacht werden, deshalb bleibt dein Board auf dem Hub. Du kannst noch einmal einen anfordern oder unter Einstellungen, Arbeitsbereich einen eigenen verbinden.',
-  "Your managed workspace couldn't be made within a day, so your board stays on the hub. You can ask for one again, or connect a workspace of your own in Settings, Workspace.":
-    'Dein gehosteter Arbeitsbereich konnte nicht innerhalb eines Tages gemacht werden, deshalb bleibt dein Board auf dem Hub. Du kannst noch einmal einen anfordern oder unter Einstellungen, Arbeitsbereich einen eigenen verbinden.',
+  "Your workspace couldn't be made, so your board stays as it was. You can ask for one again, or run it on your own computer, in Settings, Workspace.":
+    'Dein Arbeitsbereich konnte nicht eingerichtet werden, dein Board bleibt also, wie es war. Unter Einstellungen, Arbeitsbereich kannst du noch einmal fragen oder ihn auf deinem eigenen Computer betreiben.',
+  "Your workspace couldn't be made within a day, so your board stays as it was. You can ask for one again, or run it on your own computer, in Settings, Workspace.":
+    'Dein Arbeitsbereich konnte innerhalb eines Tages nicht eingerichtet werden, dein Board bleibt also, wie es war. Unter Einstellungen, Arbeitsbereich kannst du noch einmal fragen oder ihn auf deinem eigenen Computer betreiben.',
   "Your workspace's last upload was not taken: its snapshots, sites and history, with the files and pictures it gave you, would keep {holds} on the hub, and at most {limit} may be kept. Your board here stays as it was until an upload fits: make a site or the board smaller, remove a site, or delete a file it gave you (Settings, Database).":
     'Der letzte Upload deines Arbeitsbereichs wurde nicht angenommen: seine Snapshots, Websites und sein Verlauf würden mit den Dateien und Bildern, die er dir gegeben hat, {holds} auf dem Hub belegen, und höchstens {limit} dürfen es sein. Dein Board hier bleibt, wie es war, bis ein Upload passt: mach eine Website oder das Board kleiner, entferne eine Website, oder lösche eine Datei, die er dir gegeben hat (Einstellungen, Datenbank).',
   // A board that lives on the hub.
@@ -5142,7 +5166,75 @@ export const de = {
   'Look at its history': 'Verlauf ansehen',
   'Have it repaired': 'Reparieren lassen',
   'Have it repaired all the same': 'Trotzdem reparieren lassen',
-  'The tile {name} last refreshed on {when}; since then its script has failed {n} times in a row. Repair it and change only this tile. bin/board check shows the error.':
+  'The tile {name} last refreshed on {when  'Connect an agent first.': 'Verbinde zuerst einen Agenten.',
+  'First steps shows how to get a workspace.': '„Erste Schritte“ zeigt, wie du einen Arbeitsbereich bekommst.',
+  'For tiles of your own you need a workspace: {steps} shows how to get one.':
+    'Für eigene Kacheln brauchst du einen Arbeitsbereich: {steps} zeigt, wie du einen bekommst.',
+  'No agent connected': 'Kein Agent verbunden',
+  "You don't have a workspace yet. The chat starts once you have one and your AI is connected.":
+    'Du hast noch keinen Arbeitsbereich. Der Chat geht los, sobald du einen hast und deine KI verbunden ist.',
+  'No agent is connected yet. Connect one with your own account to chat with it.':
+    'Noch ist kein Agent verbunden. Verbinde einen mit deinem eigenen Konto, um mit ihm zu chatten.',
+  'Connect an agent': 'Agent verbinden',
+  "The coding agents in your workspace. Each one signs in with your own account, on its vendor's own site: this board never sees your password or your login.":
+    'Die Coding-Agenten in deinem Arbeitsbereich. Jeder meldet sich mit deinem eigenen Konto an, auf der Website seines Anbieters: Dieses Board sieht nie dein Passwort oder deine Anmeldung.',
+  "You don't have a workspace yet. Your AI signs in there, so a workspace comes first.":
+    'Du hast noch keinen Arbeitsbereich. Deine KI meldet sich dort an, deshalb kommt der Arbeitsbereich zuerst.',
+  'Connect your own workspace or request a hosted one for AI building, scripts, and routines.':
+    'Verbinde deinen eigenen Arbeitsbereich oder fordere einen gehosteten an – für KI-Bau, Skripte und Routinen.',
+  'Get your workspace': 'Hol dir deinen Arbeitsbereich',
+  'Your workspace is a private place where your AI builds your tiles and where their small scripts run.':
+    'Dein Arbeitsbereich ist ein privater Ort, an dem deine KI deine Kacheln baut und ihre kleinen Skripte laufen.',
+  '{app} offers no workspace to this account at the moment. Ask the person who runs it.':
+    '{app} bietet diesem Konto gerade keinen Arbeitsbereich an. Frag die Person, die den Server betreibt.',
+  'Your board waits for the workspace on your own computer to connect. Start it there with the command {place} showed you with its token; if you no longer have it, Replace token there shows a new one.':
+    'Dein Board wartet darauf, dass sich der Arbeitsbereich auf deinem Computer verbindet. Starte ihn dort mit dem Befehl, den dir {place} mit seinem Token gezeigt hat; hast du ihn nicht mehr, zeigt „Token ersetzen“ dort einen neuen.',
+  "The workspace you asked for couldn't be made.": 'Der Arbeitsbereich, um den du gebeten hast, konnte nicht eingerichtet werden.',
+  'You can ask for one again.': 'Du kannst noch einmal um einen bitten.',
+  '{app} makes one for you on its server.': '{app} richtet dir einen auf seinem Server ein.',
+  'Or use your own computer': 'Oder deinen eigenen Computer nutzen',
+  'Use your own computer': 'Deinen eigenen Computer nutzen',
+  '{app} has no place left for a new workspace right now. You can run one on your own computer instead.':
+    '{app} hat gerade keinen Platz für einen neuen Arbeitsbereich. Du kannst stattdessen einen auf deinem eigenen Computer betreiben.',
+  'On {app}, it runs on your own computer, which needs Docker there. {place} shows each step.':
+    'Auf {app} läuft er auf deinem eigenen Computer, der dafür Docker braucht. {place} zeigt jeden Schritt.',
+  'Possible once your workspace is ready.': 'Möglich, sobald dein Arbeitsbereich bereit ist.',
+  'Choose your AI': 'KI wählen',
+  'Ask for your first tile': 'Wünsch dir deine erste Kachel',
+  'Possible once your AI is connected.': 'Möglich, sobald deine KI verbunden ist.',
+  Examples: 'Beispiele',
+  'Hub board': 'Hub-Board',
+  'Managed workspace': 'Gehosteter Arbeitsbereich',
+  'Runs directly on the hub': 'Läuft direkt auf dem Hub',
+  'Current mode': 'Aktueller Modus',
+  'Your own workspace': 'Dein eigener Arbeitsbereich',
+  'No token': 'Kein Token',
+  'Run a workspace on your own computer, homelab, or server. It connects outward over HTTPS only and never needs open ports.':
+    'Betreibe einen Arbeitsbereich auf deinem eigenen Computer, Homelab oder Server. Er verbindet sich nur ausgehend über HTTPS und braucht keine offenen Ports.',
+  '{n} slot available|{n} slots available': '{n} Platz frei|{n} Plätze frei',
+  'Slots full': 'Alle Plätze belegt',
+  'Request a hosted workspace container on this server. You can connect your AI subscription once it is ready.':
+    'Fordere einen gehosteten Arbeitsbereich auf diesem Server an. Sobald er bereit ist, kannst du dein KI-Abo verbinden.',
+  'Request managed workspace': 'Gehosteten Arbeitsbereich anfordern',
+  'All hosted workspace slots on this server are currently full. You can keep using your hub board or connect your own workspace above.':
+    'Alle gehosteten Arbeitsbereichs-Plätze auf diesem Server sind gerade belegt. Du kannst dein Hub-Board weiter nutzen oder oben deinen eigenen Arbeitsbereich verbinden.',
+  'This token is shown only once. Copy it now and pass it to your workspace runner. Keep it secret.':
+    'Dieses Token wird nur dieses eine Mal angezeigt. Kopiere es jetzt und gib es an deinen Workspace-Runner weiter. Halte es geheim.',
+  'This tile includes a script and needs a workspace. First steps shows how to get one.':
+    'Diese Kachel enthält ein Skript und braucht einen Arbeitsbereich. „Erste Schritte“ zeigt, wie du einen bekommst.',
+  'This server does not offer managed workspaces. Connect your own workspace instead.':
+    'Dieser Server bietet keine gehosteten Arbeitsbereiche an. Verbinde stattdessen deinen eigenen Arbeitsbereich.',
+  'Your workspace then runs in a container on your own computer. First save the token in the file workspace-token beside compose.workspace.yaml, readable only by you: umask 077; cat > workspace-token, paste it, Enter, Ctrl-D. docker/README.md, "A workspace on your own computer", says each step.':
+    'Dein Arbeitsbereich läuft dann in einem Container auf deinem eigenen Computer. Speichere zuerst das Token in der Datei workspace-token neben compose.workspace.yaml, lesbar nur für dich: umask 077; cat > workspace-token, einfügen, Enter, Strg-D. docker/README.md, „A workspace on your own computer“, nennt jeden Schritt.',
+  'Your managed workspace is being made. If it cannot be made by {when}, your board stays on the hub and you can ask again.':
+    'Dein gehosteter Arbeitsbereich wird gerade gemacht. Kann er bis {when} nicht gemacht werden, bleibt dein Board auf dem Hub, und du kannst ihn noch einmal anfordern.',
+  'Disconnecting ends your workspace token, and your board runs on the hub again.':
+    'Trennen beendet dein Arbeitsbereichs-Token, und dein Board läuft wieder auf dem Hub.',
+  "Your managed workspace couldn't be made, so your board stays on the hub. You can ask for one again, or connect a workspace of your own in Settings, Workspace.":
+    'Dein gehosteter Arbeitsbereich konnte nicht gemacht werden, deshalb bleibt dein Board auf dem Hub. Du kannst noch einmal einen anfordern oder unter Einstellungen, Arbeitsbereich einen eigenen verbinden.',
+  "Your managed workspace couldn't be made within a day, so your board stays on the hub. You can ask for one again, or connect a workspace of your own in Settings, Workspace.":
+    'Dein gehosteter Arbeitsbereich konnte nicht innerhalb eines Tages gemacht werden, deshalb bleibt dein Board auf dem Hub. Du kannst noch einmal einen anfordern oder unter Einstellungen, Arbeitsbereich einen eigenen verbinden.',
+}; since then its script has failed {n} times in a row. Repair it and change only this tile. bin/board check shows the error.':
     'Die Kachel {name} hat sich zuletzt am {when} aktualisiert; seitdem ist ihr Skript {n}-mal in Folge gescheitert. Repariere sie und ändere nur diese Kachel. bin/board check zeigt den Fehler.',
   'The tile {name} has not refreshed once yet; its script has failed {n} times in a row. Repair it and change only this tile. bin/board check shows the error.':
     'Die Kachel {name} hat sich noch kein einziges Mal aktualisiert; ihr Skript ist {n}-mal in Folge gescheitert. Repariere sie und ändere nur diese Kachel. bin/board check zeigt den Fehler.',
