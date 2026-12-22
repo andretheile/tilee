@@ -25,6 +25,11 @@ export const STYLE_TEXT: Record<ThemeStyle, StyleText> = {
     text: () => t('Square tiles, a pattern from your board’s name'),
     brings: () => t('Glazed tiles brings its own font, corners, spacing and background. The accent is the glaze.'),
   },
+  leaf: {
+    name: () => t('Tear-off calendar'),
+    text: () => t('A calendar block, heavy rules, red for today'),
+    brings: () => t('Tear-off calendar brings its own colours, font, corners, spacing and background.'),
+  },
   terminal: {
     name: () => t('Terminal'),
     text: () => t('Line frames, block figures, Chat as a prompt'),

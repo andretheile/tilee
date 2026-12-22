@@ -290,7 +290,7 @@ for (const [width, look] of [[390, { mode: 'light' }], [360, { mode: 'dark' }]] 
       );
     expect(await small()).toEqual([]);
     await shot(page, `knows-tile-${width}-${look.mode}-de`);
-    await dialog.getByTestId('knows-older').scrollIntoViewIfNeeded();
+    await dialog.getByTestId('playbook-text').scrollIntoViewIfNeeded();
     await shot(page, `knows-tile-lower-${width}-${look.mode}-de`);
     await dialog.getByRole('button', { name: /Left knee/ }).click();
     await expect(dialog.getByTestId('knows-fact')).toHaveCount(2);
@@ -298,6 +298,8 @@ for (const [width, look] of [[390, { mode: 'light' }], [360, { mode: 'dark' }]] 
     expect(await small()).toEqual([]);
     await shot(page, `knows-page-${width}-${look.mode}-de`);
     await dialog.getByRole('button', { name: /^Ändern: Hurts/ }).click();
+    expect(await noSideways(dialog)).toBe(true);
+    expect(await small()).toEqual([]);
     await shot(page, `knows-edit-${width}-${look.mode}-de`);
   });
 }

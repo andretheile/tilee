@@ -27,7 +27,7 @@ import { FakeRunner, type AgentState, type FakeRunnerOptions, type Files } from 
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, pinned, signIn } from '../support/server.ts';
 import { G } from '../support/german.ts';
-import { boardHistory, noticeOf, openNotices, openSetting, settingsWindow, tileMenuEntry } from '../support/menu.ts';
+import { boardHistory, noticeOf, openNotices, openSetting, tileMenuEntry } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
 const MEMORY = 1610612736;
@@ -201,9 +201,10 @@ async function tabTo(page: Page, target: Locator, most = 80): Promise<void> {
   throw new Error(`not reached with ${most} presses of Tab`);
 }
 
+/** The setting `item`, opened as a person does; `account`: what the button above it is called. A page loaded at a settings address opens the window by itself, and openSetting waits for that one. */
 async function openMenu(page: Page, account: string, item: string): Promise<void> {
-  if (!(await settingsWindow(page).isVisible())) await page.getByRole('button', { name: account }).click();
   await openSetting(page, item);
+  await expect(page.locator('.account > button')).toHaveAccessibleName(account);
 }
 
 test('the board of a sleeping workspace opens at once and says that it is waking, in English and German, until its runner is there', async ({ browser }) => {

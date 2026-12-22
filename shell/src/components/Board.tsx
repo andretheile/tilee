@@ -50,6 +50,7 @@ import { noBuilderSentence } from '../i18n/errors.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
 import { BarOrnament, Ornament } from './Ornament.tsx';
+import { CalendarLeaf } from './CalendarLeaf.tsx';
 import { ArrangeBar, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
 import { chatAboutRun, useChatDock } from './Chat.tsx';
 import { hasAssistantHere, KnowsDialog } from './Knows.tsx';
@@ -925,13 +926,16 @@ function subscribeMedia(onChange: () => void): () => void {
 
 /**
  * How many lines Today shows at rest: one row of columns on a desk, three on a phone; two rows of two
- * where it is a tile of some of the grid's `columns` (null: as wide as the board).
+ * where it is a tile of some of the grid's `columns` (null: as wide as the board) or stands beside a
+ * calendar's leaf; one under the other in a tile of four columns or fewer.
  */
-function useTodayRoom(columns: number | null): { columns: number; lines: number } {
+function useTodayRoom(columns: number | null, calendar: boolean): { columns: number; lines: number } {
   const narrow = useNarrow();
   const wide = useSyncExternalStore(subscribeMedia, () => (window.matchMedia(TODAY_FOUR).matches ? 4 : window.matchMedia(TODAY_THREE).matches ? 3 : 2));
   if (narrow) return { columns: 1, lines: TODAY_PHONE_LINES };
-  return columns !== null && columns < GRID_COLUMNS ? { columns: 2, lines: 4 } : { columns: wide, lines: wide };
+  const part = columns ?? GRID_COLUMNS;
+  if (part < GRID_COLUMNS || calendar) return { columns: part > 4 ? 2 : 1, lines: 4 };
+  return { columns: wide, lines: wide };
 }
 
 /** Today as a tile of the grid (looks.ts, `dayColumns`): where it stands, and whom it tells how many rows it needs. */
@@ -1035,7 +1039,8 @@ function TodayNote({ text, onDismiss }: { text: string; onDismiss: () => void })
  *
  * `headline` (the look's `today`, looks.ts): it has no tile's card; the note is the board's headline,
  * and `arranged`, the line about whose order the tiles stand in, shares its foot with "Show all". Its
- * title is in sight only as `titled`; else the date is the headline where there is no note.
+ * title is in sight only as `titled`; else the date is the headline where there is no note, or a
+ * calendar's leaf says it over the lines (`calendar`).
  *
  * `grid` (the look's `dayColumns`): it is the grid's first tile and says how many rows its words need.
  */
@@ -1056,9 +1061,9 @@ function TodayPart({
   arranged: ReactNode;
   grid: DayInGrid | null;
 }) {
-  const headline = STYLE_LOOKS[tokens.style].today;
+  const { today: headline, calendar = false } = STYLE_LOOKS[tokens.style];
   const [all, setAll] = useState(false);
-  const room = useTodayRoom(grid?.columns ?? null);
+  const room = useTodayRoom(grid?.columns ?? null, calendar);
   const heading = useId();
   // The line hidden last is out already, though the hub does not know it while "Undo" stands.
   const hidden = state.todayHidden;
@@ -1160,6 +1165,7 @@ function TodayPart({
       // Lines are left out: "Show all" shows them, and with them what puts a line away where there is no pointer.
       data-rest={more && !all ? '' : undefined}
       data-in-grid={grid ? '' : undefined}
+      data-columns={room.columns}
       style={grid?.style}
       // At the keyboard "Undo" is some steps of Tab away: it waits while the focus is in Today.
       onFocus={() => cameByKey() && client.holdToday(true)}
@@ -1170,7 +1176,8 @@ function TodayPart({
           <h2 id={heading} className={headline === 'titled' ? 'today-name' : 'sr-only'}>
             {t('Today')}
           </h2>
-          {!note && headline === 'headline' && <p className="today-headline">{dayText(day)}</p>}
+          {calendar && <CalendarLeaf day={day} />}
+          {!note && headline === 'headline' && !calendar && <p className="today-headline">{dayText(day)}</p>}
           {nothing && <p className="today-quiet">{t('Nothing for today')}</p>}
         </>
       ) : (

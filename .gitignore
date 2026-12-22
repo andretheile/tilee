@@ -15,6 +15,8 @@ playwright-report/
 /e2e/looks/out/
 blob-report/
 coverage/
+# What Python keeps of the scripts it ran.
+__pycache__/
 
 .DS_Store
 *.log

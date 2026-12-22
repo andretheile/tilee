@@ -109,6 +109,12 @@ test('a roster from the tile’s menu is read by the tile, seen first with what 
   await expect(look.frameLocator('iframe').locator('#lead')).toContainText('Early');
   await expect(window).toHaveCount(0);
   await shot(page, 'look');
+  // In a low window, too, the buttons are in view before anything is scrolled.
+  await page.setViewportSize({ width: 1440, height: 720 });
+  await expect(look.getByRole('button', { name: 'Take it over: Duty roster' })).toBeInViewport({ ratio: 1 });
+  await expect(look.getByRole('button', { name: 'No: Duty roster' })).toBeInViewport({ ratio: 1 });
+  await shot(page, 'look-low');
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await expect(lead).toBeHidden();
   await look.getByRole('button', { name: 'Take it over: Duty roster' }).click();
   await expect(look).toHaveCount(0);

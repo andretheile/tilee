@@ -52,14 +52,21 @@ function glazeDue(tokens: ThemeTokens): ThemeTokens {
   return readable({ ...tokens, mode: 'light', fg: ON_GLOW, muted: ON_GLOW, border: mixed(ON_GLOW, 0.45, GLOW), accent: ON_GLOW, accentFg: GLOW, danger, warning, success }, GLOW);
 }
 
+/** `leaf`: the red of the print, which is read, and the block's binding, which is not. */
+const leafTones = ({ mode, danger }: ThemeTokens): Record<string, string> => ({ '--red': danger, '--binding': mode === 'light' ? danger : '#c42a34' });
+
 interface Tones {
   page: (tokens: ThemeTokens) => Record<string, string>;
-  folder: (tokens: ThemeTokens) => ThemeTokens;
+  /** Left out: a folder's cover has the board's colours. */
+  folder?: (tokens: ThemeTokens) => ThemeTokens;
+  /** The tokens inside a tile that says something due today; the page marks the tile itself. */
   due: (tokens: ThemeTokens) => ThemeTokens;
 }
 
 const TONES: Partial<Record<ThemeStyle, Tones>> = {
   glaze: { page: glazeTones, folder: (tokens) => readable(tokens, glazeTones(tokens)['--pale']!), due: glazeDue },
+  // The rule over the tile and its title turn red; what it says stays in the ink.
+  leaf: { page: leafTones, due: (tokens) => tokens },
 };
 
 /** The look's own variables for the page; none for a look that has only the board's colours. */
@@ -69,7 +76,7 @@ export function lookTones(tokens: ThemeTokens): Record<string, string> {
 
 /** The tokens of the tiles on a folder's cover, which has a colour of its own in some looks. */
 export function folderTokens(tokens: ThemeTokens): ThemeTokens {
-  return TONES[tokens.style]?.folder(tokens) ?? tokens;
+  return TONES[tokens.style]?.folder?.(tokens) ?? tokens;
 }
 
 /** The tokens of a tile coloured whole because it says something due today; null in a look that colours none. */
