@@ -41,6 +41,24 @@ Its empty state is an element of class `t-empty`: a `<strong>` title and a line 
 
 The cover does not scroll: the base keeps its page still, so a swipe on it moves the board, on a phone too. A list in a scrolling box of its own that is longer than its box on the cover would take that swipe: cut it, as above.
 
+## The parts
+
+The base's classes say what a part is, and the board's look decides how it is drawn: one look sets figures large, another in capitals, another with square corners. So give a part no size, weight, capitals, corners or fill of your own; its place and its margins are yours.
+
+| Class | What it is |
+|---|---|
+| `t-figure`, `t-lead` | The number a tile is about; the line that leads a tile without a number |
+| `t-row` | A row of a list, with a line between rows |
+| `t-check` | A box to tick: a `<button>` with `aria-checked` or `aria-pressed` (and a label), or a `<span>` in one that has it. The tick draws itself |
+| `t-meter` | A bar for a share: `<div class="t-meter"><i style="width: 40%"></i></div>`. Say the share in words too |
+| `t-now` | A card for what is today, such as a birthday; one at most |
+| `t-chip` | A short word on its own ground; with `t-warn` for soon, with `t-urgent` for overdue |
+| `t-label`, `t-muted` | A small heading; text of second rank |
+| `t-button`, `t-primary`, `t-field` | A button; the one main button; an input or a select |
+| `t-fade` | Fades the foot of a list that goes on |
+
+`--t-top` is the room the look leaves above the content, under the tile's title: `body { padding: var(--t-top) var(--board-gap) var(--board-gap) }`.
+
 ## Sizes
 
 `size` in `widget.json` is the tile's default: 3x2 for a figure, 3x3 for a short list, a chart what it needs and no more than 6x4. The library's check of an offer warns about a default size over 4x4 that is not a chart's 6x4 at most, and about an `input` (other than a checkbox or a radio button), a `select`, a `textarea` or a `form` outside `.t-detail`.
