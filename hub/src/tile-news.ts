@@ -68,8 +68,9 @@ export class TileNewsHub {
 
   /**
    * Says on each tile of `person`'s board that others may change whether they want to be told of it and,
-   * for a page that begins a visit (`visit`), what others changed since they last looked. `widgets` are
-   * the board's tiles as this request may show them, other people's included.
+   * for a page that begins a visit (`visit`), what others changed since they last looked. A tile their
+   * board shows for the first time begins here. `widgets` are the board's tiles as this request may show
+   * them, other people's included.
    */
   addTo(person: string, widgets: Record<string, WidgetInfo>, visit: boolean): void {
     const editable = this.#server.sharing.editedByOthers(person);
@@ -84,7 +85,7 @@ export class TileNewsHub {
     const rows = new Map(
       (this.#db.prepare('SELECT owner_id, widget, looked_at, quiet FROM tile_looks WHERE person_id = ?').all(person) as unknown as LookRow[]).map((row) => [widgetRef(row.owner_id, row.widget), row]),
     );
-    if (visit) this.#begin(person, tiles.filter(({ owner, widget }) => !rows.has(widgetRef(owner, widget))));
+    this.#begin(person, tiles.filter(({ owner, widget }) => !rows.has(widgetRef(owner, widget))));
     for (const { info, owner, widget, named } of tiles) {
       const row = rows.get(widgetRef(owner, widget));
       const on = row?.quiet !== 1;

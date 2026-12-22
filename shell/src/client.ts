@@ -127,6 +127,7 @@ import {
   type PeopleAnswersResponse,
   type PeopleState,
   type TileMark,
+  type TileNews,
   type QueryParam,
   type PutDataResponse,
   type RefreshStatus,
@@ -188,6 +189,7 @@ import { readReports, reportsKey, writeReports, type KeptReports } from './chat-
 import { heardPageBuild } from './page-build.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from './reach.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
+import { wall } from './wall.ts';
 import { rememberDevice, setIconBadge, thisDevice, unsubscribeHere } from './device-push.ts';
 
 export { UnreachableError };
@@ -411,6 +413,8 @@ export interface ClientState {
   editNotice: { edit: EditKind | 'data'; message: Told; tone?: 'info' } | null;
   /** The tiles (by their data key) with a change that waits because the hub cannot be reached; until it is stored. */
   waitingTiles: readonly string[];
+  /** What others changed since the person last looked, by tile, as it was when this visit began; less what they put away. */
+  tileNews: Readonly<Record<string, TileNews>>;
   /** Server mode: the model and thinking level per kind of run, once loaded. */
   models: ModelsResponse | null;
   /** Server mode: while the session acts for a page account, the person signed in. */
@@ -791,6 +795,8 @@ interface DataWrite {
   readonly n: number;
   /** Whose board the page showed when it was made; it is never sent for another account. */
   readonly account: string | null;
+  /** The person pressed or typed just before: it is their change, not one the tile's page makes by itself. */
+  readonly pressed: boolean;
   /** It was sent at least once, so it may have arrived. */
   sent: boolean;
   /** It has waited for the hub. */
@@ -914,6 +920,8 @@ const URL_REFRESH_MS = 60 * 60 * 1000;
 const BOARD_AGAIN_MS = 1000;
 /** The page asks for its notices again this often while it is open, besides the `notices` events. */
 const NOTICES_EVERY_MS = 60 * 60 * 1000;
+/** Out of sight for this long, the page begins a new visit when it shows again: what others changed meanwhile is news. */
+const NEW_VISIT_MS = 10 * 60 * 1000;
 /**
  * After a `notices` event the page waits a random time of up to this long before it asks: a change in
  * the library reaches every open page at once, and their requests spread over this time.
@@ -1318,6 +1326,7 @@ function firstState(): ClientState {
     pendingLayout: null,
     editNotice: null,
     waitingTiles: [],
+    tileNews: {},
     models: null,
     actor: null,
     pageSettings: null,
@@ -1369,6 +1378,11 @@ function firstState(): ClientState {
     noticesAsked: 0,
     tileTrouble: {},
   };
+}
+
+/** What others changed, by tile, as the hub told it with the board. */
+function newsOf(board: BoardResponse): Record<string, TileNews> {
+  return Object.fromEntries(Object.entries(board.widgets).flatMap(([key, { news }]) => (news?.line ? [[key, news.line]] : [])));
 }
 
 export class BoardClient implements DataSource {
@@ -1433,6 +1447,14 @@ export class BoardClient implements DataSource {
    */
   #missedFirst = false;
   #boardRequest = 0;
+  /** The next answer for the person's own board begins a visit and is asked what others changed; never a wall's (wall.ts). */
+  #visitDue = !wall;
+  #hiddenSince: number | null = null;
+  /** When this page last ran, by a look each minute: a gap is the computer's sleep, which no page is told of. */
+  #ranAt = Date.now();
+  #ranLook: number | undefined;
+  /** The tiles the hub is about to be told the person looked at. */
+  #lookedAt: string[] = [];
   /** The refreshes the stream told of since the last request for the board began: its answer may be older than they are. */
   #refreshedSince: Record<string, RefreshStatus> = {};
   /**
@@ -1478,6 +1500,11 @@ export class BoardClient implements DataSource {
     // The event stream opens once the board has loaded: before that the user may not be signed in.
     void this.refreshBoard();
     this.#noticesHourly = window.setInterval(() => void this.loadNotices(), NOTICES_EVERY_MS);
+    this.#ranAt = Date.now();
+    this.#ranLook = window.setInterval(() => {
+      if (this.#sleptLong() && this.#state.auth === 'signed-in') void this.refreshBoard();
+    }, 60_000);
+    this.#hiddenSince = document.visibilityState === 'visible' ? null : Date.now();
     document.addEventListener('visibilitychange', this.#onVisibility);
     window.addEventListener('storage', this.#onStorage);
   }
@@ -1492,6 +1519,7 @@ export class BoardClient implements DataSource {
     window.clearTimeout(this.#noticesSoon);
     this.#noticesSoon = undefined;
     window.clearInterval(this.#noticesHourly);
+    window.clearInterval(this.#ranLook);
     document.removeEventListener('visibilitychange', this.#onVisibility);
     window.removeEventListener('storage', this.#onStorage);
     this.#disconnect();
@@ -1502,11 +1530,30 @@ export class BoardClient implements DataSource {
     if (this.#reportsOf !== null && event.key === reportsKey(this.#reportsOf)) this.#takeReports(this.#reportsOf);
   };
 
-  /** The tab shows again: what changed while it was hidden may have changed the notices. */
+  /** The tab shows again: what changed while it was hidden may have changed the notices, and after a while it is news. */
   readonly #onVisibility = (): void => {
-    if (document.visibilityState === 'visible') void this.loadNotices();
-    else this.settleToday(true);
+    if (document.visibilityState !== 'visible') {
+      this.#hiddenSince ??= Date.now();
+      this.settleToday(true);
+      return;
+    }
+    const away = this.#hiddenSince === null ? 0 : Date.now() - this.#hiddenSince;
+    this.#hiddenSince = null;
+    if (!wall && away >= NEW_VISIT_MS) {
+      this.#visitDue = true;
+      if (this.#state.auth === 'signed-in') void this.refreshBoard();
+    }
+    void this.loadNotices();
   };
+
+  /** Whether the computer slept for long since the last look; what others changed meanwhile is news, as after a while out of sight. */
+  #sleptLong(): boolean {
+    const now = Date.now();
+    const slept = !wall && now - this.#ranAt >= NEW_VISIT_MS;
+    this.#ranAt = now;
+    if (slept) this.#visitDue = true;
+    return slept;
+  }
 
   /**
    * A wall found that the hub answers while its stream is gone, or may be dead without the browser
@@ -1708,6 +1755,8 @@ export class BoardClient implements DataSource {
   }
 
   #resync(): void {
+    // The stream is back before the next look, and the board that is loaded now begins the visit.
+    this.#sleptLong();
     void this.refreshBoard();
     for (const key of [...this.#people.keys()]) void this.#reloadPeople(key);
     if (this.#state.peopleAnswers) void this.loadPeopleAnswers();
@@ -1759,6 +1808,7 @@ export class BoardClient implements DataSource {
     // The first state; the two stamps go on counting, so that an open view still sees the next change.
     this.#set({ ...firstState(), auth: 'signed-out', libraryStamp: this.#state.libraryStamp, tablesAndKeptStamp: this.#state.tablesAndKeptStamp });
     if (lost) this.#set({ editNotice: { edit: 'data', message: () => t('Your last changes in a tile were not saved: this browser was signed out before they could be sent.') } });
+    this.#visitDue = !wall;
     this.#welcomeDecided = false;
     this.#firstChatTaken = false;
     this.#keptChatText = {};
@@ -1772,10 +1822,11 @@ export class BoardClient implements DataSource {
     const view = this.#state.view;
     // This answer is the newest word on everything an event changed before the request began.
     const heard = this.#boardHeard;
+    const visit = this.#visitDue && view === 'draft';
     window.clearTimeout(this.#boardAgain);
     try {
       // While the server restarts this waits quietly; the banner says so (reach.ts).
-      const res = await hubGet(`/api/board${view === 'published' ? '?view=published' : ''}`, { headers: { Accept: 'application/json' } });
+      const res = await hubGet(`/api/board${view === 'published' ? '?view=published' : visit ? '?visit=1' : ''}`, { headers: { Accept: 'application/json' } });
       if (res.status === 401) {
         if (request === this.#boardRequest) this.#signedOut();
         return;
@@ -1785,7 +1836,8 @@ export class BoardClient implements DataSource {
       if (request !== this.#boardRequest) return;
       const board = withRefreshes(answer, this.#refreshedSince);
       const firstLoad = this.#state.auth !== 'signed-in';
-      this.#set({ board, loadError: null, auth: 'signed-in' });
+      this.#set({ board, loadError: null, auth: 'signed-in', ...(visit && { tileNews: newsOf(board) }) });
+      if (visit) this.#visitDue = false;
       // An event that changed the board while this answer was on its way may be missing from it: ask once more.
       if (heard !== this.#boardHeard) this.#askBoardAgain();
       if (board.mode === 'server' && board.user) this.#reportsOnBoard(board.user, board.arranged?.at ?? null);
@@ -1937,6 +1989,7 @@ export class BoardClient implements DataSource {
   async #signedIn(user: AccountUser): Promise<void> {
     deletedAccount = null;
     // Another account may have been signed in here before: its first visit is not this one's.
+    this.#visitDue = !wall;
     this.#welcomeDecided = false;
     this.#firstChatTaken = false;
     this.#keptChatText = {};
@@ -3847,6 +3900,51 @@ export class BoardClient implements DataSource {
     }
   }
 
+  // --- what others changed in a tile (hub/src/tile-news.ts) --------------------------------
+
+  /** Whether this page tells the person what others changed in a tile, and so tells the hub when they looked. */
+  #tellsNews(key: string): boolean {
+    return !wall && this.#state.board?.widgets[key]?.news?.on === true;
+  }
+
+  /** The person had the tile in view: what others changed up to now is no news at the next visit. Its line stays for this one. */
+  tileSeen(key: string): void {
+    if (!this.#tellsNews(key)) return;
+    this.#lookedAt.push(key);
+    if (this.#lookedAt.length > 1) return;
+    // Those of one moment go together. If it does not arrive, the next visit says once more what it said now.
+    queueMicrotask(() => {
+      const tiles = this.#lookedAt;
+      this.#lookedAt = [];
+      void hubFetch('/api/tile-news/looked', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tiles }) }).catch(() => {});
+    });
+  }
+
+  /** The person opened the tile, or put its line away. */
+  tileOpened(key: string): void {
+    this.tileSeen(key);
+    this.#dropNews(key);
+  }
+
+  #dropNews(key: string): void {
+    if (!Object.hasOwn(this.#state.tileNews, key)) return;
+    const { [key]: _, ...tileNews } = this.#state.tileNews;
+    this.#set({ tileNews });
+  }
+
+  /** The person's own switch in the tile's menu: whether they are told what others change in it. The board shows it at once. */
+  async setTileNews(key: string, on: boolean): Promise<void> {
+    const board = this.#state.board;
+    const info = board?.widgets[key];
+    if (board && info) this.#set({ board: { ...board, widgets: { ...board.widgets, [key]: { ...info, news: { on } } } } });
+    this.#dropNews(key);
+    try {
+      await this.#call('PUT', '/api/tile-news/switch', { tile: key, on });
+    } finally {
+      void this.refreshBoard();
+    }
+  }
+
   // --- routines (server mode) ------------------------------------------------------------
 
   loadRoutines(): Promise<void> {
@@ -4959,6 +5057,8 @@ export class BoardClient implements DataSource {
       waits: how.waits,
       n: ++this.#writeCount,
       account: this.#state.board?.user ?? null,
+      // A browser that cannot tell counts as pressed.
+      pressed: (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false,
       sent: false,
       waited: false,
       ended: false,
@@ -5076,7 +5176,10 @@ export class BoardClient implements DataSource {
       return true;
     }
     const base = after ? after.stored : write.base;
-    const query = base === undefined ? '' : `?base=${base === null ? '' : encodeURIComponent(base)}`;
+    // Whoever changes something in a tile has looked at it; a change that waited for the network was made earlier.
+    const looked = write.pressed && !write.waited && this.#tellsNews(name);
+    const params = [...(base === undefined ? [] : [`base=${base === null ? '' : encodeURIComponent(base)}`]), ...(looked ? ['looked=1'] : [])];
+    const query = params.length > 0 ? `?${params.join('&')}` : '';
     const again = write.sent;
     write.sent = true;
     try {

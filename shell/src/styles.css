@@ -1228,7 +1228,7 @@ button.tile-action {
   height: auto;
 }
 
-.tile[data-collapsed] > :is(.tile-body, .tile-more, .tile-refresh-error, .tile-needs-workspace, .tile-job) {
+.tile[data-collapsed] > :is(.tile-body, .tile-more, .tile-refresh-error, .tile-needs-workspace, .tile-news, .tile-job) {
   display: none;
 }
 
@@ -2301,6 +2301,54 @@ a.menu-item {
   font-size: var(--fs-s);
 }
 
+/* What others changed since the person last looked: in the strip's look, its words open the tile, × puts it away. */
+.tile-news {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+  margin: 0 8px 6px;
+  padding-right: 4px;
+  border-radius: calc(min(var(--board-radius), 14px) * 0.6);
+  background: color-mix(in srgb, var(--board-fg) 6%, transparent);
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+  line-height: 1.35;
+}
+
+.tile-news:has(button.tile-news-text:hover) {
+  background: color-mix(in srgb, var(--board-fg) 10%, transparent);
+}
+
+.tile-news-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 4px 4px 10px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+button.tile-news-text {
+  cursor: pointer;
+}
+
+.tile-news-text:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: -1px;
+}
+
+.tile-news .icon-button {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
 /*
  * A strip under a tile's bar that says something went wrong: its mark, one sentence in the page's
  * text, and its one button. In a narrow tile the sentence wraps and the button goes under it, at the
@@ -2900,6 +2948,13 @@ a.menu-item {
 
 .tile:not(:hover, :focus-within) :is(.tile-owner-name, .tile-owner-handle) {
   display: none;
+}
+
+/* A finger on the line that says what others changed does not make the bar above it higher, which would move the line away under it. */
+@media (hover: none) {
+  .tile:has(> .tile-news:is(:hover, :focus-within)) :is(.tile-owner-name, .tile-owner-handle) {
+    display: none;
+  }
 }
 
 /* Someone else's tile that the person may only look at: said all the time, not only under the pointer. */
@@ -11331,6 +11386,22 @@ pre.routine-change-before {
     content: '';
     position: absolute;
     inset: -6px;
+  }
+
+  /* What others changed: as high as a tap, the words and the × side by side. */
+  .tile-news {
+    padding-right: 0;
+  }
+
+  .tile-news-text {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .tile-news .icon-button {
+    width: 44px;
+    height: 44px;
   }
 
   .dialog-head .icon-button {
