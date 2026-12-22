@@ -17,12 +17,19 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import { redact } from '../src/checks.ts';
 
 export const STEPS = ['accepted', 'network', 'volumes', 'prepare', 'start'];
 export const CODES = ['invalid_job', 'busy', 'exists_unmanaged', 'not_managed', 'full', 'memory_budget', 'image_missing', 'hub_missing', 'prepare_failed', 'start_failed', 'docker_error', 'no_connect', 'timeout'];
 
 const urlSafe = (n: number) => crypto.randomBytes(n).toString('base64url').slice(0, n);
-export const newJobId = () => `pj_${urlSafe(22)}`;
+/** Never an id that by chance holds what looks like a token: the log would mask it, and a test that looks for it would wait in vain. */
+export const newJobId = (): string => {
+  for (;;) {
+    const id = `pj_${urlSafe(22)}`;
+    if (redact(id) === id) return id;
+  }
+};
 export const newWorkspaceToken = () => `bw_${urlSafe(43)}`;
 export const newProvisionerToken = () => `bp_${urlSafe(43)}`;
 export const hash16 = (token: string) => crypto.createHash('sha256').update(token, 'utf8').digest('hex').slice(0, 16);
