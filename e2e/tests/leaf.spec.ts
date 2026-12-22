@@ -3,7 +3,7 @@
 // lines under it, and red for a tile with something due today.
 
 import type { Locator, Page } from '@playwright/test';
-import { themeBase } from '../../hub/src/shared/theme.ts';
+import { resolveTheme, themeBase } from '../../hub/src/shared/theme.ts';
 import { chooseInMenu, openSetting } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';
@@ -100,15 +100,24 @@ test('the leaf stands beside the words where the day is as wide as the board, an
   }
 });
 
-test('the settings say what the look brings, and offer no accent while it shows', async ({ world, server }) => {
+test('an accent is the second colour of the print, on the page and in the tiles, in the place of the red', async ({ world, server }) => {
   const { page, runner } = await onLeaf(world, 'leafset', DESK);
   const dialog = await openSetting(page, 'Look');
   await expect(dialog.getByRole('radio', { name: /^Tear-off calendar/ })).toBeChecked();
-  await expect(dialog.getByText('Tear-off calendar brings its own colours, font, corners, spacing and background.')).toBeVisible();
-  await expect(dialog.getByRole('radio', { name: /^Accent / })).toHaveCount(0);
+  const adjust = dialog.getByRole('region', { name: 'Adjust “Tear-off calendar”' });
+  await expect(adjust.getByRole('heading')).toHaveText(['Adjust “Tear-off calendar”', 'Second colour of the print', 'Font']);
+  const second = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--red').trim());
+  const inTile = () => frame(page, 'echo').locator('html').evaluate((html) => getComputedStyle(html).getPropertyValue('--t-second').trim());
+  expect(await second()).toBe(resolveTheme(themeBase('leaf'), false).danger);
+  expect(await inTile()).toBe('');
+  await adjust.getByRole('radio', { name: 'Accent #2b59c3' }).click();
+  await runner.waitForTrigger('board-edit', (t) => t.theme?.style === 'leaf' && t.theme.accent === '#2b59c3');
+  const { accent } = resolveTheme({ ...themeBase('leaf'), accent: '#2b59c3' }, false);
+  await expect.poll(second).toBe(accent);
+  await expect.poll(inTile).toBe(accent);
   await dialog.getByRole('radio', { name: /^Calm:/ }).click();
   await runner.waitForTrigger('board-edit', (t) => t.theme?.style === 'day');
-  await expect(dialog.getByRole('radio', { name: /^Accent / }).first()).toBeVisible();
+  await expect(dialog.getByRole('radio', { name: "The style's own accent" })).toBeChecked();
   await expect(page.locator('.day-leaf')).toHaveCount(0);
   expect(await apiCall(page, server, 'GET', '/api/me')).toBe(200);
 });

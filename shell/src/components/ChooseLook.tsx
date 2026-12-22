@@ -10,7 +10,7 @@ import { revealNextLook } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { tidyTheme, withStyle } from '../theme-file.ts';
-import { LookCards, STYLE_TEXT } from './StylePicker.tsx';
+import { LookCards, lookText } from './StylePicker.tsx';
 import { SpinnerIcon } from './icons.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
 
@@ -43,16 +43,16 @@ export function ChooseLook({ client, own, shown, waiting, onDone }: Props) {
     // Not saved: the board says why, and the step stays.
     const { editNotice } = client.getState();
     if (editNotice?.edit === 'theme' && editNotice.tone !== 'info') return;
-    onDone(STYLE_TEXT[shown.style].name());
+    onDone(lookText(shown).name());
   };
 
   return (
     <>
       <p>{t('Press one and your board shows it at once.')}</p>
       <div className="first-step-looks">
-        <LookCards theme={shown} onPick={show} />
+        <LookCards theme={shown} label={t('Look')} onPick={show} />
       </div>
-      <p>{t('You can change this any time in {place}. More styles are there too.', { place: settingsPlace('look') })}</p>
+      <p>{t('You can change this any time in {place}, and adjust each look there.', { place: settingsPlace('look') })}</p>
       {waiting && <WaitingForWorkspace />}
       <div className="first-step-actions">
         <button type="button" className="button button-small button-primary" disabled={saving} onClick={() => void take()}>

@@ -485,7 +485,7 @@ test('the second step: a look shows on the board at a press and is kept only wit
     await expect(looks(page).first()).toHaveAccessibleName(/^Calm: /);
     await expect(looks(page).first()).toBeChecked();
     await expect(step(page).getByRole('radio', { name: /^Paper/ })).toHaveCount(0);
-    await expect(step(page)).toContainText('You can change this any time in Settings, Look. More styles are there too.');
+    await expect(step(page)).toContainText('You can change this any time in Settings, Look, and adjust each look there.');
 
     // Tried: the page has it at once, the server nothing of it. One right after the other, also back to the first.
     await step(page).getByRole('radio', { name: /^Terminal/ }).click();

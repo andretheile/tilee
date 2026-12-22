@@ -746,10 +746,19 @@ export interface BoardFile {
 type ThemeMode = 'auto' | 'light' | 'dark';
 export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded';
 export type ThemeDensity = 'comfortable' | 'compact';
+export type ThemeToday = 'headline' | 'card';
+export type ThemeChat = 'bar' | 'float';
 
 /** Style presets, in the order the Look settings offer them, every one of them. */
 export const THEME_STYLES = ['day', 'glaze', 'leaf', 'lines', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
 export type ThemeStyle = (typeof THEME_STYLES)[number];
+/**
+ * Ready-made variants of a look: its colours, accent, corners, font and shadow in another way, each of
+ * them a fixed preset (theme.ts, STYLE_VARIANTS says which look has which). The six of `day` have the
+ * names of the styles from before it, whose presets they are.
+ */
+export const THEME_VARIANTS = ['calm', 'atelier', 'clean', 'paper', 'soft', 'neon', 'mint', 'butter', 'sky', 'stone', 'green', 'amber', 'blue'] as const;
+export type ThemeVariant = (typeof THEME_VARIANTS)[number];
 /** Colour plates: a fixed list of palettes for light and dark, never free colours. */
 export const THEME_PALETTES = ['travertine', 'alabaster', 'linen', 'sage', 'slate', 'clay'] as const;
 export type ThemePalette = (typeof THEME_PALETTES)[number];
@@ -771,14 +780,21 @@ export type ThemeBackground =
   | { kind: 'image'; dim?: number; blur?: number };
 
 /**
- * theme.json, as validated. `palette`, `accent`, `radius` and `font`
+ * theme.json, as validated. `variant`, `palette`, `accent`, `radius` and `font`
  * are left out when the file does not set them: the style's own value applies then, and an explicit
- * one wins over it.
+ * one wins over it. So are `today` and `chat`, which only some looks let the person choose (looks.ts,
+ * `adjusts`); in the others they say nothing.
  */
 export interface ThemeFile {
   version: 1;
   mode: ThemeMode;
   style: ThemeStyle;
+  /** One of the style's own ready-made variants. */
+  variant?: ThemeVariant;
+  /** Today as the board's headline, or on a card above the tiles. */
+  today?: ThemeToday;
+  /** The button of the chat in the top bar, or floating at the foot of the screen. */
+  chat?: ThemeChat;
   palette?: ThemePalette;
   accent?: string;
   radius?: number;

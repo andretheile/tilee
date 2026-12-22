@@ -221,8 +221,9 @@ export const helpDe: HelpWriter = (f) => {
           `${b(at('look'))} enthält die Einstellungen für das Aussehen deines Boards. Jede Änderung zeigt sich sofort und wird in deinem Board gespeichert.`,
           list(
             `${b(t('Light or dark'))}: ${b(t('Automatic'))} folgt deinem Gerät.`,
-            `${b(t('Style'))}: wie das ganze Board gezeichnet wird, mit eigenen Farben, Ecken und eigener Schrift. Unter ${b(t('Earlier styles'))} stehen die von früher; ein Board, das einen davon hat, behält ihn.`,
-            `${b(t('Colour plate'))}, ${b(t('Accent'))}, ${b(t('Font'))}, ${b(t('Text size'))}, ${b(t('Spacing'))} und ${b(t('Corners'))} ändern je eine Sache.`,
+            `${b(t('Style'))}: wie das ganze Board gezeichnet wird, mit eigenen Farben, Ecken und eigener Schrift.`,
+            `${b(t('Adjust “{look}”', { look: t('Calm') }))}: was du an deinem Aussehen ändern kannst. Manche haben fertige Varianten; ${b(t('Calm'))} hat die Stile von früher als seine, und du wählst, ob Heute eine Überschrift ist oder auf einer Karte steht und wo der Chat-Knopf ist. ${b(t('Undo the adjustments'))} bringt das Aussehen zurück, wie es gemacht ist.`,
+            `${b(t('Text size'))} und ${b(t('Spacing'))} gelten für jedes Aussehen, das sie hat.`,
             `${b(t('Background'))}: keiner, ein Verlauf oder ${b(t('Your picture'))} nach ${b(t('Upload a picture'))} (PNG, JPEG oder WebP, bis 5 MB). Mit einem Hintergrund können Kacheln ihn durchscheinen lassen.`,
             `${b(t('Back to the defaults'))} setzt das Standardaussehen: ${b(t('Calm'))}, hell und den Verlauf ${b(t('Mist'))}. Dein Bild bleibt, bis du es entfernst.`,
           ),

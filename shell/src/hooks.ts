@@ -71,7 +71,7 @@ export function useApplyTheme(tokens: ThemeTokens, known = true, standard = fals
     const root = document.documentElement;
     const prevKey = root.dataset.themeKey;
     // A colour plate shows in the page colour; its name is not among the tokens.
-    const nextKey = `${tokens.mode}:${tokens.style}:${tokens.bg}`;
+    const nextKey = `${tokens.mode}:${tokens.style}:${tokens.variant ?? ''}:${tokens.bg}`;
     const apply = () => {
       for (const [name, value] of Object.entries(themeCssVariables(tokens))) root.style.setProperty(name, value);
       const tones = lookTones(tokens);
@@ -82,6 +82,8 @@ export function useApplyTheme(tokens: ThemeTokens, known = true, standard = fals
       root.dataset.mode = tokens.mode;
       root.dataset.density = tokens.density;
       root.dataset.style = tokens.style;
+      if (tokens.variant) root.dataset.variant = tokens.variant;
+      else delete root.dataset.variant;
       root.dataset.fontSize = tokens.fontSize;
       root.dataset.themeKey = nextKey;
       if (standard) root.dataset.standard = '';

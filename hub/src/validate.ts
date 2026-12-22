@@ -3,7 +3,7 @@
 
 import { problemOf, say } from './said.ts';
 import { z } from 'zod';
-import { normalizeHexColor, STYLE_PRESETS, themeBase } from './shared/theme.ts';
+import { normalizeHexColor, STYLE_PRESETS, themeBase, variantsOf } from './shared/theme.ts';
 import {
   BACKGROUND_BLUR_MAX,
   BOARD_MAX_WIDGETS,
@@ -17,6 +17,7 @@ import {
   THEME_FONT_SIZES,
   THEME_FONTS,
   THEME_PALETTES,
+  THEME_VARIANTS,
   THEME_STYLES,
   TILE_OPACITY_MIN,
   WIDGET_NAME_PATTERN,
@@ -235,6 +236,9 @@ const backgroundSchema = z.discriminatedUnion(
 const themeFields = {
   mode: z.enum(['auto', 'light', 'dark'], { error: 'must be "auto", "light" or "dark"' }),
   style: z.enum(THEME_STYLES, { error: `must be ${quoted(THEME_STYLES)}` }),
+  variant: z.enum(THEME_VARIANTS, { error: `must be ${quoted(THEME_VARIANTS)}` }),
+  today: z.enum(['headline', 'card'], { error: 'must be "headline" or "card"' }),
+  chat: z.enum(['bar', 'float'], { error: 'must be "bar" or "float"' }),
   palette: z.enum(THEME_PALETTES, { error: `must be ${quoted(THEME_PALETTES)}` }),
   accent: z.string({ error: 'must be a hex colour such as "#4f7cff"' }).refine((v) => normalizeHexColor(v) !== null, {
     error: 'must be a hex colour such as "#4f7cff"',
@@ -635,7 +639,7 @@ export function validateTheme(raw: unknown, problems: Problem[]): ThemeFile {
       const base = theme[key as keyof ThemeFile];
       const own = key === 'accent' || key === 'radius' || key === 'font' ? STYLE_PRESETS[theme.style][key as 'accent' | 'radius' | 'font'] : undefined;
       const fallback =
-        key === 'palette'
+        key === 'palette' || key === 'variant' || key === 'today' || key === 'chat'
           ? "using the style's own"
           : base !== undefined
             ? `using ${JSON.stringify(base)}`
@@ -645,6 +649,13 @@ export function validateTheme(raw: unknown, problems: Problem[]): ThemeFile {
   };
   field('mode', (v) => (theme.mode = v));
   field('style', (v) => (theme.style = v));
+  field('variant', (v) => {
+    const variants = variantsOf(theme.style);
+    if (variants.includes(v)) theme.variant = v;
+    else problems.push({ level: 'error', file, message: `variant is "${v}", which "${theme.style}" does not have${variants.length > 0 ? ` (it has ${quoted(variants)})` : ''}; using the style's own` });
+  });
+  field('today', (v) => (theme.today = v));
+  field('chat', (v) => (theme.chat = v));
   field('palette', (v) => (theme.palette = v));
   field('accent', (v) => {
     const accent = normalizeHexColor(v);

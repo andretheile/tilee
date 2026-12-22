@@ -2,7 +2,7 @@
 // light and dark, at 390 and 1440 px, and the board in German too. Run it with `pnpm looks` after
 // `pnpm build`; the pictures and what they were measured for (measure.ts) go to e2e/looks/out/.
 //
-//   pnpm looks                      every look of the picker, without the earlier styles
+//   pnpm looks                      every look of the picker, without the variants
 //   LOOKS=calm,paper pnpm looks     only these styles
 
 import fs from 'node:fs';
@@ -21,7 +21,7 @@ const PHONE = { width: 390, height: 844 };
 
 const styles: readonly ThemeStyle[] = process.env.LOOKS
   ? process.env.LOOKS.split(',').map((name) => THEME_STYLES.find((style) => style === name.trim()) ?? unknown(name))
-  : THEME_STYLES.filter((style) => !STYLE_LOOKS[style].earlier);
+  : THEME_STYLES.filter((style) => !STYLE_LOOKS[style].variantOf);
 
 function unknown(name: string): never {
   throw new Error(`LOOKS: there is no style "${name}"; the styles are ${THEME_STYLES.join(', ')}`);

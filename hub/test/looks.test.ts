@@ -4,9 +4,9 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fontStore } from '../../shell/src/looks/font-store.ts';
-import { STYLE_LOOKS, tileLook, wornTheme, type StyleLook } from '../src/shared/looks.ts';
+import { lookOf, STYLE_LOOKS, tileLook, wornTheme, type StyleLook } from '../src/shared/looks.ts';
 import { FONT_STACKS, resolveTheme, themeBase, themeTokenSet } from '../src/shared/theme.ts';
-import type { FrameFont, ThemeFile } from '../src/shared/types.ts';
+import { THEME_STYLES, type FrameFont, type ThemeFile } from '../src/shared/types.ts';
 import { sdkScriptTag } from '../src/sdk.ts';
 
 const before = { ...STYLE_LOOKS };
@@ -46,10 +46,32 @@ describe('a look\'s font', () => {
 describe('a look\'s CSS for its tiles', () => {
   it('goes into the tile\'s document with the SDK; a style without any adds nothing to it', () => {
     const tag = () => sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet(themeBase('calm')) });
-    expect(tileLook('calm')).toBe('');
+    expect(tileLook(resolveTheme(themeBase('calm'), false))).toBe('');
     expect(tag()).not.toContain('"look":');
     calmBrings({ tile: '@layer board { .t-chip { border-radius: 0; } }' });
     expect(tag()).toContain('"look":"@layer board { .t-chip { border-radius: 0; } }"');
+  });
+});
+
+describe('what the person chose of a look\'s layout', () => {
+  it('puts Today on a card or makes it the headline, and the chat into the bar or lets it float', () => {
+    const day = STYLE_LOOKS.day;
+    expect(lookOf({ style: 'day' })).toBe(day);
+    expect(lookOf({ style: 'day', today: 'headline', chat: 'bar' })).toBe(day);
+    expect(lookOf({ style: 'day', today: 'card' })).toEqual({ ...day, today: undefined });
+    expect(lookOf({ style: 'day', chat: 'float' })).toEqual({ ...day, chat: undefined });
+    // The table itself stays.
+    expect(day).toMatchObject({ today: 'headline', chat: 'bar' });
+    // A style from before the looks has Today on its card, and its chat may go to the top.
+    expect(lookOf({ style: 'paper' })).toBe(STYLE_LOOKS.paper);
+    expect(lookOf({ style: 'paper', chat: 'bar' })).toEqual({ ...STYLE_LOOKS.paper, chat: 'bar' });
+    expect(lookOf({ style: 'paper', today: 'headline' })).toBe(STYLE_LOOKS.paper);
+  });
+
+  it('says nothing in a look that has one place for them', () => {
+    for (const style of THEME_STYLES.filter((name) => !STYLE_LOOKS[name].adjusts)) {
+      for (const today of ['headline', 'card'] as const) for (const chat of ['bar', 'float'] as const) expect(lookOf({ style, today, chat }), style).toBe(STYLE_LOOKS[style]);
+    }
   });
 });
 

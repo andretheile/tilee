@@ -25,7 +25,7 @@ export const LEAF_TILE = `@layer board {
   .t-chip, .t-chip.t-warn, .t-chip.t-urgent { padding: 0; border-radius: 0; background: none; font-weight: 700; color: var(--board-fg); }
   .t-chip.t-urgent { color: var(--board-danger); }
   /* What is today has no card: its name in the large print, and the day in red. */
-  .t-now { padding: 0 0 10px; border-radius: 0; background: none; color: var(--board-danger); box-shadow: none; }
+  .t-now { padding: 0 0 10px; border-radius: 0; background: none; color: var(--t-second, var(--board-danger)); box-shadow: none; }
   .t-now .t-lead { font-size: clamp(24px, min(17vmin, 13vw), 42px); line-height: 1.15; letter-spacing: -0.03em; }
   .t-now :is(.t-lead, .t-figure, .t-muted) { color: var(--board-fg); }
   .t-now .t-muted { opacity: 1; }

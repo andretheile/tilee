@@ -13,6 +13,7 @@ import { GLAZE_FONTS, GLAZE_TILE } from './looks/glaze.ts';
 import { LEAF_FONTS, LEAF_TILE } from './looks/leaf.ts';
 import { LINES_FONTS, LINES_TILE } from './looks/lines.ts';
 import { TERMINAL_FONTS, TERMINAL_TILE } from './looks/terminal.ts';
+import type { ThemeTokens } from './theme.ts';
 import type { ThemeFile, ThemeStyle } from './types.ts';
 
 /** A setting of theme.json that a look may bring itself. */
@@ -28,8 +29,14 @@ export interface LookFont {
 }
 
 export interface StyleLook {
-  /** In the picker under "Earlier styles". */
-  earlier?: true;
+  /**
+   * A style from before the looks. In the settings it is the variant of this name of the look given
+   * here, with Today on a card and the chat floating (shell/src/theme-file.ts); a board that names it
+   * is drawn as it always was.
+   */
+  variantOf?: ThemeStyle;
+  /** What of its layout the person can choose besides (theme.json `today`, `chat`; lookOf). */
+  adjusts?: readonly ('today' | 'chat')[];
   /** The font stack of its text, where the person chose no font. Its first name is one of `fonts`. */
   font?: string;
   /** The fonts it brings: the page loads each file once, for itself and for its tiles. */
@@ -80,6 +87,11 @@ export interface StyleLook {
    * the page ends above it, so it never gives way to a tile.
    */
   chat?: 'bar' | 'prompt';
+  /**
+   * Its accent is the ink until the person chooses one, which is then the second colour of the print:
+   * what is about today, in the page and in the tiles (`--t-second` in `tile`).
+   */
+  print?: true;
   /** Pixels between its tiles (`--grid-gap` on the page), where it is not the tiles' own `--board-gap`. */
   gap?: number;
 }
@@ -88,11 +100,11 @@ export interface StyleLook {
 export const GRID_GAP = 16;
 
 export const STYLE_LOOKS: Record<ThemeStyle, StyleLook> = {
-  day: { tile: DAY_TILE, today: 'headline', chat: 'bar' },
+  day: { tile: DAY_TILE, today: 'headline', chat: 'bar', adjusts: ['today', 'chat'] },
   glaze: {
     font: '"Familjen Grotesk", "Familjen Grotesk Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     fonts: GLAZE_FONTS,
-    own: ['palette', 'font', 'radius', 'density', 'background'],
+    own: ['palette', 'radius', 'background'],
     tile: GLAZE_TILE,
     today: 'headline',
     dayColumns: 6,
@@ -103,18 +115,19 @@ export const STYLE_LOOKS: Record<ThemeStyle, StyleLook> = {
   leaf: {
     font: '"Libre Franklin Tilee", "Libre Franklin Tilee Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     fonts: LEAF_FONTS,
-    own: ['palette', 'accent', 'font', 'radius', 'density', 'background'],
+    own: ['palette', 'radius', 'background'],
     tile: LEAF_TILE,
     today: 'headline',
     dayColumns: 3,
     calendar: true,
+    print: true,
     chat: 'bar',
     gap: 32,
   },
   lines: {
     font: '"Atkinson Tilee", "Atkinson Tilee Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     fonts: LINES_FONTS,
-    own: ['palette', 'accent', 'font', 'radius', 'density', 'background'],
+    own: ['palette', 'accent', 'radius', 'density', 'background'],
     tile: LINES_TILE,
     today: 'headline',
     list: true,
@@ -123,24 +136,45 @@ export const STYLE_LOOKS: Record<ThemeStyle, StyleLook> = {
   terminal: {
     font: '"Iosevka Tilee", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
     fonts: TERMINAL_FONTS,
-    own: ['palette', 'font', 'radius', 'density', 'background'],
+    own: ['palette', 'font', 'radius', 'background'],
     tile: TERMINAL_TILE,
     today: 'titled',
     chat: 'prompt',
     gap: 14,
   },
-  calm: { earlier: true },
+  calm: { variantOf: 'day', adjusts: ['chat'] },
   contrast: {},
-  atelier: { earlier: true },
-  clean: { earlier: true },
-  paper: { earlier: true },
-  soft: { earlier: true },
-  neon: { earlier: true },
+  atelier: { variantOf: 'day', adjusts: ['chat'] },
+  clean: { variantOf: 'day', adjusts: ['chat'] },
+  paper: { variantOf: 'day', adjusts: ['chat'] },
+  soft: { variantOf: 'day', adjusts: ['chat'] },
+  neon: { variantOf: 'day', adjusts: ['chat'] },
 };
 
+/** The look of a theme: its style's, with what the person chose of its layout. The same object where nothing is chosen. */
+export function lookOf(theme: Pick<ThemeFile, 'style' | 'today' | 'chat'>): StyleLook {
+  const look = STYLE_LOOKS[theme.style];
+  const { today, chat } = theme;
+  const own = { today: look.today === undefined ? 'card' : 'headline', chat: look.chat ?? 'float' };
+  const turned = (part: 'today' | 'chat', chosen: string | undefined) => chosen !== undefined && chosen !== own[part] && look.adjusts?.includes(part) === true;
+  if (!turned('today', today) && !turned('chat', chat)) return look;
+  const out = { ...look };
+  if (turned('today', today)) {
+    if (today === 'card') delete out.today;
+    else out.today = 'headline';
+  }
+  if (turned('chat', chat)) {
+    if (chat === 'float') delete out.chat;
+    else out.chat = 'bar';
+  }
+  return out;
+}
+
 /** The CSS a tile gets for the board's style; empty for a style that has none. */
-export function tileLook(style: ThemeStyle): string {
-  return STYLE_LOOKS[style].tile ?? '';
+export function tileLook({ style, accent, fg }: Pick<ThemeTokens, 'style' | 'accent' | 'fg'>): string {
+  const css = STYLE_LOOKS[style].tile ?? '';
+  // The colour a look prints today in (`--t-second`): its own, until the person chose an accent.
+  return STYLE_LOOKS[style].print && accent !== fg ? `${css}\n@layer board { :root { --t-second: var(--board-accent); } }` : css;
 }
 
 /** `theme` as its style shows it: without what the look brings itself. The same object where it brings nothing. */

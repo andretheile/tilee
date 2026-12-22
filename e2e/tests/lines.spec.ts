@@ -4,7 +4,7 @@
 // again for any of it.
 
 import type { Locator, Page } from '@playwright/test';
-import { themeBase } from '../../hub/src/shared/theme.ts';
+import { hexToRgb, resolveTheme, themeBase } from '../../hub/src/shared/theme.ts';
 import { chooseInMenu, openSetting, tileMenuEntry } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';
@@ -175,13 +175,21 @@ test('on a phone the open tiles stand between the day and the lines; an opened t
   await expect(await tileMenuEntry(sheet(page).locator('.tile'), 'Put into folder…')).toBeVisible();
 });
 
-test('the settings say what the look brings, and offer no accent while it shows', async ({ world }) => {
+test('the look has other pairs of two colours, which show at once in the page and in its lines, and no accent', async ({ world }) => {
   const { page, runner } = await onLines(world, 'linesset', DESK);
   const dialog = await openSetting(page, 'Look');
   await expect(dialog.getByRole('radio', { name: /^One line each/ })).toBeChecked();
-  await expect(dialog.getByText('One line each brings its own colours, font, corners, spacing and background.')).toBeVisible();
+  const adjust = dialog.getByRole('region', { name: 'Adjust “One line each”' });
+  await expect(adjust.getByRole('heading')).toHaveText(['Adjust “One line each”', 'Variant', 'Font']);
+  await expect(adjust.getByRole('radiogroup', { name: 'Variant' }).getByRole('radio')).toHaveText([/Pink and ink$/, /Mint and forest$/, /Butter and plum$/, /Sky and oxblood$/, /Stone and black$/]);
   await expect(dialog.getByRole('radio', { name: /^Accent / })).toHaveCount(0);
   await mark(page, 'things');
+  await adjust.getByRole('radio', { name: 'Mint and forest' }).click();
+  await runner.waitForTrigger('board-edit', (t) => t.theme?.style === 'lines' && t.theme.variant === 'mint');
+  const mint = resolveTheme({ ...themeBase('lines'), variant: 'mint' }, false);
+  await expect(page.locator('body')).toHaveCSS('color', `rgb(${hexToRgb(mint.fg).map((part) => Math.round(part * 255)).join(', ')})`);
+  await expect.poll(() => frame(page, 'things').locator('html').evaluate((html) => getComputedStyle(html).getPropertyValue('--board-fg').trim())).toBe(mint.fg);
+  await expect(page.locator('.grid[data-list]')).toBeVisible();
   await dialog.getByRole('radio', { name: /^Calm:/ }).click();
   await runner.waitForTrigger('board-edit', (t) => t.theme?.style === 'day');
   await expect(page.locator('.grid[data-list]')).toHaveCount(0);
