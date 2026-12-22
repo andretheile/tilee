@@ -184,17 +184,18 @@ export async function prepareWorkspace(opts: PrepareOptions): Promise<{ created:
     await git.text(['init', '--quiet', '--initial-branch=main', '--shared=0660']);
     for (const key of ['core.sharedRepository', 'receive.denyNonFastforwards']) await git.run(['config', '--unset', key]);
     await ensureIdentity(git, log);
+    // Before the first commit: the folder may hold notes already.
+    await excludeMemory(git, log);
     await git.text(['add', '--all']);
     const identity = await git.identityArgs();
     await git.text([...identity, 'commit', '--quiet', '--allow-empty', '-m', INITIAL_MESSAGE]);
     log.info('git.initial-commit', { head: (await git.head()) ?? undefined });
   } else {
     await ensureIdentity(git, log);
+    await excludeMemory(git, log);
   }
 
-  // The assistant's notes stay out of git, and an existing workspace gets the current
-  // helper CLI and manuals (tooling.ts).
-  await excludeMemory(git, log);
+  // An existing workspace gets the current helper CLI and manuals (tooling.ts).
   if (opts.groups) await checkMemory(git, opts.groups, isMounted(path.resolve(dir, 'memory'), opts.mountinfo), log);
   await updateTooling({ dir, templateDir, git, log });
   // A repository that exists takes the hub's board on top, as a commit of its own.
