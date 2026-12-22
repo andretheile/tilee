@@ -107,12 +107,14 @@ test('the earlier styles are folded unless the board has one; the keyboard reach
   const styles = dialog.getByRole('radiogroup', { name: 'Style' });
   const names = () => styles.getByRole('radio').evaluateAll((cards) => cards.map((card) => card.getAttribute('aria-label')!.split(':')[0]));
   // Closed: only what shows can be chosen or is read out.
-  await expect(styles.getByRole('radio')).toHaveCount(3);
-  expect(await names()).toEqual(['Calm', 'Terminal', 'Contrast']);
+  await expect(styles.getByRole('radio')).toHaveCount(4);
+  expect(await names()).toEqual(['Calm', 'Glazed tiles', 'Terminal', 'Contrast']);
   await expect(styles.getByRole('radio', { name: /^Calm/ })).toBeChecked();
 
   // Tab goes from card to card and chooses nothing on the way: the accent is still the person's.
   await styles.getByRole('radio', { name: /^Calm/ }).focus();
+  await page.keyboard.press('Tab');
+  await expect(styles.getByRole('radio', { name: /^Glazed tiles/ })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(styles.getByRole('radio', { name: /^Terminal/ })).toBeFocused();
   await page.keyboard.press('Tab');
@@ -120,7 +122,7 @@ test('the earlier styles are folded unless the board has one; the keyboard reach
   await page.keyboard.press('Tab');
   await expect(styles.getByText('Earlier styles')).toBeFocused();
   await page.keyboard.press('Enter');
-  expect(await names()).toEqual(['Calm', 'Terminal', 'Contrast', 'Calm, first version', 'Atelier', 'Clean', 'Paper', 'Soft', 'Neon']);
+  expect(await names()).toEqual(['Calm', 'Glazed tiles', 'Terminal', 'Contrast', 'Calm, first version', 'Atelier', 'Clean', 'Paper', 'Soft', 'Neon']);
   for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
   await expect(styles.getByRole('radio', { name: /^Paper/ })).toBeFocused();
   await expect(page.locator('html')).toHaveAttribute('data-style', 'day');
