@@ -63,7 +63,7 @@ export function TodayLineItem({ line, name, client, onOpen }: { line: TodayLine;
     if (said) void client.unfinishInToday(said);
   };
   return (
-    <li className="today-line" data-finished={done ? '' : undefined} {...(said ? { 'data-now-said': line.widget } : { 'data-now-line': line.widget })}>
+    <li className="today-line" data-finished={done ? '' : undefined} data-overdue={line.rank === 0 && !done ? '' : undefined} {...(said ? { 'data-now-said': line.widget } : { 'data-now-line': line.widget })}>
       {said && (said.tick || finished) && (
         <button
           ref={tick}

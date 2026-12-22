@@ -10,6 +10,7 @@
 
 import { DAY_TILE } from './looks/day.ts';
 import { GLAZE_FONTS, GLAZE_TILE } from './looks/glaze.ts';
+import { LEAF_FONTS, LEAF_TILE } from './looks/leaf.ts';
 import { TERMINAL_FONTS, TERMINAL_TILE } from './looks/terminal.ts';
 import type { ThemeFile, ThemeStyle } from './types.ts';
 
@@ -56,6 +57,8 @@ export interface StyleLook {
    * places in board.json stay, and arranging shows them without it.
    */
   dayColumns?: number;
+  /** Over the day's lines hangs the leaf of a calendar (CalendarLeaf.tsx), which says the date in the headline's place. */
+  calendar?: true;
   /**
    * The tiles are a wall without gaps: a pattern made of the board's name fills the middle of the top
    * bar and the grid's free places, a collapsed tile takes a row of the grid, and the tiles whose line
@@ -88,6 +91,17 @@ export const STYLE_LOOKS: Record<ThemeStyle, StyleLook> = {
     mosaic: true,
     chat: 'bar',
     gap: 3,
+  },
+  leaf: {
+    font: '"Libre Franklin Tilee", "Libre Franklin Tilee Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    fonts: LEAF_FONTS,
+    own: ['palette', 'accent', 'font', 'radius', 'density', 'background'],
+    tile: LEAF_TILE,
+    today: 'headline',
+    dayColumns: 3,
+    calendar: true,
+    chat: 'bar',
+    gap: 32,
   },
   terminal: {
     font: '"Iosevka Tilee", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',

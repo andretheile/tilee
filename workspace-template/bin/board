@@ -1462,7 +1462,7 @@ function validateTheme(problems) {
 }
 
 const THEME_FIELDS = ['version', 'mode', 'style', 'palette', 'accent', 'radius', 'font', 'fontSize', 'density', 'background', 'tileOpacity'];
-const THEME_STYLES = ['day', 'glaze', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'];
+const THEME_STYLES = ['day', 'glaze', 'leaf', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'];
 const THEME_PALETTES = ['travertine', 'alabaster', 'linen', 'sage', 'slate', 'clay'];
 const GRADIENTS = ['travertine', 'terracotta', 'moss', 'mist', 'ember', 'meadow', 'dusk', 'aurora'];
 

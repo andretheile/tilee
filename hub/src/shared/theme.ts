@@ -359,6 +359,39 @@ export const STYLE_PRESETS: Record<ThemeStyle, StylePreset> = {
     glow: false,
     darkFirst: false,
   },
+  // Printed in black on white, or the other way round, with one red (`danger`), for today and for what
+  // is overdue. A warning is a word in the ink, so amber and green are left to the page's small marks.
+  leaf: {
+    light: {
+      bg: '#ffffff',
+      surface: '#ffffff',
+      fg: '#111111',
+      muted: '#4a4a4a',
+      border: '#bdbdbd',
+      danger: '#9c0c17',
+      warning: '#5e3c00',
+      success: '#00561d',
+      shadow: 'none',
+    },
+    dark: {
+      bg: '#131313',
+      surface: '#131313',
+      fg: '#f3f3f0',
+      muted: '#b8b8b4',
+      border: '#4c4c4a',
+      danger: '#ff9d94',
+      warning: '#f3c468',
+      success: '#8fe39a',
+      shadow: 'none',
+    },
+    accent: '#111111',
+    accentDark: '#f3f3f0',
+    radius: 0,
+    font: 'system',
+    minContrast: 7,
+    glow: false,
+    darkFirst: false,
+  },
   // One ink on one paper, black on white or the other way round. Colour says only a state; the accent
   // is the ink itself until the person chooses one, which then shows in links and in what is chosen.
   terminal: {

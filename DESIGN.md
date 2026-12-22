@@ -6,7 +6,7 @@ A board belongs to one person. Its richness is in that person's tiles and what t
 
 ## For every style
 - **Calm chrome.** When the board is healthy and connected, its status stays quiet: a small dot and small text that keeps its contrast. No glowing status dots, rows of pills or pulsing badges. Alerts (unpublished changes, problems, a workspace offline) show only while there is one.
-- **Contrast.** Every style keeps every text colour at WCAG AA (4.5:1), `day`, `glaze`, `terminal`, `calm` and `contrast` at AAA (7:1), with any accent, in light and dark, on solid and translucent tiles, and on every colour plate. The accent's shade is moved until it reads; its hue stays. `clean` is the one exception: its neutral text keeps 4.5:1, its accent is used as given.
+- **Contrast.** Every style keeps every text colour at WCAG AA (4.5:1), `day`, `glaze`, `leaf`, `terminal`, `calm` and `contrast` at AAA (7:1), with any accent, in light and dark, on solid and translucent tiles, and on every colour plate. The accent's shade is moved until it reads; its hue stays. `clean` is the one exception: its neutral text keeps 4.5:1, its accent is used as given.
 - **Tiles never move.** Under the pointer a tile shows a deeper shadow and a darker border only.
 - **Motion is a reply to the person.** A change made in the Look settings may reveal itself (only with `prefers-reduced-motion: no-preference` and not in lite); a page load and a change from elsewhere apply at once.
 - **Nothing from another site.** The page's fonts are bundled. A tile can load none (the tiles' origin allows fonts only as `data:`), so the page hands its tiles the fonts of a look (`shell/src/looks/`) as bytes. Atelier's (`shell/src/fonts/`) stay the page's alone, as they always were: in a tile its text falls to the next font of the same stack.
@@ -37,6 +37,14 @@ What `day` is made of:
 - **No half rows.** Rows are as high as a column is wide, and a tile folded to its title keeps one whole row.
 - **Its type** is Familjen Grotesk, large and bold for the day and for a tile's figure.
 
+## Tear-off calendar
+`leaf` is printed matter: black on white, or white on black in the dark, with one red, for whoever likes paper and a clear page.
+- **The day is a calendar's leaf** (`StyleLook.calendar`, `CalendarLeaf.tsx`): the date large, the week's number as the region counts it, the moon and the days left in the year, with the assistant's sentence and the day's lines under it. It is the grid's first tile, three columns wide (`dayColumns`). All of it is calculated in the browser (`shell/src/calendar.ts`). It changes at midnight, and nothing on it moves. The bar does not say the date again.
+- **A rule in place of a box.** A tile is a heavy rule, a printed title and its content on the page itself. Its room at the sides (`--board-gap`) is half the space to the next tile, so its words begin where its rule does.
+- **Red says today or overdue,** and nothing else does: the rule and the title of a tile with something due today, a line of Today that is overdue, a card for today. A Sunday is red, as printed. Public holidays are not, because the board does not know the region's. A warning is a bold word in black.
+- **Its type** is Besley for titles and figures and Libre Franklin for the text, both cut down (`shell/src/looks/fonts/leaf_fonts.py`).
+- **No accent:** the ink is the accent.
+
 ## Terminal
 `terminal` is one face, one line and one colour of ink, for whoever likes a screen that reads like a console. It follows the system's light or dark like the others.
 - **Frames.** A tile, Today and First steps are a line with the title in it; a folder has two lines. No shadow, no round corner.
@@ -47,11 +55,11 @@ What `day` is made of:
 - **Its type** is Iosevka, cut down and drawn a little larger, and "Tilee Blocks" for a tile's figure, whose sizes are steps of six so that every block is whole pixels. Both are made by the scripts beside them (`shell/src/looks/fonts/`).
 
 ## The styles are choices
-`day`, `glaze`, `terminal` and `contrast` and the earlier `calm`, `atelier`, `clean`, `paper`, `soft` and `neon` are all in the Look settings, with colour plates (a fixed list of palettes, never free colours), an accent, a font, a background and the tiles' opacity. A board that names a style keeps it: the product never changes a named style, and the settings write the chosen style out, so a later change of the standard does not move anyone. Every style stays in the picker, so whoever leaves one can come back; the ones from before the looks stand folded under "Earlier styles".
+`day`, `glaze`, `leaf`, `terminal` and `contrast` and the earlier `calm`, `atelier`, `clean`, `paper`, `soft` and `neon` are all in the Look settings, with colour plates (a fixed list of palettes, never free colours), an accent, a font, a background and the tiles' opacity. A board that names a style keeps it: the product never changes a named style, and the settings write the chosen style out, so a later change of the standard does not move anyone. Every style stays in the picker, so whoever leaves one can come back; the ones from before the looks stand folded under "Earlier styles".
 
 A look is a style that changes more than colours, and there are few places where it may. Everything else is shared: dialogs, the settings, the gallery, the sign-in and the open chat follow a look through its values alone.
 - **Its values** (`StylePreset`, `theme.ts`): a palette for light and dark, an accent, a corner radius, a tile shadow, and the contrast it keeps, 7:1 for a new one. `hub/test/theme.test.ts` checks every style there is.
-- **What code has to know** (`StyleLook`, `looks.ts`): its font and the files it brings, the settings it brings itself, the space between tiles (`gap`, which the page sets as `--grid-gap`), and whether the day stands in the grid (`dayColumns`) and the free places have a pattern (`mosaic`). The Look settings do not offer those and say so in one line; what `theme.json` holds of them stays there and shows again after the look. A component asks for a part of the look, never for a style's name. A look that puts a part of the page somewhere else adds a field there that says so.
+- **What code has to know** (`StyleLook`, `looks.ts`): its font and the files it brings, the settings it brings itself, the space between tiles (`gap`, which the page sets as `--grid-gap`), and whether the day stands in the grid (`dayColumns`), has a calendar's leaf (`calendar`), and whether the free places have a pattern (`mosaic`). The Look settings do not offer those and say so in one line; what `theme.json` holds of them stays there and shows again after the look. A component asks for a part of the look, never for a style's name. A look that puts a part of the page somewhere else adds a field there that says so.
 - **Its own tones**, where the board's colours are not enough (`hub/src/shared/looks/tones.ts`): variables for the page, and the colours of a tile on a folder's cover or one that is about today, all made of the tokens in effect.
 - **Its drawing**: `shell/src/looks/<key>.css`, every rule under `:root[data-style='<key>']` and none with `!important`; and for the tiles `StyleLook.tile`, in the same lowest layer as the SDK's base, so that a tile's own rules win.
 
