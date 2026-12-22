@@ -61,6 +61,7 @@ type WakeReason =
   | 'refresh'
   | 'secret'
   | 'database'
+  | 'notes'
   | 'query'
   | 'viewer'
   | 'routine'

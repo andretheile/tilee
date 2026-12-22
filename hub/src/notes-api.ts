@@ -1,0 +1,315 @@
+// What the person's assistants know: their notes, read and corrected by the person on their board, and
+// the person's own words on how an assistant should be.
+//
+// For the person (a session only, never a token, a run, a connector or an app):
+//   POST /api/notes/list          { set }: the pages of one set of notes and their links; `set` is the
+//                                 key of the tile or folder whose chat it belongs to, null the board's
+//   POST /api/notes/page          { set, path }: one page
+//   POST /api/notes/change        { set, change }: another text, or something deleted
+//   GET  /api/notes/wishes        how each assistant should be, in the person's words
+//   PUT  /api/notes/wish          { set, text }: another one; an empty text takes it away
+// For the runner (the workspace token):
+//   POST /api/workspace/notes-answers/:id   { outline }, { page } or { error, page? }
+//
+// - The notes are files of the workspace (runner/src/notes.ts). The hub asks for them when the person
+//   looks, passes the answer on and keeps nothing: no text and no file name goes into its database, a
+//   log or an address, which is why a page is named in the body.
+// - `mayRead` is the one place that decides whose notes somebody sees. Every answer passes it.
+// - A note's mark names the run that wrote it by its first characters. Whose conversation that was is
+//   looked up here, among the account's own runs only, so that the page can open the answer.
+// - A wish is the person's text, and only their session writes it. An assistant gets it before its
+//   prompt, quoted (chat.ts, wishLine).
+
+import type { DatabaseSync } from 'node:sqlite';
+import type { Context, Hono } from 'hono';
+import { z } from 'zod';
+import type { Env } from './auth.ts';
+import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
+import { isHubNativeBoard } from './hub-board.ts';
+import { apiError, bodyMax, readBody, workspaceOffline } from './http.ts';
+import { RateLimiter } from './limiter.ts';
+import {
+  folderByKey, hasPinnedWidget, WIDGET_NAME_PATTERN, WISH_MAX,
+  type AssistantWish, type AssistantWishesResponse, type NotePageResponse, type NotePageShown, type NoteRun, type NotesListResponse, type NotesOutline,
+} from './shared/types.ts';
+import { RunnerAnswers } from './runner-answers.ts';
+import type { DirectTrigger } from './triggers.ts';
+import { isNotePath, NOTE_LEFT, NOTE_LIMITS, NOTE_REFUSALS, PAGE_KINDS } from '@tilee/rules/note-pages';
+import { CONTROL_OR_BIDI } from '@tilee/rules/text';
+
+const ANSWER_ID = /^[0-9a-f-]{36}$/;
+const ANSWER_MAX_BYTES = 4 * 1024 * 1024;
+const WAIT_MS = 20_000;
+/** Wishes of one account: more than a board has assistants. */
+export const WISHES_MAX = 200;
+
+/** A set of notes: the key of the tile or folder whose chat it belongs to; null is the board's. */
+type SetKey = string | null;
+
+/**
+ * Whether somebody sees an entry of a set of notes. Notes are their owner's alone; whatever is to be
+ * seen by anybody else one day is decided here and nowhere else.
+ */
+function mayRead(reader: { user: string }, entry: { owner: string; set: SetKey }): boolean {
+  return reader.user === entry.owner;
+}
+
+const line = (max: number) => z.string().max(max);
+const count = z.number().int().min(0).max(1_000_000);
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable();
+const sha = z.string().regex(/^[0-9a-f]{64}$/);
+const pathSchema = z.string().refine(isNotePath, { error: 'not a file of the notes' });
+const linkSchema = { to: line(160), page: line(600).nullable(), why: line(NOTE_LIMITS.why), needs: z.boolean() };
+const entrySchema = {
+  path: line(600),
+  page: z.boolean(),
+  id: line(40).nullable(),
+  title: line(600),
+  kind: z.enum(PAGE_KINDS),
+  about: line(NOTE_LIMITS.about),
+  others: count,
+  newest: day,
+};
+const outlineSchema = z.strictObject({
+  entries: z.array(z.strictObject({ ...entrySchema, facts: count, links: z.array(z.strictObject({ fact: line(40).nullable(), ...linkSchema })).max(100) })).max(NOTE_LIMITS.files),
+  left: z.array(z.strictObject({ path: line(2000), why: z.enum(NOTE_LEFT) })).max(1000),
+  more: count,
+  sets: z.array(z.strictObject({ key: z.string().regex(WIDGET_NAME_PATTERN), files: count })).max(1000).nullable(),
+});
+const factSchema = z.strictObject({
+  id: line(40).nullable(),
+  date: day,
+  text: line(NOTE_LIMITS.fileBytes),
+  links: z.array(z.strictObject({ ...linkSchema, title: line(600).nullable() })).max(NOTE_LIMITS.links),
+  source: line(400).nullable(),
+  run: line(64).nullable(),
+  other: z.boolean(),
+  sha,
+});
+const pageSchema = z.strictObject({
+  ...entrySchema,
+  sha,
+  text: line(NOTE_LIMITS.fileBytes),
+  parts: z.array(z.union([z.strictObject({ fact: factSchema }), z.strictObject({ text: line(NOTE_LIMITS.fileBytes) })])).max(NOTE_LIMITS.fileBytes),
+  from: z.array(z.strictObject({ page: line(600), title: line(600), why: line(NOTE_LIMITS.why), needs: z.boolean() })).max(NOTE_LIMITS.files * NOTE_LIMITS.links),
+});
+const errorSchema = z.strictObject({ code: z.enum(NOTE_REFUSALS), message: line(200) });
+const outlineAnswer = z.strictObject({ outline: outlineSchema });
+const pageAnswer = z.strictObject({ page: pageSchema.nullable() });
+const refusedAnswer = z.strictObject({ error: errorSchema, page: pageSchema.optional() });
+
+const setSchema = z.string({ error: 'set is the key of a tile or folder, or null for the board' }).regex(WIDGET_NAME_PATTERN, { error: 'set is the key of a tile or folder, or null for the board' }).nullable();
+const listBody = z.strictObject({ set: setSchema }, { error: 'expected { "set" }' });
+const pageBody = z.strictObject({ set: setSchema, path: pathSchema }, { error: 'expected { "set", "path" }' });
+const factRef = z.strictObject({ id: line(40).nullable(), sha });
+const changeBody = z.strictObject(
+  {
+    set: setSchema,
+    change: z.discriminatedUnion('do', [
+      z.strictObject({ do: z.literal('change'), path: pathSchema, fact: factRef, text: z.string().min(1).max(4 * NOTE_LIMITS.fact) }),
+      z.strictObject({ do: z.literal('drop'), path: pathSchema, fact: factRef }),
+      z.strictObject({ do: z.literal('text'), path: pathSchema, sha: sha.nullable(), text: line(NOTE_LIMITS.fileBytes) }),
+      z.strictObject({ do: z.literal('delete'), path: z.string().min(1).max(2000), sha: sha.nullable() }),
+      z.strictObject({ do: z.literal('clear') }),
+    ]),
+  },
+  { error: 'expected { "set", "change" }' },
+);
+const wishBody = z.strictObject(
+  { set: setSchema, text: z.string({ error: 'text is required' }).max(4 * WISH_MAX, { error: `at most ${WISH_MAX} characters` }) },
+  { error: 'expected { "set", "text" }' },
+);
+
+const HIDDEN = new RegExp(CONTROL_OR_BIDI.source, 'g');
+
+/** A wish as it is kept: its lines, without what is not seen. */
+export function wishText(text: string): string {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(HIDDEN, ' ').trimEnd());
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** What the hub says to each refusal of the runner's; `changed` brings the page as it is now. */
+const REFUSED = {
+  working: [409, 'notes_working', 'your assistant is working; try again when it has answered'],
+  changed: [409, 'notes_changed', 'this note is another one now'],
+  gone: [404, 'notes_gone', 'this note is no longer there'],
+  invalid: [400, 'notes_invalid', 'this cannot be written into the notes'],
+  limit: [413, 'notes_full', 'this is more than the notes can hold'],
+  unavailable: [502, 'notes_unavailable', 'the notes cannot be read now'],
+} as const satisfies Record<(typeof NOTE_REFUSALS)[number], readonly [number, string, string]>;
+
+/** The person's wishes, the questions to the runner on their way, and how often one may ask. */
+export class NotesHub {
+  readonly answers = new RunnerAnswers();
+  readonly limit: RateLimiter;
+  readonly #db: DatabaseSync;
+  readonly #now: () => number;
+
+  constructor(options: { db: DatabaseSync; now?: () => number }) {
+    this.#db = options.db;
+    this.#now = options.now ?? Date.now;
+    this.limit = new RateLimiter(120, 60_000, options.now);
+  }
+
+  wishes(user: string): AssistantWish[] {
+    const rows = this.#db.prepare('SELECT notes_set, text, updated_at FROM assistant_wishes WHERE user_id = ? ORDER BY notes_set').all(user) as { notes_set: string; text: string; updated_at: string }[];
+    return rows.map((row) => ({ set: row.notes_set || null, text: row.text, at: row.updated_at }));
+  }
+
+  wish(user: string, set: SetKey): string | null {
+    const row = this.#db.prepare('SELECT text FROM assistant_wishes WHERE user_id = ? AND notes_set = ?').get(user, set ?? '') as { text: string } | undefined;
+    return row?.text ?? null;
+  }
+
+  /** Keeps a wish as `wishText` made it, an empty one taking it away; false when the account has as many as it can have. */
+  setWish(user: string, set: SetKey, text: string): boolean {
+    if (!text) {
+      this.#db.prepare('DELETE FROM assistant_wishes WHERE user_id = ? AND notes_set = ?').run(user, set ?? '');
+      return true;
+    }
+    if (this.wish(user, set) === null && this.wishes(user).length >= WISHES_MAX) return false;
+    this.#db
+      .prepare('INSERT INTO assistant_wishes (user_id, notes_set, text, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, notes_set) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at')
+      .run(user, set ?? '', text, new Date(this.#now()).toISOString());
+    return true;
+  }
+
+  /**
+   * The runs that wrote the notes of a page, by the characters their marks have, among the account's
+   * own. One that is gone, or that two runs could be, is left out.
+   */
+  runs(user: string, marks: readonly string[]): Record<string, NoteRun> {
+    const wanted = [...new Set(marks.filter((mark) => /^[A-Za-z0-9_-]{8}$/.test(mark)))];
+    if (wanted.length === 0) return {};
+    const rows = this.#db
+      .prepare(
+        `SELECT substr(r.id, 5, 8) AS mark, r.conversation, r.created_at, r.origin, r.routine_title,
+                (SELECT m.id FROM chat_messages m WHERE m.user_id = r.user_id AND m.conversation = r.conversation AND m.run = r.id AND m.role = 'agent' ORDER BY m.seq DESC LIMIT 1) AS message
+           FROM chat_runs r WHERE r.user_id = ? AND substr(r.id, 5, 8) IN (SELECT value FROM json_each(?))`,
+      )
+      .all(user, JSON.stringify(wanted)) as { mark: string; conversation: string; created_at: string; origin: string; routine_title: string | null; message: string | null }[];
+    const found = new Map<string, NoteRun | null>();
+    for (const row of rows) {
+      const run = { conversation: row.conversation as NoteRun['conversation'], message: row.message, at: row.created_at, routine: row.origin === 'routine' ? (row.routine_title ?? '') : null };
+      found.set(row.mark, found.has(row.mark) ? null : run);
+    }
+    return Object.fromEntries([...found].filter((entry): entry is [string, NoteRun] => entry[1] !== null));
+  }
+}
+
+export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
+  const server = ctx.server;
+  if (!server) return;
+  const small = bodyMax(16 * 1024, 'the body is too large');
+
+  /** The person on their page, whose board has an assistant and who has not asked too often; else what is answered. */
+  const refusedFor = (c: Context<Env>): Response | null => {
+    if (c.get('auth') !== 'session') return apiError(c, 403, 'token_not_allowed', 'only the person, on the page, looks into what their assistants know');
+    const user = c.get('user');
+    if (isHubNativeBoard(server, user)) return apiError(c, 404, 'no_notes', 'a board on the hub has no assistant, and no notes of one');
+    if (server.notes.limit.take(user)) return null;
+    c.header('Retry-After', String(Math.max(1, Math.ceil(server.notes.limit.retryAfterMs(user) / 1000))));
+    return apiError(c, 429, 'too_many_requests', 'asked often just now; try again in a minute');
+  };
+
+  /** Asks the runner of `owner`, whose workspace is woken for it. */
+  const ask = async (owner: string, trigger: (id: string) => DirectTrigger): Promise<unknown | 'offline' | 'timeout'> => {
+    await server.sleep.awake(owner, 'notes');
+    if (!workspaceStatus(server, owner).online) return 'offline';
+    return server.notes.answers.ask(owner, (id) => server.triggers.push(owner, trigger(id)), WAIT_MS);
+  };
+
+  const unanswered = (c: Context<Env>, answer: 'offline' | 'timeout') =>
+    answer === 'offline' ? workspaceOffline(c, 'your workspace is offline; start it to see what your assistant knows') : apiError(c, 504, 'no_answer', 'the workspace did not answer in time');
+
+  /** A page as its owner gets it: with the runs its notes came from, and with what others may change marked as theirs. */
+  const pageFor = (reader: { user: string }, entry: { owner: string; set: SetKey }, page: NotePageShown | null): NotePageResponse => {
+    if (!page || !mayRead(reader, entry)) return { page: null, runs: {} };
+    const shared = server.sharing.editedByOthers(entry.owner);
+    const facts = page.parts.flatMap((part) => ('fact' in part ? [part.fact] : []));
+    for (const fact of facts) if (fact.source?.startsWith('tile:') && shared.has(fact.source.slice('tile:'.length))) fact.other = true;
+    return { page: { ...page, others: facts.filter((fact) => fact.other).length }, runs: server.notes.runs(entry.owner, facts.flatMap((fact) => (fact.run ? [fact.run] : []))) };
+  };
+
+  /** What the runner refused, in the hub's words; a page that changed meanwhile comes with it. */
+  const refusal = (c: Context<Env>, entry: { owner: string; set: SetKey }, answer: unknown): Response => {
+    const said = refusedAnswer.safeParse(answer);
+    const [status, code, message] = REFUSED[said.success ? said.data.error.code : 'unavailable'];
+    const now = said.success && said.data.page ? pageFor({ user: c.get('user') }, entry, said.data.page) : null;
+    return now ? c.json({ error: { code, message }, ...now }, status) : apiError(c, status, code, message);
+  };
+
+  app.post('/api/notes/list', small, async (c) => {
+    const refused = refusedFor(c);
+    if (refused) return refused;
+    const body = await readBody(c, listBody);
+    if (body instanceof Response) return body;
+    const entry = { owner: c.get('user'), set: body.set };
+    const answer = await ask(entry.owner, (id) => ({ type: 'notes-list', id, set: body.set }));
+    if (answer === 'offline' || answer === 'timeout') return unanswered(c, answer);
+    const outline = outlineAnswer.safeParse(answer);
+    if (!outline.success) return refusal(c, entry, answer);
+    const nothing: NotesOutline = { entries: [], left: [], more: 0, sets: null };
+    return c.json({ outline: mayRead({ user: c.get('user') }, entry) ? outline.data.outline : nothing } satisfies NotesListResponse);
+  });
+
+  app.post('/api/notes/page', small, async (c) => {
+    const refused = refusedFor(c);
+    if (refused) return refused;
+    const body = await readBody(c, pageBody);
+    if (body instanceof Response) return body;
+    const entry = { owner: c.get('user'), set: body.set };
+    const answer = await ask(entry.owner, (id) => ({ type: 'notes-page', id, set: body.set, path: body.path }));
+    if (answer === 'offline' || answer === 'timeout') return unanswered(c, answer);
+    const page = pageAnswer.safeParse(answer);
+    return page.success ? c.json(pageFor({ user: c.get('user') }, entry, page.data.page)) : refusal(c, entry, answer);
+  });
+
+  // A page's text goes up whole, and JSON may write a character of it in six.
+  app.post('/api/notes/change', bodyMax(6 * NOTE_LIMITS.fileBytes + 16 * 1024, 'the body is too large'), async (c) => {
+    const refused = refusedFor(c);
+    if (refused) return refused;
+    const body = await readBody(c, changeBody);
+    if (body instanceof Response) return body;
+    const entry = { owner: c.get('user'), set: body.set };
+    const answer = await ask(entry.owner, (id) => ({ type: 'notes-change', id, set: body.set, change: body.change }));
+    if (answer === 'offline' || answer === 'timeout') return unanswered(c, answer);
+    const page = pageAnswer.safeParse(answer);
+    return page.success ? c.json(pageFor({ user: c.get('user') }, entry, page.data.page)) : refusal(c, entry, answer);
+  });
+
+  app.get('/api/notes/wishes', (c) => refusedFor(c) ?? c.json({ wishes: server.notes.wishes(c.get('user')) } satisfies AssistantWishesResponse));
+
+  app.put('/api/notes/wish', small, async (c) => {
+    const refused = refusedFor(c);
+    if (refused) return refused;
+    const body = await readBody(c, wishBody);
+    if (body instanceof Response) return body;
+    const user = c.get('user');
+    const text = wishText(body.text);
+    if ([...text].length > WISH_MAX) return apiError(c, 400, 'invalid_body', `at most ${WISH_MAX} characters`);
+    if (text && body.set !== null && !(await hasAssistant(server, user, body.set))) return apiError(c, 404, 'unknown_widget', `there is no tile or folder "${body.set}" on your board`);
+    if (!server.notes.setWish(user, body.set, text)) return apiError(c, 409, 'too_many_wishes', `at most ${WISHES_MAX} assistants can have words of their own`);
+    return c.json({ wishes: server.notes.wishes(user) } satisfies AssistantWishesResponse);
+  });
+
+  app.post('/api/workspace/notes-answers/:id', bodyMax(ANSWER_MAX_BYTES, `an answer has at most ${ANSWER_MAX_BYTES} bytes`, 'too_large'), async (c) => {
+    if (c.get('auth') !== 'token') return apiError(c, 403, 'token_not_allowed', 'only the workspace runner answers here');
+    const id = c.req.param('id') ?? '';
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return apiError(c, 400, 'invalid_body', 'an answer is JSON');
+    }
+    if (!ANSWER_ID.test(id) || !server.notes.answers.answer(c.get('user'), id, body)) return apiError(c, 404, 'unknown_answer', 'no question with this id is waiting for an answer');
+    return c.json({ ok: true });
+  });
+}
+
+/** Whether a tile or a folder of the board, or a tile chat that is open, has this key. */
+async function hasAssistant(server: ServerParts, user: string, key: string): Promise<boolean> {
+  if (server.tileChats.get(user, key)) return true;
+  const pinned = (await server.snapshots.get(user, 'draft'))?.snapshot.board.pinned ?? [];
+  return folderByKey(pinned, key) !== null || hasPinnedWidget(pinned, key);
+}

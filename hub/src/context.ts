@@ -33,6 +33,7 @@ import type { AccountDeletions } from './deletions.ts';
 import type { PushStore } from './push.ts';
 import type { JobHub } from './jobs.ts';
 import type { UploadStore } from './uploads.ts';
+import type { NotesHub } from './notes-api.ts';
 import type { TablesAndKeptHub } from './tables-and-kept.ts';
 import type { QueryHub } from './queries.ts';
 import type { UsageStore } from './usage.ts';
@@ -178,6 +179,8 @@ export interface ServerParts {
   queries: QueryHub;
   /** Tables an assistant's run may write, and the kept originals. */
   tablesAndKept: TablesAndKeptHub;
+  /** What the person's assistants know: the questions to the runner, and the person's wishes. */
+  notes: NotesHub;
   /** Jobs and the builder's requests to start one. */
   jobs: JobHub;
   /** Files attached to chat messages, until the runner has them. */

@@ -73,6 +73,7 @@ import { ProvisionHub, type ProvisionTimes } from './provisioning.ts';
 import { PushStore } from './push.ts';
 import { JobHub } from './jobs.ts';
 import { AssistantGrantStore } from './assistant-grants.ts';
+import { NotesHub } from './notes-api.ts';
 import { TablesAndKeptHub } from './tables-and-kept.ts';
 import { QueryHub } from './queries.ts';
 import { UsageStore } from './usage.ts';
@@ -500,6 +501,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       const tiles = folderByKey(pinned, key)?.subTiles.map((sub) => sub.widget) ?? [];
       return { own: key, read: tiles.filter((w) => w !== key && !parseWidgetRef(w)) };
     },
+    wishFor: (user, set) => parts.notes.wish(user, set),
     // A tile chat's key is a tile's name or a folder's key: a folder's chat is about the folder's own tiles.
     tileChatContext: (user, key) => {
       const row = tileChats.get(user, key);
@@ -735,6 +737,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         // A table the assistant asks for is a notice.
         if (event === 'assistant-grants') noticesChanged(bus, user);
       }, now: options.now }),
+    notes: new NotesHub({ db, now: options.now }),
     jobs: new JobHub({
       db,
       triggers,

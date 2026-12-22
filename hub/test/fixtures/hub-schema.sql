@@ -1,4 +1,4 @@
--- user_version 72
+-- user_version 73
 
 -- index ask_people_by_person on ask_people
 CREATE INDEX ask_people_by_person ON ask_people (person_id);
@@ -230,6 +230,8 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 -- index sqlite_autoindex_assistant_db_grants_1 on assistant_db_grants
 
 -- index sqlite_autoindex_assistant_db_versions_1 on assistant_db_versions
+
+-- index sqlite_autoindex_assistant_wishes_1 on assistant_wishes
 
 -- index sqlite_autoindex_audience_lists_1 on audience_lists
 
@@ -681,6 +683,15 @@ CREATE TABLE assistant_db_versions (
     version      INTEGER NOT NULL,
     confirmed    INTEGER NOT NULL DEFAULT -1,
     confirmed_at TEXT
+  ) STRICT;
+
+-- table assistant_wishes on assistant_wishes
+CREATE TABLE assistant_wishes (
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    notes_set  TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, notes_set)
   ) STRICT;
 
 -- table audience_lists on audience_lists

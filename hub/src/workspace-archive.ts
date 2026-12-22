@@ -5,7 +5,8 @@
 //
 // What is in it: the account's time zone and language; its stored widget data and the Now zone;
 // its routines; the rules it watches (what must fit, without what their checks found); the chat and its tile chats (with the agents' sessions only when the logins travel
-// too, and never a tile chat's Telegram topic, which belongs to a pairing); the names of
+// too, and never a tile chat's Telegram topic, which belongs to a pairing); the person's words on how
+// each assistant should be (what an assistant noted is in the workspace's own files); the names of
 // its secrets (never a value: the hub has none); its lists, shares, page and the hosts it allows
 // embeds from; its agents' settings and time limits; its push addresses and public links, with their
 // tokens only in an archive that is encrypted.
@@ -42,6 +43,7 @@ import { ModelSettings } from './models.ts';
 import { EMBED_HOST_PATTERN, EMBED_HOSTS_MAX, PAGE_ABOUT_MAX } from './pages.ts';
 import { routineSchemas } from './routines-api.ts';
 import { normalizeSchedule, ROUTINES_MAX } from './routines.ts';
+import { WISHES_MAX, wishText } from './notes-api.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import { LIST_MAX_MEMBERS, LIST_NAME_MAX, LISTS_PER_USER, PERSONS_PER_TILE, PUBLIC_TOKEN_PATTERN, SHARE_LOG_MAX } from './sharing.ts';
 import {
@@ -63,6 +65,7 @@ import {
   isLanguage,
   STAY_SIGNED_IN,
   WIDGET_NAME_PATTERN,
+  WISH_MAX,
   type AgentChosenBy,
   type RoutineSchedule,
 } from './shared/types.ts';
@@ -299,6 +302,11 @@ const hubArchiveSchema = z.strictObject({
       )
       .max(TILE_CHATS_MAX)
       .default([]),
+    // How each assistant should be; an archive made before there were such words has none.
+    wishes: z
+      .array(z.strictObject({ set: widgetName.nullable(), text: z.string().refine((s) => codePoints(s) <= WISH_MAX && wishText(s) === s && s !== '', 'not words on how an assistant should be'), at: iso }))
+      .max(WISHES_MAX)
+      .default([]),
   }),
   secrets: z.strictObject({ names: z.array(z.strictObject({ name: z.string().regex(/^[A-Z][A-Z0-9_]{1,63}$/), updatedAt: iso })).max(50) }),
   shares: z.strictObject({
@@ -426,6 +434,7 @@ export function validateAccountArchive(raw: unknown): HubAccountArchive {
   unique(a.pushAddresses, (r) => r.widget, 'the push address of');
   unique(a.chat.sessions, (s) => s.conversation, 'the chat session');
   const tileChats = unique(a.chat.tileChats, (t) => t.widget, 'the tile chat of');
+  unique(a.chat.wishes, (w) => w.set ?? '', 'the words for the assistant of');
   // A message or a session of a tile chat comes only with its tile chat.
   for (const conversation of [...a.chat.messages, ...a.chat.sessions].map((m) => m.conversation)) {
     const tile = tileOfConversation(conversation);
@@ -467,6 +476,7 @@ export function exportAccountArchive(
          FROM routines WHERE user_id = ? ORDER BY rowid`,
     )
     .all(account) as Record<string, string | number | null>[];
+  const wishes = db.prepare('SELECT notes_set, text, updated_at FROM assistant_wishes WHERE user_id = ? ORDER BY notes_set').all(account) as { notes_set: string; text: string; updated_at: string }[];
   const rules = db.prepare('SELECT rule, tiles, enabled, created_at FROM fit_rules WHERE user_id = ? AND watched = 1 ORDER BY rowid').all(account) as { rule: string; tiles: string; enabled: number; created_at: string }[];
   const messages = db
     .prepare(
@@ -594,6 +604,7 @@ export function exportAccountArchive(
       })),
       sessions: sessions.filter((s) => isConversation(s.conversation) && openConversation(s.conversation)).map((s) => ({ conversation: s.conversation, session: s.session, fresh: s.fresh === 1 })),
       tileChats: tileChats.map((t) => ({ widget: t.widget, title: t.title, createdAt: t.created_at })),
+      wishes: wishes.map((w) => ({ set: w.notes_set || null, text: w.text, at: w.updated_at })),
     },
     secrets: { names: secretNames },
     shares: {
@@ -751,6 +762,7 @@ function accountHasHubContent(db: DatabaseSync, store: DataStore, account: strin
     ['fit_rules', 'user_id'],
     ['chat_messages', 'user_id'],
     ['tile_chats', 'user_id'],
+    ['assistant_wishes', 'user_id'],
     ['lists', 'owner_id'],
     ['audience_lists', 'owner_id'],
     ['person_shares', 'owner_id'],
@@ -1113,6 +1125,7 @@ export function importAccountArchive(
       ['chat_messages', 'user_id'],
       ['chat_sessions', 'user_id'],
       ['tile_chats', 'user_id'],
+      ['assistant_wishes', 'user_id'],
       ['audience_lists', 'owner_id'],
       ['person_shares', 'owner_id'],
       ['lists', 'owner_id'],
@@ -1176,6 +1189,8 @@ export function importAccountArchive(
     // The tile chats: fresh ids, and no Telegram topic (that belongs to the pairing, which stays where it was).
     const insertTileChat = db.prepare('INSERT INTO tile_chats (user_id, widget, id, title, created_at, telegram_thread_id, topic_after) VALUES (?, ?, ?, ?, ?, NULL, 0)');
     for (const t of a.chat.tileChats) insertTileChat.run(account, t.widget, newId('tc_', 9), cleanTileChatTitle(t.title, t.widget), t.createdAt);
+    const insertWish = db.prepare('INSERT INTO assistant_wishes (user_id, notes_set, text, updated_at) VALUES (?, ?, ?, ?)');
+    for (const w of a.chat.wishes) insertWish.run(account, w.set ?? '', w.text, w.at);
     // The agents' sessions only came along with their logins (export), and only make sense here then.
     const insertSession = db.prepare('INSERT INTO chat_sessions (user_id, conversation, session, fresh) VALUES (?, ?, ?, ?)');
     if (withLogins) for (const s of a.chat.sessions) insertSession.run(account, s.conversation, s.session, Number(s.fresh));

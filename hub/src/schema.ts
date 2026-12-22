@@ -1889,6 +1889,18 @@ export const MIGRATIONS: readonly string[] = [
   UPDATE channel_links SET asks = waits WHERE channel = 'device';
   ALTER TABLE telegram_outbox ADD COLUMN ask TEXT;
   `,
+  // 73: how each of a person's assistants should be, in the person's own words (notes-api.ts). notes_set
+  // is the key of the tile or folder whose chat it is, as that chat's notes have it, and '' the board's.
+  // The assistants' notes themselves are files of the workspace and never here.
+  `
+  CREATE TABLE assistant_wishes (
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    notes_set  TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, notes_set)
+  ) STRICT;
+  `,
 ];
 
 /** The schema version this code works with. */

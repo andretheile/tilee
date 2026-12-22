@@ -20,6 +20,7 @@ import { registerConnectRoutes } from './connect-api.ts';
 import { registerContentsRoutes } from './contents-api.ts';
 import { registerProposedRoutes } from './proposed-api.ts';
 import { registerQueryRoutes } from './db-api.ts';
+import { registerNotesRoutes } from './notes-api.ts';
 import { registerTablesAndKeptRoutes } from './tables-and-kept.ts';
 import { registerJobRoutes } from './jobs-api.ts';
 import { registerEmbedRoutes } from './embed-api.ts';
@@ -177,6 +178,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerQueryRoutes(app, ctx);
   // The tables an assistant may write, and the kept originals.
   registerTablesAndKeptRoutes(app, ctx);
+  // What the person's assistants know, for the person.
+  registerNotesRoutes(app, ctx);
   registerJobRoutes(app, ctx);
   // What a workspace (its token or a run's), a connector or an app the person let in writes is held to
   // a rate, its own widgets' data and the data of widgets others share with its user in one count,

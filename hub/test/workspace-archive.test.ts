@@ -372,6 +372,7 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
     let db = openHubDb(dir);
     try {
       db.prepare("INSERT INTO tile_chats (user_id, widget, id, title, created_at, telegram_thread_id) VALUES ('alice', 'tasks', 'tc_aaaaaaaaa', 'My tasks', '2026-12-01T12:00:00.000Z', 77)").run();
+      db.prepare("INSERT INTO assistant_wishes (user_id, notes_set, text, updated_at) VALUES ('alice', '', 'Short answers.', '2026-12-01T12:00:00.000Z'), ('alice', 'tasks', 'No jokes.', '2026-12-02T12:00:00.000Z')").run();
       db.prepare(
         `INSERT INTO chat_messages (id, user_id, role, text, at, conversation) VALUES ('t1', 'alice', 'user', 'What is due?', '2026-12-01T12:01:00.000Z', 'assistant:tasks'),
            ('t2', 'alice', 'agent', 'Ship archive', '2026-12-01T12:02:00.000Z', 'assistant:tasks'), ('t3', 'alice', 'user', 'Of a chat removed', '2026-12-01T12:03:00.000Z', 'assistant:gone')`,
@@ -383,6 +384,8 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
     const json = admin(dir, ['export-account', 'alice', '--with-tokens', '--with-logins']).out;
     const a = JSON.parse(json) as HubAccountArchive;
     expect(a.chat.tileChats).toEqual([{ widget: 'tasks', title: 'My tasks', createdAt: '2026-12-01T12:00:00.000Z' }]);
+    // So do the person's words on how each assistant should be.
+    expect(a.chat.wishes).toEqual([{ set: null, text: 'Short answers.', at: '2026-12-01T12:00:00.000Z' }, { set: 'tasks', text: 'No jokes.', at: '2026-12-02T12:00:00.000Z' }]);
     expect(json).not.toContain('Of a chat removed');
     expect(json).not.toContain('sess-gone');
     // Paired meanwhile: a text waits to go out for the tile chat, another for the chat itself.
@@ -398,6 +401,7 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
     db = openHubDb(dir);
     try {
       expect(db.prepare("SELECT widget, title, telegram_thread_id FROM tile_chats WHERE user_id = 'alice'").all()).toEqual([{ widget: 'tasks', title: 'My tasks', telegram_thread_id: null }]);
+      expect(db.prepare("SELECT notes_set, text FROM assistant_wishes WHERE user_id = 'alice' ORDER BY notes_set").all()).toEqual([{ notes_set: '', text: 'Short answers.' }, { notes_set: 'tasks', text: 'No jokes.' }]);
       // The topic of the replaced tile chat is marked as removed (alice reads German), and nothing goes into the imported one that was meant for the old.
       expect(db.prepare("SELECT chat_id, thread_id, name FROM telegram_topic_ends WHERE user_id = 'alice'").all()).toEqual([{ chat_id: '70001', thread_id: 77, name: 'My tasks (entfernt)' }]);
       expect(db.prepare("SELECT body FROM telegram_outbox WHERE user_id = 'alice'").all()).toEqual([{ body: 'for the chat' }]);
@@ -416,6 +420,8 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
     const bad: [unknown, RegExp][] = [
       [{ ...a, chat: { ...a.chat, tileChats: [...a.chat.tileChats!, ...a.chat.tileChats!] } }, /twice/],
       [{ ...a, chat: { ...a.chat, tileChats: [] } }, /names the tile chat of "tasks"/],
+      [{ ...a, chat: { ...a.chat, wishes: [...a.chat.wishes!, ...a.chat.wishes!] } }, /twice/],
+      [{ ...a, chat: { ...a.chat, wishes: [{ ...a.chat.wishes![0]!, text: 'x'.repeat(1001) }] } }, /not words on how an assistant should be/],
       [{ ...a, chat: { ...a.chat, messages: [...a.chat.messages, { ...a.chat.messages[0]!, conversation: 'assistant:Bad Name' }] } }, /hub\.json/],
     ];
     for (const [raw, message] of bad) {
