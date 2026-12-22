@@ -142,9 +142,10 @@ test('the settings start it, keep the night’s times in this browser, and say w
   await expect(section.getByLabel('From')).toHaveCount(0);
   await section.locator('.page-switch').getByText('Black at night').click();
 
-  await page.locator('dialog.settings-dialog').getByTestId('language-choice').getByText('Deutsch').click();
+  await (await openSetting(page, 'Language')).getByTestId('language-choice').getByText('Deutsch').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await page.reload();
-  section = page.getByTestId('wall-choice');
+  section = (await openSetting(page, G('Look'))).getByTestId('wall-choice');
   await expect(section.getByLabel(G('From#night'))).toHaveValue('21:30');
   await section.getByRole('button', { name: G('Start the wall mode') }).click();
   await expect(page.locator('.board-page')).toHaveAttribute('data-wall', '');
