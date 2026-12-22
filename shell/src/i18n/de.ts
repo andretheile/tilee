@@ -5110,7 +5110,7 @@ export const de = {
   'Closed: {tally}.': 'Geschlossen: {tally}.',
   'Asked again.': 'Noch einmal gefragt.',
   'Ask again': 'Noch einmal fragen',
-  'Close#question': 'Schließen',
+  'Close this question': 'Frage schließen',
   'Delete it with its answers': 'Mit den Antworten löschen',
   'You can change it until the question is settled.': 'Du kannst sie ändern, bis die Frage entschieden ist.',
   'See the answers': 'Antworten ansehen',

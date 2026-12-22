@@ -426,6 +426,11 @@ function WidgetDocument({
             refuse('invalid_ask', BAD_ASK);
             break;
           }
+          // The keyboard leaves the frame first, for the tile's menu button, which gets it back when the
+          // window closes: given back to the frame it would look as if the tile had taken it by itself.
+          const back = frameElement?.closest('article')?.querySelector<HTMLElement>('.tile-menu-button');
+          if (back) back.focus({ preventScroll: true });
+          else frameElement?.blur();
           open(message.request);
           post({ type: 'board:ask-result', id: message.id, ok: true });
           break;

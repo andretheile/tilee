@@ -10430,6 +10430,15 @@ pre.routine-change-before {
   .notice .link-button.notice-action {
     min-height: 44px;
   }
+
+  /* Next to answers, a link's taller tap ends where theirs begins: a finger that misses "No" stops nothing. */
+  .tile-ask-note .link-button {
+    margin: -6px 0 -8px;
+  }
+
+  .notice .link-button.notice-action {
+    margin: 0;
+  }
 }
 
 /* ---------------------------------------------------------------- jobs */

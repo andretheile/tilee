@@ -546,7 +546,7 @@ function AskItem({ ask, client, onAskAnew }: { ask: Ask; client: BoardClient; on
   const until = formatDate(ask.until, { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   const people = ask.people ?? null;
   const yes = ask.answers[0]!;
-  const said = (answer: number | null) => (answer === null ? t('has not answered') : `“${ask.answers[answer] ?? ''}”`);
+  const said = (answer: number | null) => (answer === null ? t('has not answered') : t('“{text}”', { text: ask.answers[answer] ?? '' }));
   return (
     <li className="ask-item" aria-labelledby={headId} data-ask={ask.id} data-open={open ? '' : undefined}>
       <p className="tile-ask-who">
@@ -604,7 +604,7 @@ function AskItem({ ask, client, onAskAnew }: { ask: Ask; client: BoardClient; on
           )}
           {open && (
             <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void act('close', () => client.closeAsk(ask.id))}>
-              {busy === 'close' && <SpinnerIcon size={12} />} {t('Close#question')}
+              {busy === 'close' && <SpinnerIcon size={12} />} {t('Close this question')}
             </button>
           )}
           <button
@@ -635,7 +635,7 @@ export function StopAsksDialog({ client, ask, onClose }: { client: BoardClient; 
     if (await act(from, () => client.stopAsks(ask.id, from))) onClose();
   };
   return (
-    <dialog {...modal} className="dialog folder-dialog" aria-labelledby={titleId} data-testid="stop-asks">
+    <dialog {...modal} className="dialog" aria-labelledby={titleId} data-testid="stop-asks">
       <div className="dialog-body">
         <Head
           id={titleId}
