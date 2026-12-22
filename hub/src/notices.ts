@@ -29,6 +29,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { transaction } from './accounts.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { REQUEST_TTL_MS } from './jobs.ts';
+import { own, type HistoryAnswer, type HistoryQuestion } from './history.ts';
 import { refreshProblem } from './notice-events.ts';
 import { PENDING_DAYS } from './projects.ts';
 import { channelsOf } from './routines.ts';
@@ -51,12 +52,15 @@ import {
   type NoticeGroup,
   type NoticeTile,
   type TileRunInfo,
+  type RefreshStatus,
   type RoutineLastRun,
   type Said,
   type WidgetManifest,
   type Language,
 } from './shared/types.ts';
 import { projectTitle } from './shared/names.ts';
+import { repairOffered } from './shared/refresh-trouble.ts';
+import { transferOf } from './workers.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -66,6 +70,8 @@ const NEW_MS = NOTICE_NEW_DAYS * DAY_MS;
 const SIGNIN_MS = NOTICE_SIGNIN_DAYS * DAY_MS;
 /** A job that failed is a problem this long, as its tile showed it, unless a newer run or putting it away ends it first. */
 const FAILED_JOB_MS = 7 * DAY_MS;
+/** A change counts as before a failure when it was committed this long after it: a builder's run has at most 20 minutes. */
+const CHANGE_COMMITTED_MS = 20 * 60 * 1000;
 /** Of each kind, at most this many entries. */
 const PER_KIND = 50;
 /** A routine's answer is named by its first line, cut to this many characters. */
@@ -88,6 +94,8 @@ export interface NoticeAsker {
   account: string;
   person: string;
   admin: boolean;
+  /** Asked only for what waits for the person: a problem's details that take a reading of their own are left out. */
+  waitingOnly?: true;
 }
 
 /** What marking answers: `unknown` for a key that is not one of the account's entries, `fixed` for one that cannot be dismissed. */
@@ -276,7 +284,7 @@ export class NoticeStore {
 
   /** The number of what waits for the account's own person now (no session acts for it): the bell's Waiting. */
   async waiting(ctx: HubContext, account: string, admin: boolean): Promise<number> {
-    const entries = await this.entries(ctx, { account, person: account, admin });
+    const entries = await this.entries(ctx, { account, person: account, admin, waitingOnly: true });
     return this.shown(account, entries).waiting;
   }
 
@@ -422,12 +430,13 @@ export class NoticeStore {
     for (const [widget, info] of await this.#sources.tileRuns(server, account)) {
       if (info.state === 'waits' || info.state === 'changed') add('waiting', `tile-run:${widget}:${info.state}`, null, { kind: 'tile-run', tile: tile(widget), connector: info.connector, state: info.state });
     }
-    for (const [widget, status] of Object.entries(server.records.refreshStatus(account))) {
-      if (!draft[widget]?.manifest.refresh || !refreshProblem(status)) continue;
+    const failing = Object.entries(server.records.refreshStatus(account)).filter(([widget, status]) => draft[widget]?.manifest.refresh && refreshProblem(status));
+    const changed = asker.waitingOnly ? new Set<string>() : await this.#brokenByChange(ctx, account, failing.filter(([widget, status]) => repairOffered(status.failing, draft[widget]!.manifest.refresh!.every)));
+    for (const [widget, status] of failing) {
       // What names the occurrence: the failing that began after the last run that succeeded (a script that fails
       // run after run is one problem, and one that failed again after working shows again), or which secrets are missing.
       const occurrence = status.ok === false ? `since:${status.lastSuccess ?? ''}` : `secrets:${[...(status.missingSecrets ?? [])].sort().join(',')}`;
-      add('problems', `refresh:${widget}:${occurrence}`, status.lastRun, { kind: 'refresh-failed', tile: tile(widget), failed: status.ok === false, missingSecrets: status.missingSecrets ?? [] });
+      add('problems', `refresh:${widget}:${occurrence}`, status.lastRun, { kind: 'refresh-failed', tile: tile(widget), failed: status.ok === false, missingSecrets: status.missingSecrets ?? [], ...(changed.has(widget) ? { changed: true as const } : {}) });
     }
     // A newer version of a tile taken from the library or a gallery, as the board says it.
     if (!this.#sources.hubNative(server, account)) {
@@ -526,6 +535,36 @@ export class NoticeStore {
     }
 
     if (asker.admin) this.#admin(server, add);
+    return out;
+  }
+
+  /**
+   * Of the tiles whose repair is offered, those whose failing began shortly after a change of theirs: a
+   * version of the tile is newer than its last success and no newer than CHANGE_COMMITTED_MS after
+   * the first failure (the builder commits when it is done, and the script runs before that), and there
+   * is one before it to go back to. One reading of the account's history for all of them, in a worker,
+   * and none when no repair is offered.
+   */
+  async #brokenByChange(ctx: HubContext, account: string, tiles: readonly (readonly [string, RefreshStatus])[]): Promise<ReadonlySet<string>> {
+    const server = ctx.server as ServerParts;
+    const worked = tiles.filter(([, status]) => status.lastSuccess !== null);
+    const bytes = worked.length > 0 && !this.#sources.hubNative(server, account) ? server.records.historyBytes(account) : null;
+    if (!bytes) return new Set();
+    const question: HistoryQuestion = { part: 'times', widgets: worked.map(([widget]) => widget) };
+    let times: Record<string, string[]>;
+    try {
+      ({ times } = (await ctx.workers.run<HistoryAnswer>('history', { read: bytes, question }, transferOf(bytes))) as Extract<HistoryAnswer, { part: 'times' }>);
+    } catch {
+      // Too much waits for the workers: the notices come without this hint.
+      return new Set();
+    }
+    const out = new Set<string>();
+    for (const [widget, status] of worked) {
+      const from = Date.parse(status.lastSuccess!);
+      const until = Date.parse(status.failing!.since) + CHANGE_COMMITTED_MS;
+      const versions = own(times, widget) ?? [];
+      if (versions.slice(0, -1).some((at) => Date.parse(at) > from && Date.parse(at) <= until)) out.add(widget);
+    }
     return out;
   }
 

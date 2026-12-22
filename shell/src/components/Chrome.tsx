@@ -12,6 +12,7 @@ import { t, tx } from '../i18n/index.ts';
 import { pageOutdated, subscribePageBuild } from '../page-build.ts';
 import { hubDown, subscribeReach } from '../reach.ts';
 import { settingsPath, type ShownEntry } from '../settings-place.ts';
+import { wall } from '../wall.ts';
 import { AccountMenu } from './Account.tsx';
 import { workspaceBeingMade } from './FirstSteps.tsx';
 import { BackIcon, CloseIcon, EyeIcon, GalleryIcon, MoreIcon, PlugIcon, ReloadIcon, SpinnerIcon, ToTopIcon, UsersIcon, WarningIcon } from './icons.tsx';
@@ -151,6 +152,8 @@ interface TopBarProps {
   place: BarPlace;
   /** The board's name, or on another page the way back to the board. */
   heading: React.ReactNode;
+  /** The heading is a folder's, with the way back: on a wall it is all that shows of the bar. */
+  folder?: boolean;
   /** The page's own entries, first in the bar's menu. */
   more?: readonly MoreEntry[];
   /** Opens the settings window; on another page than the board, it opens over the board. */
@@ -169,7 +172,7 @@ interface TopBarProps {
  * (styles.css). The person's menu holds the page's own entries, the places (the gallery, Shared with
  * me, the help, First steps) and the person's; a board without accounts has a "…" in its place.
  */
-export function TopBar({ bar, board, state, client, place, heading, more = [], onSettings = () => openSettingsFrom(), onFirstSteps, makingSaid = false }: TopBarProps) {
+export function TopBar({ bar, board, state, client, place, heading, folder = false, more = [], onSettings = () => openSettingsFrom(), onFirstSteps, makingSaid = false }: TopBarProps) {
   const server = board.mode === 'server';
   usePinnedBar(bar);
   const workspaceSteps = () => {
@@ -183,6 +186,8 @@ export function TopBar({ bar, board, state, client, place, heading, more = [], o
         { key: 'shared', label: t('Shared with me'), icon: <UsersIcon size={14} />, href: '/shared', current: place === 'shared' },
       ]
     : [];
+  // On a wall (wall.ts) the board has no bar; its name stays for a screen reader.
+  if (wall && place === 'board') return <header className={folder ? 'wall-folder' : 'sr-only'}>{heading}</header>;
   return (
     <header className="topbar board-bar" ref={bar} data-place={place}>
       <div className="topbar-heading">{heading}</div>

@@ -55,7 +55,7 @@ jobs:
       - run: pnpm eval:test
 
   # Each suite on a runner of its own: some hold bounds of time that a busy machine misses, and the
-  # hub's alone takes about 25 minutes on a hosted runner.
+  # hub's alone takes about 10 minutes on a hosted runner.
   hub:
     name: Hub suite
     runs-on: ubuntu-24.04
@@ -106,10 +106,21 @@ jobs:
       - run: pnpm gallery:check
       - run: pnpm gallery:test
 
-  browser:
-    name: Browser suite
+  # The browser tests, in three jobs: one run of all of them took 20 to 28 minutes and held every
+  # deployment back. Playwright splits by files and by their number of tests, not by time; with the
+  # logged durations of the last runs the three shards came to 7.2, 7.8 and 7.5 minutes of tests
+  # (about 8 minutes with the set-up, as long as the hub's suite). Each shard starts its own hubs and
+  # has two workers, as the whole run had. A fourth shard would not shorten a run that waits for the
+  # hub's suite anyway.
+  browser-shard:
+    name: Browser suite, shard ${{ matrix.shard }} of 3
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      # One shard's failure must not hide the others': a pull request shows every failing test at once.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -119,20 +130,44 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build
-      - run: pnpm exec playwright test -c e2e/playwright.config.ts --reporter=list,html
+      # The 3 stands here and in the job's name and matrix.
+      - run: pnpm exec playwright test -c e2e/playwright.config.ts --shard=${{ matrix.shard }}/3 --reporter=list,html
         env:
           PLAYWRIGHT_HTML_OPEN: never
       - name: Keep the report
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: playwright-report
+          name: playwright-report-shard-${{ matrix.shard }}
           path: |
             playwright-report/
             e2e/playwright-report/
             e2e/test-results/
           if-no-files-found: ignore
           retention-days: 14
+
+  # The check "Browser suite" that the ruleset of main requires, and that the deployment jobs need:
+  # it passes when every shard did. A matrix gives its jobs names of their own, and a required check
+  # that never reports blocks every pull request. It must also run when a shard failed: a job whose
+  # needs failed is skipped, and a skipped required check counts as passed, which would let a pull
+  # request with failing browser tests be merged. `always()` and not `!cancelled()`: it then ends
+  # with a conclusion of its own also when the run was cancelled by hand (a shard that was cancelled
+  # is no success either), at the cost of a few seconds on a runner.
+  browser:
+    name: Browser suite
+    needs: [browser-shard]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      # success only when every shard of the matrix succeeded; otherwise failure, cancelled or skipped.
+      SHARDS: ${{ needs.browser-shard.result }}
+    steps:
+      - name: Every shard passed
+        run: |
+          [[ "$SHARDS" == success ]] || { echo "::error::The browser shards ended as \"$SHARDS\", not as success."; exit 1; }
+          echo "Every shard of the browser suite passed."
 
   # The deployment of a push to dev or main: one job per stage, after every check passed, in the
   # repository itself only (forks have no variables), never for a pull request or a run by hand. It

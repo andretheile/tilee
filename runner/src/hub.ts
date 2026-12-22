@@ -61,6 +61,8 @@ export interface RefreshState {
   missingSecrets?: string[];
   /** When the script last ended its refresh window (`bin/board window end`); left out when never, or without a window. */
   windowEnded?: string;
+  /** How many runs in a row failed, the last among them, and when the first of them started; left out when the last did not fail. */
+  failing?: { times: number; since: string };
   /** The script runs again, or is about to, because the person entered a secret it declares; left out otherwise. */
   retrying?: boolean;
 }

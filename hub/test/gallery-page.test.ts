@@ -5,7 +5,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   changeRequest,
   chooseLive,
@@ -29,9 +29,12 @@ import {
   secretsItGets,
   visibleSegments,
 } from '../../shell/src/gallery.ts';
-import { setLanguage } from '../../shell/src/i18n/index.ts';
+import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
 import { wordsOf } from '../src/embed-api.ts';
 import { GALLERY_PROJECT_CONSENT_TEXT, GALLERY_PROPOSAL_CONSENT_TEXT, LIBRARY_CONSENT_TEXT, libraryStartFromLine, type GalleryIdea, type LibraryEntry } from '../src/shared/types.ts';
+
+// The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.
+beforeAll(loadGerman);
 
 afterEach(() => setLanguage('en'));
 

@@ -89,12 +89,14 @@ export function checkHistoryUpload(body: Uint8Array): HistoryUpload {
   return { ok: true, stored: new TextEncoder().encode(JSON.stringify(stored)) };
 }
 
-/** What a route asks of a stored history: the board's commits and removed widgets, or one widget's commits. */
-export type HistoryQuestion = { part: 'board' } | { part: 'widget'; widget: string };
+/** What a route asks of a stored history: the board's commits and removed widgets, one widget's commits, or when some widgets changed. */
+export type HistoryQuestion = { part: 'board' } | { part: 'widget'; widget: string } | { part: 'times'; widgets: string[] };
 
 export type HistoryAnswer =
   | { part: 'board'; head: string | null; commits: HistoryCommit[]; removedWidgets: Record<string, RemovedWidget> }
-  | { part: 'widget'; commits: WidgetHistoryCommit[] | null; removed: RemovedWidget | null };
+  | { part: 'widget'; commits: WidgetHistoryCommit[] | null; removed: RemovedWidget | null }
+  /** Of each widget asked for that has a history, its commits' times, newest first. */
+  | { part: 'times'; times: Record<string, string[]> };
 
 /** Reads what `question` asks of the history as stored (its UTF-8 bytes; null when there is none, or it is not JSON). */
 export function readHistory(bytes: Uint8Array | null, question: HistoryQuestion): HistoryAnswer {
@@ -107,5 +109,6 @@ export function readHistory(bytes: Uint8Array | null, question: HistoryQuestion)
     }
   }
   if (question.part === 'board') return { part: 'board', head: history?.head ?? null, commits: history?.commits ?? [], removedWidgets: history?.removedWidgets ?? {} };
+  if (question.part === 'times') return { part: 'times', times: Object.fromEntries(question.widgets.map((widget) => [widget, (own(history?.widgets, widget) ?? []).map((commit) => commit.at)])) };
   return { part: 'widget', commits: own(history?.widgets, question.widget) ?? null, removed: own(history?.removedWidgets, question.widget) ?? null };
 }

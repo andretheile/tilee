@@ -58,6 +58,8 @@ export const TOOLING_FILES = [
   'manual/spreadsheets.md',
   // A tile's playbook: how the assistant works with it.
   'manual/playbooks.md',
+  // Repairing a tile whose refresh script fails run after run.
+  'manual/repair.md',
   'examples/package-tile/widget.json', 'examples/package-tile/index.html', 'examples/package-tile/refresh.py',
   'examples/package-tile/connect.py', 'examples/package-tile/job.py',
 ] as const;

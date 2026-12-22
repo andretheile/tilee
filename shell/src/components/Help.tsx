@@ -3,23 +3,59 @@
 // hub for nothing but the sign-in options, which every page without a session may ask: from them it
 // knows what this server offers. The texts are each language's own (i18n/help/), Markdown
 // rendered as elements (Markdown.tsx); the page's labels in them come from the page's own catalog.
-// It begins with the list of its parts; each part's id is its address.
+// It begins with the list of its parts; each part's id is its address. The texts are the largest part
+// of the page after the German catalog and nobody needs them elsewhere, so each language's text is
+// a file of its own, loaded here for the page's language only (useHelpWriter). Until it is there the
+// card stands with its heading and a line that it loads; if it does not come, the card says so and
+// offers to try again, and the rest of the page is as it was.
 
 import { useEffect, useState } from 'react';
 import type { SigninOptions } from '@tilee/hub/shared';
 import { knownSigninOptions, type BoardClient } from '../client.ts';
-import { contents, HELP_PARTS, helpFacts, type HelpPartId } from '../help.ts';
+import { chunk } from '../chunks.ts';
+import { contents, HELP_PARTS, helpFacts, type HelpPartId, type HelpWriter } from '../help.ts';
 import { linkTo } from '../hooks.ts';
-import { helpDe } from '../i18n/help/de.ts';
-import { helpEn } from '../i18n/help/en.ts';
-import { t, tx, useLanguage } from '../i18n/index.ts';
+import { t, tx, useLanguage, type Language } from '../i18n/index.ts';
 import { StandardLookUnlessBoard } from './Backdrop.tsx';
 import { PageFoot } from './Foot.tsx';
 import { BackIcon, BoardMark } from './icons.tsx';
 import { knownAppName } from './Mail.tsx';
 import { Markdown } from './Markdown.tsx';
 
-const WRITERS = { en: helpEn, de: helpDe } as const;
+/** Each language's text, loaded on the first use and kept; a load that failed is asked for again (chunks.ts). */
+const loadWriter: Record<Language, () => Promise<HelpWriter>> = {
+  en: chunk(() => import('../i18n/help/en.ts').then((module) => module.helpEn)),
+  de: chunk(() => import('../i18n/help/de.ts').then((module) => module.helpDe)),
+};
+const writers: Partial<Record<Language, HelpWriter>> = {};
+
+/**
+ * The help's text in `language`: null while it loads, and `failed` when it did not come (`retry`
+ * asks again). A text that was loaded before is there at once. The text of another language is never
+ * shown for this one: the help names the page's own labels, which are in the page's language.
+ */
+function useHelpWriter(language: Language): { writer: HelpWriter | null; failed: boolean; retry: () => void } {
+  const [, update] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const writer = writers[language] ?? null;
+  useEffect(() => {
+    if (writers[language]) return;
+    let active = true;
+    setFailed(false);
+    loadWriter[language]().then(
+      (loaded) => {
+        writers[language] = loaded;
+        if (active) update((n) => n + 1);
+      },
+      () => active && setFailed(true),
+    );
+    return () => {
+      active = false;
+    };
+  }, [language, attempt]);
+  return { writer, failed: failed && !writer, retry: () => setAttempt((n) => n + 1) };
+}
 
 const isPart = (id: string): id is HelpPartId => (HELP_PARTS as readonly string[]).includes(id);
 
@@ -46,9 +82,11 @@ export function HelpPage({ client }: { client: BoardClient }) {
       active = false;
     };
   }, [client]);
-  const loaded = options !== undefined;
+  const { writer, failed, retry } = useHelpWriter(language);
+  // Loaded: the server's answer and the text are both there (browser tests wait for it).
+  const loaded = options !== undefined && writer !== null;
   const facts = helpFacts(options ?? null);
-  const text = WRITERS[language](facts);
+  const text = writer?.(facts) ?? null;
 
   // The product's name as the sign-in pages show it: APP_NAME from the same answer, else the default.
   const brand = knownAppName();
@@ -73,7 +111,7 @@ export function HelpPage({ client }: { client: BoardClient }) {
     return () => window.removeEventListener('hashchange', show);
   }, [loaded]);
 
-  const titles = Object.fromEntries(contents(text).map((part) => [part.id, part.title])) as Record<HelpPartId, string>;
+  const titles = text ? (Object.fromEntries(contents(text).map((part) => [part.id, part.title])) as Record<HelpPartId, string>) : null;
   return (
     <div className="auth-page help-page">
       <StandardLookUnlessBoard />
@@ -89,9 +127,23 @@ export function HelpPage({ client }: { client: BoardClient }) {
           </span>
           <p className="help-app">{brand}</p>
           <h1 className="auth-title">{t('Help')}</h1>
-          <p className="auth-lead">{text.lead}</p>
+          {/* A space holds the line's height until the text is there, so that the card does not jump. */}
+          <p className="auth-lead">{text?.lead ?? '\u00a0'}</p>
         </header>
-        {loaded && (
+        {!loaded && (
+          <p className="help-loading" role={failed ? 'alert' : 'status'}>
+            {failed ? t('The help could not be loaded. Check your connection, or reload the page.') : t('Loading…')}
+            {failed && (
+              <>
+                {' '}
+                <button type="button" className="link-button" onClick={retry} data-testid="help-retry">
+                  {t('Try again')}
+                </button>
+              </>
+            )}
+          </p>
+        )}
+        {loaded && text && titles && (
           <>
             <nav id={CONTENTS} className="help-contents" aria-labelledby={`${CONTENTS}-title`} data-testid="help-contents">
               <h2 id={`${CONTENTS}-title`} className="help-contents-title" tabIndex={-1}>
