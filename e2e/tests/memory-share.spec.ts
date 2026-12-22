@@ -158,6 +158,10 @@ test('a page is shown note by note: the window says what goes along, the other i
   await ticks.nth(1).uncheck();
   await expect(windowOf(page).getByTestId('show-preview')).toContainText('Three days by the lake.');
   await expect(windowOf(page).getByTestId('looked-at')).toHaveText([/The train leaves at nine on the 24th\./]);
+  // The words of its link are read before the press, with when she gets them.
+  await expect(windowOf(page).locator('.show-ticks li').first()).toContainText('With a link to “The way there”: how we get there.');
+  await expect(windowOf(page).getByTestId('looked-at').locator('.knows-link')).toHaveText(['The way therehow we get there']);
+  await expect(windowOf(page)).toContainText('A link and its words are there for Ann Example as soon as they see the page it leads to as well.');
   await shot(page, 'share-window-light');
   await windowOf(page).getByRole('button', { name: 'Show Ann Example' }).click();
   await expect(windowOf(page)).toHaveCount(0);

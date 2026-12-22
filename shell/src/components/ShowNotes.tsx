@@ -6,10 +6,12 @@
 // - The words somebody gets are those that stand here when the button is pressed. When an assistant
 //   changed a note since, they still see the older words, and the page says so with both answers to it.
 // - What somebody else wrote, and what seems to be about health, is not ticked before the person does it.
+// - The words of a link belong to its note, and are read in the window with it: they are there for the
+//   other person as soon as they see the page that it leads to.
 // - Nothing here runs without a press, and an assistant can only suggest it in words.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import type { AccountUser, NoteFactShown, NotePageResponse, NotePageShown, NoteReader, ShownHead } from '@tilee/hub/shared';
+import type { AccountUser, NoteFactShown, NoteLinkShown, NotePageResponse, NotePageShown, NoteReader, ShownHead } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { aboutHealth } from '../health-words.ts';
 import { t } from '../i18n/index.ts';
@@ -219,7 +221,10 @@ export function savedText({ page, readers = [] }: ShownPage, fact: NoteFactShown
 // --- the window -------------------------------------------------------------------------------------
 
 /** Ticked for somebody who sees nothing of the page yet: everything but what somebody else wrote, and what seems to be about health. */
-const tickedFirst = (fact: NoteFactShown): boolean => !fact.other && !aboutHealth(fact.text);
+const tickedFirst = (fact: NoteFactShown): boolean => !fact.other && !aboutHealth(fact.text) && !linksAlong(fact).some((link) => aboutHealth(link.why));
+
+/** The links of a note to other pages of the same notes: what else it leads to, such as a tile, nobody gets. */
+const linksAlong = (fact: NoteFactShown): NoteLinkShown[] => fact.links.filter((link) => link.page !== null);
 
 /**
  * "Show this page": to whom, which notes of it, and how that looks to them. `place` is the note it was
@@ -364,8 +369,29 @@ export function ShowDialog({ client, state, set, shown: first, place, onShown, o
                   {t('This is how it looks to {name}', { name: person.name })}
                 </h3>
                 <div className="show-preview" data-testid="show-preview">
-                  <LookedAt page={page} facts={chosen.map((index) => ({ text: facts[index]!.text, date: facts[index]!.date }))} level="h4" />
+                  <LookedAt
+                    page={page}
+                    facts={chosen.map((index) => {
+                      const { text, date } = facts[index]!;
+                      const links = linksAlong(facts[index]!);
+                      return {
+                        text,
+                        date,
+                        links: links.length > 0 && (
+                          <span className="knows-links">
+                            {links.map((link, at) => (
+                              <span key={at} className="knows-link">
+                                <LinkWords link={link} title={link.title ?? link.to} />
+                              </span>
+                            ))}
+                          </span>
+                        ),
+                      };
+                    })}
+                    level="h4"
+                  />
                 </div>
+                {chosen.some((index) => linksAlong(facts[index]!).length > 0) && <p className="field-hint">{t('A link and its words are there for {name} as soon as they see the page it leads to as well. Until then nothing tells of it.', { name: person.name })}</p>}
               </section>
             )}
             <ul className="show-hints field-hint">
@@ -399,8 +425,24 @@ export function ShowDialog({ client, state, set, shown: first, place, onShown, o
 /** What the person should know of a note before they show it. */
 function TickNote({ fact, state }: { fact: NoteFactShown; state: ClientState }) {
   const source = fact.other ? sourceText(fact, undefined, state) : null;
-  const notes = [source, fact.other ? t('Somebody else wrote this') : null, aboutHealth(fact.text) ? t('This seems to be about health') : null].filter((note) => note !== null);
+  const links = linksAlong(fact);
+  const notes = [
+    ...links.map(({ title, to, why }) => (why ? t('With a link to “{title}”: {why}', { title: title ?? to, why }) : t('With a link to “{title}”', { title: title ?? to }))),
+    source,
+    fact.other ? t('Somebody else wrote this') : null,
+    [fact.text, ...links.map((link) => link.why)].some(aboutHealth) ? t('This seems to be about health') : null,
+  ].filter((note) => note !== null);
   return notes.length > 0 && <span className="share-option-meta">{notes.join('. ')}.</span>;
+}
+
+/** What a link to another page says: the page's title, and why the note leads there. */
+export function LinkWords({ link, title }: { link: { why: string; needs: boolean }; title: string }) {
+  return (
+    <>
+      <bdi>{link.needs ? t('Depends on {title}', { title }) : title}</bdi>
+      {link.why && <bdi className="knows-link-why">{link.why}</bdi>}
+    </>
+  );
 }
 
 /** A page as somebody else sees it: its title, its first words, and the notes with their days. The same for the preview here and for the person who looks. */

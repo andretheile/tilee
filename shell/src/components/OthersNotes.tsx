@@ -17,7 +17,7 @@ import { Head, useModal } from './FolderDialogs.tsx';
 import { BackIcon, SpinnerIcon } from './icons.tsx';
 import { Loading, pageKind } from './NoteParts.tsx';
 import { initials } from './people.ts';
-import { LookedAt } from './ShowNotes.tsx';
+import { LinkWords, LookedAt } from './ShowNotes.tsx';
 
 /** One page of somebody's notes: its notes, each with what it is linked with among the pages they show. */
 export function TheirPage({ page, pages, onOpen, links = true }: { page: ShownNotePage; pages: readonly ShownNotePage[]; onOpen: (page: string) => void; links?: boolean }) {
@@ -32,8 +32,7 @@ export function TheirPage({ page, pages, onOpen, links = true }: { page: ShownNo
         <span className="knows-links">
           {to.map((link, index) => (
             <button key={index} type="button" className="knows-link" onClick={() => onOpen(link.to)}>
-              <bdi>{link.needs ? t('Depends on {title}', { title: link.title }) : link.title}</bdi>
-              {link.why && <bdi className="knows-link-why">{link.why}</bdi>}
+              <LinkWords link={link} title={link.title} />
             </button>
           ))}
         </span>

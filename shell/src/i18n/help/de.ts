@@ -329,7 +329,7 @@ export const helpDe: HelpWriter = (f) => {
           h('notes', 'Jemandem Notizen zeigen'),
           `Notizen deines Assistenten kannst du einzelnen Leuten zeigen, eine nach der anderen: „Weihnachten in Lindau“ mit der Abfahrt des Zugs und ohne das Geschenk im Keller. ${b(t('Show this page…'))} auf einer Seite unter ${b(t('What it noted'))} oder in der Kachel ${b(t('Memory'))} fragt, wem. Dann steht dort ein Haken für jede Notiz, und du siehst, wie die Seite für die andere Person aussieht; ihr Titel und ihre ersten Worte gehen mit. Von da an steht bei jeder Notiz dort, wer sie sieht, und ${b(t('Stop showing'))} daneben beendet es.`,
           list(
-            'Was dein Assistent auf der Seite hinzufügt, bleibt deins, bis du es zeigst. Ein Link zu einer Seite, die die andere Person nicht sieht, fehlt bei ihr, und nichts verrät, dass es ihn gab.',
+            'Was dein Assistent auf der Seite hinzufügt, bleibt deins, bis du es zeigst. Ein Link zu einer Seite, die die andere Person nicht sieht, fehlt bei ihr, und nichts verrät, dass es ihn gab; zeigst du ihr auch diese Seite, ist der Link mit seinen Worten da.',
             `Was du selbst berichtigst, sieht sie sofort. Was dein Assistent ändert, wartet unter ${b(t('To check'))} auf dein Ja; bis dahin sieht sie die alten Worte.`,
             `Sie kann nur lesen. Sie wird einmal gefragt, in den ${b(t('Notices'))}, und kann Nein sagen, auch für immer.`,
             'Damit sie auch lesen kann, während dein Arbeitsbereich schläft, behält der Server eine Kopie von dem, was du zeigst, und löscht sie, wenn du es beendest. Was sie oder ihr Assistent sich daraus notiert hat, bleibt bei ihr.',

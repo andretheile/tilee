@@ -327,7 +327,7 @@ export const helpEn: HelpWriter = (f) => {
           h('notes', 'Showing notes to somebody'),
           `Notes of your assistant you can show to single people, one by one: “Christmas in Lindau” with the time of the train, and without the present in the cellar. ${b(t('Show this page…'))} on a page of ${b(t('What it noted'))} or of the tile ${b(t('Memory'))} asks for whom. Then it has a tick for each note and shows how the page will look to them; its title and first words go along. From then on every note there says who sees it, and ${b(t('Stop showing'))} beside it ends that.`,
           list(
-            'What your assistant adds to the page stays yours until you show it. A link to a page they do not see is left out, and nothing says that there was one.',
+            'What your assistant adds to the page stays yours until you show it. A link to a page they do not see is left out, and nothing says that there was one; once you show them that page too, the link is there with its words.',
             `What you correct yourself they see at once. What your assistant changes waits for your yes under ${b(t('To check'))}; until then they see the older words.`,
             `They can only look. They are asked once, in ${b(t('Notices'))}, and can say no, also for good.`,
             'So that they can look while your workspace sleeps, the server keeps a copy of what you show, and deletes it when you stop. What they or their assistant noted from it stays with them.',

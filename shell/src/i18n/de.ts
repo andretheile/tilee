@@ -5809,6 +5809,10 @@ export const de = {
     '{name} wird einmal gefragt und kann Nein sagen. Der Server bewahrt diese Worte auf, solange du sie zeigst, damit man sie auch lesen kann, während dein Arbeitsbereich schläft.',
   'What {name} or an assistant of theirs writes down from it stays there when you stop.': 'Was {name} oder ein Assistent von {name} sich daraus notiert, bleibt dort, wenn du aufhörst.',
   'This seems to be about health': 'Das handelt wohl von Gesundheit',
+  'With a link to “{title}”: {why}': 'Mit einem Link zu „{title}“: {why}',
+  'With a link to “{title}”': 'Mit einem Link zu „{title}“',
+  'A link and its words are there for {name} as soon as they see the page it leads to as well. Until then nothing tells of it.':
+    'Ein Link ist mit seinen Worten für {name} da, sobald auch die Seite gezeigt wird, zu der er führt. Bis dahin verrät ihn nichts.',
   'Notes of {name}': 'Notizen von {name}',
   Notes: 'Notizen',
   'Only to look. {name} decides what stands here.': 'Nur zum Ansehen. Was hier steht, bestimmt {name}.',
