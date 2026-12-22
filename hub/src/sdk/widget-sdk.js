@@ -52,6 +52,8 @@
     --t-2xl: clamp(24px, 9vmin, 36px);
     --t-gap-s: 6px; --t-gap: 10px;
     --t-radius: calc(var(--board-radius, 14px) * 0.5);
+    /* The room above the content, under the tile's title: the body's padding-top. */
+    --t-top: var(--board-gap, 16px);
   }
   body {
     font: var(--t-m)/1.4 var(--board-font, system-ui, sans-serif);
@@ -68,6 +70,9 @@
     margin: 0; font-size: var(--t-xs); font-weight: 600; letter-spacing: 0.05em;
     text-transform: uppercase; color: var(--board-muted);
   }
+  /* The number a tile is about, and the line that leads one without a number. */
+  .t-figure { font-size: clamp(26px, 11vmin, 40px); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
+  .t-lead { font-size: clamp(16px, 6.5vmin, 20px); font-weight: 650; line-height: 1.25; }
   .t-row { display: flex; align-items: center; gap: var(--t-gap); padding: 7px 0; }
   .t-row + .t-row { border-top: 1px solid var(--board-border); }
   .t-chip {
@@ -75,6 +80,34 @@
     font-size: var(--t-s); font-weight: 600; color: var(--board-fg);
     background: color-mix(in srgb, var(--board-muted) 14%, var(--board-surface));
   }
+  .t-chip.t-warn { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
+  .t-chip.t-urgent { background: var(--board-danger); color: var(--board-surface); }
+  /* What is today, on a card of its own. */
+  .t-now {
+    padding: 12px 14px; border-radius: calc(var(--board-radius, 14px) * 0.8);
+    background: var(--board-accent); color: var(--board-accent-fg); box-shadow: var(--board-glow);
+  }
+  .t-now .t-muted { color: inherit; opacity: 0.85; }
+  .t-now :focus-visible { outline-color: currentColor; }
+  /* A box to tick: a button that says aria-checked or aria-pressed, or a span in one. */
+  .t-check {
+    position: relative; box-sizing: border-box; flex: none; display: inline-grid; place-items: center; padding: 0;
+    width: var(--t-check-size, 18px); height: var(--t-check-size, 18px); cursor: inherit;
+    border: 1.5px solid var(--board-muted); border-radius: 5px; background: none; color: var(--board-accent-fg);
+  }
+  button.t-check { cursor: pointer; }
+  .t-check::before {
+    content: ''; width: 28%; height: 52%; margin-top: -12%; visibility: hidden; transform: rotate(42deg);
+    border: solid currentColor; border-width: 0 calc(var(--t-check-size, 18px) / 10) calc(var(--t-check-size, 18px) / 10) 0;
+  }
+  .t-check:is([aria-checked='true'], [aria-pressed='true']), :is([aria-checked='true'], [aria-pressed='true']) > .t-check { background: var(--board-accent); border-color: var(--board-accent); }
+  .t-check:is([aria-checked='true'], [aria-pressed='true'])::before, :is([aria-checked='true'], [aria-pressed='true']) > .t-check::before { visibility: visible; }
+  /* Only to look at: a dot for what is open, a tick for what is done, and no box that asks for a press. */
+  .t-check:disabled, :disabled > .t-check { cursor: default; border-color: transparent; background: radial-gradient(circle, var(--board-muted) 2.5px, transparent 3px); color: var(--board-accent); }
+  .t-check:disabled:is([aria-checked='true'], [aria-pressed='true']), :disabled:is([aria-checked='true'], [aria-pressed='true']) > .t-check { background: none; }
+  /* How much of something: the element in it is as wide as that is. */
+  .t-meter { display: block; height: 6px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--board-accent) 14%, var(--board-surface)); }
+  .t-meter > * { display: block; height: 100%; border-radius: 3px; background: var(--board-accent); }
   .t-button {
     box-sizing: border-box; padding: 5px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap;
     border: 1px solid var(--board-border); background: var(--board-surface); color: var(--board-fg); font-weight: 600;
@@ -99,6 +132,8 @@
   .t-empty strong { color: var(--board-fg); font-weight: 600; }
   /* In a frame of one line the empty title stays on that line and ends with an ellipsis. */
   @media (max-height: 100px) {
+    .t-figure { font-size: 22px; }
+    .t-lead { font-size: var(--t-l); }
     .t-empty { grid-template-columns: minmax(0, 1fr); }
     .t-empty strong { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   }
@@ -113,6 +148,7 @@
   @media (pointer: coarse) {
     .t-button, .t-field { min-height: 44px; }
     .t-field { font-size: 16px; }
+    button.t-check::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
   }
   /* The view the board shows the tile in: at rest its cover leaves out what is only for the opened
      tile (t-detail); opened, the tile leaves out what only the cover says (t-cover). */
@@ -1029,6 +1065,7 @@
     update: update,
     query: query,
     picture: picture,
+    fitRows: fitRows,
     /** @param {(people: ReadonlyArray<BoardPerson> | null) => void} fn */
     onPeople: function (fn) {
       if (typeof fn !== 'function') throw new TypeError('board.onPeople expects a function');
@@ -1169,6 +1206,7 @@
       case 'board:theme':
         receiveLook(message.look);
         receiveTheme(message.theme);
+        fitAll();
         break;
       case 'board:fonts':
         receiveFonts(message.fonts);
@@ -1370,6 +1408,85 @@
     var padBottom = (parseFloat(bodyStyle.paddingBottom) || 0) * zoom;
     if (top === Infinity) return { top: 0, bottom: Math.min(height, Math.ceil(padTop + padBottom)), more: more };
     return { top: Math.max(0, Math.floor(top - padTop)), bottom: Math.min(height, Math.ceil(bottom + padBottom)), more: more };
+  }
+
+  /**
+   * Rows board.fitRows shows where nothing can be measured, as in a tile folded to its bar, and at most
+   * on a phone, where the board shows a tile as high as its content.
+   */
+  var ROWS_UNSEEN = 3;
+  var ROWS_PHONE = 5;
+  /** What fills each list of board.fitRows again. @type {Map<Element, () => void>} */
+  var fitted = new Map();
+
+  /**
+   * Whether what the page shows runs past its lower padding, or past a part of it that scrolls or cuts.
+   * @param {Element} list
+   */
+  function runsOver(list) {
+    var body = document.body;
+    var style = window.getComputedStyle(body);
+    var end = root.clientHeight - (parseFloat(style.paddingBottom) || 0) - (parseFloat(style.marginBottom) || 0) + 1;
+    for (var part = /** @type {Element | null} */ (list); part && part !== body; part = part.parentElement) {
+      if (part.scrollHeight > part.clientHeight + 1 && window.getComputedStyle(part).overflowY !== 'visible') return true;
+    }
+    return Array.from(body.children).some(function (child) {
+      var box = /** @type {HTMLElement} */ (child);
+      return box.offsetHeight > 0 && box.offsetTop + box.offsetHeight > end && !/^(absolute|fixed)$/.test(window.getComputedStyle(box).position);
+    });
+  }
+
+  /**
+   * Fills a list on the cover with as many rows as the tile has room for, at least one, and again
+   * when the tile, the text's size or its font changes. `left` hears how many items are left out.
+   * @param {Element} list
+   * @param {ReadonlyArray<any>} items
+   * @param {(item: any, index: number) => Element} row
+   * @param {(n: number) => void} [left]
+   */
+  function fitRows(list, items, row, left) {
+    if (!(list instanceof Element) || !Array.isArray(items) || typeof row !== 'function') {
+      throw new TypeError('board.fitRows expects an element, a list and a function');
+    }
+    /** @type {Element[]} */
+    var rows = [];
+    var shown = 0;
+    /** @param {number} n */
+    var show = function (n) {
+      for (; shown < n; shown++) list.append(rows[shown] || (rows[shown] = row(items[shown], shown)));
+      while (shown > n) /** @type {Element} */ (rows[--shown]).remove();
+      if (left) left(items.length - shown);
+    };
+    var fit = function () {
+      if (!root.clientHeight || !list.getClientRects().length) return;
+      var most = window.matchMedia('(pointer: coarse) and (max-width: 480px)').matches ? Math.min(items.length, ROWS_PHONE) : items.length;
+      if (shown > most) show(most);
+      while (shown > 1 && runsOver(list)) show(shown - 1);
+      while (shown < most) {
+        show(shown + 1);
+        if (!runsOver(list)) continue;
+        show(shown - 1);
+        break;
+      }
+    };
+    if (!fitted.size) {
+      window.addEventListener('resize', fitAll);
+      if (document.fonts) document.fonts.addEventListener('loadingdone', fitAll);
+    }
+    fitted.set(list, fit);
+    list.replaceChildren();
+    show(Math.min(items.length, ROWS_UNSEEN));
+    fit();
+    // Once more when the page has drawn the rest of its cover.
+    Promise.resolve().then(function () {
+      if (fitted.get(list) === fit) fit();
+    });
+  }
+
+  function fitAll() {
+    fitted.forEach(function (fit) {
+      fit();
+    });
   }
 
   /**
