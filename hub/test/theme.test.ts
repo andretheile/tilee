@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { STYLE_LOOKS } from '../src/shared/looks.ts';
 import {
   COLOR_PLATES,
   contrastRatio,
@@ -94,7 +95,9 @@ describe('contrast of every style and colour plate', () => {
           for (const accent of ACCENTS) {
             for (const opacity of [1, 0.6]) {
               const tokens = resolveTheme(theme(style, mode, accent, opacity, palette), mode === 'dark');
-              expect(tokens.bg).toBe(COLOR_PLATES[palette][tokens.mode].bg);
+              // A look that brings its own colours keeps them under every plate.
+              const own = STYLE_LOOKS[style].own?.includes('palette');
+              expect(tokens.bg).toBe(own ? resolveTheme(theme(style, mode, accent, opacity), mode === 'dark').bg : COLOR_PLATES[palette][tokens.mode].bg);
               const on = grounds(tokens);
               const texts = { fg: tokens.fg, muted: tokens.muted, accent: tokens.accent, danger: tokens.danger, warning: tokens.warning, success: tokens.success };
               for (const [name, colour] of Object.entries(texts)) {
@@ -111,8 +114,9 @@ describe('contrast of every style and colour plate', () => {
     }
   }
 
-  it('day, calm and contrast meet AAA (7:1) and every other style AA (4.5:1)', () => {
+  it('day, terminal, calm and contrast meet AAA (7:1) and every other style AA (4.5:1)', () => {
     expect(STYLE_PRESETS.day.minContrast).toBe(7);
+    expect(STYLE_PRESETS.terminal.minContrast).toBe(7);
     expect(STYLE_PRESETS.calm.minContrast).toBe(7);
     expect(STYLE_PRESETS.contrast.minContrast).toBe(7);
     for (const style of ['atelier', 'soft', 'neon', 'paper'] as const) expect(STYLE_PRESETS[style].minContrast).toBe(4.5);
@@ -397,7 +401,7 @@ describe('styles, colour plates, fonts and sizes', () => {
         // What the style has of its own; the three that pass do.
         expect(given).toEqual(themeTokenSet(plain));
         for (const tokens of [given.light, given.dark]) {
-          expect(tokens).toMatchObject({ style, fontSize: 'large', radius: STYLE_PRESETS[style].radius, font: FONT_STACKS[STYLE_PRESETS[style].font], density: 'comfortable', tileOpacity: 1 });
+          expect(tokens).toMatchObject({ style, fontSize: 'large', radius: STYLE_PRESETS[style].radius, font: STYLE_LOOKS[style].font ?? FONT_STACKS[STYLE_PRESETS[style].font], density: 'comfortable', tileOpacity: 1 });
           expect(JSON.stringify(tokens)).not.toContain('12ab34');
         }
         // The page gives the frame the same, in the scheme in effect, from the person's own tokens.
@@ -482,7 +486,7 @@ describe('theme.json and its fields', () => {
     });
     expect(validated).toEqual(DEFAULT_THEME);
     expect(messages).toEqual([
-      'error: style must be "day", "calm", "atelier", "clean", "paper", "contrast", "soft" or "neon"; using "day"',
+      'error: style must be "day", "terminal", "calm", "atelier", "clean", "paper", "contrast", "soft" or "neon"; using "day"',
       'error: palette must be "travertine", "alabaster", "linen", "sage", "slate" or "clay"; using the style\'s own',
       'error: font must be "atelier", "system", "serif", "mono" or "rounded"; using the style\'s own, "system"',
       'error: fontSize must be "small", "medium", "large" or "xlarge"; using "medium"',

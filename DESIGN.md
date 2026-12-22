@@ -6,7 +6,7 @@ A board belongs to one person. Its richness is in that person's tiles and what t
 
 ## For every style
 - **Calm chrome.** When the board is healthy and connected, its status stays quiet: a small dot and small text that keeps its contrast. No glowing status dots, rows of pills or pulsing badges. Alerts (unpublished changes, problems, a workspace offline) show only while there is one.
-- **Contrast.** Every style keeps every text colour at WCAG AA (4.5:1), `day`, `calm` and `contrast` at AAA (7:1), with any accent, in light and dark, on solid and translucent tiles, and on every colour plate. The accent's shade is moved until it reads; its hue stays. `clean` is the one exception: its neutral text keeps 4.5:1, its accent is used as given.
+- **Contrast.** Every style keeps every text colour at WCAG AA (4.5:1), `day`, `terminal`, `calm` and `contrast` at AAA (7:1), with any accent, in light and dark, on solid and translucent tiles, and on every colour plate. The accent's shade is moved until it reads; its hue stays. `clean` is the one exception: its neutral text keeps 4.5:1, its accent is used as given.
 - **Tiles never move.** Under the pointer a tile shows a deeper shadow and a darker border only.
 - **Motion is a reply to the person.** A change made in the Look settings may reveal itself (only with `prefers-reduced-motion: no-preference` and not in lite); a page load and a change from elsewhere apply at once.
 - **Nothing from another site.** The page's fonts are bundled. A tile can load none (the tiles' origin allows fonts only as `data:`), so the page hands its tiles the fonts of a look (`shell/src/looks/`) as bytes. Atelier's (`shell/src/fonts/`) stay the page's alone, as they always were: in a tile its text falls to the next font of the same stack.
@@ -26,14 +26,23 @@ What `day` is made of:
 
 `calm` is the standard from before: boards that have it keep it.
 
+## Terminal
+`terminal` is one face, one line and one colour of ink, for whoever likes a screen that reads like a console. It follows the system's light or dark like the others.
+- **Frames.** A tile, Today and First steps are a line with the title in it; a folder has two lines. No shadow, no round corner.
+- **Reverse is what counts now.** The status line at the top, the bar of an opened tile, the main button and a tile's card for today stand light on dark (or dark on light). Nothing else does.
+- **Colour is a state.** Green, amber and red say well, soon and overdue, and the word says it too. The accent is the ink unless a person picks one.
+- **Chat is the prompt** at the lower edge, on a phone too: "Ask, or say what to change", and in its place what Chat has to say. It takes its room from the page, so it covers no tile, and it does not step aside.
+- **Signs are drawn, not read.** `[ ]` and `[x]`, the bars in blocks, `>` and the cursor come from the look; a screen reader hears the box, the share and the button. Nothing blinks.
+- **Its type** is Iosevka, cut down and drawn a little larger, and "Tilee Blocks" for a tile's figure, whose sizes are steps of six so that every block is whole pixels. Both are made by the scripts beside them (`shell/src/looks/fonts/`).
+
 ## The styles are choices
-`day` and `contrast` and the earlier `calm`, `atelier`, `clean`, `paper`, `soft` and `neon` are all in the Look settings, with colour plates (a fixed list of palettes, never free colours), an accent, a font, a background and the tiles' opacity. A board that names a style keeps it: the product never changes a named style, and the settings write the chosen style out, so a later change of the standard does not move anyone. Every style stays in the picker, so whoever leaves one can come back; the ones from before the looks stand folded under "Earlier styles".
+`day`, `terminal` and `contrast` and the earlier `calm`, `atelier`, `clean`, `paper`, `soft` and `neon` are all in the Look settings, with colour plates (a fixed list of palettes, never free colours), an accent, a font, a background and the tiles' opacity. A board that names a style keeps it: the product never changes a named style, and the settings write the chosen style out, so a later change of the standard does not move anyone. Every style stays in the picker, so whoever leaves one can come back; the ones from before the looks stand folded under "Earlier styles".
 
 A look is a style that changes more than colours, and there are few places where it may. Everything else is shared: dialogs, the settings, the gallery, the sign-in and the open chat follow a look through its values alone.
 - **Its values** (`StylePreset`, `theme.ts`): a palette for light and dark, an accent, a corner radius, a tile shadow, and the contrast it keeps, 7:1 for a new one. `hub/test/theme.test.ts` checks every style there is.
-- **What code has to know** (`StyleLook`, `looks.ts`): its font and the files it brings, and the settings it brings itself. The Look settings do not offer those and say so in one line; what `theme.json` holds of them stays there and shows again after the look. A component asks for a part of the look, never for a style's name. A look that puts a part of the page somewhere else adds a field there that says so.
-- **Its drawing**: `shell/src/looks/<key>.css`, every rule under `:root[data-style='<key>']` and none with `!important` (the space between tiles is `--grid-gap` there); and for the tiles `StyleLook.tile`, in the same lowest layer as the SDK's base, so that a tile's own rules win.
+- **What code has to know** (`StyleLook`, `looks.ts`): its font and the files it brings, the settings it brings itself, and the space between tiles (`gap`, which the page sets as `--grid-gap`). The Look settings do not offer those and say so in one line; what `theme.json` holds of them stays there and shows again after the look. A component asks for a part of the look, never for a style's name. A look that puts a part of the page somewhere else adds a field there that says so.
+- **Its drawing**: `shell/src/looks/<key>.css`, every rule under `:root[data-style='<key>']` and none with `!important`; and for the tiles `StyleLook.tile`, in the same lowest layer as the SDK's base, so that a tile's own rules win.
 
 A tile says what a part is and the look how it is drawn: the classes of the base (`t-figure`, `t-lead`, `t-check`, `t-meter`, `t-now`, `t-chip` with `t-warn` and `t-urgent`) carry no meaning of a style, and the starters set no size, weight, corner or fill on them. A tile written before them keeps its own drawing in every look.
 
-`pnpm looks` (after `pnpm build`) draws the looks on a sample board, on a desk and a phone, in light and dark, and measures the contrast of every text and the size of everything to press (`e2e/looks/`). Whoever changes a look, or a part of the page that every look draws, looks at its pictures.
+`pnpm looks` (after `pnpm build`) draws the looks on a sample board, on a desk and a phone, in light and dark, and measures the contrast of every text and the size of everything to press (`e2e/looks/`). Whoever changes a look, or a part of the page that every look draws, looks at its pictures. `GALLERY_LOOK=<key>` before the command of a gallery test shows every starter in that look, with its fonts.

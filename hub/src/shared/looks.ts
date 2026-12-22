@@ -9,6 +9,7 @@
 // as they always did (hub/test/theme.test.ts).
 
 import { DAY_TILE } from './looks/day.ts';
+import { TERMINAL_FONTS, TERMINAL_TILE } from './looks/terminal.ts';
 import type { ThemeFile, ThemeStyle } from './types.ts';
 
 /** A setting of theme.json that a look may bring itself. */
@@ -19,7 +20,7 @@ export interface LookFont {
   family: string;
   /** The file's name there. */
   file: string;
-  /** As `@font-face` takes it: `400`, or `200 800` for a variable font. */
+  /** As `@font-face` takes it: `400`, or `200 800` for a variable font or one that has no other weight. */
   weight: string;
 }
 
@@ -44,19 +45,35 @@ export interface StyleLook {
   /**
    * How Today stands on the board. Left out: on a card above the tiles. `headline`: without a card,
    * the assistant's note as the board's headline (the date where there is none), and a foot under the
-   * lines that holds "Show all" and whose order the tiles stand in.
+   * lines that holds "Show all" and whose order the tiles stand in. `titled`: the same parts under the
+   * title "Today", and without a note the lines alone, for a look whose bar always shows the date.
    */
-  today?: 'headline';
+  today?: 'headline' | 'titled';
   /**
    * Where the button of the chat is. Left out: it floats at the foot of the screen. `bar`: in the top
    * bar wherever that stays in view; on a phone at the foot, smaller, and aside while the page
-   * scrolls down.
+   * scrolls down. `prompt`: a line across the foot of the screen that says what one can write there;
+   * the page ends above it, so it never gives way to a tile.
    */
-  chat?: 'bar';
+  chat?: 'bar' | 'prompt';
+  /** Pixels between its tiles (`--grid-gap` on the page), where it is not the tiles' own `--board-gap`. */
+  gap?: number;
 }
+
+/** Pixels between two tiles in a look that sets no `gap`: `--board-gap` at comfortable spacing. */
+export const GRID_GAP = 16;
 
 export const STYLE_LOOKS: Record<ThemeStyle, StyleLook> = {
   day: { tile: DAY_TILE, today: 'headline', chat: 'bar' },
+  terminal: {
+    font: '"Iosevka Tilee", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+    fonts: TERMINAL_FONTS,
+    own: ['palette', 'font', 'radius', 'density', 'background'],
+    tile: TERMINAL_TILE,
+    today: 'titled',
+    chat: 'prompt',
+    gap: 14,
+  },
   calm: { earlier: true },
   contrast: {},
   atelier: { earlier: true },

@@ -132,18 +132,20 @@ const CHAT_NEWS: Record<Exclude<ChatNews, null>, () => string> = {
  * The dock's button, shown only while the chat is closed (the open panel has its own close). It says
  * in words that a run goes and how the person's last one ended, until the chat opens (client.ts,
  * chatEnded); its dot, while a run goes or a routine's report waits unread (chatReports). Its name
- * holds the same words, after "Chat"; how a run ended is also said by itself (`role="status"`).
+ * holds the same words, after "Chat"; how a run ended is also said by itself (`role="status"`). As a
+ * `prompt` (looks.ts, `chat`) it has a line's room and says what one can write there, or its news.
  */
-function ChatButton({ ref, news, report, onOpen }: { ref?: React.Ref<HTMLButtonElement>; news: ChatNews; report: boolean; onOpen: () => void }) {
+function ChatButton({ ref, news, report, prompt, onOpen }: { ref?: React.Ref<HTMLButtonElement>; news: ChatNews; report: boolean; prompt: boolean; onOpen: () => void }) {
   const shortcut = chatShortcutLabel();
   const words = news ? CHAT_NEWS[news]() : null;
-  const said = words ?? (report ? t('A routine wrote to you') : null);
+  const asks = prompt ? t('Ask, or say what to change') : null;
+  const said = words ?? (report ? t('A routine wrote to you') : asks);
   const running = news === 'working';
   return (
     <>
     <button ref={ref} type="button" className="button chat-button" data-news={news ?? undefined} aria-label={said ? t('Chat: {state}', { state: said }) : t('Chat')} onClick={onOpen}>
       {news === 'failed' ? <AlertIcon size={14} /> : news === 'answered' ? <CheckIcon size={14} /> : <ChatIcon size={14} />}
-      <span>{words ?? t('Chat')}</span>
+      <span>{(prompt ? said : words) ?? t('Chat')}</span>
       {/* i18n-ignore: the shortcut's badge, on Apple systems only (shortcut.ts), hidden from screen readers. */}
       {shortcut && <kbd className="chat-button-kbd" aria-hidden="true">{shortcut}</kbd>}
       {running ? (
@@ -422,9 +424,11 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
 
   // The dock's place: on the page, or in an opened tile's sheet, where it is drawn anew.
   const [wrap, setWrap] = useState<HTMLDivElement | null>(null);
-  useDockGivesWay(wrap);
+  const place = STYLE_LOOKS[tokens.style].chat;
+  // A prompt is the foot of the screen, not a part that lies over a tile.
+  useDockGivesWay(place === 'prompt' ? null : wrap);
   const barStays = useSyncExternalStore(subscribeBar, () => window.matchMedia(BAR_STAYS).matches);
-  const atBar = STYLE_LOOKS[tokens.style].chat === 'bar';
+  const atBar = place === 'bar';
   const inBar = server && !wall && atBar && barStays;
   const docked = server && !open;
   // While the chat is open the dock is not there: the panel has its own close.
@@ -437,7 +441,7 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
           : 'failed'
         : null;
   useDockStepsAside(atBar ? wrap : null, news);
-  const chatButton = <ChatButton ref={button} news={news} report={Object.keys(state.chatReports).length > 0} onOpen={toggle} />;
+  const chatButton = <ChatButton ref={button} news={news} report={Object.keys(state.chatReports).length > 0} prompt={place === 'prompt'} onOpen={toggle} />;
   const dock = docked ? (
     <div ref={setWrap} className="board-dock-wrap">
       <nav className="board-dock" data-floats="" aria-label={t('Board controls')}>

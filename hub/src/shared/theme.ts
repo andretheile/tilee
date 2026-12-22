@@ -326,6 +326,39 @@ export const STYLE_PRESETS: Record<ThemeStyle, StylePreset> = {
     glow: false,
     darkFirst: false,
   },
+  // One ink on one paper, black on white or the other way round. Colour says only a state; the accent
+  // is the ink itself until the person chooses one, which then shows in links and in what is chosen.
+  terminal: {
+    light: {
+      bg: '#ffffff',
+      surface: '#ffffff',
+      fg: '#111111',
+      muted: '#444444',
+      border: '#8a8a8a',
+      danger: '#a30000',
+      warning: '#5e3c00',
+      success: '#00561d',
+      shadow: 'none',
+    },
+    dark: {
+      bg: '#0a0a0a',
+      surface: '#0a0a0a',
+      fg: '#e6e6e6',
+      muted: '#b2b2b2',
+      border: '#6e6e6e',
+      danger: '#ff9c9c',
+      warning: '#ffd75f',
+      success: '#8fe39a',
+      shadow: 'none',
+    },
+    accent: '#111111',
+    accentDark: '#e6e6e6',
+    radius: 0,
+    font: 'mono',
+    minContrast: 7,
+    glow: false,
+    darkFirst: false,
+  },
   // The standard before `day`: contrast's pure page colours and 7:1 text (WCAG AAA), with a second text level
   // that reads as second, quiet hairlines and one soft shadow. The second level keeps 7:1 also on
   // the mist gradient itself (light: #e7e2ef at its darkest, dark: #1e2633 at its lightest), where
