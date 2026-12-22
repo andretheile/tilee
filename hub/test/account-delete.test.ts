@@ -725,7 +725,10 @@ describe('the order of the steps', () => {
   });
 
   it('a runner that does not answer is waited for 30 seconds at most (here shorter); one that is not connected not at all', async () => {
-    world = await createMailWorld({ config: { registration: 'invite', workspaceMode: 'provisioned' }, hub: { deletionTimes: { ...TIMES, logoutMs: 400 } } });
+    // Longer than all else a deletion does, the password's hash included, takes on a busy machine: only
+    // then does the time tell whether it was waited for.
+    const logoutMs = 3000;
+    world = await createMailWorld({ config: { registration: 'invite', workspaceMode: 'provisioned' }, hub: { deletionTimes: { ...TIMES, logoutMs } } });
     const w = world;
     const server = w.hub.context.server!;
     expect(DELETION_TIMES.logoutMs).toBe(30_000);
@@ -740,12 +743,12 @@ describe('the order of the steps', () => {
     let started = Date.now();
     expect((await w.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin' } })).status).toBe(202);
     await server.deletions.settled();
-    expect(Date.now() - started).toBeGreaterThanOrEqual(390);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(logoutMs - 10);
     expect(runner.events.some((e) => e.event === 'trigger')).toBe(true);
     started = Date.now();
     expect((await w.api('DELETE', '/api/me', { as: 'olga', body: { password: PASSWORD, handle: 'olga' } })).status).toBe(202);
     await server.deletions.settled();
-    expect(Date.now() - started).toBeLessThan(390);
+    expect(Date.now() - started).toBeLessThan(logoutMs - 10);
     expect(w.log.filter((line) => line.startsWith('account.logout @olga'))).toEqual([]);
     expect(server.accounts.user('quentin')).toBeFalsy();
     expect(server.accounts.user('olga')).toBeFalsy();
