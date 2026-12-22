@@ -3,7 +3,7 @@
 // In a workspace container every program the runner starts runs as a user of its own: each agent
 // CLI as that CLI's user (claude, codex, grok, agy, copilot, opencode), refresh and connect scripts as `script`, jobs
 // as `job`, git as `work`, the mail helper as `imap`, a project's command for an assistant run as the
-// slot's `projcmd<n>`. The runner cannot switch user itself; it asks the exec service of that user
+// slot's `projcmd<n>`, a tile's own reader of a file as `intake`. The runner cannot switch user itself; it asks the exec service of that user
 // (runner/exec/board_exec.py), through a small client that it starts with the program's standard
 // input, output and error and that passes them on over the service's socket. That client behaves
 // like the program: it exits as the program did, and the signals the runner sends to its process
@@ -28,7 +28,7 @@ type ProjectUser = `project${number}`;
 type CommandUser = `projcmd${number}`;
 /** The image's users for the tiles a connector runs, one per tile (home1 to home4). */
 type HomeUser = `home${number}`;
-export type ExecUser = 'claude' | 'codex' | 'grok' | 'agy' | 'copilot' | 'opencode' | 'work' | 'quiet' | 'script' | 'job' | 'imap' | ProjectUser | CommandUser | HomeUser;
+export type ExecUser = 'claude' | 'codex' | 'grok' | 'agy' | 'copilot' | 'opencode' | 'work' | 'quiet' | 'script' | 'job' | 'imap' | 'intake' | ProjectUser | CommandUser | HomeUser;
 /** The users whose sessions in the workspace's database end with their processes; and every project's user. */
 const DB_USERS: ReadonlySet<string> = new Set(['work', 'quiet', 'script', 'job']);
 const dbUser = (user: string) => DB_USERS.has(user) || /^project[0-9]+$/.test(user);
@@ -208,6 +208,8 @@ export interface UserIds {
   job?: number;
   /** The mail helper's user (left out where a test builds the ids by hand). */
   imap?: number;
+  /** The user of a tile's own reader of a file (none in an image without it, or in a test's list). */
+  intake?: number;
   /** The projects' users, project1 first (none in an image without them, or in a test's list). */
   projects?: readonly number[];
   /** The users of the tiles a connector runs, home1 first (none in an image without them). */
@@ -243,6 +245,7 @@ export function readUserIds(passwd = '/etc/passwd', group = '/etc/group'): UserI
     job: ids.get('job'),
     // The mail helper's user: an image has it, a test's list of users may not.
     imap: ids.get('imap'),
+    intake: ids.get('intake'),
     // The projects' users: an image without them, or a test's list, has none.
     ...(projectUids(ids).length ? { projects: projectUids(ids) } : {}),
     ...(numbered(ids, 'home').length ? { homes: numbered(ids, 'home') } : {}),
@@ -381,6 +384,8 @@ interface ContainerExecOptions {
    * answer: its keeper starts it again, and meanwhile that project fails.
    */
   onProjectGone?: (slot: number, user: ExecUser, message: string) => void;
+  /** The same for the service of `intake`: until its keeper has started it again, no tile's reader runs. */
+  onIntakeGone?: (message: string) => void;
   /** board-sh's folder (default the image's). */
   shim?: string;
   /**
@@ -414,6 +419,9 @@ export function keptSlot(user: string): number | null {
   return slot === undefined ? null : Number(slot);
 }
 
+/** Whether the workspace goes on while the user's service is gone, since a keeper starts it again: a project's, and `intake`'s. */
+const keptService = (user: string): boolean => user === 'intake' || keptSlot(user) !== null;
+
 /** The image's Python, which runs the services' client and the helpers. */
 const pythonOf = (opts: ContainerExecOptions) => opts.python ?? '/usr/bin/python3';
 
@@ -428,7 +436,10 @@ export function containerExec(opts: ContainerExecOptions): Exec {
       script: opts.script ?? EXEC_SCRIPT,
       dir: opts.dir,
       user,
-      onUnreachable: slot === null ? (opts.onUnreachable ?? (() => {})) : (gone: ExecUser, message: string) => opts.onProjectGone?.(slot, gone, message),
+      onUnreachable:
+        user === 'intake' ? (_gone: ExecUser, message: string) => opts.onIntakeGone?.(message)
+        : slot === null ? (opts.onUnreachable ?? (() => {}))
+        : (gone: ExecUser, message: string) => opts.onProjectGone?.(slot, gone, message),
       answerWaitMs: opts.answerWaitMs ?? ANSWER_WAIT_MS,
     };
   };
@@ -501,7 +512,7 @@ export function containerExec(opts: ContainerExecOptions): Exec {
         // the service itself), and what is left of a run, a script or a job would then outlive it.
         // Only a restart of the container ends them now. (For a project's users the project fails
         // instead.)
-        if (keptSlot(user) === null) config.onUnreachable(user, `ending every process of ${user} failed: ${error instanceof Error ? error.message : String(error)}`);
+        if (!keptService(user)) config.onUnreachable(user, `ending every process of ${user} failed: ${error instanceof Error ? error.message : String(error)}`);
         throw error;
       }
       if (opts.endSessions && dbUser(user)) await opts.endSessions(user);

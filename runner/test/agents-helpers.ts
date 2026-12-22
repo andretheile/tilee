@@ -155,6 +155,8 @@ export interface AgentRunnerOptions {
   scriptSlot?: ScriptSlot;
   /** The workspace's database (a stand-in; none by default). */
   database?: RunnerOptions['database'];
+  /** The helper of the tiles' own readers (a stand-in; none by default, and then no tile reads a file). */
+  intake?: RunnerOptions['intake'];
 }
 
 /** The record of the agents' time limits, in the home folder. */
@@ -194,6 +196,7 @@ export async function startAgentRunner(ws: AgentWorkspace, hub: MockHub, token: 
     exec: opts.exec,
     allowance: opts.allowance,
     database: opts.database,
+    intake: opts.intake,
   });
   await runner.start();
   cleanups.push(() => runner.stop());

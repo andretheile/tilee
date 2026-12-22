@@ -89,6 +89,8 @@ export interface Trigger {
     | 'db-assistant-table'
     // The board's files for the person's download.
     | 'export'
+    // A file that a tile's own reader reads.
+    | 'intake'
     // A tile's instructions for the assistant, switched off or on again.
     | 'playbook-set'
     // The person looks at their assistants' notes, or changes something there.
@@ -136,6 +138,9 @@ export interface Trigger {
   runTokens?: { builder: string; assistant: string };
   /** `secret-set`, `secret-delete`: the secret's name; `library-take`: the name the copy should get. */
   name?: string;
+  /** `intake`: the file, as the hub holds it, or where the workspace has it already. */
+  upload?: { id: string; name: string; size: number; type: string };
+  file?: string;
   /** `mail-set`: the mail server's name, the additional data of the sealed user name and password. */
   server?: string;
   /** `connect-start`, `connect-code`, `connect-cancel`: the connection. */
@@ -276,6 +281,8 @@ export interface FakeRunnerOptions {
    * real runner does: ok false, and a fresh need-code.
    */
   onCode?: (code: string, login: { id: string; agent: string }, runner: FakeRunner) => Promise<boolean>;
+  /** Plays a tile's own reader for a file from the page, with `readForTile`; none answers when left out. */
+  onIntake?: (trigger: Trigger, runner: FakeRunner) => Promise<void>;
   /** Plays a chat run after `agent-run` was answered, of either conversation, and routine runs. */
   onRun?: (run: Trigger & { run: string }, runner: FakeRunner) => Promise<void>;
   /**
@@ -629,6 +636,26 @@ export class FakeRunner {
   /** Events of a run, as the real runner posts them. */
   async runEvents(run: string, events: RunEvent[]): Promise<void> {
     await this.#call('POST', `/api/workspace/runs/${run}/events`, { events });
+  }
+
+  /**
+   * What a tile's own reader made of a file, as the real runner hands it over with its own token: for the
+   * page's trigger `intake`, or for `bin/board data propose --file` of a run.
+   */
+  async readForTile(asked: Trigger, body: Record<string, unknown>): Promise<{ status: number; body: any }> {
+    const at = asked.type === 'intake' ? `intakes/${asked.id}` : `runs/${asked.run}/intake`;
+    const res = await fetch(`${this.hubUrl}/api/workspace/${at}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${this.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  }
+
+  /** The version of a tile's contents, as the real runner asks for it before it reads a file. */
+  async versionOf(widget: string): Promise<{ data: any; updatedAt: string | null }> {
+    const res = await fetch(`${this.hubUrl}/api/data/${widget}`, { headers: { authorization: `Bearer ${this.token}` } });
+    return (await res.json()) as { data: any; updatedAt: string | null };
   }
 
   /**
@@ -1405,8 +1432,8 @@ export class FakeRunner {
     this.#stream = controller;
     this.#connected = (async () => {
       const res = await fetch(`${this.hubUrl}/api/workspace/triggers`, {
-        // As the real runner says it: it knows folders (runner/src/hub.ts).
-        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'folders' },
+        // As the real runner says it: it knows folders, and what a tile reads by itself (runner/src/hub.ts).
+        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'folders, intake' },
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(`trigger stream answered ${res.status}`);
@@ -1479,6 +1506,12 @@ export class FakeRunner {
       return;
     }
     if (trigger.type === 'db-assistant-grants') return;
+    // What a tile's own reader read: played by the test, with readForTile.
+    if (trigger.type === 'intake') {
+      if (trigger.upload) await this.#fetchFile(trigger.id, trigger.upload.id).catch(() => {});
+      await this.#options.onIntake?.(trigger, this);
+      return;
+    }
     // A source's publish, answered on its own path too.
     if (trigger.type === 'publish') {
       await this.takePublish(trigger).catch(() => {});

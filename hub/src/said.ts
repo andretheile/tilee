@@ -380,6 +380,7 @@ export const HUB_SAID = {
   'library.problem.script_missing': 'widget.json names {command}, which is not in this offer.',
   'library.problem.not_named': 'widget.json does not name this script; an offer holds only the scripts its widget.json names.',
   'library.problem.queries': 'A tile with queries cannot be offered: they would read the database of whoever takes it.',
+  'library.problem.intake': 'A tile with a script of its own that reads files ("intake" in widget.json) cannot be offered yet. Without it, it can.',
   'library.problem.project': 'A tile that runs a project of this workspace cannot be offered: the project would not come with it, and nothing of a project is passed on.',
   'library.problem.project_unknown': 'widget.json names the project {name}, which your workspace does not have.',
   'library.problem.project_repository': 'The project {name} comes from a repository: only a project of packages from PyPI can go with a tile.',

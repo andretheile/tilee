@@ -27,7 +27,7 @@ import { AgentMonitor } from './agents-report.ts';
 import { BoardEditor, DEFAULT_EDIT_TIMINGS, NO_RUNS, type EditTimings } from './board-edit.ts';
 import { commandRunner, type CommandPlace } from './agents/common.ts';
 import { BoardSocket, place, type ScriptPlace } from './board-socket.ts';
-import { AGENT_USER, BINARY_USER, IMAGE_GIT, plainExec, plainSpawn, type Exec, type ExecUser } from './exec.ts';
+import { AGENT_USER, BINARY_USER, IMAGE_GIT, plainExec, plainSpawn, type Exec, type ExecUser, type Spawner } from './exec.ts';
 import type { Adapter, AgentName, RunCommand } from './agents/types.ts';
 import { isAgentName } from './agents/types.ts';
 import { Chat } from './chat.ts';
@@ -39,6 +39,7 @@ import { Notes } from './notes.ts';
 import { TablesAndKept } from './tables-and-kept.ts';
 import { buildExport, exportBody, exportFailedBody } from './export.ts';
 import { Allowance, walkFiles, type AllowanceTimings, type FilesMeasure } from './usage.ts';
+import { Intakes } from './intake.ts';
 import { IMAGE_UPLOAD, Uploads } from './uploads.ts';
 import type { Git } from './git.ts';
 import { HubError, TriggerStream, answerTrigger, postAnswer, takeTrigger, type ConnectStep, type HubClient, type LoginStep, type Trigger, type TriggerResult } from './hub.ts';
@@ -202,6 +203,8 @@ export interface RunnerOptions {
    * (whose key it is encrypted for), the runner keeps no mail.
    */
   mail?: Pick<MailOptions, 'file' | 'withoutUsers' | 'python' | 'testHosts' | 'ca' | 'lookup' | 'closed' | 'bounds'>;
+  /** For tests on one machine: a stand-in for the helper of a tile's reader, started as the runner (intake.ts). Without separate users no tile reads a file. */
+  intake?: { spawner: Spawner; command: string; args?: readonly string[] };
   /** The workspace's database; without it there is none. */
   database?: Database;
   /**
@@ -242,7 +245,7 @@ export interface RunnerOptions {
 
 const NO_AGENTS: TriggerResult = { ok: false, message: 'agents are not set up in this runner' };
 /** Triggers answered on paths of their own, never with POST /api/workspace/triggers/:id/result. */
-const OWN_ANSWER: ReadonlySet<string> = new Set(['db-query', 'db-info', 'job-start', 'job-stop', 'publish', 'project-apply', 'project-remove', 'project-settings', 'export', ...Notes.TRIGGERS, ...TablesAndKept.OWN_ANSWER]);
+const OWN_ANSWER: ReadonlySet<string> = new Set(['db-query', 'db-info', 'job-start', 'job-stop', 'publish', 'project-apply', 'project-remove', 'project-settings', 'export', 'intake', ...Notes.TRIGGERS, ...TablesAndKept.OWN_ANSWER]);
 /**
  * What only reads or sets something for later (a widget's query, the
  * database's view, the agents' access, a pause). The hub sends these to a connected runner whatever
@@ -314,6 +317,8 @@ export class Runner {
   private readonly jobProcesses = new Map<number, string>();
   private readonly database: Database;
   private readonly allowance: Allowance | null;
+  /** The tiles' own readers of files (intake.ts). */
+  private readonly intakes: Intakes;
   /** The tables an assistant may write, and the kept originals. */
   private readonly tablesAndKept: TablesAndKept;
   private readonly notes: Notes;
@@ -682,6 +687,18 @@ export class Runner {
       onGitChange: () => void this.headCheck.request(),
     });
     this.sitesWatcher = new SitesWatcher(this.dir, () => this.uploads.mark('sites'));
+    // Fenced as `intake`, or not at all: a runner without that user reads no file for a tile.
+    this.intakes = new Intakes({
+      dir: this.dir,
+      repo: this.git.files,
+      spawner: this.exec.ids?.intake !== undefined ? this.exec.spawner('intake') : (opts.intake?.spawner ?? null),
+      ...(opts.intake?.command ? { command: opts.intake.command, args: opts.intake.args ?? [] } : {}),
+      hub: this.hub,
+      uploads: this.uploadsFor(opts),
+      account: () => ({ timeZone: this.scheduler.timeZone, language: this.scheduler.language }),
+      log: this.log,
+    });
+    if (this.intakes.able) this.hub.knows.add('intake');
     this.socket = new BoardSocket({
       listen: opts.socket?.listen ?? null,
       listenFd: opts.socket?.listenFd ?? null,
@@ -695,6 +712,7 @@ export class Runner {
       ...this.tablesAndKept.socket(),
       ensureDatabase: () => this.ensureDatabase(),
       endWindow: (widget) => this.scheduler.endWindow(widget),
+      intake: (run, body) => this.intakes.ask(run, body),
       ...(this.mail ? { mail: { ask: (peer, placement, body) => this.mail!.ask(peer, placement, body), connections: (peer, placement) => this.mail!.connections(peer, placement) } } : {}),
       log: this.log,
     });
@@ -1309,6 +1327,9 @@ export class Runner {
           break;
         case 'export':
           result = await this.exportFiles(trigger.id);
+          break;
+        case 'intake':
+          result = await this.intakes.trigger(trigger);
           break;
         default:
           result = Notes.TRIGGERS.has(trigger.type) ? await this.notes.trigger(trigger) : TablesAndKept.TRIGGERS.has(trigger.type) ? await this.tablesAndKept.trigger(trigger) : { ok: false, message: `unknown trigger type "${String(trigger.type)}"` };

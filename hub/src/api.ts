@@ -18,6 +18,7 @@ import { registerPublishIntake, registerSourceRoutes } from './publish-api.ts';
 import { registerChatRoutes } from './chat-api.ts';
 import { registerConnectRoutes } from './connect-api.ts';
 import { registerContentsRoutes } from './contents-api.ts';
+import { registerIntakeRoutes } from './intakes-api.ts';
 import { registerProposedRoutes } from './proposed-api.ts';
 import { registerQueryRoutes } from './db-api.ts';
 import { registerNotesRoutes } from './notes-api.ts';
@@ -196,6 +197,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerContentsRoutes(app, ctx, workspaceWriteRate);
   // What the assistant proposes to put into a tile, and the person's answer.
   registerProposedRoutes(app, ctx, workspaceWriteRate);
+  // A file for a tile that knows its kind: read in the workspace without AI, and proposed.
+  registerIntakeRoutes(app, ctx, workspaceWriteRate);
   // A tile that knows its people.
   registerPeopleRoutes(app, ctx);
   // Questions to the people who have a tile.

@@ -66,7 +66,7 @@ type WidgetBodyCheck =
 
 const bytes = (text: string): number => Buffer.byteLength(text, 'utf8');
 /** The fields of a manifest a published widget never has, each a fault of its own. */
-const NEVER_PUBLISHED = ['refresh', 'connect', 'jobs', 'queries', 'embed', 'site', 'from', 'project'];
+const NEVER_PUBLISHED = ['refresh', 'connect', 'intake', 'jobs', 'queries', 'embed', 'site', 'from', 'project'];
 const MAX_PROBLEMS = 100;
 const BODY_FIELDS = ['files', 'data', 'version'];
 
@@ -77,7 +77,7 @@ const SENTENCES: Record<Exclude<PublishFault, 'widget_json' | 'invalid_json' | '
   site: 'A site is published at /api/publish/sites/<name>, never as a widget.',
   jobs: 'A published widget has no jobs: they would run in the workspace.',
   queries: "A published widget has no queries: they would read the workspace's database.",
-  script: 'A published widget has no refresh or connect script: nothing of it runs in the workspace, and it gets no secret.',
+  script: 'A published widget has no script that refreshes it, connects it or reads files: nothing of it runs in the workspace, and it gets no secret.',
   from: 'Leave "from" out: the hub writes it, with the source and its version.',
   project: 'A published widget names no project: nothing of a workspace\'s project is published.',
   control_characters: 'The title or the description has a control character or one that changes the direction of text.',
@@ -118,7 +118,7 @@ export function manifestFaults(text: string): PublishProblem[] {
   else if (raw.kind === 'embed' || raw.embed !== undefined) out.push(fault('widget.json', null, 'embed'));
   if (raw.jobs !== undefined) out.push(fault('widget.json', null, 'jobs'));
   if (raw.queries !== undefined) out.push(fault('widget.json', null, 'queries'));
-  if (raw.refresh !== undefined || raw.connect !== undefined) out.push(fault('widget.json', null, 'script'));
+  if (raw.refresh !== undefined || raw.connect !== undefined || raw.intake !== undefined) out.push(fault('widget.json', null, 'script'));
   if (raw.from !== undefined) out.push(fault('widget.json', null, 'from'));
   if (raw.project !== undefined) out.push(fault('widget.json', null, 'project'));
   // The title and description, in each language too.

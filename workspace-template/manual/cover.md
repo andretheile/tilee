@@ -93,7 +93,7 @@ board.setNow([
 ```
 
 - At most 3 lines, each one line of plain text of at most 80 characters (no markup, no link); `from` and `until` are a `Date` or an ISO time, `from` left out is "from now on", and `until` is at most 30 days ahead. Cut a long name to fit.
-- A line about something with a deadline says its day in `due`: `'2026-12-24'`, or a `Date` for the viewer's day, such as `{ text: 'Pay the rent', from, until, due: '2026-12-01' }`. Today shows what is overdue first, then what is due today, then the rest. `due` only orders the lines: nothing shows it, and the board never guesses it from the words, so the text still says "due today" or "overdue". Set it to the real deadline, or to the day by which to begin; leave it out where nothing is due (a birthday, an appointment, a forecast), and never set it to be higher up.
+- A line about something with a deadline says its day in `due`: `'2026-12-24'`, or a `Date` for the viewer's day, such as `{ text: 'Pay the rent', from, until, due: '2026-12-01' }`. Today shows what is overdue first, then what is due today, then the rest. `due` only orders the lines: nothing shows it, and the board never guesses it from the words, so the text still says "due today" or "overdue". Set it to the real deadline, or to the day by which to begin; leave it out where nothing is due (a birthday, an appointment, a forecast), and never set it to be higher up. In the look `glaze` a tile that says something due today is yellow whole.
 - A line about something the person ticks off in the tile says in `done` how it is ticked off: which item of which list in the tile's data, and the values it gets. The line then has a round tick in Today, and a press changes the tile without opening it:
 
   ```js
@@ -136,7 +136,7 @@ When a photo, a letter or a table could fill the tile, say so in `widget.json`, 
 
     "takes": "A photo of a meter, or the reading as a number"
 
-The assistant finds the tile by it (`bin/board widgets`), reads the file, and proposes the new contents; the user sees them in the tile and takes them over. So keep the comment that says what the data means exact: the shape, the units, what may be left out. Leave `takes` out where only the tile itself knows what belongs in it.
+The assistant finds the tile by it (`bin/board widgets`), reads the file, and proposes the new contents; the user sees them in the tile and takes them over. So keep the comment that says what the data means exact: the shape, the units, what may be left out. Leave `takes` out where only the tile itself knows what belongs in it. A kind of file that comes again, such as a roster every month, is read by the tile's own script, without the assistant: `intake` in `manual/spreadsheets.md`.
 
 ## Closing
 

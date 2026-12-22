@@ -11,6 +11,7 @@ import { Backdrop, StandardBackdrop } from './components/Backdrop.tsx';
 import { Board } from './components/Board.tsx';
 import { boardTitle, ConnectionIndicator, PageBuildNotice, ReachBanner } from './components/Chrome.tsx';
 import { ExploreView } from './components/Explore.tsx';
+import { FileReadingWindow } from './components/FileReading.tsx';
 import { GalleryView } from './components/Gallery.tsx';
 import { HelpPage } from './components/Help.tsx';
 import { PageView } from './components/PageView.tsx';
@@ -250,12 +251,15 @@ function BoardApp({ path }: { path: string }) {
   const signIn = !wall && board.mode === 'server' && state.login ? <SignInDialog key={state.login.agent} login={state.login} client={client} /> : null;
   // So does a widget's connect script.
   const connect = !wall && board.mode === 'server' && state.connect ? <ConnectDialog key={state.connect.widget} connect={state.connect} client={client} /> : null;
+  // And a file that a tile's own reader reads.
+  const reading = !wall && board.mode === 'server' && state.fileReading ? <FileReadingWindow key={state.fileReading.n} asked={state.fileReading} client={client} state={state} /> : null;
   return (
     <>
       {backdrop}
       <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
       {signIn}
       {connect}
+      {reading}
     </>
   );
 }

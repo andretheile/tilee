@@ -1,13 +1,16 @@
-// A file for a tile: "Add from a file…" in its menu, or a file dropped on it, opens the tile's chat with
-// the file attached and a request in the field (client.takeFiles). The person sends it; the assistant
-// then proposes what it read (Proposed.tsx). Nothing here reads the file.
+// A file for a tile: "Add from a file…" in its menu, or a file dropped on it. One of a kind that the tile
+// reads by itself (`intake` in its widget.json) is read by its own script in the workspace, without the
+// assistant (file-reading.ts). Any other opens the tile's chat with the file attached and a request in the
+// field (client.takeFiles): the person sends it, and the assistant reads it. Either way what was read is
+// proposed (Proposed.tsx). Nothing here reads the file.
 //
 // A drag over the tile's own frame is the frame's, so the tile base says when a file is over a tile that
 // takes none itself (`board:file-drag`), and the drop field is laid over the tile. It goes again when
 // the file leaves, or when nothing is dragged over it any more.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { folderByKey, folderName, type BoardResponse } from '@tilee/hub/shared';
+import { folderByKey, folderName, intakeTakes, type BoardResponse } from '@tilee/hub/shared';
+import { uploadFile } from '../attachments.ts';
 import type { BoardClient } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { shownTitle } from '../tile-names.ts';
@@ -50,8 +53,13 @@ export function useTileFiles(client: BoardClient, board: BoardResponse, name: st
   const titleOf = (widget: string) => shownTitle(board.widgets[widget]?.manifest) ?? widget;
   const inFolder = folder === null ? null : folderByKey(board.board.pinned, folder);
   const chat = inFolder && folder !== null ? { key: folder, title: folderName(inFolder, titleOf) } : { key: name, title: titleOf(name) };
+  const intake = board.widgets[name]?.manifest.intake;
   const take = (files: File[]) => {
-    if (files.length > 0) void client.takeFiles(name, chat, files);
+    const [file] = files;
+    if (!file) return;
+    if (files.length === 1 && intake && intakeTakes(intake, file.name)) {
+      void client.readFile({ tile: name, name: file.name, given: { file, chat }, again: null }, async () => ({ upload: (await uploadFile(file, () => {}).done).id }));
+    } else void client.takeFiles(name, chat, files);
   };
   return {
     choose: () => input.current?.click(),

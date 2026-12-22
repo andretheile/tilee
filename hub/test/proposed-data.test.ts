@@ -39,6 +39,7 @@ function propose(data: unknown, more: Partial<NewProposal> = {}): { id: number; 
     conversation: 'assistant',
     dataVersion: 1,
     changes: { lists: [], other: true },
+    read: null,
     json: JSON.stringify(data),
     ...more,
   });

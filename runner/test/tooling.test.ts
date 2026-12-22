@@ -14,9 +14,10 @@ import { TEMPLATE_DIR, cleanupTmp, commitAll, git, gitEnv, initRepo, memoryLogge
 
 afterEach(cleanupTmp);
 
-/** The worked examples: a connect script, the reference tiles To-do and Weather, a package tile (in git's order). */
+/** The worked examples: a connect script, a tile that reads its file, the reference tiles To-do and Weather, a package tile (in git's order). */
 const EXAMPLES = [
   'examples/connect/connect.mjs', 'examples/connect/refresh.mjs', 'examples/connect/widget.json',
+  'examples/duty-roster/index.html', 'examples/duty-roster/intake.py', 'examples/duty-roster/roster-2027-01-new.xlsx', 'examples/duty-roster/roster-2027-01.xlsx', 'examples/duty-roster/widget.json',
   'examples/package-tile/connect.py', 'examples/package-tile/index.html', 'examples/package-tile/job.py', 'examples/package-tile/refresh.py', 'examples/package-tile/widget.json',
   'examples/todo/index.html', 'examples/todo/widget.json',
   'examples/weather/index.html', 'examples/weather/refresh.mjs', 'examples/weather/widget.json',
@@ -90,7 +91,7 @@ describe('the tooling of an existing workspace', () => {
     expect(git(ws.dir, ws.env, 'log', '--format=%s')).toBe(`${TOOLING_COMMIT}\nInitial board`);
     expect(git(ws.dir, ws.env, 'show', '--name-only', '--format=', 'HEAD').split('\n').sort()).toEqual([...OLDER_CHANGED, ...OLDER_MISSING].sort());
     for (const rel of [...OLDER_CHANGED, ...OLDER_MISSING]) expect(read(ws.dir, rel).equals(template(rel)), rel).toBe(true);
-    for (const rel of ['bin/board', 'examples/connect/connect.mjs', 'examples/connect/refresh.mjs', 'examples/weather/refresh.mjs', 'examples/package-tile/refresh.py', 'examples/package-tile/connect.py', 'examples/package-tile/job.py']) expect(git(ws.dir, ws.env, 'ls-files', '-s', rel), rel).toMatch(/^100755 /);
+    for (const rel of ['bin/board', 'examples/connect/connect.mjs', 'examples/connect/refresh.mjs', 'examples/weather/refresh.mjs', 'examples/duty-roster/intake.py', 'examples/package-tile/refresh.py', 'examples/package-tile/connect.py', 'examples/package-tile/job.py']) expect(git(ws.dir, ws.env, 'ls-files', '-s', rel), rel).toMatch(/^100755 /);
     for (const [rel, before] of untouched) expect(read(ws.dir, rel).equals(before), rel).toBe(true);
     // The user's uncommitted work is neither committed nor lost.
     expect(status(ws)).toEqual(['M widgets/todo/index.html']);
@@ -125,12 +126,17 @@ describe('the tooling of an existing workspace', () => {
       ['tooling.created', 'manual/spreadsheets.md'],
       ['tooling.created', 'manual/playbooks.md'],
       ['tooling.created', 'manual/repair.md'],
+      ['tooling.created', 'examples/duty-roster/widget.json'],
+      ['tooling.created', 'examples/duty-roster/index.html'],
+      ['tooling.created', 'examples/duty-roster/intake.py'],
+      ['tooling.created', 'examples/duty-roster/roster-2027-01.xlsx'],
+      ['tooling.created', 'examples/duty-roster/roster-2027-01-new.xlsx'],
       ['tooling.created', 'examples/package-tile/widget.json'],
       ['tooling.created', 'examples/package-tile/index.html'],
       ['tooling.created', 'examples/package-tile/refresh.py'],
       ['tooling.created', 'examples/package-tile/connect.py'],
       ['tooling.created', 'examples/package-tile/job.py'],
-      ['tooling.committed', 'bin/board,AGENTS.md,ASSISTANT.md,examples/connect/widget.json,examples/connect/connect.mjs,examples/connect/refresh.mjs,examples/todo/widget.json,examples/todo/index.html,examples/weather/widget.json,examples/weather/index.html,examples/weather/refresh.mjs,manual/storage.md,manual/jobs.md,manual/python.md,manual/library.md,manual/sites.md,manual/home.md,manual/routines.md,manual/sources.md,manual/layout.md,manual/look.md,manual/cover.md,manual/phone.md,manual/projects.md,manual/package-tiles.md,manual/spreadsheets.md,manual/playbooks.md,manual/repair.md,examples/package-tile/widget.json,examples/package-tile/index.html,examples/package-tile/refresh.py,examples/package-tile/connect.py,examples/package-tile/job.py'],
+      ['tooling.committed', 'bin/board,AGENTS.md,ASSISTANT.md,examples/connect/widget.json,examples/connect/connect.mjs,examples/connect/refresh.mjs,examples/todo/widget.json,examples/todo/index.html,examples/weather/widget.json,examples/weather/index.html,examples/weather/refresh.mjs,manual/storage.md,manual/jobs.md,manual/python.md,manual/library.md,manual/sites.md,manual/home.md,manual/routines.md,manual/sources.md,manual/layout.md,manual/look.md,manual/cover.md,manual/phone.md,manual/projects.md,manual/package-tiles.md,manual/spreadsheets.md,manual/playbooks.md,manual/repair.md,examples/duty-roster/widget.json,examples/duty-roster/index.html,examples/duty-roster/intake.py,examples/duty-roster/roster-2027-01.xlsx,examples/duty-roster/roster-2027-01-new.xlsx,examples/package-tile/widget.json,examples/package-tile/index.html,examples/package-tile/refresh.py,examples/package-tile/connect.py,examples/package-tile/job.py'],
     ]);
     const record = JSON.parse(read(ws.dir, '.board/tooling.json').toString());
     expect(Object.keys(record.files).sort()).toEqual([...TOOLING_FILES].sort());

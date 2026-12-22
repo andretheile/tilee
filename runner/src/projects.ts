@@ -42,6 +42,7 @@ import type { RepoFiles } from './repo-files.ts';
 import { say, type Sentence } from './said.ts';
 import type { Waiting } from './scheduler.ts';
 import type { Logger } from './log.ts';
+import { askHelper } from './helper.ts';
 import { errorText } from './log.ts';
 import { ProjectProxy, MAX_HOSTS, type SlotPass } from './project-proxy.ts';
 import {
@@ -1519,7 +1520,14 @@ export class ProjectManager {
     this.commandQueues.set(s.slot, queue);
     queue.waiting += 1;
     const request = { program: c.name, args: args as string[], env: this.commandEnv(p, s.slot), timeout_s: COMMAND_SECONDS };
-    const run = queue.tail.then(() => this.commandHelper(spawner, request));
+    const run = queue.tail.then(() =>
+      askHelper(spawner, COMMAND_HELPER, [], request, {
+        what: 'the command helper',
+        timeoutMs: COMMAND_SECONDS * 1000 + COMMAND_GRACE_MS,
+        answerMax: COMMAND_ANSWER_MAX,
+        late: `the command helper did not answer within ${COMMAND_SECONDS} seconds and a little`,
+      }),
+    );
     queue.tail = run.catch(() => {});
     try {
       const answer = await run;
@@ -1565,58 +1573,6 @@ export class ProjectManager {
     const zone = this.opts.account?.().timeZone;
     if (zone) env.BOARD_TIME_ZONE = zone;
     return env;
-  }
-
-  /** One call of the command helper: the request on its standard input, its one JSON answer read within its time and a little. */
-  private commandHelper(spawner: Spawner, request: { timeout_s: number } & Record<string, unknown>): Promise<Record<string, unknown>> {
-    return new Promise((resolve) => {
-      let child: ReturnType<Spawner>;
-      try {
-        child = spawner(COMMAND_HELPER, [], { cwd: '/', env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' }, detached: true, stdio: ['pipe', 'pipe', 'ignore'] });
-      } catch (error) {
-        resolve({ ok: false, code: 'not_started', error: errorText(error) });
-        return;
-      }
-      const chunks: Buffer[] = [];
-      let size = 0;
-      let done = false;
-      const end = () => {
-        try {
-          if (child.pid) process.kill(-child.pid, 'SIGKILL');
-        } catch {
-          // already gone
-        }
-      };
-      const finish = (answer: Record<string, unknown>) => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        resolve(answer);
-      };
-      const timer = setTimeout(() => {
-        end();
-        finish({ ok: false, code: 'no_answer', error: `the command helper did not answer within ${request.timeout_s} seconds and a little` });
-      }, request.timeout_s * 1000 + COMMAND_GRACE_MS);
-      child.stdout?.on('data', (chunk: Buffer) => {
-        size += chunk.length;
-        if (size > COMMAND_ANSWER_MAX) {
-          end();
-          finish({ ok: false, code: 'too_large', error: 'the command helper\'s answer was larger than it may be' });
-        } else chunks.push(chunk);
-      });
-      child.on('error', (error: Error) => finish({ ok: false, code: 'not_started', error: errorText(error) }));
-      child.on('close', () => {
-        try {
-          const answer = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
-          finish(answer && typeof answer === 'object' && !Array.isArray(answer) ? (answer as Record<string, unknown>) : { ok: false, code: 'no_answer', error: 'the command helper gave no answer' });
-        } catch {
-          // A program that ends every process of its user ends the helper too.
-          finish({ ok: false, code: 'no_answer', error: 'the command helper gave no answer (the program may have ended it)' });
-        }
-      });
-      child.stdin?.on('error', () => {});
-      child.stdin?.end(JSON.stringify(request));
-    });
   }
 
   private async envBuild(slot: number, p: RepositoryRecord): Promise<{ ok: true; kind: 'python' | 'node'; lockFile: string; commands: ProjectCommand[]; log: string } | { ok: false; error: string; log: string }> {

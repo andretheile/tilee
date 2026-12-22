@@ -213,24 +213,48 @@ export class Uploads {
         deliveries.push({ attachment, missing: sentence(refusal) });
         continue;
       }
-      try {
-        const got = await this.one(attachment, stopped);
-        deliveries.push({ attachment, path: got.path, size: got.size });
-        written += 1;
-        this.opts.allowance?.added(got.size);
-        log.info('upload.written', { run, upload: attachment.id, path: got.path, size: got.size });
-        await this.opts.hub.deleteUpload(attachment.id).catch((error: unknown) => {
-          // The hub deletes what it still has after a day; the file is in the file space.
-          log.warn('upload.confirm-failed', { run, upload: attachment.id, error: errorText(error) });
-        });
-      } catch (error) {
-        const why = error instanceof Missing ? error.message : `it could not be written (${errorText(error)}).`;
-        log.warn('upload.missing', { run, upload: attachment.id, reason: why });
-        deliveries.push({ attachment, missing: why });
-      }
+      const got = await this.store(attachment, { run }, stopped);
+      if ('path' in got) written += 1;
+      deliveries.push({ attachment, ...got });
     }
-    if (written) void this.opts.allowance?.afterUploads().catch((error: unknown) => log.warn('upload.walk-failed', { error: errorText(error) }));
+    if (written) this.walk();
     return attachmentLines(deliveries);
+  }
+
+  /** Fetches, writes and confirms one file that no run waits for (a tile's own reader does): where it is, or why it is not there. */
+  async deliverOne(attachment: Attachment, fields: Record<string, string>): Promise<{ path: string; size: number } | { missing: string }> {
+    const none = this.noneWhy();
+    if (none) {
+      this.opts.log.warn('upload.none-fetched', { ...fields, files: 1, reason: none });
+      return { missing: none };
+    }
+    const got = await this.store(attachment, fields, () => false);
+    if ('path' in got) this.walk();
+    return got;
+  }
+
+  /** The file space is measured again after files were written, as after a job. */
+  private walk(): void {
+    void this.opts.allowance?.afterUploads().catch((error: unknown) => this.opts.log.warn('upload.walk-failed', { error: errorText(error) }));
+  }
+
+  /** One file into the file space, and its copy at the hub gone. `fields`: what it is for, in the log. */
+  private async store(attachment: Attachment, fields: Record<string, string>, stopped: () => boolean): Promise<{ path: string; size: number } | { missing: string }> {
+    const { log } = this.opts;
+    try {
+      const got = await this.one(attachment, stopped);
+      this.opts.allowance?.added(got.size);
+      log.info('upload.written', { ...fields, upload: attachment.id, path: got.path, size: got.size });
+      await this.opts.hub.deleteUpload(attachment.id).catch((error: unknown) => {
+        // The hub deletes what it still has after a day; the file is in the file space.
+        log.warn('upload.confirm-failed', { ...fields, upload: attachment.id, error: errorText(error) });
+      });
+      return { path: got.path, size: got.size };
+    } catch (error) {
+      const why = error instanceof Missing ? error.message : `it could not be written (${errorText(error)}).`;
+      log.warn('upload.missing', { ...fields, upload: attachment.id, reason: why });
+      return { missing: why };
+    }
   }
 
   /** One file: fetched as a stream into the writer, at most the size the hub named (and 25 MB). */

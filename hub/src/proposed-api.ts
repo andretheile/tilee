@@ -32,9 +32,10 @@ import type { HubContext } from './context.ts';
 import { dataVersionOf, editorsWrite, notShared, rightNow, writeValue, type DataWrite } from './data-write.ts';
 import { apiError, bodyMax, MAX_DATA_BYTES, readBody, readCapped } from './http.ts';
 import { noticesChanged } from './notice-events.ts';
-import { proposedChanges, sourceLine, type ProposedRecord } from './proposed-data.ts';
+import type { RunProposer } from './chat.ts';
+import { proposedChanges, sourceLine, type NewProposal, type ProposedRecord } from './proposed-data.ts';
 import { sharedWidget } from './shares.ts';
-import { parseWidgetRef, WIDGET_NAME_PATTERN, type ProposedContents, type ProposedLookResponse, type ProposedResponse } from './shared/types.ts';
+import { parseWidgetRef, UNSURE_SHOWN, WIDGET_NAME_PATTERN, type DataChanges, type ProposedContents, type ProposedLookResponse, type ProposedResponse } from './shared/types.ts';
 
 const MAX_BODY_BYTES = 1024;
 /** The contents, and room for what else a proposal says. */
@@ -72,8 +73,9 @@ export async function proposedTo(ctx: HubContext, user: string): Promise<Propose
   };
   return Promise.all(
     ctx.store.proposed(user).map(async (made): Promise<ProposedContents> => {
-      const { id, tile, at, from, run, conversation, routine, changes } = made;
-      const facts = { id, tile, at, from, run, conversation, ...(routine ? { routine } : {}), changes };
+      const { id, tile, at, from, run, conversation, routine, changes, read } = made;
+      const unsure = read?.unsure && { names: read.unsure.names.slice(0, UNSURE_SHOWN), count: read.unsure.count };
+      const facts = { id, tile, at, from, run, conversation, ...(routine ? { routine } : {}), changes, ...(unsure ? { unsure } : {}), ...(read ? { reader: true as const } : {}) };
       if (made.state !== 'open' && made.state !== 'taken') return { ...facts, state: made.state };
       const asked = tiles.get(tile) ?? tileNow(tile);
       tiles.set(tile, asked);
@@ -90,6 +92,77 @@ export async function proposedTo(ctx: HubContext, user: string): Promise<Propose
   );
 }
 
+/** The person's open pages, and their devices, hear that a proposal came or was answered. */
+function proposedMoved(ctx: HubContext, user: string): void {
+  ctx.bus.publish(user, { event: 'proposed', data: {} });
+  noticesChanged(ctx.bus, user);
+}
+
+/** The write of `tile` that the request's account may make now, or the refusal. */
+async function proposedWrite(ctx: HubContext, c: Context<Env>, tile: string): Promise<Omit<DataWrite, 'writer' | 'base'> | Response> {
+  const ref = parseWidgetRef(tile);
+  let write: Omit<DataWrite, 'writer' | 'base'>;
+  if (ref) {
+    const editors = await editorsWrite(ctx, c, ref.owner, ref.name);
+    if (!editors) return notShared(c);
+    write = editors;
+  } else {
+    if (!WIDGET_NAME_PATTERN.test(tile)) return apiError(c, 400, 'invalid_widget_name', 'widget is the name of a tile, or @owner/name');
+    if (!(await ctx.boards.widgetExists(c.get('user'), tile))) return apiError(c, 404, 'unknown_widget', `there is no widget "${tile}" on your board`);
+    write = ownWrite(ctx, c, tile);
+  }
+  return (await rightNow(ctx, write)) ?? write;
+}
+
+const tooLarge = (c: Context) => apiError(c, 413, 'payload_too_large', 'data must be at most 1 MB of JSON');
+
+/** What is proposed for a tile: the whole new contents, made from the version `base`, and from what. */
+export interface Proposal extends Pick<NewProposal, 'base' | 'from' | 'read'> {
+  widget: string;
+  data: unknown;
+}
+/** Who proposes: a run, or a reader the page started. `room` false: nothing is proposed. */
+interface Proposer extends Pick<NewProposal, 'run' | 'routine' | 'conversation'> {
+  room?: () => boolean;
+}
+
+/** Keeps new contents for one of the account's tiles, for the person to take over, and tells the pages; or the refusal. */
+export async function proposeContents(ctx: HubContext, c: Context<Env>, by: Proposer, { widget, base, data, read, ...made }: Proposal): Promise<{ id: number; changes: DataChanges | null; replaced: number } | Response> {
+  const user = c.get('user');
+  if (data === undefined) return apiError(c, 400, 'invalid_body', 'data is the whole new contents of the tile');
+  const json = JSON.stringify(data);
+  if (Buffer.byteLength(json, 'utf8') > MAX_DATA_BYTES) return tooLarge(c);
+  const from = sourceLine(made.from);
+  if (from === '') return apiError(c, 400, 'invalid_body', 'from says what the contents came from, such as the name of a file');
+  const write = await proposedWrite(ctx, c, widget);
+  if (write instanceof Response) return write;
+  const ref = parseWidgetRef(widget);
+  if (!ref) {
+    const { widgets } = await ctx.boards.load(user, 'draft');
+    const kind = Object.hasOwn(widgets, widget) ? widgets[widget]!.manifest.kind : undefined;
+    if (kind === 'embed' || kind === 'site') return apiError(c, 409, 'no_contents', `"${widget}" shows a page and has no data of its own`);
+  }
+  const dataVersion = await dataVersionOf(ctx, write.owner, write.widget, ref ? 'published' : 'draft');
+  const current = ctx.store.get(write.owner, write.widget);
+  if (base !== (current?.updatedAt ?? null)) return apiError(c, 409, 'changed', 'the tile changed since the version the new contents were made from; read it again');
+  const changes = proposedChanges(current?.json ?? null, data);
+  if (changes === 'same') return apiError(c, 409, 'nothing_changes', 'the tile holds exactly this already');
+  if (by.room && !by.room()) return apiError(c, 409, 'too_many', 'this run proposed changes for as many tiles as one answer can show');
+  const kept = ctx.store.propose(user, { tile: widget, base, from, run: by.run, routine: by.routine, conversation: by.conversation, dataVersion, changes, read, json });
+  proposedMoved(ctx, user);
+  return { id: kept.id, changes, replaced: kept.replaced };
+}
+
+/** The same in the name of a run: the card stands under its answer, and one that has no room for one more proposes nothing. */
+export async function proposeInRun(ctx: HubContext, c: Context<Env>, { run, channel, routine, conversation }: { run: string } & RunProposer, proposal: Proposal): Promise<Response> {
+  const user = c.get('user');
+  const { chat } = ctx.server!;
+  const kept = await proposeContents(ctx, c, { run, routine, conversation, room: () => chat.roomForProposal(user, run, proposal.widget) }, proposal);
+  if (kept instanceof Response) return kept;
+  chat.proposedContents(user, run, { id: kept.id, tile: proposal.widget });
+  return c.json({ ...kept, channel }, 201);
+}
+
 /** `workspaceWriteRate` counts what a run proposes with its writes of data (api.ts). */
 export function registerProposedRoutes(app: Hono<Env>, ctx: HubContext, workspaceWriteRate: (c: Context<Env>) => Response | null): void {
   if (!ctx.server) return;
@@ -98,27 +171,8 @@ export function registerProposedRoutes(app: Hono<Env>, ctx: HubContext, workspac
   const notKept = (c: Context) => apiError(c, 404, 'not_kept', 'this proposed change is no longer kept');
   const answered = (c: Context) => apiError(c, 409, 'answered', 'this proposed change was answered already');
 
-  /** The person's open pages, and their devices, hear that a proposal came or was answered. */
-  const tellPages = (user: string): void => {
-    ctx.bus.publish(user, { event: 'proposed', data: {} });
-    noticesChanged(ctx.bus, user);
-  };
-
-  /** The write of `tile` that the request's account may make now, or the refusal. */
-  const writeOf = async (c: Context<Env>, tile: string): Promise<Omit<DataWrite, 'writer' | 'base'> | Response> => {
-    const ref = parseWidgetRef(tile);
-    let write: Omit<DataWrite, 'writer' | 'base'>;
-    if (ref) {
-      const editors = await editorsWrite(ctx, c, ref.owner, ref.name);
-      if (!editors) return notShared(c);
-      write = editors;
-    } else {
-      if (!WIDGET_NAME_PATTERN.test(tile)) return apiError(c, 400, 'invalid_widget_name', 'widget is the name of a tile, or @owner/name');
-      if (!(await ctx.boards.widgetExists(c.get('user'), tile))) return apiError(c, 404, 'unknown_widget', `there is no widget "${tile}" on your board`);
-      write = ownWrite(ctx, c, tile);
-    }
-    return (await rightNow(ctx, write)) ?? write;
-  };
+  const tellPages = (user: string): void => proposedMoved(ctx, user);
+  const writeOf = (c: Context<Env>, tile: string) => proposedWrite(ctx, c, tile);
 
   app.post('/api/workspace/runs/:run/propose', async (c) => {
     const run = c.get('run');
@@ -128,9 +182,8 @@ export function registerProposedRoutes(app: Hono<Env>, ctx: HubContext, workspac
     if (!made) return apiError(c, 404, 'unknown_run', 'there is no such run');
     const tooMany = workspaceWriteRate(c);
     if (tooMany) return tooMany;
-    const tooLarge = () => apiError(c, 413, 'payload_too_large', 'data must be at most 1 MB of JSON');
     const text = await readCapped(c.req.raw, MAX_PROPOSAL_BYTES);
-    if (text === null) return tooLarge();
+    if (text === null) return tooLarge(c);
     let raw: unknown;
     try {
       raw = JSON.parse(text);
@@ -139,33 +192,9 @@ export function registerProposedRoutes(app: Hono<Env>, ctx: HubContext, workspac
     }
     const parsed = proposeSchema.safeParse(raw);
     if (!parsed.success) return apiError(c, 400, 'invalid_body', parsed.error.issues[0]?.message ?? 'invalid body');
-    const { widget, base, data } = parsed.data;
-    if (data === undefined) return apiError(c, 400, 'invalid_body', 'data is the whole new contents of the tile');
-    const json = JSON.stringify(data);
-    if (Buffer.byteLength(json, 'utf8') > MAX_DATA_BYTES) return tooLarge();
-    const from = sourceLine(parsed.data.from);
-    if (from === '') return apiError(c, 400, 'invalid_body', 'from says what the contents came from, such as the name of a file');
-
-    const ref = parseWidgetRef(widget);
-    if (ref && made.routine !== null) return apiError(c, 403, 'own_tiles_only', "a routine proposes changes of the user's own tiles only");
-    const write = await writeOf(c, widget);
-    if (write instanceof Response) return write;
-    if (!ref) {
-      const { widgets } = await ctx.boards.load(user, 'draft');
-      const kind = Object.hasOwn(widgets, widget) ? widgets[widget]!.manifest.kind : undefined;
-      if (kind === 'embed' || kind === 'site') return apiError(c, 409, 'no_contents', `"${widget}" shows a page and has no data of its own`);
-    }
-    const dataVersion = await dataVersionOf(ctx, write.owner, write.widget, ref ? 'published' : 'draft');
-    const current = ctx.store.get(write.owner, write.widget);
-    if (base !== (current?.updatedAt ?? null)) return apiError(c, 409, 'changed', 'the tile changed since the version the new contents were made from; read it again');
-    const changes = proposedChanges(current?.json ?? null, data);
-    if (changes === 'same') return apiError(c, 409, 'nothing_changes', 'the tile holds exactly this already');
-    // Its card first: a run that has no room for one more proposes nothing.
-    if (!server.chat.roomForProposal(user, run.id, widget)) return apiError(c, 409, 'too_many', 'this run proposed changes for as many tiles as one answer can show');
-    const kept = ctx.store.propose(user, { tile: widget, base, from, run: run.id, routine: made.routine, conversation: made.conversation, dataVersion, changes, json });
-    server.chat.proposedContents(user, run.id, { id: kept.id, tile: widget });
-    tellPages(user);
-    return c.json({ id: kept.id, changes, replaced: kept.replaced, channel: made.channel }, 201);
+    const { widget, base, from, data } = parsed.data;
+    if (parseWidgetRef(widget) && made.routine !== null) return apiError(c, 403, 'own_tiles_only', "a routine proposes changes of the user's own tiles only");
+    return proposeInRun(ctx, c, { run: run.id, ...made }, { widget, base, from, data, read: null });
   });
 
   app.get('/api/proposed', async (c) => c.json({ proposed: await proposedTo(ctx, c.get('user')) } satisfies ProposedResponse));

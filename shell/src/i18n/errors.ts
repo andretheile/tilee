@@ -216,6 +216,9 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   read_only: () => t('This is read-only for you.'),
   // A line of Today that was finished there.
   line_changed: () => t('This has changed. Open the tile.'),
+  // A file for a tile that reads its kind by itself.
+  no_reader: () => t('The tile does not read this kind of file by itself any more.'),
+  intake_busy: () => t('Other files are still being read. Try again in a moment.'),
   // A change of a tile that the assistant proposed.
   not_kept: () => t('This is no longer kept.'),
   line_not_kept: () => t('This can no longer be undone from Today. Open the tile.'),

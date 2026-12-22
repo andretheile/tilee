@@ -1,0 +1,151 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; gap: 10px; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  .lead, .more { margin: 0; }
+  .lead span { display: block; font-size: var(--t-m); font-weight: 400; }
+  /* The cover: the next duty, then as many of the days after it as fit. Opened: the whole month with a
+     note on each day, whose line it is, and what the codes mean. */
+  .day { flex: none; width: 7.5em; }
+  .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .what small { display: block; font-size: var(--t-s); color: var(--board-muted); }
+  .note { flex: 1; min-width: 0; }
+  h2 { margin: 6px 0 0; }
+  /* A code nobody explained yet puts this list first; else it follows the month. */
+  #meanings.known { order: 1; }
+  .code { display: grid; grid-template-columns: 3em minmax(0, 1fr) 5em 5em; gap: var(--t-gap-s); align-items: center; }
+  .code .t-field { min-width: 0; width: 100%; }
+  @media (max-width: 420px) {
+    .code { grid-template-columns: 3em 1fr 1fr; }
+    .code .meaning { grid-column: 2 / -1; }
+    .code .from { grid-column: 2; }
+    .day { width: 5.5em; }
+  }
+  .error { font-size: var(--t-s); color: var(--board-danger); }
+  body.read-only .own { display: none; }
+  @media (max-height: 130px) { #next, #more { display: none; } }
+</style>
+</head>
+<body>
+<p class="lead t-lead" id="lead" hidden></p>
+<ul class="t-cover" id="next" aria-label="Next duties"></ul>
+<p class="more t-cover t-muted" id="more" hidden></p>
+<div class="t-empty" id="empty" hidden><strong id="empty-title"></strong><span class="t-cover">Open it to say whose duties it shows.</span><span class="t-detail" id="empty-hint"></span></div>
+<label class="own t-detail"><span class="t-label">Whose line of the roster</span>
+  <input class="t-field" id="name" maxlength="80" placeholder="Robin Sommer" autocomplete="off"></label>
+<div class="error" id="error" role="status" hidden></div>
+<section class="t-detail" id="meanings" hidden><h2 class="t-label">What the codes mean</h2><ul id="codes"></ul></section>
+<section class="t-detail" id="month" hidden><h2 class="t-label" id="month-title">Duties</h2><ul id="days"></ul></section>
+<script>
+  // Data (dataVersion 1): { "name": string, "codes": [{ "id": "F", "name": "Early", "from": "07:00", "to": "15:30" }],
+  //   "days": [{ "id": "2027-01-05", "code": "F", "label": "5 Jan F", "note": string }] }
+  // `code` and `label` of a day come from the roster (intake.py); `name`, `codes` and `note` are typed here.
+  const $ = (id) => document.getElementById(id);
+  const make = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
+  const today = () => new Date().toLocaleDateString('en-CA');
+  const dayWords = (id) => {
+    const [y, m, d] = id.split('-').map(Number);
+    return new Intl.DateTimeFormat(board.locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(y, m - 1, d));
+  };
+
+  // Never changes `data`; a missing field is empty.
+  const read = (data) => ({
+    ...data,
+    name: typeof data?.name === 'string' ? data.name : '',
+    codes: (Array.isArray(data?.codes) ? data.codes : []).filter((c) => c && typeof c.id === 'string'),
+    days: (Array.isArray(data?.days) ? data.days : []).filter((d) => d && /^\d{4}-\d\d-\d\d$/.test(d.id)),
+  });
+  // Each change is a function of what is stored now, so nobody's change is lost.
+  const change = (fn) => board.update((data) => fn(read(data))).catch((err) => {
+    $('error').textContent = `Could not save: ${err && err.message ? err.message : err}`;
+    $('error').hidden = false;
+    draw(board.data);
+  });
+  const withNote = (id, note) => (all) => ({ ...all, days: all.days.map((d) => (d.id === id ? { ...d, note } : d)) });
+  const withCode = (id, values) => (all) => ({
+    ...all,
+    codes: all.codes.some((c) => c.id === id) ? all.codes.map((c) => (c.id === id ? { ...c, ...values } : c)) : [...all.codes, { id, name: '', from: '', to: '', ...values }],
+  });
+
+  /** "Early, 07:00 to 15:30"; a code nobody explained stays as it is, with a question mark. */
+  function duty(code, codes) {
+    const known = codes.find((c) => c.id === code && c.name);
+    if (!known) return { text: code ? `${code} ?` : 'Off', time: '' };
+    return { text: known.name, time: known.from && known.to ? `${known.from} to ${known.to}` : '' };
+  }
+
+  function field(className, value, label, save, placeholder = '') {
+    const input = make('input', `t-field ${className}`);
+    Object.assign(input, { value, placeholder, maxLength: 100, disabled: board.readOnly === true });
+    input.setAttribute('aria-label', label);
+    input.addEventListener('change', () => save(input.value.trim()));
+    return input;
+  }
+
+  function row(day, codes, full) {
+    const li = make('li', 't-row');
+    const { text, time } = duty(day.code, codes);
+    const what = make('span', 'what', text);
+    const small = [time, full ? '' : day.note].filter(Boolean).join(' · ');
+    if (small) what.append(make('small', '', small));
+    li.append(make('span', 'day', dayWords(day.id)), what);
+    if (full) li.append(field('note', day.note ?? '', `Note for ${dayWords(day.id)}`, (note) => change(withNote(day.id, note)), 'Note'));
+    return li;
+  }
+
+  function codeRow(code) {
+    const li = make('li', 't-row code');
+    const save = (key) => (value) => change(withCode(code.id, { [key]: value }));
+    li.append(
+      make('b', '', code.id),
+      field('meaning', code.name ?? '', `What ${code.id} means`, save('name'), 'What it means'),
+      field('from', code.from ?? '', `${code.id} begins`, save('from'), 'From'),
+      field('to', code.to ?? '', `${code.id} ends`, save('to'), 'To'),
+    );
+    return li;
+  }
+
+  function draw(data) {
+    // Not under somebody's hands: it is drawn when they leave the field, whose change comes back here.
+    if (document.activeElement?.matches('#codes input, #days input') && document.hasFocus()) return void document.activeElement.addEventListener('blur', () => draw(board.data), { once: true });
+    const { name, codes, days } = read(data);
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    if (document.activeElement !== $('name')) $('name').value = name;
+    const coming = days.filter((d) => d.id >= today() && d.code);
+    const [first, ...rest] = coming;
+    $('lead').hidden = days.length === 0;
+    $('lead').replaceChildren();
+    if (first) {
+      const { text, time } = duty(first.code, codes);
+      $('lead').append(text, make('span', 't-muted', [first.id === today() ? 'Today' : dayWords(first.id), time, first.note].filter(Boolean).join(' · ')));
+    } else $('lead').textContent = 'No duty ahead';
+    board.fitRows($('next'), rest, (d) => row(d, codes, false), (n) => {
+      $('more').hidden = n === 0;
+      $('more').textContent = `+ ${n} more`;
+    });
+    // Codes nobody explained yet come first, to be explained here.
+    const open = [...new Set(days.map((d) => d.code))].filter((id) => id && !codes.some((c) => c.id === id && c.name));
+    $('codes').replaceChildren(...[...open.map((id) => codes.find((c) => c.id === id) ?? { id }), ...codes.filter((c) => c.name)].map(codeRow));
+    $('meanings').hidden = days.length === 0;
+    $('meanings').className = open.length ? 't-detail' : 't-detail known';
+    $('days').replaceChildren(...days.map((d) => row(d, codes, true)));
+    $('month').hidden = days.length === 0;
+    $('empty').hidden = days.length > 0;
+    $('empty-title').textContent = 'No duties yet';
+    $('empty-hint').textContent = name ? 'Now add the roster with "Add from a file…" in this tile\'s menu.' : 'Type whose line of the roster it should read, then add the file from this tile\'s menu.';
+    document.body.classList.toggle('is-empty', data !== null && days.length === 0 && name !== '');
+  }
+
+  $('name').addEventListener('change', () => change((all) => ({ ...all, name: $('name').value.trim() })));
+  board.onData((data) => {
+    $('error').hidden = true;
+    draw(data);
+  });
+</script>
+</body>
+</html>

@@ -2,6 +2,7 @@
 // owner, one shared widget on its own, and the user's lists with the lists they are on and the log
 // of their audience changes.
 
+import { BarOrnament } from './Ornament.tsx';
 import { MarkNotice } from './People.tsx';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { parseWidgetRef, type BoardResponse, type MemberOf, type OwnedList, type SharedWidget, type SharesResponse, type ThemeTokens } from '@tilee/hub/shared';
@@ -70,7 +71,7 @@ function SubPage({ board, tokens, state, client, current, children, sheet = null
   const chat = usePageChat({ board, state, client, tokens });
   return (
     <div className="page page-sub" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
-      <TopBar bar={bar} board={board} state={state} client={client} place={current} heading={<BackToBoard board={board} />} chat={sheetOpen ? null : chat.bar} onFirstSteps={firstSteps(state, client)} />
+      <TopBar bar={bar} board={board} state={state} client={client} place={current} heading={<BackToBoard board={board} />} ornament={<BarOrnament board={board} tokens={tokens} />} chat={sheetOpen ? null : chat.bar} onFirstSteps={firstSteps(state, client)} />
       <ActingBanner state={state} client={client} />
       {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
       <MarkNotice notice={state.markNotice} client={client} settingsHref={settingsPath('people')} />

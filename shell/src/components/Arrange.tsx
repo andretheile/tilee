@@ -92,10 +92,12 @@ interface ArrangeBarProps {
   narrow?: boolean;
   /** On a narrow screen, the board stood in today's order when arranging began: the note says that today's order ends. */
   dayOrderEnds?: boolean;
+  /** The look shows the day over the first tiles (looks.ts, `dayColumns`); arranging shows them where they are. */
+  dayCovers?: boolean;
 }
 
 /** What arrange mode is, Close gaps and Done; for the page, the tray of the widgets that are not on it. */
-export function ArrangeBar({ board, layout, folderName = null, online, waiting = false, announcement, onAdd, onDone, target, onTarget, pageWidgets = [], onFollowBoard, onCloseGaps, narrow = false, dayOrderEnds = false }: ArrangeBarProps) {
+export function ArrangeBar({ board, layout, folderName = null, online, waiting = false, announcement, onAdd, onDone, target, onTarget, pageWidgets = [], onFollowBoard, onCloseGaps, narrow = false, dayOrderEnds = false, dayCovers = false }: ArrangeBarProps) {
   const onPage = target === 'page';
   // The height of what stays in view, for what the keyboard's focus scrolls to (styles.css): the whole
   // bar under the board's own, or on a narrow screen its first row, which holds Done.
@@ -147,6 +149,7 @@ export function ArrangeBar({ board, layout, folderName = null, online, waiting =
       </span>
       {/* On a touch screen (styles.css): a swipe scrolls, so a tile is held first. */}
       <span className="arrange-hint-touch">{t('Hold a tile a moment, then drag it to move it; drag its corner to resize it.')}</span>
+      {dayCovers && <> {t('In this look the day stands at the top left. What it covers moves down.')}</>}
     </>
   );
   const follow = onPage && onFollowBoard && (
@@ -282,7 +285,9 @@ export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, on
     const style = grid ? getComputedStyle(grid) : null;
     const gap = style ? parseFloat(style.columnGap) || 0 : 16;
     const width = grid?.getBoundingClientRect().width ?? 1200;
-    return { col: (width - gap * (GRID_COLUMNS - 1)) / GRID_COLUMNS + gap, row: GRID_ROW_HEIGHT + gap };
+    // A look may have rows of its own height (`--row`).
+    const row = (style && parseFloat(style.gridAutoRows)) || GRID_ROW_HEIGHT;
+    return { col: (width - gap * (GRID_COLUMNS - 1)) / GRID_COLUMNS + gap, row: row + gap };
   };
 
   // Over a folder's cover nothing makes room: the cover stays under the pointer, which may let go there.

@@ -63,7 +63,7 @@
 # request is taken only from a process that descends from one of them. Without it the commands of an
 # assistant run could run as work, and so with the builder run's rights.
 #
-# Most services (work, quiet, script, job, a connector's tile users, a project's users and its
+# Most services (work, quiet, script, job, intake, a connector's tile users, a project's users and its
 # command users; board-start, KEEPERS) run with their user as the effective id only and a keeper's id
 # as the real and saved one, so that no process of their user can signal, stop or trace them or their
 # handlers; what they start is their user alone (spawn), and a child that is their user alone ends
@@ -108,6 +108,9 @@ MAIL = '/opt/board/runner/exec/board-mail'
 # The command helper, the one program the runner may have a project's command user (projcmd<n>)
 # start, by its full path.
 COMMAND = '/opt/board/runner/exec/board-command'
+# The helper that runs a tile's own reader of a file, the one program the runner may have `intake`
+# start, by its full path.
+INTAKE = '/opt/board/runner/exec/board-intake'
 # How long ending every process of a user may take before it says what is left.
 END_ALL_SECONDS = 10
 # Codex's environment, which its bridge (board-codex-env) asks work or quiet to start: the image's
@@ -804,8 +807,8 @@ def serve(service, policy, base=DIR, ready=None, listener=None):
     """
     Listens as `service`. policy: {'run': set of uids that may start programs, 'git': uids that may
     start git only, 'helper': uids that may start the repo's helper only, 'mail': uids that may start
-    the mail helper only, 'command': uids that may start the command helper only, 'end-all': uids that may
-    end every process of this user, 'roots': uids that name the processes a 'run' request must
+    the mail helper only, 'command': uids that may start the command helper only, 'intake': uids that
+    may start the helper of a tile's reader only, 'end-all': uids that may end every process of this user, 'roots': uids that name the processes a 'run' request must
     descend from (and with it, that the check applies), 'idle-end': True to end every process of this
     user whenever its last handler has ended, 'fresh': True to start every run with an empty home
     (the top of this file)}. `ready` is called once the socket listens.
@@ -1070,11 +1073,12 @@ def may_start(allowed, argv0):
     Whether a caller with these rights may have the service start `argv0`: anything with "run",
     with "git" only the image's git by its full path (not a program of that name elsewhere), with
     "helper" only the repo's helper by its full path, and the writer of attached files, with
-    "mail" only the mail helper by its full path, and with "command" only the command helper by its
-    full path.
+    "mail" only the mail helper by its full path, with "command" only the command helper by its full
+    path, and with "intake" only the helper of a tile's reader by its full path.
     """
     return ('run' in allowed or ('git' in allowed and argv0 == GIT) or ('helper' in allowed and argv0 in (HELPER, UPLOAD))
-            or ('mail' in allowed and argv0 == MAIL) or ('command' in allowed and argv0 == COMMAND))
+            or ('mail' in allowed and argv0 == MAIL) or ('command' in allowed and argv0 == COMMAND)
+            or ('intake' in allowed and argv0 == INTAKE))
 
 
 def is_exec_server(argv):
@@ -1101,7 +1105,7 @@ def handle(service, conn, uid, allowed, early=None, roots=None, notes=None, fres
         problem = 'a request carries one descriptor for each number in "fds" (exactly three without it)'
     if not problem and not may_start(allowed, req['argv'][0]):
         # The runner asks work for the image's git and nothing else.
-        only = MAIL if 'mail' in allowed else COMMAND if 'command' in allowed else None
+        only = MAIL if 'mail' in allowed else COMMAND if 'command' in allowed else INTAKE if 'intake' in allowed else None
         problem = (f'uid {uid} may start only {only} as {service}, not {req["argv"][0][:200]}' if only
                    else f'uid {uid} may start only {GIT} as {service}, not {req["argv"][0][:200]} (nor anything but {HELPER}, the repo\'s helper, and {UPLOAD})')
     reason = None
