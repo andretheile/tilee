@@ -329,7 +329,7 @@ export const helpEn: HelpWriter = (f) => {
           list(
             'What your assistant adds to the page stays yours until you show it. A link to a page they do not see is left out, and nothing says that there was one; once you show them that page too, the link is there with its words.',
             `What you correct yourself they see at once. What your assistant changes waits for your yes under ${b(t('To check'))}; until then they see the older words.`,
-            `They can only look. They are asked once, in ${b(t('Notices'))} and with no notification on a phone, and can say no, also for good.`,
+            `They can only look. They are asked once, in ${b(t('Notices'))} on their board; no phone rings for it. They can say no, also for good.`,
             'So that they can look while your workspace sleeps, the server keeps a copy of what you show, and deletes it when you stop. What they or their assistant noted from it stays with them.',
           ),
           `What others show you stands in the tile ${b(t('Memory'))} in a field with their name, each page with a broken outline. You can link it with your own pages: ask your assistant to, or press ${b(t('The same as a page of mine…'))} on it. Such a link is in your notes, and only you see it. ${b(t('Shared with me'))} lists what others show you, also without a workspace, and what you show to whom.`,
