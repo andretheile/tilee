@@ -126,7 +126,7 @@ export const HELP_DEPENDS: Record<HelpPartId, readonly (keyof HelpFacts)[]> = {
   gallery: ['galleryProposals'],
   arranging: [],
   folders: [],
-  agent: ['ownComputer', 'mailboxes'],
+  agent: ['ownComputer', 'managedOnRequest', 'mailboxes'],
   chats: [],
   now: ['mail', 'telegram', 'devices'],
   notices: ['devices'],

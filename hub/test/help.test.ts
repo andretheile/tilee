@@ -248,6 +248,13 @@ describe('true for this server', () => {
         else expect(text.parts['own-computer'].body, said).toContain(own);
         const managed = language === 'de' ? de['Get a workspace on this server'] : 'Get a workspace on this server';
         expect(text.parts['own-computer'].body.includes(managed), said).toBe(options.workspaceMode === 'hybrid');
+        // Connecting an AI from the First steps card, by where its workspace comes from: made on request, on the person's own computer, or there already.
+        const shownAs = (key: keyof typeof de) => (language === 'de' ? de[key] : key);
+        const agent = text.parts.agent.body;
+        expect(agent, `${said}: the offer`).toContain(shownAs('Want tiles made just for you?'));
+        expect(/minute/i.test(agent), `${said}: the server makes the workspace`).toBe(options.workspaceMode === 'hybrid');
+        expect(agent.includes(shownAs('Show me the steps')), `${said}: a workspace of one's own first`).toBe(options.workspaceMode === 'byo');
+        expect(text.parts['own-computer'].body.includes(shownAs('Keep my board here')), `${said}: the way back`).toBe(options.workspaceMode !== 'provisioned');
         const signup = language === 'de' ? de['Create a board'] : 'Create a board';
         expect(text.parts.account.body.includes(signup), said).toBe(options.registration === 'open' && options.codes);
         // A tile's lines for the phone: spoken of where Telegram or notifications on devices reach it, in words that fit what there is.
