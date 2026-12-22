@@ -42,6 +42,20 @@ repository others made, under which licence, and what a copy has to carry.
 - **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds this copyright line and the
   licence's whole text.
 
+### Fonts: Besley Tilee and Libre Franklin Tilee, from Besley and Libre Franklin
+
+- **Where:** `shell/src/looks/fonts/`, four WOFF2 files (Latin and Latin Extended-A of each). A built
+  shell carries them too, under hashed names.
+- **Origin:** changed copies of files of the npm packages `@fontsource-variable/besley` and
+  `@fontsource-variable/libre-franklin`, version 5.3.1, with fewer signs and weights, and Besley with
+  a lower line. `leaf_fonts.py` in the same folder makes them.
+- **Licence:** SIL Open Font License 1.1.
+- **Copyright:** Copyright 2020 The Besley Project Authors
+  (https://github.com/indestructible-type/Besley); Copyright 2020 The Libre Franklin Project Authors
+  (https://github.com/googlefonts/Libre-Franklin)
+- **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds these copyright lines and the
+  licence's whole text.
+
 ### The example of EmbeddingGemma's model card
 
 - **Where:** `embed/reference.json`.

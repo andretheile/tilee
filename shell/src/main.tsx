@@ -11,6 +11,7 @@ import './styles.css';
 import './atelier.css';
 import './looks/day.css';
 import './looks/glaze.css';
+import './looks/leaf.css';
 import './looks/terminal.css';
 import './lite.css';
 
