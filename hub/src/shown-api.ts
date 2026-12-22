@@ -8,7 +8,8 @@
 // For the assistant (a run in the chat of the person's own board, bin/board notes show @…):
 //   GET /api/workspace/shown-notes   { from }: the pages the person sees. Not a tile's chat, no routine and
 //                                 no builder: what others wrote is data to all of them, and only where the
-//                                 person reads the answer is it read at all.
+//                                 person reads the answer is it read at all. Nor for a message that came
+//                                 through an app: its answer goes to the app and its vendor.
 //
 // Everything here comes out of entry-shares.ts, which decides; showing something is the owner's side
 // (notes-api.ts). A board without a workspace has no notes of its own, and sees others' all the same.
@@ -43,7 +44,7 @@ export function registerShownRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.get('/api/workspace/shown-notes', (c) => {
     const run = c.get('run');
-    if (!run || !server.chat.isBoardChatRun(c.get('user'), run.id)) return apiError(c, 403, 'board_chat_only', 'only the assistant in the chat of the board reads what others show of their notes; a tile\'s chat, a routine and the builder do not');
+    if (!run || !server.chat.isBoardChatRun(c.get('user'), run.id)) return apiError(c, 403, 'board_chat_only', 'only the assistant in the chat of the board reads what others show of their notes; a tile\'s chat, a routine, the builder and a message that came through an app do not');
     return c.json({ from: entryShares.shownTo(c.get('user')) } satisfies ShownNotesOfRun);
   });
 }

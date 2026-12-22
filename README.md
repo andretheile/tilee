@@ -142,7 +142,7 @@ What these numbers rest on, and what a server has to reach, is in [`docker/READM
 - **What your assistant noted** is yours alone, until you show somebody single notes. They see the words you showed them, only to look, and what your assistant adds or changes later waits for your yes.
 - **A tile runs in a sandboxed frame** on a separate origin and cannot read the page, your session or other tiles. It can still pass on what you type into it (through WebRTC), so take a tile only from someone you trust. The page says so before you take one, and shows its scripts.
 - **In a workspace**, agents, scripts and the program that talks to the hub run as separate Unix users, away from each other's sign-ins and keys. A mail or a web page can still steer an agent that reads it, so routines, packages and jobs it proposes wait for your yes.
-- **An AI app you let in** sends what it reads to its vendor, including tiles that others share with you.
+- **An AI app you let in** sends what it reads to its vendor, including tiles that others share with you. If it may write to your assistant, it can also learn what the assistant read for you before in the same conversation, such as notes that others show you.
 
 [`docs/operator-guide.md`](docs/operator-guide.md) says how each of these holds and what stays open. Report a weakness privately, as [`SECURITY.md`](SECURITY.md) says.
 

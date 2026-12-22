@@ -311,6 +311,18 @@ describe('the assistant', () => {
     expect(chat.messages.find((m) => m.role === 'user')).toMatchObject({ text: 'What is on my list?', app: 'Test app' });
   });
 
+  it('reads nothing of what others show the person of their notes, which the person\'s own message does', async () => {
+    const shown = async (trigger: Record<string, any>) => {
+      const answer = await world.api('GET', '/api/workspace/shown-notes', { headers: { authorization: `Bearer ${trigger.runToken}` } });
+      await end(trigger.run, 'Done.');
+      return [answer.status, answer.body.error?.code ?? answer.body];
+    };
+    await tool('ask_assistant', { message: 'What does Bob show me?', wait_seconds: 0 });
+    expect(await shown(await nextRun(1))).toEqual([403, 'board_chat_only']);
+    expect((await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'What does Bob show me?', conversation: 'assistant' } })).status).toBeLessThan(300);
+    expect(await shown(await nextRun(2))).toEqual([200, { from: [] }]);
+  });
+
   it('is read by poll, the same key gives the same run, and a long answer is cut', async () => {
     const asked = await tool('ask_assistant', { message: 'Write me a long story', key: 'story-0001', wait_seconds: 0 });
     expect(asked.structuredContent).toEqual({ run: expect.stringMatching(/^run_/), status: expect.stringMatching(/^(queued|running)$/) });
