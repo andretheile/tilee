@@ -2998,6 +2998,26 @@ button.tile-news-text {
   margin-top: 0;
 }
 
+/* A clip after its section: a film of the page, and under it what it shows. */
+.help-clip {
+  margin: 16px 0 0;
+}
+
+.help-clip video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-m);
+  /* The clip's own ground, should its picture come late. */
+  background: #26303d;
+}
+
+.help-clip figcaption {
+  margin-top: 8px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
 .help-see,
 .help-operator {
   margin: 24px 0 0;

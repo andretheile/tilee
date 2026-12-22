@@ -152,6 +152,32 @@ describe('the parts', () => {
     }
   });
 
+  it('have the same clips in both languages, each at a heading of its page with what it shows, in a file a phone can load', () => {
+    const clips = path.join(SHELL_SRC, 'clips');
+    const shown = new Set<string>();
+    for (const facts of [UNKNOWN_FACTS, ...servers().map(helpFacts)]) {
+      const [english, german] = WRITERS.map(([, language, writer]) => write(language, writer, facts)) as [HelpText, HelpText];
+      for (const id of HELP_PARTS) {
+        const places = (text: HelpText) => Object.entries(text.parts[id].clips ?? {}).map(([address, { name }]) => [address, name]);
+        expect(places(german), id).toEqual(places(english));
+        const headings = sections(english.parts[id].body).map((section) => section.id);
+        for (const [address, clip] of Object.entries(english.parts[id].clips ?? {})) {
+          expect(headings, `${id}: a clip at no heading`).toContain(address);
+          expect(words(clip.about), clip.name).toBeGreaterThan(10);
+          // The clips are in English, which a German reader is told.
+          expect(german.parts[id].clips![address]!.about, clip.name).toMatch(/auf Englisch/);
+          shown.add(clip.name);
+        }
+      }
+    }
+    // Every clip that ships is shown, and each is a film of under 1 MB with a small picture.
+    expect(fs.readdirSync(clips).sort()).toEqual([...shown].flatMap((name) => [`${name}.jpg`, `${name}.mp4`]).sort());
+    for (const name of shown) {
+      expect(fs.statSync(path.join(clips, `${name}.mp4`)).size, name).toBeLessThan(1_000_000);
+      expect(fs.statSync(path.join(clips, `${name}.jpg`)).size, name).toBeLessThan(100_000);
+    }
+  });
+
   it('are each in one group, and each has a page below the help’s two addresses', () => {
     expect(new Set(HELP_PARTS).size).toBe(HELP_PARTS.length);
     expect(HELP_GROUPS.flatMap((group) => [...group.parts])).toEqual([...HELP_PARTS]);
