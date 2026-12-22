@@ -65,15 +65,15 @@ export class NotesLook {
     const changed: string[] = [];
     for (const [folder, pages] of Object.entries(kept)) {
       const other = Object.entries(pages).filter(([page, data]) => now[folder]![page] !== data);
-      for (const [page, data] of other) await this.write(folder, page, Buffer.from(data, 'base64'), now[folder]!);
+      for (const [page, data] of other) await this.write(folder, page, Buffer.from(data, 'base64'), now[folder]!, pages);
       if (other.length) changed.push(`${folder}/`);
     }
     fs.rmSync(this.stateFile, { force: true });
     return changed;
   }
 
-  /** Writes a page back, `now` being the pages the set has; one whose place is taken gets a name that is free. */
-  private async write(folder: string, page: string, data: Buffer, now: Record<string, string>): Promise<void> {
+  /** Writes a page back, `now` being the pages the set has; one whose place is taken gets a name that is free, and that no page of `kept` comes back to. */
+  private async write(folder: string, page: string, data: Buffer, now: Record<string, string>, kept: Record<string, string>): Promise<void> {
     const text = data.toString('base64');
     const at = async (name: string) => {
       await this.files.write(`${folder}/${name}`, data, 0o664, 0o2770);
@@ -84,7 +84,7 @@ export class NotesLook {
     } catch {
       // Below.
     }
-    const taken = new Set(await this.names(folder));
+    const taken = new Set([...(await this.names(folder)), ...Object.keys(kept)]);
     for (let n = 1; ; n += 1) {
       const name = besideName(page, n);
       // Put back already, by a runner that stopped before it had them all.

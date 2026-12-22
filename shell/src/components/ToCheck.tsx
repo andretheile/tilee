@@ -16,7 +16,7 @@ import { errorSentence, type BoardClient, type ClientState } from '../client.ts'
 import { t } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { ChatIcon, CheckIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
-import { changePage, conversationOf, dayText, DoneNotice, nameOfAssistant, nameOfSet, sourceText, type Done, type SetKey } from './NoteParts.tsx';
+import { askAssistant, changePage, conversationOf, dayText, DoneNotice, nameOfAssistant, pageName, sourceText, type Done, type SetKey } from './NoteParts.tsx';
 
 /** Questions shown before "Show all". */
 const CHECKS_FIRST = 6;
@@ -35,9 +35,6 @@ interface Question extends NoteQuestion {
 
 /** One question by what it is about: the same note with other words is another question. */
 const questionKey = (set: SetKey, check: NoteQuestion): string => [set ?? '', check.why, ...check.notes.flatMap((note) => [note.path, note.sha])].join('\n');
-
-/** A page by its lasting name, for a message in the person's words: a title is the assistant's text, and could say more than a name. */
-const pageName = ({ path }: CheckedNote): string => path.replace(/\.[a-z]+$/, '').replace(/[^\p{L}\p{N}._-]+/gu, ' ').trim().slice(0, 60);
 
 export const checksCount = (sets: readonly ChecksOfSet[]): number => sets.reduce((sum, { checks }) => sum + checks.items.length + checks.more, 0);
 
@@ -120,9 +117,7 @@ export function ToCheck({ sets, several, state, client, onOpen, onChanged, onCha
   const join = (question: Question) =>
     void answer(question, async () => {
       const { set, notes } = question;
-      const chat = set === null ? ('assistant' as const) : (await client.openTileChat(set, nameOfSet(state, set))).conversation;
-      await client.sendMessage(t('Please put your pages “{one}” and “{two}” together: move the notes of one to the other with their links, correct the pages that lead to it, and then delete the empty page.', { one: pageName(notes[0]!), two: pageName(notes[1]!) }), chat);
-      client.showConversation(chat);
+      await askAssistant(client, state, set, t('Please put your pages “{one}” and “{two}” together: move the notes of one to the other with their links, correct the pages that lead to it, and then delete the empty page.', { one: pageName(notes[0]!.path), two: pageName(notes[1]!.path) }));
       onChat?.();
       return { what: 'asked', undo: null };
     });
@@ -141,7 +136,7 @@ export function ToCheck({ sets, several, state, client, onOpen, onChanged, onCha
                 {done ? (
                   <DoneNotice
                     done={done}
-                    conversation={done.what === 'deleted' ? conversationOf(state, question.set) : null}
+                    conversation={conversationOf(state, question.set)}
                     client={client}
                     // Taken back, or a new conversation begun: only the first leaves something here.
                     onDone={() => {

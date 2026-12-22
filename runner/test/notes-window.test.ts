@@ -191,6 +191,30 @@ describe('a change', () => {
     expect((await s.change('coach', { do: 'change', path: 'emil.md', fact: { id: other.id, sha: other.sha }, text: ' \n ' })).error?.code).toBe('invalid');
   });
 
+  it('of a fact from a tile only says that it is right all the same, with what the tile holds now', async () => {
+    const LATE = PAGE('p-late0001', 'Shifts', 'plan', '- 2026-12-20: Late on Friday. [[swimming|the course]] <!-- f-late0001 tile:@nora/shifts#w51~0f3a9c1e Ab3dEf90 other -->', '- 2026-12-21: Off on Monday. <!-- f-late0002 tile:shifts -->');
+    const s = setup({ 'board/shifts.md': LATE, 'board/swimming.md': SWIMMING });
+    const still = async (id: string, stamp: unknown) => {
+      const { sha } = factOf(await s.page(null, 'shifts.md'), id);
+      return s.change(null, { do: 'still', path: 'shifts.md', fact: { id, sha }, stamp: stamp as string });
+    };
+    await still('f-late0001', '1a2b3c4d');
+    expect(s.read('board/shifts.md')).toBe(LATE.replace('~0f3a9c1e', '~1a2b3c4d'));
+    // Words that the person confirmed stay confirmed.
+    const { sha } = factOf(await s.page(null, 'shifts.md'), 'f-late0001');
+    await s.change(null, { do: 'confirm', path: 'shifts.md', fact: { id: 'f-late0001', sha } });
+    expect(factOf((await still('f-late0001', '5e6f7a8b')).page!, 'f-late0001')).toMatchObject({ source: 'tile:@nora/shifts#w51~5e6f7a8b', run: 'Ab3dEf90', other: true, confirmed: true });
+    // The thing is gone from the tile: the note comes from the tile as a whole then, and nothing is compared.
+    expect(factOf((await still('f-late0001', null)).page!, 'f-late0001')).toMatchObject({ source: 'tile:@nora/shifts', other: true, confirmed: true });
+    for (const [id, stamp] of [['f-late0001', '5e6f7a8b'], ['f-late0002', null]] as const) expect((await still(id, stamp)).error?.code, id).toBe('invalid');
+    fs.writeFileSync(path.join(s.dir, 'memory/board/shifts.md'), LATE);
+    for (const stamp of ['5E6F7A8B', '5e6f7a8b9', '', 'x -->', 7, undefined]) expect((await still('f-late0001', stamp)).error?.code, String(stamp)).toBe('invalid');
+    expect(s.read('board/shifts.md')).toBe(LATE);
+    // The outline counts what comes from each tile, for a hub that asks for it.
+    expect((await s.ask('notes-list', null, { tiles: true })).outline!.entries.map((entry) => [entry.path, entry.tiles])).toEqual([['shifts.md', [{ tile: '@nora/shifts', facts: 1 }, { tile: 'shifts', facts: 1 }]], ['swimming.md', []]]);
+    expect((await s.list(null)).entries[0]).not.toHaveProperty('tiles');
+  });
+
   it('leaves an older note its form, and puts a page right', async () => {
     const old = '# People\n\n- 2026-11-25: Prefers trains.\n- Likes tea\n- Likes tea\n';
     const s = setup({ 'board/people.md': old, 'board/run.md': '---\ntitle: Run\nkind: habit\n---\n- Runs on Sundays\n- Rests <!-- f-aaaa1111 you -->\n- Rests <!-- f-aaaa1111 you -->\n' });

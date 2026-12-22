@@ -152,7 +152,7 @@ function WallChoice() {
       <h3 className="settings-heading">{t('Wall mode')}</h3>
       <p className="field-hint">
         {t('For a tablet on the wall: only the tiles, all day. To leave it, press the screen, then the button that shows in the corner. Kept in this browser.')}{' '}
-        <a href="/help#wall">{t('How to set it up')}</a>
+        <a href="/help/wall">{t('How to set it up')}</a>
       </p>
       <label className="page-switch">
         <span className="switch">

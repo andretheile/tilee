@@ -2821,7 +2821,7 @@ button.tile-news-text {
 }
 
 .help-card {
-  width: min(720px, 100%);
+  width: min(1040px, 100%);
   padding: clamp(20px, 4vw, 40px) clamp(18px, 4vw, 44px) 28px;
   border: 1px solid var(--board-border);
   border-radius: 18px;
@@ -2853,81 +2853,461 @@ button.tile-news-text {
   color: var(--board-muted);
 }
 
-.help-contents {
-  margin-top: 22px;
-  padding: 14px 18px;
-  border: 1px solid var(--board-border);
-  border-radius: var(--radius-xl);
-  background: var(--subtle);
+.help-jump {
+  display: none;
 }
 
-.help-contents-title,
-.help-part-title {
-  margin: 0;
-  scroll-margin-top: 16px;
+@media (max-width: 720px) {
+  .help-jump {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+  }
+
+  .help-jump a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--board-border);
+    border-radius: var(--radius-pill);
+    background: var(--subtle);
+    color: var(--board-fg);
+    font-size: var(--fs-m);
+    font-weight: var(--fw-strong);
+    text-decoration: none;
+  }
+
+  .help-jump a:focus-visible {
+    outline: 2px solid var(--board-accent);
+    outline-offset: 2px;
+  }
 }
 
-.help-contents-title {
-  font-size: var(--fs-m);
-  font-weight: var(--fw-strong);
-}
-
-.help-contents ol {
-  margin: 8px 0 0;
-  padding-left: 22px;
-  columns: 2 220px;
-  column-gap: 28px;
-}
-
-.help-contents li {
-  break-inside: avoid;
-  padding: 2px 0;
-}
-
-.help-contents li::marker {
-  color: var(--board-muted);
-}
-
-.help-part {
-  margin-top: 30px;
+/* The short help: the groups below one another, the parts of each side by side where there is room. */
+.help-group {
+  margin-top: 28px;
   padding-top: 22px;
   border-top: 1px solid var(--board-border);
-  font-size: var(--fs-l);
 }
 
-.help-part-title {
-  margin-bottom: 10px;
+.help-group-title {
+  margin: 0 0 14px;
   font-size: var(--fs-3xl);
   font-weight: var(--fw-strong);
   letter-spacing: -0.01em;
+  scroll-margin-top: 16px;
 }
 
-.help-part .md strong {
+.help-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 26px 36px;
+}
+
+.help-part {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.help-part-title {
+  margin: 0 0 6px;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
+  scroll-margin-top: 16px;
+}
+
+.help-part .md strong,
+.help-topic .md strong {
   font-weight: var(--fw-strong);
 }
 
+.help-part .md-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.help-part .md-list > li + li {
+  margin-top: 4px;
+}
+
+.help-part .md-list > li::marker {
+  color: var(--board-muted);
+}
+
+.help-more {
+  width: fit-content;
+  margin-top: 4px;
+  padding: 4px 0;
+}
+
+/* The page of one part. */
+.help-topic {
+  margin-top: 18px;
+  font-size: var(--fs-l);
+}
+
+.help-heading {
+  margin: 30px 0 6px;
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-strong);
+  line-height: 1.3;
+  scroll-margin-top: 16px;
+}
+
+.help-topic > section:first-child > .help-heading {
+  margin-top: 0;
+}
+
 .help-see,
-.help-back,
+.help-operator {
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-m);
+}
+
+.help-part .help-operator {
+  margin-top: 8px;
+}
+
 .help-operator {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--fs-m);
 }
 
 .help-see {
   color: var(--board-muted);
 }
 
-.help-back {
-  margin-top: 8px;
+/* The parts before and after it, side by side. */
+.help-steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 24px;
 }
 
-.help-card > .auth-links {
-  margin-top: 28px;
+.help-step {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  color: var(--board-fg);
+  text-decoration: none;
+}
+
+.help-step:hover {
+  background: var(--hover);
+}
+
+.help-step-on {
+  grid-column: 2;
+  text-align: right;
+}
+
+@media (max-width: 480px) {
+  .help-steps {
+    grid-template-columns: 1fr;
+  }
+
+  .help-step-on {
+    grid-column: auto;
+  }
+}
+
+.help-step-label {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.help-step-title {
+  font-weight: var(--fw-strong);
+}
+
+/* The parts' pages, the documentation, laid out as a website of its own: over the whole window, on the
+   look's plain surface, with a bar at the top. Beside the text, where there is room (Help.tsx has the same
+   widths), the list of all parts and the page's headings; on a narrower screen both are folded over it. */
+.docs {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 0 0 4vh;
+  background: var(--board-surface);
+  color: var(--board-fg);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.docs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--board-border);
+  background: var(--board-surface);
+}
+
+.docs-bar .back-link {
+  margin-left: 0;
+  font-size: var(--fs-m);
+}
+
+.docs-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font-weight: var(--fw-strong);
+}
+
+.docs-what {
+  color: var(--board-muted);
+  font-weight: normal;
+}
+
+.docs-bar .help-search {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.docs-body {
+  display: grid;
+  max-width: 1320px;
+  margin: 0 auto;
+}
+
+.docs-main {
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 24px 16px 8px;
+}
+
+.docs-title {
+  margin: 0;
+  font-size: var(--fs-4xl);
+  font-weight: var(--fw-strong);
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+@media (min-width: 721px) {
+  .docs-bar .help-search {
+    flex: 0 1 340px;
+    margin-left: auto;
+  }
+
+  /* Wider than the field: room for the words around a hit. */
+  .docs-bar .help-hits {
+    right: 0;
+    left: auto;
+    width: 480px;
+  }
+
+  .docs-main {
+    padding: 36px 32px 8px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .docs-bar {
+    position: sticky;
+    z-index: 4;
+    top: 0;
+    min-height: 61px;
+    padding-right: 24px;
+    padding-left: 24px;
+  }
+
+  .docs-body {
+    grid-template-columns: 270px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  /* Under the bar, not behind it. */
+  .docs .help-heading {
+    scroll-margin-top: 80px;
+  }
+
+  .docs-side {
+    position: sticky;
+    top: 61px;
+    max-height: calc(100vh - 61px);
+    padding: 30px 14px;
+    overflow-y: auto;
+  }
+}
+
+@media (min-width: 1280px) {
+  .docs-body {
+    grid-template-columns: 270px minmax(0, 1fr) 240px;
+  }
+}
+
+.help-fold {
+  margin-top: 10px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  background: var(--subtle);
+}
+
+.help-fold > summary {
+  padding: 11px 14px;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.help-fold > nav {
+  padding: 0 4px 8px;
+}
+
+.help-menu-group + .help-menu-group {
+  margin-top: 14px;
+}
+
+.help-menu-title {
+  margin: 0 0 2px;
+  padding: 0 10px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.help-menu ul,
+.help-headings ul,
+.help-hits ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.help-menu-link {
+  display: flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: var(--radius-s);
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.help-menu-link:hover,
+.help-menu-link[aria-current] {
+  background: var(--hover);
+}
+
+.help-menu-link[aria-current] {
+  font-weight: var(--fw-strong);
+}
+
+.help-menu-link:focus-visible,
+.help-step:focus-visible,
+.help-hit:focus-visible,
+.help-fold > summary:focus-visible {
+  border-radius: var(--radius-s);
+  outline: 2px solid var(--board-accent);
+  outline-offset: -2px;
+}
+
+/* The search, and what it found under the field, over what follows. */
+.help-search {
+  position: relative;
+  margin-top: 16px;
+}
+
+.help-search-field {
+  position: relative;
+  display: block;
+}
+
+.help-search-field svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  color: var(--board-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.help-search .input {
+  width: 100%;
+  height: 40px;
+  padding-left: 35px;
+}
+
+.help-hits {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  max-height: min(60vh, 460px);
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.help-hit {
+  display: block;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.help-hit:hover {
+  background: var(--hover);
+}
+
+.help-hit-title {
+  display: block;
+  font-weight: var(--fw-strong);
+}
+
+.help-hit mark {
+  background: color-mix(in srgb, var(--board-accent) 20%, transparent);
+  color: inherit;
+  font-weight: var(--fw-strong);
+}
+
+.help-nothing {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: var(--fs-m);
+}
+
+@media (pointer: coarse) {
+  /* A finger's size, and letters a phone does not zoom in on. */
+  .help-more,
+  .help-see .auth-link,
+  .help-operator .auth-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .help-menu-link,
+  .help-fold > summary {
+    min-height: 44px;
+  }
+
+  .help-search .input {
+    height: 44px;
+    font-size: var(--fs-xl);
+  }
 }
 
 /* ---------------------------------------------------------------- sharing: tiles */
@@ -15899,6 +16279,11 @@ button.knows-link:hover {
   background: var(--hover);
 }
 
+/* A tile, not a page. */
+.knows-link[data-tile] {
+  border-radius: var(--radius-s);
+}
+
 .knows-link[data-missing] {
   border-style: dashed;
   color: var(--board-muted);
@@ -15927,6 +16312,16 @@ button.knows-link:hover {
   padding: 8px 11px;
   border-radius: var(--radius-l);
   background: var(--subtle);
+}
+
+.knows-tile-says {
+  display: grid;
+  gap: 4px;
+  margin-right: 6px;
+}
+
+.knows-tile-says > .knows-done-actions {
+  margin-top: 4px;
 }
 
 .knows-now .knows-text {
@@ -16135,6 +16530,14 @@ button.knows-link:hover {
 .memory-mark svg {
   width: 56%;
   height: 56%;
+}
+
+/* A small tile: wider than high, with its bar. It takes the room of any other mark. */
+.memory-mark[data-kind='tile'] {
+  height: calc(var(--mark) * 0.76);
+  margin-block: calc(var(--mark) * 0.12);
+  border-top-width: max(3px, calc(var(--mark) * 0.2));
+  border-radius: 12% / 16%;
 }
 
 .memory-dot[data-centre] > .memory-mark {
