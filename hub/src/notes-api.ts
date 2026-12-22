@@ -38,8 +38,8 @@ import {
 } from './shared/types.ts';
 import { RunnerAnswers } from './runner-answers.ts';
 import type { DirectTrigger } from './triggers.ts';
-import { CHECK_REASONS, isNotePath, NOTE_LEFT, NOTE_LIMITS, NOTE_REFUSALS, PAGE_KINDS } from '@tilee/rules/note-pages';
-import { CONTROL_OR_BIDI } from '@tilee/rules/text';
+import { CHECK_REASONS, isNotePath, NOTE_LEFT, NOTE_LIMITS, NOTE_PATH_MAX, NOTE_REFUSALS, PAGE_KINDS } from '@tilee/rules/note-pages';
+import { codePoints, CONTROL_OR_BIDI } from '@tilee/rules/text';
 
 const ANSWER_ID = /^[0-9a-f-]{36}$/;
 const ANSWER_MAX_BYTES = 4 * 1024 * 1024;
@@ -58,25 +58,26 @@ function mayRead(reader: { user: string }, entry: { owner: string; set: SetKey }
   return reader.user === entry.owner;
 }
 
-const line = (max: number) => z.string().max(max);
+/** At most `max` characters, counted as the notes' own rules cut them: one outside the BMP, such as an emoji, is one. */
+const line = (max: number) => z.string().refine((text) => text.length <= max || (text.length <= 2 * max && codePoints(text) <= max), { error: 'too long' });
 const count = z.number().int().min(0).max(1_000_000);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable();
 const sha = z.string().regex(/^[0-9a-f]{64}$/);
 const pathSchema = z.string().refine(isNotePath, { error: 'not a file of the notes' });
-const linkSchema = { to: line(160), page: line(600).nullable(), why: line(NOTE_LIMITS.why), needs: z.boolean() };
+const linkSchema = { to: line(160), page: line(NOTE_PATH_MAX).nullable(), why: line(NOTE_LIMITS.why), needs: z.boolean() };
 const entrySchema = {
-  path: line(600),
+  path: line(NOTE_PATH_MAX),
   page: z.boolean(),
   id: line(40).nullable(),
-  title: line(600),
+  title: line(NOTE_PATH_MAX),
   kind: z.enum(PAGE_KINDS),
   about: line(NOTE_LIMITS.about),
   others: count,
   newest: day,
 };
 const checkedSchema = z.strictObject({
-  path: line(600),
-  title: line(600),
+  path: line(NOTE_PATH_MAX),
+  title: line(NOTE_PATH_MAX),
   kind: z.enum(PAGE_KINDS),
   sha,
   fact: z.strictObject({ id: line(40).nullable(), text: line(NOTE_LIMITS.fileBytes), date: day, source: line(400).nullable() }).nullable(),
@@ -97,7 +98,7 @@ const factSchema = z.strictObject({
   id: line(40).nullable(),
   date: day,
   text: line(NOTE_LIMITS.fileBytes),
-  links: z.array(z.strictObject({ ...linkSchema, title: line(600).nullable() })).max(NOTE_LIMITS.links),
+  links: z.array(z.strictObject({ ...linkSchema, title: line(NOTE_PATH_MAX).nullable() })).max(NOTE_LIMITS.links),
   source: line(400).nullable(),
   run: line(64).nullable(),
   other: z.boolean(),
@@ -109,7 +110,7 @@ const pageSchema = z.strictObject({
   sha,
   text: line(NOTE_LIMITS.fileBytes),
   parts: z.array(z.union([z.strictObject({ fact: factSchema }), z.strictObject({ text: line(NOTE_LIMITS.fileBytes) })])).max(NOTE_LIMITS.fileBytes),
-  from: z.array(z.strictObject({ page: line(600), title: line(600), why: line(NOTE_LIMITS.why), needs: z.boolean() })).max(NOTE_LIMITS.files * NOTE_LIMITS.links),
+  from: z.array(z.strictObject({ page: line(NOTE_PATH_MAX), title: line(NOTE_PATH_MAX), why: line(NOTE_LIMITS.why), needs: z.boolean() })).max(NOTE_LIMITS.files * NOTE_LIMITS.links),
 });
 const errorSchema = z.strictObject({ code: z.enum(NOTE_REFUSALS), message: line(200) });
 const outlineAnswer = z.strictObject({ outline: outlineSchema });

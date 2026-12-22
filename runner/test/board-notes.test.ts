@@ -151,6 +151,10 @@ describe('bin/board notes and rules/note-pages.ts', () => {
     expect(rules.parseMarks(JSON.stringify({ marks: [...good, ...bad] }))).toEqual({ marks: good, noOffer: false });
     expect(rules.parseMarks(rules.marksText({ marks: good as rules.NoteMark[], noOffer: true }))).toEqual({ marks: good, noOffer: true });
     expect(repeated.MARKS_FILE).toBe(rules.MARKS_FILE);
+    // Past the limit those go first that the person did not follow, the oldest before the others.
+    const many = Array.from({ length: rules.NOTE_LIMITS.marks + 5 }, (_, i) => ({ ...good[0], id: `c-many${String(i).padStart(4, '0')}`, says: String(i), kept: i % 100 === 1 })) as rules.NoteMark[];
+    expect(repeated.marksText({ marks: many, noOffer: false })).toBe(rules.marksText({ marks: many, noOffer: false }));
+    expect((JSON.parse(rules.marksText({ marks: many, noOffer: false })) as rules.NoteMarks).marks.map((mark) => mark.says)).toEqual(many.map((mark) => mark.says).filter((says) => !['0', '1', '101', '201', '301'].includes(says)));
     const [clash, over] = good as [rules.NoteMark, rules.NoteMark];
     for (const r of [rules, repeated]) {
       expect(r.sameMark(clash, { why: 'clash', of: [...clash.of].reverse() })).toBe(true);
@@ -377,6 +381,20 @@ describe('bin/board notes, in a run', () => {
     expect(fs.statSync(path.join(dir, 'memory/tiles/coach/.check.json')).mode & 0o060).toBe(0o060);
     // No page, and in nobody's list.
     expect(await good('list')).toContain('3 pages');
+
+    // Many that were not followed take no place from a new one, and its words go with the note.
+    const kept = Array.from({ length: rules.NOTE_LIMITS.marks }, (_, i) => ({ ...saved.marks[1]!, id: `c-kept${String(i).padStart(4, '0')}`, says: `Kept ${i}`, kept: true }));
+    write(dir, 'memory/tiles/coach/.check.json', rules.marksText({ ...saved, marks: [saved.marks[0]!, ...kept.slice(1)] }));
+    expect(await good('over', 'f-half0001', 'It rained')).toContain('Suggested: f-half0001 on half.');
+    const full = rules.parseMarks(file('tiles/coach/.check.json')).marks;
+    expect([full.length, full[0]!.why, full[1]!.id, full.at(-1)!.says]).toEqual([rules.NOTE_LIMITS.marks, 'clash', 'c-kept0002', 'It rained']);
+    write(dir, 'memory/tiles/coach/.check.json', rules.marksText({ ...saved, marks: kept.map((mark) => ({ ...mark, kept: false })) }));
+    expect((await notes('over', 'f-half0001', 'It rained')).stderr).toContain('300 suggestions are more than anybody goes through');
+    write(dir, 'memory/tiles/coach/.check.json', rules.marksText(saved));
+    await good('drop', 'f-frid0001');
+    expect(rules.parseMarks(file('tiles/coach/.check.json')).marks.map((mark) => mark.why)).toEqual(['over', 'over', 'same']);
+    expect(file('tiles/coach/.check.json')).not.toContain('Two days for the same course');
+    write(dir, 'memory/tiles/coach/emil.md', EMILS);
 
     // What the person left as it is is not asked again; once the note is another one, it may be.
     write(dir, 'memory/tiles/coach/.check.json', rules.marksText({ ...saved, marks: saved.marks.map((mark) => ({ ...mark, kept: true })) }));

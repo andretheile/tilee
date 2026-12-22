@@ -22,6 +22,9 @@ export const NOTE_LIMITS = {
   checks: 200,
 } as const;
 
+/** Characters of a file's path in its set: three names of 255 bytes, with the two between them. */
+export const NOTE_PATH_MAX = 767;
+
 export const PAGE_KINDS = ['person', 'place', 'plan', 'habit', 'topic'] as const;
 export type PageKind = (typeof PAGE_KINDS)[number];
 

@@ -5667,7 +5667,7 @@ const newMarkId = () => newNoteId('f').replace('f-', 'c-');
 function refOf(value) {
   const { fact, page, sha } = value && typeof value === 'object' ? value : {};
   if (typeof fact === 'string' && FACT_ID.test(fact) && typeof sha === 'string' && SHA.test(sha)) return { fact, sha };
-  if (typeof page === 'string' && page.length <= 600 && (sha === null || (typeof sha === 'string' && SHA.test(sha)))) return { page, sha };
+  if (typeof page === 'string' && page.length <= 767 && (sha === null || (typeof sha === 'string' && SHA.test(sha)))) return { page, sha };
   return null;
 }
 
@@ -5686,7 +5686,11 @@ function parseMarks(file) {
   return { marks: read, noOffer: noOffer === true };
 }
 
-const marksText = ({ marks, noOffer }) => `${JSON.stringify({ marks: marks.slice(-NOTE_LIMITS.marks), ...(noOffer ? { noOffer } : {}) }, null, 1)}\n`;
+function marksText({ marks, noOffer }) {
+  let over = marks.length - NOTE_LIMITS.marks;
+  const some = marks.filter((mark) => !mark.kept || over-- <= 0);
+  return `${JSON.stringify({ marks: some.slice(-NOTE_LIMITS.marks), ...(noOffer ? { noOffer } : {}) }, null, 1)}\n`;
+}
 const refKey = (ref) => ('fact' in ref ? `${ref.fact} ${ref.sha}` : `${ref.page} ${ref.sha ?? ''}`);
 const sameMark = (a, b) => a.why === b.why && a.of.map(refKey).sort().join('\n') === b.of.map(refKey).sort().join('\n');
 // --- end of rules/note-pages.ts ---
@@ -5780,6 +5784,12 @@ function noteDay() {
 /** The start of this run's id: enough for the page to find the answer it was noted in. */
 const noteRun = () => (/^(?:run_)?([A-Za-z0-9_-]{4,64})$/.exec(process.env.BOARD_RUN || '')?.[1] ?? '').slice(0, 8) || null;
 
+/** What was suggested about a note that is another one now, or gone, goes too: its words may repeat the note's. */
+function forgetMarks(notes) {
+  const marks = notes.marks.marks.filter((mark) => mark.of.every((ref) => stillThere(notes, ref)));
+  if (marks.length < notes.marks.marks.length) putNoteFile(notes, path.join(notes.folder, MARKS_FILE), marksText({ ...notes.marks, marks }));
+}
+
 /** Runs `change` with nobody else of this workspace's commands writing in the folder. */
 async function withNotes(folder, change) {
   const lock = path.join(folder, '.notes.lock');
@@ -5792,7 +5802,11 @@ async function withNotes(folder, change) {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   }
-  try { return await change(readNotes(folder)); } finally { fs.rmSync(lock, { force: true }); }
+  try {
+    const done = await change(readNotes(folder));
+    forgetMarks(readNotes(folder));
+    return done;
+  } finally { fs.rmSync(lock, { force: true }); }
 }
 
 function writeNote(notes, file, text) {
@@ -5846,7 +5860,7 @@ function suggest(notes, why, names, says) {
   }
   // What was suggested about something that is another one now goes.
   const marks = notes.marks.marks.filter((other) => other.of.every((ref) => stillThere(notes, ref)));
-  if (marks.length >= NOTE_LIMITS.marks) throw new CliError(`${NOTE_LIMITS.marks} suggestions are more than anybody goes through. The user looks at those first.`);
+  if (marks.filter((other) => !other.kept).length >= NOTE_LIMITS.marks) throw new CliError(`${NOTE_LIMITS.marks} suggestions are more than anybody goes through. The user looks at those first.`);
   putNoteFile(notes, path.join(notes.folder, MARKS_FILE), marksText({ ...notes.marks, marks: [...marks, mark] }));
   console.log(`Suggested: ${words}. The note stays as it is; the user sees it under "To check" and decides.`);
 }

@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { NOTE_LIMITS, noteLine } from '@tilee/rules/note-pages';
 import { TIDY_PARAGRAPH } from '../src/chat.ts';
 import type { AssistantWishesResponse, ChatRun, NotePageResponse, NotesListResponse, PostMessageResponse } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
@@ -110,6 +111,27 @@ describe('who sees an assistant\'s notes', () => {
       const res = await asked('POST', '/api/notes/list', { set: null }, 'notes-list', answer);
       expect(res.status).toBe(502);
       expect(res.text).not.toContain(MARK);
+    }
+  });
+
+  it('its words are counted as the notes\' rules cut them, each emoji as one, and its files may have the longest names there are', async () => {
+    const tea = '\u{1fad6}';
+    const long = [NOTE_LIMITS.says, NOTE_LIMITS.about, NOTE_LIMITS.why].map((max) => noteLine(`Das passt nicht zusammen ${tea.repeat(400)}`, max)) as [string, string, string];
+    expect(long.map((text) => [...text].length)).toEqual([NOTE_LIMITS.says, NOTE_LIMITS.about, NOTE_LIMITS.why]);
+    const path = `${'a'.repeat(255)}/${'b'.repeat(255)}/${'c'.repeat(252)}.md`;
+    const with_ = ([says, about, why]: [string, string, string], path: string) => ({
+      ...outline,
+      entries: [{ ...outline.entries[0]!, path, about, links: [{ ...outline.entries[0]!.links[0]!, page: path, why }] }],
+      check: { items: [{ why: 'over', id: 'c-aaaa0001', notes: [{ path, title: tea.repeat(80), kind: 'plan', sha: SHA, fact: null }], says }], more: 0, noOffer: false },
+    });
+    const list = await asked<NotesListResponse>('POST', '/api/notes/list', { set: null }, 'notes-list', { outline: with_(long, path) });
+    expect([list.status, list.body.outline]).toEqual([200, with_(long, path)]);
+    const linked = page(fact({ text: tea.repeat(1000), links: [{ to: 'swimming', page: path, why: long[2], needs: false, title: tea.repeat(80) }] }));
+    const one = await asked<NotePageResponse>('POST', '/api/notes/page', { set: null, path }, 'notes-page', { page: { ...linked, path, about: long[1], from: [{ page: path, title: tea.repeat(80), why: long[2], needs: true }] } });
+    expect([one.status, one.body.page?.about]).toEqual([200, long[1]]);
+    for (const [i] of long.entries()) {
+      const longer = long.map((text, at) => (at === i ? `${text}${tea}` : text)) as [string, string, string];
+      expect((await asked('POST', '/api/notes/list', { set: null }, 'notes-list', { outline: with_(longer, path) })).status).toBe(502);
     }
   });
 

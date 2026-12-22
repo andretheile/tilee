@@ -321,9 +321,37 @@ describe('what the person has to decide', () => {
 
     expect(await s.change(null, { do: 'no-offer' })).toEqual({ page: null });
     expect(await checks(s)).toMatchObject({ noOffer: true });
-    expect(parseMarks(s.read('board/.check.json')).marks).toHaveLength(MARKS.length);
+    // Those whose note was another one, or gone, from the start went from the file with the first change.
+    expect(parseMarks(s.read('board/.check.json')).marks.map((mark) => mark.id).sort()).toEqual(['c-clas0001', 'c-kept0001', 'c-over0001', 'c-same0001']);
     s.busy(true);
     expect((await s.change(null, { do: 'keep', id: 'c-clas0001', kept: true })).error?.code).toBe('working');
+  });
+
+  it('leaves the file with the note it is about, its words and all, and is back with it', async () => {
+    const s = setup(files);
+    const marks = () => parseMarks(s.read('board/.check.json')).marks.map((mark) => mark.id);
+    const [before, course] = [await s.page(null, 'train.md'), await s.page(null, 'swimming.md')];
+    const { id, sha } = factOf(before, 'f-trai0001');
+    const after = await s.change(null, { do: 'drop', path: 'train.md', fact: { id, sha } });
+    expect(s.read('board/.check.json')).not.toContain('Two times for one train');
+    await s.change(null, { do: 'delete', path: 'swimming.md', sha: course.sha });
+    expect(s.read('board/.check.json')).not.toContain('The course has ended');
+    expect(marks()).toEqual(['c-kept0001']);
+    // Each comes back as it was and where it was, with "Undo" of its own note; one that was not followed too.
+    await s.change(null, { do: 'text', path: 'swimming.md', sha: null, text: course.text });
+    expect(marks()).toEqual(['c-over0001', 'c-same0001', 'c-kept0001']);
+    await s.change(null, { do: 'text', path: 'train.md', sha: after.page!.sha, text: before.text });
+    expect(marks()).toEqual(['c-over0001', 'c-same0001', 'c-clas0001', 'c-kept0001']);
+    const emil = await s.page(null, 'emil.md');
+    const other = await s.change(null, { do: 'change', path: 'emil.md', fact: { id: 'f-emil0001', sha: factOf(emil, 'f-emil0001').sha }, text: 'Swims on Fridays.' });
+    expect(marks()).not.toContain('c-kept0001');
+    await s.change(null, { do: 'text', path: 'emil.md', sha: other.page!.sha, text: emil.text });
+    expect(parseMarks(s.read('board/.check.json')).marks.find((mark) => mark.id === 'c-kept0001')).toEqual(MARKS[3]);
+    // Everything deleted is deleted: a page of the same name brings nothing back.
+    expect(await s.change(null, { do: 'clear' })).toEqual({ page: null });
+    expect(s.there('board/.check.json')).toBe(false);
+    await s.change(null, { do: 'text', path: 'swimming.md', sha: null, text: course.text });
+    expect(s.there('board/.check.json')).toBe(false);
   });
 
   it('is at most as much as one goes through, and its number says the rest', async () => {

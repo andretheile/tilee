@@ -32,7 +32,7 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import {
-  NOTE_LIMITS, PAGE_KINDS,
+  NOTE_LIMITS, NOTE_PATH_MAX, PAGE_KINDS,
   type CheckedNote, type FactRef, type NoteCheck, type NoteFact, type NoteLink, type NotePage, type NotePart, type PageKind,
 } from './note-types.ts';
 import { CONTROL_OR_BIDI } from './text.ts';
@@ -330,7 +330,7 @@ export function pageFinder<T extends { name: string; id: string | null; facts: r
 
 /** A file of the notes as a question or a change may name it: plain names, at most two folders deep. */
 export function isNotePath(path: unknown): path is string {
-  if (typeof path !== 'string' || path.length > 600 || HIDDEN_IN_PATH.test(path)) return false;
+  if (typeof path !== 'string' || path.length > NOTE_PATH_MAX || HIDDEN_IN_PATH.test(path)) return false;
   const parts = path.split('/');
   return parts.length <= NOTE_LIMITS.depth + 2 && parts.every((part) => part !== '' && part !== '.' && part !== '..' && part.length <= 255);
 }
@@ -367,7 +367,7 @@ export const newMarkId = (): string => newNoteId('f').replace('f-', 'c-');
 function refOf(value: unknown): NoteRef | null {
   const { fact, page, sha } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   if (typeof fact === 'string' && FACT_ID.test(fact) && typeof sha === 'string' && SHA.test(sha)) return { fact, sha };
-  if (typeof page === 'string' && page.length <= 600 && (sha === null || (typeof sha === 'string' && SHA.test(sha)))) return { page, sha };
+  if (typeof page === 'string' && page.length <= NOTE_PATH_MAX && (sha === null || (typeof sha === 'string' && SHA.test(sha)))) return { page, sha };
   return null;
 }
 
@@ -391,9 +391,11 @@ export function parseMarks(file: string): NoteMarks {
   return { marks: read, noOffer: noOffer === true };
 }
 
-/** The suggestions as their file; past the limit the oldest go. */
+/** The suggestions as their file; past the limit the oldest go, first those that the person did not follow. */
 export function marksText({ marks, noOffer }: NoteMarks): string {
-  return `${JSON.stringify({ marks: marks.slice(-NOTE_LIMITS.marks), ...(noOffer ? { noOffer } : {}) }, null, 1)}\n`;
+  let over = marks.length - NOTE_LIMITS.marks;
+  const some = marks.filter((mark) => !mark.kept || over-- <= 0);
+  return `${JSON.stringify({ marks: some.slice(-NOTE_LIMITS.marks), ...(noOffer ? { noOffer } : {}) }, null, 1)}\n`;
 }
 
 const refKey = (ref: NoteRef): string => ('fact' in ref ? `${ref.fact} ${ref.sha}` : `${ref.page} ${ref.sha ?? ''}`);

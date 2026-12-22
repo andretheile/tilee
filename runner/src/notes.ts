@@ -20,15 +20,16 @@
 // - A change names what it was made from, the hash of the fact's line or of the file. When that is
 //   another one now, nothing is written and the answer holds the page as it is.
 // - What an assistant suggests (rules/note-pages.ts, MARKS_FILE) deletes and changes nothing: the page
-//   asks, and what the person presses comes as a change like any other.
+//   asks, and what the person presses comes as a change like any other. Its words may repeat the note's, so
+//   it leaves the files with the note; should the person take that back, it is there again (`suggestions`).
 // - While an assistant works, nothing is written, and a run that starts meanwhile waits for the change
 //   to be done (chat.ts, betweenRuns).
 // - Everything that goes out passes `mayRead`, the one place that decides who sees an entry. Today
 //   that is whoever asks for the set the entry is in; the hub has let only the owner ask.
 
 import {
-  aboutOf, checksOf, factsOf, findFact, fromOthers, isNotePath, MARKS_FILE, marksText, NOTE_LIMITS, noteHash, noteLine, pageFinder, pageText, parseMarks, parsePage, repaired, titleOf, withChange, withoutFact,
-  type NoteChange, type NoteChecks, type NoteEntry, type NoteFact, type NoteLeft, type NoteMarks, type NotePage, type NotePageShown, type NoteRefusal, type NotesOutline,
+  aboutOf, checksOf, factsOf, findFact, fromOthers, isNotePath, markedNote, MARKS_FILE, marksText, NOTE_LIMITS, noteHash, noteLine, pageFinder, pageText, parseMarks, parsePage, repaired, sameMark, titleOf, withChange, withoutFact,
+  type NoteChange, type NoteChecks, type NoteEntry, type NoteFact, type NoteLeft, type NoteMark, type NoteMarks, type NotePage, type NotePageShown, type NoteRefusal, type NotesOutline,
 } from '@tilee/rules/note-pages';
 import { WIDGET_NAME_PATTERN } from '@tilee/rules/board-rules';
 import type { Logger } from './log.ts';
@@ -95,6 +96,8 @@ export class Notes {
   static readonly QUERIES: readonly string[] = ['notes-list', 'notes-page'];
 
   private readonly opts: NotesOptions;
+  /** Suggestions that went with a note since the runner started, by their set, with the place each had, in case the note comes back. */
+  private readonly gone = new Map<SetKey, { mark: NoteMark; at: number }[]>();
 
   constructor(opts: NotesOptions) {
     this.opts = opts;
@@ -209,44 +212,65 @@ export class Notes {
 
   private async change(set: SetKey, change: NoteChange): Promise<Record<string, unknown>> {
     const done = await this.opts.betweenRuns(async () => {
-      if (change?.do === 'clear') {
-        await this.clear(set);
-        return { page: null };
-      }
-      if (change?.do === 'keep' || change?.do === 'no-offer') return this.answered(set, change);
-      if (!change || !isNotePath(change.path)) throw new Refusal('invalid', 'not a file of the notes');
-      const notes = await this.read(set);
-      if (!notes.there) throw new Refusal('gone', 'it is no longer there');
-      const file = notes.files.find((f) => f.path === change.path);
-      if (change.do === 'delete') {
-        if (!file && !notes.left.some((left) => left.path === change.path)) throw new Refusal('gone', 'it is no longer there');
-        if (file && noteHash(file.text) !== change.sha) return this.changed(notes, file);
-        await this.remove([this.at(set, change.path)]);
-        return { page: null };
-      }
-      if (change.do === 'text') {
-        if (typeof change.text !== 'string') throw new Refusal('invalid', 'no text');
-        if (change.sha === null ? file !== undefined || notes.left.some((left) => left.path === change.path) : file && noteHash(file.text) !== change.sha) return file ? this.changed(notes, file) : refused('changed');
-        if (change.sha !== null && !file) throw new Refusal('gone', 'it is no longer there');
-        if (!/\.(md|txt)$/.test(change.path)) throw new Refusal('invalid', 'not a file of the notes');
-        return this.write(notes, set, change.path, change.text.replace(/\r\n?/g, '\n'));
-      }
-      if (!file) throw new Refusal('gone', 'it is no longer there');
-      if (!change.fact || typeof change.fact.sha !== 'string') throw new Refusal('invalid', 'not a note');
-      const at = findFact(file.page, change.fact);
-      if (at === 'changed') return this.changed(notes, file);
-      if (at === 'gone') return { ...refused('gone'), page: this.shown(notes, file.path) };
-      // The same place in the page once every part of it has its form.
-      const page = file.page.isPage ? repaired(file.page, file.name) : file.page;
-      if (change.do === 'drop') return this.write(notes, set, file.path, pageText(withoutFact(page, at.at)));
-      if (change.do === 'confirm') return this.write(notes, set, file.path, pageText(withChange(page, at.at, { other: true, confirmed: true })));
-      const text = typeof change.text === 'string' ? noteLine(change.text, NOTE_LIMITS.fact) : '';
-      if (change.do !== 'change' || !text) throw new Refusal('invalid', 'a note needs words');
-      const { date } = findFactAt(page, at.at);
-      const corrected = { text, date: file.page.isPage || date ? this.opts.today() : null, source: 'corrected', run: null, other: false };
-      return this.write(notes, set, file.path, pageText(withChange(page, at.at, corrected)));
+      const answer = await this.make(set, change);
+      if (change.do === 'clear') this.gone.delete(set);
+      else if (!('error' in answer)) await this.suggestions(set);
+      return answer;
     });
     return done === 'working' ? refused('working') : done;
+  }
+
+  /** Takes out the suggestions about what is another one now, or gone, and puts those back whose note is there again. */
+  private async suggestions(set: SetKey): Promise<void> {
+    const { files, marks } = await this.read(set);
+    const there = (mark: NoteMark) => mark.of.every((ref) => markedNote(files, ref) !== null);
+    const now = marks.marks.filter(there);
+    const go = marks.marks.flatMap((mark, at) => (there(mark) ? [] : [{ mark, at }]));
+    const gone = this.gone.get(set) ?? [];
+    const back = gone.filter(({ mark }) => there(mark) && !now.some((other) => other.id === mark.id || sameMark(other, mark)));
+    if (go.length === 0 && back.length === 0) return;
+    this.gone.set(set, [...gone.filter(({ mark }) => !there(mark)), ...go].slice(-NOTE_LIMITS.marks));
+    for (const { mark, at } of back.sort((a, b) => a.at - b.at)) now.splice(at, 0, mark);
+    await this.opts.files.write(this.at(set, MARKS_FILE), marksText({ ...marks, marks: now }), 0o664, 0o2770);
+  }
+
+  private async make(set: SetKey, change: NoteChange): Promise<Record<string, unknown>> {
+    if (change?.do === 'clear') {
+      await this.clear(set);
+      return { page: null };
+    }
+    if (change?.do === 'keep' || change?.do === 'no-offer') return this.answered(set, change);
+    if (!change || !isNotePath(change.path)) throw new Refusal('invalid', 'not a file of the notes');
+    const notes = await this.read(set);
+    if (!notes.there) throw new Refusal('gone', 'it is no longer there');
+    const file = notes.files.find((f) => f.path === change.path);
+    if (change.do === 'delete') {
+      if (!file && !notes.left.some((left) => left.path === change.path)) throw new Refusal('gone', 'it is no longer there');
+      if (file && noteHash(file.text) !== change.sha) return this.changed(notes, file);
+      await this.remove([this.at(set, change.path)]);
+      return { page: null };
+    }
+    if (change.do === 'text') {
+      if (typeof change.text !== 'string') throw new Refusal('invalid', 'no text');
+      if (change.sha === null ? file !== undefined || notes.left.some((left) => left.path === change.path) : file && noteHash(file.text) !== change.sha) return file ? this.changed(notes, file) : refused('changed');
+      if (change.sha !== null && !file) throw new Refusal('gone', 'it is no longer there');
+      if (!/\.(md|txt)$/.test(change.path)) throw new Refusal('invalid', 'not a file of the notes');
+      return this.write(notes, set, change.path, change.text.replace(/\r\n?/g, '\n'));
+    }
+    if (!file) throw new Refusal('gone', 'it is no longer there');
+    if (!change.fact || typeof change.fact.sha !== 'string') throw new Refusal('invalid', 'not a note');
+    const at = findFact(file.page, change.fact);
+    if (at === 'changed') return this.changed(notes, file);
+    if (at === 'gone') return { ...refused('gone'), page: this.shown(notes, file.path) };
+    // The same place in the page once every part of it has its form.
+    const page = file.page.isPage ? repaired(file.page, file.name) : file.page;
+    if (change.do === 'drop') return this.write(notes, set, file.path, pageText(withoutFact(page, at.at)));
+    if (change.do === 'confirm') return this.write(notes, set, file.path, pageText(withChange(page, at.at, { other: true, confirmed: true })));
+    const text = typeof change.text === 'string' ? noteLine(change.text, NOTE_LIMITS.fact) : '';
+    if (change.do !== 'change' || !text) throw new Refusal('invalid', 'a note needs words');
+    const { date } = findFactAt(page, at.at);
+    const corrected = { text, date: file.page.isPage || date ? this.opts.today() : null, source: 'corrected', run: null, other: false };
+    return this.write(notes, set, file.path, pageText(withChange(page, at.at, corrected)));
   }
 
   /** What the person answered to a suggestion, or to the offer of a routine that makes them: kept beside the pages. */
