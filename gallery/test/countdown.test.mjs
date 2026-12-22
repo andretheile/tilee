@@ -71,9 +71,9 @@ describe('the countdown starter on a board', () => {
       // The passports were due on 24 November: overdue from the day after, for 30 days from today at
       // most. Travel insurance is due on 11 December. Midnight in Berlin is 23:00 UTC the day before.
       assert.deepEqual(lines, [
-        { text: 'Overdue: Check passports are still valid', from: '2026-11-24T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z' },
-        { text: 'Due today: Travel insurance', from: '2026-12-10T23:00:00.000Z', until: '2026-12-11T23:00:00.000Z' },
-        { text: 'Overdue: Travel insurance', from: '2026-12-11T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z' },
+        { text: 'Overdue: Check passports are still valid', from: '2026-11-24T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z', due: '2026-11-24' },
+        { text: 'Due today: Travel insurance', from: '2026-12-10T23:00:00.000Z', until: '2026-12-11T23:00:00.000Z', due: '2026-12-11' },
+        { text: 'Overdue: Travel insurance', from: '2026-12-11T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z', due: '2026-12-11' },
       ]);
       assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
       // Ticked: its line goes at once.
@@ -98,6 +98,34 @@ describe('the countdown starter on a board', () => {
       assert.deepEqual((await board.log()).now.at(-1).lines.map((line) => line.text), ['Heute fällig: Kartons besorgen', 'Überfällig: Kartons besorgen']);
     } finally {
       await board.close();
+    }
+  });
+
+  it('keeps the box, the words and the date of a row in line on a touch screen, on the cover and opened', async (t) => {
+    const data = starterExample('countdown', 'en', { today: TODAY, now: NOW });
+    for (const view of ['cover', 'open']) {
+      const board = await openBoard({ w: { html: renderStarter('countdown', 'en'), data, view, width: 358, height: 460 } }, { touch: true });
+      if (!board) return t.skip('no Chromium');
+      try {
+        const off = await board.frame('w').evaluate((list) => {
+          // The middle of what is written, not of the box around it.
+          const middle = (el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const r = (el.firstChild ? range : el).getBoundingClientRect();
+            return r.top + r.height / 2;
+          };
+          return [...document.querySelectorAll(`${list} li`)].map((li) => {
+            const box = li.querySelector('.check').getBoundingClientRect();
+            const at = [box.top + box.height / 2, middle(li.querySelector('.text')), ...(li.querySelector('.date').textContent ? [middle(li.querySelector('.date'))] : [])];
+            return Math.max(...at) - Math.min(...at);
+          });
+        }, view === 'cover' ? '#first' : '#list');
+        assert.ok(off.length >= 3, view);
+        assert.ok(Math.max(...off) <= 2, `${view}: ${off.map((n) => n.toFixed(1))}`);
+      } finally {
+        await board.close();
+      }
     }
   });
 

@@ -7,7 +7,7 @@
 // one entry and writes it back does not take credit for the others.
 
 import type { HubContext } from './context.ts';
-import { allPinnedWidgets, NOW_BY, NOW_LINES_MAX, NOW_NOTE_BY, nowLinesOf, nowNoteOf, parseWidgetRef, type NowBy, type NowEntry, type NowItem, type NowLine, type NowLineInput, type NowNote, type PinnedEntry } from './shared/types.ts';
+import { allPinnedWidgets, isDueDay, NOW_BY, NOW_LINES_MAX, NOW_NOTE_BY, nowLinesOf, nowNoteOf, parseWidgetRef, type NowBy, type NowEntry, type NowItem, type NowLine, type NowLineInput, type NowNote, type PinnedEntry } from './shared/types.ts';
 import type { DataStore } from './store.ts';
 
 interface NowInput {
@@ -166,11 +166,12 @@ function isStoredLine(value: unknown): value is StoredLine {
     typeof v.until === 'string' &&
     Number.isFinite(Date.parse(v.until)) &&
     (v.from === undefined || (typeof v.from === 'string' && Number.isFinite(Date.parse(v.from)))) &&
+    (v.due === undefined || isDueDay(v.due)) &&
     (v.dismissed === undefined || v.dismissed === true)
   );
 }
 
-const sameLine = (a: NowLineInput, b: NowLineInput) => a.text === b.text && a.from === b.from && a.until === b.until;
+const sameLine = (a: NowLineInput, b: NowLineInput) => a.text === b.text && a.from === b.from && a.until === b.until && a.due === b.due;
 
 /**
  * The lines the tiles on a person's board say for Now (`board.setNow`), their own and those shared
@@ -264,6 +265,7 @@ function isStoredTileLine(value: unknown): value is StoredTileLine {
     typeof v.until === 'string' &&
     Number.isFinite(Date.parse(v.until)) &&
     (v.from === undefined || (typeof v.from === 'string' && Number.isFinite(Date.parse(v.from)))) &&
+    (v.due === undefined || isDueDay(v.due)) &&
     (v.dismissedBy === undefined || (Array.isArray(v.dismissedBy) && v.dismissedBy.every((u) => typeof u === 'string')))
   );
 }

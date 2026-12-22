@@ -465,11 +465,12 @@ export const TOOLS: readonly Tool[] = [
       if (now.status !== 200) return refusedBy(now);
       const entries = ((now.body?.entries ?? []) as NowItemView[]).map(entryOf);
       const note = now.body?.note as { text: string; until: string; by: string } | null | undefined;
-      const lines = ((now.body?.lines ?? []) as { widget: string; text: string; from?: string; until: string; owner?: string; dismissed?: true; script?: true }[]).map((l) => ({
+      const lines = ((now.body?.lines ?? []) as { widget: string; text: string; from?: string; until: string; due?: string; owner?: string; dismissed?: true; script?: true }[]).map((l) => ({
         tile: l.widget,
         text: l.text,
         ...(l.from ? { from: l.from } : {}),
         until: l.until,
+        ...(l.due ? { due: l.due } : {}),
         ...(l.owner ? { owner: l.owner } : {}),
         ...(l.dismissed ? { hidden: true } : {}),
         ...(l.script ? { by_script: true } : {}),

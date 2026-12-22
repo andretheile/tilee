@@ -282,6 +282,12 @@ test('on a phone: while arranging every entry is its bar with only its title, th
   expect(await sideways(page)).toBeLessThanOrEqual(0);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'arrange-bars-after-390.png'), fullPage: true, animations: 'disabled' });
 
+  // Done stays in view however far down the column the person is, and covers no tile's button they go to.
+  await button(page, 'Move Lima up').scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(button(page, 'Done')).toBeInViewport({ ratio: 1 });
+  expect((await page.locator('.arrange-head').boundingBox())!.height).toBeLessThanOrEqual(64);
+
   // The last moved up twice: it stays in view, with the focus on its button.
   await button(page, 'Move Home up').click();
   await button(page, 'Move Home up').click();

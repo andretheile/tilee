@@ -82,6 +82,7 @@ export function registerPushIntake(
       owner: record.owner,
       widget: record.widget,
       by: null,
+      writer: { kind: 'push', run: null },
       named: false,
       right,
       snapshot: { user: record.owner, view: 'published' },

@@ -19,14 +19,13 @@ export function LanguageButton() {
   );
 }
 
-/** "Language" in the settings: saved to the account in server mode, kept in the browser in local mode. */
+/** The settings' Language, named and explained by the window: saved to the account in server mode, kept in the browser in local mode. */
 export function LanguageChoice({ client }: { client: BoardClient }) {
   const current = useLanguage();
   const name = useId();
   const [failed, setFailed] = useState(false);
   return (
     <section className="settings-section" data-testid="language-choice">
-      <h3 className="settings-heading">{t('Language')}</h3>
       <div className="segmented" role="radiogroup" aria-label={t('Language')}>
         {LANGUAGES.map((language) => (
           <label key={language} lang={language}>

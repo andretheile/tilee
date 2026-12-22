@@ -47,6 +47,7 @@ import { formatNumber, t } from '../i18n/index.ts';
 import { COMMAND_TEXT, saidText } from '../i18n/said.ts';
 import { Markdown } from './Markdown.tsx';
 import { settingsOfPath } from '../settings-place.ts';
+import { underSheet } from '../sheet.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
 import { RoutineProposal } from './Routines.tsx';
 import { JobRequestCard } from './Jobs.tsx';
@@ -112,24 +113,43 @@ const TILE_TAB = {
   },
 };
 
+/** What the closed chat has to say: a run goes, or the person's last one ended with an answer or without. */
+type ChatNews = 'working' | 'answered' | 'failed' | null;
+
+const CHAT_NEWS: Record<Exclude<ChatNews, null>, () => string> = {
+  working: () => t('Working…'),
+  answered: () => t('Answer ready'),
+  failed: () => t('Did not work'),
+};
+
 /**
- * The dock's button, shown only while the chat is closed (the open panel has its own close). Its dot:
- * while a run goes, or while a routine's report waits unread (client.ts, chatReports).
+ * The dock's button, shown only while the chat is closed (the open panel has its own close). It says
+ * in words that a run goes and how the person's last one ended, until the chat opens (client.ts,
+ * chatEnded); its dot, while a run goes or a routine's report waits unread (chatReports). Its name
+ * holds the same words, after "Chat"; how a run ended is also said by itself (`role="status"`).
  */
-function ChatButton({ ref, running, report, onOpen }: { ref?: React.Ref<HTMLButtonElement>; running: boolean; report: boolean; onOpen: () => void }) {
+function ChatButton({ ref, news, report, onOpen }: { ref?: React.Ref<HTMLButtonElement>; news: ChatNews; report: boolean; onOpen: () => void }) {
   const shortcut = chatShortcutLabel();
+  const words = news ? CHAT_NEWS[news]() : null;
+  const said = words ?? (report ? t('A routine wrote to you') : null);
+  const running = news === 'working';
   return (
-    <button ref={ref} type="button" className="button chat-button" aria-label={t('Chat')} onClick={onOpen}>
-      <ChatIcon size={14} />
-      <span>{t('Chat')}</span>
+    <>
+    <button ref={ref} type="button" className="button chat-button" data-news={news ?? undefined} aria-label={said ? t('Chat: {state}', { state: said }) : t('Chat')} onClick={onOpen}>
+      {news === 'failed' ? <AlertIcon size={14} /> : news === 'answered' ? <CheckIcon size={14} /> : <ChatIcon size={14} />}
+      <span>{words ?? t('Chat')}</span>
       {/* i18n-ignore: the shortcut's badge, on Apple systems only (shortcut.ts), hidden from screen readers. */}
       {shortcut && <kbd className="chat-button-kbd" aria-hidden="true">{shortcut}</kbd>}
       {running ? (
-        <span className="chat-button-dot" aria-label={t('The agent is working')} />
+        <span className="chat-button-dot" aria-hidden="true" />
       ) : (
-        report && <span className="chat-button-dot" data-report="" aria-label={t('A routine wrote to you')} />
+        report && !words && <span className="chat-button-dot" data-report="" aria-hidden="true" />
       )}
     </button>
+    <span className="sr-only" role="status">
+      {words && !running ? t('Chat: {state}', { state: words }) : ''}
+    </span>
+    </>
   );
 }
 
@@ -236,8 +256,11 @@ interface ChatDockOptions {
   onAgents: () => void;
   onInternet?: () => void;
   onFirstSteps?: () => void;
-  /** Runs before the chat opens from the dock (or the shortcut): chooses its conversation. */
-  onShow?: () => void;
+  /**
+   * Runs before the chat opens from the dock (or the shortcut): chooses its conversation. `true`: it
+   * asked for a chat that opens the panel itself once it is there (client.chatAbout).
+   */
+  onShow?: () => boolean | void;
   /** What lies under the chat, where its way back leads: an opened tile's or folder's name; the board when left out. */
   under?: string;
 }
@@ -291,7 +314,7 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
     if (!open || pushed.current || !window.matchMedia(CHAT_WHOLE_SCREEN).matches) return;
     // The settings window has its own entry and lies over the chat; it is not left by this one.
     if (settingsOfPath(window.location.pathname) !== null) return;
-    window.history.pushState({ [CHAT_ENTRY]: true }, '', window.location.href);
+    window.history.pushState({ ...underSheet(), [CHAT_ENTRY]: true }, '', window.location.href);
     pushed.current = true;
   }, [open]);
 
@@ -326,10 +349,11 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
 
   const toggle = () => {
     if (open) close();
-    else {
-      onShow?.();
+    else if (state.chatEnded) {
+      // "Answer ready" opens on that answer, wherever it was asked for.
+      client.setChatTab(state.chatEnded.conversation);
       show();
-    }
+    } else if (onShow?.() !== true) show();
   };
   // Cmd+K on Apple systems, never while typing (shortcut.ts); also while the dock is not shown.
   useChatShortcut(server, toggle);
@@ -359,7 +383,15 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
       <nav className="board-dock" data-floats="" aria-label={t('Board controls')}>
         <ChatButton
           ref={button}
-          running={Object.values(state.chats).some((c) => Boolean(c?.run))}
+          news={
+            Object.values(state.chats).some((c) => Boolean(c?.run)) || Object.keys(state.chatRuns).length > 0
+              ? 'working'
+              : state.chatEnded
+                ? state.chatEnded.ok
+                  ? 'answered'
+                  : 'failed'
+                : null
+          }
           report={Object.keys(state.chatReports).length > 0}
           onOpen={toggle}
         />
@@ -954,9 +986,36 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
     status === 'time-up' ||
     (status === 'expired' && activeState?.signedIn === false);
 
+  // The cursor in the field: at once, or, the first time, when the field takes text once the chat has
+  // loaded. Then only on a desk (a phone's keyboard would come up over what the person reads), and only
+  // while they have not gone elsewhere: no press outside the chat, no Tab, the focus where it was.
+  const awaitsFocus = useRef<Element | null | undefined>(undefined);
   useEffect(() => {
-    inputRef.current?.focus();
+    if (!blocked) {
+      inputRef.current?.focus();
+      return;
+    }
+    if (window.matchMedia(CHAT_WHOLE_SCREEN).matches || window.matchMedia('(pointer: coarse)').matches) return;
+    awaitsFocus.current = document.activeElement;
+    const gone = (event: Event) => {
+      if (event instanceof KeyboardEvent ? event.key === 'Tab' : !(event.target instanceof Element && event.target.closest('#chat-panel'))) awaitsFocus.current = undefined;
+    };
+    document.addEventListener('pointerdown', gone, true);
+    document.addEventListener('keydown', gone, true);
+    return () => {
+      awaitsFocus.current = undefined;
+      document.removeEventListener('pointerdown', gone, true);
+      document.removeEventListener('keydown', gone, true);
+    };
+    // Once, as the conversation is drawn: `blocked` as it is then.
   }, []);
+  useEffect(() => {
+    if (awaitsFocus.current === undefined || status === 'loading') return;
+    const before = awaitsFocus.current;
+    awaitsFocus.current = undefined;
+    const active = document.activeElement;
+    if (!blocked && (active === before || active === null || active === document.body)) inputRef.current?.focus();
+  }, [status, blocked]);
 
   // Text put in from elsewhere: the focus at its end, and the input as tall as it needs, once the
   // input takes the focus (it waits while the chat is loading).
@@ -1184,6 +1243,56 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
     }
   };
   const titleOf = (name: string) => shownTitle(board.widgets[name]?.manifest) ?? name;
+  // A request of the person's that failed, while nothing was answered since: it can go again as it was,
+  // also to another AI that is signed in.
+  const messages = chat?.messages ?? NO_MESSAGES;
+  const answeredAt = messages.findLastIndex((m) => m.role === 'agent' || m.notice === 'conversation');
+  const failedRequests = new Map<string, ChatMessage>();
+  for (const message of messages.slice(answeredAt + 1)) {
+    if (!message.run || message.routine || (message.notice !== 'failed' && message.notice !== 'unavailable' && message.notice !== 'auth')) continue;
+    const request = messages.find((m) => m.role === 'user' && m.run === message.run);
+    if (!request) continue;
+    // Sent again already: the newer one says how it went.
+    if (messages.slice(messages.indexOf(request) + 1).some((m) => m.role === 'user' && m.text === request.text)) continue;
+    failedRequests.set(message.id, request);
+  }
+  const others = AGENT_NAMES.filter((name) => {
+    const other = agents?.agents[name];
+    return name !== active && other?.installed === true && other.signedIn === true && canRun(availability(other, now));
+  });
+  const [resending, setResending] = useState(false);
+  const sendAgain = async (request: ChatMessage, to: AgentName | null) => {
+    setError(null);
+    setResending(true);
+    try {
+      if (to) await client.setActiveAgent(to);
+      if (request.attachments && request.attachments.length > 0) {
+        // The hub hands a file over once: the text comes back, the files are the person's to attach again.
+        setText(request.text);
+        setError(t('The files went with the first try. Attach them again, then send.'));
+        inputRef.current?.focus();
+        return;
+      }
+      await client.sendMessage(request.text, conversation);
+      atBottom.current = true;
+      // The button that was pressed goes with the failure it stood under.
+      inputRef.current?.focus();
+    } catch (failure) {
+      if (!(failure instanceof UnreachableError)) setError(sendErrorText(failure, to ? AGENT_LABELS[to] : named));
+    } finally {
+      setResending(false);
+    }
+  };
+  /** Under a failed request: once more, and with the other AI (several: chosen where they are listed). */
+  const againFor = (message: ChatMessage): SendAgain | null => {
+    const request = failedRequests.get(message.id);
+    const other = others[0];
+    if (!request || !reachable || noWorkspace) return null;
+    const again = !blocked && status !== 'expired' ? () => void sendAgain(request, null) : null;
+    const elsewhere = other ? (others.length > 1 ? onAgents : () => void sendAgain(request, other)) : null;
+    if (!again && !elsewhere) return null;
+    return { again, elsewhere, elsewhereName: others.length === 1 && other ? AGENT_LABELS[other] : null, changed: mode === 'builder', busy: resending };
+  };
 
   return (
     <div
@@ -1315,6 +1424,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     onSignIn={active ? signInAgain : undefined}
                     unavailableAction={message.id === lastInternet ? internetAction : message.id === lastUnavailable ? unavailableAction : null}
                     takeoverActions={message.id === lastTakeover ? takeoverActions : null}
+                    sendAgain={againFor(message)}
                     passedOn={message.suggestion ? passedOn.has(message.suggestion.request) : false}
                     onPassOn={message.suggestion && mode === 'assistant' && !state.noBuilder ? () => void passOn(message.suggestion!.request) : undefined}
                   />
@@ -1702,6 +1812,17 @@ function RoutineLabel({ title }: { title: string }) {
   );
 }
 
+/** What a failed request offers; a function is null where it cannot be done now. */
+interface SendAgain {
+  again: (() => void) | null;
+  elsewhere: (() => void) | null;
+  /** The one other AI it would go to; null where the person chooses among several. */
+  elsewhereName: string | null;
+  /** The builder's: what it had changed before it failed is still there. */
+  changed: boolean;
+  busy: boolean;
+}
+
 interface MessageProps {
   message: ChatMessage;
   /** Puts a notice's suggestion into the input. */
@@ -1712,12 +1833,14 @@ interface MessageProps {
   unavailableAction?: { label: string; run: () => void } | null;
   /** On the last notice that another agent took over: the choice, while it is still open. */
   takeoverActions?: { label: string; run: () => void }[] | null;
+  /** On the notice of a request that failed, while nothing was answered since. */
+  sendAgain?: SendAgain | null;
   /** The suggestion went to the builder already. */
   passedOn: boolean;
   onPassOn?: () => void;
 }
 
-function Message({ message, onSuggest, waiting, onSignIn, unavailableAction, takeoverActions, passedOn, onPassOn }: MessageProps) {
+function Message({ message, onSuggest, waiting, onSignIn, unavailableAction, takeoverActions, sendAgain, passedOn, onPassOn }: MessageProps) {
   const time = fullTime(message.at);
   if (message.role === 'notice') {
     if (message.notice === 'conversation') {
@@ -1777,6 +1900,21 @@ function Message({ message, onSuggest, waiting, onSignIn, unavailableAction, tak
           <button type="button" className="button button-small" onClick={unavailableAction.run}>
             {unavailableAction.label}
           </button>
+        )}
+        {sendAgain && (
+          <div className="chat-notice-actions chat-again">
+            {sendAgain.changed && <p className="chat-again-note">{t('What the builder had changed by then is still there.')}</p>}
+            {sendAgain.again && (
+              <button type="button" className="button button-small button-primary" disabled={sendAgain.busy} onClick={sendAgain.again}>
+                {t('Send again')}
+              </button>
+            )}
+            {sendAgain.elsewhere && (
+              <button type="button" className="button button-small" disabled={sendAgain.busy} title={sendAgain.elsewhereName ? t('Sends it again to {agent}, which answers from then on', { agent: sendAgain.elsewhereName }) : undefined} onClick={sendAgain.elsewhere}>
+                {t('Use another AI')}
+              </button>
+            )}
+          </div>
         )}
         {message.notice === 'workspace' && message.textSaid?.code === 'workspace.handover_left' && (
           // What the workspace did not take, kept for a time.

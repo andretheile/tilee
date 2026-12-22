@@ -542,6 +542,11 @@ test("a problem of a tile in a folder: one mark on the folder's cover and the ti
   await line.getByRole('button', { name: 'Open Plan · Version: New version' }).click();
   await expect(page).toHaveURL(/\/folder\/plan\/version$/);
   await expect(sheet(page)).toBeVisible();
+  // Closed, the person is on the board again, where they were, and not in the folder.
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(line).toBeVisible();
 });
 
 test("a tile of a folder whose file is broken: its line on the cover the page makes carries the alert sign and the folder's bar the mark; at a phone's width too", async ({ world }) => {
