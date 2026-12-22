@@ -160,6 +160,8 @@ test('on a phone: the system\'s picker, chips that do not push the send button a
   const phone = { width: 390, height: 844 };
   const { page, runner } = await ready(world, 'atm', { viewport: phone, touch: true });
   const panel = await openChat(page);
+  // Once the panel has slid in: on its way, 44 pixels are measured as 43.999996 now and then.
+  await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   const attachButton = panel.getByRole('button', { name: 'Attach files' });
   const box = await attachButton.boundingBox();
   expect(box!.width).toBeGreaterThanOrEqual(44);
