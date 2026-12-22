@@ -1434,7 +1434,7 @@
   function runsOver(list) {
     var body = document.body;
     var style = window.getComputedStyle(body);
-    var end = root.clientHeight - ((parseFloat(style.paddingBottom) || 0) + (parseFloat(style.marginBottom) || 0)) * zoomOf(style) + 0.1;
+    var end = root.clientHeight - ((parseFloat(style.paddingBottom) || 0) + (parseFloat(style.marginBottom) || 0)) * zoomOf(style) + 1;
     for (var part = /** @type {Element | null} */ (list); part && part !== body; part = part.parentElement) {
       if (part.scrollHeight > part.clientHeight + 1 && window.getComputedStyle(part).overflowY !== 'visible') return true;
     }

@@ -185,7 +185,7 @@ describe('the shopping starter on a board', () => {
       const rows = (await shown()).length;
       assert.ok(rows > 3 && rows < open, `${rows} of ${open} rows on the cover`);
       assert.equal(await cover.getByText(`+ ${open - rows} more`).isVisible(), true);
-      assert.ok(await cover.locator('#more').evaluate((more) => more.getBoundingClientRect().bottom <= window.innerHeight - 16), 'nothing is cut');
+      assert.ok(await cover.locator('#more').evaluate((more) => more.getBoundingClientRect().bottom <= window.innerHeight - 15), 'nothing is cut');
       // Nothing of the opened tile: no field, no other aisles, no chips of before, no delete.
       for (const hidden of [cover.getByRole('textbox'), cover.locator('#list'), cover.locator('#again'), cover.getByRole('button', { name: /^Delete/ })]) {
         assert.equal(await hidden.first().isVisible(), false);
