@@ -11,9 +11,13 @@
 // shown writes nothing at all.
 //
 // Playwright comes from the repository root. Without its Chromium these tests are skipped.
+// `GALLERY_LOOK=terminal` before the command shows every starter in that look, with its fonts, where a
+// test names no style of its own: for whoever builds a look (hub/src/shared/looks.ts).
 
+import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { injectSdk, sdkScriptTag } from '../../hub/src/sdk.ts';
+import { STYLE_LOOKS } from '../../hub/src/shared/looks.ts';
 import { themeBase, themeTokenSet } from '../../hub/src/shared/theme.ts';
 import { replaceHosts, scriptSources } from '../../hub/src/tile-library-rules.ts';
 import { itemChangeOf, makeItemChange } from '../../rules/item-change.ts';
@@ -66,9 +70,16 @@ export function sizesFor(size) {
 
 // ---------------------------------------------------------------- themes
 
+const LOOK = process.env.GALLERY_LOOK;
+const LOOK_FONTS = (LOOK ? (STYLE_LOOKS[LOOK].fonts ?? []) : []).map(({ family, file, weight }) => ({
+  family,
+  weight,
+  bytes: readFileSync(new URL(`../../shell/src/looks/fonts/${file}`, import.meta.url)).toString('base64'),
+}));
+
 export function themeSet(mode, theme = {}) {
   // The theme's fields over what its style, or the standard look, gives (as validateTheme lays them).
-  return themeTokenSet({ ...themeBase(theme.style), ...theme, mode });
+  return themeTokenSet({ ...themeBase(theme.style ?? LOOK), ...theme, mode });
 }
 export const tokens = (mode, theme = {}) => themeSet(mode, theme)[mode];
 
@@ -249,6 +260,11 @@ window.fakeShell = (() => {
       f.cfg.theme = theme;
       post(f, { type: 'board:theme', theme });
     },
+    /** The fonts of a look, as bytes in base64. */
+    fonts(name, fonts) {
+      const data = (bytes) => Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0)).buffer;
+      post(frames.get(name), { type: 'board:fonts', fonts: fonts.map(({ family, weight, bytes }) => ({ family, weight, data: data(bytes) })) });
+    },
     /** The open questions of a frame's tile as the board tells them anew. */
     asks(name, asks) {
       const f = frames.get(name);
@@ -355,6 +371,10 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
     });
   }
   for (const name of Object.keys(frames)) await page.waitForFunction((n) => window.fakeShell.ready(n), name);
+  if (LOOK_FONTS.length > 0) {
+    for (const name of Object.keys(frames)) await page.evaluate(([n, fonts]) => window.fakeShell.fonts(n, fonts), [name, LOOK_FONTS]);
+    for (const name of Object.keys(frames)) await page.frame({ name }).evaluate(() => document.fonts.ready);
+  }
   // Let every frame draw what board:init delivered.
   for (const name of Object.keys(frames)) await page.frame({ name }).evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 

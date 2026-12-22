@@ -20,6 +20,11 @@ interface StyleText {
 
 export const STYLE_TEXT: Record<ThemeStyle, StyleText> = {
   day: { name: () => t('Calm'), text: () => t('Your day first, quiet lines') },
+  terminal: {
+    name: () => t('Terminal'),
+    text: () => t('Line frames, block figures, Chat as a prompt'),
+    brings: () => t('Terminal brings its own colours, font, corners, spacing and background.'),
+  },
   calm: { name: () => t('Calm, first version'), text: () => t('Clear to read, quiet lines') },
   atelier: { name: () => t('Atelier'), text: () => t('Ceramic stone and terracotta') },
   clean: { name: () => t('Clean'), text: () => t('Calm and plain') },

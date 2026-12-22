@@ -57,6 +57,8 @@ The base's classes say what a part is, and the board's look decides how it is dr
 | `t-button`, `t-primary`, `t-field` | A button; the one main button; an input or a select |
 | `t-fade` | Fades the foot of a list that goes on |
 
+A small thing of your own that is round, such as a choice to press, takes `border-radius: var(--t-pill, 999px)`, so that it is square where the look is.
+
 `--t-top` is the room the look leaves above the content, under the tile's title: `body { padding: var(--t-top) var(--board-gap) var(--board-gap) }`.
 
 ## Sizes

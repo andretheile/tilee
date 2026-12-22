@@ -8730,6 +8730,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
     .menu,
     .taken-off-notice,
     .notices-panel,
+    .today-name,
     .today-headline,
     .today-lines,
     .today-more,
