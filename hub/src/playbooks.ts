@@ -134,8 +134,11 @@ export class PlaybookStore {
         ? { entry: record.entry, version: record.version, agreedAt: record.agreed_at, edited: record.sha256 !== sha256, stopped: record.stopped, hidden: this.#options.standing(record.entry) === 'hidden' }
         : null;
       if (row) {
-        const on = this.#sending(user, widget) === true;
-        out.push({ widget, title, state: on ? 'on' : 'off', pending: on || row.pending === 1, text: shown, sha256, offSince: on ? null : row.decided_at, rewritten: row.rewritten === 1, taken });
+        // Pending until the runner answers, also when its draft already settled a switch off: until
+        // then `switchOn` refuses, so the page must not offer it.
+        const sending = this.#sending(user, widget);
+        const on = sending === true;
+        out.push({ widget, title, state: on ? 'on' : 'off', pending: sending !== null || row.pending === 1, text: shown, sha256, offSince: on ? null : row.decided_at, rewritten: row.rewritten === 1, taken });
       } else {
         out.push({ widget, title, state: 'on', pending: false, text: shown, sha256, offSince: null, rewritten: false, taken });
       }
