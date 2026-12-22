@@ -8,9 +8,12 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { renderStarter, starterExample, starterWidgetJson } from '../render.mjs';
 import { nowLinesOf } from '../../hub/src/shared/types.ts';
-import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
+import { closeBrowser, NOW, openBoard, pressed, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
+
+/** How a line of Today says that a turn is done: entered once, on the day of whoever presses. */
+const turnDone = (id, period, by) => ({ list: 'chores', id, add: { done: { period, by, at: '$today' } }, once: 'period' });
 
 const LENA = { id: 'u_lena', name: 'Lena' };
 const JONAS = { id: 'u_jonas', name: 'Jonas' };
@@ -79,15 +82,22 @@ describe('the chores starter on a board', () => {
       // This week's turns end on Sunday 29 November, the month's on the 30th; the kitchen floor and the
       // plants are done. Midnight in Berlin is 23:00 UTC the day before.
       assert.deepEqual(lines, [
-        { text: "Bathroom: Alex's turn", from: '2026-11-22T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z', due: '2026-11-29' },
-        { text: "Bins and recycling: Sophie's turn", from: '2026-11-22T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z', due: '2026-11-29' },
-        { text: "Clear out the fridge: Alex's turn", from: '2026-10-31T23:00:00.000Z', until: '2026-11-30T23:00:00.000Z', due: '2026-11-30' },
+        { text: "Bathroom: Alex's turn", from: '2026-11-22T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z', due: '2026-11-29', done: turnDone('c1', '2026-11-23', 'alex') },
+        { text: "Bins and recycling: Sophie's turn", from: '2026-11-22T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z', due: '2026-11-29', done: turnDone('c3', '2026-11-23', 'sophie') },
+        { text: "Clear out the fridge: Alex's turn", from: '2026-10-31T23:00:00.000Z', until: '2026-11-30T23:00:00.000Z', due: '2026-11-30', done: turnDone('c5', '2026-11-01', 'alex') },
       ]);
       assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
       // Ticked: its line goes at once.
       await board.frame('w').evaluate(() => document.querySelector('#first .chore[data-id="c1"] .done').click());
       await until(async () => (await lastSaid()).length === 2, { message: 'the ticked line gone' });
       assert.deepEqual((await lastSaid()).map((line) => line.text), ["Bins and recycling: Sophie's turn", "Clear out the fridge: Alex's turn"]);
+      // The board's tick enters a turn as the tile does: who had it, and the day of the press.
+      const own = (await board.stored()).chores.find((c) => c.id === 'c1').done.find((d) => d.period === '2026-11-23');
+      assert.deepEqual(own, { period: '2026-11-23', by: 'alex', at: TODAY });
+      const after = pressed(await board.stored(), lines[1].done);
+      assert.deepEqual(after.chores.find((c) => c.id === 'c3').done.at(-1), { period: '2026-11-23', by: 'sophie', at: TODAY });
+      await board.frame('w').evaluate((next) => board.setData(next), after);
+      await until(async () => (await lastSaid()).length === 1, { message: 'the line ticked in Today gone' });
       // A rota that has not started: nothing to say.
       await board.frame('w').evaluate(() => board.setData({ people: [{ id: 'a', name: 'Alex' }], chores: [{ id: 'c', name: 'Windows', every: { n: 1, unit: 'weeks' }, start: '2026-12-07', done: [] }] }));
       await until(async () => JSON.stringify(await lastSaid()) === '[]', { message: 'no lines' });

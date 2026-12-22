@@ -150,7 +150,8 @@
   // counts as one day). Milestones are shown by date, those without one last; the first one not
   // done is the next, and one not done whose date has passed is overdue.
   // Now, above the board, says "Due today: Travel insurance" on a milestone's day and "Overdue: …"
-  // from the day after, until it is ticked (board.setNow), for the first three not done.
+  // from the day after, until it is ticked (board.setNow), for the first three not done. Each line says
+  // which milestone it is about (`done`), so that a press on the board's tick for it ticks it here.
   const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const $ = (id) => document.getElementById(id);
   const FIRST = 3;   // open milestones the cover shows; the opened tile shows them all
@@ -359,8 +360,9 @@
     const lines = [];
     for (const m of ordered(milestones)) {
       if (m.done || !isDate(m.date)) continue;
-      if (m.date >= day) lines.push({ text: plainLine(fill(T.nowDue, { text: m.text })), from: localDay(m.date), until: localDay(m.date, 1), due: m.date });
-      lines.push({ text: plainLine(fill(T.nowOverdue, { text: m.text })), from: localDay(m.date, 1), until: latest, due: m.date });
+      const done = { list: 'milestones', id: m.id, set: { done: true } };
+      if (m.date >= day) lines.push({ text: plainLine(fill(T.nowDue, { text: m.text })), from: localDay(m.date), until: localDay(m.date, 1), due: m.date, done });
+      lines.push({ text: plainLine(fill(T.nowOverdue, { text: m.text })), from: localDay(m.date, 1), until: latest, due: m.date, done });
     }
     board.setNow(lines.filter((line) => line.from < line.until && line.until <= latest).slice(0, LINES)).catch(() => {});
   }
