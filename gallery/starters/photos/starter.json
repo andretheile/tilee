@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "size": { "w": 4, "h": 3 },
+  "dataVersion": 1,
+  "tags": ["photos", "pictures", "slideshow", "album", "icloud", "family"],
+  "refresh": { "command": "./refresh.mjs", "every": "30m", "secrets": ["PHOTOS_ALBUM_LINK"] },
+  "connect": { "command": "./connect.mjs", "secrets": ["PHOTOS_ALBUM_LINK"] },
+  "setup": [{ "id": "add", "does": "connect" }],
+  "en": {
+    "title": "Photos",
+    "description": "A slideshow of an iCloud shared album, read by its link. New photos appear by themselves; of a large album it shows 20 a day, and every photo comes round. The link stays a secret of the tile; whoever sees the tile sees its photos.",
+    "connect": "Connect an album",
+    "steps": { "add": "Connect your album: the link of an iCloud shared album" }
+  },
+  "de": {
+    "title": "Fotos",
+    "description": "Eine Diashow aus einem geteilten iCloud-Album, gelesen über seinen Link. Neue Fotos erscheinen von selbst; von einem großen Album zeigt sie 20 am Tag, und jedes Foto kommt an die Reihe. Der Link bleibt ein Secret der Kachel; wer die Kachel sieht, sieht ihre Fotos.",
+    "connect": "Album verbinden",
+    "steps": { "add": "Dein Album verbinden: der Link eines geteilten iCloud-Albums" }
+  }
+}

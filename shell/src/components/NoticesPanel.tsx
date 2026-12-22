@@ -12,7 +12,7 @@
 // hub keeps what was put away, the page's own problems too, so that it holds on every device.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { AGENT_LABELS, failureWords, folderOf, parseWidgetRef, refreshCause, repairOffered, type BoardResponse, type Notice, type NoticeGroup } from '@tilee/hub/shared';
+import { AGENT_LABELS, failureWords, folderOf, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type BoardResponse, type Notice, type NoticeGroup } from '@tilee/hub/shared';
 import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, navigate, relativeTime, SETTINGS_ENTRY, useNow } from '../hooks.ts';
 import { formatDate, formatNumber, language, t } from '../i18n/index.ts';
@@ -20,7 +20,7 @@ import { saidText } from '../i18n/said.ts';
 import { settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
 import { boardPathOf, openOnBoard } from '../sheet.ts';
 import { showWhenThere } from '../show-place.ts';
-import { tileNameOutside, shownTitle } from '../tile-names.ts';
+import { endedSentence, shownTitle, tileNameOutside } from '../tile-names.ts';
 import { BackIcon, BellIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { SharedFolderDialog } from './FolderShare.tsx';
 import { jobErrorText } from './Jobs.tsx';
@@ -400,12 +400,6 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
           run: () => ctx.openDialog({ kind: 'shared-folder', owner: notice.owner.name, tiles: notice.tiles, name: notice.folder ?? t('From {name}', { name: notice.owner.name }) }),
         },
       };
-    case 'list':
-      return {
-        title: t('{name} added you to the list {list}', { name: notice.owner.name, list: notice.name }),
-        sentence: null,
-        action: { label: t('Show'), run: () => goTo('/lists', `[data-list-id="${CSS.escape(notice.list)}"]`) },
-      };
     case 'proposal':
       return {
         title:
@@ -587,6 +581,16 @@ function pageProblems(ctx: Context): Entry[] {
       continue;
     }
     const key = `page:problem:${markOf(occurrence)}`;
+    // A tile of another account that is not shared any more: who stopped, by its last title, never its reference.
+    const gone = problem.messageSaid?.code === 'problem.not_shared' ? String(problem.messageSaid.values?.ref ?? '') : '';
+    if (gone) {
+      const ended = board.ended?.[gone];
+      out.push({
+        ...entry(key, ended ? endedSentence(ended) : t('A tile on your board is not shared with you'), null, null),
+        action: (board.view ?? 'draft') === 'draft' && hasPinnedWidget(board.board.pinned, gone) ? { label: t('Take it off my board'), run: () => void client.takeOffBoard(gone).catch(() => {}) } : null,
+      });
+      continue;
+    }
     if (problem.file === 'board.json' && unreadable(problem)) {
       if (!said.has('board')) {
         said.add('board');

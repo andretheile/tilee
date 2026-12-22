@@ -230,8 +230,8 @@ describe('what an editor may do', () => {
       expect((await share('alice', 'todo', { lists: [{ id: family, access: level }], instance: false })).status).toBe(200);
     }
     const log = (await world.api<{ change: string }[]>('GET', '/api/shares/log', { as: 'alice' })).body.map((e) => e.change);
-    expect(log.slice(0, 3)).toEqual(['The list Family can now only view', 'The list Family can now edit', 'Shared with the list Family']);
-    expect(log).toContain('Everyone on this server can now edit');
+    expect(log.slice(0, 3)).toEqual(['The list Family can now only view', 'The list Family can now tick and add', 'Shared with the list Family']);
+    expect(log).toContain('Everyone on this server can now tick and add');
   });
 
   it('an editor writes through the shared data path, and access shows wherever the widget does', async () => {
@@ -245,7 +245,7 @@ describe('what an editor may do', () => {
     expect(forBob.map((w) => [w.ref, w.access])).toEqual([['@alice/todo', 'edit']]);
     expect(forCarol.map((w) => [w.ref, w.access])).toEqual([['@alice/todo', 'view']]);
     const board = (await world.api<BoardResponse>('GET', '/api/board', { as: 'bob' })).body;
-    expect(board.widgets['@alice/todo']?.shared).toEqual({ owner: { id: 'alice', name: 'Alice Example' }, via: ['list:Family'], access: 'edit' });
+    expect(board.widgets['@alice/todo']?.shared).toEqual({ owner: { id: 'alice', name: 'Alice Example' }, via: ['list'], access: 'edit' });
     // The workspace sees it too: its agent knows what others may change.
     const workspace = (await world.api<WorkspaceSharedResponse>('GET', '/api/workspace/shared-with-me', { token: 'bob' })).body.widgets;
     expect(workspace.map((w) => w.access)).toEqual(['edit']);

@@ -65,18 +65,20 @@ describe('the list', () => {
     expect((await world.api('GET', '/api/notices')).status).toBe(401);
   });
 
-  it('a tile shared with the account and the list it was put on are New, unread and dismissable, and go with their records', async () => {
+  it('a tile shared with the account is New, unread and dismissable, and goes with its record; the list it came through is not told', async () => {
     const list = await shareNotes();
     const entries = await notices();
     const share = entries.find((n) => n.kind === 'share')!;
     expect(share).toMatchObject({ key: 'share:alice/notes', group: 'new', unread: true, dismissable: true, ref: '@alice/notes', owner: { id: 'alice', name: 'Alice Example' }, tile: { widget: 'notes', title: 'Notes' } });
-    expect(entries.find((n) => n.kind === 'list')).toMatchObject({ key: `list:${list}`, group: 'new', unread: true, name: 'Family', owner: { id: 'alice' } });
+    // Neither the list's name nor that there is one.
+    expect(entries).toHaveLength(1);
+    expect(JSON.stringify(entries)).not.toMatch(/Family|list/);
     // Nobody else hears of it, and the owner neither.
     expect(await kinds('carol')).toEqual([]);
     expect((await kinds('alice')).includes('share')).toBe(false);
-    // The share ends: the entry goes; bob leaves the list: that one too.
+    // The share ends: the entry goes, and that bob is still on the list, or leaves it, says nothing.
     expect((await world.api('PUT', '/api/shares/notes', { as: 'alice', body: { lists: [], instance: false } })).status).toBe(200);
-    expect(await kinds()).toEqual(['list']);
+    expect(await kinds()).toEqual([]);
     expect((await world.api('DELETE', `/api/lists/${list}/members/bob`, { as: 'alice' })).status).toBe(200);
     expect(await kinds()).toEqual([]);
   });
@@ -111,7 +113,7 @@ describe('the list', () => {
   it('a share from before shares kept a time is no news, and one with everyone is news only to accounts older than it', async () => {
     await shareNotes();
     run('UPDATE audience_lists SET shared_at = NULL');
-    expect(await kinds()).toEqual(['list']);
+    expect(await kinds()).toEqual([]);
     expect((await world.api('PUT', '/api/shares/notes', { as: 'alice', body: { lists: [], instance: 'view' } })).status).toBe(200);
     expect((await byKind('share', 'carol')).map((n) => n.key)).toEqual(['share:alice/notes']);
     // An account made after the share does not count it as news.
@@ -356,7 +358,6 @@ describe('seen and dismissed', () => {
     const seen = await world.api<NoticesResponse>('POST', '/api/notices/seen', { as: 'bob', body: { keys: ['share:alice/notes', 'routine:rt_proposed00000', 'share:alice/elsewhere'] } });
     expect(seen.status, seen.text).toBe(200);
     expect(seen.body.notices.find((n) => n.kind === 'share')?.unread).toBe(false);
-    expect(seen.body.notices.find((n) => n.kind === 'list')?.unread).toBe(true);
     // Only the New key is stored; a Waiting one and one that is no entry are left out.
     expect(db().prepare("SELECT key FROM notice_seen WHERE user_id = 'bob' ORDER BY key").all().map((r) => r.key)).toEqual(['share:alice/notes']);
 
@@ -369,7 +370,7 @@ describe('seen and dismissed', () => {
 
     const dismissed = await world.api<NoticesResponse>('POST', '/api/notices/dismiss', { as: 'bob', body: { key: 'share:alice/notes' } });
     expect(dismissed.status).toBe(200);
-    expect(dismissed.body.notices.map((n) => n.kind).sort()).toEqual(['list', 'routine-proposed']);
+    expect(dismissed.body.notices.map((n) => n.kind).sort()).toEqual(['routine-proposed']);
     expect((await kinds()).includes('share')).toBe(false);
     // Twice is once.
     expect((await world.api('POST', '/api/notices/dismiss', { as: 'bob', body: { key: 'share:alice/notes' } })).status).toBe(200);
@@ -441,12 +442,11 @@ describe('seen and dismissed', () => {
     run("INSERT INTO jobs (id, user_id, widget, job, state, message, started_at, ended_at, limit_ms) VALUES ('b', 'bob', 'todo', 'sync', 'failed', 'No.', ?, ?, 60000)", iso(-60_000), iso(-60_000));
     world.hub.context.server!.accounts.addWorkspaceRemoval({ handle: 'gone', deletedAt: iso(-DAY), until: iso(DAY), reason: 'r' });
     const before = await notices();
-    expect(before.map((n) => n.key).sort()).toEqual(['job-failed:b', expect.stringMatching(/^list:/), 'routine:rt_proposed00000', 'share:alice/notes']);
-    // The list came while the panel showed the rest: it is not among the keys, and stays.
+    expect(before.map((n) => n.key).sort()).toEqual(['job-failed:b', 'routine:rt_proposed00000', 'share:alice/notes']);
     const keys = ['share:alice/notes', 'job-failed:b', 'routine:rt_proposed00000', 'share:alice/elsewhere', 'page:problem:abc', 'page:error:def'];
     const res = await world.api<NoticesResponse>('POST', '/api/notices/clear', { as: 'bob', body: { keys } });
     expect(res.status, res.text).toBe(200);
-    expect(res.body.notices.map((n) => n.kind).sort()).toEqual(['list', 'routine-proposed']);
+    expect(res.body.notices.map((n) => n.kind).sort()).toEqual(['routine-proposed']);
     expect(res.body.pageDismissed).toEqual(['page:error:def', 'page:problem:abc']);
     // The job's result stays on its tile: putting the entry away is not putting the result away.
     expect(db().prepare("SELECT put_away_at FROM jobs WHERE id = 'b'").get()).toEqual({ put_away_at: null });

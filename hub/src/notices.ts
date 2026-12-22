@@ -494,16 +494,9 @@ export class NoticeStore {
       if (server.codes !== null && server.accounts.address(person) === null) add('waiting', 'address', null, { kind: 'address' });
     }
 
-    // --- shared with the account, and lists it was put on.
+    // --- shared with the account. That it was put on a list is told by what the list shows it, never by
+    // the list: what a list is called, and that there is one, is its owner's alone.
     await this.#shares(ctx, account, user.createdAt, newSince, add, lang);
-    const lists = this.#db
-      .prepare(
-        `SELECT l.id, l.name, o.id AS owner_id, o.name AS owner_name, m.added_at FROM list_members m
-         JOIN lists l ON l.id = m.list_id JOIN users o ON o.id = l.owner_id
-         WHERE m.user_id = ? AND m.added_at >= ? ORDER BY m.added_at DESC LIMIT ?`,
-      )
-      .all(account, newSince, PER_KIND) as { id: string; name: string; owner_id: string; owner_name: string; added_at: string }[];
-    for (const row of lists) add('new', `list:${row.id}`, row.added_at, { kind: 'list', list: row.id, name: row.name, owner: { id: row.owner_id, name: row.owner_name } });
 
     // --- the account's gallery proposals that were answered.
     if (server.proposals) {
@@ -576,7 +569,7 @@ export class NoticeStore {
   }
 
   /**
-   * Tiles shared with the account since NOTICE_NEW_DAYS: through a list (from when the tile was shared
+   * Tiles shared with the account since NOTICE_NEW_DAYS: with it alone (from when), through a list (from when the tile was shared
    * with the list or the account was put on it, the later) or with everyone on the server (from when
    * it was shared, for an account that existed then). A way in without a time (a share from before
    * shares kept one) makes it no news; one that the account cannot see (sharedWidget) is none.
@@ -590,8 +583,11 @@ export class NoticeStore {
       else if (known.at !== null) known.at = at === null ? null : at < known.at ? at : known.at;
     };
     const lists = this.#db
-      .prepare('SELECT a.owner_id, a.widget, a.shared_at, m.added_at FROM list_members m JOIN audience_lists a ON a.list_id = m.list_id WHERE m.user_id = ? AND a.owner_id <> ?')
-      .all(account, account) as { owner_id: string; widget: string; shared_at: string | null; added_at: string }[];
+      .prepare(
+        `SELECT a.owner_id, a.widget, a.shared_at, m.added_at FROM list_members m JOIN audience_lists a ON a.list_id = m.list_id WHERE m.user_id = ? AND a.owner_id <> ?
+         UNION ALL SELECT owner_id, widget, shared_at, shared_at FROM person_shares WHERE person_id = ?`,
+      )
+      .all(account, account, account) as { owner_id: string; widget: string; shared_at: string | null; added_at: string }[];
     for (const row of lists) way(row.owner_id, row.widget, row.shared_at === null ? null : row.shared_at > row.added_at ? row.shared_at : row.added_at);
     const everyone = this.#db
       .prepare('SELECT owner_id, widget, shared_at FROM instance_shares WHERE owner_id <> ? AND (shared_at IS NULL OR shared_at >= ?)')
