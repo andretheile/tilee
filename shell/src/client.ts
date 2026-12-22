@@ -169,6 +169,7 @@ import {
   type ProposalView,
   type ContributionResponse,
   type PreparedOffer,
+  type PreparedSendRequest,
   type CopyStanding,
   type TakeRequest,
   type TakeResponse,
@@ -4662,7 +4663,7 @@ export class BoardClient implements DataSource {
     this.#set({ channels: await this.#call<ChannelsResponse>('DELETE', '/api/channels/telegram') });
   }
 
-  async setChannel(channel: 'telegram' | 'mail' | 'device', patch: { on?: boolean; assistant?: boolean; waits?: boolean }): Promise<void> {
+  async setChannel(channel: 'telegram' | 'mail' | 'device', patch: { on?: boolean; assistant?: boolean; waits?: boolean; asks?: boolean }): Promise<void> {
     this.#set({ channels: await this.#call<ChannelsResponse>('PATCH', `/api/channels/${channel}`, patch) });
   }
 
@@ -5483,6 +5484,16 @@ export class BoardClient implements DataSource {
     await this.#askAct(async () => this.#applyAsk(await this.#call<Ask>('PUT', `/api/asks/${encodeURIComponent(id)}/answer`, { answer })));
   }
 
+  /** Sends a prepared question to these of its people; only a button that named them calls this (AskPrepared.tsx). */
+  async sendPrepared(id: string, people: readonly string[]): Promise<void> {
+    await this.#askAct(async () => this.#applyAsk(await this.#call<Ask>('POST', `/api/asks/prepared/${encodeURIComponent(id)}/send`, { people: [...people] } satisfies PreparedSendRequest)));
+  }
+
+  /** The user does not want to ask what was prepared. */
+  async dropPrepared(id: string): Promise<void> {
+    await this.#askAct(async () => void (await this.#call('DELETE', `/api/asks/prepared/${encodeURIComponent(id)}`)));
+  }
+
   async askAgain(id: string): Promise<void> {
     await this.#askAct(async () => this.#applyAsk(await this.#call<Ask>('POST', `/api/asks/${encodeURIComponent(id)}/again`)));
   }
@@ -5512,8 +5523,8 @@ export class BoardClient implements DataSource {
 
   /** The question as the hub answered it, in its place, until the list comes again. */
   #applyAsk(ask: Ask): void {
-    const asks = this.#state.asks?.asks ?? [];
-    this.#set({ asks: { asks: asks.some((one) => one.id === ask.id) ? asks.map((one) => (one.id === ask.id ? ask : one)) : [ask, ...asks] } });
+    const { asks, prepared } = this.#state.asks ?? { asks: [], prepared: [] };
+    this.#set({ asks: { asks: asks.some((one) => one.id === ask.id) ? asks.map((one) => (one.id === ask.id ? ask : one)) : [ask, ...asks], prepared } });
   }
 
   async loadAskStops(): Promise<void> {
