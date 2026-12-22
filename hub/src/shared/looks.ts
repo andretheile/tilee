@@ -9,6 +9,7 @@
 // as they always did (hub/test/theme.test.ts).
 
 import { DAY_TILE } from './looks/day.ts';
+import { GLAZE_FONTS, GLAZE_TILE } from './looks/glaze.ts';
 import { TERMINAL_FONTS, TERMINAL_TILE } from './looks/terminal.ts';
 import type { ThemeFile, ThemeStyle } from './types.ts';
 
@@ -50,6 +51,18 @@ export interface StyleLook {
    */
   today?: 'headline' | 'titled';
   /**
+   * The day is the grid's first tile, at the top left and this many columns wide (all of them below
+   * 1000 pixels); what it covers moves down (shell/src/layout.ts, besideDay). Only for showing: the
+   * places in board.json stay, and arranging shows them without it.
+   */
+  dayColumns?: number;
+  /**
+   * The tiles are a wall without gaps: a pattern made of the board's name fills the middle of the top
+   * bar and the grid's free places, a collapsed tile takes a row of the grid, and the tiles whose line
+   * in Today is due today are coloured, two at most.
+   */
+  mosaic?: true;
+  /**
    * Where the button of the chat is. Left out: it floats at the foot of the screen. `bar`: in the top
    * bar wherever that stays in view; on a phone at the foot, smaller, and aside while the page
    * scrolls down. `prompt`: a line across the foot of the screen that says what one can write there;
@@ -65,6 +78,17 @@ export const GRID_GAP = 16;
 
 export const STYLE_LOOKS: Record<ThemeStyle, StyleLook> = {
   day: { tile: DAY_TILE, today: 'headline', chat: 'bar' },
+  glaze: {
+    font: '"Familjen Grotesk", "Familjen Grotesk Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    fonts: GLAZE_FONTS,
+    own: ['palette', 'font', 'radius', 'density', 'background'],
+    tile: GLAZE_TILE,
+    today: 'headline',
+    dayColumns: 6,
+    mosaic: true,
+    chat: 'bar',
+    gap: 3,
+  },
   terminal: {
     font: '"Iosevka Tilee", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
     fonts: TERMINAL_FONTS,

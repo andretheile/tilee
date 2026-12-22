@@ -12,9 +12,9 @@
 
   /* The next birthday, large, on a card of its own; today's is the look's card for today (t-now). The cover is that card
      and the birthday after it; the lists, adding and changing are the opened tile's. */
-  .hero { position: relative; flex: none; padding: 12px 40px 12px 14px; border-radius: calc(var(--board-radius, 14px) * 0.8); }
-  .hero:not(.t-now) { background: color-mix(in srgb, var(--board-accent) 6%, var(--board-surface)); }
-  .open { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; border-radius: 6px; }
+  .hero { position: relative; flex: none; }
+  .hero:not(.t-now) { padding: 12px 14px; border-radius: calc(var(--board-radius, 14px) * 0.8); background: color-mix(in srgb, var(--board-accent) 6%, var(--board-surface)); }
+  .open { display: block; width: 100%; margin: 0; padding: 0 26px 0 0; border: 0; background: none; text-align: left; cursor: pointer; border-radius: 6px; }
   .open:disabled { cursor: default; }
   .open > span { display: block; }
   .hero .name { overflow-wrap: anywhere; }
@@ -88,7 +88,7 @@
   }
   /* A finger (manual/phone.md): the small round button keeps its look and takes 44 px around it, clear
      of the card it stands on. */
-  @media (pointer: coarse) { .hero { padding-right: 46px; } .add::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; } }
+  @media (pointer: coarse) { .open { padding-right: 32px; } .add::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; } }
 </style>
 </head>
 <body>

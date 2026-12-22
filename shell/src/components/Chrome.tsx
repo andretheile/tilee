@@ -153,6 +153,8 @@ interface TopBarProps {
   place: BarPlace;
   /** The board's name, or on another page the way back to the board. */
   heading: React.ReactNode;
+  /** What stands between the heading and the controls, for the eye only (looks.ts, `mosaic`). */
+  ornament?: React.ReactNode;
   /** The chat's button, in a look that has it here (looks.ts, `chat`). */
   chat?: React.ReactNode;
   /** The heading is a folder's, with the way back: on a wall it is all that shows of the bar. */
@@ -178,7 +180,7 @@ interface TopBarProps {
  * holds the page's own entries, the help and First steps, and the person's; a board without accounts has
  * a "…" in its place, and no "+".
  */
-export function TopBar({ bar, board, state, client, place, heading, chat = null, folder = false, more = [], onSettings = () => openSettingsFrom(), onFirstSteps, makingSaid = false, putBack }: TopBarProps) {
+export function TopBar({ bar, board, state, client, place, heading, ornament = null, chat = null, folder = false, more = [], onSettings = () => openSettingsFrom(), onFirstSteps, makingSaid = false, putBack }: TopBarProps) {
   const server = board.mode === 'server';
   usePinnedBar(bar);
   const workspaceSteps = () => {
@@ -191,6 +193,7 @@ export function TopBar({ bar, board, state, client, place, heading, chat = null,
   return (
     <header className="topbar board-bar" ref={bar} data-place={place}>
       <div className="topbar-heading">{heading}</div>
+      {ornament}
       <div className="topbar-actions">
         {server && <WorkspaceIndicator workspace={board.workspace} missing={state.workspaceMode === 'hub'} making={workspaceBeingMade(board, state)} makingSaid={makingSaid} onFirstSteps={workspaceSteps} />}
         <ConnectionIndicator connection={state.connection} />
