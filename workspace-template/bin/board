@@ -3808,9 +3808,10 @@ async function libraryPrepare(rest) {
   console.log(`Made offers/${name}/ with ${[...files, ...(playbook !== null ? [OFFER_PLAYBOOK] : [])].join(', ')}${left.length ? ` (left out: ${left.join(', ')}; an offer has the page, the manifest and the scripts its widget.json names only)` : ''}.`);
   if (playbook !== null) console.log(PLAYBOOK_REACH(name));
   if (isObj(manifest) && (manifest.queries !== undefined || manifest.intake !== undefined || (manifest.jobs !== undefined && !project))) {
-    const taken = [['queries', manifest.queries !== undefined], ['intake', manifest.intake !== undefined], ['jobs', manifest.jobs !== undefined && !project]].filter(([, there]) => there).map(([key]) => `"${key}"`).join(' and ');
-    console.log(`Its widget.json declares ${taken}, which an offer may not have: take it out of offers/${name}/widget.json\n` +
-      'if the widget works without it, or tell the user that this widget cannot be offered.');
+    const taken = [['queries', manifest.queries !== undefined], ['intake', manifest.intake !== undefined], ['jobs', manifest.jobs !== undefined && !project]].filter(([, there]) => there).map(([key]) => key).join(' and ');
+    const them = taken === 'intake' ? 'it' : 'them';
+    console.log(`Its widget.json declares ${taken}, which an offer may not have: take ${them} out of offers/${name}/widget.json\n` +
+      `if the widget works without ${them}, or tell the user that this widget cannot be offered.`);
   }
   if (project) {
     console.log(`It runs the project ${project}. It can be offered only if ${project} is a project of packages from PyPI that is ready in\n` +
