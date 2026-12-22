@@ -380,6 +380,12 @@
   padding-left: calc(var(--board-gap) - var(--tile-edge));
 }
 
+/* What others changed: its words begin where the title and the content do. */
+:root[data-style='day'] .cell .tile-news {
+  margin-right: calc(var(--board-gap) - var(--tile-edge) - 6px);
+  margin-left: calc(var(--board-gap) - var(--tile-edge) - 10px);
+}
+
 /* A folder's lines share one left edge: the tile's title, and under it the line the tile draws itself. */
 :root[data-style='day'] .folder-line {
   gap: 0;
