@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { AgentState, PinnedEntry } from '../support/fake-runner.ts';
-import { noticeOf, openNotices, tileMenuEntry } from '../support/menu.ts';
+import { noticeOf, openNotices, tileMenuEntry, tileMenuWindows } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 import { TEMPLATE_WORKSPACE as TEMPLATE } from '../support/hub.ts';
 import { sideways } from '../support/page.ts';
@@ -328,8 +328,7 @@ test('"Put into folder…" by mouse and by keyboard: a new folder named with uml
   await page.goto('/');
 
   // By mouse: Echo into a new folder.
-  const menu = await tileMenu(page, 'echo', 'Echo');
-  await menu.getByRole('menuitem', { name: 'Put into folder…' }).click();
+  await (await tileMenuEntry(tileOf(page, 'echo'), 'Put into folder…')).click();
   const dialog = page.getByTestId('put-into-folder');
   await expect(dialog.getByRole('heading')).toHaveText('Put “Echo” into a folder');
   await expect(dialog.locator('.folder-choice')).toHaveText(['Plan']);
@@ -366,7 +365,7 @@ test('"Put into folder…" by mouse and by keyboard: a new folder named with uml
     { widget: 'version', x: 4, y: 0, w: 4, h: 2 },
   ]);
   // Escape in the dialog closes it alone, and nothing is sent.
-  await tileMenu(page, 'weather', 'Weather').then((m) => m.getByRole('menuitem', { name: 'Put into folder…' }).click());
+  await (await tileMenuEntry(tileOf(page, 'weather'), 'Put into folder…')).click();
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
@@ -374,9 +373,8 @@ test('"Put into folder…" by mouse and by keyboard: a new folder named with uml
 
   // A tile in a folder offers no "Put into folder…" there; the menu on its folder's page has its own.
   await openButton(page, 'plan', 'Plan').click();
-  const linker = await tileMenu(page, 'linker', 'Linker');
-  await expect(linker.getByRole('menuitem', { name: 'Put into folder…' })).toHaveCount(0);
-  await expect(linker.getByRole('menuitem', { name: 'Take out of Plan' })).toBeVisible();
+  await expect(await tileMenuEntry(tileOf(page, 'linker'), 'Take out of Plan')).toBeVisible();
+  await expect(await tileMenuEntry(tileOf(page, 'linker'), 'Put into folder…')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   // What the page wrote is a board that bin/board check reads without a problem.
@@ -408,8 +406,7 @@ test('inside a folder, by mouse and by keyboard: a tile shown on the cover, the 
   const echo = await tileMenu(page, 'echo', 'Echo');
   await expect(echo.locator('[data-entry="take-out"], [data-entry="cover"], [data-entry="page-cover"]')).toHaveText(['Take out of Plan', 'Let the page make the cover']);
   await page.keyboard.press('Escape');
-  const version = await tileMenu(page, 'version', 'Version');
-  await version.getByRole('menuitem', { name: 'Show on the cover' }).click();
+  await (await tileMenuEntry(tileOf(page, 'version'), 'Show on the cover')).click();
   let pinned = await sentLayout(runner, (p) => folderIn(p, 'plan')?.cover === 'version');
   expect(folderIn(pinned, 'plan')!.groupTitle).toBe('Plan');
 
@@ -428,7 +425,7 @@ test('inside a folder, by mouse and by keyboard: a tile shown on the cover, the 
   await expect(page.locator('.board-page [aria-live]').filter({ hasText: 'Echo is on the board again.' })).toHaveCount(1);
 
   // The last one out by mouse: the folder goes, without a question, and the page is the board.
-  await (await tileMenu(page, 'version', 'Version')).getByRole('menuitem', { name: 'Take out of Plan' }).click();
+  await (await tileMenuEntry(tileOf(page, 'version'), 'Take out of Plan')).click();
   pinned = await sentLayout(runner, (p) => !folderIn(p, 'plan'));
   expect(pinned.filter((e) => e.widget === 'version')).toHaveLength(1);
   await expect(page).toHaveURL(/\/$/);
@@ -495,8 +492,10 @@ test("on a phone, a tile's menu has \"Put into folder…\" too, and the dialog f
   const { page, runner } = await world.user('putphone', { files: looseFiles, viewport: { width: 390, height: 844 }, touch: true });
   await runner.connect();
   await page.goto('/');
-  await tileOf(page, 'weather').getByRole('button', { name: 'More for Weather', exact: true }).tap();
-  await page.getByRole('menu', { name: 'More for Weather' }).getByRole('menuitem', { name: 'Put into folder…' }).tap();
+  // Pressed once the tiles above are as high as what they draw: in a browser that never saw them they
+  // shrink a moment after the first paint, and what is under them moves up.
+  for (const widget of ['echo', 'version', 'weather']) await expect(tileOf(page, widget).locator('.tile-body')).toHaveAttribute('style', /--band-h/);
+  await (await tileMenuEntry(tileOf(page, 'weather'), 'Put into folder…')).tap();
   const dialog = page.getByTestId('put-into-folder');
   const choice = dialog.locator('.folder-choice[data-folder="plan"]');
   // Measured once the dialog has come in.
@@ -602,17 +601,13 @@ test("a tile opened in a folder: every window of its More opens alone over the s
   await expect(page).toHaveURL(/\/folder\/plan\/version$/);
   await openDialogs(page, 1);
   const inSheet = () => page.evaluate(() => Boolean(document.activeElement?.closest('dialog.tile-sheet')));
-  const more = opened.getByRole('button', { name: 'More for Version' });
-  await more.click();
-  const entries = await page.getByRole('menu', { name: 'More for Version' }).locator('[role="menuitem"][aria-haspopup="dialog"]').allTextContents();
-  await more.click();
+  const entries = await tileMenuWindows(opened);
   expect(entries).toContain('Share');
   const actions: { name: string; open: () => Promise<void> }[] = [
     ...entries.map((entry) => ({
       name: entry,
       open: async () => {
-        await more.click();
-        await page.getByRole('menu', { name: 'More for Version' }).getByRole('menuitem', { name: entry }).click();
+        await (await tileMenuEntry(opened, entry, { exact: true })).click();
       },
     })),
   ];
@@ -743,8 +738,7 @@ test('a folder’s Share: one choice shares each of the owner’s own tiles in i
 
   // Weather put into the folder later: asked once, and shared alike on the yes.
   await page.goto('/');
-  const menu = await tileMenu(page, 'weather', 'Weather');
-  await menu.getByRole('menuitem', { name: 'Put into folder…' }).click();
+  await (await tileMenuEntry(tileOf(page, 'weather'), 'Put into folder…')).click();
   await page.getByTestId('put-into-folder').locator('.folder-choice[data-folder="family"]').click();
   const ask = page.getByTestId('share-like-folder');
   await expect(ask.getByRole('heading', { level: 2 })).toHaveText('Share “Weather” with the same people as the rest of “Family”?');
@@ -755,8 +749,7 @@ test('a folder’s Share: one choice shares each of the owner’s own tiles in i
   // Out and in again: it is shared alike already, so nothing is asked.
   await page.goto('/folder/family');
   await expect(tileOf(page, 'weather')).toBeVisible();
-  const inside = await tileMenu(page, 'weather', 'Weather');
-  await inside.getByRole('menuitem', { name: 'Take out of Family' }).click();
+  await (await tileMenuEntry(tileOf(page, 'weather'), 'Take out of Family')).click();
   await page.goto('/');
   // (Shared, its menu is longer: this entry stands behind "More…".)
   await tileOf(page, 'weather').hover();

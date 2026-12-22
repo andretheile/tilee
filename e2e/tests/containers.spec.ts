@@ -673,9 +673,8 @@ test('the real hub and a real workspace container, started as on the server, dri
     await test.step('5. Push address: made in the page, pushed to from outside without any cookie, shown in the tile; revoked it answers 404', async () => {
       const tile = page.locator(pinned('inbox'));
       await tile.hover();
-      await tile.getByRole('button', { name: 'More for Inbox' }).click();
       // In the tile's history, at its foot.
-      await page.getByRole('menuitem', { name: 'History' }).click();
+      await (await tileMenuEntry(tile, 'History')).click();
       await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
       const dialog = page.getByRole('dialog', { name: 'Push address of “Inbox”' });
       await expect(dialog.getByText('This tile has no push address.')).toBeVisible();

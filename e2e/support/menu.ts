@@ -183,6 +183,22 @@ export async function tileMenuEntry(tile: Locator, name: string | RegExp, option
   return entry;
 }
 
+/** The names of all entries of a tile's menu that open a window, those behind "More…" too; the menu is closed again. */
+export async function tileMenuWindows(tile: Locator): Promise<string[]> {
+  const menu = await tileMenu(tile);
+  const windows = menu.locator('[role="menuitem"][aria-haspopup="dialog"]');
+  const names = await windows.allTextContents();
+  const more = menu.locator('[data-entry="more"]');
+  if ((await more.count()) > 0) {
+    await more.click();
+    await expect(menu.locator('[data-entry="back"]')).toBeVisible();
+    names.push(...(await windows.allTextContents()));
+  }
+  await tile.locator('.tile-menu-button').first().click();
+  await expect(menu).toHaveCount(0);
+  return names;
+}
+
 /** Takes a tile off the board from its menu. */
 export async function takeOff(tile: Locator): Promise<void> {
   await (await tileMenu(tile)).locator('[data-entry="take-off"]').click();

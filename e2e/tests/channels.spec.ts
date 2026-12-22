@@ -11,7 +11,7 @@ import path from 'node:path';
 import { STAND_IN_TOKEN, TelegramStandIn } from '../../hub/test/telegram-stand-in.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
-import { tileMenu, tileMenuEntry } from '../support/menu.ts';
+import { tileMenuEntry } from '../support/menu.ts';
 import { apiCall, boardFiles, expect, test as base } from '../support/server.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -138,7 +138,7 @@ test('a tile’s lines to the phone: the switch in its menu, offered once Telegr
   const tile = page.locator('.tile[data-widget="echo"]');
   await expect(tile).toBeVisible();
   // Not paired: no switch.
-  await expect((await tileMenu(tile)).getByRole('menuitemcheckbox')).toHaveCount(0);
+  await expect(await tileMenuEntry(tile, 'Also send its Today lines to my phone', { role: 'menuitemcheckbox' })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   const res = await page.request.post(`${server.url}/api/channels/telegram/pairing`, { headers: { origin: server.url } });
