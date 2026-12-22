@@ -10265,6 +10265,12 @@ pre.routine-change-before {
   cursor: pointer;
 }
 
+.tile-ask-offer {
+  display: grid;
+  flex: none;
+  min-width: 0;
+}
+
 .tile-ask-line:hover {
   background: color-mix(in srgb, var(--board-fg) 10%, transparent);
 }

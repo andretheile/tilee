@@ -800,8 +800,9 @@
 
   /**
    * Opens the board's own window with a question filled in, only right after the person's own press on
-   * this tile. It resolves once the window is open: whether they then ask anyone is theirs, and
-   * `board.asks` holds the question when they did.
+   * this tile. It resolves once the window is open, or a line at the tile offers it (in the first seconds
+   * after they opened the tile): whether they then ask anyone is theirs, and `board.asks` holds the
+   * question when they did.
    * @param {any} request
    */
   function ask(request) {

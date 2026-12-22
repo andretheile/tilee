@@ -5089,6 +5089,7 @@ export const de = {
   'Every answer needs a word, at most {max} characters long.': 'Jede Antwort braucht ein Wort, höchstens {max} Zeichen lang.',
   'Choose whom you want to ask.': 'Wähle, wen du fragen willst.',
   'That time is over already.': 'Diese Zeit ist schon vorbei.',
+  'This tile has a question for the others': 'Diese Kachel hat eine Frage an die anderen',
   'A question for you': 'Eine Frage an dich',
   '{name} asks': '{name} fragt',
   '{name} asks: {text}': '{name} fragt: {text}',

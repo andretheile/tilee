@@ -25,8 +25,12 @@ const TILE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
     $('asks').textContent = asks === null ? 'null' : asks.map(function (a) { return a.text + ' ' + a.counts.join('/') + ' of ' + a.asked + ' ' + a.named.length; }).join(', ') || 'none';
   });
   var tries = 0;
+  // With "grab" it also takes the keyboard, as soon as the pointer is on it.
+  var grab = false;
+  addEventListener('mousemove', function () { if (grab) window.focus(); });
   board.onData(function (data) {
     if (!data) return;
+    grab = data.grab === true;
     $('rides').textContent = data.rides.map(function (r) { return r.text + ': ' + (r.who || 'nobody'); }).join(', ');
     if (data.auto && !tries) { tries = 1; setInterval(function () { ask().then(function (said) { $('auto').textContent = said + ' ' + tries++; }); }, 300); }
   });
@@ -255,6 +259,53 @@ test('a tile cannot ask by itself, nor at a press elsewhere, nor where the perso
   await stranger.goto(await link.inputValue());
   await expect(stranger.frameLocator('.tile-public iframe').locator('#asks')).toHaveText('null');
   await expect(stranger.getByTestId('tile-ask')).toHaveCount(0);
+});
+
+test('in the opened tile, whose opening press may still count, a line offers the window; the person’s press there opens it', async ({ world }) => {
+  const { mira } = await team(world, 'ak8');
+  const page = mira.page;
+  await page.goto('/');
+  const sheet = page.locator('dialog.tile-sheet');
+  const tile = page.frameLocator('.tile-sheet iframe');
+  await page.locator(`${pinned('rides')} .tile-title`).click();
+  await tile.getByRole('button', { name: 'Ask' }).click();
+  const offer = sheet.getByTestId('tile-ask-offer');
+  await expect(offer).toHaveText('This tile has a question for the others');
+  await expect(tile.locator('#result')).toHaveText('ok');
+  await expect(askWindow(page)).toHaveCount(0);
+  await offer.click();
+  await expect(askWindow(page).getByLabel('Your question')).toHaveValue('Who can drive on Saturday?');
+  await expect(offer).toHaveCount(0);
+  await askWindow(page).getByTestId('ask-send').click();
+  await expect(askWindow(page)).toHaveCount(0);
+  await expect(sheet.locator('.tile-menu-button')).toBeFocused();
+  await expect(sheet.getByTestId('tile-ask-line')).toHaveText('0 of 2 answered: Who can drive on Saturday?');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+
+  // A tile that takes the keyboard as the pointer comes onto it, and asks on and on, gets no more than
+  // that line for a press beside it, also once that press has run out. Whatever the test looks for
+  // through Playwright counts as a press there, so from then on it only moves the mouse and looks past it.
+  await mira.runner.putData('rides', { ...RIDES, auto: true, grab: true });
+  await page.goto('/');
+  const pinnedTile = page.locator(pinned('rides'));
+  await expect(rides(page, 'rides').locator('#auto')).toContainText(/^no_press/);
+  await pinnedTile.locator('iframe').scrollIntoViewIfNeeded();
+  const box = (await pinnedTile.locator('iframe').boundingBox())!;
+  const devtools = await page.context().newCDPSession(page);
+  const count = async (id: string) => (await devtools.send('Runtime.evaluate', { expression: `document.querySelectorAll('[data-testid="${id}"]').length`, userGesture: false })).result.value as number;
+  await page.mouse.click(5, 5);
+  await page.mouse.move(box.x + 60, box.y + 20);
+  await page.mouse.move(box.x + 65, box.y + 25);
+  await expect.poll(() => count('tile-ask-offer')).toBe(1);
+  for (let i = 0; i < 16; i++) {
+    await page.waitForTimeout(500);
+    expect(await count('ask-window')).toBe(0);
+  }
+  expect(await count('tile-ask-offer')).toBe(1);
+  // It was still asking: with a press in it now, the window opens.
+  await rides(page, 'rides').locator('#ask').click();
+  await expect(askWindow(page)).toBeVisible();
 });
 
 test('“No more questions” takes what waits away; the asker learns only that they cannot be asked; the settings give it back', async ({ world }) => {

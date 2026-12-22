@@ -48,8 +48,12 @@ interface FrameProps {
    * references and "Shared with me" ever have them; a page, a public link and a preview never do.
    */
   asks?: FrameAsks;
-  /** Opens the page's window "Ask the others" with what the tile filled in; it asks nobody by itself. */
-  onAsk?: (request: TileAskRequest) => void;
+  /**
+   * Opens the page's window "Ask the others" with what the tile filled in; it asks nobody by itself.
+   * `offered`: the page could not tell the person's press in the tile from the one that opened it, so
+   * the tile only gets a line above it, and the person's press on that line opens the window.
+   */
+  onAsk?: (request: TileAskRequest, offered: boolean) => void;
   /**
    * Whether a write needs the person to have just acted on the page:
    * for someone else's widget that the person may edit, which could otherwise write by itself
@@ -414,7 +418,7 @@ function WidgetDocument({
           // The person's own press in this very frame, judged as for a mark: a tile, also one made by a
           // stranger, cannot bring the window up by itself. What then asks is the window's own button.
           const frameElement = ref.current;
-          if (!pressedOn(frameElement) || (frameElement && cameInByItself(frameElement))) {
+          if (!frameElement || !pressedOn(frameElement)) {
             refuse('no_press', NO_PRESS_ASK);
             callbacks.current.onRuntimeError(
               t('A question was not opened. The board opens one only right after the person looking pressed, tapped or typed in this tile. Ask in answer to what they do, in a click or submit handler.'),
@@ -426,12 +430,18 @@ function WidgetDocument({
             refuse('invalid_ask', BAD_ASK);
             break;
           }
+          // In the seconds after the person opened the tile, a press in it looks like the one that opened it.
+          if (cameInByItself(frameElement)) {
+            open(message.request, true);
+            post({ type: 'board:ask-result', id: message.id, ok: true });
+            break;
+          }
           // The keyboard leaves the frame first, for the tile's menu button, which gets it back when the
           // window closes: given back to the frame it would look as if the tile had taken it by itself.
-          const back = frameElement?.closest('article')?.querySelector<HTMLElement>('.tile-menu-button');
+          const back = frameElement.closest('article')?.querySelector<HTMLElement>('.tile-menu-button');
           if (back) back.focus({ preventScroll: true });
-          else frameElement?.blur();
-          open(message.request);
+          else frameElement.blur();
+          open(message.request, false);
           post({ type: 'board:ask-result', id: message.id, ok: true });
           break;
         }

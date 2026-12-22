@@ -698,7 +698,7 @@ function OwnTile({
               viewer={board.mode === 'server' ? board.user : null}
               people={info.people !== undefined}
               asks={server ? frameAsks : undefined}
-              onAsk={mayAsk ? (request) => setAsking({ from: 'tile', request }) : undefined}
+              onAsk={mayAsk ? (request, offered) => setAsking({ from: 'tile', request, offered }) : undefined}
               // The owner's own widget: its writes need no gesture.
               writesNeedGesture={false}
               onOpen={opener}
@@ -944,7 +944,7 @@ export function SharedTile({
               viewer={viewer}
               people={people !== undefined && onPeopleAnswer !== undefined}
               asks={frameAsks}
-              onAsk={mayAsk ? (request) => setAsking({ from: 'tile', request }) : undefined}
+              onAsk={mayAsk ? (request, offered) => setAsking({ from: 'tile', request, offered }) : undefined}
               // Someone else's widget that the person may edit.
               writesNeedGesture
               onOpen={onOpen}

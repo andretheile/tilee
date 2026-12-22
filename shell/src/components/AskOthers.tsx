@@ -121,8 +121,27 @@ export function TileAsks({ client, dataKey, title, asking, onAsking }: TileAsksP
   const first = waiting[0];
   const others = open.filter((ask) => !waitsForMe(ask));
   const closeList = useCallback(() => setListed(false), []);
+  const offer = asking?.from === 'tile' && asking.offered ? asking : null;
   return (
     <>
+      {offer && (
+        <div className="tile-ask-offer" role="status">
+          <button
+            type="button"
+            className="tile-ask-line"
+            aria-haspopup="dialog"
+            onClick={(event) => {
+              // The line goes; the tile's menu button has the keyboard again when the window closes.
+              event.currentTarget.closest('article')?.querySelector<HTMLElement>('.tile-menu-button')?.focus({ preventScroll: true });
+              onAsking({ ...offer, offered: false });
+            }}
+            data-testid="tile-ask-offer"
+          >
+            <span className="tile-ask-line-text">{t('This tile has a question for the others')}</span>
+            <ChevronIcon size={12} />
+          </button>
+        </div>
+      )}
       {first && (
         <section className="tile-ask" aria-label={t('A question for you')} data-ask={first.id} data-testid="tile-ask">
           <p className="tile-ask-who">
@@ -150,7 +169,7 @@ export function TileAsks({ client, dataKey, title, asking, onAsking }: TileAsksP
           {error}
         </p>
       )}
-      {asking && <AskWindow key={asking.from === 'ask' ? asking.ask.id : asking.from} client={client} dataKey={dataKey} title={title} start={asking} earlier={asks.length} onEarlier={() => (onAsking(null), setListed(true))} onClose={() => onAsking(null)} />}
+      {asking && !offer && <AskWindow key={asking.from === 'ask' ? asking.ask.id : asking.from} client={client} dataKey={dataKey} title={title} start={asking} earlier={asks.length} onEarlier={() => (onAsking(null), setListed(true))} onClose={() => onAsking(null)} />}
       {listed && (
         <AsksDialog
           client={client}

@@ -5,8 +5,11 @@ import { useMemo, useSyncExternalStore } from 'react';
 import { ASK_NEED_ALL, type Ask, type AsksResponse, type FrameAsks, type TileAsk, type TileAskRequest } from '@tilee/hub/shared';
 import type { BoardClient } from './client.ts';
 
-/** What the window "Ask the others" begins with: nothing, what a tile filled in, or a question asked before. */
-export type AskStart = { from: 'menu' } | { from: 'tile'; request: TileAskRequest } | { from: 'ask'; ask: Ask };
+/**
+ * What the window "Ask the others" begins with: nothing, what a tile filled in, or a question asked
+ * before. One that is only `offered` waits in a line at the tile until the person opens it there.
+ */
+export type AskStart = { from: 'menu' } | { from: 'tile'; request: TileAskRequest; offered: boolean } | { from: 'ask'; ask: Ask };
 
 const NONE: readonly Ask[] = [];
 const byTile = new WeakMap<AsksResponse, Map<string, readonly Ask[]>>();
