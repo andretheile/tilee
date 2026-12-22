@@ -22,7 +22,7 @@ export const WIDGET_ORIGIN = 'http://widgets.test';
 // Scripts come from the tiles' origin's mirror of the two code hosts, never from a
 // code host; the mirror is not served here, so a starter that names a code host's script is a request
 // that tried to leave, and its test fails.
-export const CSP = `default-src 'none'; script-src 'unsafe-inline' ${scriptSources(WIDGET_ORIGIN, 'hub')}; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors ${SHELL_ORIGIN}`;
+export const CSP = `default-src 'none'; script-src 'unsafe-inline' ${scriptSources(WIDGET_ORIGIN, 'hub')}; style-src 'unsafe-inline'; img-src data: blob: ${WIDGET_ORIGIN}/f/; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors ${SHELL_ORIGIN}`;
 
 /** The day the tests live on, unless a test says otherwise: a Friday, late in a month. */
 export const TODAY = '2026-11-27';
@@ -247,9 +247,12 @@ function shellPage(extraHead = '', body = '') {
   return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0}body{background:#7a7a7a}</style>${extraHead}</head><body>${body}<script>${FAKE_SHELL}</script></body></html>`;
 }
 
+/** Where a frame's picture (board.picture) is served, under the tiles' origin's path of given files, as the hub does. */
+const pictureAddress = (widget, key) => `${WIDGET_ORIGIN}/f/${widget}.${key}`;
+
 /** The page as the hub serves it: the tiles' origin in place of a code host's, the SDK first, configured for this frame's widget and the page's language. */
-export function served(html, { widget, mode = 'light', theme = {}, lang }) {
-  const tag = sdkScriptTag({ name: widget, shellOrigin: SHELL_ORIGIN, theme: themeSet(mode, theme), ...(lang ? { lang } : {}) });
+export function served(html, { widget, mode = 'light', theme = {}, lang, pictures }) {
+  const tag = sdkScriptTag({ name: widget, shellOrigin: SHELL_ORIGIN, theme: themeSet(mode, theme), ...(lang ? { lang } : {}), ...(pictures ? { pictures: Object.fromEntries(Object.keys(pictures).map((key) => [key, pictureAddress(widget, key)])) } : {}) });
   return injectSdk(replaceHosts(html, WIDGET_ORIGIN, 'hub'), tag);
 }
 
@@ -267,7 +270,8 @@ export async function closeBrowser() {
 
 /**
  * A page with the stand-in shell and the given frames. Each frame: `{ html, widget, data, mode,
- * width, height, user, readOnly }`; frames of the same widget share its data.
+ * width, height, user, readOnly, pictures }`; frames of the same widget share its data. `pictures` are
+ * the pictures kept for the widget, key to PNG bytes (null: named, but gone: its address answers 404).
  * Returns helpers; `close()` ends it and throws when a frame reported an error or anything tried
  * to load from elsewhere.
  */
@@ -286,7 +290,12 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
   const docs = new Map();
   // The page's language and locale, as the board gives them to a frame (board.lang, board.locale): the browser's.
   const lang = /^de\b/i.test(locale) ? 'de' : 'en';
-  for (const [name, f] of Object.entries(frames)) docs.set(name, served(f.html, { widget: f.widget ?? 'starter', mode: f.mode ?? 'light', theme: f.theme, lang }));
+  const pictures = new Map();
+  for (const [name, f] of Object.entries(frames)) {
+    const widget = f.widget ?? 'starter';
+    docs.set(name, served(f.html, { widget, mode: f.mode ?? 'light', theme: f.theme, lang, pictures: f.pictures }));
+    for (const [key, bytes] of Object.entries(f.pictures ?? {})) pictures.set(pictureAddress(widget, key), bytes);
+  }
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === SHELL_ORIGIN && url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: shellPage(head, body) });
@@ -297,6 +306,10 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
         headers: { 'Content-Security-Policy': CSP, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' },
         body: docs.get(m[1]),
       });
+    }
+    if (pictures.has(url.href)) {
+      const body = pictures.get(url.href);
+      return body ? route.fulfill({ contentType: 'image/png', headers: { 'Cross-Origin-Resource-Policy': 'cross-origin' }, body }) : route.fulfill({ status: 404, contentType: 'text/plain', body: 'Picture not found.' });
     }
     outside.push(route.request().url());
     return route.abort();

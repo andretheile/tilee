@@ -1709,6 +1709,33 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX oauth_tokens_by_grant ON oauth_tokens (grant_id);
   ALTER TABLE chat_messages ADD COLUMN app TEXT;
   `,
+  // 68: a tile shared with one person (sharing.ts). person_shares: whom the owner shares a widget with
+  // by handle, without a list, and what that person may do; it goes with either account. A hub that
+  // does not know the table admits nobody by it. shared_titles: for each tile of another account on a
+  // person's board, the title it had when the board last showed it (JSON: the manifest's `title`, and
+  // that of `en` and `de`), so that the board can still name a tile whose share ended. It is written
+  // only while the person may see the tile, and goes when the tile leaves their board, and with
+  // either account.
+  `
+  CREATE TABLE person_shares (
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    access    TEXT NOT NULL CHECK (access IN ('view', 'edit')),
+    shared_at TEXT NOT NULL,
+    PRIMARY KEY (owner_id, widget, person_id),
+    CHECK (person_id <> owner_id)
+  ) STRICT;
+  CREATE INDEX person_shares_by_person ON person_shares (person_id);
+  CREATE TABLE shared_titles (
+    viewer_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    title     TEXT NOT NULL,
+    PRIMARY KEY (viewer_id, owner_id, widget)
+  ) STRICT;
+  CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
+  `,
 ];
 
 /** The schema version this code works with. */

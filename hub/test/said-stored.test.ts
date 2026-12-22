@@ -107,7 +107,7 @@ describe('the share log', () => {
     expect(upload.status).toBe(200);
     expect((await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: 'edit' } })).status).toBe(200);
     const log = (await world.api('GET', '/api/shares/log', { as: 'alice' })).body;
-    expect(log[0]).toMatchObject({ change: 'Shared with everyone on this server, who can edit', changeSaid: { code: 'share.instance_shared_edit' } });
+    expect(log[0]).toMatchObject({ change: 'Shared with everyone on this server, who can tick and add', changeSaid: { code: 'share.instance_shared_edit' } });
     await world.close();
     const again = createHub(serverConfig(world.dataDir), { routineTickMs: 0 });
     try {

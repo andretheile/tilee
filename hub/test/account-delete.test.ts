@@ -305,6 +305,9 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   expect((await w.api('PUT', `/api/lists/${hers}/members/quentin`, as('rosa'))).status).toBe(200);
   expect((await w.api('PUT', '/api/shares/todo', { ...as('quentin'), body: { lists: [{ id: mine, access: 'edit' }], instance: 'view', page: true } })).status).toBe(200);
   expect((await w.api('PUT', '/api/shares/todo', { ...as('rosa'), body: { lists: [{ id: hers, access: 'edit' }], instance: false } })).status).toBe(200);
+  // And with each other by name, without a list.
+  expect((await w.api('PUT', '/api/shares/todo/people/rosa', { ...as('quentin'), body: { access: 'view' } })).status).toBe(200);
+  expect((await w.api('PUT', '/api/shares/todo/people/quentin', { ...as('rosa'), body: { access: 'view' } })).status).toBe(200);
   expect((await w.api('PUT', '/api/data/todo', { ...as('quentin'), body: { mine: true } })).status).toBe(200);
   // A longer first version, whose freed bytes in her file would name him.
   const first = await w.api('PUT', '/api/shared/rosa/todo/data', { ...as('quentin'), body: { written: 'by her friend, at first at much greater length than in the end' } });

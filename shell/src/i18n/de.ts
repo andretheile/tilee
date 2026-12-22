@@ -63,7 +63,6 @@ export const de = {
   Assistant: 'Assistent',
   'Back to your own board': 'Zurück zu deinem eigenen Board',
   Builder: 'Builder',
-  'Can edit': 'Kann bearbeiten',
   Cancel: 'Abbrechen',
   'Cancel sign-in': 'Anmeldung abbrechen',
   Close: 'Schließen',
@@ -328,18 +327,22 @@ export const de = {
   'When someone shares a tile with you, or with everyone on this server, it shows up here.':
     'Wenn jemand eine Kachel mit dir oder mit allen auf diesem Server teilt, erscheint sie hier.',
   'Shared by {name}': 'Geteilt von {name}',
-  'Via {audience}': 'Über {audience}',
-  'everyone here': 'alle hier',
-  '{widget} is no longer shared with you, or it does not exist.': '{widget} ist nicht mehr mit dir geteilt oder existiert nicht.',
+  'Shared with you': 'Mit dir geteilt',
+  'Shared with everyone here': 'Mit allen hier geteilt',
+  'This tile is not shared with you, or there is none at this address.': 'Diese Kachel ist nicht mit dir geteilt, oder unter dieser Adresse gibt es keine.',
 
   // --- Your lists (Sharing.tsx) --------------------------------------------------------------------
-  'A list is a group of people, such as your family. Share a tile with a list and everyone on it sees it. Only you see who is on your lists.':
-    'Eine Liste ist eine Gruppe von Leuten, etwa deine Familie. Teilst du eine Kachel mit einer Liste, sehen sie alle darauf. Nur du siehst, wer auf deinen Listen steht.',
+  'A list is a group of people, such as your family. Share a tile with a list and everyone on it sees it. Only you see what a list is called and who is on it.':
+    'Eine Liste ist eine Gruppe von Leuten, etwa deine Familie. Teilst du eine Kachel mit einer Liste, sehen sie alle darauf. Nur du siehst, wie eine Liste heißt und wer darauf steht.',
   'No lists yet.': 'Noch keine Listen.',
-  'Lists you are on': 'Listen, auf denen du stehst',
-  'People who added you to a list. Leave one, and you stop seeing what its owner shares with it.':
-    'Leute, die dich auf eine Liste gesetzt haben. Verlässt du eine, siehst du nicht mehr, was ihr Besitzer mit ihr teilt.',
-  "You are not on anyone's list yet.": 'Du stehst noch auf keiner Liste.',
+  'Who shares with you by name': 'Wer namentlich mit dir teilt',
+  'People who share with you alone, or have you on a list of theirs. Only they see what a list is called. Leave, and you stop seeing what they share this way.':
+    'Leute, die mit dir allein teilen oder dich auf einer ihrer Listen haben. Wie eine Liste heißt, sehen nur sie. Trittst du aus, siehst du nicht mehr, was sie so mit dir teilen.',
+  'Nobody shares with you by name yet.': 'Noch teilt niemand namentlich mit dir.',
+  '“{title}”': '„{title}“',
+  'With you alone: {tiles}': 'Mit dir allein: {tiles}',
+  'Through a list: {tiles}': 'Über eine Liste: {tiles}',
+  'No tile now': 'Gerade keine Kachel',
   'You have {n} lists, the most there can be': 'Du hast {n} Listen, mehr gehen nicht',
   'New list, such as Family': 'Neue Liste, etwa Familie',
   'Name of a new list': 'Name einer neuen Liste',
@@ -359,24 +362,41 @@ export const de = {
   'Remove from the list': 'Von der Liste entfernen',
   'Add someone to {list} by handle': 'Jemanden per Benutzername zu {list} hinzufügen',
   'Add someone by handle': 'Jemanden per Benutzername hinzufügen',
-  "{name}'s list": 'Liste von {name}',
-  Leave: 'Verlassen',
+  Leave: 'Austreten',
   Stay: 'Bleiben',
-  'Leave {name}': '{name} verlassen',
+  'Leave what {name} shares: {tiles}': 'Aus dem austreten, was {name} teilt: {tiles}',
   'What you changed': 'Was du geändert hast',
   'Every change to who sees your tiles, newest first.': 'Jede Änderung daran, wer deine Kacheln sieht, die neueste zuerst.',
   'You have not shared anything yet.': 'Du hast noch nichts geteilt.',
-  'There is nobody with that handle here.': 'Hier gibt es niemanden mit diesem Benutzernamen.',
   'You always see your own tiles; add other people.': 'Deine eigenen Kacheln siehst du sowieso; füge andere Leute hinzu.',
   'You already have a list with that name.': 'Du hast schon eine Liste mit diesem Namen.',
 
   // --- The share dialog (ShareDialog.tsx) ----------------------------------------------------------
-  'Can view': 'Kann ansehen',
+  'Can look': 'Nur ansehen',
+  'Can tick and add': 'Abhaken und ergänzen',
   'Your agent has not committed this tile yet. Once it has, you can share it.':
     'Dein Agent hat diese Kachel noch nicht committet. Sobald er das getan hat, kannst du sie teilen.',
   'Share “{title}”': '„{title}“ teilen',
-  'People you share with see this tile as your agent last committed it, with its data updating live, and nothing else of your board. Those who can edit change what is in it, through the tile, never the tile itself.':
-    'Alle, mit denen du teilst, sehen diese Kachel so, wie dein Agent sie zuletzt committet hat, mit live aktualisierten Daten, und sonst nichts von deinem Board. Wer bearbeiten darf, ändert über die Kachel, was darin ist, aber nie die Kachel selbst.',
+  'They see this tile live, and nothing else of your board. If you let them edit, they can change what is in it, not how it works.':
+    'Sie sehen diese Kachel live und sonst nichts von deinem Board. Dürfen sie bearbeiten, ändern sie den Inhalt, nicht die Kachel.',
+  'Everyone chooses their own name. Pick the person below, or type their handle with @ in front.':
+    'Namen wählt hier jede Person selbst. Wähl die Person unten aus oder gib ihren Benutzernamen mit @ davor ein.',
+  'Nobody here has that handle. Ask them for it: it starts with @.': 'Diesen Benutzernamen hat hier niemand. Frag die Person danach: Er beginnt mit @.',
+  'Name or handle': 'Name oder Benutzername',
+  '@handle': '@benutzername',
+  'People you know here': 'Leute, die du hier kennst',
+  'What they may do': 'Was die Person darf',
+  'What {name} may do': 'Was {name} darf',
+  'Stop sharing': 'Nicht mehr teilen',
+  'Stop sharing with {name}': 'Nicht mehr mit {name} teilen',
+  'Shared with': 'Geteilt mit',
+  'Shared with {name} (@{handle}).': 'Mit {name} (@{handle}) geteilt.',
+  'No longer shared with {name} (@{handle}).': 'Nicht mehr mit {name} (@{handle}) geteilt.',
+  'Several people at once': 'Mehrere auf einmal',
+  'Anyone with the link': 'Alle mit dem Link',
+  'More ways': 'Weitere Wege',
+  'It is on your page.': 'Sie steht auf deiner Seite.',
+  'Your page, copies for others': 'Deine Seite, Kopien für andere',
   'Your agent has not committed this tile yet, so it cannot be shared. Ask it to commit, then come back.':
     'Dein Agent hat diese Kachel noch nicht committet, darum kann sie noch nicht geteilt werden. Bitte ihn darum und komm dann wieder.',
   // Was andere an den Antworten eines Widgets ablesen können, dessen Arbeitsbereich schläft
@@ -390,10 +410,8 @@ export const de = {
   'Everyone on this server': 'Alle auf diesem Server',
   'Every person with an account here': 'Jede Person mit einem Konto hier',
   'What everyone on this server may do': 'Was alle auf diesem Server dürfen',
-  'To share with a few people, make a list first: {lists}.': 'Um mit ein paar Leuten zu teilen, leg zuerst eine Liste an: {lists}.',
-  'your lists': 'deine Listen',
-  'People who can edit change the data for everyone who sees it, and their name shows with their change. The tile is told that name too, so it can learn who its editors are. Your agent treats what they write as their text, never as instructions.':
-    'Wer bearbeiten darf, ändert die Daten für alle, die die Kachel sehen, und sein Name steht bei seiner Änderung. Auch die Kachel erfährt diesen Namen, damit sie weiß, wer sie bearbeitet. Dein Agent behandelt, was diese Leute schreiben, als ihren Text, nie als Anweisung.',
+  'Whoever may tick and add changes the data for everyone who sees it, and their name shows with their change. The tile is told that name too, so it can learn who its editors are. Your agent treats what they write as their text, never as instructions.':
+    'Wer abhaken und ergänzen darf, ändert die Daten für alle, die die Kachel sehen, und sein Name steht bei seiner Änderung. Auch die Kachel erfährt diesen Namen, damit sie weiß, wer sie bearbeitet. Dein Agent behandelt, was diese Leute schreiben, als ihren Text, nie als Anweisung.',
   'Saving…': 'Wird gespeichert …',
   'On my page': 'Auf meiner Seite',
   'Anyone who opens {address}, signed in or not. View only': 'Alle, die {address} öffnen, angemeldet oder nicht. Nur ansehen',
@@ -543,10 +561,14 @@ export const de = {
   'Not entered yet: {list}': 'Noch nicht eingegeben: {list}',
   'Trying again…': 'Neuer Versuch…',
   '{title}, shared by {name} (@{handle})': '{title}, geteilt von {name} (@{handle})',
-  '{title}, shared by {name} (@{handle}). You can edit it': '{title}, geteilt von {name} (@{handle}). Du kannst es bearbeiten',
-  '{reference}: not shared with you': '{reference}: nicht mit dir geteilt',
-  '{reference} is no longer shared with you, or it does not exist. Ask its owner, or take it off your board.':
-    '{reference} ist nicht mehr mit dir geteilt oder existiert nicht. Frag die Person, der es gehört, oder nimm es von deinem Board.',
+  '{title}, shared by {name} (@{handle}). You can tick and add': '{title}, geteilt von {name} (@{handle}). Du kannst abhaken und ergänzen',
+  'View only': 'Nur ansehen',
+  'This tile is not shared with you': 'Diese Kachel ist nicht mit dir geteilt',
+  'A tile that is not shared with you': 'Eine Kachel, die nicht mit dir geteilt ist',
+  '{name} stopped sharing “{title}”': '{name} teilt „{title}“ nicht mehr',
+  'It shows nothing any more. If they share it again, it comes back.': 'Sie zeigt nichts mehr. Wird sie wieder geteilt, kommt sie zurück.',
+  'Take it off my board': 'Von meinem Board nehmen',
+  'Somebody else’s tile stood here. They may have stopped sharing it.': 'Hier stand die Kachel einer anderen Person. Vielleicht teilt sie sie nicht mehr.',
   'Error: {error}': 'Fehler: {error}',
   'Shared with you by {name} (@{handle}). You can change its data.': 'Von {name} (@{handle}) mit dir geteilt. Du kannst seine Daten ändern.',
   'Shared with you by {name} (@{handle}). Read-only.': 'Von {name} (@{handle}) mit dir geteilt. Nur zum Ansehen.',
@@ -561,7 +583,7 @@ export const de = {
   'anyone with the public link': 'allen mit dem öffentlichen Link',
   'Only you can see this tile.': 'Nur du siehst diese Kachel.',
   'Shared with {list}.': 'Geteilt mit {list}.',
-  '{who} can edit.': 'Bearbeiten können: {who}.',
+  '{who} can tick and add.': 'Abhaken und ergänzen können: {who}.',
   '{items} and {last}': '{items} und {last}',
 
   // --- A tile's refresh script and routine (Tile) --------------------------------------------------
@@ -894,8 +916,10 @@ export const de = {
   'You offered a new version of this tile meanwhile. Close this and open it again to share the version that is offered now.': 'Du hast inzwischen eine neue Version dieser Kachel angeboten. Schließ das hier und öffne es noch einmal, um die Version zu teilen, die jetzt angeboten ist.',
   'This tile brings a script by someone outside this server. It runs in your workspace and contacts {hosts}.': 'Diese Kachel bringt ein Skript von jemandem außerhalb dieses Servers mit. Es läuft in deinem Workspace und kontaktiert {hosts}.',
   'This tile brings a script by someone outside this server. It runs in your workspace; no address it contacts can be read from it.': 'Diese Kachel bringt ein Skript von jemandem außerhalb dieses Servers mit. Es läuft in deinem Workspace; aus ihm lässt sich keine Adresse lesen, die es kontaktiert.',
-  '{name}, outside this server, wrote this tile’s page, and a tile’s page can pass on what you put into it.': '{name}, außerhalb dieses Servers, hat die Seite dieser Kachel geschrieben, und die Seite einer Kachel kann weitergeben, was du hineingibst.',
-  'Someone outside this server wrote this tile’s page, and a tile’s page can pass on what you put into it.': 'Jemand außerhalb dieses Servers hat die Seite dieser Kachel geschrieben, und die Seite einer Kachel kann weitergeben, was du hineingibst.',
+  'This tile comes from {name}, outside this server, who may see what you type into it. Only add it if you trust them.':
+    'Diese Kachel kommt von {name}, außerhalb dieses Servers. {name} kann vielleicht sehen, was du hineinschreibst. Nimm sie nur, wenn du {name} vertraust.',
+  'This tile comes from someone outside this server, who may see what you type into it. Only add it if you trust them.':
+    'Diese Kachel kommt von jemandem außerhalb dieses Servers. Diese Person kann vielleicht sehen, was du hineinschreibst. Nimm sie nur, wenn du ihr vertraust.',
   'From the {app} gallery': 'Aus der Galerie von {app}',
   'From the gallery at {host}': 'Aus der Galerie auf {host}',
   'Needs: {what}': 'Braucht: {what}',
@@ -954,8 +978,8 @@ export const de = {
     'Wie jedes Skript deiner Kacheln kann es auch die Datenbank deines Arbeitsbereichs und seinen Dateispeicher lesen und ändern und dein Repository lesen.',
   'Read it before you take it: this is the code that will run.': 'Lies es, bevor du es übernimmst: Das ist der Code, der laufen wird.',
   // Another person's widget coming onto one's board (Take, Place).
-  '{name} wrote this tile’s page, and a tile’s page can pass on what you put into it.':
-    '{name} hat die Seite dieser Kachel geschrieben, und die Seite einer Kachel kann weitergeben, was du hineingibst.',
+  'This tile comes from {name}, who may see what you type into it. Only add it if you trust them.':
+    'Diese Kachel kommt von {name}. {name} kann vielleicht sehen, was du hineinschreibst. Nimm sie nur, wenn du {name} vertraust.',
   'Read the page’s code': 'Den Code der Seite lesen',
   'Before you put “{title}” on your board': 'Bevor du „{title}“ auf dein Board legst',
   'Put on the board': 'Aufs Board legen',
@@ -2831,7 +2855,9 @@ export const de = {
   'A provisioner still reports this workspace on its machine. It can be marked removed once its report no longer names it.':
     'Ein Provisioner meldet diesen Arbeitsbereich noch auf seiner Maschine. Als entfernt markieren lässt er sich erst, wenn seine Meldung ihn nicht mehr nennt.',
   'You manage no page account with this handle.': 'Du verwaltest kein Seitenkonto mit diesem Benutzernamen.',
-  'There is nobody with this handle here.': 'Hier gibt es niemanden mit diesem Benutzernamen.',
+  'You always see your own tiles; share them with other people.': 'Deine eigenen Kacheln siehst du sowieso; teile sie mit anderen.',
+  'A tile can be shared with at most 50 people one by one. Make a list of them instead.': 'Eine Kachel lässt sich mit höchstens 50 Leuten einzeln teilen. Leg stattdessen eine Liste an.',
+  'That was many handles nobody has here. Try again in an hour.': 'Das waren viele Benutzernamen, die hier niemand hat. Versuch es in einer Stunde wieder.',
   'The first visit is over already.': 'Der erste Besuch ist schon vorbei.',
   'This agent cannot be chosen here.': 'Dieser Agent kann hier nicht gewählt werden.',
   'The workspace is not connected; start it and try again.': 'Der Arbeitsbereich ist nicht verbunden; starte ihn und versuch es nochmal.',
@@ -3149,13 +3175,19 @@ export const de = {
   // --- What the hub says: the share log (i18n/said.ts) --------------------------------------------
   'Stopped sharing with the list {list}: the list was deleted': 'Teilen mit der Liste {list} beendet: Die Liste wurde gelöscht',
   'Stopped sharing with the list {list}': 'Teilen mit der Liste {list} beendet',
-  'Shared with the list {list}, who can edit': 'Mit der Liste {list} geteilt, sie kann bearbeiten',
+  'Shared with the list {list}, who can tick and add': 'Mit der Liste {list} geteilt, sie kann abhaken und ergänzen',
   'Shared with the list {list}': 'Mit der Liste {list} geteilt',
-  'The list {list} can now edit': 'Die Liste {list} kann jetzt bearbeiten',
+  'The list {list} can now tick and add': 'Die Liste {list} kann jetzt abhaken und ergänzen',
   'The list {list} can now only view': 'Die Liste {list} kann jetzt nur noch ansehen',
-  'Shared with everyone on this server, who can edit': 'Mit allen auf diesem Server geteilt, sie können bearbeiten',
+  'Shared with {name} (@{handle}), who can tick and add': 'Mit {name} (@{handle}) geteilt, darf abhaken und ergänzen',
+  'Shared with {name} (@{handle})': 'Mit {name} (@{handle}) geteilt',
+  '{name} (@{handle}) can now tick and add': '{name} (@{handle}) darf jetzt abhaken und ergänzen',
+  '{name} (@{handle}) can now only view': '{name} (@{handle}) darf jetzt nur noch ansehen',
+  'Stopped sharing with {name} (@{handle})': 'Nicht mehr mit {name} (@{handle}) geteilt',
+  '{name} (@{handle}) no longer wants to see what you share': '{name} (@{handle}) möchte nicht mehr sehen, was du teilst',
+  'Shared with everyone on this server, who can tick and add': 'Mit allen auf diesem Server geteilt, sie können abhaken und ergänzen',
   'Shared with everyone on this server': 'Mit allen auf diesem Server geteilt',
-  'Everyone on this server can now edit': 'Alle auf diesem Server können jetzt bearbeiten',
+  'Everyone on this server can now tick and add': 'Alle auf diesem Server können jetzt abhaken und ergänzen',
   'Everyone on this server can now only view': 'Alle auf diesem Server können jetzt nur noch ansehen',
   'Stopped sharing with everyone on this server': 'Teilen mit allen auf diesem Server beendet',
   'Put on your page': 'Auf deine Seite gestellt',
@@ -3170,8 +3202,8 @@ export const de = {
     'Die Kachel darf jetzt die Menschen kennen, mit denen sie geteilt ist, jede und jeden nach eigener Antwort',
   'The tile no longer knows the people it is shared with; their answers and marks are gone':
     'Die Kachel kennt die Menschen, mit denen sie geteilt ist, nicht mehr; ihre Antworten und Markierungen sind gelöscht',
-  'The tile no longer knows its people: it is no longer shared with a list; their answers and marks are gone':
-    'Die Kachel kennt ihre Menschen nicht mehr: Sie ist mit keiner Liste mehr geteilt; ihre Antworten und Markierungen sind gelöscht',
+  'The tile no longer knows its people: it is no longer shared with anyone by name; their answers and marks are gone':
+    'Die Kachel kennt ihre Menschen nicht mehr: Sie ist mit niemandem mehr namentlich geteilt; ihre Antworten und Markierungen sind gelöscht',
   'The tile no longer knows its people: it is shared with everyone on this server; their answers and marks are gone':
     'Die Kachel kennt ihre Menschen nicht mehr: Sie ist mit allen auf diesem Server geteilt; ihre Antworten und Markierungen sind gelöscht',
   'The tile no longer knows its people: its page is no longer the one you switched it on for; their answers and marks are gone':
@@ -4122,8 +4154,8 @@ export const de = {
   'This tile is {owner}’s (@{handle}). It would show your name to {owner}.': 'Diese Kachel gehört {owner} (@{handle}). Sie würde deinen Namen {owner} zeigen.',
   'This is your tile. It would show your name to the one person you share it with.|This is your tile. It would show your name to the {n} people you share it with.':
     'Das ist deine Kachel. Sie würde deinen Namen der einen Person zeigen, mit der du sie teilst.|Das ist deine Kachel. Sie würde deinen Namen den {n} Menschen zeigen, mit denen du sie teilst.',
-  'This is your tile. It would show your name to the people on the lists you share it with.':
-    'Das ist deine Kachel. Sie würde deinen Namen den Menschen auf den Listen zeigen, mit denen du sie teilst.',
+  'This is your tile. It would show your name to the people you share it with by name.':
+    'Das ist deine Kachel. Sie würde deinen Namen den Menschen zeigen, mit denen du sie namentlich teilst.',
   'With your name, it can also keep marks that only you set, such as a to-do you ticked off. Without it, it shows only that someone is looking.':
     'Mit deinem Namen kann sie auch Markierungen festhalten, die nur du setzt, etwa eine Aufgabe, die du abgehakt hast. Ohne ihn zeigt sie nur, dass jemand hinschaut.',
   'Its page is published by the source {name}: that code learns the names, and a tile’s page can pass on what it knows.':
@@ -4156,13 +4188,13 @@ export const de = {
   'Use it without my name': 'Ohne meinen Namen nutzen',
   'Its people': 'Ihre Menschen',
   'Let this tile know the people it is shared with': 'Diese Kachel die Menschen kennen lassen, mit denen sie geteilt ist',
-  'Only the people on the lists you share it with, and you': 'Nur die Menschen auf den Listen, mit denen du sie teilst, und du',
+  'Only the people you share it with by name, alone or on a list, and you': 'Nur die Menschen, mit denen du sie namentlich teilst, allein oder auf einer Liste, und du',
   'Each of them is asked once whether it may show their name, and can change that in their settings. It then knows those who said yes by the name they chose and an id of this tile alone, and which of them is looking, and it keeps marks that only each person sets for themself, such as a to-do they ticked off. Your page and a public link show it without names, but with whatever it keeps in its data.':
     'Jede und jeder von ihnen wird einmal gefragt, ob sie den eigenen Namen zeigen darf, und kann das in den eigenen Einstellungen ändern. Sie kennt dann die, die Ja gesagt haben, unter dem Namen, den sie gewählt haben, und einer Kennung nur dieser Kachel, und wer von ihnen gerade hinschaut, und sie hält Markierungen fest, die jede Person nur für sich setzt, etwa eine abgehakte Aufgabe. Deine Seite und ein öffentlicher Link zeigen sie ohne Namen, aber mit allem, was sie in ihren Daten festhält.',
   'Your own builder wrote its page. A tile’s page can pass on what it knows.': 'Ihre Seite hat dein eigener Builder geschrieben. Die Seite einer Kachel kann weitergeben, was sie weiß.',
-  'Share it with a list first: it knows only people named on a list.': 'Teile sie zuerst mit einer Liste: Sie kennt nur Menschen, die auf einer Liste stehen.',
-  'Its lists name {n} people besides you; a tile knows at most 30 people, you included.':
-    'Ihre Listen nennen außer dir {n} Menschen; eine Kachel kennt höchstens 30 Menschen, dich eingeschlossen.',
+  'Share it with someone first: it knows only people it is shared with by name.': 'Teile sie zuerst mit jemandem: Sie kennt nur Menschen, mit denen sie namentlich geteilt ist.',
+  'It is shared with {n} people by name; a tile knows at most 30 people, you included.':
+    'Sie ist mit {n} Menschen namentlich geteilt; eine Kachel kennt höchstens 30 Menschen, dich eingeschlossen.',
   'A tile that is shared with you by name, and whose owner let it know its people, asks you once whether it may show your name. Here are your answers, and the marks you set there. What a tile kept in its data while it showed your name stays there after a no.':
     'Eine Kachel, die mit dir namentlich geteilt ist und deren Besitzerin oder Besitzer sie ihre Menschen kennen lässt, fragt dich einmal, ob sie deinen Namen zeigen darf. Hier sind deine Antworten und die Markierungen, die du dort gesetzt hast. Was eine Kachel in ihren Daten festgehalten hat, während sie deinen Namen zeigte, bleibt dort nach einem Nein.',
   'Your answers': 'Deine Antworten',
@@ -4820,7 +4852,7 @@ export const de = {
   '{tile} could not refresh': '{tile} konnte nicht aktualisieren',
   '{tile} cannot load: a key is missing|{tile} cannot load: {n} keys are missing': '{tile} kann nicht laden: Ein Schlüssel fehlt|{tile} kann nicht laden: {n} Schlüssel fehlen',
   '{name} shares “{title}” with you': '{name} teilt „{title}“ mit dir',
-  '{name} added you to the list {list}': '{name} hat dich zur Liste {list} hinzugefügt',
+  'A tile on your board is not shared with you': 'Eine Kachel auf deinem Board ist nicht mit dir geteilt',
   '“{title}” is in the gallery for everyone now': '„{title}“ ist jetzt für alle in der Galerie',
   'Your proposal of “{title}” was declined': 'Dein Vorschlag „{title}“ wurde abgelehnt',
   'Your proposal of “{title}” was closed': 'Dein Vorschlag „{title}“ wurde geschlossen',

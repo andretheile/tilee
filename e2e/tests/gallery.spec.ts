@@ -14,7 +14,7 @@ import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from '../../hub/src/shar
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
-import { chooseInMenu, noticeOf, openNotices } from '../support/menu.ts';
+import { chooseInMenu, moreWays, noticeOf, openNotices } from '../support/menu.ts';
 import { api } from '../support/page.ts';
 
 type Lang = 'en' | 'de';
@@ -73,7 +73,7 @@ const NOTE_FILES = {
   'example.json': '{ "text": "an example" }',
 };
 /** What the page says of a tile's page, as it says it. */
-const PAGE_SENTENCE = '{name} wrote this tile’s page, and a tile’s page can pass on what you put into it.';
+const PAGE_SENTENCE = 'This tile comes from {name}, who may see what you type into it. Only add it if you trust them.';
 
 /** The owner offers a prepared copy, as the dialog would; answers the entry's id. */
 async function offered(owner: Person, widget: string, files: Record<string, string>): Promise<string> {
@@ -134,9 +134,9 @@ for (const lang of ['en', 'de'] as const) {
     // The preview is the widget itself, fed with its example.
     await expect(entry.frameLocator('iframe').locator('#v')).toHaveText('count 7');
 
-    // 17 starters, in the page's language, each "Starter"; the To-do shows its example.
+    // 18 starters, in the page's language, each "Starter"; the To-do shows its example.
     const starters = page.locator('section[aria-labelledby="gallery-starters"] article.gallery-card');
-    await expect(starters).toHaveCount(17);
+    await expect(starters).toHaveCount(18);
     const todo = card(page, 'st_todo');
     await expect(todo.locator('.gallery-facts')).toHaveText(say(lang, 'Starter'));
     await expect(todo.locator('.gallery-card-title')).toHaveText(lang === 'de' ? 'Aufgaben' : 'To-do');
@@ -161,7 +161,7 @@ test('at most 12 previews are live, only near the visible part; a card further a
   const page = viewer.page;
   await page.goto('/gallery');
   const cards = page.locator('article.gallery-card[data-entry]');
-  await expect(page.locator('article.gallery-card[data-starter]')).toHaveCount(17);
+  await expect(page.locator('article.gallery-card[data-starter]')).toHaveCount(18);
   const total = await cards.count();
   await expect.poll(() => liveFrames(page).count()).toBeGreaterThan(0);
   const first = await liveFrames(page).count();
@@ -217,8 +217,8 @@ test('the filters show starters, entries of people here or ideas; the search ask
   await expect(card(page, tally)).toBeVisible();
   const filters = page.getByRole('radiogroup', { name: 'Show' });
   await filters.getByText('Starters', { exact: true }).click();
-  await expect(page.locator('article.gallery-card[data-entry]')).toHaveCount(17);
-  await expect(page.locator('article.gallery-card[data-starter]')).toHaveCount(17);
+  await expect(page.locator('article.gallery-card[data-entry]')).toHaveCount(18);
+  await expect(page.locator('article.gallery-card[data-starter]')).toHaveCount(18);
   await expect(card(page, tally)).toHaveCount(0);
   await expect(page.locator('article.gallery-idea')).toHaveCount(0);
   await filters.getByText('From people here', { exact: true }).click();
@@ -253,7 +253,7 @@ test('the filters show starters, entries of people here or ideas; the search ask
   await page.getByRole('searchbox', { name: 'Search the gallery' }).fill('qqqzzz nothing like it');
   await expect(page.getByText('No tile here fits “qqqzzz nothing like it”.')).toBeVisible();
   await page.getByRole('searchbox', { name: 'Search the gallery' }).fill('');
-  await expect(page.locator('article.gallery-card[data-starter]')).toHaveCount(17);
+  await expect(page.locator('article.gallery-card[data-starter]')).toHaveCount(18);
   await expect(card(page, tally)).toBeVisible();
 });
 
@@ -445,6 +445,7 @@ test('a copy with instructions for the assistant shows them to its owner before 
   await owner.page.locator(pinned('echo')).getByRole('button', { name: 'More for Echo' }).click();
   await owner.page.getByRole('menuitem', { name: 'Share' }).click();
   const dialog = owner.page.getByRole('dialog', { name: 'Share “Echo”' });
+  await moreWays(dialog);
   const copies = dialog.getByTestId('share-copies');
   await expect(copies.getByTestId('copy-playbook')).toHaveText(
     'It brings its instructions for the assistant (playbook.md), which you can read below with every file. Others get them only through the gallery shared with everyone: a take from this server’s gallery leaves them out.',
@@ -539,6 +540,7 @@ for (const lang of ['en', 'de'] as const) {
 
     // Nothing prepared: three steps, the first open; the builder is asked by the dialog itself.
     let dialog = await open();
+    await moreWays(dialog);
     const copies = dialog.getByTestId('share-copies');
     await expect(copies.getByRole('heading', { name: say(lang, 'Copies for others') })).toBeVisible();
     await expect(stage(dialog, 'copy')).toHaveAttribute('data-state', 'open');
@@ -626,6 +628,7 @@ for (const lang of ['en', 'de'] as const) {
     // A newer copy: one step, with what changed since version 1, the consent again and one button.
     expect(await owner.runner.prepareOffer('echo', { 'index.html': good.replace('Made up', 'Made up again'), 'widget.json': manifest, 'example.json': '{ "hello": "made up" }' })).toBe(200);
     dialog = await open();
+    await moreWays(dialog);
     const update = dialog.getByTestId('copy-update');
     await expect(stage(update, 'copy')).toContainText(say(lang, 'A new copy, version {version}', { version: 2 }));
     await expect(update.getByTestId('copy-changes').locator('li')).toHaveText([say(lang, 'Its page changes.'), say(lang, 'Its scripts, the secrets it asks for and the addresses it contacts stay as they are.')]);
@@ -648,6 +651,7 @@ test('Copies for others at a phone’s width: the steps stacked, nothing wider t
   await page.locator(pinned('echo')).getByRole('button', { name: 'More for Echo' }).click();
   await page.getByRole('menuitem', { name: 'Share' }).click();
   const dialog = page.getByRole('dialog', { name: 'Share “Echo”' });
+  await moreWays(dialog);
   const copies = dialog.getByTestId('share-copies');
   await copies.scrollIntoViewIfNeeded();
   await expect(dialog.locator('.copy-stage[data-stage="server"]')).toHaveAttribute('data-state', 'open');
@@ -809,7 +813,7 @@ test('on a phone the gallery is one column, nothing scrolls sideways, and its co
   const page = viewer.page;
   await page.goto('/gallery');
   const cards = page.locator('article.gallery-card[data-starter]');
-  await expect(cards).toHaveCount(17);
+  await expect(cards).toHaveCount(18);
   const xs = new Set<number>();
   for (const each of (await cards.all()).slice(0, 4)) xs.add(Math.round((await box(each)).x));
   expect(xs.size).toBe(1);
@@ -896,6 +900,8 @@ test('with the keyboard alone: choose a filter, search, add a starter, take anot
   await page.keyboard.press('Enter');
   const offer = page.getByRole('dialog', { name: 'Share “Echo”' });
   await expect(offer).toBeVisible();
+  await tabTo(offer.locator('details.share-more > summary'), 12);
+  await page.keyboard.press('Enter');
   await tabTo(offer.getByTestId('server-consent').getByRole('checkbox'), 40);
   await page.keyboard.press('Space');
   await tabTo(offer.getByRole('button', { name: 'Offer it here' }), 5);
@@ -1026,6 +1032,7 @@ test('Copies for others say when the hub judged too many copies in a minute, and
   );
   await page.locator(pinned('echo')).getByRole('button', { name: 'More for Echo' }).click();
   await page.getByRole('menuitem', { name: 'Share' }).click();
+  await moreWays(page.getByRole('dialog', { name: 'Share “Echo”' }));
   const dialog = page.getByRole('dialog', { name: 'Share “Echo”' }).getByTestId('share-copies');
   await expect(dialog.getByRole('alert')).toContainText('Your copies were checked many times in the last minute. Wait a moment, then try again.');
   limited = false;

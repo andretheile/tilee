@@ -7,6 +7,7 @@
 
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
+import { moreWays } from '../support/menu.ts';
 import type { AgentState, Trigger } from '../support/fake-runner.ts';
 import { expect, pinned, test } from '../support/server.ts';
 import { api } from '../support/page.ts';
@@ -51,6 +52,7 @@ test('a copy for others from the builder’s chat: asked in words, offered under
     await page.getByRole('menuitem', { name: 'Share' }).click();
     const dialog = page.getByRole('dialog', { name: 'Share “Echo”' });
     await expect(dialog).toBeVisible();
+    await moreWays(dialog);
     await look(dialog.getByTestId('share-copies'));
     await dialog.getByRole('button', { name: 'Done' }).click();
     await expect(dialog).toHaveCount(0);

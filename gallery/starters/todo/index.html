@@ -43,7 +43,9 @@
   .error { font-size: var(--t-s); color: var(--board-danger); }
   .by { font-size: var(--t-xs); }
   body.read-only .add, body.read-only .delete, body.read-only .link, body.read-only .by { display: none; }
-  body.read-only .check { cursor: default; }
+  /* Only to look at: a dot for what is open, a tick for what is done, and no circle that asks for a press. */
+  body.read-only .check { cursor: default; border-color: transparent; background: radial-gradient(circle, var(--board-muted) 2.5px, transparent 3px); color: var(--board-accent); }
+  body.read-only li.done .check { background: none; }
   @media (max-height: 170px) { .bar, .by, .more { display: none; } li { padding: 4px 0; } }
   @media (max-height: 120px) { .add, #empty-hint, #empty-invite { display: none; } }
   @media (max-height: 100px) {
