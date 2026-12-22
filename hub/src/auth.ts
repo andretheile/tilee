@@ -47,6 +47,7 @@ import { hashSecret } from './secrets.ts';
 import { runTokenMay, type RunTokenKind } from '@tilee/rules/run-paths';
 import type { ChatMode, RunOrigin } from './shared/types.ts';
 import { actOf } from './mcp-act.ts';
+import type { DataWriter } from './earlier-data.ts';
 import { heldByRuns, mcpMay, mcpScopeFor } from './mcp-rights.ts';
 import { ACCESS_TOKEN_PREFIX, REFRESH_TOKEN_PREFIX } from './oauth-store.ts';
 
@@ -329,6 +330,29 @@ function runKind(run: RunInfo): RunKind {
 export function runTokenMayWriteShared(run: RunInfo, routine: { approved: boolean; writes: readonly string[] } | null, widget: string): boolean {
   if (run.mode === 'builder' || run.routine === null) return true;
   return routine !== null && routine.approved && routine.writes.includes(widget);
+}
+
+/**
+ * What writes a widget's data with this request, for the contents it replaces (earlier-data.ts): only
+ * from how the request signed in, never from anything it says of itself. Local mode cannot tell a
+ * person from an agent, so there it is unknown.
+ */
+export function writerOfRequest(c: Context<Env>): Pick<DataWriter, 'kind' | 'run'> {
+  switch (c.get('auth')) {
+    case 'session':
+      return { kind: 'person', run: null };
+    case 'run': {
+      const run = c.get('run');
+      return run ? { kind: runKind(run), run: run.id } : { kind: 'unknown', run: null };
+    }
+    case 'token':
+    case 'connector':
+      return { kind: 'script', run: null };
+    case 'mcp':
+      return { kind: 'app', run: null };
+    default:
+      return { kind: 'unknown', run: null };
+  }
 }
 
 /** What the 403 for a request outside runTokenMay says, for the kind of run. */

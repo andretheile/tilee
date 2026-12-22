@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runTokenMay } from '@tilee/rules/run-paths';
 import { createHub, type Hub } from '../src/hub.ts';
 import { TILE_LINES_PER_MINUTE } from '../src/now-api.ts';
-import type { BoardResponse, NowItem, NowLineInput, NowRead } from '../src/shared/types.ts';
+import { dueRank, type BoardResponse, type NowItem, type NowLineInput, type NowRead } from '../src/shared/types.ts';
 import { boardFiles, copyFixture, removeTempDirs, tempDir, testConfig, waitFor } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -369,6 +369,23 @@ describe("a tile's own lines (board.setNow)", () => {
     await waitFor(() => (nowEvents(page) >= before + 2 ? true : undefined));
     // The placed entries are not touched.
     expect((await world.api<BoardResponse>('GET', '/api/board', { as: 'alice' })).body.board.now).toEqual([]);
+  });
+
+  it('keep the day a line is due, a real day only', async () => {
+    await upload('alice');
+    const until = at(START + HOUR);
+    expect((await say('todo', [{ text: 'Passport', until, due: '2026-12-24' }])).body.lines).toEqual([{ text: 'Passport', until, due: '2026-12-24' }]);
+    expect(await lines()).toEqual([{ widget: 'todo', text: 'Passport', until, due: '2026-12-24' }]);
+    // Another day is another line, though its words are the same.
+    await say('todo', [{ text: 'Passport', until, due: '2026-12-25' }]);
+    expect((await lines())[0]!.due).toBe('2026-12-25');
+    for (const due of ['24.12.2026', '2026-02-30', '2026-12-24T10:00:00Z', 5, null]) {
+      expect((await say('todo', [{ text: 'Passport', until, due }])).status, String(due)).toBe(400);
+    }
+  });
+
+  it('by the day of the person looking, a line is overdue, due today, or neither', () => {
+    expect(['2026-12-20', '2026-12-21', '2026-12-22', undefined].map((due) => dueRank(due, '2026-12-21'))).toEqual([0, 1, 2, 2]);
   });
 
   it('refuses lines that are not lines, lines of a widget that is not there, and any but the page', async () => {

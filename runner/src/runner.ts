@@ -405,6 +405,11 @@ export class Runner {
       // A prepared copy that holds a value goes up redacted, with a fault.
       this.uploads.mark('offers');
     });
+    // The tiles that declare it load their data now, not at their next scheduled run. A secret that
+    // reads a repository is given to no script (scriptSecrets).
+    this.store?.onEntered((name) => {
+      if (!this.projects.fetchSecretNames().has(name)) this.scheduler.secretEntered(name);
+    });
     const store = this.store;
     // Each project runs as a user of its own; a runner without them keeps none.
     const ids = this.exec.ids;

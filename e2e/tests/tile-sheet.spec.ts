@@ -91,9 +91,13 @@ test('the cover shows what is marked for it; the title opens the sheet with the 
   await opened(page).locator('#save').click();
   await expect(cover(page).locator('#stored')).toHaveText('milk');
 
-  // Escape inside the tile's page is the tile's; on the sheet's own parts it closes the sheet.
+  // Escape closes the sheet from inside the tile's page, which does not use the key itself, and from the sheet's own parts.
   await opened(page).locator('#field').click();
   await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(titleButton(page)).toBeFocused();
+  await titleButton(page).click();
   await expect(sheet(page)).toBeVisible();
   await sheet(page).getByRole('button', { name: 'Close Note' }).focus();
   await page.keyboard.press('Escape');
@@ -157,6 +161,9 @@ test("a line in Today opens its tile, and its dismiss is reached by the keyboard
   await expect(dismiss).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(line).toHaveCount(0);
+  // "Undo" brings it back, with the focus on it.
+  await page.locator('section.today').getByRole('button', { name: 'Undo' }).press('Enter');
+  await expect(open).toBeFocused();
 });
 
 test('on a phone the sheet is the whole screen, with a back arrow, and the tile ends above the dock', async ({ world }) => {
@@ -369,7 +376,7 @@ test("Escape closes the innermost thing only: the tile's menu in the sheet, then
   // The chat beside the sheet: Escape typed in it closes the chat, and the tile stays open.
   await sheet(page).getByRole('button', { name: 'Chat', exact: true }).click();
   await expect(chatPanel(page)).toBeVisible();
-  const field = chatPanel(page).getByRole('textbox', { name: 'Message to the assistant' });
+  const field = chatPanel(page).getByRole('textbox', { name: 'Message in the chat of Note' });
   await field.click();
   await page.keyboard.type('half');
   await expect(field).toBeFocused();

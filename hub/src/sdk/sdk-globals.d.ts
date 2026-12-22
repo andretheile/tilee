@@ -67,11 +67,16 @@ interface BoardSdk {
   setNow(lines: readonly BoardNowLine[]): Promise<void>;
 }
 
-/** One line for Now: plain text of at most 80 characters; `from` left out is "from now on". */
+/**
+ * One line for Now: plain text of at most 80 characters; `from` left out is "from now on". `due`, the
+ * day its matter is due ('2026-12-24', or a Date for the viewer's day), brings it to the top of Today
+ * on that day and above that once the day is past.
+ */
 interface BoardNowLine {
   text: string;
   from?: string | Date;
   until: string | Date;
+  due?: string | Date;
 }
 
 /** What board.query resolves with. */

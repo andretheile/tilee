@@ -11,6 +11,7 @@ import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { RestoreNotice } from './History.tsx';
 import { AlertIcon, CloseIcon, PushIcon, SpinnerIcon } from './icons.tsx';
+import { versionLines } from '../restored.ts';
 import { waitingWord } from './Waking.tsx';
 
 interface Props {
@@ -128,7 +129,7 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
             {history.commits.map((commit, index) => {
               const current = index === 0;
               const isPending = pending?.sha === commit.sha;
-              const [subject] = commit.message.split('\n');
+              const { subject, author } = versionLines(commit, history.commits, now, state.actor, { own: true });
               const note = dataVersionNote(commit.dataVersion, history.dataVersion);
               return (
                 <li key={commit.sha} className="commit" data-current={current || undefined} data-sha={commit.sha}>
@@ -140,10 +141,10 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
                       <time dateTime={commit.at} title={t('{time}, version {sha}', { time: fullTime(commit.at), sha: commit.sha.slice(0, 7) })}>
                         {relativeTime(commit.at, now)}
                       </time>
-                      {commit.author && (
+                      {author && (
                         <>
                           <span aria-hidden="true"> · </span>
-                          <span>{commit.author}</span>
+                          <span>{author}</span>
                         </>
                       )}
                     </p>

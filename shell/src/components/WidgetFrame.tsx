@@ -4,7 +4,7 @@ import { ChangedError, HubError, type DataEntry, type DataSource } from '../clie
 import { cameInByItself, guardFrame, ownWidgetVerdict, pressedToUse, takeKeyboard, type Evidence, type Verdict } from '../focus-guard.ts';
 import { useLabelClear } from '../float-clear.ts';
 import { frameAddress } from '../frame-address.ts';
-import { actedIn, openWidgetLink, pressedOn, registerFrame } from '../frames.ts';
+import { actedIn, keyFrom, openWidgetLink, pressedOn, registerFrame } from '../frames.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { KeyboardIcon } from './icons.tsx';
 
@@ -488,6 +488,9 @@ function WidgetDocument({
           if (coverView && open && frameElement && pressedOn(frameElement) && frameElement.matches(':hover') && (!isForeign || inUse)) open();
           break;
         }
+        case 'board:key':
+          if (!isForeign || callbacks.current.inUse) keyFrom(ref.current, message.key);
+          break;
         case 'board:empty':
           // Only from a frame that was answered: its page drew its data.
           if (initialized.current) callbacks.current.onEmpty?.(message.empty);

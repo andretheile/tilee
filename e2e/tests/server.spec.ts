@@ -104,9 +104,8 @@ test('the history lists the commits, and a restore makes a new commit with the o
   await expect(oldest.getByText('Restoring…')).toBeVisible();
 
   // The runner restored: a new commit on top, history kept, the board back at version 1.
-  await expect(panel.locator('[data-current] .commit-message')).toHaveText(
-    new RegExp(`^Restore the board from \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d \\(${first.sha.slice(0, 7)}\\)$`),
-  );
+  await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^Back to the version of \w+ \d+, \d+:\d\d [AP]M$/);
+  await expect(panel.locator('[data-current] .commit-meta')).toContainText('· you');
   await expect(panel.locator('.commit')).toHaveCount(4);
   await expect(panel.getByText(/^Restored the version from/)).toBeVisible();
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 1');

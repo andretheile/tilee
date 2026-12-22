@@ -8,9 +8,9 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { loadPage, type BoardClient, type ClientState } from '../client.ts';
 import { focusByPage } from '../focus.ts';
 import { navigate } from '../hooks.ts';
-import { t } from '../i18n/index.ts';
+import { LANGUAGE_NAMES, t, useLanguage } from '../i18n/index.ts';
 import { entryName, isLeaving, offersAccountSettings, settingsPath, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
-import { StorageNote, TimezonePanel, useStorage, zoneLabel } from './Account.tsx';
+import { SignOutPanel, StorageNote, TimezonePanel, useStorage, zoneLabel } from './Account.tsx';
 import { AgentsPanel } from './Agents.tsx';
 import { AppsSettings } from './Apps.tsx';
 import { ArrangeMorningEntry } from './ArrangeMorning.tsx';
@@ -18,8 +18,10 @@ import { ChannelsSettings } from './Channels.tsx';
 import { DatabaseSettings } from './Database.tsx';
 import { AccountSettings } from './DeleteAccount.tsx';
 import { ExportSettings } from './Export.tsx';
+import { BoardHistory } from './History.tsx';
 import { BackIcon, CloseIcon, LeaveIcon, SearchIcon } from './icons.tsx';
 import { AccountsSettings } from './Accounts.tsx';
+import { LanguageChoice } from './LanguageSwitch.tsx';
 import { NewAccountsSettings } from './NewAccounts.tsx';
 import { AddressPanel } from './Mail.tsx';
 import { PageAccountsPanel } from './PageAccounts.tsx';
@@ -37,9 +39,9 @@ import {
   entryHeading,
   entryIcon,
   entryLead,
-  entryMatches,
   HEADING_NAMES,
   HEADING_ORDER,
+  matchingEntries,
   offeredEntries,
   searchWords,
 } from './settings-entries.ts';
@@ -88,7 +90,7 @@ interface SettingsWindowProps {
   /** Changes the address to another entry, or to none (the list, at a phone's width). */
   onChoose: (entry: ShownEntry | null) => void;
   onClose: () => void;
-  /** Shows the First steps card, from Agent sign-in without a workspace. */
+  /** Shows the First steps card, from Your AI without a workspace. */
   onFirstSteps: () => void;
 }
 
@@ -124,7 +126,7 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
   });
 
   const words = searchWords(query);
-  const found = offered.filter((each) => entryMatches(each, words, state));
+  const found = matchingEntries(offered, words, state);
   const tabStop = roving !== null && found.includes(roving) ? roving : entry !== null && found.includes(entry) ? entry : (found[0] ?? null);
 
   const entryOf = (each: SettingsEntry | null) => (each ? navRef.current?.querySelector<HTMLElement>(`[data-entry="${each}"]`) : null);
@@ -333,12 +335,13 @@ interface EntryLinkProps {
   onOpen: (keyboard: boolean) => void;
 }
 
-/** An entry of the list: its icon and name, a value for two of them, an arrow for one that leads out. */
+/** An entry of the list: its icon and name, a value for three of them, an arrow for one that leads out. */
 function EntryLink({ entry, state, user, current, tabStop, onFocus, onOpen }: EntryLinkProps) {
   const Icon = entryIcon(entry);
   const leaving = isLeaving(entry);
+  const language = useLanguage();
   const href = entry === 'your-page' ? `/${user}` : entry === 'lists' ? '/lists' : settingsPath(entry);
-  const value = entry === 'address' ? (state.address ?? t('Not set')) : entry === 'timezone' ? (state.timezone ? zoneLabel(state.timezone) : t('Not set')) : null;
+  const value = entry === 'address' ? (state.address ?? t('Not set')) : entry === 'timezone' ? (state.timezone ? zoneLabel(state.timezone) : t('Not set')) : entry === 'language' ? LANGUAGE_NAMES[language] : null;
   return (
     <a
       className="settings-entry"
@@ -387,6 +390,12 @@ function EntryContent({ entry, state, client, focus, onModels, onRoutines, onFir
       return <LookEntry state={state} client={client} />;
     case 'arrange':
       return <ArrangeMorningEntry state={state} client={client} onRoutines={onRoutines} />;
+    case 'history':
+      return (
+        <div className="settings-body">
+          <BoardHistory state={state} client={client} />
+        </div>
+      );
     case 'agents':
       return <AgentsPanel state={state} client={client} onModels={onModels} onFirstSteps={onFirstSteps} />;
     case 'agent':
@@ -423,6 +432,12 @@ function EntryContent({ entry, state, client, focus, onModels, onRoutines, onFir
       return <AccountsSettings state={state} client={client} />;
     case 'proposals':
       return <ProposalsSettings state={state} client={client} />;
+    case 'language':
+      return (
+        <div className="settings-body">
+          <LanguageChoice client={client} />
+        </div>
+      );
     case 'address':
       return <AddressPanel address={state.address} appName={state.board?.appName ?? ''} client={client} />;
     case 'timezone':
@@ -440,5 +455,7 @@ function EntryContent({ entry, state, client, focus, onModels, onRoutines, onFir
           {offersAccountSettings(state) && <AccountSettings state={state} client={client} />}
         </div>
       );
+    case 'sign-out':
+      return <SignOutPanel client={client} />;
   }
 }

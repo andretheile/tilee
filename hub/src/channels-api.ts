@@ -1,4 +1,4 @@
-// Settings, Messages outside the board, and bin/board tell.
+// Settings, Notifications, and bin/board tell.
 //
 //   GET    /api/channels                  session: what the account switched on, per channel the server has
 //   POST   /api/channels/telegram/pairing session: a new code, shown in this answer once (201); 404 without a bot
