@@ -368,6 +368,7 @@ export class Runner {
           spawner: this.exec.ids?.imap !== undefined ? this.exec.spawner('imap') : null,
           log: this.log,
           onChange: () => this.uploads.mark('mailbox'),
+          files: () => this.uploadsFor(opts),
         })
       : null;
     const database = this.database;

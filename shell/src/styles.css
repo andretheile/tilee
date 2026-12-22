@@ -13850,6 +13850,16 @@ button.ws-offline:hover {
   .dialog.proposed-dialog {
     width: min(680px, calc(100vw - 24px));
   }
+
+  /* What is said above the tile can be long: the buttons stay at the lower edge, as on a phone. */
+  .proposed-dialog .dialog-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: 0 -20px -18px;
+    padding: 12px 20px 18px;
+    background: var(--board-surface);
+  }
 }
 
 /* The three stages, as one short path: a done stage is one line, the open one holds what it needs. */
