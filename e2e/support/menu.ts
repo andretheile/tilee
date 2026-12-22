@@ -209,9 +209,3 @@ export async function takeOff(tile: Locator): Promise<void> {
 export async function moreWays(dialog: Locator): Promise<void> {
   await dialog.locator('details.share-more > summary').click();
 }
-
-/** Unfolds "Earlier styles" in the Look settings, where the styles from before the looks are, unless the board has one of them. */
-export async function earlierStyles(dialog: Locator): Promise<void> {
-  const fold = dialog.locator('.style-picker > details');
-  if ((await fold.getAttribute('open')) === null) await fold.locator('summary').click();
-}

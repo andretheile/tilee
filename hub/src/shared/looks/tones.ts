@@ -52,8 +52,11 @@ function glazeDue(tokens: ThemeTokens): ThemeTokens {
   return readable({ ...tokens, mode: 'light', fg: ON_GLOW, muted: ON_GLOW, border: mixed(ON_GLOW, 0.45, GLOW), accent: ON_GLOW, accentFg: GLOW, danger, warning, success }, GLOW);
 }
 
-/** `leaf`: the red of the print, which is read, and the block's binding, which is not. */
-const leafTones = ({ mode, danger }: ThemeTokens): Record<string, string> => ({ '--red': danger, '--binding': mode === 'light' ? danger : '#c42a34' });
+/** `leaf`: the red of the print, which is read, and the block's binding, which is not; both in the accent once the person chose one. */
+function leafTones({ mode, accent, fg, danger }: ThemeTokens): Record<string, string> {
+  if (accent === fg) return { '--red': danger, '--binding': mode === 'light' ? danger : '#c42a34' };
+  return { '--red': accent, '--binding': mode === 'light' ? accent : ensureContrast(accent, [WHITE], 5, 'darker') };
+}
 
 interface Tones {
   page: (tokens: ThemeTokens) => Record<string, string>;

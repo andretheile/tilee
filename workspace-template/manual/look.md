@@ -8,7 +8,10 @@ Every field is optional. A file that names a `style` keeps that style's look: a 
 |---|---|
 | `version` | `1` |
 | `mode` | `auto` (follows the user's system), `light`, `dark` |
-| `style` | `day` ("Calm" on the board page), `glaze` ("Glazed tiles"), `leaf` ("Tear-off calendar"), `lines` ("One line each": the board as a list, what is due today open beside it), `terminal`, `contrast`, and the earlier ones `calm` ("Calm, first version"), `atelier`, `clean`, `paper`, `soft`, `neon`. A file without `style` shows the standard look, `day`. When you set a style, write it out: a named style stays as it is |
+| `style` | The look: `day` ("Calm" on the board page), `glaze` ("Glazed tiles"), `leaf` ("Tear-off calendar"), `lines` ("One line each": the board as a list, what is due today open beside it), `terminal` or `contrast`. A file without `style` shows the standard look, `day`. When you set a style, write it out: a named style stays as it is. `calm`, `atelier`, `clean`, `paper`, `soft` and `neon` are styles from before: see below |
+| `variant` | A ready-made variant of the look, in other colours: of `day` it is `calm` ("First version"), `atelier`, `clean`, `paper`, `soft` or `neon` (these have their own corners and font too), of `lines` `mint`, `butter`, `sky` or `stone`, of `terminal` `green`, `amber` or `blue`. Leave it out for the look's own; the other looks have none |
+| `today` | `headline` or `card`: Today as the board's headline or on a card above the tiles. Only for `day` |
+| `chat` | `bar` or `float`: the button of the chat at the top or floating at the lower right. Only for `day` and the styles from before; on a phone it is at the foot of the screen either way |
 | `palette` | A colour plate: `travertine`, `alabaster`, `linen`, `sage`, `slate` or `clay`. It replaces the style's colours for light and dark with one of this fixed list; there are no other colours. Leave it out for the style's own |
 | `accent` | A hex colour such as `"#c44628"`. Most styles use a shade of it that stays readable, so what shows can be a little darker or lighter |
 | `radius` | Corner radius, 0 to 24 |
@@ -18,6 +21,19 @@ Every field is optional. A file that names a `style` keeps that style's look: a 
 | `background` | `{ "kind": "none" }`, `{ "kind": "gradient", "preset": "travertine" }` (presets: `travertine`, `terracotta`, `moss`, `mist`, `ember`, `meadow`, `dusk`, `aurora`) or `{ "kind": "image" }` (the user's own picture, which the user uploads on the board page). Gradient and image take optional `dim` 0 to 0.7 and `blur` 0 to 24 |
 | `tileOpacity` | 0.6 to 1: how solid tiles are over a background |
 
-Choosing a style on the board page leaves out `palette`, `accent`, `radius` and `font`, so that the style's own apply; keep that when the user asks for a style. A look can bring some of these fields itself, such as its font or its background (`glaze`, `leaf`, `lines` and `terminal` bring their colours, font, corners, spacing and background; `accent` applies in `glaze`, where it is the colour of the day and the pattern, and in `terminal`, not in `leaf` and `lines`): the file keeps the user's values, they show again with another style, and changing them changes nothing meanwhile. The board can offer a style that is not in the table above, when it is newer than this workspace: leave a name you do not know as it is. The standard look, which "Back to the defaults" on the board page writes and a new board starts with, is `{ "version": 1, "mode": "light", "style": "day", "fontSize": "medium", "density": "comfortable", "background": { "kind": "gradient", "preset": "mist" }, "tileOpacity": 1 }`.
+On the board page the user picks a look and adjusts it in the section below it. Choosing a look leaves out `variant`, `today`, `chat`, `palette`, `accent`, `radius` and `font`, so that the look's own apply, and choosing a variant leaves out the last four; keep that when the user asks for one.
+
+A look brings some of these fields itself, and what the file holds of them shows again with another look but changes nothing meanwhile:
+
+| Look | It brings its own |
+|---|---|
+| `glaze` | `palette`, `radius`, `background`. `accent` is the colour of the day, the folders and the pattern |
+| `leaf` | `palette`, `radius`, `background`. `accent` is the second colour of the print: what is about today |
+| `lines` | `palette`, `accent`, `radius`, `density`, `background`. Its colours are the `variant` |
+| `terminal` | `palette`, `font`, `radius`, `background` |
+
+**Styles from before.** `calm`, `atelier`, `clean`, `paper`, `soft` and `neon` are variants of `day` now, and a file that names one as its `style` still shows what it always did: that variant with Today on a card and the chat floating. Leave such a file as it is. When the user asks for one of them with the day as a headline, write `"style": "day", "variant": "paper"`; for the board as it was before, `"style": "paper"`.
+
+The board can offer a style that is not in the table above, when it is newer than this workspace: leave a name you do not know as it is. The standard look, which "Back to the defaults" on the board page writes and a new board starts with, is `{ "version": 1, "mode": "light", "style": "day", "fontSize": "medium", "density": "comfortable", "background": { "kind": "gradient", "preset": "mist" }, "tileOpacity": 1 }`.
 
 The theme is data: the hub and the page turn it into what every widget gets, the `--board-*` colours and the base of type, sizes and parts in `AGENTS.md`, "Design rules". A widget follows the look by using them; never write the look's colours or fonts into a widget. `bin/board check` tells you when a field has a value that is not allowed.

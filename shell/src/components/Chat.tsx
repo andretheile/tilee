@@ -25,7 +25,6 @@ import {
   isFolder,
   parseWidgetRef,
   runAgentLabel,
-  STYLE_LOOKS,
   TILE_CHATS_MAX,
   type AgentName,
   type BoardResponse,
@@ -50,6 +49,7 @@ import { noBuilderSentence } from '../i18n/errors.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { COMMAND_TEXT, saidText } from '../i18n/said.ts';
 import { Markdown } from './Markdown.tsx';
+import { useLook } from '../look.ts';
 import { settingsOfPath } from '../settings-place.ts';
 import { underSheet } from '../sheet.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
@@ -431,7 +431,7 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
 
   // The dock's place: on the page, or in an opened tile's sheet, where it is drawn anew.
   const [wrap, setWrap] = useState<HTMLDivElement | null>(null);
-  const place = STYLE_LOOKS[tokens.style].chat;
+  const place = useLook(tokens).chat;
   // A prompt is the foot of the screen, not a part that lies over a tile.
   useDockGivesWay(place === 'prompt' ? null : wrap);
   const barStays = useSyncExternalStore(subscribeBar, () => window.matchMedia(BAR_STAYS).matches);

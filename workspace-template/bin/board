@@ -1442,7 +1442,17 @@ function validateTheme(problems) {
   // or whoever reads this check puts the person's choice back.
   if (typeof t.style === 'string' && /^[a-z][a-z0-9-]{0,23}$/.test(t.style) && !THEME_STYLES.includes(t.style)) {
     warn(`"style" is "${t.style}", which this workspace does not know yet. A style chosen on the board page is right as it stands: leave it. Written by hand it is one of ${THEME_STYLES.map((v) => `"${v}"`).join(', ')}`);
-  } else oneOf('style', THEME_STYLES);
+  } else {
+    oneOf('style', THEME_STYLES);
+    // A variant belongs to its style; a file without a style has the standard look, "day".
+    const style = t.style === undefined ? 'day' : t.style;
+    const variants = THEME_VARIANTS[style] ?? [];
+    if (t.variant !== undefined && THEME_STYLES.includes(style) && !variants.includes(t.variant)) {
+      bad(variants.length > 0 ? `"variant" of the style "${style}" must be one of ${variants.map((v) => `"${v}"`).join(', ')}` : `"variant" does not go with the style "${style}", which has none`);
+    }
+  }
+  oneOf('today', ['headline', 'card']);
+  oneOf('chat', ['bar', 'float']);
   oneOf('palette', THEME_PALETTES);
   oneOf('font', ['atelier', 'system', 'serif', 'mono', 'rounded']);
   oneOf('fontSize', ['small', 'medium', 'large', 'xlarge']);
@@ -1464,8 +1474,13 @@ function validateTheme(problems) {
   }
 }
 
-const THEME_FIELDS = ['version', 'mode', 'style', 'palette', 'accent', 'radius', 'font', 'fontSize', 'density', 'background', 'tileOpacity'];
+const THEME_FIELDS = ['version', 'mode', 'style', 'variant', 'today', 'chat', 'palette', 'accent', 'radius', 'font', 'fontSize', 'density', 'background', 'tileOpacity'];
 const THEME_STYLES = ['day', 'glaze', 'leaf', 'lines', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'];
+const THEME_VARIANTS = {
+  day: ['calm', 'atelier', 'clean', 'paper', 'soft', 'neon'],
+  lines: ['mint', 'butter', 'sky', 'stone'],
+  terminal: ['green', 'amber', 'blue'],
+};
 const THEME_PALETTES = ['travertine', 'alabaster', 'linen', 'sage', 'slate', 'clay'];
 const GRADIENTS = ['travertine', 'terracotta', 'moss', 'mist', 'ember', 'meadow', 'dusk', 'aurora'];
 

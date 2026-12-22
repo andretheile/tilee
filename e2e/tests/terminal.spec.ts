@@ -102,18 +102,25 @@ test('a tile\'s title stands in the line of its frame, Today is a frame with its
   await expect.poll(gap).toBe(16);
 });
 
-test('the settings offer what the terminal leaves open, say what it brings, and give the person\'s own back with another style', async ({ world }) => {
+test('the settings offer the terminal other inks and the spacing it had left alone, and give the person\'s own back with another style', async ({ world }) => {
   const mine = { ...themeBase('contrast'), palette: 'sage' as const, font: 'serif' as const, density: 'compact' as const };
   const { page, runner } = await claudeReady(world, 'termset', { viewport: DESK, files: () => ({ ...boardFiles(1), 'theme.json': JSON.stringify({ ...mine, style: 'terminal' }) }) });
   await expect(page.locator('html')).toHaveAttribute('data-style', 'terminal');
   const dialog = await openSetting(page, 'Look');
   await expect(dialog.getByRole('radio', { name: /^Terminal/ })).toBeChecked();
-  await expect(dialog.getByText('Terminal brings its own colours, font, corners, spacing and background.')).toBeVisible();
+  const adjust = dialog.getByRole('region', { name: 'Adjust “Terminal”' });
+  await expect(adjust.getByRole('heading')).toHaveText(['Adjust “Terminal”', 'Variant', 'Accent']);
   await expect(dialog.getByRole('radiogroup', { name: 'Colour plate' })).toHaveCount(0);
   // The accent and the size of the text are the person's here too; what the file holds of the rest stays.
   await dialog.getByRole('radio', { name: 'Accent #d9468f' }).click();
   const trigger = await runner.waitForTrigger('board-edit', (t) => t.theme?.accent === '#d9468f');
   expect(trigger.theme).toMatchObject({ style: 'terminal', palette: 'sage', font: 'serif', density: 'compact' });
+  // An ink brings its own accent, like every variant.
+  await adjust.getByRole('radio', { name: 'Amber' }).click();
+  const amber = await runner.waitForTrigger('board-edit', (t) => t.theme?.variant === 'amber');
+  expect(amber.theme).not.toHaveProperty('accent');
+  await expect(page.locator('html')).toHaveAttribute('data-variant', 'amber');
+  await expect(prompt(page)).toBeVisible();
 });
 
 test('on a phone the board\'s name, the date, the notices and the account share one bar, and the prompt stays while the page moves', async ({ world }) => {

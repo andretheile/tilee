@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { DEFAULT_THEME, folderByKey, folderName, isReservedHandle, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS, type ThemeFile, type ThemeTokens } from '@tilee/hub/shared';
+import { DEFAULT_THEME, folderByKey, folderName, isReservedHandle, lookOf, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS, type ThemeFile, type ThemeTokens } from '@tilee/hub/shared';
 import { askSigninOptionsOnce, BoardClient, boardWithEdits, knownSigninOptions, subscribeSigninOptions, type ClientState } from './client.ts';
 import { InvitePage, ResetPage, SignInPage } from './components/Account.tsx';
 import { ForgotPage, SignupPage } from './components/Mail.tsx';
@@ -22,6 +22,7 @@ import { StartersToTry } from './components/StartersToTry.tsx';
 import { VisitorGalleryPage } from './components/VisitorGallery.tsx';
 import { WelcomePage } from './components/Welcome.tsx';
 import { navigate, useApplyTheme, usePath, useThemeTokens } from './hooks.ts';
+import { LookInUse } from './look.ts';
 import { holdReload } from './page-build.ts';
 import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from './sheet.ts';
 import { t, useLanguage } from './i18n/index.ts';
@@ -256,7 +257,9 @@ function BoardApp({ path }: { path: string }) {
   return (
     <>
       {backdrop}
-      <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
+      <LookInUse value={lookOf(board.theme)}>
+        <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
+      </LookInUse>
       {signIn}
       {connect}
       {reading}

@@ -18,6 +18,12 @@
   --warning-tint: #3a2f14;
 }
 
+/* Of the variants (theme.ts, STYLE_VARIANTS) only neon has more than its colours: the glow around a tile. */
+:root[data-style='day'][data-variant='neon'] {
+  --tile-border: color-mix(in srgb, var(--board-accent) 30%, var(--board-border));
+  --tile-shadow: var(--board-glow);
+}
+
 /* Drawn without shadows (lite.css), a tile keeps its edge as a line. */
 :root[data-lite][data-style='day'] {
   --tile-border: var(--board-border);

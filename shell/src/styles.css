@@ -7835,6 +7835,17 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   border-top: 1px solid var(--board-border);
 }
 
+/* What can be adjusted of the look chosen above. */
+.look-adjust {
+  gap: 16px;
+  padding-left: 14px;
+  border-left: 2px solid var(--board-border);
+}
+
+.look-adjust > .settings-heading + .field-hint {
+  margin: -10px 0 0;
+}
+
 .settings-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -7894,7 +7905,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 .style-cards-small {
-  padding: 4px 10px 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(132px, calc(50% - 6px)), 1fr));
 }
 
 .style-card {
@@ -7967,11 +7978,11 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   box-shadow: var(--board-shadow);
 }
 
-.style-sample[data-sample='soft'] .style-tile {
+.style-sample[data-variant='soft'] .style-tile {
   border-color: transparent;
 }
 
-.style-sample[data-sample='neon'] .style-tile {
+.style-sample[data-variant='neon'] .style-tile {
   box-shadow: var(--board-glow);
 }
 

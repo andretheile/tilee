@@ -1,100 +1,111 @@
-// The styles as cards, each with a small board drawn in the style itself: the looks first, large, and
-// the styles from before them under "Earlier styles", which is open while the board has one of those.
-// The cards are one radio group. Each is a button of its own, so that the arrow keys, which would
-// change the board at every step and drop an accent or a font chosen before, choose nothing. The
-// question at the start (ChooseLook.tsx) shows the looks alone.
+// The looks as cards, each with a small board drawn in the look itself, and the ready-made variants of
+// one look as smaller cards. A set of cards is one radio group. Each is a button of its own, so that the
+// arrow keys, which would change the board at every step and drop an accent or a font chosen before,
+// choose nothing. The question at the start (ChooseLook.tsx) shows the same looks.
 
-import { useEffect, useState } from 'react';
-import { lookTones, STYLE_LOOKS, THEME_STYLES, themeCssVariables, themeScheme, type ThemeFile, type ThemeStyle } from '@tilee/hub/shared';
+import { useEffect } from 'react';
+import { lookTones, STYLE_LOOKS, THEME_STYLES, themeCssVariables, themeScheme, variantsOf, type ThemeFile, type ThemeStyle, type ThemeVariant } from '@tilee/hub/shared';
 import { prefersDark } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { drawnTheme } from '../lite.ts';
 import { lookFonts } from '../looks/fonts.ts';
+import { chosenVariant, lookStyle } from '../theme-file.ts';
 import { CheckIcon } from './icons.tsx';
 
-interface StyleText {
+interface LookText {
   name: () => string;
   text: () => string;
-  /** For a look that brings some settings itself (looks.ts, `own`): the line that stands in their place. */
-  brings?: () => string;
+  /** What its accent is, where it is more than an accent, and the line that says so. */
+  accent?: { name: () => string; hint: () => string };
+  /** What its own colours are called among its variants. */
+  own?: () => string;
 }
 
-export const STYLE_TEXT: Record<ThemeStyle, StyleText> = {
-  day: { name: () => t('Calm'), text: () => t('Your day first, quiet lines') },
+/** The styles that are looks of their own; the others are variants of one (looks.ts, `variantOf`). */
+type Look = Exclude<ThemeStyle, ThemeVariant>;
+
+const LOOK_TEXT: Record<Look, LookText> = {
+  day: { name: () => t('Calm'), text: () => t('Your day first, quiet lines'), own: () => t('Calm') },
   glaze: {
     name: () => t('Glazed tiles'),
     text: () => t('Square tiles, a pattern from your board’s name'),
-    brings: () => t('Glazed tiles brings its own font, corners, spacing and background. The accent is the glaze.'),
+    accent: { name: () => t('Colour of the glaze'), hint: () => t('It colours the day, the folders and the pattern.') },
   },
   leaf: {
     name: () => t('Tear-off calendar'),
     text: () => t('A calendar block, heavy rules, red for today'),
-    brings: () => t('Tear-off calendar brings its own colours, font, corners, spacing and background.'),
+    accent: { name: () => t('Second colour of the print'), hint: () => t('It marks what is about today, and the binding of the block.') },
   },
-  lines: {
-    name: () => t('One line each'),
-    text: () => t('Two colours, a list, and what counts today open'),
-    brings: () => t('One line each brings its own colours, font, corners, spacing and background.'),
-  },
-  terminal: {
-    name: () => t('Terminal'),
-    text: () => t('Line frames, block figures, Chat as a prompt'),
-    brings: () => t('Terminal brings its own colours, font, corners, spacing and background.'),
-  },
-  calm: { name: () => t('Calm, first version'), text: () => t('Clear to read, quiet lines') },
-  atelier: { name: () => t('Atelier'), text: () => t('Ceramic stone and terracotta') },
-  clean: { name: () => t('Clean'), text: () => t('Calm and plain') },
-  paper: { name: () => t('Paper'), text: () => t('Warm paper and ink') },
+  lines: { name: () => t('One line each'), text: () => t('Two colours, a list, and what counts today open'), own: () => t('Pink and ink') },
+  terminal: { name: () => t('Terminal'), text: () => t('Line frames, block figures, Chat as a prompt'), own: () => t('Black and white') },
   contrast: { name: () => t('Contrast'), text: () => t('Strongest for reading') },
-  soft: { name: () => t('Soft'), text: () => t('Pastel, floating tiles') },
-  neon: { name: () => t('Neon'), text: () => t('Dark, with a glow') },
 };
 
-const LOOKS = THEME_STYLES.filter((style) => !STYLE_LOOKS[style].earlier);
-const EARLIER = THEME_STYLES.filter((style) => STYLE_LOOKS[style].earlier);
+const VARIANT_NAMES: Record<ThemeVariant, () => string> = {
+  calm: () => t('First version'),
+  atelier: () => t('Atelier'),
+  clean: () => t('Clean'),
+  paper: () => t('Paper'),
+  soft: () => t('Soft'),
+  neon: () => t('Neon'),
+  mint: () => t('Mint and forest'),
+  butter: () => t('Butter and plum'),
+  sky: () => t('Sky and oxblood'),
+  stone: () => t('Stone and black'),
+  green: () => t('Green'),
+  amber: () => t('Amber'),
+  blue: () => t('Blue'),
+};
 
-interface PickerProps {
-  /** The board's, for light or dark and for the style that shows now. */
-  theme: ThemeFile;
-  onPick: (style: ThemeStyle) => void;
-}
+const LOOKS = THEME_STYLES.filter((style): style is Look => !STYLE_LOOKS[style].variantOf);
 
-const cards = (styles: readonly ThemeStyle[], { theme, onPick }: PickerProps) =>
-  styles.map((style) => <StyleCard key={style} style={style} selected={theme.style === style} theme={theme} onPick={() => onPick(style)} />);
+/** What the settings and the question at the start call the look of a theme. */
+export const lookText = (theme: Pick<ThemeFile, 'style'>): LookText => LOOK_TEXT[lookStyle(theme) as Look];
 
-/** The looks alone, for the question at the start. */
-export function LookCards(props: PickerProps) {
+/** The looks, for the settings and for the question at the start. */
+export function LookCards({ theme, label, onPick }: { theme: ThemeFile; label: string; onPick: (style: ThemeStyle) => void }) {
   return (
-    <div className="style-cards" role="radiogroup" aria-label={t('Look')}>
-      {cards(LOOKS, props)}
+    <div className="style-cards" role="radiogroup" aria-label={label}>
+      {LOOKS.map((style) => {
+        const { name, text } = LOOK_TEXT[style];
+        return <StyleCard key={style} drawn={{ style }} name={name()} text={text()} selected={lookStyle(theme) === style} theme={theme} onPick={() => onPick(style)} />;
+      })}
     </div>
   );
 }
 
-export function StylePicker(props: PickerProps) {
-  const [unfolded, setUnfolded] = useState(() => EARLIER.includes(props.theme.style));
+/** The ready-made variants of the look that shows, its own colours first. */
+export function VariantCards({ theme, onPick }: { theme: ThemeFile; onPick: (variant: ThemeVariant | undefined) => void }) {
+  const style = lookStyle(theme);
+  const chosen = chosenVariant(theme);
   return (
-    <div className="style-picker" role="radiogroup" aria-label={t('Style')}>
-      <div className="style-cards">{cards(LOOKS, props)}</div>
-      <details className="fold" open={unfolded} onToggle={(event) => setUnfolded(event.currentTarget.open)}>
-        <summary>{t('Earlier styles')}</summary>
-        <div className="style-cards style-cards-small">{cards(EARLIER, props)}</div>
-      </details>
+    <div className="style-cards style-cards-small" role="radiogroup" aria-label={t('Variant')}>
+      {[undefined, ...variantsOf(style)].map((variant) => (
+        <StyleCard
+          key={variant ?? ''}
+          drawn={{ style, variant }}
+          name={variant ? VARIANT_NAMES[variant]() : (lookText(theme).own?.() ?? lookText(theme).name())}
+          selected={chosen === variant}
+          theme={theme}
+          onPick={() => onPick(variant)}
+        />
+      ))}
     </div>
   );
 }
 
-function StyleCard({ style, selected, theme, onPick }: { style: ThemeStyle; selected: boolean; theme: ThemeFile; onPick: () => void }) {
-  const name = STYLE_TEXT[style].name();
-  const text = STYLE_TEXT[style].text();
+type Drawn = Pick<ThemeFile, 'style' | 'variant'>;
+
+/** A press on the one that shows changes nothing: what the person adjusted stays. */
+function StyleCard({ drawn, name, text, selected, theme, onPick }: { drawn: Drawn; name: string; text?: string; selected: boolean; theme: ThemeFile; onPick: () => void }) {
   return (
-    <button type="button" role="radio" aria-checked={selected} className="style-card" onClick={onPick} aria-label={t('{style}: {text}', { style: name, text })}>
-      <StyleSample style={style} theme={theme} />
+    <button type="button" role="radio" aria-checked={selected} className="style-card" onClick={selected ? undefined : onPick} aria-label={text === undefined ? name : t('{style}: {text}', { style: name, text })}>
+      <StyleSample drawn={drawn} theme={theme} />
       <span className="style-name">
         {selected && <CheckIcon size={11} />}
         {name}
       </span>
-      <span className="style-text">{text}</span>
+      {text !== undefined && <span className="style-text">{text}</span>}
     </button>
   );
 }
@@ -104,12 +115,12 @@ function StyleCard({ style, selected, theme, onPick }: { style: ThemeStyle; sele
  * a tile with a figure, one with rows to tick. A look changes the drawing in its own stylesheet
  * (`.style-sample[data-sample='<key>']`).
  */
-function StyleSample({ style, theme }: { style: ThemeStyle; theme: ThemeFile }) {
-  const sample: ThemeFile = { ...theme, style, palette: undefined, accent: undefined, radius: undefined, font: undefined, background: { kind: 'none' }, tileOpacity: 1 };
+function StyleSample({ drawn: { style, variant }, theme }: { drawn: Drawn; theme: ThemeFile }) {
+  const sample: ThemeFile = { ...theme, style, variant, palette: undefined, accent: undefined, radius: undefined, font: undefined, background: { kind: 'none' }, tileOpacity: 1 };
   const look = drawnTheme(sample, themeScheme(sample, prefersDark()) === 'dark');
   useEffect(() => void lookFonts(style), [style]);
   return (
-    <span className="style-sample" data-sample={style} style={{ ...themeCssVariables(look), ...lookTones(look) } as React.CSSProperties} aria-hidden="true">
+    <span className="style-sample" data-sample={style} data-variant={variant} style={{ ...themeCssVariables(look), ...lookTones(look) } as React.CSSProperties} aria-hidden="true">
       <span className="style-day">{formatDate(Date.now(), { weekday: 'long' })}</span>
       <span className="style-tile">
         <span className="style-figure">{formatDate(Date.now(), { day: 'numeric' })}</span>

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import * as theme from '../src/shared/theme.ts';
-import { contrastRatio, resolveTheme, STYLE_PRESETS, themeBase } from '../src/shared/theme.ts';
+import { contrastRatio, presetOf, resolveTheme, themeBase, variantsOf } from '../src/shared/theme.ts';
 import { THEME_STYLES, type ThemeFile } from '../src/shared/types.ts';
 
 const SHELL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../shell/src');
@@ -49,23 +49,23 @@ describe('the Starter badge in the gallery', () => {
     expect(offeredAccents().length).toBeGreaterThanOrEqual(6);
   });
 
-  it('keeps AA in every style, light and dark, with every offered accent (AAA in the contrast style)', () => {
+  it('keeps AA in every style and variant, light and dark, with every offered accent (AAA in the contrast style)', () => {
     const shares = badgeShares();
     const failures: string[] = [];
     let cases = 0;
-    for (const style of THEME_STYLES) {
-      const min = STYLE_PRESETS[style].minContrast === 7 ? 7 : 4.5;
+    for (const { style, variant } of THEME_STYLES.flatMap((of) => [undefined, ...variantsOf(of)].map((name) => ({ style: of, variant: name })))) {
+      const min = presetOf({ style, variant }).minContrast === 7 ? 7 : 4.5;
       for (const dark of [false, true]) {
         for (const accent of [undefined, ...offeredAccents()]) {
           for (const palette of plates) {
-            const file = { ...themeBase(style), mode: dark ? 'dark' : 'light', ...(accent ? { accent } : {}), ...(palette ? { palette } : {}) } as ThemeFile;
+            const file = { ...themeBase(style), variant, mode: dark ? 'dark' : 'light', ...(accent ? { accent } : {}), ...(palette ? { palette } : {}) } as ThemeFile;
             const tokens = resolveTheme(file, dark);
             // The card is the shell's solid surface; the pill is the accent at its share over it.
             const ground = mix(tokens.accent, shares.background, tokens.surface);
             const text = mix(tokens.accent, shares.text, tokens.fg);
             const ratio = contrastRatio(text, ground);
             cases++;
-            if (ratio < min) failures.push(`${style} ${tokens.mode} accent ${accent ?? 'own'}${palette ? ` plate ${palette}` : ''}: ${ratio.toFixed(2)} < ${min}`);
+            if (ratio < min) failures.push(`${style}${variant ? ` ${variant}` : ''} ${tokens.mode} accent ${accent ?? 'own'}${palette ? ` plate ${palette}` : ''}: ${ratio.toFixed(2)} < ${min}`);
           }
         }
       }

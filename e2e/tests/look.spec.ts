@@ -10,7 +10,7 @@ import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts'
 import { ROOT } from '../support/hub.ts';
 import { readPng } from '../support/png.ts';
 import { boardFiles, expect, frame, test, type UserOptions, type World } from '../support/server.ts';
-import { chooseInMenu, earlierStyles, openSetting, workspaceOffline } from '../support/menu.ts';
+import { chooseInMenu, openSetting, workspaceOffline } from '../support/menu.ts';
 
 // A gradient with soft circles, 1600 by 1000, drawn on a canvas and written by Chrome's JPEG encoder.
 const PICTURE = path.join(ROOT, 'e2e', 'fixtures', 'background.jpg');
@@ -63,8 +63,8 @@ function widgetVariable(page: Page, widget: string, name: string): Promise<strin
 test('a style and an accent show at once on the board and in a widget, and reach the runner; Neon is dark first and glows', async ({ world }) => {
   const { page, runner } = await ready(world, 'sty');
   const dialog = await openSettings(page);
-  // Every style is offered, Soft and Neon too.
-  await expect(dialog.getByRole('radiogroup', { name: 'Style' }).getByRole('radio')).toHaveCount(THEME_STYLES.length);
+  // Every style is offered, as a look or as a variant of Calm, Soft and Neon too. "Calm" is both.
+  await expect(dialog.getByRole('radiogroup', { name: /^(Style|Variant)$/ }).getByRole('radio')).toHaveCount(THEME_STYLES.length + 1);
   await dialog.getByRole('radio', { name: /^Neon/ }).click();
   // The preview: before anything is sent.
   await expect(page.locator('html')).toHaveAttribute('data-style', 'neon');
@@ -100,46 +100,108 @@ test('a style and an accent show at once on the board and in a widget, and reach
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--board-bg').trim())).toBe(standard.bg);
 });
 
-test('the earlier styles are folded unless the board has one; the keyboard reaches a style without choosing those before it, and what the board had behind its tiles stays', async ({ world }) => {
+test('the looks are cards and the settings of the chosen one stand under them: the keyboard chooses nothing on its way, a variant brings its own accent, and what is behind the tiles stays', async ({ world }) => {
   const theme = { ...DEFAULT_THEME, accent: '#1d5a3b', background: { kind: 'gradient', preset: 'moss', dim: 0.2 } };
-  const { page, runner } = await ready(world, 'fold', { files: () => ({ ...boardFiles(1), 'theme.json': JSON.stringify(theme) }) });
+  const { page, runner } = await ready(world, 'adjust', { files: () => ({ ...boardFiles(1), 'theme.json': JSON.stringify(theme) }) });
   const dialog = await openSettings(page);
-  const styles = dialog.getByRole('radiogroup', { name: 'Style' });
-  const names = () => styles.getByRole('radio').evaluateAll((cards) => cards.map((card) => card.getAttribute('aria-label')!.split(':')[0]));
-  // Closed: only what shows can be chosen or is read out.
-  await expect(styles.getByRole('radio')).toHaveCount(6);
-  expect(await names()).toEqual(['Calm', 'Glazed tiles', 'Tear-off calendar', 'One line each', 'Terminal', 'Contrast']);
-  await expect(styles.getByRole('radio', { name: /^Calm/ })).toBeChecked();
+  const cards = (name: string) => dialog.getByRole('radiogroup', { name, exact: true }).getByRole('radio');
+  const names = (name: string) => cards(name).evaluateAll((all) => all.map((card) => card.getAttribute('aria-label')!.split(':')[0]));
+  expect(await names('Style')).toEqual(['Calm', 'Glazed tiles', 'Tear-off calendar', 'One line each', 'Terminal', 'Contrast']);
+  await expect(cards('Style').filter({ hasText: 'Calm' })).toBeChecked();
+  const adjust = dialog.getByRole('region', { name: 'Adjust “Calm”' });
+  await expect(adjust).toBeVisible();
+  expect(await names('Variant')).toEqual(['Calm', 'First version', 'Atelier', 'Clean', 'Paper', 'Soft', 'Neon']);
 
   // Tab goes from card to card and chooses nothing on the way: the accent is still the person's.
-  await styles.getByRole('radio', { name: /^Calm/ }).focus();
-  await page.keyboard.press('Tab');
-  await expect(styles.getByRole('radio', { name: /^Glazed tiles/ })).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(styles.getByRole('radio', { name: /^Tear-off calendar/ })).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(styles.getByRole('radio', { name: /^One line each/ })).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(styles.getByRole('radio', { name: /^Terminal/ })).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(styles.getByRole('radio', { name: /^Contrast/ })).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(styles.getByText('Earlier styles')).toBeFocused();
-  await page.keyboard.press('Enter');
-  expect(await names()).toEqual(['Calm', 'Glazed tiles', 'Tear-off calendar', 'One line each', 'Terminal', 'Contrast', 'Calm, first version', 'Atelier', 'Clean', 'Paper', 'Soft', 'Neon']);
-  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
-  await expect(styles.getByRole('radio', { name: /^Paper/ })).toBeFocused();
-  await expect(page.locator('html')).toHaveAttribute('data-style', 'day');
-  await page.keyboard.press('Space');
-  await expect(page.locator('html')).toHaveAttribute('data-style', 'paper');
-  await expect(styles.getByRole('radio', { name: /^Paper/ })).toBeChecked();
-  // A style brings its own accent; the background is the board's.
-  const trigger = await runner.waitForTrigger('board-edit', (t) => t.theme?.style === 'paper');
-  expect(trigger.theme).toEqual({ ...themeBase('paper'), mode: 'light', background: theme.background });
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await cards('Style').first().focus();
+  for (const next of ['Glazed tiles', 'Tear-off calendar', 'One line each', 'Terminal', 'Contrast']) {
+    await page.keyboard.press('Tab');
+    await expect(cards('Style').filter({ hasText: next })).toBeFocused();
+  }
+  for (const next of ['Calm', 'First version', 'Atelier', 'Clean', 'Paper']) {
+    await page.keyboard.press('Tab');
+    await expect(cards('Variant').filter({ hasText: next })).toBeFocused();
+  }
+  await expect(page.locator('html')).not.toHaveAttribute('data-variant');
+  await expect(adjust.getByRole('radio', { name: 'Accent #1d5a3b' })).toBeChecked();
+  // A press on the look that shows changes nothing either.
+  await cards('Style').first().click();
+  await expect(adjust.getByRole('radio', { name: 'Accent #1d5a3b' })).toBeChecked();
 
-  // The board has one of them now: the next time they are open.
-  await expect((await openSettings(page)).getByRole('radio', { name: /^Paper/ })).toBeChecked();
+  await cards('Variant').filter({ hasText: 'Paper' }).focus();
+  await page.keyboard.press('Space');
+  await expect(page.locator('html')).toHaveAttribute('data-variant', 'paper');
+  await expect(page.locator('html')).toHaveAttribute('data-style', 'day');
+  await expect(cards('Variant').filter({ hasText: 'Paper' })).toBeChecked();
+  const trigger = await runner.waitForTrigger('board-edit', (t) => t.theme?.variant === 'paper');
+  expect(trigger.theme).toEqual({ ...DEFAULT_THEME, variant: 'paper', background: theme.background });
+  const paper = resolveTheme(themeBase('paper'), false);
+  await expect.poll(() => widgetVariable(page, 'echo', '--board-surface')).toBe(paper.surface);
+  await expect.poll(() => widgetVariable(page, 'echo', '--board-accent')).toBe(paper.accent);
+
+  // The way back to the look as it is.
+  await adjust.getByRole('button', { name: 'Undo the adjustments' }).click();
+  const back = await runner.waitForTrigger('board-edit', (t) => t.theme !== undefined && t.theme.variant === undefined && t.id !== trigger.id);
+  expect(back.theme).toEqual({ ...DEFAULT_THEME, background: theme.background });
+  await expect(adjust.getByRole('button', { name: 'Undo the adjustments' })).toBeDisabled();
+});
+
+test('a board with a style from before the looks stays as it was, and the settings show it as Calm with that variant; Today and the chat move, and back it is the same file', async ({ world }) => {
+  const old = { ...themeBase('paper'), mode: 'light' as const, accent: '#1d5a3b' };
+  const { page, runner } = await ready(world, 'before', { viewport: { width: 1440, height: 900 }, files: () => ({ ...boardFiles(1), 'theme.json': JSON.stringify(old) }) });
+  const today = page.locator('section.today');
+  const floating = page.locator('.board-dock .chat-button');
+  const inBar = page.locator('.board-bar .chat-button');
+  await expect(page.locator('html')).toHaveAttribute('data-style', 'paper');
+  await expect(floating).toBeVisible();
+  await expect(inBar).toHaveCount(0);
+  await expect(today.locator('.today-headline')).toHaveCount(0);
+
+  const dialog = await openSettings(page);
+  await expect(dialog.getByRole('radio', { name: /^Calm:/ })).toBeChecked();
+  const adjust = dialog.getByRole('region', { name: 'Adjust “Calm”' });
+  await expect(adjust.getByRole('radio', { name: 'Paper' })).toBeChecked();
+  const place = (group: string, name: string) => adjust.getByRole('radiogroup', { name: group, exact: true }).getByRole('radio', { name });
+  await expect(place('Today', 'On a card')).toBeChecked();
+  await expect(place('Chat button', 'Floating')).toBeChecked();
+
+  // The chat into the bar: the style is the one the board has.
+  const move = (to: string) => adjust.getByText(to, { exact: true }).click();
+  await move('At the top');
+  await expect(inBar).toBeVisible();
+  await expect(floating).toHaveCount(0);
+  const moved = await runner.waitForTrigger('board-edit', (t) => t.theme?.chat === 'bar');
+  expect(moved.theme).toEqual({ ...old, chat: 'bar' });
+  // Today as the headline: Calm's order of the page in Paper's colours, and the accent stays.
+  await move('As a headline');
+  await expect(today.locator('.today-headline')).toBeVisible();
+  const headline = await runner.waitForTrigger('board-edit', (t) => t.theme?.style === 'day');
+  expect(headline.theme).toEqual({ ...old, style: 'day', variant: 'paper' });
+  await expect.poll(() => widgetVariable(page, 'echo', '--board-accent')).toBe(resolveTheme(old, false).accent);
+
+  await move('On a card');
+  await move('Floating');
+  await expect(floating).toBeVisible();
+  await expect(today.locator('.today-headline')).toHaveCount(0);
+  await expect.poll(() => JSON.parse(runner.draft['theme.json'] ?? '{}')).toEqual(old);
+});
+
+test('Calm itself takes Today on a card and a floating chat', async ({ world }) => {
+  const { page, runner } = await ready(world, 'layout', { viewport: { width: 1440, height: 900 }, files: () => ({ ...boardFiles(1), 'theme.json': JSON.stringify(DEFAULT_THEME) }) });
+  await expect(page.locator('section.today .today-headline')).toBeVisible();
+  const dialog = await openSettings(page);
+  const adjust = dialog.getByRole('region', { name: 'Adjust “Calm”' });
+  await adjust.getByText('On a card', { exact: true }).click();
+  await adjust.getByText('Floating', { exact: true }).click();
+  const trigger = await runner.waitForTrigger('board-edit', (t) => t.theme?.chat === 'float');
+  expect(trigger.theme).toEqual({ ...DEFAULT_THEME, today: 'card', chat: 'float' });
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await page.reload();
+  await expect(page.locator('.board-dock .chat-button')).toBeVisible();
+  await expect(page.locator('.board-bar .chat-button')).toHaveCount(0);
+  await expect(page.locator('section.today')).toBeVisible();
+  await expect(page.locator('section.today .today-headline')).toHaveCount(0);
+  await expect(page.locator('html')).toHaveAttribute('data-style', 'day');
 });
 
 test('a colour plate is one of the list, reaches the widget as its colours and never as its name; a chosen style is written out, Clean too', async ({ world }) => {
