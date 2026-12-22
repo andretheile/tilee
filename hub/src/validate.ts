@@ -67,6 +67,7 @@ import { readIntake } from '@tilee/rules/intake';
 import { readAsk } from '@tilee/rules/job-ask';
 import { codePoints, CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { readWindow } from '@tilee/rules/refresh-window';
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { refreshEveryMs } from './shared/refresh-trouble.ts';
 import { SETUP_ID_PATTERN, SETUP_STEPS_MAX, SETUP_TITLE_MAX, setupAction, type SetupDoes, type WidgetSetupStep } from './shared/setup.ts';
 
@@ -715,7 +716,7 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
   }
   // Only the manifest's word that the tile is made for it; it switches nothing on.
   if (data.people !== undefined && data.people !== true) problems.push(problemOf('warning', file, say('problem.people_not_true')));
-  else if (data.people === true && (data.kind === 'embed' || data.kind === 'site')) problems.push(problemOf('warning', file, say('problem.people_kind')));
+  else if (data.people === true && !hasOwnPage(data)) problems.push(problemOf('warning', file, say('problem.people_kind')));
   // A site shows the files of sites/<site>/: it needs that name, and like an
   // embed it has no document and no data of its own.
   if (data.kind === 'site') {

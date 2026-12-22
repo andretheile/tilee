@@ -18,6 +18,7 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 import type { DataChanges } from '@tilee/rules/data-changes';
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { transaction } from './accounts.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import type { ChangeSince, EarlierRecord } from './earlier-data.ts';
@@ -75,8 +76,7 @@ export class TileNewsHub {
   addTo(person: string, widgets: Record<string, WidgetInfo>, visit: boolean): void {
     const editable = this.#server.sharing.editedByOthers(person);
     const tiles = Object.entries(widgets).flatMap(([key, info]) => {
-      // An embed and a site have no contents of their own.
-      if (info.manifest.kind !== undefined) return [];
+      if (!hasOwnPage(info.manifest)) return [];
       const ref = parseWidgetRef(key);
       if (ref ? !info.shared : !editable.has(key)) return [];
       return [{ info, owner: ref?.owner ?? person, widget: ref?.name ?? key, named: ref ? namesTold(info.shared!.via) : true }];

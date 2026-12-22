@@ -16,6 +16,8 @@ export type { RefreshWindow } from '@tilee/rules/refresh-window';
 export type { ChangedThings, DataChanges, ListChanges } from '@tilee/rules/data-changes';
 export { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitRule, type FitWeekday } from '@tilee/rules/fits';
 
+export { hasOwnPage, tileKind, tileReach, type TileKind, type TileReach } from '@tilee/rules/tile-kinds';
+
 export type { NoteChange, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind } from '@tilee/rules/note-types';
 
 // The board's model has its home in rules/board-rules.ts, which the runner applies too.

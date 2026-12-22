@@ -13,6 +13,7 @@ import type { ExecUser } from './exec.ts';
 import { readIntake } from '@tilee/rules/intake';
 import { readAsk, type JobAsk } from '@tilee/rules/job-ask';
 import { readWindow, windowsOverLimit, type RefreshWindow } from '@tilee/rules/refresh-window';
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 
 /** A script inside a widget's folder, started without a shell. */
 export interface ScriptSpec {
@@ -309,7 +310,7 @@ export async function readManifest(file: string, files?: RepoFiles): Promise<Rec
  * (queries, or `database: true` on its refresh script, a job, or its connect script).
  */
 export function manifestNeedsDatabase(manifest: Record<string, unknown>): boolean {
-  if (manifest.kind === 'embed' || manifest.kind === 'site') return false;
+  if (!hasOwnPage(manifest)) return false;
   if (manifest.queries && typeof manifest.queries === 'object' && !Array.isArray(manifest.queries) && Object.keys(manifest.queries).length > 0) return true;
   const r = manifest.refresh as { database?: unknown } | undefined;
   if (r && typeof r === 'object' && !Array.isArray(r) && r.database === true) return true;

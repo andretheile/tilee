@@ -26,6 +26,7 @@
 
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { writerOfRequest, type Env } from './auth.ts';
 import { ownWrite, putBack } from './contents-api.ts';
 import type { HubContext } from './context.ts';
@@ -139,8 +140,7 @@ export async function proposeContents(ctx: HubContext, c: Context<Env>, by: Prop
   const ref = parseWidgetRef(widget);
   if (!ref) {
     const { widgets } = await ctx.boards.load(user, 'draft');
-    const kind = Object.hasOwn(widgets, widget) ? widgets[widget]!.manifest.kind : undefined;
-    if (kind === 'embed' || kind === 'site') return apiError(c, 409, 'no_contents', `"${widget}" shows a page and has no data of its own`);
+    if (Object.hasOwn(widgets, widget) && !hasOwnPage(widgets[widget]!.manifest)) return apiError(c, 409, 'no_contents', `"${widget}" shows a page and has no data of its own`);
   }
   const dataVersion = await dataVersionOf(ctx, write.owner, write.widget, ref ? 'published' : 'draft');
   const current = ctx.store.get(write.owner, write.widget);

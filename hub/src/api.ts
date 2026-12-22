@@ -1,5 +1,6 @@
 // The shell origin: hub API and, in production, the built shell.
 
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { registerChannelRoutes } from './channels-api.ts';
 import { shownRevision } from './given-files.ts';
 import { Hono, type Context } from 'hono';
@@ -572,7 +573,7 @@ async function libraryProblems(ctx: HubContext, user: string, view: BoardView, s
   }
   const pages = new Map<string, string>();
   for (const [name, widget] of Object.entries(snapshot.widgets)) {
-    if (widget.manifest.kind === 'embed' || widget.manifest.kind === 'site') continue;
+    if (!hasOwnPage(widget.manifest)) continue;
     const html = await ctx.boards.html(user, name, view);
     if (html !== null) pages.set(name, html);
   }

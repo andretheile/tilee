@@ -39,6 +39,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { setImmediate as yieldToLoop } from 'node:timers/promises';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { transaction } from './accounts.ts';
 import { LOCAL_USER } from './config.ts';
 import { fetchBounded, FetchFailure } from './gallery-fetch.ts';
@@ -300,8 +301,7 @@ export interface TileLibrariesOptions {
 export function tilePages(loaded: { snapshot: { widgets: Record<string, { manifest: { kind?: string } }> }; html: ReadonlyMap<string, string> }): Map<string, string> {
   const pages = new Map<string, string>();
   for (const [name, html] of loaded.html) {
-    const kind = loaded.snapshot.widgets[name]?.manifest.kind;
-    if (kind !== 'embed' && kind !== 'site') pages.set(name, html);
+    if (hasOwnPage(loaded.snapshot.widgets[name]?.manifest)) pages.set(name, html);
   }
   return pages;
 }

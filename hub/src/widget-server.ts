@@ -32,6 +32,7 @@
 // it as a document, a frame or a worker is refused.
 
 import { Hono, type Context } from 'hono';
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { boardTokenGuard, clientKey, sourceTokenGuard } from './auth.ts';
 import { CompressedBodies, etagOf, heldVersion, negotiateEncoding } from './compress.ts';
 import { USER_ID_PATTERN } from './config.ts';
@@ -68,8 +69,7 @@ export const DOCUMENT_REQUESTS_PER_MINUTE = 1200;
 
 /** A widget's page in a loaded snapshot, as `snapshotBoards().html` gives it: none for an embed or a site. */
 function documentOf(loaded: LoadedSnapshot | null, name: string): string | null {
-  const kind = loaded?.snapshot.widgets[name]?.manifest.kind;
-  if (kind === 'embed' || kind === 'site') return null;
+  if (!hasOwnPage(loaded?.snapshot.widgets[name]?.manifest)) return null;
   return loaded?.html.get(name) ?? null;
 }
 
@@ -575,7 +575,7 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     if (!fields?.o || !fields.w || !fields.v || !visitor) return forbidden(c);
     if (!server.pages.isOn(fields.o)) return notFound(c);
     const target = await sharedWidget(ctx, visitor, fields.o, fields.w);
-    if (!target || target.manifest.kind === 'embed' || target.manifest.kind === 'site') return notFound(c);
+    if (!target || !hasOwnPage(target.manifest)) return notFound(c);
     const published = await server.snapshots.get(fields.o, 'published');
     const html = published?.html.get(target.name);
     if (!published || html === undefined) return notFound(c);
@@ -670,7 +670,8 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     const link = found && !server.accounts.suspended(found.owner) ? found : null;
     const published = link ? await server.snapshots.get(link.owner, 'published') : null;
     const html = link ? published?.html.get(link.widget) : undefined;
-    if (!link || !published?.snapshot.widgets[link.widget] || published.snapshot.widgets[link.widget]?.manifest.kind === 'embed' || published.snapshot.widgets[link.widget]?.manifest.kind === 'site' || html === undefined) {
+    const shown = link ? published?.snapshot.widgets[link.widget] : undefined;
+    if (!link || !published || !shown || !hasOwnPage(shown.manifest) || html === undefined) {
       return notFound(c);
     }
     const pictures = server.givenFiles.sealWidgetPictures(link.owner, link.widget, server.sealer, config.widgetOrigin, { kind: 'public', linkHash: fields.h });
@@ -796,13 +797,13 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
         if (!visitor) return refuse(403, 'This picture address is not valid.');
         if (!server.pages.isOn(owner)) return refuse(404, 'Picture not found.');
         const target = await sharedWidget(ctx, visitor, owner, widget);
-        if (!target || target.manifest.kind === 'embed' || target.manifest.kind === 'site') return refuse(404, 'Picture not found.');
+        if (!target || !hasOwnPage(target.manifest)) return refuse(404, 'Picture not found.');
       } else if (access === 'p') {
         if (!fields.h) return refuse(403, 'This picture address is not valid.');
         const link = server.sharing.publicLinkByHash(fields.h);
         if (!link || link.owner !== owner || link.widget !== widget) return refuse(404, 'Picture not found.');
         const info = (await server.snapshots.get(owner, 'published'))?.snapshot.widgets[widget];
-        if (!info || info.manifest.kind === 'embed' || info.manifest.kind === 'site') return refuse(404, 'Picture not found.');
+        if (!info || !hasOwnPage(info.manifest)) return refuse(404, 'Picture not found.');
       } else {
         return refuse(403, 'This picture address is not valid.');
       }

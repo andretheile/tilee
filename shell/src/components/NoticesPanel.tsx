@@ -12,7 +12,7 @@
 // hub keeps what was put away, the page's own problems too, so that it holds on every device.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { AGENT_LABELS, failureWords, folderOf, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type Ask, type BoardResponse, type Notice, type NoticeGroup, type PreparedAsk, type ProposedContents } from '@tilee/hub/shared';
+import { AGENT_LABELS, failureWords, folderOf, hasOwnPage, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type Ask, type BoardResponse, type Notice, type NoticeGroup, type PreparedAsk, type ProposedContents } from '@tilee/hub/shared';
 import { outcomeText } from '../ask-words.ts';
 import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, navigate, relativeTime, replaceSearch, SETTINGS_ENTRY, useNow, useSearch } from '../hooks.ts';
@@ -865,7 +865,7 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
           client={client}
           online={canReach(board.workspace)}
           onClose={() => setDialog(null)}
-          contents={!['embed', 'site'].includes(board.widgets[dialog.widget]?.manifest.kind ?? '')}
+          contents={hasOwnPage(board.widgets[dialog.widget]?.manifest)}
         />
       )}
       {dialog?.kind === 'proposed' && <ProposedLook id={dialog.id} client={client} onClose={() => setDialog(null)} />}

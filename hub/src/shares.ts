@@ -20,6 +20,7 @@
 // Events about a widget go only to the users and page streams that check admits at the moment of
 // sending; a share that ends therefore ends its events at once.
 
+import { hasOwnPage, tileReach } from '@tilee/rules/tile-kinds';
 import { noticesChanged } from './notice-events.ts';
 import { problemOf, say, type Sentence } from './said.ts';
 import { shownRevision } from './given-files.ts';
@@ -139,11 +140,10 @@ export function sharedWidgetNow(ctx: HubContext, visitor: Visitor | string, owne
   if (!admission) return null;
   const widget = server.snapshots.current(owner, 'published')?.snapshot.widgets[name];
   if (!widget) return null;
-  const embed = widget.manifest.kind === 'embed';
-  if (embed && !embedInfo(server, owner, widget.manifest)?.allowed) return null;
-  // A site is shown to others on its owner's page only, at its public address.
-  const site = widget.manifest.kind === 'site';
-  if (site && !admission.via.includes(VIA_PAGE)) return null;
+  if (widget.manifest.kind === 'embed' && !embedInfo(server, owner, widget.manifest)?.allowed) return null;
+  // How far it may go: a site is shown to others on its owner's page only, at its public address.
+  const reach = tileReach(widget.manifest);
+  if (reach === 'owner' || (reach === 'page' && !admission.via.includes(VIA_PAGE))) return null;
   const ownerRecord = server.accounts.user(owner);
   if (!ownerRecord) return null;
   return {
@@ -154,8 +154,8 @@ export function sharedWidgetNow(ctx: HubContext, visitor: Visitor | string, owne
     manifest: viewerManifest(widget.manifest),
     // Its pictures are part of what a viewer's frame shows.
     revision: shownRevision(server.givenFiles, owner, name, widget.revision),
-    // An embed and a site have no data of their own to change.
-    access: embed || site ? 'view' : admission.access,
+    // Without a page of its own it has no data to change.
+    access: hasOwnPage(widget.manifest) ? admission.access : 'view',
     named: admission.named,
   };
 }
@@ -463,8 +463,8 @@ export function afterPublishedUpload(ctx: HubContext, owner: string, previous: W
   server.sharing.dropPageShares(owner, new Set(Object.keys(current.widgets)), UNPUBLISHED_CHANGE);
   // A switch whose published page changed hands or no longer asks for it goes.
   settlePeople(ctx, owner);
-  // A push address goes with its widget too, and an embed has none.
-  const pushable = new Set(Object.entries(current.widgets).filter(([, w]) => w.manifest.kind !== 'embed' && w.manifest.kind !== 'site').map(([name]) => name));
+  // A push address goes with its widget too, and one without contents has none.
+  const pushable = new Set(Object.entries(current.widgets).filter(([, w]) => hasOwnPage(w.manifest)).map(([name]) => name));
   if (server.push.dropExcept(owner, pushable).length > 0) ctx.bus.publish(owner, { event: 'push-addresses', data: {} });
   // The layout, a manifest or the theme may have changed; each page stream sees whether its view did.
   pageChanged(ctx, owner);

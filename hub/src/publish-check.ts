@@ -17,6 +17,7 @@ import { lineAt, scanCopy } from './library-check.ts';
 import { MAX_DATA_BYTES } from './http.ts';
 import { PUBLISH_VERSION_PATTERN, type LibraryFile, type Problem, type WidgetManifest } from './shared/types.ts';
 import { SITE_MANIFEST_MAX_BYTES, SITE_MAX_FILES } from '@tilee/rules/sites';
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { checkSiteFiles } from './site-rules.ts';
 import { isPlainObject, validateManifest } from './validate.ts';
 
@@ -109,7 +110,7 @@ export function manifestFaults(text: string): PublishProblem[] {
   const found: Problem[] = [];
   // What a published widget may not have at all is a fault of its own (below), and the hub's check
   // looks at the rest: how such a field is written does not matter when it may not be there.
-  const rest = isPlainObject(raw) ? Object.fromEntries(Object.entries(raw).filter(([key]) => !NEVER_PUBLISHED.includes(key) && !(key === 'kind' && (raw.kind === 'embed' || raw.kind === 'site')))) : raw;
+  const rest = isPlainObject(raw) ? Object.fromEntries(Object.entries(raw).filter(([key]) => !NEVER_PUBLISHED.includes(key) && !(key === 'kind' && !hasOwnPage(raw)))) : raw;
   validateManifest(rest, 'widget.json', found);
   // Every problem counts, a warning too (an unknown field), as for an entry of the library.
   for (const p of found) out.push(fault('widget.json', null, 'widget_json', `widget.json is not accepted as it is: ${p.message}`));

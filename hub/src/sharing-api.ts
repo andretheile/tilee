@@ -11,6 +11,7 @@
 // may write is what sharedWidget() says (shares.ts), and nothing else.
 
 import { ASCII_CONTROL } from '@tilee/rules/text';
+import { tileReach } from '@tilee/rules/tile-kinds';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { normalizeHandle } from './accounts.ts';
@@ -164,11 +165,11 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
   const isPublished = async (owner: string, name: string): Promise<boolean> =>
     Boolean((await server.snapshots.get(owner, 'published'))?.snapshot.widgets[name]);
 
-  /** A site is shown to others on the page only. */
-  const isSite = async (owner: string, name: string): Promise<boolean> =>
-    (await server.snapshots.get(owner, 'published'))?.snapshot.widgets[name]?.manifest.kind === 'site';
-  const sitePageOnly = (c: Context) =>
-    apiError(c, 409, 'site_page_only', 'a site is shown to others only on your page, at its own public address: put it on your page instead');
+  /** The refusal of a tile that may not go to people, lists or a link: a site is shown to others on the page only. */
+  const staysOffLists = async (c: Context, owner: string, name: string): Promise<Response | null> =>
+    tileReach((await server.snapshots.get(owner, 'published'))?.snapshot.widgets[name]?.manifest) === 'anyone'
+      ? null
+      : apiError(c, 409, 'site_page_only', 'a site is shown to others only on your page, at its own public address: put it on your page instead');
 
   const notPublished = (c: Context, name: string) =>
     apiError(
@@ -301,7 +302,8 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     const page = ctx.config.pages ? body.page : undefined;
     // Taking a share away is always possible; adding one needs the widget in the published board.
     if ((body.lists.length > 0 || body.instance || page) && !(await isPublished(owner, name))) return notPublished(c, name);
-    if ((body.lists.length > 0 || body.instance) && (await isSite(owner, name))) return sitePageOnly(c);
+    const stays = body.lists.length > 0 || body.instance ? await staysOffLists(c, owner, name) : null;
+    if (stays) return stays;
     // A tile that knows its people is shared with people by name only;
     // everyone on the server is refused while the switch is on (switched off in the same request, it may).
     const switchStays = body.people === true || (body.people === undefined && server.people.switched(owner, name) !== null);
@@ -355,7 +357,8 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     const owner = c.get('user');
     // The tile is asked about first: a refusal of it says nothing of the handle.
     if (!(await isPublished(owner, name))) return notPublished(c, name);
-    if (await isSite(owner, name)) return sitePageOnly(c);
+    const stays = await staysOffLists(c, owner, name);
+    if (stays) return stays;
     const person = normalizeHandle(c.req.param('handle') ?? '');
     const blocked = tooManyMisses(c, [person]);
     if (blocked) return blocked;
@@ -392,7 +395,8 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     if (body.lists.length === 0 && persons.length === 0 && !body.instance) return apiError(c, 400, 'nobody', 'name a person, a list or everyone on the server');
     for (const name of widgets) {
       if (!(await isPublished(owner, name))) return notPublished(c, name);
-      if (await isSite(owner, name)) return sitePageOnly(c);
+      const stays = await staysOffLists(c, owner, name);
+      if (stays) return stays;
       if (body.instance && server.people.switched(owner, name) !== null) {
         return apiError(c, 409, 'people_named_only', `"${name}" knows its people, so it is shared with people by name only`);
       }
@@ -427,7 +431,8 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     if (typeof name !== 'string') return name;
     const owner = c.get('user');
     if (!(await isPublished(owner, name))) return notPublished(c, name);
-    if (await isSite(owner, name)) return sitePageOnly(c);
+    const stays = await staysOffLists(c, owner, name);
+    if (stays) return stays;
     const { link, replaced } = sharing.createPublicLink(owner, name);
     // A replaced link stops working at once, open pages included.
     if (replaced) server.publicBus.disconnect(replaced.hash);

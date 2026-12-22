@@ -770,7 +770,7 @@ function validateExtras(name, problems) {
   if (m.kind !== undefined && m.kind !== 'embed' && m.kind !== 'site') bad('"kind" must be "embed" or "site", or left out for a widget with its own index.html');
   // Only the word that the tile is made to know its people; its owner switches that on.
   if (m.people !== undefined && m.people !== true) bad('"people" is true (the tile is made to know the people it is shared with: manual/library.md, "A widget that knows its people") or left out');
-  else if (m.people === true && (m.kind === 'embed' || m.kind === 'site')) bad('an embed or a site cannot know its people: remove "people"');
+  else if (m.people === true && !hasOwnPage(m)) bad('an embed or a site cannot know its people: remove "people"');
   if (m.kind === 'site') {
     // The tile of a site, sites/<site>/; it has no index.html and no data.
     if (typeof m.site !== 'string' || !NAME_RE.test(m.site)) bad('a site needs "site": the name of its folder under sites/, such as "simulator"');
@@ -1115,6 +1115,9 @@ function readManifest(name) {
 
 const isEmbed = (name) => { const m = readManifest(name); return isObj(m) && m.kind === 'embed'; };
 const isSite = (name) => { const m = readManifest(name); return isObj(m) && m.kind === 'site'; };
+// The kinds that show something from elsewhere: no index.html, no data (the hub's rules/tile-kinds.ts).
+const PAGELESS_KINDS = ['embed', 'site'];
+const hasOwnPage = (m) => !(isObj(m) && PAGELESS_KINDS.includes(m.kind));
 
 // ---------------------------------------------------------------- sites
 // The rules the hub and the runner apply to sites/<name>/. A site that breaks one is not
@@ -1648,7 +1651,7 @@ function validateLocal() {
     const hasManifest = fs.existsSync(path.join(ROOT, 'widgets', name, 'widget.json'));
     validateManifest(name, problems);
     if (hasManifest) validateExtras(name, lint);
-    if (hasManifest && !isEmbed(name) && !isSite(name)) lintWidget(name, lint); // an embed and a site have no index.html
+    if (hasManifest && hasOwnPage(readManifest(name))) lintWidget(name, lint);
   }
   windowsOverLimit(widgets, lint);
   const sites = checkSites(lint);
@@ -1705,7 +1708,7 @@ async function check(extra) {
   problems.push(...notShown(local, report ? await nowNames() : null));
   if (hubWidgets) {
     for (const name of local.widgets) {
-      if (!hubWidgets.includes(name) && fs.existsSync(path.join(ROOT, 'widgets', name, 'widget.json')) && !isEmbed(name) && !isSite(name)) {
+      if (!hubWidgets.includes(name) && fs.existsSync(path.join(ROOT, 'widgets', name, 'widget.json')) && hasOwnPage(readManifest(name))) {
         problems.push({ level: 'warning', file: `widgets/${name}`, message: `the hub does not list this widget; if you just created it, run check again in a second, otherwise the hub serves a different folder than ${ROOT}` });
       }
     }
@@ -2124,12 +2127,12 @@ function intakeProblem(name, v) {
 /** The ends of the names of the files the widget reads by itself, or null. */
 function intakeOf(name) {
   const m = readManifest(name);
-  return isObj(m) && m.kind !== 'embed' && m.kind !== 'site' && m.intake !== undefined && intakeProblem(name, m.intake) === null ? m.intake.files : null;
+  return isObj(m) && hasOwnPage(m) && m.intake !== undefined && intakeProblem(name, m.intake) === null ? m.intake.files : null;
 }
 
 function takesOf(name) {
   const m = readManifest(name);
-  return isObj(m) && m.kind !== 'embed' && m.kind !== 'site' && isTakes(m.takes) ? m.takes.trim() : null;
+  return isObj(m) && hasOwnPage(m) && isTakes(m.takes) ? m.takes.trim() : null;
 }
 
 function describeAudience(a) {
