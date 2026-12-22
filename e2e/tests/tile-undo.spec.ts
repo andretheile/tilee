@@ -239,6 +239,11 @@ test('on a phone, in German: the line and the history fit, and their buttons tak
   await expect(contents.locator('.commit-message').nth(1)).toHaveText('Milk hinzugefügt, Flour entfernt');
   await expect(contents.locator('.commit-meta').nth(1)).toContainText('dein Assistent');
   await shot(page, 'history-de');
+  // Once its opening has ended: a dialog opens from scale(0.99) (styles.css, dialog-in), so a button
+  // measured before that is a fraction smaller than it is.
+  await page.getByRole('dialog').evaluate((el) =>
+    Promise.all(el.getAnimations({ subtree: true }).filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)).map((a) => a.finished)),
+  );
   for (const button of await contents.getByRole('button').all()) {
     const box = (await button.boundingBox())!;
     expect(box.height, await button.innerText()).toBeGreaterThanOrEqual(44);
