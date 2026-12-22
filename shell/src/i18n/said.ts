@@ -111,6 +111,8 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'chat.run_failed': () => t('The run failed.'),
   'chat.message_gone': () => t('The message of this run is no longer there.'),
   'chat.routine_not_allowed': () => t('Not started: the routine waits for you to allow it.'),
+  'chat.runner_before_look': () =>
+    t('Not started: this routine goes through the notes and changes none of them, which needs the current version of your workspace. A workspace on your own computer takes it once you update it there.'),
   'chat.not_started': (v) => t('Not started. {reason}', v),
   'chat.internet_stopped': () => t('Stopped at once: the workspace gave this run more internet than you chose.'),
   'chat.cancelled_before': () => t('Cancelled before it started.'),

@@ -125,8 +125,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 73', async () => {
-    expect(SCHEMA_VERSION).toBe(73);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 74', async () => {
+    expect(SCHEMA_VERSION).toBe(74);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -934,6 +934,27 @@ describe('step 71: what must fit', () => {
     expect(after.prepare('SELECT id, enabled, hidden FROM fit_rules').all()).toEqual([{ id: 'f_2', enabled: 1, hidden: '[]' }]);
     after.close();
     const fresh = await tempDir('hub-step-fits-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 74: the routine that goes through the notes', () => {
+  it('a database at the step before gets the mark, which no routine has, and keeps every other value; it is 0 or 1; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-tidies-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, MIGRATIONS.findIndex((step) => step.includes('ADD COLUMN tidies'))));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 73 });
+    db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')").run();
+    db.prepare("INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, created_at, approved, arranges) VALUES ('r_morning', 'alice', 'Morning', 'p', '{}', 1, 0, '2026-12-01T00:00:00Z', 1, 1)").run();
+    db.close();
+    const after = openHubDb(dataDir);
+    expect(after.prepare('SELECT id, title, enabled, approved, arranges, tidies FROM routines').all()).toEqual([{ id: 'r_morning', title: 'Morning', enabled: 1, approved: 1, arranges: 1, tidies: 0 }]);
+    expect(() => after.prepare('UPDATE routines SET tidies = 2').run()).toThrow(/CHECK/);
+    after.close();
+    const fresh = await tempDir('hub-step-tidies-new-');
     openHubDb(fresh).close();
     const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
     expect(objects(dataDir)).toEqual(objects(fresh));

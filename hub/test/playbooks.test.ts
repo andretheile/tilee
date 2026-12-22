@@ -107,6 +107,9 @@ describe('switching a playbook off and on', () => {
     // The runner's commit and its draft: the switch is done, and the assistant's run goes.
     expect((await draft(boardFiles())).status).toBe(200);
     await waitFor(() => runs(runner).find((r) => r.run === asked.id));
+    // Until the runner answers, a switch on is refused, so the page is told to wait.
+    expect(await todo()).toMatchObject({ state: 'off', pending: true });
+    expect((await set({ on: true, sha: SHA })).body).toMatchObject({ error: { code: 'playbook_busy' } });
     expect(await world.answer('alice', trigger.id as string, true)).toBe(200);
     expect(await todo()).toMatchObject({ state: 'off', pending: false, text: TEXT, sha256: SHA, offSince: expect.any(String), rewritten: false });
 
@@ -161,11 +164,13 @@ describe('switching a playbook off and on', () => {
     await switchedOff(runner);
     expect((await draft(boardFiles({ 'playbooks/todo.md': NEWER }))).status).toBe(200);
     expect(await todo()).toMatchObject({ state: 'off', pending: true, text: NEWER, sha256: playbookSha(NEWER), rewritten: true });
-    expect(await waitFor(() => switches(runner)[1])).toMatchObject({ widget: 'todo', on: false });
+    const again = await waitFor(() => switches(runner)[1]);
+    expect(again).toMatchObject({ widget: 'todo', on: false });
     // The assistant waits for it again.
     const asked = (await send('what is due?')).body.run;
     expect((await draft(boardFiles())).status).toBe(200);
     await waitFor(() => runs(runner).find((r) => r.run === asked.id));
+    expect(await world.answer('alice', again.id as string, true)).toBe(200);
     expect(await todo()).toMatchObject({ state: 'off', pending: false, text: NEWER, rewritten: true });
   });
 

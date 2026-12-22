@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 22px; overflow: hidden; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
+  section { display: grid; align-content: start; gap: 10px; min-width: 0; }
+  p, ul { margin: 0; padding: 0; list-style: none; }
+  .t-row { display: flex; align-items: center; gap: 10px; }
+  .t-row > .grow { flex: 1; min-width: 0; }
+  .t-row small { display: block; color: var(--board-muted); font-size: var(--t-s); }
+  .time { flex: none; width: 4.9em; font-weight: 650; white-space: nowrap; }
+  .t-meter { margin-top: 5px; }
+</style>
+</head>
+<body>
+<section>
+  <div><p class="t-lead" id="loaf"></p><p class="t-muted" id="when"></p></div>
+  <ul id="steps" aria-label="Steps"></ul>
+</section>
+<!--STOCK-->
+<script>
+  // Data (dataVersion 1): { loaf, when, steps: [{ time, text, note }], stock: [{ name, have, need }] }, grams.
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
+  function row(...parts) { const li = el('li', 't-row'); li.append(...parts); return li; }
+  function grow(text, note) { const div = el('div', 'grow', text); if (note) div.append(el('small', '', note)); return div; }
+  function draw(data) {
+    $('loaf').textContent = data.loaf;
+    $('when').textContent = data.when;
+    $('steps').replaceChildren(...data.steps.map((step) => row(el('span', 'time', step.time), grow(step.text, step.note))));
+    if ($('stock')) stock(data);
+  }
+  function stock() {}
+  board.onData((data) => { if (data) draw(data); });
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: grid; align-content: start; gap: 10px; overflow: hidden; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
+  p, ul { margin: 0; padding: 0; list-style: none; }
+  .t-row { display: flex; align-items: center; gap: 10px; min-height: 50px; }
+  .grow { flex: 1; min-width: 0; }
+  small { display: block; color: var(--board-muted); font-size: var(--t-s); }
+</style>
+</head>
+<body>
+<div><p class="t-lead" id="lead"></p><p class="t-muted" id="when"></p></div>
+<ul id="cars" aria-label="Cars"></ul>
+<script>
+  // Data (dataVersion 1): { when, rides: [{ id, who, seats, note }] }; who is '' while nobody drives.
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
+  let data = null;
+  function draw() {
+    if (!data) return;
+    const open = data.rides.filter((ride) => !ride.who).length;
+    $('lead').textContent = open ? open + ' car missing' : 'All ' + data.rides.length + ' cars are there';
+    $('when').textContent = data.when;
+    $('cars').replaceChildren(...data.rides.map((ride) => {
+      const li = el('li', 't-row');
+      const name = el('div', 'grow', ride.who || 'Nobody yet');
+      name.append(el('small', '', ride.seats + ' seats' + (ride.note ? ', ' + ride.note : '')));
+      li.append(name);
+      if (ride.who) li.append(el('span', 't-chip', 'Drives'));
+      else if ((board.asks || []).length) li.append(el('span', 't-muted', 'Asked'));
+      else if (board.canAsk) {
+        const ask = el('button', 't-button t-primary', 'Ask the others');
+        ask.type = 'button';
+        ask.onclick = () => board.ask({ text: 'Who can drive on Saturday?', change: { list: 'rides', id: ride.id, set: { who: '$name' } } }).catch((error) => console.error(error.message));
+        li.append(ask);
+      } else li.append(el('span', 't-chip t-warn', 'Open'));
+      return li;
+    }));
+  }
+  board.onData((next) => { data = next; draw(); });
+  board.onAsks(draw);
+</script>
+</body>
+</html>

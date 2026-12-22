@@ -21,12 +21,14 @@ export const TRIGGER_TIMEOUT_MS = 60_000;
 /**
  * Whose notes a run uses: `own`, the tile's or folder's whose chat it is by its key, or null for the
  * board's; `read`, the keys of the tiles whose notes it may read besides, or all of them; and for the
- * board's chat `make`, the keys of the tiles and folders to which it can pass something on.
+ * board's chat `make`, the keys of the tiles and folders to which it can pass something on. With `look`
+ * it only goes through them: the runner puts back what it changes.
  */
 export interface RunNotes {
   own: string | null;
   read: 'all' | string[];
   make?: string[];
+  look?: boolean;
 }
 
 type TriggerRequest =
@@ -232,9 +234,11 @@ export type DirectTrigger =
   /**
    * The person looks at one set of their assistants' notes, or changes something there; `set` is the
    * key of the tile or folder whose chat it belongs to, null the board's (answered on
-   * POST /api/workspace/notes-answers/:id).
+   * POST /api/workspace/notes-answers/:id). `check`: with what only the person can decide about them,
+   * where what one of the tiles in `theirs` said, which others may change, is somebody else's; a runner
+   * from before that leaves it out of its answer.
    */
-  | { type: 'notes-list'; id: string; set: string | null }
+  | { type: 'notes-list'; id: string; set: string | null; check: true; theirs: string[] }
   | { type: 'notes-page'; id: string; set: string | null; path: string }
   | { type: 'notes-change'; id: string; set: string | null; change: NoteChange }
   /**

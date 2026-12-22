@@ -59,6 +59,7 @@ export const HUB_SAID = {
   'chat.run_failed': 'The run failed.',
   'chat.message_gone': 'The message of this run is no longer there.',
   'chat.routine_not_allowed': 'Not started: the routine waits for you to allow it.',
+  'chat.runner_before_look': 'Not started: this routine goes through the notes and changes none of them, which needs the current version of your workspace. A workspace on your own computer takes it once you update it there.',
   'chat.not_started': 'Not started. {reason}',
   'chat.internet_stopped': 'Stopped at once: the workspace gave this run more internet than you chose.',
   'chat.cancelled_before': 'Cancelled before it started.',

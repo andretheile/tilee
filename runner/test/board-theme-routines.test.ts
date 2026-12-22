@@ -149,6 +149,16 @@ describe('bin/board routine --widget and --wants-write', () => {
     expect(user().routines.at(-1)).toMatchObject({ widget: null, wantsWrites: ['todo', 'weather'] });
   });
 
+  it('names the routine that goes through the notes, and its day of the month', async () => {
+    const add = await board(['routine', 'add', '--title', 'Tidy notes', '--every', '60', '--prompt', 'x']);
+    expect(add.status, add.stderr).toBe(0);
+    // As the person makes it, on the page.
+    Object.assign(user().routines[0]!, { schedule: { kind: 'monthly', day: 22, time: '10:00' }, tidies: true });
+    const list = (await board(['routine', 'list'])).stdout;
+    expect(list).toContain('"Tidy notes"  on day 22 of every month at 10:00');
+    expect(list).toContain('goes through the notes (the user chose it)');
+  });
+
   it('shows an orphaned routine', async () => {
     const add = await board(['routine', 'add', '--title', 'Agenda', '--every', '60', '--widget', 'agenda', '--prompt', 'x']);
     expect(add.status, add.stderr).toBe(0);

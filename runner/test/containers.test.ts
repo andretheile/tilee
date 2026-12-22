@@ -883,6 +883,19 @@ mkdir -m 0700 memory/tiles/coach/shut && echo hidden > memory/tiles/coach/shut/x
         expect(next.text).not.toContain('No jumping');
         expect((await ask('notes-page', 'coach', { path: 'knee.md' })).page.text).toContain('Better since the new shoes');
 
+        // A run that only looks through the notes deletes and changes them as it could in any other, and
+        // they are as they were when it has ended: whoever had written them, for the group of the notes.
+        const pages = `cat tiles/coach/knee.md; ls board tiles/coach tiles/savings`;
+        const before = asRunner(pages);
+        writeRepo(W, 'try-pages.sh', '#!/bin/sh\nrm memory/tiles/savings/*.md\necho nothing > memory/tiles/coach/knee.md\nbin/board notes over knee "Long healed" --of coach\nbin/board notes drop knee --of coach\n', '775');
+        await using({ own: null, read: 'all', look: true });
+        const looked = await answer(await chat('Tidy [fake:run try-pages.sh]', 'assistant'));
+        expect(looked.text).toContain('This run only looks through the notes and changes none');
+        await using({ own: null, read: 'all' });
+        expect(asRunner(pages)).toBe(before);
+        expect(asRunner("stat -c '%G %a' tiles/coach/knee.md")).toBe('memory 664\n');
+        allClosed('after a run that only looks');
+
         // "Delete all" takes the links and not what they lead to, and leaves the other sets alone. The
         // closed folder stays, and that is said; the assistant can delete it.
         expect((await change('coach', { do: 'clear' })).error?.code).toBe('kept');

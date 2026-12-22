@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { NOTE_LIMITS, noteHash, parsePage, type NoteChange, type NotePageShown, type NotesOutline } from '@tilee/rules/note-pages';
+import { factsOf, marksText, NOTE_LIMITS, noteHash, parseMarks, parsePage, type NoteChange, type NoteChecks, type NoteMark, type NotePageShown, type NotesOutline } from '@tilee/rules/note-pages';
 import { plainExec, type Exec } from '../src/exec.ts';
 import { Notes } from '../src/notes.ts';
 import { RepoFiles } from '../src/repo-files.ts';
@@ -241,6 +241,123 @@ describe('a change', () => {
     const lines = JSON.stringify(s.log.lines);
     expect(lines).toContain('notes.not-read');
     expect(lines).not.toMatch(/emil|Swims|coach/i);
+  });
+});
+
+describe('what the person has to decide', () => {
+  const TRAIN = PAGE('p-trai0001', 'Train', 'topic', '- 2026-12-01: Leaves at 15:04. <!-- f-trai0001 you -->', '- 2026-12-20: Leaves at 15:09. <!-- f-trai0002 you -->', '- No id');
+  const raw = (file: string, id: string) => factsOf(parsePage(file)).find((fact) => fact.id === id)!.raw;
+  const fact = (file: string, id: string) => ({ fact: id, sha: noteHash(raw(file, id)) });
+  const MARKS: NoteMark[] = [
+    { id: 'c-over0001', why: 'over', of: [{ page: 'swimming', sha: noteHash(SWIMMING) }], says: 'The course has ended', kept: false },
+    { id: 'c-same0001', why: 'same', of: [{ page: 'swimming', sha: null }, { page: 'emil', sha: null }], says: '', kept: false },
+    { id: 'c-clas0001', why: 'clash', of: [fact(TRAIN, 'f-trai0001'), fact(TRAIN, 'f-trai0002')], says: 'Two times for one train', kept: false },
+    { id: 'c-kept0001', why: 'over', of: [fact(EMIL, 'f-emil0001')], says: 'Kept', kept: true },
+    { id: 'c-gone0001', why: 'over', of: [{ fact: 'f-emil0001', sha: 'a'.repeat(64) }], says: 'Another line since', kept: false },
+    { id: 'c-gone0002', why: 'over', of: [{ page: 'nowhere', sha: null }], says: 'Not there', kept: false },
+  ];
+  const files = { 'board/emil.md': EMIL, 'board/swimming.md': SWIMMING, 'board/train.md': TRAIN, 'board/.check.json': marksText({ marks: MARKS, noOffer: false }) };
+  const checks = async (s: ReturnType<typeof setup>, set: string | null = null) => (await s.ask('notes-list', set, { check: true })).outline!.check as NoteChecks;
+  const short = (check: NoteChecks) => check.items.map((item) => [item.why, item.notes.map((note) => note.fact?.text ?? note.title)]);
+
+  it('are clashes, then the other suggestions, then what somebody else wrote; only while the notes are what they were', async () => {
+    const s = setup(files);
+    // A hub from before does not ask for it, and would refuse an answer that has it. The file is no note.
+    expect(await s.list(null)).not.toHaveProperty('check');
+    expect((await s.list(null)).left).toEqual([]);
+    const check = await checks(s);
+    expect(check).toMatchObject({ more: 0, noOffer: false });
+    expect(short(check)).toEqual([
+      ['clash', ['Leaves at 15:04.', 'Leaves at 15:09.']],
+      ['over', ['Swimming course']],
+      ['same', ['Swimming course', 'Emil']],
+      ['other', ['Has a cold.']],
+      ['other', ['Costs 80 euros.']],
+    ]);
+    expect(check.items[0]).toEqual({
+      why: 'clash', id: 'c-clas0001', says: 'Two times for one train',
+      notes: ['f-trai0001', 'f-trai0002'].map((id, i) => ({ path: 'train.md', title: 'Train', kind: 'topic', sha: noteHash(raw(TRAIN, id)), fact: { id, text: ['Leaves at 15:04.', 'Leaves at 15:09.'][i], date: ['2026-12-01', '2026-12-20'][i], source: 'you' } })),
+    });
+    // What a tile said that others may change too is theirs as well.
+    write(s.dir, 'memory/tiles/coach/list.md', PAGE('p-list0001', 'List', 'topic', '- Milk. <!-- f-list0001 tile:shopping -->', '- Tea. <!-- f-list0002 tile:mine -->'));
+    expect(short((await s.ask('notes-list', 'coach', { check: true, theirs: ['shopping'] })).outline!.check!)).toEqual([['other', ['Milk.']]]);
+    expect(short(await checks(s, 'coach'))).toEqual([]);
+    fs.rmSync(path.join(s.dir, 'memory/tiles/coach/list.md'));
+    // Broken, or only that file: no suggestions, and no assistant with notes.
+    fs.writeFileSync(path.join(s.dir, 'memory/board/.check.json'), '{');
+    expect(short(await checks(s)).map(([why]) => why)).toEqual(['other', 'other']);
+    write(s.dir, 'memory/tiles/coach/.check.json', '{}');
+    expect((await s.list(null)).sets).toEqual([]);
+  });
+
+  it('is answered by the person: the wrong one deleted and put back, a suggestion not followed, words confirmed', async () => {
+    const s = setup(files);
+    // The right one is chosen: the other goes, and with it the question. "Undo" brings back both.
+    const [clash] = (await checks(s)).items;
+    const before = await s.page(null, 'train.md');
+    const after = await s.change(null, { do: 'drop', path: 'train.md', fact: { id: clash!.notes[0]!.fact!.id, sha: clash!.notes[0]!.sha } });
+    expect(after.page!.parts).toHaveLength(2);
+    expect(short(await checks(s))[0]![0]).toBe('over');
+    await s.change(null, { do: 'text', path: 'train.md', sha: after.page!.sha, text: before.text });
+    expect(short(await checks(s))[0]).toEqual(['clash', ['Leaves at 15:04.', 'Leaves at 15:09.']]);
+
+    // Not followed: nothing of the notes changes, and it can be asked again.
+    expect(await s.change(null, { do: 'keep', id: 'c-clas0001', kept: true })).toEqual({ page: null });
+    expect(short(await checks(s)).map(([why]) => why)).toEqual(['over', 'same', 'other', 'other']);
+    expect([s.read('board/train.md'), s.read('board/emil.md')]).toEqual([before.text, EMIL]);
+    await s.change(null, { do: 'keep', id: 'c-clas0001', kept: false });
+    expect(short(await checks(s))[0]![0]).toBe('clash');
+    expect((await s.change(null, { do: 'keep', id: 'c-nobody00', kept: true })).error?.code).toBe('gone');
+
+    // "That is right" to what somebody else wrote: it keeps its words, day and source, and is no question any more.
+    const cold = (await checks(s)).items.find((item) => item.notes[0]!.fact?.text === 'Has a cold.')!.notes[0]!;
+    const confirmed = await s.change(null, { do: 'confirm', path: cold.path, fact: { id: cold.fact!.id, sha: cold.sha } });
+    expect(factOf(confirmed.page!, 'f-emil0002')).toMatchObject({ text: 'Has a cold.', date: '2026-12-12', source: 'mail', other: true, confirmed: true });
+    expect(short(await checks(s)).filter(([why]) => why === 'other')).toEqual([['other', ['Costs 80 euros.']]]);
+    // With other words in its place, it is one again.
+    write(s.dir, 'memory/board/emil.md', s.read('board/emil.md').replace('Has a cold.', 'Has no school.'));
+    expect(short(await checks(s)).filter(([why]) => why === 'other')).toHaveLength(2);
+    expect((await s.change(null, { do: 'confirm', path: cold.path, fact: { id: cold.fact!.id, sha: cold.sha } })).error?.code).toBe('changed');
+
+    expect(await s.change(null, { do: 'no-offer' })).toEqual({ page: null });
+    expect(await checks(s)).toMatchObject({ noOffer: true });
+    // Those whose note was another one, or gone, from the start went from the file with the first change.
+    expect(parseMarks(s.read('board/.check.json')).marks.map((mark) => mark.id).sort()).toEqual(['c-clas0001', 'c-kept0001', 'c-over0001', 'c-same0001']);
+    s.busy(true);
+    expect((await s.change(null, { do: 'keep', id: 'c-clas0001', kept: true })).error?.code).toBe('working');
+  });
+
+  it('leaves the file with the note it is about, its words and all, and is back with it', async () => {
+    const s = setup(files);
+    const marks = () => parseMarks(s.read('board/.check.json')).marks.map((mark) => mark.id);
+    const [before, course] = [await s.page(null, 'train.md'), await s.page(null, 'swimming.md')];
+    const { id, sha } = factOf(before, 'f-trai0001');
+    const after = await s.change(null, { do: 'drop', path: 'train.md', fact: { id, sha } });
+    expect(s.read('board/.check.json')).not.toContain('Two times for one train');
+    await s.change(null, { do: 'delete', path: 'swimming.md', sha: course.sha });
+    expect(s.read('board/.check.json')).not.toContain('The course has ended');
+    expect(marks()).toEqual(['c-kept0001']);
+    // Each comes back as it was and where it was, with "Undo" of its own note; one that was not followed too.
+    await s.change(null, { do: 'text', path: 'swimming.md', sha: null, text: course.text });
+    expect(marks()).toEqual(['c-over0001', 'c-same0001', 'c-kept0001']);
+    await s.change(null, { do: 'text', path: 'train.md', sha: after.page!.sha, text: before.text });
+    expect(marks()).toEqual(['c-over0001', 'c-same0001', 'c-clas0001', 'c-kept0001']);
+    const emil = await s.page(null, 'emil.md');
+    const other = await s.change(null, { do: 'change', path: 'emil.md', fact: { id: 'f-emil0001', sha: factOf(emil, 'f-emil0001').sha }, text: 'Swims on Fridays.' });
+    expect(marks()).not.toContain('c-kept0001');
+    await s.change(null, { do: 'text', path: 'emil.md', sha: other.page!.sha, text: emil.text });
+    expect(parseMarks(s.read('board/.check.json')).marks.find((mark) => mark.id === 'c-kept0001')).toEqual(MARKS[3]);
+    // Everything deleted is deleted: a page of the same name brings nothing back.
+    expect(await s.change(null, { do: 'clear' })).toEqual({ page: null });
+    expect(s.there('board/.check.json')).toBe(false);
+    await s.change(null, { do: 'text', path: 'swimming.md', sha: null, text: course.text });
+    expect(s.there('board/.check.json')).toBe(false);
+  });
+
+  it('is at most as much as one goes through, and its number says the rest', async () => {
+    const lines = Array.from({ length: NOTE_LIMITS.checks + 7 }, (_, i) => `- Fact ${i} <!-- f-many${String(i).padStart(4, '0')} mail -->`);
+    const check = await checks(setup({ 'tiles/coach/many.md': PAGE('p-many0001', 'Many', 'topic', ...lines) }), 'coach');
+    expect([check.items.length, check.more]).toEqual([NOTE_LIMITS.checks, 7]);
   });
 });
 
