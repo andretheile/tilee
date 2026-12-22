@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "title": "Duty roster",
+  "description": "One person's duties, read from the roster that comes as a spreadsheet every month. Data: { name, codes: [{ id, name, from, to }], days: [{ id, code, label, note }] }",
+  "takes": "The month's duty roster as a spreadsheet",
+  "size": { "w": 3, "h": 4 },
+  "dataVersion": 1,
+  "intake": { "command": "./intake.py", "files": ["xlsx", "xls", "ods"] }
+}
