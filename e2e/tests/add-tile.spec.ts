@@ -198,6 +198,16 @@ test('"Change this tile…" opens the builder\'s chat with the tile named; nothi
   await (await tileMenuEntry(page.locator(pinned('echo')), 'Change this tile…')).click();
   await expect(field).toHaveValue('A list of plants\n\nChange echo: ');
   await expect(field).toBeFocused();
+  // The request begun for Echo makes room for the next one, and nothing before it does.
+  await (await tileMenuEntry(page.locator(pinned('weather')), 'Change this tile…')).click();
+  await expect(field).toHaveValue('A list of plants\n\nChange weather: ');
+  // Written on, it is the person's own; so is a text of theirs that ends with a colon.
+  await field.fill('A list of plants\n\nChange weather: show Lisbon');
+  await (await tileMenuEntry(page.locator(pinned('echo')), 'Change this tile…')).click();
+  await expect(field).toHaveValue('A list of plants\n\nChange weather: show Lisbon\n\nChange echo: ');
+  await field.fill('I need these three things:');
+  await (await tileMenuEntry(page.locator(pinned('weather')), 'Change this tile…')).click();
+  await expect(field).toHaveValue('I need these three things:\n\nChange weather: ');
   await page.waitForTimeout(300);
   expect(runner.received.filter((trigger) => trigger.type === 'agent-run')).toEqual([]);
 });

@@ -5062,14 +5062,21 @@ export class BoardClient implements DataSource {
   /**
    * The same from a tile's "Change this tile…" and from "Describe it" (without `request`), which are
    * one press away on the board: what is typed there and was not sent stays, and `request` goes under
-   * it. A request begun in this way and left as it was makes room for the next, and a message that is on
-   * its way already is no draft.
+   * it. Only a request begun in this way and left as it was makes room for the next, itself and nothing
+   * before it. A message that is on its way already is no draft.
    */
   tellBuilder(request = ''): void {
-    const typed = this.#state.outbox.builder ? '' : (this.keptChatText('builder') ?? '').trimEnd();
-    const kept = request && typed.endsWith(':') ? '' : typed;
-    this.askBuilder(kept && request ? `${kept}\n\n${request}` : kept || request);
+    let typed = this.#state.outbox.builder ? '' : (this.keptChatText('builder') ?? '').trimEnd();
+    if (request) {
+      const begun = this.#begunRequest;
+      if (begun && (typed === begun || typed.endsWith(`\n\n${begun}`))) typed = typed.slice(0, -begun.length).trimEnd();
+      this.#begunRequest = request.trimEnd();
+    }
+    this.askBuilder(typed && request ? `${typed}\n\n${request}` : typed || request);
   }
+
+  /** The request `tellBuilder` last began in the builder's input, as it stands there while nothing is added to it. */
+  #begunRequest = '';
 
   /** The same for the assistant, in the board's chat. */
   askAssistant(text: string): void {
