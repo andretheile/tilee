@@ -91,9 +91,13 @@ test('the cover shows what is marked for it; the title opens the sheet with the 
   await opened(page).locator('#save').click();
   await expect(cover(page).locator('#stored')).toHaveText('milk');
 
-  // Escape inside the tile's page is the tile's; on the sheet's own parts it closes the sheet.
+  // Escape closes the sheet from inside the tile's page, which does not use the key itself, and from the sheet's own parts.
   await opened(page).locator('#field').click();
   await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(titleButton(page)).toBeFocused();
+  await titleButton(page).click();
   await expect(sheet(page)).toBeVisible();
   await sheet(page).getByRole('button', { name: 'Close Note' }).focus();
   await page.keyboard.press('Escape');
