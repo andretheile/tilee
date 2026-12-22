@@ -170,8 +170,8 @@
   /**
    * `updatedAt` is the version of `data` a board.update is based on; `by` and `byMe` say who changed
    * it last. Who is looking the widget is told only where it knows its people:
-   * `people`, `me` and `marks` stay null everywhere else.
-   * @type {{ data: unknown, updatedAt: string | null, by: BoardBy | null, byMe: boolean, theme: BoardThemeTokens, readOnly: boolean, initialized: boolean, people: ReadonlyArray<BoardPerson> | null, me: BoardPerson | null, marks: Readonly<Record<string, ReadonlyArray<BoardMark>>> | null }}
+   * `people`, `me` and `marks` stay null everywhere else. `asks` stays null off a person's own board.
+   * @type {{ data: unknown, updatedAt: string | null, by: BoardBy | null, byMe: boolean, theme: BoardThemeTokens, readOnly: boolean, initialized: boolean, people: ReadonlyArray<BoardPerson> | null, me: BoardPerson | null, marks: Readonly<Record<string, ReadonlyArray<BoardMark>>> | null, asks: ReadonlyArray<BoardAsk> | null, canAsk: boolean }}
    */
   var state = {
     data: undefined,
@@ -184,6 +184,8 @@
     people: null,
     me: null,
     marks: null,
+    asks: null,
+    canAsk: false,
   };
   /** @type {Array<(data: unknown) => void>} */
   var dataListeners = [];
@@ -191,6 +193,8 @@
   var peopleListeners = [];
   /** @type {Array<(marks: Readonly<Record<string, ReadonlyArray<BoardMark>>> | null, key: string | null) => void>} */
   var marksListeners = [];
+  /** @type {Array<(asks: ReadonlyArray<BoardAsk> | null) => void>} */
+  var asksListeners = [];
   /** @type {Map<number, { key: string | null, resolve: (marks: any) => void, reject: (error: Error) => void, timer: number }>} */
   var marking = new Map();
   /** @type {Array<(theme: BoardThemeTokens) => void>} */
@@ -705,7 +709,7 @@
   // A call replaces the tile's lines; an empty list clears them. The board checks them (count,
   // length, times) and refuses lines that are not lines; where it takes none (a page, a public link,
   // a preview) the call resolves all the same.
-  /** @type {Map<number, { resolve: () => void, reject: (error: Error) => void, timer: number }>} */
+  /** @type {Map<number, { who: string, resolve: () => void, reject: (error: Error) => void, timer: number }>} */
   var saying = new Map();
 
   /** @param {unknown} time */
@@ -742,15 +746,26 @@
       if (line.due !== undefined && line.due !== null) copy.due = dayText(line.due);
       return copy;
     });
+    return tellBoard('board.setNow', { type: 'board:now', lines: sent });
+  }
+
+  /**
+   * Sends the board a message that it answers with `ok`, or with why not.
+   * @param {string} who
+   * @param {Record<string, unknown>} message
+   * @returns {Promise<any>}
+   */
+  function tellBoard(who, message) {
     return whenInitialized().then(function () {
       return new Promise(function (resolve, reject) {
         var id = nextId++;
         var timer = window.setTimeout(function () {
           saying.delete(id);
-          reject(new Error('board.setNow: the board did not answer'));
+          reject(new Error(who + ': the board did not answer'));
         }, SET_DATA_TIMEOUT_MS);
-        saying.set(id, { resolve: function () { resolve(); }, reject: reject, timer: timer });
-        post({ type: 'board:now', id: id, lines: sent });
+        saying.set(id, { who: who, resolve: function () { resolve(undefined); }, reject: reject, timer: timer });
+        message.id = id;
+        post(message);
       });
     });
   }
@@ -758,16 +773,45 @@
   window.addEventListener('message', function (event) {
     if (event.source !== shell || event.origin !== shellOrigin) return;
     var message = event.data;
-    if (!message || typeof message !== 'object' || message.type !== 'board:now-result') return;
+    if (!message || typeof message !== 'object' || (message.type !== 'board:now-result' && message.type !== 'board:ask-result')) return;
     var asked = saying.get(message.id);
     if (!asked) return;
     saying.delete(message.id);
     window.clearTimeout(asked.timer);
     if (message.ok) return asked.resolve();
-    var refused = /** @type {Error & { code?: string }} */ (new Error('board.setNow: ' + (message.error ? String(message.error) : 'the lines were not taken')));
-    refused.code = typeof message.code === 'string' ? message.code : 'now_failed';
-    asked.reject(refused);
+    asked.reject(refusal(asked.who, message.error ? String(message.error) : 'the board refused it', message.code));
   });
+
+  /** @param {string} who @param {string} why @param {unknown} code */
+  function refusal(who, why, code) {
+    var error = /** @type {Error & { code?: string }} */ (new Error(who + ': ' + why));
+    error.code = typeof code === 'string' ? code : 'failed';
+    return error;
+  }
+
+  /**
+   * The tile's open questions as the board tells them, and whether the person looking may ask here.
+   * @param {any} given
+   */
+  function receiveAsks(given) {
+    state.asks = given && Array.isArray(given.asks) ? deepFreeze(JSON.parse(JSON.stringify(given.asks))) : null;
+    state.canAsk = state.asks !== null && given.can === true;
+  }
+
+  /**
+   * Opens the board's own window with a question filled in, only right after the person's own press on
+   * this tile. It resolves once the window is open: whether they then ask anyone is theirs, and
+   * `board.asks` holds the question when they did.
+   * @param {any} request
+   */
+  function ask(request) {
+    var copy = request && typeof request.text === 'string' ? JSON.parse(JSON.stringify(request)) : null;
+    if (!copy) return Promise.reject(refusal('board.ask', 'expects { text, answers, need, until, change }', 'invalid_ask'));
+    return whenInitialized().then(function () {
+      if (state.asks === null) throw refusal('board.ask', 'nobody can be asked from here', 'not_here');
+      return tellBoard('board.ask', { type: 'board:ask', request: copy });
+    });
+  }
 
   /** @type {BoardSdk} */
   var board = Object.freeze({
@@ -803,6 +847,12 @@
     },
     get marks() {
       return state.marks;
+    },
+    get asks() {
+      return state.asks;
+    },
+    get canAsk() {
+      return state.canAsk;
     },
     /** @param {(data: unknown) => void} fn */
     onData: function (fn) {
@@ -849,6 +899,14 @@
     clearMarks: function (key) {
       return mark('board.clearMarks', key, { clear: 'all' });
     },
+    ask: ask,
+    /** @param {(asks: ReadonlyArray<BoardAsk> | null) => void} fn */
+    onAsks: function (fn) {
+      if (typeof fn !== 'function') throw new TypeError('board.onAsks expects a function');
+      asksListeners.push(fn);
+      if (state.initialized) notify([fn], state.asks);
+      return remover(asksListeners, fn);
+    },
     setNow: setNow,
     /** @param {(theme: BoardThemeTokens) => void} fn */
     onTheme: function (fn) {
@@ -882,9 +940,12 @@
         receiveTheme(message.theme);
         // Given only where the tile knows its people; listeners hear it after the data.
         if (message.people && typeof message.people === 'object') receivePeople(message.people, true);
+        // The tile's open questions, only on a board of the person's; listeners hear of them after the data too.
+        receiveAsks(message.asks);
         receiveData(message);
         notify(peopleListeners, state.people);
         notifyMarks(null);
+        notify(asksListeners, state.asks);
         waitingForInit.splice(0).forEach(function (resolve) {
           resolve();
         });
@@ -893,6 +954,12 @@
         break;
       case 'board:people':
         if (state.initialized) receivePeople(message.people);
+        break;
+      case 'board:asks':
+        if (state.initialized && state.asks !== null) {
+          receiveAsks(message.asks);
+          notify(asksListeners, state.asks);
+        }
         break;
       case 'board:marks':
         if (state.initialized) receiveMarks(message.key, message.marks);

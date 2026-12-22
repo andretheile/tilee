@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { MARK_FRAME_BURST, MARK_FRAME_GAP_MS, MARK_FRAME_WINDOW_MS, nowLinesOf, type PeopleState, type QueryAnswer, type ShellToWidgetMessage, type ThemeTokens, type WidgetDataState } from '@tilee/hub/shared';
+import { MARK_FRAME_BURST, MARK_FRAME_GAP_MS, MARK_FRAME_WINDOW_MS, nowLinesOf, type FrameAsks, type PeopleState, type QueryAnswer, type ShellToWidgetMessage, type ThemeTokens, type TileAskRequest, type WidgetDataState } from '@tilee/hub/shared';
 import { ChangedError, HubError, type DataEntry, type DataSource } from '../client.ts';
 import { cameInByItself, guardFrame, ownWidgetVerdict, pressedToUse, takeKeyboard, type Evidence, type Verdict } from '../focus-guard.ts';
 import { useLabelClear } from '../float-clear.ts';
@@ -43,6 +43,13 @@ interface FrameProps {
    * Fixed for the frame's life.
    */
   people?: boolean;
+  /**
+   * The tile's open questions to its people, as its page is told them. Only the board's own tiles,
+   * references and "Shared with me" ever have them; a page, a public link and a preview never do.
+   */
+  asks?: FrameAsks;
+  /** Opens the page's window "Ask the others" with what the tile filled in; it asks nobody by itself. */
+  onAsk?: (request: TileAskRequest) => void;
   /**
    * Whether a write needs the person to have just acted on the page:
    * for someone else's widget that the person may edit, which could otherwise write by itself
@@ -106,6 +113,14 @@ const NO_PEOPLE = 'This tile does not know its people here, so it has no marks.'
 /** A frame that asks for more than one mark change a second, or three in five seconds. */
 // i18n-ignore
 const TOO_FAST = 'The board did not set this mark: a tile changes marks at most once a second and three times in five seconds. One press is one change.';
+
+/** What a tile is told when it wants to ask its people without the person's own press on its own frame. */
+// i18n-ignore
+const NO_PRESS_ASK = 'The board did not open the question: board.ask works only right after the person looking pressed, tapped or typed in this tile. Call it in a click or submit handler.';
+// i18n-ignore
+const NO_ASK = 'Nobody can be asked from here: only the tile\'s owner and the people who may change it ask, on their own board. board.canAsk says whether.';
+// i18n-ignore
+const BAD_ASK = 'board.ask takes { text, answers, need, until, change }: a text, 2 to 5 answers of which the first is the yes, need as a number or "all", until as an ISO time, and one small change of the tile\'s data.';
 
 /**
  * A board.update that met newer data tries again on it, after the answer came back: that is still
@@ -225,6 +240,8 @@ function WidgetDocument({
   onRuntimeError,
   foreign = false,
   people = false,
+  asks,
+  onAsk,
   onOpen,
   onEmpty,
   onExtent,
@@ -240,7 +257,8 @@ function WidgetDocument({
   const [src] = useState(() => frameAddress(url, view));
   const [coverView] = useState(view === 'cover');
   const tokensRef = useRef(tokens);
-  const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onOpen, onEmpty, onExtent, inUse: use.open });
+  const asksRef = useRef(asks);
+  const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onAsk, onOpen, onEmpty, onExtent, inUse: use.open });
   // Fixed for the frame's life, like the address: a widget never becomes writable after it started.
   const [readOnly] = useState(write === null);
   const [needsGesture] = useState(writesNeedGesture);
@@ -255,7 +273,7 @@ function WidgetDocument({
   const loads = useRef(0);
 
   useEffect(() => {
-    callbacks.current = { onFault, onRuntimeError, write, viewer, onOpen, onEmpty, onExtent, inUse: use.open };
+    callbacks.current = { onFault, onRuntimeError, write, viewer, onAsk, onOpen, onEmpty, onExtent, inUse: use.open };
   });
 
   // The keyboard only after the person's own action in or towards this frame.
@@ -346,7 +364,7 @@ function WidgetDocument({
           // looking is one of them; every other frame's board:init carries no people.
           void Promise.all([source.ensureData(dataKey), knowsPeople && source.ensurePeople ? source.ensurePeople(dataKey) : Promise.resolve(null)]).then(([entry, known]) => {
             given = known;
-            post({ type: 'board:init', name, theme: tokensRef.current, readOnly, ...stateOf(entry, who()), ...(known ? { people: known } : {}) });
+            post({ type: 'board:init', name, theme: tokensRef.current, readOnly, ...stateOf(entry, who()), ...(known ? { people: known } : {}), ...(asksRef.current ? { asks: asksRef.current } : {}) });
             initialized.current = true;
           });
           break;
@@ -384,6 +402,32 @@ function WidgetDocument({
             (answer) => post({ type: 'board:mark-result', id: message.id, ok: true, marks: answer.marks, ...(answer.keys ? { keys: answer.keys } : {}) }),
             (error: unknown) => refuse(error instanceof HubError ? error.code : 'unreachable', error instanceof Error ? error.message : String(error)),
           );
+          break;
+        }
+        case 'board:ask': {
+          const refuse = (code: string, error: string) => post({ type: 'board:ask-result', id: message.id, ok: false, error, code });
+          const open = callbacks.current.onAsk;
+          if (!open || !asksRef.current?.can) {
+            refuse('not_here', NO_ASK);
+            break;
+          }
+          // The person's own press in this very frame, judged as for a mark: a tile, also one made by a
+          // stranger, cannot bring the window up by itself. What then asks is the window's own button.
+          const frameElement = ref.current;
+          if (!pressedOn(frameElement) || (frameElement && cameInByItself(frameElement))) {
+            refuse('no_press', NO_PRESS_ASK);
+            callbacks.current.onRuntimeError(
+              t('A question was not opened. The board opens one only right after the person looking pressed, tapped or typed in this tile. Ask in answer to what they do, in a click or submit handler.'),
+              '',
+            );
+            break;
+          }
+          if (message.request === null) {
+            refuse('invalid_ask', BAD_ASK);
+            break;
+          }
+          open(message.request);
+          post({ type: 'board:ask-result', id: message.id, ok: true });
           break;
         }
         case 'board:set-data': {
@@ -545,6 +589,15 @@ function WidgetDocument({
     const frame = ref.current?.contentWindow;
     if (frame && initialized.current) frame.postMessage({ type: 'board:theme', theme: tokens } satisfies ShellToWidgetMessage, '*');
   }, [tokens]);
+
+  // Its open questions anew, only when what this frame is told of them changed.
+  useEffect(() => {
+    const before = asksRef.current;
+    asksRef.current = asks;
+    const frame = ref.current?.contentWindow;
+    if (!before || !asks || before === asks || !frame || !initialized.current || JSON.stringify(before) === JSON.stringify(asks)) return;
+    frame.postMessage({ type: 'board:asks', asks } satisfies ShellToWidgetMessage, '*');
+  }, [asks]);
 
   const frameElement = (
     <iframe

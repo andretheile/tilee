@@ -1,7 +1,7 @@
 // One message listener for all widget frames. A message is accepted only when its source is the
 // contentWindow of the frame the shell created for that widget.
 
-import type { QueryParam, WidgetToShellMessage } from '@tilee/hub/shared';
+import type { QueryParam, TileAskRequest, WidgetToShellMessage } from '@tilee/hub/shared';
 import { keyboardSeenAt } from './focus-guard.ts';
 
 type Handler = (message: WidgetToShellMessage) => void;
@@ -84,9 +84,36 @@ function parse(data: unknown): WidgetToShellMessage | null {
     case 'board:now':
       if (typeof message.id !== 'number' && typeof message.id !== 'string') return null;
       return { type: 'board:now', id: message.id, lines: message.lines };
+    case 'board:ask':
+      if (typeof message.id !== 'number' && typeof message.id !== 'string') return null;
+      return { type: 'board:ask', id: message.id, request: askRequest(message.request) };
     default:
       return null;
   }
+}
+
+const shortText = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max;
+
+/**
+ * What a tile wants to ask, with its known parts only and each within its bounds; null when one is
+ * something else. It fills the page's window, where the person sees and changes all of it; its change
+ * is checked there (rules/item-change.ts), and the hub checks everything again.
+ */
+function askRequest(value: unknown): TileAskRequest | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const { text, answers, need, until, change } = value as Record<string, unknown>;
+  if (!shortText(text, 1000)) return null;
+  if (answers !== undefined && !(Array.isArray(answers) && answers.length <= 5 && answers.every((answer) => shortText(answer, 200)))) return null;
+  if (need !== undefined && need !== 'all' && !(typeof need === 'number' && Number.isInteger(need) && need >= 1 && need <= 30)) return null;
+  if (until !== undefined && until !== null && !shortText(until, 64)) return null;
+  if (change !== undefined && change !== null && (typeof change !== 'object' || Array.isArray(change))) return null;
+  return {
+    text,
+    ...(answers ? { answers: answers as string[] } : {}),
+    ...(need === undefined ? {} : { need: need as number | 'all' }),
+    ...(until ? { until: until as string } : {}),
+    ...(change ? { change } : {}),
+  };
 }
 
 function onMessage(event: MessageEvent): void {

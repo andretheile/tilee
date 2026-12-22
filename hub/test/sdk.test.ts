@@ -44,10 +44,10 @@ function tokens(text: string, comments: Array<[number, number]> = []): string[] 
 }
 
 /**
- * The bound on the inlined SDK's size: a little over its 43,116 bytes of 2026-12-21, when the board's own keys
- * began to work from inside a tile and a line of Today got its day (see the test below).
+ * The bound on the inlined SDK's size: a little over its 44,734 bytes of 2026-12-22, when a tile could open a
+ * question to the people who have it and read its open ones (1.6 KB; see the test below).
  */
-const SDK_MAX_BYTES = 43_300;
+const SDK_MAX_BYTES = 44_900;
 
 describe('widget SDK source', () => {
   it('is inlined without its comment lines, and every other token is as in the file', () => {
@@ -372,6 +372,57 @@ describe('board.update, board.by and board.byMe', () => {
     await expect(early).rejects.toThrow('This widget is read-only here.');
     expect(editor.writes()).toHaveLength(1);
     await expect(editor.board.update(() => undefined)).rejects.toThrow(/not JSON-serializable/);
+  });
+});
+
+describe('board.ask, board.asks and board.canAsk', () => {
+  const init = (page: ReturnType<typeof fakePage>, fields: Record<string, unknown> = {}) =>
+    page.deliver({ type: 'board:init', name: 'todo', theme: {}, readOnly: false, data: { n: 1 }, updatedAt: 't1', by: null, byMe: false, ...fields });
+  type Asking = { asks: { text: string }[] | null; canAsk: boolean; ask(request: unknown): Promise<void>; onAsks(fn: (asks: unknown) => void): () => void };
+  const of = (page: ReturnType<typeof fakePage>) => page.board as unknown as Asking;
+  const question = { id: 'as_1', text: 'Who can drive?', answers: ['Yes', 'No'], need: 1, until: '2027-01-08T08:00:00.000Z', asked: 3, counts: [0, 1], named: [], change: null };
+
+  it('are null and false where the board gives none (a page, a public link, a preview), and asking is refused there without a message', async () => {
+    const page = fakePage();
+    const heard: unknown[] = [];
+    of(page).onAsks((asks) => heard.push(asks));
+    init(page);
+    expect([of(page).asks, of(page).canAsk, heard]).toEqual([null, false, [null]]);
+    await expect(of(page).ask({ text: 'Who can drive?' })).rejects.toMatchObject({ code: 'not_here' });
+    // Nothing that comes later opens it either.
+    page.deliver({ type: 'board:asks', asks: { asks: [question], can: true } });
+    expect(of(page).asks).toBeNull();
+    expect(page.posted.filter((m) => m.type === 'board:ask')).toEqual([]);
+  });
+
+  it('hold the open questions, frozen, and tell the listeners of every change after the data', () => {
+    const page = fakePage();
+    const heard: unknown[] = [];
+    page.board.onData(() => heard.push('data'));
+    of(page).onAsks((asks) => heard.push((asks as unknown[]).length));
+    init(page, { asks: { asks: [], can: true } });
+    page.deliver({ type: 'board:asks', asks: { asks: [question], can: false } });
+    expect(heard).toEqual(['data', 0, 1]);
+    expect(of(page).asks).toEqual([question]);
+    expect(of(page).canAsk).toBe(false);
+    expect(Object.isFrozen(of(page).asks![0])).toBe(true);
+  });
+
+  it('hands the question to the board, and rejects with the board’s code', async () => {
+    const page = fakePage();
+    init(page, { asks: { asks: [], can: true } });
+    const asking = of(page).ask({ text: 'Who can drive?', until: new Date('2027-01-08T08:00:00Z'), change: { list: 'rides', id: 'r1', set: { who: '$name' } } });
+    await page.flush();
+    const [message] = page.posted.filter((m) => m.type === 'board:ask');
+    expect(message!.request).toEqual({ text: 'Who can drive?', until: '2027-01-08T08:00:00.000Z', change: { list: 'rides', id: 'r1', set: { who: '$name' } } });
+    page.deliver({ type: 'board:ask-result', id: message!.id, ok: true });
+    await expect(asking).resolves.toBeUndefined();
+
+    const refused = of(page).ask({ text: 'Who can drive?' });
+    await page.flush();
+    page.deliver({ type: 'board:ask-result', id: page.posted.filter((m) => m.type === 'board:ask')[1]!.id, ok: false, code: 'no_press', error: 'press first' });
+    await expect(refused).rejects.toMatchObject({ code: 'no_press', message: 'board.ask: press first' });
+    for (const wrong of [undefined, 'Who can drive?', { answers: ['Yes', 'No'] }]) await expect(of(page).ask(wrong)).rejects.toMatchObject({ code: 'invalid_ask' });
   });
 });
 

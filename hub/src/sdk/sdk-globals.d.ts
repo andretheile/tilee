@@ -32,6 +32,9 @@ interface BoardMark {
   readonly at: string;
 }
 
+/** An open question of the tile to its people: numbers, and names only of those who show theirs in it. */
+type BoardAsk = import('../shared/types.ts').TileAsk;
+
 // The base's classes (BASE_CSS): t-muted, t-label, t-row, t-chip, t-button, t-primary, t-field, t-fade, t-empty, t-cover, t-detail; on
 // <body>, is-empty (nothing to show) and t-fill (on a phone the board shows the whole cover, not only the band watchExtent measures).
 interface BoardSdk {
@@ -63,6 +66,13 @@ interface BoardSdk {
   setMark(key: string, value?: unknown): Promise<readonly BoardMark[]>;
   clearMark(key: string | string[]): Promise<readonly BoardMark[] | Readonly<Record<string, readonly BoardMark[]>>>;
   clearMarks(key: string | string[]): Promise<readonly BoardMark[] | Readonly<Record<string, readonly BoardMark[]>>>;
+  /** The tile's open questions that concern the person looking; null off a person's own board. */
+  readonly asks: readonly BoardAsk[] | null;
+  /** Whether the person looking may ask the others about this tile here. */
+  readonly canAsk: boolean;
+  onAsks(fn: (asks: readonly BoardAsk[] | null) => void): () => void;
+  /** Opens the board's window "Ask the others", filled in, right after the person's own press on this tile. */
+  ask(request: { text: string; answers?: string[]; need?: number | 'all'; until?: string | Date; change?: unknown }): Promise<unknown>;
   /** The tile's lines for Now: at most 3, each shown while its window is open. Replaces the earlier ones. */
   setNow(lines: readonly BoardNowLine[]): Promise<void>;
 }

@@ -3123,6 +3123,10 @@ export const MARK_CLEAR_KEYS_MAX = 500;
 
 // --- Asking the people who have a tile ------------------------------------------------------
 
+/** What the window shows of a question is read as the hub reads it (rules/ask.ts, rules/item-change.ts). */
+export { askText, changedItemName, changedValues, isPlainNo, isPlainYes } from '@tilee/rules/ask';
+export { itemChangeOf, type ItemChange } from '@tilee/rules/item-change';
+
 /** A question's text and an answer's, in characters. */
 export const ASK_TEXT_MAX = 160;
 export const ASK_ANSWER_MAX = 40;
@@ -3282,6 +3286,12 @@ export interface TileAsk {
   named: { id: string; name: string; answer: number }[];
   /** The place in the tile's contents its first yes is entered at; null without one. */
   change: { list: string; id: string } | null;
+}
+
+/** A tile's open questions as its page is told them, and whether the person looking may ask here. */
+export interface FrameAsks {
+  asks: TileAsk[];
+  can: boolean;
 }
 
 /** What `board.ask` hands to the page, which shows it in its own window and asks nobody by itself. */
@@ -4671,7 +4681,13 @@ export type WidgetToShellMessage =
    */
   | { type: 'board:key'; key: 'Escape' | 'Meta+K' }
   /** The tile's lines for Now (`board.setNow`), as it sent them; the page checks them (nowLinesOf). */
-  | { type: 'board:now'; id: number | string; lines: unknown };
+  | { type: 'board:now'; id: number | string; lines: unknown }
+  /**
+   * `board.ask`: the tile wants to ask its people something. The page opens its own window with it, filled
+   * in, only shortly after the person's own press or key while this frame has the keyboard; `request` is
+   * null when it was none. Nobody is asked by this.
+   */
+  | { type: 'board:ask'; id: number | string; request: TileAskRequest | null };
 
 /**
  * What the widget is told about who changed its data last: `by`, and `byMe`,
@@ -4692,9 +4708,10 @@ export interface WidgetDataState {
 export type ShellToWidgetMessage =
   /**
    * `people` only where the tile knows its people and the person
-   * looking is one of them; every other frame's `board:init` has none.
+   * looking is one of them; every other frame's `board:init` has none. `asks` only on a board of the
+   * person's: a page, a public link and a preview have none.
    */
-  | ({ type: 'board:init'; name: string; theme: ThemeTokens; readOnly: boolean; people?: PeopleState } & WidgetDataState)
+  | ({ type: 'board:init'; name: string; theme: ThemeTokens; readOnly: boolean; people?: PeopleState; asks?: FrameAsks } & WidgetDataState)
   /**
    * `again`: the same data once more, sent to a frame that was given an
    * answer with `stale: true` once its workspace may answer anew, so that its `onData` handlers run and
@@ -4725,7 +4742,12 @@ export type ShellToWidgetMessage =
    * a preview); refused only when they are not lines (`invalid_lines`).
    */
   | { type: 'board:now-result'; id: number | string; ok: true }
-  | { type: 'board:now-result'; id: number | string; ok: false; error: string; code: string };
+  | { type: 'board:now-result'; id: number | string; ok: false; error: string; code: string }
+  /** The tile's open questions as they are now, to a frame that was given `asks` in its `board:init`. */
+  | { type: 'board:asks'; asks: FrameAsks }
+  /** The answer to board:ask: the window is open, or why it is not (`no_press`, `not_here`, `invalid_ask`). */
+  | { type: 'board:ask-result'; id: number | string; ok: true }
+  | { type: 'board:ask-result'; id: number | string; ok: false; error: string; code: string };
 
 // --- The widget library and the gallery -------------------------------------------------------
 
