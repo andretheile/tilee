@@ -151,8 +151,8 @@ function useSelfCollapse(handle: string, widget: string, collapse: TileCollapse 
 type BodyFit = 'frame' | 'card' | 'full';
 
 /**
- * At the foot of a cover in the phone's column whose drawn content runs below its frame: a fade and
- * More, which opens the tile. Shown only there (styles.css, `data-more` from fit.ts).
+ * Under a cover in the phone's column whose drawn content runs below its frame: a fade over the last of
+ * it, and More, which opens the tile, on a line of its own, so that it never lies over a row's date. Shown only there (styles.css, `data-more` from fit.ts).
  */
 function TileMore({ title, onOpen }: { title: string; onOpen: () => void }) {
   return (
@@ -191,7 +191,7 @@ export function tileWrong(board: BoardResponse, name: string, triggers: readonly
   const info = board.widgets[name];
   // One that cannot be shown: a file of it is broken (a tile that is not there at all has no problem).
   if (!info) return problemsFor(board.problems, name).length > 0;
-  return troubled || refreshStrip(info, lastRefresh(triggers, name)) !== null || info.routine?.lastRun?.ok === false || problemsFor(board.problems, name).length > 0;
+  return troubled || tileTrouble(info, board, lastRefresh(triggers, name)) || info.routine?.lastRun?.ok === false || problemsFor(board.problems, name).length > 0;
 }
 
 /** The last refresh the person started for a tile, as the page knows it. */
@@ -207,11 +207,20 @@ type WidgetInfo = NonNullable<BoardResponse['widgets'][string]>;
  * run that failed (not while another runs). The script's own words are not on the tile: the notices
  * and the tile's menu have them.
  */
-export type RefreshStrip = { kind: 'secrets'; names: readonly string[] } | { kind: 'not-run'; trigger: TriggerState } | { kind: 'failed' };
+export type RefreshStrip =
+  | { kind: 'secrets'; names: readonly string[] }
+  | { kind: 'retrying' }
+  | { kind: 'not-run'; trigger: TriggerState }
+  | { kind: 'failed' };
 
-function refreshStrip(info: WidgetInfo, trigger: TriggerState | undefined): RefreshStrip | null {
+/**
+ * `reachable`: whether what runs the script is there to run it. A secret the person entered starts a
+ * run at once, and until that ends the strip says so, in the place of what the last run missed.
+ */
+function refreshStrip(info: WidgetInfo, trigger: TriggerState | undefined, reachable: boolean): RefreshStrip | null {
   if (info.routine || !info.refresh) return null;
   const missing = info.refresh.missingSecrets ?? [];
+  if (info.refresh.retrying && reachable && (missing.length > 0 || info.refresh.ok === false)) return { kind: 'retrying' };
   if (missing.length > 0) return { kind: 'secrets', names: missing };
   if (trigger?.status === 'failed') return { kind: 'not-run', trigger };
   if (info.refresh.ok === false && trigger?.status !== 'pending') return { kind: 'failed' };
@@ -231,6 +240,17 @@ export interface TileStrips {
   routineError: string | null;
 }
 
+/** Whether the strip of a tile's refresh is about something wrong: not while it is being tried again. */
+function tileTrouble(info: WidgetInfo, board: BoardResponse, trigger: TriggerState | undefined): boolean {
+  const strip = refreshStrip(info, trigger, runsNow(info, board));
+  return strip !== null && strip.kind !== 'retrying';
+}
+
+/** Whether the tile's script can run now: its connector is connected, else the workspace is there. */
+function runsNow(info: WidgetInfo, board: BoardResponse): boolean {
+  return info.runsAt ? info.runsAt.online === true : canReach(board.workspace);
+}
+
 export function tileStrips({ info, board, onHub, runsAt, jobRunning, routineError, trigger }: {
   info: WidgetInfo;
   board: BoardResponse;
@@ -244,7 +264,7 @@ export function tileStrips({ info, board, onHub, runsAt, jobRunning, routineErro
   const server = board.mode === 'server';
   const page = !info.embed && info.manifest.kind !== 'site';
   return {
-    refresh: refreshStrip(info, trigger),
+    refresh: refreshStrip(info, trigger, runsNow(info, board)),
     runLine: runsAt ? tileRunLine(runsAt) : null,
     // On a board that lives on the hub, a tile whose script, query or job only a workspace runs stays as
     // it is and shows what it last had; it says so.
@@ -584,7 +604,7 @@ function OwnTile({
         {shared && <AudienceBadge audience={shared} />}
         {routineShown && !routineShown.waiting ? <RoutineStatus view={routineShown} /> : refreshShown && <RefreshStatus view={refreshShown} />}
       </TileBar>
-      {refreshProblem && <RefreshProblem strip={refreshProblem} onSecrets={onSecrets} client={client} />}
+      {refreshProblem && <RefreshProblem title={title} strip={refreshProblem} onSecrets={onSecrets} client={client} />}
       {runLine && (
         <p className="tile-needs-workspace" role="note" data-testid="tile-run-line">
           {runLine}
@@ -660,8 +680,8 @@ function OwnTile({
               }}
             />
           )}
-          {zone === 'pinned' && bodyFit === 'frame' && opener && <TileMore title={displayTitle} onOpen={opener} />}
       </div>
+      {zone === 'pinned' && bodyFit === 'frame' && opener && <TileMore title={displayTitle} onOpen={opener} />}
       {folderCover?.foot}
       {consent && embed && <EmbedConsentDialog embed={embed} allow={(host) => client.allowEmbedHost(host)} onClose={() => setConsent(false)} />}
       {homeOpen && runsAt?.connectorId && (
@@ -891,8 +911,8 @@ export function SharedTile({
               onRuntimeError={(message) => setRuntimeError({ revision, message })}
             />
           )}
-          {zone === 'pinned' && bodyFit === 'frame' && onOpen && <TileMore title={folderCover?.name ?? title} onOpen={onOpen} />}
       </div>
+      {zone === 'pinned' && bodyFit === 'frame' && onOpen && <TileMore title={folderCover?.name ?? title} onOpen={onOpen} />}
       {folderCover?.foot}
     </article>
   );
@@ -1370,22 +1390,32 @@ function RoutineStatus({ view }: { view: RoutineView }) {
 }
 
 /**
- * The one strip of a tile's refresh, in the page's words, with one button: the secrets its last run
- * missed and Open Secrets, else that it failed or did not run and Details, which opens the notices,
- * where the script's or the runner's own words are (the tile's menu has the script's too). In a narrow
+ * The one strip of a tile's refresh, in the page's words, with one button: that it needs a key its last
+ * run missed (its name in the tooltip) and Enter it, else that it failed or did not run and Details,
+ * which opens the notices, where the script's or the runner's own words are (the tile's menu has the
+ * script's too). While a run goes on because the person entered a key, only "Trying again…". In a narrow
  * tile the sentence wraps; in the narrowest the strip is its mark and its button (styles.css).
  */
-function RefreshProblem({ strip, onSecrets, client }: { strip: RefreshStrip; onSecrets?: () => void; client: BoardClient }) {
-  if (strip.kind === 'secrets') {
-    const list = joinAnd(strip.names);
-    const sentence = strip.names.length === 1 ? t('The last run had no {list}.', { list }) : t('The last run had no {list}.#several', { list });
+function RefreshProblem({ title, strip, onSecrets, client }: { title: string; strip: RefreshStrip; onSecrets?: () => void; client: BoardClient }) {
+  if (strip.kind === 'retrying') {
+    const sentence = t('Trying again…');
     return (
-      <div className="tile-refresh-error tile-missing-secrets" role="note" title={sentence}>
+      <div className="tile-refresh-error tile-retrying" role="status" title={sentence}>
+        <SpinnerIcon size={12} />
+        <p>{sentence}</p>
+      </div>
+    );
+  }
+  if (strip.kind === 'secrets') {
+    const n = strip.names.length;
+    const sentence = t('{title} needs a key to load its data.|{title} needs {n} keys to load its data.', { title, n });
+    return (
+      <div className="tile-refresh-error tile-missing-secrets" role="note" title={t('Not entered yet: {list}', { list: joinAnd(strip.names) })}>
         <KeyIcon size={12} />
         <p>{sentence}</p>
         {onSecrets && (
           <button type="button" className="button button-small" onClick={onSecrets}>
-            {t('Open Secrets')}
+            {t('Enter it')}
           </button>
         )}
       </div>

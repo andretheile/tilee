@@ -552,8 +552,8 @@ test('an agent that stopped early, in German: the chips, the line, the button an
   expect((await page.request.fetch('/api/me', { method: 'PUT', headers: { origin }, data: { language: 'de' } })).status()).toBe(200);
   await page.goto('/');
   await page.getByRole('button', { name: 'Konto: Ada Example' }).click();
-  await openSetting(page, 'Anmeldung der Agenten');
-  const agents = page.getByRole('dialog', { name: 'Anmeldung der Agenten' });
+  await openSetting(page, 'Deine KI');
+  const agents = page.getByRole('dialog', { name: 'Deine KI' });
   const section = await agentChecks(agents, 'antigravity');
   await runCheck(section, runner, 'Prüfen', 'Prüfung starten');
   await expect(section.locator('.separation-chip')).toHaveText(['Nicht geprüft', 'Nicht geprüft', 'Nicht geprüft']);

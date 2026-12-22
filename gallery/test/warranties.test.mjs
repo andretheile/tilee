@@ -69,9 +69,9 @@ describe('the warranties starter on a board', () => {
       // The headphones go back by 1 December: a line for each of the next days, each for its own day.
       // Midnight in Berlin is 23:00 UTC the day before.
       assert.deepEqual(lines, [
-        { text: 'Headphones: 4 days left to send back', from: '2026-11-26T23:00:00.000Z', until: '2026-11-27T23:00:00.000Z' },
-        { text: 'Headphones: 3 days left to send back', from: '2026-11-27T23:00:00.000Z', until: '2026-11-28T23:00:00.000Z' },
-        { text: 'Headphones: 2 days left to send back', from: '2026-11-28T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z' },
+        { text: 'Headphones: 4 days left to send back', from: '2026-11-26T23:00:00.000Z', until: '2026-11-27T23:00:00.000Z', due: '2026-12-01' },
+        { text: 'Headphones: 3 days left to send back', from: '2026-11-27T23:00:00.000Z', until: '2026-11-28T23:00:00.000Z', due: '2026-12-01' },
+        { text: 'Headphones: 2 days left to send back', from: '2026-11-28T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z', due: '2026-12-01' },
       ]);
       assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
       // Only under warranty: nothing to say.
@@ -81,8 +81,8 @@ describe('the warranties starter on a board', () => {
       await board.frame('w').evaluate(() => board.setData({ items: [{ id: 'a', name: 'Lamp', bought: '2026-11-14', returnDays: 14 }] }));
       await until(async () => (await lastSaid()).length === 2, { message: 'two lines' });
       assert.deepEqual(await lastSaid(), [
-        { text: 'Lamp: 1 day left to send back', from: '2026-11-26T23:00:00.000Z', until: '2026-11-27T23:00:00.000Z' },
-        { text: 'Lamp: last day to send back', from: '2026-11-27T23:00:00.000Z', until: '2026-11-28T23:00:00.000Z' },
+        { text: 'Lamp: 1 day left to send back', from: '2026-11-26T23:00:00.000Z', until: '2026-11-27T23:00:00.000Z', due: '2026-11-28' },
+        { text: 'Lamp: last day to send back', from: '2026-11-27T23:00:00.000Z', until: '2026-11-28T23:00:00.000Z', due: '2026-11-28' },
       ]);
       assert.deepEqual(await board.problems(), []);
     } finally {

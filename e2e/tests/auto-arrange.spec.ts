@@ -136,7 +136,7 @@ test('switched on, the setting makes the routine Morning at the chosen time, mar
   await expect(dialog).toContainText('Every day, in Europe/Berlin.');
   // Nothing paired: where to pair one.
   await expect(dialog.getByTestId('arrange-morning-no-channel')).toHaveText(
-    'It comes in the assistant’s conversation. To get it on Telegram or by mail too, pair one in Settings, Messages outside the board.',
+    'It comes in the assistant’s conversation. To get it on Telegram or by mail too, pair one in Settings, Notifications.',
   );
   await shot(page, 'dialog');
   // Escape closes the dialog alone.
@@ -232,8 +232,9 @@ test('on a phone: Arrange shows the person’s own order; finishing without a ch
   // Done without a change leaves today's.
   await chooseInMenu(page, 'Arrange');
   await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
-  await expect(page.locator('.arrange-lead')).toHaveText(
-    'Arranging. The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is. The minus takes a tile off the board. You are changing your own order; today’s order ends.',
+  await expect(page.locator('.arrange-lead')).toHaveText('Arranging.');
+  await expect(page.locator('.arrange-how p')).toHaveText(
+    'The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is. The minus takes a tile off the board. You are changing your own order; today’s order ends.',
   );
   await expect.poll(() => column(page)).toEqual(['echo', 'version', 'weather', 'linker']);
   await expect(line).toHaveCount(0);
@@ -514,7 +515,7 @@ test('on a wide screen: the grid is laid out anew in the day’s order, each ent
   // The wide note is as it was.
   await chooseInMenu(page, 'Arrange');
   await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
-  await expect(page.locator('.arrange-lead')).not.toContainText('today’s order');
+  await expect(page.locator('.arrange-bar')).not.toContainText('today’s order');
   await expect.poll(() => places(page)).toEqual(ownPlaces);
   await expect(line).toHaveCount(0);
   expect(await framesKept(page)).not.toContain(false);

@@ -43,8 +43,11 @@ function tokens(text: string, comments: Array<[number, number]> = []): string[] 
   return out;
 }
 
-/** The bound on the inlined SDK's size: a little over its 40,840 bytes of 2026-12-17 (see the test below). */
-const SDK_MAX_BYTES = 41_000;
+/**
+ * The bound on the inlined SDK's size: a little over its 43,116 bytes of 2026-12-21, when the board's own keys
+ * began to work from inside a tile and a line of Today got its day (see the test below).
+ */
+const SDK_MAX_BYTES = 43_300;
 
 describe('widget SDK source', () => {
   it('is inlined without its comment lines, and every other token is as in the file', () => {
@@ -379,7 +382,7 @@ describe('board.setNow', () => {
 
   it('sends the lines once the board is there, with Dates as ISO times, and resolves on the answer', async () => {
     const page = fakePage();
-    const done = setNow(page, [{ text: 'Maya turns 30 tomorrow', from: new Date('2026-12-15T23:00:00Z'), until: new Date('2026-12-16T23:00:00Z') }, { text: 'Bin day', until: '2026-12-16T07:00:00Z' }]);
+    const done = setNow(page, [{ text: 'Maya turns 30 tomorrow', from: new Date('2026-12-15T23:00:00Z'), until: new Date('2026-12-16T23:00:00Z') }, { text: 'Bin day', until: '2026-12-16T07:00:00Z', due: '2026-12-16' }, { text: 'Tax', until: '2026-12-16T07:00:00Z', due: new Date(2026, 0, 5, 23, 30) }]);
     await page.flush();
     expect(said(page)).toEqual([]);
     init(page);
@@ -390,7 +393,9 @@ describe('board.setNow', () => {
       id: message!.id,
       lines: [
         { text: 'Maya turns 30 tomorrow', from: '2026-12-15T23:00:00.000Z', until: '2026-12-16T23:00:00.000Z' },
-        { text: 'Bin day', until: '2026-12-16T07:00:00Z' },
+        { text: 'Bin day', until: '2026-12-16T07:00:00Z', due: '2026-12-16' },
+        // The day as the person looking has it.
+        { text: 'Tax', until: '2026-12-16T07:00:00Z', due: '2026-01-05' },
       ],
     });
     page.deliver({ type: 'board:now-result', id: message!.id, ok: true });

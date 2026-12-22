@@ -201,6 +201,7 @@ export class Connector {
     await this.installBoardCli();
     await this.store.load();
     this.store.onChange(() => void this.secretsUpload.request());
+    this.store.onEntered((name) => this.scheduler.secretEntered(name));
     await this.socket.start();
     this.stream.start();
   }

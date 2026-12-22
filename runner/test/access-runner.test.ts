@@ -318,7 +318,7 @@ describe('pause, and runs that are not started', () => {
 
     // The hub refuses a message itself.
     const refused = await call(s.hub, s.cookie, 'POST', '/api/chat/messages', { text: 'hello', conversation: 'builder' });
-    expect(refused).toMatchObject({ status: 409, json: { error: { code: 'agent_unavailable', message: 'Claude Code is paused. Resume it in Settings, Agent sign-in to use it again.' } } });
+    expect(refused).toMatchObject({ status: 409, json: { error: { code: 'agent_unavailable', message: 'Claude Code is paused. Resume it in Settings, Your AI, to use it again.' } } });
 
     // The moment in between: the hub has not seen the pause yet, the runner has.
     s.user.access.claude!.paused = false;
@@ -348,7 +348,7 @@ describe('pause, and runs that are not started', () => {
     await ended(s, run);
     expect(run.error).toEqual({
       kind: 'unavailable',
-      message: `The time Claude Code stays signed in ended at ${end}, so the run was not started. Sign in again in Settings, Agent sign-in.`,
+      message: `The time Claude Code stays signed in ended at ${end}, so the run was not started. Sign in again in Settings, Your AI.`,
       messageSaid: { code: 'access.ended', values: { agent: 'Claude Code', at: end } },
     });
   });
