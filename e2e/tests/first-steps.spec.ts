@@ -628,6 +628,9 @@ test('the second step in German on small phones: the looks three in a row, as la
 
     await cards.nth(2).tap();
     await expect(page.locator('html')).toHaveAttribute('data-style', 'leaf');
+    // The look's font comes a moment after the look, and `document.fonts` does not know it before; until
+    // then the system's stands in, which may be wider than what is measured here.
+    await expect.poll(() => page.evaluate(() => [...document.fonts].some((font) => font.family.includes('Libre Franklin Tilee') && font.status === 'loaded'))).toBe(true);
     for (const width of [390, 360]) {
       await page.setViewportSize({ width, height: 844 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}`).toBe(true);
