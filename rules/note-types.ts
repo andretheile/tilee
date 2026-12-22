@@ -16,6 +16,10 @@ export const NOTE_LIMITS = {
   why: 80,
   /** Links of one fact. */
   links: 12,
+  /** Suggestions kept for one set, the characters of the words why, and how many the person is shown at once. */
+  marks: 300,
+  says: 200,
+  checks: 200,
 } as const;
 
 export const PAGE_KINDS = ['person', 'place', 'plan', 'habit', 'topic'] as const;
@@ -41,6 +45,8 @@ export interface NoteFact {
   run: string | null;
   /** The mark says that somebody else wrote it. */
   other: boolean;
+  /** The person said that these words, which somebody else wrote, are right. Left out: they did not. */
+  confirmed?: true;
   /** Its lines in the file, exactly, without the last line break. */
   raw: string;
 }
@@ -98,6 +104,42 @@ export interface NoteLeft {
   why: (typeof NOTE_LEFT)[number];
 }
 
+/**
+ * What only the person can decide about their notes: two that disagree, one that seems to be over, two
+ * pages that seem to be the same thing (all three marked by an assistant, `bin/board notes clash`, `over`
+ * and `same`), and one that somebody else wrote and the person has not confirmed.
+ */
+export const CHECK_REASONS = ['clash', 'over', 'same', 'other'] as const;
+export type CheckReason = (typeof CHECK_REASONS)[number];
+
+/** A fact, or a page as a whole, that a question is about. */
+export interface CheckedNote {
+  path: string;
+  title: string;
+  kind: PageKind;
+  /** The hash of the fact's line, or of the page's file: a change names it. */
+  sha: string;
+  fact: { id: string | null; text: string; date: string | null; source: string | null } | null;
+}
+
+export interface NoteCheck {
+  why: CheckReason;
+  /** The assistant's mark; null for what somebody else wrote. */
+  id: string | null;
+  notes: CheckedNote[];
+  /** Why, in the assistant's words. */
+  says: string;
+}
+
+/** Answered only when it was asked for (`check` in the question): a hub from before does not know it. */
+export interface NoteChecks {
+  items: NoteCheck[];
+  /** How many more there are. */
+  more: number;
+  /** The person does not want to be offered that an assistant tidies up (the board's set says it for all). */
+  noOffer: boolean;
+}
+
 /** One set of notes: every entry, and what cannot be shown; for the board's set the other sets there are, with how many files each has. */
 export interface NotesOutline {
   entries: NoteEntry[];
@@ -105,6 +147,8 @@ export interface NotesOutline {
   /** How many more cannot be shown. */
   more: number;
   sets: { key: string; files: number }[] | null;
+  /** Left out by a workspace from before there were suggestions. */
+  check?: NoteChecks;
 }
 
 export interface NoteFactShown extends Omit<NoteFact, 'raw' | 'links'> {
@@ -126,14 +170,19 @@ export interface NotePageShown extends Omit<NoteEntry, 'links' | 'facts'> {
 /**
  * What the person does with their notes: another text for a fact, a fact deleted, another text for a
  * file (`sha` null: one that is not there, to put back what was deleted), a file deleted (`sha` null:
- * one that cannot be shown), or everything of the set deleted.
+ * one that cannot be shown), or everything of the set deleted. And what they answer to a question about
+ * them: what somebody else wrote is right (`confirm`), a suggestion is not followed (`keep`, or is open
+ * again), and nobody is to offer that an assistant tidies up (`no-offer`).
  */
 export type NoteChange =
   | { do: 'change'; path: string; fact: FactRef; text: string }
   | { do: 'drop'; path: string; fact: FactRef }
   | { do: 'text'; path: string; sha: string | null; text: string }
   | { do: 'delete'; path: string; sha: string | null }
-  | { do: 'clear' };
+  | { do: 'clear' }
+  | { do: 'confirm'; path: string; fact: FactRef }
+  | { do: 'keep'; id: string; kept: boolean }
+  | { do: 'no-offer' };
 
 /** Why a question or a change got nothing: an assistant is working, it is another one now, not there, not valid, past a limit, some of it not to be deleted, not to be read. */
 export const NOTE_REFUSALS = ['working', 'changed', 'gone', 'invalid', 'limit', 'kept', 'unavailable'] as const;

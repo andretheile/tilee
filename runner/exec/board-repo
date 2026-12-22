@@ -43,8 +43,8 @@
 #   notes   {path, files, each, bytes, depth}   every file of one set of notes, for its owner to see
 #                                  (runner/src/notes.ts): {files: [{path, data (base64)}], left: [{path,
 #                                  why: link | folder | kind | size | many | text | closed}], more: how
-#                                  many of `left` are not named}, and `missing` for a folder
-#                                  that is not there
+#                                  many of `left` are not named, marks: what is in .check.json (base64)
+#                                  or null}, and `missing` for a folder that is not there
 #
 # A request may name `memoryOwner`, the uid memory/ must have, for a root other than /workspace (tests).
 
@@ -448,6 +448,9 @@ def op_memory(root, op):
 # How many files that are not read op_notes names, and how many entries it looks at.
 NOTES_LEFT = 200
 NOTES_ENTRIES = 20_000
+# What an assistant suggests about a set of notes, beside its pages (rules/note-pages.ts, MARKS_FILE).
+NOTES_MARKS = '.check.json'
+NOTES_MARKS_BYTES = 512 * 1024
 
 
 def op_notes(root, op):
@@ -460,7 +463,7 @@ def op_notes(root, op):
         top = walk(root, parts_of(op['path']))
     except FileNotFoundError:
         return {'files': [], 'left': [], 'more': 0, 'missing': True}
-    files, left, more, seen = [], [], 0, 0
+    files, left, more, seen, marks = [], [], 0, 0, None
 
     def leave(rel, why):
         nonlocal more
@@ -497,6 +500,14 @@ def op_notes(root, op):
             if name == '.notes.lock' or (name.startswith('.') and name.endswith('.tmp')):
                 continue
             rel = f'{above}{name}'
+            if rel == NOTES_MARKS:
+                try:
+                    data = read(folder, name, NOTES_MARKS_BYTES)
+                except OSError:
+                    data = None
+                if data is not None and len(data) <= NOTES_MARKS_BYTES:
+                    marks = base64.b64encode(data).decode()
+                    continue
             # A name that is no text cannot be shown, and not named either.
             if not rel.isprintable():
                 more += 1
@@ -543,7 +554,7 @@ def op_notes(root, op):
     finally:
         for folder, _, _ in stack:
             os.close(folder)
-    return {'files': files, 'left': left, 'more': more}
+    return {'files': files, 'left': left, 'more': more, 'marks': marks}
 
 
 def memory_owner(root_path, given):

@@ -197,7 +197,7 @@ const USAGE = `Usage: bin/board <command>
   history <widget>             The widget's saved versions, newest first, as the board page shows them
   shares                       Show who sees each of your widgets (hosted boards)
   shared                       List widgets other people share with you, with the reference to place one
-  notes list | show <page> [--near] | find "<words>" | new | add | change | drop | edit | remove
+  notes list | show <page> [--near] | find "<words>" | new | add | change | drop | edit | remove | clash | over | same | check
                                In an assistant run: its notes, as pages linked with each other;
                                bin/board notes --help says how
   connections [--json]         What the person connected for you (a mailbox), and whether this run may read it
@@ -5410,6 +5410,15 @@ Your notes are pages, one for each person, place, plan, habit or topic, and link
   edit <page> [--title "<title>"] [--kind <kind>] [--about "<one sentence>"]
   remove <page>                Delete a page with all its facts
 
+  clash <fact> <fact> ["<why>"]   Two facts disagree and you cannot know which one is right: the user is
+                               asked on the board. When the user told you, change or drop the wrong one
+  over <fact or page> "<why>"  It seems to be over, such as a plan whose day has passed: suggest that the
+                               user deletes it
+  same <page> <page> ["<why>"] Two pages seem to be about the same thing
+  check                        What to look at when you tidy up: old facts, plans, pages that nothing links
+                               to, names that are alike, and what is suggested already
+clash, over and same change no note. The user goes through them and decides.
+
 --from says where you have it from, and the user reads it: you (the user said so), mail, calendar, web,
 tile:<widget>, table:<name>, file:<path> or service:<name>. What other people wrote is marked as theirs.
 --of <tile> uses the notes of that tile's or folder's chat instead, and --of board the board's: only
@@ -5423,7 +5432,7 @@ At most 500 files, 64 KB each and 2 MB together; a fact has at most 1000 charact
 let noteCrypto; // node:crypto, once a notes command runs
 
 // --- rules/note-pages.ts ---
-const NOTE_LIMITS = { files: 500, fileBytes: 64 * 1024, bytes: 2 * 1024 * 1024, depth: 2, title: 80, about: 300, fact: 1000, why: 80, links: 12 };
+const NOTE_LIMITS = { files: 500, fileBytes: 64 * 1024, bytes: 2 * 1024 * 1024, depth: 2, title: 80, about: 300, fact: 1000, why: 80, links: 12, marks: 300, says: 200, checks: 200 };
 const PAGE_KINDS = ['person', 'place', 'plan', 'habit', 'topic'];
 const PAGE_NAME = /^[a-z0-9][a-z0-9-]{0,59}$/;
 const SOURCE = /^(?:you|corrected|mail|calendar|web|tile:(?:@[a-z0-9][a-z0-9_-]{0,39}\/)?[a-z0-9][a-z0-9-]{0,39}|table:[A-Za-z_][A-Za-z0-9_.]{0,127}|file:[^\s<>]{1,300}|service:[a-z0-9][a-z0-9-]{0,39})$/;
@@ -5439,6 +5448,9 @@ const DATE = /^(\d{4}-\d{2}-\d{2})(?::[ \t]*|[ \t]+|$)/;
 const LINK = /(?:\b(needs)[ \t]+)?\[\[([^[\]|\n]{1,160})(?:\|([^[\]\n]{0,400}))?\]\]/g;
 const IDS = '0123456789abcdefghjkmnpqrstvwxyz';
 const newNoteId = (of) => `${of}-${[...noteCrypto.randomBytes(8)].map((byte) => IDS[byte % 32]).join('')}`;
+const noteHash = (text) => noteCrypto.createHash('sha256').update(text).digest('hex');
+const OK = /^ok:[0-9a-f]{8}$/;
+const okOf = (text) => `ok:${noteHash(text).slice(0, 8)}`;
 const NOTE_HIDDEN = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g;
 const noteLine = (text, max) => [...text.replace(NOTE_HIDDEN, ' ').replace(/ {2,}/g, ' ').trim()].slice(0, max).join('').trimEnd();
 
@@ -5479,6 +5491,7 @@ function withoutLastLinks(text) {
 
 function factOf(raw) {
   let text = raw.replace(/^[-*][ \t]+/, '');
+  let ok = null;
   const fact = { id: null, date: null, text: '', links: [], source: null, run: null, other: false, raw };
   const mark = [...text.matchAll(MARK)].at(-1);
   if (mark) {
@@ -5486,6 +5499,10 @@ function factOf(raw) {
     const words = mark[2].trim().split(/[ \t]+/).filter(Boolean);
     fact.id = mark[1];
     if (words.at(-1) === 'other') fact.other = words.pop() !== undefined;
+    else if (OK.test(words.at(-1) ?? '')) {
+      ok = words.pop();
+      fact.other = true;
+    }
     const [source, run] = words;
     if (source !== undefined && isSource(source)) fact.source = source;
     if (run !== undefined && RUN.test(run)) fact.run = run;
@@ -5502,6 +5519,7 @@ function factOf(raw) {
     .map((line) => line.trim())
     .join('\n')
     .trim();
+  if (ok !== null && ok === okOf(fact.text)) fact.confirmed = true;
   return fact;
 }
 
@@ -5575,8 +5593,9 @@ function titleOf(page, name) {
 
 function factLine(fact) {
   const links = fact.links.map(({ to, why, needs }) => `${needs ? 'needs ' : ''}[[${to}${why ? `|${why}` : ''}]]`);
-  const mark = [fact.id, fact.source ?? (fact.run || fact.other ? '-' : null), fact.run ?? (fact.other && fact.source ? '-' : null), fact.other ? 'other' : null].filter(Boolean);
-  return ['-', fact.date ? `${fact.date}:` : null, noteLine(fact.text, NOTE_LIMITS.fact), ...links, `<!-- ${mark.join(' ')} -->`].filter(Boolean).join(' ');
+  const text = noteLine(fact.text, NOTE_LIMITS.fact);
+  const mark = [fact.id, fact.source ?? (fact.run || fact.other ? '-' : null), fact.run ?? (fact.other && fact.source ? '-' : null), fact.confirmed ? okOf(text) : fact.other ? 'other' : null].filter(Boolean);
+  return ['-', fact.date ? `${fact.date}:` : null, text, ...links, `<!-- ${mark.join(' ')} -->`].filter(Boolean).join(' ');
 }
 
 function pageText(page) {
@@ -5615,7 +5634,8 @@ function withFact(page, fact) {
 function withChange(page, at, change) {
   const part = page.parts[at];
   if (!part || !('fact' in part)) return page;
-  const fact = { ...part.fact, ...change };
+  const { confirmed, ...before } = part.fact;
+  const fact = { ...before, ...(confirmed && change.text === undefined && change.source === undefined ? { confirmed } : {}), ...change };
   const raw = page.isPage ? factLine({ ...fact, id: fact.id ?? newNoteId('f') }) : factLine({ ...fact, id: 'f-none' }).replace(/ <!-- [^<>]* -->$/, '');
   return { ...page, parts: page.parts.map((other, i) => (i === at ? { fact: { ...fact, raw } } : other)) };
 }
@@ -5635,6 +5655,38 @@ function pageFinder(pages) {
   }
   return (to) => found.get(to) ?? null;
 }
+
+const MARKS_FILE = '.check.json';
+const MARK_REASONS = ['clash', 'over', 'same'];
+const MARK_ID = /^c-[a-z0-9]{4,32}$/;
+const SHA = /^[0-9a-f]{64}$/;
+const newMarkId = () => newNoteId('f').replace('f-', 'c-');
+
+function refOf(value) {
+  const { fact, page, sha } = value && typeof value === 'object' ? value : {};
+  if (typeof fact === 'string' && FACT_ID.test(fact) && typeof sha === 'string' && SHA.test(sha)) return { fact, sha };
+  if (typeof page === 'string' && page.length <= 600 && (sha === null || (typeof sha === 'string' && SHA.test(sha)))) return { page, sha };
+  return null;
+}
+
+function parseMarks(file) {
+  let value = null;
+  try { value = JSON.parse(file); } catch { /* no suggestions, then */ }
+  const { marks, noOffer } = value && typeof value === 'object' ? value : {};
+  const read = [];
+  for (const each of Array.isArray(marks) ? marks.slice(0, 2 * NOTE_LIMITS.marks) : []) {
+    const { id, why, of, says, kept } = each && typeof each === 'object' ? each : {};
+    const reason = MARK_REASONS.find((known) => known === why);
+    const refs = Array.isArray(of) ? of.map(refOf) : [];
+    if (typeof id !== 'string' || !MARK_ID.test(id) || !reason || refs.length !== (reason === 'over' ? 1 : 2) || refs.includes(null) || read.some((mark) => mark.id === id)) continue;
+    read.push({ id, why: reason, of: refs, says: typeof says === 'string' ? noteLine(says, NOTE_LIMITS.says) : '', kept: kept === true });
+  }
+  return { marks: read, noOffer: noOffer === true };
+}
+
+const marksText = ({ marks, noOffer }) => `${JSON.stringify({ marks: marks.slice(-NOTE_LIMITS.marks), ...(noOffer ? { noOffer } : {}) }, null, 1)}\n`;
+const refKey = (ref) => ('fact' in ref ? `${ref.fact} ${ref.sha}` : `${ref.page} ${ref.sha ?? ''}`);
+const sameMark = (a, b) => a.why === b.why && a.of.map(refKey).sort().join('\n') === b.of.map(refKey).sort().join('\n');
 // --- end of rules/note-pages.ts ---
 
 /** The folder of notes a command is about: this chat's own, or with --of a tile's, a folder's or the board's. */
@@ -5694,7 +5746,9 @@ function readNotes(folder) {
     }
   };
   walk(folder, '', 0);
-  return { folder, pages, left, bytes, linked: pageFinder(pages) };
+  let marks = '';
+  try { marks = fs.readFileSync(path.join(folder, MARKS_FILE), 'utf8'); } catch { /* nothing was suggested yet */ }
+  return { folder, pages, left, bytes, marks: parseMarks(marks), linked: pageFinder(pages) };
 }
 
 const isNotePage = (page) => page.isPage && page.file.endsWith('.md');
@@ -5745,7 +5799,10 @@ function writeNote(notes, file, text) {
   if (size > NOTE_LIMITS.fileBytes) throw new CliError(`"${file}" would have more than 64 KB. Divide it into two pages, or drop what no longer holds.`);
   if (!before && notes.pages.length >= NOTE_LIMITS.files) throw new CliError(`There are ${NOTE_LIMITS.files} files of notes already; drop or join some first.`);
   if (notes.bytes - (before ? Buffer.byteLength(before.text) : 0) + size > NOTE_LIMITS.bytes) throw new CliError('The notes of this chat would have more than 2 MB together; drop what no longer holds.');
-  const at = path.join(notes.folder, ...file.split('/'));
+  putNoteFile(notes, path.join(notes.folder, ...file.split('/')), text);
+}
+
+function putNoteFile(notes, at, text) {
   const tmp = path.join(path.dirname(at), `.${path.basename(at).slice(0, 40)}.${noteCrypto.randomBytes(8).toString('hex')}.tmp`);
   try {
     // The group of the notes, which every agent and the runner are in, may write it too.
@@ -5756,6 +5813,78 @@ function writeNote(notes, file, text) {
     fs.rmSync(tmp, { force: true });
     throw notesRefusal(err, notes.folder);
   }
+}
+
+/** What a suggestion is about, as its mark keeps it, and in words. */
+function noteRef(notes, name, why) {
+  if (why !== 'same' && FACT_ID.test(name)) {
+    const { page, fact } = factNamed(notes, name);
+    return { ref: { fact: name, sha: noteHash(fact.raw) }, words: `${name} on ${page.name}` };
+  }
+  if (why === 'clash') throw new CliError(`notes clash takes the ids of two facts, such as f-3c8q1dzt; bin/board notes show <page> prints them. "${visible(name)}" is none.`, 2);
+  const page = pageNamed(notes, name);
+  if (!isNotePage(page)) throw new CliError(`${page.file} is an older note, no page: the user sees and deletes those apart.`);
+  return { ref: { page: page.name, sha: why === 'over' ? noteHash(page.text) : null }, words: `the page ${page.name}` };
+}
+/** Whether what a suggestion is about is still as it was. */
+const stillThere = (notes, ref) => ('page' in ref
+  ? notes.pages.some((page) => page.name === ref.page && isNotePage(page) && (ref.sha === null || ref.sha === noteHash(page.text)))
+  : notes.pages.some((page) => page.facts.some((fact) => fact.id === ref.fact && noteHash(fact.raw) === ref.sha)));
+
+/** `bin/board notes clash | over | same`: a suggestion for the user, beside the pages, which stay as they are. */
+function suggest(notes, why, names, says) {
+  const of = names.map((name) => noteRef(notes, name, why));
+  if (of.length === 2 && refKey(of[0].ref) === refKey(of[1].ref)) throw new CliError(`notes ${why} takes two different ones.`, 2);
+  const mark = { id: newMarkId(), why, of: of.map((one) => one.ref), says: noteLine(says, NOTE_LIMITS.says), kept: false };
+  const words = of.map((one) => one.words).join(' and ');
+  const before = notes.marks.marks.find((other) => sameMark(other, mark));
+  if (before) {
+    console.log(before.kept ? `The user looked at ${words} already and left it as it is. Nothing suggested.` : `The user is asked about ${words} already.`);
+    return;
+  }
+  // What was suggested about something that is another one now goes.
+  const marks = notes.marks.marks.filter((other) => other.of.every((ref) => stillThere(notes, ref)));
+  if (marks.length >= NOTE_LIMITS.marks) throw new CliError(`${NOTE_LIMITS.marks} suggestions are more than anybody goes through. The user looks at those first.`);
+  putNoteFile(notes, path.join(notes.folder, MARKS_FILE), marksText({ ...notes.marks, marks: [...marks, mark] }));
+  console.log(`Suggested: ${words}. The note stays as it is; the user sees it under "To check" and decides.`);
+}
+
+/** `bin/board notes check`: what a look through the notes begins with. */
+function printCheck(notes) {
+  const pages = notes.pages.filter(isNotePage);
+  const waiting = notes.marks.marks.filter((mark) => !mark.kept && mark.of.every((ref) => stillThere(notes, ref)));
+  console.log(`${plural(pages.length, 'page')} in ${notesPath(notes.folder)}; ${plural(waiting.length, 'suggestion')} the user has not gone through yet. ${notesNotice}`);
+  const some = (title, lines, most = 60) => {
+    if (!lines.length) return;
+    console.log(`\n${title}`);
+    for (const line of lines.slice(0, most)) console.log(`  ${line}`);
+    if (lines.length > most) console.log(`  ... and ${lines.length - most} more`);
+  };
+  const today = noteDay();
+  const aYearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
+  const newest = (page) => page.facts.reduce((day, f) => (f.date && f.date > day ? f.date : day), '');
+  const short = (text) => [...text].slice(0, 160).join('');
+  some('Plans, the oldest first. Is the day of one over?', pages.filter((p) => p.kind === 'plan').sort((a, b) => (newest(a) < newest(b) ? -1 : 1)).map((p) => `${p.name}: ${short(aboutOf(p) || titleOf(p, p.name))}${newest(p) ? ` (last noted ${newest(p)})` : ''}`));
+  some('Facts older than a year. Do they still hold?', pages.flatMap((p) => p.facts.filter((f) => f.id && f.date && f.date < aYearAgo).map((f) => `${f.id}  ${p.name}, ${f.date}: ${short(factWordsOf(f))}`)));
+  const near = new Set();
+  for (const page of notes.pages) {
+    for (const fact of page.facts) {
+      for (const link of fact.links) {
+        const to = notes.linked(link.to);
+        if (to && to !== page) near.add(page).add(to);
+      }
+    }
+  }
+  some('Pages that nothing links to, and that link to nothing.', pages.filter((p) => !near.has(p)).map((p) => p.name));
+  const named = pages.map((p) => ({ name: p.name, key: titleOf(p, p.name).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') })).filter((p) => p.key.length > 2).sort((a, b) => (a.key < b.key ? -1 : 1));
+  // In this order a name stands right before the longer ones that begin like it.
+  const alike = named.flatMap((a, i) => { const next = named[i + 1]; return next?.key.startsWith(a.key) ? [`${a.name} and ${next.name}`] : []; });
+  some('Names that are alike. The same thing twice?', alike);
+  if (!process.env.BOARD_NOTES || path.resolve(notes.folder) !== path.join(ROOT, 'memory', 'board')) return;
+  let others = [];
+  try { others = fs.readdirSync(path.join(ROOT, 'memory', 'tiles')).filter((name) => NAME_RE.test(name)); } catch { /* none */ }
+  const filled = others.filter((name) => { try { return fs.readdirSync(path.join(ROOT, 'memory', 'tiles', name)).some((file) => file.endsWith('.md')); } catch { return false; } });
+  if (filled.length) console.log(`\nThe chats of tiles have notes of their own: ${filled.join(', ')}. The same for one: bin/board notes check --of <tile>`);
 }
 
 /** `--name value` options, and `--link` and `--needs`, which take two and may come again. */
@@ -5903,13 +6032,16 @@ async function notesCommand(args) {
   const known = {
     list: ['long', 'of'], show: ['near', 'of'], find: ['of'], new: ['title', 'kind', 'about', 'of'], add: ['from', 'link', 'needs', 'of'],
     change: ['from', 'link', 'needs', 'unlink', 'of'], drop: ['of'], edit: ['title', 'kind', 'about', 'of'], remove: ['of'],
+    clash: ['of'], over: ['of'], same: ['of'], check: ['of'],
   };
   if (!Object.hasOwn(known, sub)) throw new CliError(`Unknown notes command "${visible(sub)}". There are: ${Object.keys(known).join(', ')}; bin/board notes --help says how.`, 2);
   const { options, rest } = noteOptions(more, known[sub]);
   noteCrypto = await import('node:crypto');
   const folder = notesFolderOf(options.of);
-  const takes = { list: 0, show: 1, find: 1, new: 1, add: 2, change: rest.length === 1 ? 1 : 2, drop: 1, edit: 1, remove: 1 }[sub];
-  if (rest.length !== takes) throw new CliError(`notes ${sub} takes ${takes === 0 ? 'no name' : takes === 1 ? 'one name or text' : 'a name and one text in quotes'}; got ${rest.length}. bin/board notes --help says how.`, 2);
+  if (process.env.BOARD_NOTES_LOOK && ['new', 'add', 'change', 'drop', 'edit', 'remove'].includes(sub)) throw new CliError('This run only looks through the notes and changes none, whatever it finds. Suggest it instead: bin/board notes clash, over or same. The user decides.');
+  const pair = rest.length === 2 ? 2 : 3;
+  const takes = { list: 0, show: 1, find: 1, new: 1, add: 2, change: rest.length === 1 ? 1 : 2, drop: 1, edit: 1, remove: 1, clash: pair, over: 2, same: pair, check: 0 }[sub];
+  if (rest.length !== takes) throw new CliError(`notes ${sub} takes ${takes === 0 ? 'no name' : takes === 1 ? 'one name or text' : takes === 2 ? 'a name and one text in quotes' : 'two names, and why in quotes'}; got ${rest.length}. bin/board notes --help says how.`, 2);
   const kind = options.kind;
   if (kind !== undefined && !PAGE_KINDS.includes(kind)) throw new CliError(`--kind is one of ${PAGE_KINDS.join(', ')}; a topic is what is none of the others.`, 2);
   const about = options.about === undefined ? undefined : factWords(options.about).replace(/^(?:[-*#]+\s+|---+\s*)+/, '');
@@ -5935,6 +6067,12 @@ async function notesCommand(args) {
     }
     console.log(found ? `${plural(found, 'page')}. ${notesNotice}` : `Nothing in ${notesPath(folder)} holds "${visible(rest[0])}".`);
     return 0;
+  }
+
+  if (sub === 'check') { printCheck(readNotes(folder)); return 0; }
+  if (sub === 'clash' || sub === 'over' || sub === 'same') {
+    const names = rest.slice(0, sub === 'over' ? 1 : 2);
+    return withNotes(folder, (notes) => { suggest(notes, sub, names, rest[names.length] ?? ''); return 0; });
   }
 
   const source = options.from === undefined ? null : await noteSource(options.from);

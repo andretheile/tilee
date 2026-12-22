@@ -1,9 +1,10 @@
 // An assistant's notes as their owner sees and corrects them on the board: the runner's answers to the
 // hub's questions about one set of notes, the board's chat's or a tile's (repo-files.ts, notesFolder).
 //
-//   notes-list   { id, set }           the outline of the set: its pages, with their links
+//   notes-list   { id, set, check? }   the outline of the set: its pages, with their links; with `check`
+//                                      what only the person can decide about them
 //   notes-page   { id, set, path }     one page
-//   notes-change { id, set, change }   the person changed or deleted something
+//   notes-change { id, set, change }   the person changed or deleted something, or answered a suggestion
 //
 // Each is answered once, on POST /api/workspace/notes-answers/:id. The notes stay in the workspace: the
 // hub passes an answer to the person's page and keeps nothing of it, and neither log names a file or a
@@ -16,14 +17,16 @@
 // - The folders' rights stay as they are: the runner owns them and gets into a closed one too.
 // - A change names what it was made from, the hash of the fact's line or of the file. When that is
 //   another one now, nothing is written and the answer holds the page as it is.
+// - What an assistant suggests (rules/note-pages.ts, MARKS_FILE) deletes and changes nothing: the page
+//   asks, and what the person presses comes as a change like any other.
 // - While an assistant works, nothing is written, and a run that starts meanwhile waits for the change
 //   to be done (chat.ts, betweenRuns).
 // - Everything that goes out passes `mayRead`, the one place that decides who sees an entry. Today
 //   that is whoever asks for the set the entry is in; the hub has let only the owner ask.
 
 import {
-  aboutOf, factsOf, findFact, fromOthers, isNotePath, NOTE_LIMITS, noteHash, noteLine, pageFinder, pageText, parsePage, repaired, titleOf, withChange, withoutFact,
-  type NoteChange, type NoteEntry, type NoteFact, type NoteLeft, type NotePage, type NotePageShown, type NoteRefusal, type NotesOutline,
+  aboutOf, checksOf, factsOf, findFact, fromOthers, isNotePath, MARKS_FILE, marksText, NOTE_LIMITS, noteHash, noteLine, pageFinder, pageText, parseMarks, parsePage, repaired, titleOf, withChange, withoutFact,
+  type NoteChange, type NoteChecks, type NoteEntry, type NoteFact, type NoteLeft, type NoteMarks, type NotePage, type NotePageShown, type NoteRefusal, type NotesOutline,
 } from '@tilee/rules/note-pages';
 import { WIDGET_NAME_PATTERN } from '@tilee/rules/board-rules';
 import type { Logger } from './log.ts';
@@ -58,6 +61,7 @@ interface NoteSet {
   files: NoteFile[];
   left: NoteLeft[];
   more: number;
+  marks: NoteMarks;
 }
 
 class Refusal extends Error {
@@ -100,7 +104,7 @@ export class Notes {
     try {
       const set = trigger.set;
       if (set !== null && (typeof set !== 'string' || !WIDGET_NAME_PATTERN.test(set))) throw new Refusal('invalid', 'not the notes of a tile, a folder or the board');
-      if (trigger.type === 'notes-list') answer = { outline: await this.outline(set) };
+      if (trigger.type === 'notes-list') answer = { outline: await this.outline(set, trigger.check === true) };
       else if (trigger.type === 'notes-page') answer = { page: this.shown(await this.read(set), trigger.path) };
       else answer = await this.change(set, trigger.change as NoteChange);
     } catch (error) {
@@ -133,14 +137,26 @@ export class Notes {
       }),
       left: result.left as NoteLeft[],
       more: Number(result.more) || 0,
+      marks: parseMarks(typeof result.marks === 'string' ? Buffer.from(result.marks, 'base64').toString('utf8') : ''),
     };
   }
 
-  private async outline(set: SetKey): Promise<NotesOutline> {
+  private async outline(set: SetKey, check: boolean): Promise<NotesOutline> {
     const notes = await this.read(set);
     const files = notes.files.filter((file) => mayRead({ set }, file));
     const linked = pageFinder(files);
-    return { entries: files.map((file) => entryOf(linked, file)), left: notes.left, more: notes.more, sets: set === null ? await this.others() : null };
+    return {
+      entries: files.map((file) => entryOf(linked, file)),
+      left: notes.left,
+      more: notes.more,
+      sets: set === null ? await this.others() : null,
+      ...(check ? { check: this.checks(files, notes.marks) } : {}),
+    };
+  }
+
+  private checks(files: readonly NoteFile[], { marks, noOffer }: NoteMarks): NoteChecks {
+    const items = checksOf(files, marks);
+    return { items: items.slice(0, NOTE_LIMITS.checks), more: Math.max(0, items.length - NOTE_LIMITS.checks), noOffer };
   }
 
   /** The sets beside the board's that hold anything, with how many files and folders lie in each. */
@@ -151,7 +167,7 @@ export class Notes {
     const keys = (tiles.entries as { name: string; type: string }[]).filter((e) => e.type === 'dir' && WIDGET_NAME_PATTERN.test(e.name)).map((e) => e.name);
     const lists = await this.opts.files.batch(keys.map((key) => ({ op: 'list', path: notesFolder(key) })));
     return keys.flatMap((key, i) => {
-      const files = lists[i]?.ok ? (lists[i].entries as unknown[]).length : 0;
+      const files = lists[i]?.ok ? (lists[i].entries as { name: string }[]).filter(({ name }) => name !== MARKS_FILE).length : 0;
       return files > 0 ? [{ key, files }] : [];
     });
   }
@@ -195,6 +211,7 @@ export class Notes {
         await this.clear(set);
         return { page: null };
       }
+      if (change?.do === 'keep' || change?.do === 'no-offer') return this.answered(set, change);
       if (!change || !isNotePath(change.path)) throw new Refusal('invalid', 'not a file of the notes');
       const notes = await this.read(set);
       if (!notes.there) throw new Refusal('gone', 'it is no longer there');
@@ -220,6 +237,7 @@ export class Notes {
       // The same place in the page once every part of it has its form.
       const page = file.page.isPage ? repaired(file.page, file.name) : file.page;
       if (change.do === 'drop') return this.write(notes, set, file.path, pageText(withoutFact(page, at.at)));
+      if (change.do === 'confirm') return this.write(notes, set, file.path, pageText(withChange(page, at.at, { other: true, confirmed: true })));
       const text = typeof change.text === 'string' ? noteLine(change.text, NOTE_LIMITS.fact) : '';
       if (change.do !== 'change' || !text) throw new Refusal('invalid', 'a note needs words');
       const { date } = findFactAt(page, at.at);
@@ -227,6 +245,20 @@ export class Notes {
       return this.write(notes, set, file.path, pageText(withChange(page, at.at, corrected)));
     });
     return done === 'working' ? refused('working') : done;
+  }
+
+  /** What the person answered to a suggestion, or to the offer of a routine that makes them: kept beside the pages. */
+  private async answered(set: SetKey, change: Extract<NoteChange, { do: 'keep' | 'no-offer' }>): Promise<Record<string, unknown>> {
+    const notes = await this.read(set);
+    if (!notes.there) throw new Refusal('gone', 'it is no longer there');
+    const { marks, noOffer } = notes.marks;
+    if (change.do === 'no-offer') {
+      await this.opts.files.write(this.at(set, MARKS_FILE), marksText({ marks, noOffer: true }), 0o664, 0o2770);
+      return { page: null };
+    }
+    if (!marks.some((mark) => mark.id === change.id)) throw new Refusal('gone', 'it is no longer there');
+    await this.opts.files.write(this.at(set, MARKS_FILE), marksText({ marks: marks.map((mark) => (mark.id === change.id ? { ...mark, kept: change.kept === true } : mark)), noOffer }), 0o664, 0o2770);
+    return { page: null };
   }
 
   private at(set: SetKey, path: string): string {
