@@ -332,7 +332,8 @@
       .then((value) => {
         own.stored = true;
         if (!own.seen.includes(JSON.stringify(value))) return;
-        pending = pending.filter((p) => p !== own);
+        // The ones before it are stored with it: left on top, they would undo it on the screen.
+        pending = pending.slice(pending.indexOf(own) + 1);
         show();
       })
       .catch((err) => {
