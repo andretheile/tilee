@@ -7,9 +7,12 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { renderStarter, starterExample } from '../render.mjs';
 import { nowLinesOf } from '../../hub/src/shared/types.ts';
-import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
+import { closeBrowser, NOW, openBoard, pressed, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
+
+/** How a line of Today says that notice was given. */
+const cancelled = (id) => ({ list: 'contracts', id, set: { cancelled: true } });
 
 describe('the contracts starter', () => {
   let board;
@@ -114,11 +117,17 @@ describe('the contracts starter on a board', () => {
       // Car insurance and streaming are to be cancelled by Monday 30 November, the gym by 8 December:
       // three lines, those that end first. Midnight in Berlin is 23:00 UTC the day before.
       assert.deepEqual(lines, [
-        { text: 'Car insurance: last day to cancel is Mon 30 Nov', from: '2026-11-15T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z', due: '2026-11-30' },
-        { text: 'Streaming: last day to cancel is Mon 30 Nov', from: '2026-11-15T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z', due: '2026-11-30' },
-        { text: 'Car insurance: today is the last day to cancel', from: '2026-11-29T23:00:00.000Z', until: '2026-11-30T23:00:00.000Z', due: '2026-11-30' },
+        { text: 'Car insurance: last day to cancel is Mon 30 Nov', from: '2026-11-15T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z', due: '2026-11-30', done: cancelled('c1') },
+        { text: 'Streaming: last day to cancel is Mon 30 Nov', from: '2026-11-15T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z', due: '2026-11-30', done: cancelled('c4') },
+        { text: 'Car insurance: today is the last day to cancel', from: '2026-11-29T23:00:00.000Z', until: '2026-11-30T23:00:00.000Z', due: '2026-11-30', done: cancelled('c1') },
       ]);
       assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
+      // A press on the board's tick for the first: notice was given, and nothing else about it changed.
+      const example = starterExample('contracts', 'en', { today: TODAY, now: NOW });
+      const after = pressed(example, lines[0].done);
+      assert.deepEqual(after, { ...example, contracts: example.contracts.map((c) => (c.id === 'c1' ? { ...c, cancelled: true } : c)) });
+      await board.frame('w').evaluate((next) => board.setData(next), after);
+      await until(async () => (await lastSaid()).every((line) => !line.text.startsWith('Car insurance')), { message: 'its lines gone' });
       // Cancelled, or with the last day further off than 30 days: nothing to say.
       await board.frame('w').evaluate(() => board.setData({ contracts: [
         { id: 'a', name: 'Gym', end: '2026-12-31', notice: { n: 1, unit: 'months' }, renews: null, cancelled: true },
@@ -128,7 +137,7 @@ describe('the contracts starter on a board', () => {
       // On its last day, only the line for the day.
       await board.frame('w').evaluate(() => board.setData({ contracts: [{ id: 'b', name: 'Phone', end: '2026-12-27', notice: { n: 1, unit: 'months' }, renews: null }] }));
       await until(async () => (await lastSaid()).length === 1, { message: 'the last day' });
-      assert.deepEqual(await lastSaid(), [{ text: 'Phone: today is the last day to cancel', from: '2026-11-26T23:00:00.000Z', until: '2026-11-27T23:00:00.000Z', due: '2026-11-27' }]);
+      assert.deepEqual(await lastSaid(), [{ text: 'Phone: today is the last day to cancel', from: '2026-11-26T23:00:00.000Z', until: '2026-11-27T23:00:00.000Z', due: '2026-11-27', done: cancelled('b') }]);
       assert.deepEqual(await board.problems(), []);
     } finally {
       await board.close();
@@ -143,8 +152,8 @@ describe('the contracts starter on a board', () => {
       await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
       // 4 January with four weeks: by 7 December.
       assert.deepEqual((await board.log()).now.at(-1).lines, [
-        { text: 'Handy: letzter Tag zum Kündigen ist Mo., 7. Dez.', from: '2026-11-22T23:00:00.000Z', until: '2026-12-06T23:00:00.000Z', due: '2026-12-07' },
-        { text: 'Handy: heute ist der letzte Tag zum Kündigen', from: '2026-12-06T23:00:00.000Z', until: '2026-12-07T23:00:00.000Z', due: '2026-12-07' },
+        { text: 'Handy: letzter Tag zum Kündigen ist Mo., 7. Dez.', from: '2026-11-22T23:00:00.000Z', until: '2026-12-06T23:00:00.000Z', due: '2026-12-07', done: cancelled('b') },
+        { text: 'Handy: heute ist der letzte Tag zum Kündigen', from: '2026-12-06T23:00:00.000Z', until: '2026-12-07T23:00:00.000Z', due: '2026-12-07', done: cancelled('b') },
       ]);
     } finally {
       await board.close();

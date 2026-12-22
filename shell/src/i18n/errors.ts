@@ -170,6 +170,11 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   // Widgets, their data, the board.
   unknown_widget: () => t('There is no such tile in your workspace.'),
   read_only: () => t('This is read-only for you.'),
+  // A line of Today that was finished there.
+  line_changed: () => t('This has changed. Open the tile.'),
+  line_not_kept: () => t('This can no longer be undone from Today. Open the tile.'),
+  tile_busy: () => t('Others are changing this tile right now. Try again in a moment.'),
+  owner_full: () => t('There is no room left for this tile’s data. Its owner has to make some first.'),
   forbidden: () => t('You may no longer change this data.'),
   storage_full: () => t('There is no room left for your tiles’ data. Delete some first.'),
   no_refresh_script: () => t('This tile has no refresh script.'),

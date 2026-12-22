@@ -31,34 +31,52 @@
   li.done .check { background: var(--board-accent); border-color: var(--board-accent); }
   li.done .check svg { visibility: visible; }
   .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  /* The day of a task that has one, under its text. */
+  .due { display: block; color: var(--board-muted); font-size: var(--t-s); }
+  li.late .due { color: var(--board-danger); font-weight: 600; }
   li.done .text { color: var(--board-muted); text-decoration: line-through; }
-  .delete {
+  .delete, .day {
     flex: none; opacity: 0; border: 0; padding: 0 4px; border-radius: 6px; cursor: pointer;
     background: none; color: var(--board-muted); font-size: var(--t-xl); line-height: 20px;
   }
-  li:hover .delete, .delete:focus-visible { opacity: 1; }
-  .delete:hover { color: var(--board-fg); background: var(--board-bg); }
-  @media (hover: none) { .delete { opacity: 1; } }
+  .day { display: grid; place-items: center; height: 20px; }
+  .day svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; }
+  li:hover .delete, .delete:focus-visible, li:hover .day, .day:focus-visible { opacity: 1; }
+  .delete:hover, .day:hover { color: var(--board-fg); background: var(--board-bg); }
+  @media (hover: none) { .delete, .day { opacity: 1; } }
   .add { display: flex; }
   .error { font-size: var(--t-s); color: var(--board-danger); }
   .by { font-size: var(--t-xs); }
+  /* The day of one task, over the opened tile. */
+  .sheet {
+    position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
+    display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px); background: var(--board-surface);
+  }
+  .sheet h2 { margin: 0; font-size: var(--t-l); overflow-wrap: anywhere; }
+  .field { display: grid; gap: 3px; min-width: 0; }
+  .field > span { color: var(--board-muted); font-size: var(--t-s); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   body.read-only .add, body.read-only .delete, body.read-only .link, body.read-only .by { display: none; }
   /* Only to look at: a dot for what is open, a tick for what is done, and no circle that asks for a press. */
   body.read-only .check { cursor: default; border-color: transparent; background: radial-gradient(circle, var(--board-muted) 2.5px, transparent 3px); color: var(--board-accent); }
   body.read-only li.done .check { background: none; }
-  @media (max-height: 170px) { .bar, .by, .more { display: none; } li { padding: 4px 0; } }
+  @media (max-height: 170px) { .bar, .by, .more, .due { display: none; } li { padding: 4px 0; } }
   @media (max-height: 120px) { .add, #empty-hint, #empty-invite { display: none; } }
   @media (max-height: 100px) {
     body { justify-content: center; }
     ul { display: none; }
     body:not(.blank) .tiny { display: block; }
   }
-  /* A finger (manual/phone.md): a row is at least 44 px high, the tick and the delete button each
-     take 44 px around them, and "Clear done" is 44 px high. */
+  /* A finger (manual/phone.md): a row is at least 44 px high, the tick, the day and the delete button
+     each take 44 px, and "Clear done" is 44 px high. */
   @media (pointer: coarse) {
     li { min-height: 44px; padding-top: 0; padding-bottom: 0; align-items: center; }
-    .check, .delete { position: relative; }
-    .check::after, .delete::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
+    .text { padding: 4px 0; }
+    .check { position: relative; }
+    .check::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
+    .delete, .day { width: 44px; height: 44px; padding: 0; }
+    .day { margin-right: -10px; }
+    .delete { margin-right: -12px; }
     .link { min-height: 44px; }
   }
 </style>
@@ -78,14 +96,35 @@
 <form class="add t-detail" id="add" autocomplete="off">
   <input class="t-field" id="input" maxlength="200" placeholder="{{t.addTask}}" aria-label="{{t.newTask}}">
 </form>
+<form class="sheet t-detail" id="day-sheet" aria-labelledby="d-title" hidden autocomplete="off" novalidate>
+  <h2 id="d-title"></h2>
+  <label class="field"><span>{{t.fieldDay}}</span><input class="t-field" id="d-day" type="date"></label>
+  <div class="error" id="d-error" role="status" hidden></div>
+  <div class="actions">
+    <button class="t-button t-primary" type="submit">{{t.save}}</button>
+    <button class="t-button" type="button" id="d-cancel">{{t.cancel}}</button>
+    <button class="t-button" type="button" id="d-none">{{t.noDay}}</button>
+  </div>
+</form>
 <script>
-  // Data (dataVersion 1): { "items": [ { "id": string, "text": string, "done": boolean } ] }
+  // Data (dataVersion 1):
+  // { "items": [ { "id": string, "text": string, "done": boolean,
+  //               "due"?: "YYYY-MM-DD" } ] }           the day it is to be done by, where it has one
   // The agent may write this too, for example: bin/board data set todo items.json
+  // Today, above the board, says "Due today: Pay the rent" on a task's day and "Overdue: …" from the day
+  // after, until it is ticked (board.setNow), for the first three. Each line says which task it is about
+  // (`done`), so that a press on the board's tick for it ticks it here.
   const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const $ = (id) => document.getElementById(id);
   const FIRST = 3;   // open tasks the cover shows; the opened tile shows them all
   const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const CALENDAR = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.25" y="3.25" width="11.5" height="10.5" rx="1.5"/><path d="M2.5 6.75h11M5.25 1.75v3M10.75 1.75v3"/></svg>';
+
+  // A day is "YYYY-MM-DD"; days compare as they are written.
+  const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+  const today = () => new Date().toLocaleDateString('en-CA');   // the viewer's local date
+  const shortDate = (s) => new Intl.DateTimeFormat(board.locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
 
   let stored = [];   // the list as the board last delivered it
   let items = [];    // what the view shows: stored, plus own changes still on their way
@@ -100,20 +139,24 @@
     const raw = data && Array.isArray(data.items) ? data.items : [];
     return raw
       .filter((i) => i && typeof i.text === 'string')
-      .map((i, n) => ({ id: String(i.id ?? `item-${n}`), text: i.text, done: i.done === true }));
+      .map((i, n) => ({ id: String(i.id ?? `item-${n}`), text: i.text, done: i.done === true, ...(isDate(i.due) ? { due: i.due } : {}) }));
   }
 
   // Every change is a function of the current list that returns a new list. With board.update it
   // runs again on newer data when someone else changed the list meanwhile, so nobody's change is lost.
   const add = (item) => (list) => (list.some((i) => i.id === item.id) ? list : [...list, item]);
   const setDone = (id, done) => (list) => list.map((i) => (i.id === id ? { ...i, done } : i));
+  /** The task's day, or none (null). */
+  const setDue = (id, due) => (list) => list.map(({ due: was, ...i }) => (i.id === id ? { ...i, ...(due ? { due } : {}) } : { ...i, ...(was ? { due: was } : {}) }));
   const remove = (id) => (list) => list.filter((i) => i.id !== id);
   const clearDone = (list) => list.filter((i) => !i.done);
 
-  /** One task, ticked off with a press; with its delete button in the opened tile's list (`full`). */
+  /** One task, ticked off with a press; with its day's and its delete button in the opened tile's list (`full`). */
   function row(item, full = true) {
     const li = document.createElement('li');
-    li.className = item.done ? 't-row done' : 't-row';
+    const due = item.done ? null : (item.due ?? null);
+    const now = today();
+    li.className = ['t-row', item.done && 'done', due && due < now && 'late'].filter(Boolean).join(' ');
     const check = document.createElement('button');
     check.type = 'button';
     check.className = 'check';
@@ -126,6 +169,20 @@
     const text = document.createElement('span');
     text.className = 'text';
     text.textContent = item.text;
+    if (due) {
+      const when = document.createElement('span');
+      when.className = 'due';
+      when.textContent = due === now ? T.dueToday : fill(due < now ? T.overdue : T.due, { date: shortDate(due) });
+      text.append(when);
+    }
+    const day = document.createElement('button');
+    day.type = 'button';
+    day.className = 'day';
+    day.dataset.id = item.id;
+    day.innerHTML = CALENDAR;
+    day.title = T.setDay;
+    day.setAttribute('aria-label', fill(T.dayOf, { text: item.text }));
+    day.addEventListener('click', () => openDay(item));
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'delete';
@@ -133,7 +190,7 @@
     del.setAttribute('aria-label', fill(T.deleteTask, { text: item.text }));
     del.addEventListener('click', () => change(remove(item.id)));
     li.append(check, text);
-    if (full) li.append(del);
+    if (full) li.append(...(item.done ? [] : [day]), del);
     return li;
   }
 
@@ -141,6 +198,7 @@
     document.body.classList.toggle('read-only', board.readOnly === true);
     const focused = document.activeElement?.getAttribute('aria-label');
     const focusedIn = document.activeElement?.closest?.('ul')?.id;
+    const focusedDay = document.activeElement?.dataset?.id;
     $('list').replaceChildren(...items.map((item) => row(item)));
     const done = items.filter((i) => i.done).length;
     const open = items.length - done;
@@ -148,7 +206,8 @@
     $('first').replaceChildren(...todo.slice(0, FIRST).map((item) => row(item, false)));
     $('more').hidden = todo.length <= FIRST;
     $('more').textContent = fill(T.more, { n: todo.length - FIRST });
-    if (focused && focusedIn) [...$(focusedIn).querySelectorAll('.check')].find((b) => b.getAttribute('aria-label') === focused)?.focus();
+    if (focusedDay) dayButton(focusedDay)?.focus();
+    else if (focused && focusedIn) [...$(focusedIn).querySelectorAll('.check')].find((b) => b.getAttribute('aria-label') === focused)?.focus();
     // Nothing ever stored: the list is fresh, stays open and invites; used and emptied, the board shows its bar.
     const fresh = board.data === null;
     document.body.classList.toggle('blank', loaded && items.length === 0);
@@ -172,6 +231,30 @@
     const by = board.by;   // who changed the list last
     $('by').hidden = !(by && by.name) || board.byMe;
     $('by').textContent = by && by.name ? fill(T.lastChangedBy, { name: by.name }) : '';
+    if (loaded) sayNow(todo, today());
+  }
+
+  // Lines for Today, each with the local days it is true on: the board shows a line while its window is
+  // open, also on days nobody opens this tile. Plain text of at most 80 characters, at most 30 days ahead;
+  // an overdue task is said again, further on, the next time the tile is shown.
+  const LINES = 3;
+  const LINE_MAX = 80;
+  const AHEAD_DAYS = 30;
+  const localDay = (s, plus = 0) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)) + plus);
+  const plainLine = (text) => {
+    const chars = Array.from(text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim());
+    return chars.length > LINE_MAX ? `${chars.slice(0, LINE_MAX - 1).join('')}…` : chars.join('');
+  };
+
+  function sayNow(open, day) {
+    const latest = localDay(day, AHEAD_DAYS);
+    const lines = [];
+    for (const i of open.filter((one) => one.due).sort((a, b) => a.due.localeCompare(b.due))) {
+      const done = { list: 'items', id: i.id, set: { done: true } };
+      if (i.due >= day) lines.push({ text: plainLine(fill(T.nowDue, { text: i.text })), from: localDay(i.due), until: localDay(i.due, 1), due: i.due, done });
+      lines.push({ text: plainLine(fill(T.nowOverdue, { text: i.text })), from: localDay(i.due, 1), until: latest, due: i.due, done });
+    }
+    board.setNow(lines.filter((line) => line.from < line.until && line.until <= latest).slice(0, LINES)).catch(() => {});
   }
 
   function showError(message) {
@@ -224,6 +307,42 @@
     $('list').scrollTop = $('list').scrollHeight;
   });
 
+  // The day of one task: a form over the opened tile, and the focus back on the task's button.
+  let dayFor = null;
+  const dayButton = (id) => $('list').querySelector(`.day[data-id="${CSS.escape(id)}"]`);
+  function openDay(item) {
+    dayFor = item.id;
+    $('d-title').textContent = item.text;
+    $('d-day').value = item.due ?? '';
+    $('d-none').hidden = !item.due;
+    $('d-error').hidden = true;
+    $('day-sheet').hidden = false;
+    $('d-day').focus();
+  }
+  function closeDay(due) {
+    const id = dayFor;
+    $('day-sheet').hidden = true;
+    dayFor = null;
+    if (due !== undefined) change(setDue(id, due));
+    (dayButton(id) ?? $('input')).focus();
+  }
+  $('day-sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const due = $('d-day').value;
+    // Half a date reads as none: said, so that no day is lost by it.
+    if ($('d-day').validity.badInput || (due && !isDate(due))) {
+      $('d-error').textContent = T.needDay;
+      $('d-error').hidden = false;
+      return;
+    }
+    closeDay(due || null);
+  });
+  $('d-none').addEventListener('click', () => closeDay(null));
+  $('d-cancel').addEventListener('click', () => closeDay());
+  $('day-sheet').addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeDay();
+  });
+
   board.onData((data) => {
     stored = normalize(data);
     loaded = true;
@@ -233,6 +352,7 @@
     pending = pending.filter((own) => !own.stored);   // a stored change is in this data (rarely: the next)
     show();
   });
+  setInterval(render, 30 * 60 * 1000);   // a new day makes a task due, or overdue
 </script>
 </body>
 </html>

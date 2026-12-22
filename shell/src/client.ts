@@ -27,6 +27,8 @@ import {
   type ChatCommandResponse,
   type AudienceUpdate,
   type BoardResponse,
+  type NowDoneResponse,
+  type NowLine,
   type NowLineInput,
   type BoardView,
   type AddressStarted,
@@ -172,6 +174,7 @@ import { withoutTile } from './folders.ts';
 import { errorText, secretNameText } from './i18n/errors.ts';
 import { languageMeant, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
 import { firstFree } from './layout.ts';
+import { sameSaid, withFinished, type TodayDone } from './today.ts';
 import { saidText, toldText, type Told } from './i18n/said.ts';
 import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
 import { accountMark } from './marks.ts';
@@ -296,7 +299,12 @@ export interface ChatEnded {
 }
 
 /** A line of Today the person just hid, for as long as it can be undone: a placed entry, a tile's own line, or the assistant's note. */
-export type TodayHidden = { kind: 'placed'; widget: string } | { kind: 'line'; widget: string; text: string } | { kind: 'note'; at: string };
+export type TodayHidden =
+  | { kind: 'placed'; widget: string }
+  | { kind: 'line'; widget: string; text: string }
+  /** Put off: it is back at `until`, the person's next midnight. */
+  | { kind: 'later'; widget: string; text: string; until: string }
+  | { kind: 'note'; at: string };
 
 /** Where the First steps card is shown from: its heading, the first step (the tiles, also once done), or the workspace's step. */
 export type FirstStepsPart = 'card' | 'tiles' | 'workspace';
@@ -364,6 +372,10 @@ export interface ClientState {
   chatEnded: ChatEnded | null;
   /** The line of Today hidden last, while "Undo" stands: the hub does not know of it yet. */
   todayHidden: TodayHidden | null;
+  /** The lines of Today finished there a moment ago. */
+  todayDone: readonly TodayDone[];
+  /** Why the last press on a line of Today changed nothing, for some seconds. */
+  todayError: unknown;
   /** Why the chat of a tile or a folder asked for from its menu (chatAbout) could not be opened. */
   chatAboutError: string | null;
   /** Server mode: the chats of tiles, loaded with the chat, then kept current. */
@@ -870,12 +882,14 @@ function dataPath(key: string): string {
 }
 
 const EMPTY: DataEntry = { data: null, updatedAt: null, by: null };
-/** How long a line hidden from Today can be brought back. */
+/** How long a line hidden from Today, or finished there, can be brought back. */
 const TODAY_UNDO_MS = 8000;
 /** A tile's lines for Now go to the hub at most this often. */
 const NOW_LINES_GAP_MS = 2000;
 /** A tile's lines as text to compare, without whether the person dismissed one. */
-const linesJson = (lines: readonly NowLineInput[]) => JSON.stringify(lines.map(({ text, from, until, due }) => ({ text, from, until, due })));
+const linesJson = (lines: readonly NowLineInput[]) => JSON.stringify(lines.map(({ text, from, until, due, done }) => ({ text, from, until, due, done })));
+/** After a tile's data changed, the board is asked once more which of its lines are done. */
+const LINES_FOLLOW_MS = 200;
 /** Marks within this long of each other are told in one notice. */
 const MARK_NOTICE_GATHER_MS = 10_000;
 const ERROR_REPORTS_PER_WINDOW = 5;
@@ -1275,6 +1289,8 @@ function firstState(): ClientState {
     chatRuns: {},
     chatEnded: null,
     todayHidden: null,
+    todayDone: [],
+    todayError: null,
     chatAboutError: null,
     tileChats: null,
     playbooks: null,
@@ -1455,6 +1471,7 @@ export class BoardClient implements DataSource {
   stop(): void {
     this.#running = false;
     this.settleToday(true);
+    this.#forgetDone();
     window.clearTimeout(this.#retry);
     window.clearTimeout(this.#urlTimer);
     window.clearTimeout(this.#boardAgain);
@@ -1552,6 +1569,7 @@ export class BoardClient implements DataSource {
     });
     on<{ name: string; data: unknown; updatedAt: string; by?: DataBy }>('data', ({ name, data, updatedAt, by }) => {
       this.#apply(name, { data, updatedAt, by: by ?? null });
+      this.#linesFollow(name);
       if (this.#state.widgetContents?.name === name) void this.loadWidgetContents();
     });
     on<WorkspaceStatus>('workspace', (workspace) => {
@@ -1601,7 +1619,10 @@ export class BoardClient implements DataSource {
         shared: shared ? { widgets: shared.widgets.map((w) => (w.ref === ref ? { ...w, revision } : w)) } : shared,
       });
     });
-    on<{ ref: string; data: unknown; updatedAt: string; by?: DataBy }>('shared-data', ({ ref, data, updatedAt, by }) => this.#apply(ref, { data, updatedAt, by: by ?? null }));
+    on<{ ref: string; data: unknown; updatedAt: string; by?: DataBy }>('shared-data', ({ ref, data, updatedAt, by }) => {
+      this.#apply(ref, { data, updatedAt, by: by ?? null });
+      this.#linesFollow(ref);
+    });
 
     // Agents, sign-in and chat.
     on('agents', () => void this.loadAgents());
@@ -1712,6 +1733,7 @@ export class BoardClient implements DataSource {
     const lost = this.#state.waitingTiles.length > 0;
     for (const write of [...this.#writes]) this.#end(write, new ReplacedError());
     window.clearTimeout(this.#todayTimer);
+    this.#forgetDone();
     window.clearTimeout(this.#urlTimer);
     window.clearTimeout(this.#boardAgain);
     window.clearTimeout(this.#noticesSoon);
@@ -3611,7 +3633,7 @@ export class BoardClient implements DataSource {
    */
   hideInToday(hidden: TodayHidden): void {
     this.settleToday();
-    this.#set({ todayHidden: hidden });
+    this.#set({ todayHidden: hidden, todayError: null });
     this.#todayTimer = window.setTimeout(() => this.settleToday(), TODAY_UNDO_MS);
   }
 
@@ -3623,9 +3645,99 @@ export class BoardClient implements DataSource {
 
   /** "Undo" waits while the person is on it (`true`), and goes a while after they left it. */
   holdToday(held: boolean): void {
+    this.#todayHeld = held;
+    for (const { line } of this.#state.todayDone) this.#leaveLater(line);
     if (!this.#state.todayHidden) return;
     window.clearTimeout(this.#todayTimer);
     if (!held) this.#todayTimer = window.setTimeout(() => this.settleToday(), TODAY_UNDO_MS);
+  }
+
+  // Finishing a line. The hub makes the change at once, so that everyone who sees the tile sees it;
+  // "Undo" asks it to take the change back.
+
+  /** The person is on "Undo", or at the keyboard in Today. */
+  #todayHeld = false;
+  /** When each finished line leaves Today. */
+  readonly #doneTimers = new Map<string, number>();
+  #todayErrorTimer: number | undefined;
+
+  #setDone(line: NowLine, change: Partial<Pick<TodayDone, 'state' | 'undo'>> | null): void {
+    const others = (one: TodayDone) => !sameSaid(one.line, line);
+    const { todayDone } = this.#state;
+    this.#set({ todayDone: change ? todayDone.map((one) => (others(one) ? one : { ...one, ...change })) : todayDone.filter(others) });
+  }
+
+  /** The finished line leaves in a while; not while the person is on "Undo", nor before the hub answered. */
+  #leaveLater(line: NowLine): void {
+    const key = `${line.widget} ${line.text}`;
+    window.clearTimeout(this.#doneTimers.get(key));
+    this.#doneTimers.delete(key);
+    const one = this.#state.todayDone.find((each) => sameSaid(each.line, line));
+    if (!one || one.state === 'sending' || one.state === 'undoing' || (this.#todayHeld && one.state === 'done')) return;
+    this.#doneTimers.set(
+      key,
+      window.setTimeout(() => {
+        this.#doneTimers.delete(key);
+        this.#setDone(line, null);
+      }, TODAY_UNDO_MS),
+    );
+  }
+
+  #forgetDone(): void {
+    for (const timer of this.#doneTimers.values()) window.clearTimeout(timer);
+    this.#doneTimers.clear();
+    window.clearTimeout(this.#todayErrorTimer);
+    window.clearTimeout(this.#linesSoon);
+  }
+
+  #todayFailed(error: unknown): void {
+    window.clearTimeout(this.#todayErrorTimer);
+    this.#set({ todayError: error });
+    this.#todayErrorTimer = window.setTimeout(() => this.#set({ todayError: null }), TODAY_UNDO_MS);
+  }
+
+  /** The person finishes a line of Today: the hub changes the tile as the tile's line says. */
+  async finishInToday(line: NowLine): Promise<void> {
+    const { board, todayDone } = this.#state;
+    if (todayDone.some((one) => sameSaid(one.line, line) && one.state !== 'back')) return;
+    const at = withFinished(board?.nowLines ?? [], todayDone).findIndex((one) => sameSaid(one, line));
+    this.#set({ todayError: null, todayDone: [...todayDone.filter((one) => !sameSaid(one.line, line)), { line, at: Math.max(0, at), state: 'sending', undo: null }] });
+    try {
+      const { undo } = await this.#call<NowDoneResponse>('POST', '/api/now-lines/done', { widget: line.widget, text: line.text });
+      this.#setDone(line, { state: 'done', undo });
+      this.#leaveLater(line);
+    } catch (error) {
+      this.#setDone(line, null);
+      this.#todayFailed(error);
+      void this.refreshBoard();
+    }
+  }
+
+  /** Takes back what finishing the line changed in its tile, and nothing else. */
+  async unfinishInToday(line: NowLine): Promise<void> {
+    const one = this.#state.todayDone.find((each) => sameSaid(each.line, line));
+    if (one?.state !== 'done' || one.undo === null) return;
+    this.#setDone(line, { state: 'undoing' });
+    this.#leaveLater(line);
+    try {
+      await this.#call('POST', '/api/now-lines/undo', { undo: one.undo });
+      // The tile says the line again by itself, a moment later where its page runs: until then it stands here.
+      this.#setDone(line, { state: 'back', undo: null });
+      this.#leaveLater(line);
+    } catch (error) {
+      this.#setDone(line, null);
+      this.#todayFailed(error);
+    }
+    void this.refreshBoard();
+  }
+
+  #linesSoon: number | undefined;
+
+  /** The tile's data changed: which of its lines are done is the hub's to say. */
+  #linesFollow(key: string): void {
+    if (!this.#state.board?.nowLines.some((line) => line.widget === key && line.done)) return;
+    window.clearTimeout(this.#linesSoon);
+    this.#linesSoon = window.setTimeout(() => void this.refreshBoard(), LINES_FOLLOW_MS);
   }
 
   /** The hub learns of the line hidden last; `leaving`: in a request that outlives the page. */
@@ -3645,7 +3757,11 @@ export class BoardClient implements DataSource {
           ? { nowNote: null }
           : hidden.kind === 'placed'
             ? { board: { ...board.board, now: board.board.now.filter((e) => e.widget !== hidden.widget) } }
-            : { nowLines: board.nowLines.map((line) => (line.widget === hidden.widget && line.text === hidden.text ? { ...line, dismissed: true as const } : line)) };
+            : {
+                nowLines: board.nowLines.map((line) =>
+                  sameSaid(line, hidden) ? { ...line, ...(hidden.kind === 'later' ? { later: hidden.until } : { dismissed: true as const }) } : line,
+                ),
+              };
       this.#set({ todayHidden: null, board: { ...board, ...gone } });
     } else this.#set({ todayHidden: null });
     const [method, url, body] =
@@ -3653,7 +3769,7 @@ export class BoardClient implements DataSource {
         ? (['DELETE', '/api/now-note'] as const)
         : hidden.kind === 'placed'
           ? (['DELETE', `/api/now/${encodeURIComponent(hidden.widget)}`] as const)
-          : (['POST', '/api/now-lines/dismiss', { widget: hidden.widget, text: hidden.text }] as const);
+          : (['POST', hidden.kind === 'later' ? '/api/now-lines/later' : '/api/now-lines/dismiss', { widget: hidden.widget, text: hidden.text }] as const);
     if (leaving) {
       void fetch(url, { method, keepalive: true, ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) }).catch(() => {});
       return;

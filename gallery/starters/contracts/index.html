@@ -165,7 +165,8 @@
   // (30 March minus one month), the earlier date is taken, so the date shown is never too late.
   // The tile only calculates from what was typed in, and says so.
   // Now, above the board, says "Mobile phone: last day to cancel is Fri 11 Dec" from 14 days before
-  // that day, and "… today" on the day (board.setNow), for the dates that come first.
+  // that day, and "… today" on the day (board.setNow), for the dates that come first. Each line says
+  // which contract it is about (`done`): a press on the board's tick for it says notice was given.
   const T =/*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   // One rule for a day by which to act, the same in Contracts, Warranties and Papers, so that a nearer
   // day is never marked less than a later one: from 30 days before it, and strongly in its last 7.
@@ -396,8 +397,9 @@
     const lines = [];
     for (const { c, s } of rows) {
       if (s.state !== 'deadline') continue;
-      if (s.cancelBy > day) lines.push({ text: plainLine(fill(T.nowCancelBy, { name: c.name, date: shortDate(s.cancelBy) })), from: localDay(s.cancelBy, -WARN_DAYS), until: localDay(s.cancelBy), due: s.cancelBy });
-      lines.push({ text: plainLine(fill(T.nowCancelToday, { name: c.name })), from: localDay(s.cancelBy), until: localDay(s.cancelBy, 1), due: s.cancelBy });
+      const done = { list: 'contracts', id: c.id, set: { cancelled: true } };
+      if (s.cancelBy > day) lines.push({ text: plainLine(fill(T.nowCancelBy, { name: c.name, date: shortDate(s.cancelBy) })), from: localDay(s.cancelBy, -WARN_DAYS), until: localDay(s.cancelBy), due: s.cancelBy, done });
+      lines.push({ text: plainLine(fill(T.nowCancelToday, { name: c.name })), from: localDay(s.cancelBy), until: localDay(s.cancelBy, 1), due: s.cancelBy, done });
     }
     board.setNow(lines.filter((line) => line.until <= latest).sort((a, b) => a.until - b.until).slice(0, LINES)).catch(() => {});
   }

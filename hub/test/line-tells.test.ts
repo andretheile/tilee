@@ -187,6 +187,36 @@ describe('when a line goes', () => {
     expect(world.log.some((line) => line.startsWith('phone.late @alice todo'))).toBe(true);
   });
 
+  it('not a line whose matter is done before its time, nor one put off until tomorrow a second time', async () => {
+    await paired(82007);
+    await phone('todo');
+    expect((await world.api('PUT', '/api/data/todo', { as: 'alice', body: { items: [{ id: 'a', done: false }, { id: 'b', done: false }] } })).status).toBe(200);
+    const done = (id: string) => ({ list: 'items', id, set: { done: true } });
+    const start = now() + 10 * MINUTE;
+    await pageSays('todo', [
+      { text: 'Pay the rent', from: iso(start), until: iso(start + 48 * 60 * MINUTE), done: done('a') },
+      { text: 'Ring Ben', from: iso(start), until: iso(start + 48 * 60 * MINUTE), done: done('b') },
+    ]);
+    // The assistant ticks one, and the tile's page does not run.
+    expect((await world.api('PUT', '/api/data/todo', { token: 'alice', body: { items: [{ id: 'a', done: true }, { id: 'b', done: false }] } })).status).toBe(200);
+    skew = 10 * MINUTE + 1000;
+    await tick();
+    expect(await toPhone(82007)).toEqual(['Tile "Todo": Ring Ben']);
+    const off = await world.api<{ until: string }>('POST', '/api/now-lines/later', { as: 'alice', body: { widget: 'todo', text: 'Ring Ben' } });
+    expect(off.status).toBe(200);
+    expect((await board()).nowLines.find((line) => line.text === 'Ring Ben')).toMatchObject({ later: off.body.until });
+    skew = Date.parse(off.body.until) - Date.now() + MINUTE;
+    // The tile says its lines again that day, as its page does when the board is opened.
+    await pageSays('todo', [{ text: 'Ring Ben', from: iso(start), until: iso(start + 47 * 60 * MINUTE), done: done('b') }]);
+    await tick();
+    expect((await board()).nowLines.map((line) => [line.text, line.later, line.tick])).toEqual([['Ring Ben', undefined, 'open']]);
+    expect(await toPhone(82007)).toEqual(['Tile "Todo": Ring Ben']);
+    // What was unticked again is no news either.
+    expect((await world.api('PUT', '/api/data/todo', { token: 'alice', body: { items: [{ id: 'a', done: false }, { id: 'b', done: false }] } })).status).toBe(200);
+    await tick();
+    expect(await toPhone(82007)).toEqual(['Tile "Todo": Ring Ben']);
+  });
+
   it('a script’s line goes too, without a page or a workspace online', async () => {
     await paired(81012);
     expect((await phone('todo')).status).toBe(200);

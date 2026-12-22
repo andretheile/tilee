@@ -6,13 +6,16 @@
 import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
-import type { Env } from './auth.ts';
+import { authEnded, writerOfRequest, type Env } from './auth.ts';
 import type { HubContext } from './context.ts';
 import { connectorMayData } from './connectors-api.ts';
 import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
+import { ownerFull } from './data-write.ts';
 import { apiError, readBody, bodyMax } from './http.ts';
+import type { ItemWriter, NotChanged } from './item-write.ts';
 import { RateLimiter } from './limiter.ts';
 import { boardNowLines } from './now.ts';
+import { finishLine, putLineOff, unfinishLine } from './now-done.ts';
 import { audienceViewers, sharedWidget } from './shares.ts';
 import {
   manifestTitle,
@@ -25,9 +28,12 @@ import {
   WIDGET_NAME_PATTERN,
   WIDGET_REF_PATTERN,
   type NowBy,
+  type NowDoneResponse,
+  type NowLine,
   type NowNote,
   type NowRead,
   type NowResponse,
+  type ShareAccess,
 } from './shared/types.ts';
 
 /** A browser's clock (or a connector's computer's) may run this far ahead of the hub's when a tile counts its 30 days. */
@@ -134,7 +140,7 @@ export interface TodayTile {
  */
 export async function todayOf(ctx: HubContext, user: string): Promise<{ lines: NowRead['lines']; tiles: Map<string, TodayTile>; known: boolean }> {
   const { board, widgets, problems } = await ctx.boards.load(user, 'draft');
-  const shown: Record<string, unknown> = { ...widgets };
+  const shown = new Map<string, ShareAccess>(Object.keys(widgets).map((widget) => [widget, 'edit']));
   const tiles = new Map<string, TodayTile>();
   // Named in the account's language: what the phone is told, and what a run reads.
   const lang = ctx.server?.accounts.language(user) ?? 'en';
@@ -148,10 +154,10 @@ export async function todayOf(ctx: HubContext, user: string): Promise<{ lines: N
     if (ref.owner === user) continue;
     const target = await sharedWidget(ctx, user, ref.owner, ref.name);
     if (!target) continue;
-    shown[widget] = target;
+    shown.set(widget, target.access);
     tiles.set(widget, { title: manifestTitle(target.manifest, lang), owner: target.owner.name });
   }
-  const lines = boardNowLines(ctx, user, board.pinned, shown, false).map((line) => {
+  const lines = boardNowLines(ctx, user, board.pinned, (widget) => shown.get(widget) ?? null, false).map((line) => {
     const owner = tiles.get(line.widget)?.owner;
     return owner === undefined ? line : { ...line, owner };
   });
@@ -159,12 +165,21 @@ export async function todayOf(ctx: HubContext, user: string): Promise<{ lines: N
   return { lines, tiles, known: !problems.some((p) => p.message === NO_SNAPSHOT_MESSAGE) };
 }
 
+/**
+ * The lines as a run or an app reads them: those the person sees in Today, and those they hid, a line
+ * put off until tomorrow being hidden for today. What is done is not in it, nor how a line is finished,
+ * which is the person's press alone.
+ */
+function asRead(lines: NowRead['lines']): NowRead['lines'] {
+  return lines.filter((line) => line.tick !== 'made').map(({ done, tick, tomorrow, later, ...line }): NowLine & { owner?: string } => (later === undefined ? line : { ...line, dismissed: true }));
+}
+
 export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
   const { nowZone, nowLines, bus } = ctx;
   const changed = (user: string) => bus.publish(user, { event: 'now', data: {} });
   app.get('/api/now', async (c) => {
     const user = c.get('user');
-    return c.json({ entries: nowZone.list(user), note: nowZone.note(user), lines: (await todayOf(ctx, user)).lines } satisfies NowRead);
+    return c.json({ entries: nowZone.list(user), note: nowZone.note(user), lines: asRead((await todayOf(ctx, user)).lines) } satisfies NowRead);
   });
 
   // The assistant's note at the top of Today (bin/board now note, now remove-note): written by a run
@@ -246,9 +261,11 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     return widget;
   };
   const small = bodyMax(4 * 1024, 'the body may have at most 4 KB');
+  // Three lines, each with how it is done.
+  const saying = bodyMax(16 * 1024, 'the body may have at most 16 KB');
   const widgetField = z.string({ error: 'widget is the tile whose lines these are' }).max(100);
 
-  app.put('/api/now-lines', small, async (c) => {
+  app.put('/api/now-lines', saying, async (c) => {
     const body = await readBody(c, z.object({ widget: widgetField, lines: z.unknown() }));
     if (body instanceof Response) return body;
     const widget = await lineWidget(c, body.widget);
@@ -284,13 +301,68 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({});
   });
 
+  // Finishing a line, taking that back, and putting a line off until tomorrow (now-done.ts): the
+  // person's press in the page alone, never a token, a run or an app. The page names the line; what is
+  // written is what the hub stored for it.
+  const lineField = z.object({ widget: widgetField, text: z.string({ error: 'text is the line' }).max(NOW_LINE_TEXT_MAX * 4) });
+  const pressed = async <T>(c: Context<Env>, schema: z.ZodType<T>): Promise<T | Response> => notFromPage(c) ?? (await readBody(c, schema));
+  const presser = (c: Context<Env>): ItemWriter => ({ person: c.get('user'), writer: writerOfRequest(c), signedIn: () => c.get('stillAuthorized')() });
+  const notChanged = (c: Context<Env>, reason: NotChanged | 'no_line' | 'not_kept' | 'owner_full'): Response => {
+    switch (reason) {
+      case 'ended':
+        return authEnded(ctx, c);
+      case 'no_line':
+        return apiError(c, 409, 'line_changed', 'Today holds no such line any more; open the tile');
+      case 'not_kept':
+        return apiError(c, 404, 'line_not_kept', 'this can no longer be undone from Today');
+      case 'not_shared':
+        return apiError(c, 404, 'not_found', 'this widget is not shared with you');
+      case 'read_only':
+        return apiError(c, 403, 'read_only', 'this widget is shared with you to view, not to change');
+      case 'full':
+        return apiError(c, 413, 'storage_full', ownerFull(ctx.store.usage(c.get('user'))));
+      case 'owner_full':
+        return apiError(c, 413, 'owner_full', "the widgets of this one's owner have reached what this server keeps for them, so this was not saved; the owner has to make room first");
+      case 'too_large':
+        return apiError(c, 413, 'payload_too_large', 'data must be at most 1 MB of JSON');
+      case 'busy':
+        return apiError(c, 409, 'tile_busy', 'others are changing this tile right now; try again in a moment');
+      case 'gone':
+      case 'made':
+      case 'changed':
+        return apiError(c, 409, 'line_changed', 'the tile no longer holds what this line is about as it was; open the tile');
+    }
+  };
+  app.post('/api/now-lines/done', small, async (c) => {
+    const body = await pressed(c, lineField);
+    if (body instanceof Response) return body;
+    const done = await finishLine(ctx, presser(c), body.widget, body.text);
+    return done.ok ? c.json({ undo: done.undo } satisfies NowDoneResponse) : notChanged(c, done.reason);
+  });
+  app.post('/api/now-lines/undo', small, async (c) => {
+    const body = await pressed(c, z.object({ undo: z.string({ error: 'undo is what finishing the line answered' }).max(40) }));
+    if (body instanceof Response) return body;
+    const undone = await unfinishLine(ctx, presser(c), body.undo);
+    return undone.ok ? c.json({}) : notChanged(c, undone.reason);
+  });
+  app.post('/api/now-lines/later', small, async (c) => {
+    const body = await pressed(c, lineField);
+    if (body instanceof Response) return body;
+    const user = c.get('user');
+    const off = await putLineOff(ctx, user, body.widget, body.text);
+    if (off === 'no_line') return notChanged(c, off);
+    if (off === 'last_day') return apiError(c, 409, 'last_day', 'nothing of this line is left to show tomorrow');
+    changed(user);
+    return c.json(off);
+  });
+
   // A tile's own lines from its refresh or connect script or its job (bin/board now say): the
   // workspace's runner passes them on with the workspace token, for the script's own tile alone
   // (scriptMay in runner/src/board-socket.ts), and a connector for a tile it runs. Not a page, not
   // a run of an agent (runTokenMay). The same checks as a page's lines; kept as the tile's, apart
   // from its page's, and its owner and everyone it is shared with hear of a change.
   const scriptLines = new RateLimiter(TILE_LINES_PER_MINUTE, 60_000, Date.now, 10_000, 'forget');
-  app.put('/api/tile-lines/:widget', small, async (c) => {
+  app.put('/api/tile-lines/:widget', saying, async (c) => {
     const auth = c.get('auth');
     if (auth !== 'token' && auth !== 'connector' && auth !== 'local') {
       return apiError(c, 403, 'script_only', "these are the lines a tile's script or job says (bin/board now say); a page says its own through board.setNow");

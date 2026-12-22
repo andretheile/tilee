@@ -16,6 +16,7 @@ import { chromium } from '@playwright/test';
 import { injectSdk, sdkScriptTag } from '../../hub/src/sdk.ts';
 import { themeBase, themeTokenSet } from '../../hub/src/shared/theme.ts';
 import { replaceHosts, scriptSources } from '../../hub/src/tile-library-rules.ts';
+import { itemChangeOf, makeItemChange } from '../../rules/item-change.ts';
 
 export const SHELL_ORIGIN = 'http://shell.test';
 export const WIDGET_ORIGIN = 'http://widgets.test';
@@ -373,6 +374,15 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
       await context.close();
     },
   };
+}
+
+/** What a press on the board's tick for a line of Today leaves in the tile's data: the hub's own change (rules/item-change.ts). */
+export function pressed(data, done, day = TODAY) {
+  const { change, error } = itemChangeOf(done, ['$today']);
+  if (error) throw new Error(error);
+  const made = makeItemChange(data, change, { $today: day });
+  if (typeof made === 'string') throw new Error(`the line's change is ${made}`);
+  return made.data;
 }
 
 /** Waits until fn() returns something truthy, or fails after `timeout` ms. */
