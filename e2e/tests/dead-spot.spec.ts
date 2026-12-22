@@ -326,6 +326,7 @@ test('a list that its last tick leaves empty is not collapsed while the tick wai
     const frame = frameOf(page, widget);
     await expect(frame.locator('#n')).toBeVisible();
     await page.context().setOffline(true);
+    if (page === bob.page) await putToUse(tile);
     await frame.locator('#inc').click();
     await expect(tile.getByTestId('tile-changes-wait')).toBeVisible();
     // Its page says that it has nothing to show any more.
