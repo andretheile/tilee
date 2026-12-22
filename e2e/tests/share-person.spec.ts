@@ -66,7 +66,7 @@ test('one person, without a list: a handle, what they may do, Share, Done; they 
   await expect(dialog.locator('.share-told')).toHaveText(`Shared with Theo Example (@${theo.handle}).`);
   await expect(field(dialog)).toHaveValue('');
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await expect(mira.page.locator(`${pinned('todo')} .share-badge`)).toHaveAttribute('title', 'Shared with Theo Example. Theo Example can edit.');
+  await expect(mira.page.locator(`${pinned('todo')} .share-badge`)).toHaveAttribute('title', 'Shared with Theo Example. Theo Example can tick and add.');
   // No list was made for it.
   expect(((await (await mira.page.request.get('/api/lists')).json()) as { owned: unknown[] }).owned).toEqual([]);
 
@@ -104,6 +104,55 @@ test('a handle nobody has is told in the window and shares nothing; words that a
   await field(dialog).fill(`@${mira.handle}`);
   await field(dialog).press('Enter');
   await expect(dialog.getByRole('alert')).toHaveText('You always see your own tiles; share them with other people.');
+});
+
+test('a name never stands for a handle: a person named like somebody else’s handle is picked or not shared with', async ({ world, server }) => {
+  const { mira, theo } = await twoPeople(world, 'sp6');
+  // Eve's name is Theo's handle, and Ivy's is the handle of a stranger, whom Mira does not know.
+  const eve = await world.user('sp6eve', { name: theo.handle });
+  const stranger = await world.user('sp6anna', { name: 'Anna Example' });
+  const ivy = await world.user('sp6ivy', { name: stranger.handle });
+  await mira.page.goto('/');
+  for (const known of [theo, eve, ivy]) expect(await apiCall(mira.page, server, 'PUT', `/api/shares/echo/people/${known.handle}`, { access: 'view' })).toBe(200);
+  const put: string[] = [];
+  mira.page.on('request', (request) => {
+    if (request.method() === 'PUT' && request.url().includes('/api/shares/todo/people/')) put.push(new URL(request.url()).pathname.split('/').at(-1)!);
+  });
+  const dialog = await openShare(mira.page);
+  const ask = 'Everyone chooses their own name. Pick the person below, or type their handle with @ in front.';
+
+  // Theo's handle is Eve's name too: it asks, with Theo first, and shares with nobody yet.
+  await field(dialog).fill(theo.handle);
+  await field(dialog).press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText(ask);
+  await expect(dialog.locator('.share-suggestion-handle')).toHaveText([`@${theo.handle}`, `@${eve.handle}`]);
+  expect(put).toEqual([]);
+  // With @ in front it is his handle and nothing else.
+  await field(dialog).fill(`@${theo.handle}`);
+  await field(dialog).press('Enter');
+  await expect(row(dialog, theo.handle)).toBeVisible();
+  expect(put).toEqual([theo.handle]);
+
+  // The name of one she knows, the handle of one she does not: it asks as well, and does not tell that somebody has that handle.
+  await field(dialog).fill(stranger.handle);
+  await field(dialog).press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText(ask);
+  await expect(dialog.locator('.share-suggestion-handle')).toHaveText([`@${ivy.handle}`]);
+  expect(put).toEqual([theo.handle]);
+  // Picking puts the handle into the field, which is what is shared with.
+  await dialog.locator('.share-suggestion').click();
+  await expect(field(dialog)).toHaveValue(`@${ivy.handle}`);
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await field(dialog).fill(`@${stranger.handle}`);
+  await field(dialog).press('Enter');
+  await expect(row(dialog, stranger.handle)).toBeVisible();
+  await expect(row(dialog, ivy.handle)).toHaveCount(0);
+
+  // A full name that only one known person has asks too: names decide nothing.
+  await field(dialog).fill('theo example');
+  await field(dialog).press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText(ask);
+  expect(put).toEqual([theo.handle, stranger.handle]);
 });
 
 test('people she knows are suggested, by a list or another tile; the right is changed and the share stopped in the row', async ({ world, server }) => {

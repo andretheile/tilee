@@ -43,13 +43,23 @@ export function knownPeople(state: ClientState): AccountUser[] {
 
 const handleOf = (text: string) => text.trim().replace(/^@/, '').toLowerCase();
 
-/** Who is meant: the handle typed, or the one known person of exactly this name; null for words no handle can be. */
-function whoIsMeant(text: string, known: readonly AccountUser[]): string | null {
+/** Who is meant by what was typed: a handle, or a name to pick from, or nobody that a handle could be. */
+type Meant = { handle: string } | { pick: AccountUser[] } | null;
+
+/**
+ * Only a handle says who is meant. Everyone chooses their own name, also one that is somebody else's
+ * handle, so a name decides nothing: the user picks the person, whose handle then stands in the field.
+ * It asks from what the page knows alone, so it does not tell whether a stranger has that handle.
+ */
+function whoIsMeant(text: string, known: readonly AccountUser[]): Meant {
   const wanted = text.trim().toLowerCase();
-  const named = known.filter((person) => person.name.toLowerCase() === wanted);
-  if (named.length === 1) return named[0]!.id;
   const handle = handleOf(text);
-  return handle === '' || /\s/.test(handle) ? null : handle;
+  if (!wanted.startsWith('@')) {
+    const named = known.filter((person) => person.id !== handle && person.name.trim().toLowerCase() === wanted);
+    // Whoever has it as their handle stands first.
+    if (named.length > 0) return { pick: [...known.filter((person) => person.id === handle), ...named] };
+  }
+  return handle === '' || /\s/.test(handle) ? null : { handle };
 }
 
 function matching(text: string, known: readonly AccountUser[]): AccountUser[] {
@@ -71,7 +81,7 @@ export function unknownSentence(): string {
 interface PersonFieldProps {
   /** Whom to suggest: people the user knows and does not share this with yet. */
   suggest: readonly AccountUser[];
-  /** Everyone the user knows, so that a name typed in full is understood. */
+  /** Everyone the user knows, so that a name typed in full asks which person is meant. */
   known: readonly AccountUser[];
   disabled: boolean;
   /** Shares with them; it rejects with the hub's error. */
@@ -88,19 +98,27 @@ export function PersonField({ suggest, known, disabled, onShare, action, field }
   const [access, setAccess] = useState<ShareAccess>('view');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const suggestions = matching(text, suggest);
+  // Asked which person is meant: they stay to pick from until something else is typed.
+  const [asked, setAsked] = useState<AccountUser[]>([]);
+  const suggestions = asked.length > 0 ? asked : matching(text, suggest);
+  const type = (next: string) => {
+    setText(next);
+    setFailed(null);
+    setAsked([]);
+  };
   const share = async () => {
-    const who = whoIsMeant(text, known);
-    if (who === null) {
-      setFailed(unknownSentence());
+    const meant = whoIsMeant(text, known);
+    if (meant === null || 'pick' in meant) {
+      setAsked(meant?.pick ?? []);
+      setFailed(meant === null ? unknownSentence() : t('Everyone chooses their own name. Pick the person below, or type their handle with @ in front.'));
       field.current?.focus();
       return;
     }
     setBusy(true);
     setFailed(null);
     try {
-      await onShare(who, access);
-      setText('');
+      await onShare(meant.handle, access);
+      type('');
       setAccess('view');
     } catch (error) {
       setFailed(whyNot(error));
@@ -135,10 +153,7 @@ export function PersonField({ suggest, known, disabled, onShare, action, field }
         disabled={disabled}
         aria-invalid={failed !== null || undefined}
         aria-describedby={failed ? `${id}-why` : undefined}
-        onChange={(event) => {
-          setText(event.target.value);
-          setFailed(null);
-        }}
+        onChange={(event) => type(event.target.value)}
       />
       {failed && (
         <p className="form-error" role="alert" id={`${id}-why`}>
@@ -154,8 +169,7 @@ export function PersonField({ suggest, known, disabled, onShare, action, field }
               className="share-suggestion"
               data-handle={person.id}
               onClick={() => {
-                setText(`@${person.id}`);
-                setFailed(null);
+                type(`@${person.id}`);
                 // The next thing to choose is what they may do.
                 document.getElementById(`${id}-view`)?.focus();
               }}
