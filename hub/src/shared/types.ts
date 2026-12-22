@@ -3810,7 +3810,7 @@ export interface ChatMessage {
   /** On an agent's answer, a routine's report included: the tiles whose contents its run changed, at most three. */
   contents?: RunContents[];
   /**
-   * On an answer of a chat run that ended well: what the agent suggests the person would likely say
+   * On an answer of a run that ended well, a routine's report included: what the agent suggests the person would likely say
    * next (`bin/board suggest`), at most three, each one line of at most 80 characters. The page
    * shows them as buttons under the newest answer of its chat only, and a press sends exactly that
    * text as the person's message.

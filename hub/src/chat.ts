@@ -24,6 +24,7 @@ import { oneLine } from '@tilee/rules/text';
 import { CHANGE_LISTS_MAX, CHANGE_NAME_MAX } from '@tilee/rules/data-changes';
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { chatContext, routineContext, saysNothing, type PhoneChat } from './chat-context.ts';
 import { choicesFor, INTERNET_DEFAULTS, isModelName, MODEL_DEFAULTS, type ModelSettings } from './models.ts';
 import { cannotSentence, plain, reported, say, sentences, storedSaid, type HubCode, type Sentence } from './said.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
@@ -350,6 +351,8 @@ interface ChatHubOptions {
   tileChatContext?(user: string, key: string): { title: string; folder: boolean; widgets: string[] | null; playbooks: string[]; introduced: string | null } | null;
   /** Whose notes a run of `mode` assistant uses: by its tile chat's key (null: the board's chat), and by its routine's id. */
   notesFor?(user: string, key: string | null, routine: string | null): RunNotes;
+  /** The user's tile chats whose reports arrive on their phone in the same chat as the board's assistant: those without a topic of their own there. */
+  phoneChats?(user: string): PhoneChat[];
   /** The run that started in `session` was told which tile its chat is about. */
   tileChatIntroduced?(user: string, widget: string, session: string): void;
   /** A tile chat's run was found waiting after its tile chat had gone; the files its messages carried, to delete. */
@@ -611,14 +614,6 @@ function policyText(label: string): Sentence {
 /** Whether the runner gave a run more internet than it was asked to. */
 function moreThanAsked(asked: InternetLevel, given: InternetLevel): boolean {
   return given !== asked && !stricterLevel(given, asked);
-}
-
-/**
- * Whether a quiet routine's answer says there is nothing to tell: empty, or
- * the single word NOTHING, which an agent may still wrap in markdown or end with a full stop.
- */
-function saysNothing(answer: string): boolean {
-  return /^[\s*_`"']*(?:NOTHING[\s*_`"'.!]*)?$/.test(answer);
 }
 
 /**
@@ -1379,6 +1374,21 @@ export class ChatHub {
     this.#db
       .prepare('UPDATE chat_runs SET model = ?, effort = ?, internet = ?, internet_given = NULL, internet_note = NULL WHERE id = ? AND user_id = ?')
       .run(setting.model, setting.effort, internet?.internet ?? null, next.id, user);
+    // Whose notes it uses, by the board as it is now: a folder may have got or lost a tile.
+    const notes = mode === 'assistant' ? this.#options.notesFor?.(user, tile, next.origin === 'routine' ? next.routine_id : null) : undefined;
+    // What was said in the conversation and its session has not seen (chat-context.ts), but for a message sent as it is.
+    if (mode === 'assistant' && origin === 'chat' && next.raw !== 1) {
+      const phone = !tile && this.#via(user, next.message_id) === 'telegram' ? (this.#options.phoneChats?.(user) ?? []) : null;
+      const context = chatContext(this.#db, user, { conversation, agent: agentName, message: next.message_id }, phone, this.#now());
+      if (context) prompt = `${context}\n${prompt}`;
+    } else if (origin === 'routine' && next.routine_id) {
+      // A tile's routine that answers in the board's chat, since its tile has none, reads no notes of
+      // another tile, and so not what another tile's routine wrote there either.
+      const own = tile ? null : (notes?.own ?? null);
+      const closed = (routine: string) => own !== null && this.#options.notesFor?.(user, null, routine).own !== own;
+      const context = routineContext(this.#db, user, { conversation, routine: next.routine_id }, closed);
+      if (context) prompt = `${prompt}\n\n${context}`;
+    }
     // The first run of a tile chat's agent session that really starts says which tile it is about:
     // not a message sent to the agent as it is (it goes as typed), and not while the tile is off the
     // board (the first run after it is back says it then).
@@ -1398,8 +1408,6 @@ export class ChatHub {
     const carried = attachmentsOf(source?.attachments ?? null) ?? [];
     const attachments = carried.length > 0 ? (this.#options.uploads?.(user, carried) ?? []) : [];
     const language = this.#options.language?.(user) ?? null;
-    // Whose notes it uses, by the board as it is now: a folder may have got or lost a tile.
-    const notes = mode === 'assistant' ? this.#options.notesFor?.(user, tile, next.origin === 'routine' ? next.routine_id : null) : undefined;
     const sent = triggers.send(user, {
       type: 'agent-run',
       run: next.id,
@@ -1560,16 +1568,16 @@ export class ChatHub {
   }
 
   /**
-   * A chat run suggests what the person would likely say next: at most three texts, each a message
-   * as it stands (checked by the caller, nextStepProblem); a second call replaces the first. None
-   * where nobody can press them: a routine's run (`routine`), and a run whose message came through a
-   * channel, whose answer goes back there (`channel`, with the channel).
+   * A run suggests what the person would likely say next: at most three texts, each a message
+   * as it stands (checked by the caller, nextStepProblem); a second call replaces the first. A
+   * routine's stand under its report, since the chat is told what the report said (chat-context.ts).
+   * None where nobody can press them: a run whose message came through a channel, whose answer goes
+   * back there (`channel`, with the channel).
    */
-  suggestNext(user: string, id: string, texts: readonly string[]): { result: 'ok' | 'not_found' | 'ended' } | { result: 'routine' } | { result: 'channel'; channel: ChannelName } {
+  suggestNext(user: string, id: string, texts: readonly string[]): { result: 'ok' | 'not_found' | 'ended' } | { result: 'channel'; channel: ChannelName } {
     const row = this.#run(user, id);
     if (!row) return { result: 'not_found' };
     if (row.status !== 'running') return { result: 'ended' };
-    if (row.origin === 'routine') return { result: 'routine' };
     const channel = this.#via(user, row.message_id);
     if (channel) return { result: 'channel', channel };
     const next = texts.slice(0, NEXT_STEPS_MAX);
@@ -1708,8 +1716,8 @@ export class ChatHub {
     const suggestion = suggestionOf(row.suggestion);
     const under = answerPartsOf(row.offers);
     const offers = under.offers;
-    // The next steps of a run that ended well, from the chat (suggestNext).
-    const next = status === 'done' && row.origin === 'chat' ? under.next : undefined;
+    // The next steps of a run that ended well (suggestNext).
+    const next = status === 'done' ? under.next : undefined;
     const text = quiet && saysNothing(answer) ? '' : answer;
     // What a channel is told of this run's end.
     let told: string | null = null;

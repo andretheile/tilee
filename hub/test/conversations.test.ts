@@ -437,14 +437,15 @@ describe('next steps under an answer (bin/board suggest)', () => {
     expect((await end(run)).status).toBe(200);
   });
 
-  it('says where nobody can press them: a routine\'s run, and an answer that goes back to a channel', async () => {
+  it('stand under a routine\'s report too; says where nobody can press them, in an answer that goes back to a channel', async () => {
     const made = await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look.', schedule: { kind: 'daily', times: ['07:00'] } } });
     const before = runTriggers().length;
     const started = await world.api('POST', `/api/routines/${made.body.id}/run`, { as: 'alice' });
     const routine = await nextRun(before + 1);
     expect(routine.run).toBe(started.body.run.id);
-    expect((await suggest(routine.run, routine.runToken, ['Show me more'])).body).toEqual({ shown: false, reason: 'routine' });
+    expect((await suggest(routine.run, routine.runToken, ['Show me more'])).body).toEqual({ shown: true });
     expect((await end(routine.run, { text: 'The day ahead.' })).status).toBe(200);
+    expect(await lastAnswer()).toMatchObject({ text: 'The day ahead.', next: ['Show me more'] });
 
     const count = runTriggers().length + 1;
     const posted = world.hub.context.server!.chat.post('alice', 'assistant', 'What is on today?', 'claude', null, [], 'telegram');
