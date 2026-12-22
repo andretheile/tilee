@@ -1,7 +1,7 @@
 // The help, in the browser: /help and its German twin /hilfe, signed out and
 // signed in, in both languages and in light and dark; every part in its group in a few lines, with
 // the way to its own page, and every part's address bringing that part into view; the pages of the
-// parts, their list of all parts and the ways between them; the parts that depend
+// parts, their list of all parts, their headings, the ways between them and the search; the parts that depend
 // on the server, on servers with and without mail, Telegram, open registration, a workspace on one's
 // own computer, passkeys, pages and a privacy notice, and on one whose answer the page could
 // not get; no request that needs a session; the account menu's entry, and the "?" of the pages
@@ -237,6 +237,7 @@ test('a part’s page holds everything about it, at an address of its own, with 
   const requests = apiRequests(page);
   const title = page.getByRole('heading', { level: 1 });
   const menu = page.getByTestId('help-menu');
+  const headings = page.getByTestId('help-headings');
   // Every part's page, opened by its address, in both languages: its heading, its text, and its place in the list.
   for (const base of ['/help', '/hilfe'] as const) {
     if (base === '/hilfe') await page.getByTestId('language-link').click();
@@ -245,7 +246,7 @@ test('a part’s page holds everything about it, at an address of its own, with 
     for (const id of HELP_PARTS) {
       await openHelp(page, `${base}/${id}`);
       await expect(title).toHaveText(titles[id]);
-      await expect(page).toHaveTitle(new RegExp(`^${titles[id]} · `));
+      await expect(page).toHaveTitle(new RegExp(`^${titles[id]} · ${base === '/help' ? 'Documentation' : G('Documentation')} · `));
       expect((await page.locator(`[data-topic="${id}"]`).textContent())!.length, id).toBeGreaterThan(100);
       await expect(menu.getByRole('link')).toHaveText(HELP_PARTS.map((other) => titles[other]));
       await expect(menu.locator('[aria-current="page"]')).toHaveText(titles[id]);
@@ -261,24 +262,42 @@ test('a part’s page holds everything about it, at an address of its own, with 
   await expect(title).toHaveText(EN.account);
   await expect(title).toBeFocused();
   await expect(title).toBeInViewport();
-  await page.getByTestId('help').getByRole('link', { name: 'All topics' }).click();
+  await page.getByRole('banner').getByRole('link', { name: 'Help', exact: true }).click();
   await expect(page).toHaveURL(/\/help#account$/);
   await expect(page.locator('#help-account')).toBeFocused();
   await expect(page.locator('#help-account')).toBeInViewport();
 
-  // On: by the list, by what says more, and to the next part; the last one has none.
+  // The page's headings beside it, each leading to its place and having an address to send to someone.
+  await openHelp(page, '/help/sharing');
+  const listed = await headings.getByRole('link').allTextContents();
+  expect(listed.length).toBeGreaterThan(3);
+  await expect(page.locator('[data-topic="sharing"]').getByRole('heading', { level: 2 })).toHaveText(listed);
+  await headings.getByRole('link', { name: 'Asking the others' }).click();
+  await expect(page).toHaveURL(/\/help\/sharing#asking$/);
+  await expect(page.getByRole('heading', { name: 'Asking the others' })).toBeFocused();
+  await openHelp(page, '/hilfe/account#leaving');
+  await expect(page.locator('#help-leaving')).toBeFocused();
+  await expect(page.locator('#help-leaving')).toBeInViewport();
+
+  // On: by the list, by what says more, and to the parts before and after; the first and the last have one of them.
   await openHelp(page, '/help/arranging');
   await menu.getByRole('link', { name: EN.chats }).click();
   await expect(title).toHaveText(EN.chats);
   await page.locator('.help-see').getByRole('link', { name: EN.agent }).click();
   await expect(page).toHaveURL(/\/help\/agent$/);
   await expect(title).toHaveText(EN.agent);
-  await page.getByRole('link', { name: `Next topic: ${EN['own-computer']}` }).click();
+  await page.getByRole('link', { name: `Next topic ${EN['own-computer']}` }).click();
   await expect(title).toHaveText(EN['own-computer']);
-  await page.goBack();
+  await expect(title).toBeFocused();
+  await page.getByRole('link', { name: `Previous topic ${EN.agent}` }).click();
   await expect(title).toHaveText(EN.agent);
+  await page.goBack();
+  await expect(title).toHaveText(EN['own-computer']);
+  const steps = page.getByRole('navigation', { name: 'More topics' }).getByRole('link');
+  await openHelp(page, `/help/${HELP_PARTS[0]!}`);
+  await expect(steps).toHaveText([`Next topic ${EN[HELP_PARTS[1]!]}`]);
   await openHelp(page, `/help/${HELP_PARTS.at(-1)!}`);
-  await expect(page.getByRole('link', { name: /^Next topic/ })).toHaveCount(0);
+  await expect(steps).toHaveText([`Previous topic ${EN[HELP_PARTS.at(-2)!]}`]);
 
   // An address below the help's that names no part shows the short help.
   await openHelp(page, '/help/nothing-here');
@@ -286,13 +305,82 @@ test('a part’s page holds everything about it, at an address of its own, with 
   expect([...new Set(requests)]).toEqual(['/api/signin/options']);
 });
 
+test('the search goes over the text of every page, in both languages, with a press and with the keyboard, and leads to the place it found', async ({ world }) => {
+  const page = await world.anonymous();
+  const requests = apiRequests(page);
+  const title = page.getByRole('heading', { level: 1 });
+  const field = page.getByRole('searchbox', { name: 'Search the help' });
+  const hits = page.getByTestId('help-search').getByRole('link');
+  await openHelp(page);
+  await expect(hits).toHaveCount(0);
+  await field.fill('public link');
+  await expect(hits.first()).toContainText(`${EN.sharing} › A public link`);
+  await expect(hits.first().locator('mark')).toHaveText(/public/i);
+  await hits.first().click();
+  await expect(page).toHaveURL(/\/help\/sharing#public-link$/);
+  await expect(title).toHaveText(EN.sharing);
+  await expect(page.locator('#help-public-link')).toBeFocused();
+  await expect(page.locator('#help-public-link')).toBeInViewport();
+  await expect(hits).toHaveCount(0);
+
+  // On the same page: to another of its places, and to its top.
+  await field.fill('ask the others');
+  await hits.filter({ hasText: 'Asking the others' }).click();
+  await expect(page).toHaveURL(/\/help\/sharing#asking$/);
+  await expect(page.locator('#help-asking')).toBeFocused();
+  await field.fill(EN.sharing);
+  await hits.filter({ hasText: /^Sharing(?! ›)/ }).click();
+  await expect(title).toBeFocused();
+  await expect(title).toBeInViewport();
+
+  // The keyboard: the arrow keys go through what was found and back to the field, Escape empties it, Enter opens the first.
+  await field.fill('folder');
+  await expect(hits.first()).toBeVisible();
+  await field.press('ArrowDown');
+  await expect(hits.first()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(hits.nth(1)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(field).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveValue('');
+  await expect(hits).toHaveCount(0);
+  await field.fill('folders');
+  await field.press('Enter');
+  await expect(title).toHaveText(EN.folders);
+
+  // A press elsewhere closes the list; words the help does not have are said to be none of its.
+  await field.fill('undo');
+  await expect(hits.first()).toBeVisible();
+  await title.click();
+  await expect(hits).toHaveCount(0);
+  await field.fill('xyzzy');
+  await expect(page.getByTestId('help-search').getByRole('status')).toHaveText('Nothing in the help has these words.');
+
+  // In German, without its marks.
+  await page.getByTestId('language-link').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  await openHelp(page, '/hilfe');
+  const german = page.getByRole('searchbox', { name: G('Search the help') });
+  await german.fill('schlussel');
+  await expect(hits.first().locator('mark')).toHaveText(/schlüssel/i);
+  await german.fill('offentlicher');
+  await expect(hits.first()).toContainText('öffentlicher');
+  await hits.first().click();
+  await expect(page).toHaveURL(/\/hilfe\/sharing#public-link$/);
+  expect([...new Set(requests)]).toEqual(['/api/signin/options']);
+});
+
 test('the help read with the keyboard alone', async ({ world }) => {
   const page = await world.anonymous();
   await openHelp(page);
-  // Tab reaches the way back at the top first, as the gallery has it, then each part's way to its page.
+  // Tab reaches the way back at the top first, as the gallery has it, then the search and each part's way to its page.
   const back = page.getByTestId('help').getByRole('link', { name: 'Back' });
   for (let i = 0; i < 6 && !(await back.evaluate((link) => link === document.activeElement)); i++) await page.keyboard.press('Tab');
   await expect(back).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('searchbox', { name: 'Search the help' })).toBeFocused();
   for (const id of HELP_PARTS.slice(0, 3)) {
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: `Read more: ${EN[id]}` })).toBeFocused();
@@ -300,16 +388,22 @@ test('the help read with the keyboard alone', async ({ world }) => {
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/help\/arranging$/);
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
-  // Tab goes on inside the page: the parts that say more, then the next one.
+  // Tab goes on inside the page: the parts that say more, then the ones before and after.
   await page.keyboard.press('Tab');
   await expect(page.locator('.help-see').getByRole('link', { name: EN.folders })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.locator('.help-see').getByRole('link', { name: EN.keyboard })).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: `Next topic: ${EN.folders}` })).toBeFocused();
-  // Back over them, the way to all parts stands before the text.
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+Tab');
-  await expect(page.getByTestId('help').getByRole('link', { name: 'All topics' })).toBeFocused();
+  await expect(page.getByRole('link', { name: `Previous topic ${EN.gallery}` })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: `Next topic ${EN.folders}` })).toBeFocused();
+  // Back over them, the list of all parts stands before the text, and before it the search and the way to the short help.
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+Tab');
+  await expect(page.getByTestId('help-menu').getByRole('link').last()).toBeFocused();
+  for (let i = 0; i < HELP_PARTS.length; i++) await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('searchbox', { name: 'Search the help' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Help', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/help#arranging$/);
   await expect(page.locator('#help-arranging')).toBeFocused();
@@ -326,9 +420,25 @@ test('on a phone the help reads in one column, nothing wider than the screen, wi
       await openHelp(page, address);
       expect(await page.evaluate(() => document.documentElement.scrollWidth), address).toBeLessThanOrEqual(360);
     }
-    // The list of all parts is for a wide screen; here the way to all of them is at the top.
-    await expect(page.getByTestId('help-menu')).toBeHidden();
-    await expect(page.getByTestId('help').getByRole('link', { name: 'All topics' })).toBeInViewport();
+    // The list of all parts and the page's headings are folded over the text, and folded again on the next page.
+    await openHelp(page, '/help/sharing');
+    const menu = page.getByTestId('help-menu');
+    await expect(menu).toBeHidden();
+    await expect(page.getByTestId('help-headings')).toBeHidden();
+    await page.getByText('On this page', { exact: true }).tap();
+    await page.getByTestId('help-headings').getByRole('link', { name: 'Lists' }).tap();
+    await expect(page).toHaveURL(/\/help\/sharing#lists$/);
+    await expect(page.locator('#help-lists')).toBeInViewport();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.getByText('All topics', { exact: true }).tap();
+    for (const link of await menu.getByRole('link').all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await menu.getByRole('link', { name: EN.notices }).tap();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(EN.notices);
+    await expect(menu).toBeHidden();
+    // What the search finds stands in the screen's width.
+    await page.getByRole('searchbox', { name: 'Search the help' }).fill('undo');
+    await expect(page.getByTestId('help-search').getByRole('link').first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 
     await openHelp(page);
     const jumps = page.getByTestId('help-jump').getByRole('link');

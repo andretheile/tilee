@@ -20,8 +20,6 @@ export interface CodeBlockProps {
 
 interface RenderOptions {
   CodeBlock: ComponentType<CodeBlockProps>;
-  /** The element of a first-level heading (`# …`): h3 unless said otherwise. */
-  topHeading?: number;
   /** What stands at the very end of the text, on its last line (the caret of an answer being written). */
   end?: ReactNode;
 }
@@ -144,7 +142,7 @@ function block(node: Block, k: string, options: RenderOptions, end: ReactNode = 
       return createElement('p', { key: k, className: 'md-p' }, ...inline(node.children), end);
     case 'heading':
       // Inside a chat bubble, headings start small.
-      return createElement(`h${Math.min(6, node.level + (options.topHeading ?? 3) - 1)}`, { key: k, className: `md-h md-h${node.level}` }, ...inline(node.children), end);
+      return createElement(`h${Math.min(6, node.level + 2)}`, { key: k, className: `md-h md-h${node.level}` }, ...inline(node.children), end);
     case 'rule':
       return createElement(Fragment, { key: k }, createElement('hr', { className: 'md-rule' }), end);
     case 'code':

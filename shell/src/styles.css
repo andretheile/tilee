@@ -2820,15 +2820,8 @@ button.tile-news-text {
   padding-top: clamp(16px, 5vh, 56px);
 }
 
-.help-layout {
-  width: min(1040px, 100%);
-}
-
-.help-topic-page .help-layout {
-  width: min(720px, 100%);
-}
-
 .help-card {
+  width: min(1040px, 100%);
   padding: clamp(20px, 4vw, 40px) clamp(18px, 4vw, 44px) 28px;
   border: 1px solid var(--board-border);
   border-radius: 18px;
@@ -2950,31 +2943,34 @@ button.tile-news-text {
   padding: 4px 0;
 }
 
-/* The page of one part, with the list of all parts beside it. */
+/* The page of one part. */
 .help-topic {
   margin-top: 18px;
   font-size: var(--fs-l);
 }
 
-.help-topic .md-h {
+.help-heading {
   margin: 30px 0 6px;
   font-size: var(--fs-2xl);
   font-weight: var(--fw-strong);
+  line-height: 1.3;
+  scroll-margin-top: 16px;
 }
 
-.help-topic-foot {
-  margin-top: 30px;
-  padding-top: 14px;
-  border-top: 1px solid var(--board-border);
+.help-topic > section:first-child > .help-heading {
+  margin-top: 0;
 }
 
 .help-see,
-.help-next,
 .help-operator {
-  margin: 8px 0 0;
+  margin: 24px 0 0;
   padding: 0;
   list-style: none;
   font-size: var(--fs-m);
+}
+
+.help-part .help-operator {
+  margin-top: 8px;
 }
 
 .help-operator {
@@ -2987,32 +2983,189 @@ button.tile-news-text {
   color: var(--board-muted);
 }
 
-.help-menu {
-  display: none;
+/* The parts before and after it, side by side. */
+.help-steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.help-step {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  color: var(--board-fg);
+  text-decoration: none;
+}
+
+.help-step:hover {
+  background: var(--hover);
+}
+
+.help-step-on {
+  grid-column: 2;
+  text-align: right;
+}
+
+@media (max-width: 480px) {
+  .help-steps {
+    grid-template-columns: 1fr;
+  }
+
+  .help-step-on {
+    grid-column: auto;
+  }
+}
+
+.help-step-label {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.help-step-title {
+  font-weight: var(--fw-strong);
+}
+
+/* The parts' pages, the documentation, laid out as a website of its own: over the whole window, on the
+   look's plain surface, with a bar at the top. Beside the text, where there is room (Help.tsx has the same
+   widths), the list of all parts and the page's headings; on a narrower screen both are folded over it. */
+.docs {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 0 0 4vh;
+  background: var(--board-surface);
+  color: var(--board-fg);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.docs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--board-border);
+  background: var(--board-surface);
+}
+
+.docs-bar .back-link {
+  margin-left: 0;
+  font-size: var(--fs-m);
+}
+
+.docs-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font-weight: var(--fw-strong);
+}
+
+.docs-what {
+  color: var(--board-muted);
+  font-weight: normal;
+}
+
+.docs-bar .help-search {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.docs-body {
+  display: grid;
+  max-width: 1320px;
+  margin: 0 auto;
+}
+
+.docs-main {
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 24px 16px 8px;
+}
+
+.docs-title {
+  margin: 0;
+  font-size: var(--fs-4xl);
+  font-weight: var(--fw-strong);
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+@media (min-width: 721px) {
+  .docs-bar .help-search {
+    flex: 0 1 340px;
+    margin-left: auto;
+  }
+
+  /* Wider than the field: room for the words around a hit. */
+  .docs-bar .help-hits {
+    right: 0;
+    left: auto;
+    width: 480px;
+  }
+
+  .docs-main {
+    padding: 36px 32px 8px;
+  }
 }
 
 @media (min-width: 1024px) {
-  .help-topic-page .help-layout {
-    display: grid;
-    grid-template-columns: 250px minmax(0, 1fr);
-    width: min(990px, 100%);
-    gap: 20px;
+  .docs-bar {
+    position: sticky;
+    z-index: 4;
+    top: 0;
+    min-height: 61px;
+    padding-right: 24px;
+    padding-left: 24px;
+  }
+
+  .docs-body {
+    grid-template-columns: 270px minmax(0, 1fr);
     align-items: start;
   }
 
-  .help-menu {
-    display: block;
-    position: sticky;
-    top: 20px;
-    max-height: calc(100vh - 40px);
-    overflow-y: auto;
-    padding: 16px 10px;
-    border: 1px solid var(--board-border);
-    border-radius: 18px;
-    background: var(--board-surface);
-    color: var(--board-fg);
-    box-shadow: var(--shadow-raised);
+  /* Under the bar, not behind it. */
+  .docs .help-heading {
+    scroll-margin-top: 80px;
   }
+
+  .docs-side {
+    position: sticky;
+    top: 61px;
+    max-height: calc(100vh - 61px);
+    padding: 30px 14px;
+    overflow-y: auto;
+  }
+}
+
+@media (min-width: 1280px) {
+  .docs-body {
+    grid-template-columns: 270px minmax(0, 1fr) 240px;
+  }
+}
+
+.help-fold {
+  margin-top: 10px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  background: var(--subtle);
+}
+
+.help-fold > summary {
+  padding: 11px 14px;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.help-fold > nav {
+  padding: 0 4px 8px;
 }
 
 .help-menu-group + .help-menu-group {
@@ -3027,14 +3180,17 @@ button.tile-news-text {
   font-weight: var(--fw-strong);
 }
 
-.help-menu ul {
+.help-menu ul,
+.help-headings ul,
+.help-hits ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .help-menu-link {
-  display: block;
+  display: flex;
+  align-items: center;
   padding: 5px 10px;
   border-radius: var(--radius-s);
   color: var(--board-fg);
@@ -3043,35 +3199,114 @@ button.tile-news-text {
   text-decoration: none;
 }
 
-.help-menu-link:hover {
+.help-menu-link:hover,
+.help-menu-link[aria-current] {
   background: var(--hover);
 }
 
 .help-menu-link[aria-current] {
-  background: var(--hover);
   font-weight: var(--fw-strong);
 }
 
-.help-menu-link:focus-visible {
+.help-menu-link:focus-visible,
+.help-step:focus-visible,
+.help-hit:focus-visible,
+.help-fold > summary:focus-visible {
+  border-radius: var(--radius-s);
   outline: 2px solid var(--board-accent);
   outline-offset: -2px;
 }
 
+/* The search, and what it found under the field, over what follows. */
+.help-search {
+  position: relative;
+  margin-top: 16px;
+}
+
+.help-search-field {
+  position: relative;
+  display: block;
+}
+
+.help-search-field svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  color: var(--board-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.help-search .input {
+  width: 100%;
+  height: 40px;
+  padding-left: 35px;
+}
+
+.help-hits {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  max-height: min(60vh, 460px);
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.help-hit {
+  display: block;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.help-hit:hover {
+  background: var(--hover);
+}
+
+.help-hit-title {
+  display: block;
+  font-weight: var(--fw-strong);
+}
+
+.help-hit mark {
+  background: color-mix(in srgb, var(--board-accent) 20%, transparent);
+  color: inherit;
+  font-weight: var(--fw-strong);
+}
+
+.help-nothing {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: var(--fs-m);
+}
+
 @media (pointer: coarse) {
-  /* A finger's size. */
+  /* A finger's size, and letters a phone does not zoom in on. */
   .help-more,
   .help-see .auth-link,
-  .help-next .auth-link,
   .help-operator .auth-link {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
   }
 
-  .help-menu-link {
-    display: flex;
-    align-items: center;
+  .help-menu-link,
+  .help-fold > summary {
     min-height: 44px;
+  }
+
+  .help-search .input {
+    height: 44px;
+    font-size: var(--fs-xl);
   }
 }
 

@@ -1,6 +1,7 @@
 // The help: both languages hold the same parts on every kind of server, each short in the help
 // itself and whole on its own page; the groups hold every part once; an address below the help's leads
-// to a part's page; what a server does not offer is left out, and what the page could not
+// to a part's page, whose headings have the same addresses in both languages; the search finds a word
+// in both languages and says where; what a server does not offer is left out, and what the page could not
 // ask about says "if your server offers it"; and every label the help takes from the page is a
 // sentence the page itself uses, with its German, and named in both languages alike.
 
@@ -8,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { SigninOptions } from '../src/shared/types.ts';
-import { HELP_DEPENDS, HELP_GROUPS, HELP_PARTS, helpAddress, helpFacts, UNKNOWN_FACTS, type HelpFacts, type HelpText, type HelpWriter } from '../../shell/src/help.ts';
+import { HELP_DEPENDS, HELP_GROUPS, HELP_PARTS, helpAddress, helpFacts, helpPlaces, searchHelp, sections, UNKNOWN_FACTS, type HelpFacts, type HelpText, type HelpWriter } from '../../shell/src/help.ts';
 import { de } from '../../shell/src/i18n/de.ts';
 import { helpDe } from '../../shell/src/i18n/help/de.ts';
 import { helpEn } from '../../shell/src/i18n/help/en.ts';
@@ -132,6 +133,25 @@ describe('the parts', () => {
     }
   });
 
+  it('have headings with addresses on their pages, the same in both languages on every kind of server, none twice, and each with a text', () => {
+    for (const facts of [UNKNOWN_FACTS, ...servers().map(helpFacts)]) {
+      const [english, german] = WRITERS.map(([, language, writer]) => write(language, writer, facts)) as [HelpText, HelpText];
+      for (const id of HELP_PARTS) {
+        const shown = sections(english.parts[id].body);
+        const ids = shown.map((section) => section.id);
+        expect(sections(german.parts[id].body).map((section) => section.id), id).toEqual(ids);
+        expect(new Set(ids).size, id).toBe(ids.length);
+        // No heading's mark is left in what a person reads, and only the first section can stand without a heading.
+        for (const [index, section] of [...shown, ...sections(german.parts[id].body)].entries()) {
+          expect(section.body, `${id} ${section.id}`).not.toMatch(/^#|\{#/m);
+          if (index % shown.length > 0) expect(section.title, `${id} ${section.id}`).toBeTruthy();
+        }
+        // An address on a part's page is never taken for one of the short help's parts.
+        for (const address of ids) expect(address === null || /^[a-z-]+$/.test(address), `${id} ${address}`).toBe(true);
+      }
+    }
+  });
+
   it('are each in one group, and each has a page below the help’s two addresses', () => {
     expect(new Set(HELP_PARTS).size).toBe(HELP_PARTS.length);
     expect(HELP_GROUPS.flatMap((group) => [...group.parts])).toEqual([...HELP_PARTS]);
@@ -147,6 +167,49 @@ describe('the parts', () => {
   it('names for each part the facts of the server its text depends on', () => {
     expect(Object.keys(HELP_DEPENDS).sort()).toEqual([...HELP_PARTS].sort());
     for (const facts of Object.values(HELP_DEPENDS)) for (const fact of facts) expect(Object.keys(UNKNOWN_FACTS)).toContain(fact);
+  });
+});
+
+describe('the search', () => {
+  const find = (language: 'en' | 'de', query: string, facts: HelpFacts = helpFacts(servers()[0]!)) => {
+    const writer = language === 'en' ? helpEn : helpDe;
+    return searchHelp(helpPlaces(write(language, writer, facts)), query);
+  };
+  const at = (found: ReturnType<typeof find>) => found.map(({ place }) => `${place.part}${place.id ? `#${place.id}` : ''}`);
+
+  it('finds a part by its name, a heading, and a word in the text, the best first', () => {
+    expect(at(find('en', 'folders'))[0]).toBe('folders');
+    expect(at(find('de', 'Ordner'))[0]).toBe('folders');
+    expect(at(find('en', 'public link'))[0]).toBe('sharing#public-link');
+    expect(at(find('de', 'öffentlicher Link'))[0]).toBe('sharing#public-link');
+    expect(at(find('en', 'passkey'))).toContain('account#signing-in');
+    // Words of several: the part's name counts for one of them.
+    expect(at(find('en', 'account delete'))).toContain('account#leaving');
+    expect(at(find('de', 'Konto löschen'))[0]).toBe('account#leaving');
+  });
+
+  it('minds neither capitals nor marks nor hyphens, and shows the words around what it found as they are written', () => {
+    expect(at(find('de', 'OFFENTLICHER'))).toEqual(at(find('de', 'öffentlicher')));
+    const [hit] = find('de', 'schlussel');
+    expect(hit!.match).toBe('Schlüssel');
+    expect(hit!.place.text).toContain(`${hit!.before.replace('…\u00a0', '')}${hit!.match}${hit!.after.replace('\u00a0…', '')}`);
+    const mail = find('en', 'email').find(({ match }) => match !== '');
+    expect(mail!.match.toLowerCase()).toBe('e-mail');
+    // A question in full words finds what has the most of them.
+    expect(find('en', 'how do I change the background picture').length).toBeGreaterThan(0);
+  });
+
+  it('finds nothing for nothing, for a word the help does not have, and for what the server does not offer; and never more than eight', () => {
+    for (const query of ['', '   ', 'xyzzy']) expect(find('en', query)).toEqual([]);
+    const without = helpFacts({ ...servers()[0]!, telegram: undefined });
+    expect(find('en', 'Telegram', without)).toEqual([]);
+    expect(find('en', 'Telegram').length).toBeGreaterThan(0);
+    expect(find('en', 'tile')).toHaveLength(8);
+  });
+
+  it('reads the texts without the marks of Markdown', () => {
+    for (const [name, language, writer] of WRITERS)
+      for (const place of helpPlaces(write(language, writer, UNKNOWN_FACTS))) expect(place.text, `${name} ${place.part}`).not.toMatch(/\*\*|`|\\|\{#/);
   });
 });
 

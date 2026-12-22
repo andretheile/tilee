@@ -3,7 +3,11 @@
 // hub for nothing but the sign-in options, which every page without a session may ask: from them they
 // know what this server offers. /help is the short help: every part in a few lines, in groups, each
 // with its address there (/help#agent) and a link to its own page (/help/agent), which holds
-// everything about it and, on a wide screen, the list of all parts beside it. The texts are each
+// everything about it under headings with addresses of their own (/help/agent#mail). These pages are the
+// full documentation, laid out as a website of its own: a bar with the search (HelpSearch.tsx), and
+// beside the text the list of all parts and the page's headings, folded over it on a narrower screen.
+// They are part of the page and not a site of an account (hub/src/sites.ts), so that every server has the
+// ones of its own version, in the reader's language and with what it offers. The texts are each
 // language's own (i18n/help/), Markdown rendered as elements (Markdown.tsx); the page's labels in
 // them come from the page's own catalog. The texts are the largest part
 // of the page after the German catalog and nobody needs them elsewhere, so each language's text is
@@ -11,15 +15,16 @@
 // card stands with its heading and a line that it loads; if it does not come, the card says so and
 // offers to try again, and the rest of the page is as it was.
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SigninOptions } from '@tilee/hub/shared';
 import { knownSigninOptions, type BoardClient } from '../client.ts';
 import { chunk } from '../chunks.ts';
-import { HELP_GROUPS, HELP_PARTS, helpFacts, isHelpPart, type HelpFacts, type HelpPartId, type HelpText, type HelpWriter } from '../help.ts';
-import { linkTo } from '../hooks.ts';
+import { HELP_GROUPS, HELP_PARTS, helpFacts, sections, type HelpFacts, type HelpPartId, type HelpSection, type HelpText, type HelpWriter } from '../help.ts';
+import { linkTo, useMedia } from '../hooks.ts';
 import { t, tx, useLanguage, type Language } from '../i18n/index.ts';
 import { StandardLookUnlessBoard } from './Backdrop.tsx';
 import { PageFoot } from './Foot.tsx';
+import { HelpSearch } from './HelpSearch.tsx';
 import { BackIcon, BoardMark } from './icons.tsx';
 import { knownAppName } from './Mail.tsx';
 import { Markdown } from './Markdown.tsx';
@@ -59,8 +64,12 @@ function useHelpWriter(language: Language): { writer: HelpWriter | null; failed:
   return { writer, failed: failed && !writer, retry: () => setAttempt((n) => n + 1) };
 }
 
-/** The heading of a part in the short help, which the address's part brings into view and gives the focus. */
-const headingId = (id: HelpPartId) => `help-${id}`;
+/** The heading of a part in the short help, or of a section on a part's page, which the address brings into view and gives the focus. */
+const headingId = (id: string) => `help-${id}`;
+
+/** Room for the list of all parts beside the text, and for the page's headings on its other side (styles.css has the same widths). */
+const ROOM_FOR_TOPICS = '(min-width: 1024px)';
+const ROOM_FOR_HEADINGS = '(min-width: 1280px)';
 
 /** /help and /hilfe (`base`), and below them the page of one `part`. */
 export function HelpPage({ client, base, part }: { client: BoardClient; base: string; part: HelpPartId | null }) {
@@ -82,83 +91,148 @@ export function HelpPage({ client, base, part }: { client: BoardClient; base: st
   const { writer, failed, retry } = useHelpWriter(language);
   // Loaded: the server's answer and the text are both there (browser tests wait for it).
   const loaded = options !== undefined && writer !== null;
-  const facts = helpFacts(options ?? null);
-  const text = loaded ? (writer?.(facts) ?? null) : null;
+  const facts = useMemo(() => helpFacts(options ?? null), [options]);
+  const text = useMemo(() => (loaded ? (writer?.(facts) ?? null) : null), [loaded, writer, facts]);
+  const parts = useMemo(() => (part && text ? sections(text.parts[part].body) : []), [part, text]);
 
   // The product's name as the sign-in pages show it: APP_NAME from the same answer, else the default.
   const brand = knownAppName();
   const title = part && text ? text.parts[part].title : null;
   useEffect(() => {
-    document.title = [title, t('Help'), brand].filter(Boolean).join(' · ');
-  }, [title, brand, language]);
+    document.title = (part ? [title, t('Documentation'), brand] : [t('Help'), brand]).filter(Boolean).join(' · ');
+  }, [part, title, brand, language]);
 
-  // In the short help, the part the address names, once the parts are there and whenever the address
-  // changes: in view, with the focus on its heading, so that Tab goes on inside it. A part's page
-  // reached from another page of the help has the focus on its heading too; one opened directly
-  // begins where every page does.
+  // The place the address names, a part in the short help or a heading on a part's page, once the text
+  // is there and whenever the address changes: in view, with the focus on its heading, so that Tab goes
+  // on inside it. A part's page reached from another page of the help without such a place has the focus
+  // on its own heading; one opened directly begins where every page does.
   const top = useRef<HTMLHeadingElement>(null);
+  const toTop = useCallback(() => {
+    window.scrollTo(0, 0);
+    top.current?.focus({ preventScroll: true });
+  }, []);
   const shown = useRef<HelpPartId | null | undefined>(undefined);
   useEffect(() => {
     if (!loaded) return;
     const moved = shown.current !== undefined && shown.current !== part;
     shown.current = part;
-    if (part) {
-      if (moved) top.current?.focus({ preventScroll: true });
-      return;
-    }
-    const show = () => {
-      const id = decodeURIComponent(window.location.hash.slice(1));
-      const heading = isHelpPart(id) ? document.getElementById(headingId(id)) : null;
-      if (!heading) return;
+    const show = (): boolean => {
+      const id = window.location.hash.slice(1);
+      const heading = id ? document.getElementById(headingId(id)) : null;
+      if (!heading) return false;
       heading.scrollIntoView({ block: 'start' });
       heading.focus({ preventScroll: true });
+      return true;
     };
-    show();
-    window.addEventListener('hashchange', show);
-    return () => window.removeEventListener('hashchange', show);
+    if (!show() && moved && part) top.current?.focus({ preventScroll: true });
+    const changed = () => void show();
+    window.addEventListener('hashchange', changed);
+    return () => window.removeEventListener('hashchange', changed);
   }, [loaded, part]);
 
-  // The way back at the top, as the gallery has it: from a part to the short help, at the part's place
-  // there; from the short help to the board, or to signing in.
-  const back = part ? { to: `${base}#${part}`, label: t('All topics') } : { to: '/', label: t('Back') };
-  return (
-    <div className={`auth-page help-page${part ? ' help-topic-page' : ''}`}>
-      <StandardLookUnlessBoard />
-      <div className="help-layout">
-        {part && text && <TopicMenu text={text} base={base} part={part} />}
-        <main className="help-card" data-testid="help" data-loaded={loaded ? '' : undefined}>
-          <a className="back-link help-back-link" href={back.to} onClick={linkTo(back.to)}>
+  const besideTopics = useMedia(ROOM_FOR_TOPICS);
+  const besideHeadings = useMedia(ROOM_FOR_HEADINGS);
+  const headed = parts.filter((section) => section.id !== null);
+  const search = text && <HelpSearch text={text} base={base} part={part} onTop={toTop} />;
+  const waiting = !loaded && (
+    <p className="help-loading" role={failed ? 'alert' : 'status'}>
+      {failed ? t('The help could not be loaded. Check your connection, or reload the page.') : t('Loading…')}
+      {failed && (
+        <>
+          {' '}
+          <button type="button" className="link-button" onClick={retry} data-testid="help-retry">
+            {t('Try again')}
+          </button>
+        </>
+      )}
+    </p>
+  );
+  const foot = <PageFoot language options={options ?? null} />;
+
+  if (part) {
+    const group = HELP_GROUPS.find(({ parts: ids }) => (ids as readonly HelpPartId[]).includes(part))!;
+    // From a part back to the short help, at the part's place there.
+    const back = `${base}#${part}`;
+    return (
+      <div className="docs">
+        <StandardLookUnlessBoard />
+        <header className="docs-bar">
+          <a className="back-link" href={back} onClick={linkTo(back)}>
             <BackIcon size={14} />
-            <span>{back.label}</span>
+            <span>{t('Help')}</span>
           </a>
-          <header className="help-head">
-            <span className="auth-mark" aria-hidden="true">
-              <BoardMark size={22} />
-            </span>
-            <p className="help-app">{part ? `${brand} · ${t('Help')}` : brand}</p>
-            <h1 className="auth-title" ref={top} tabIndex={-1}>
-              {title ?? t('Help')}
-            </h1>
-            {/* A space holds the line's height until the text is there, so that the card does not jump. */}
-            {!part && <p className="auth-lead">{text?.lead ?? '\u00a0'}</p>}
-          </header>
-          {!loaded && (
-            <p className="help-loading" role={failed ? 'alert' : 'status'}>
-              {failed ? t('The help could not be loaded. Check your connection, or reload the page.') : t('Loading…')}
-              {failed && (
-                <>
-                  {' '}
-                  <button type="button" className="link-button" onClick={retry} data-testid="help-retry">
-                    {t('Try again')}
-                  </button>
-                </>
-              )}
-            </p>
+          <p className="docs-name">
+            <BoardMark size={18} />
+            <span>{brand}</span>
+            <span className="docs-what">{t('Documentation')}</span>
+          </p>
+          {search}
+        </header>
+        <div className="docs-body">
+          {text && besideTopics && (
+            <div className="docs-side">
+              <TopicMenu text={text} base={base} part={part} />
+            </div>
           )}
-          {text && (part ? <Topic key={part} text={text} facts={facts} base={base} part={part} /> : <Overview text={text} facts={facts} base={base} />)}
-        </main>
+          <main className="docs-main" data-testid="help" data-loaded={loaded ? '' : undefined}>
+            {/* A space holds the line's height until the text is there. */}
+            <p className="help-app">{text?.groups[group.id] ?? '\u00a0'}</p>
+            <h1 className="docs-title" ref={top} tabIndex={-1}>
+              {title ?? t('Documentation')}
+            </h1>
+            {waiting}
+            {text && (
+              <>
+                {/* Closed again on the next page. */}
+                {!besideTopics && (
+                  <details key={part} className="help-fold">
+                    <summary>{t('All topics')}</summary>
+                    <TopicMenu text={text} base={base} part={part} />
+                  </details>
+                )}
+                {!besideHeadings && headed.length > 1 && (
+                  <details key={`${part}-headings`} className="help-fold">
+                    <summary>{t('On this page')}</summary>
+                    <Headings sections={headed} />
+                  </details>
+                )}
+                <Topic key={`${part}-text`} text={text} facts={facts} base={base} part={part} sections={parts} />
+              </>
+            )}
+          </main>
+          {besideHeadings && headed.length > 1 && (
+            <div className="docs-side docs-side-end">
+              <Headings sections={headed} titled />
+            </div>
+          )}
+        </div>
+        {foot}
       </div>
-      <PageFoot language options={options ?? null} />
+    );
+  }
+  return (
+    <div className="auth-page help-page">
+      <StandardLookUnlessBoard />
+      <main className="help-card" data-testid="help" data-loaded={loaded ? '' : undefined}>
+        {/* The way back at the top, as the gallery has it: to the board, or to signing in. */}
+        <a className="back-link help-back-link" href="/" onClick={linkTo('/')}>
+          <BackIcon size={14} />
+          <span>{t('Back')}</span>
+        </a>
+        <header className="help-head">
+          <span className="auth-mark" aria-hidden="true">
+            <BoardMark size={22} />
+          </span>
+          <p className="help-app">{brand}</p>
+          <h1 className="auth-title">{t('Help')}</h1>
+          {/* A space holds the line's height until the text is there, so that the card does not jump. */}
+          <p className="auth-lead">{text?.lead ?? '\u00a0'}</p>
+        </header>
+        {waiting}
+        {search}
+        {text && <Overview text={text} facts={facts} base={base} />}
+      </main>
+      {foot}
     </div>
   );
 }
@@ -205,41 +279,72 @@ function Overview({ text, facts, base }: { text: HelpText; facts: HelpFacts; bas
   );
 }
 
-/** The page of one part: everything about it, the parts that say more, and the next one. */
-function Topic({ text, facts, base, part }: { text: HelpText; facts: HelpFacts; base: string; part: HelpPartId }) {
-  const { body, see = [] } = text.parts[part];
-  const next = HELP_PARTS[HELP_PARTS.indexOf(part) + 1];
-  const link = (id: HelpPartId, label: string) => (
-    <a className="auth-link" href={`${base}/${id}`} onClick={linkTo(`${base}/${id}`)}>
-      {label}
-    </a>
-  );
+/** The page of one part: everything about it, the parts that say more, and the ones before and after it. */
+function Topic({ text, facts, base, part, sections: shown }: { text: HelpText; facts: HelpFacts; base: string; part: HelpPartId; sections: readonly HelpSection[] }) {
+  const { see = [] } = text.parts[part];
+  const at = HELP_PARTS.indexOf(part);
+  const step = (id: HelpPartId | undefined, label: string, className: string) =>
+    id && (
+      <a className={`help-step ${className}`} href={`${base}/${id}`} onClick={linkTo(`${base}/${id}`)}>
+        <span className="help-step-label">{label}</span> <span className="help-step-title">{text.parts[id].title}</span>
+      </a>
+    );
   return (
     <div className="help-topic" data-topic={part}>
-      <Markdown text={body} topHeading={2} />
-      {part === 'more-help' && <OperatorTexts imprint={facts.imprint === true} privacy={facts.privacy === true} />}
-      {(see.length > 0 || next) && (
-        <footer className="help-topic-foot">
-          {see.length > 0 && (
-            <p className="help-see">
-              {tx('See also: {parts}', {
-                parts: see.map((other, index) => (
-                  <span key={other}>
-                    {index > 0 && ', '}
-                    {link(other, text.parts[other].title)}
-                  </span>
-                )),
-              })}
-            </p>
-          )}
-          {next && <p className="help-next">{link(next, t('Next topic: {topic}', { topic: text.parts[next].title }))}</p>}
-        </footer>
+      {shown.map(({ id, title, body }) =>
+        id ? (
+          <section key={id} aria-labelledby={headingId(id)}>
+            <h2 id={headingId(id)} className="help-heading" tabIndex={-1}>
+              {title}
+            </h2>
+            <Markdown text={body} />
+          </section>
+        ) : (
+          <Markdown key="lead" text={body} />
+        ),
       )}
+      {part === 'more-help' && <OperatorTexts imprint={facts.imprint === true} privacy={facts.privacy === true} />}
+      {see.length > 0 && (
+        <p className="help-see">
+          {tx('See also: {parts}', {
+            parts: see.map((other, index) => (
+              <span key={other}>
+                {index > 0 && ', '}
+                <a className="auth-link" href={`${base}/${other}`} onClick={linkTo(`${base}/${other}`)}>
+                  {text.parts[other].title}
+                </a>
+              </span>
+            )),
+          })}
+        </p>
+      )}
+      <nav className="help-steps" aria-label={t('More topics')}>
+        {step(HELP_PARTS[at - 1], t('Previous topic'), 'help-step-back')}
+        {step(HELP_PARTS[at + 1], t('Next topic'), 'help-step-on')}
+      </nav>
     </div>
   );
 }
 
-/** Every part by its heading, in the groups of the short help, beside a part's page where there is room (styles.css). */
+/** The headings of a part's page, each with its place there; `titled`: with their own name over them. */
+function Headings({ sections: shown, titled = false }: { sections: readonly HelpSection[]; titled?: boolean }) {
+  return (
+    <nav className="help-headings" aria-label={t('On this page')} data-testid="help-headings">
+      {titled && <p className="help-menu-title">{t('On this page')}</p>}
+      <ul>
+        {shown.map(({ id, title }) => (
+          <li key={id}>
+            <a className="help-menu-link" href={`#${id}`}>
+              {title}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/** Every part by its heading, in the groups of the short help. */
 function TopicMenu({ text, base, part }: { text: HelpText; base: string; part: HelpPartId }) {
   return (
     <nav className="help-menu" aria-label={t('All topics')} data-testid="help-menu">
