@@ -10,17 +10,23 @@
 //   when it is another one by now, the page shows it and what the person typed stays in the field.
 // - What an assistant noted is text and shown as text, never as markup.
 // - What it noted and only the person can decide stands above the pages, "To check" (ToCheck.tsx).
+// - A note from a thing in a tile is compared with that tile when the page is shown, here in the browser
+//   and with the tiles the person has on their board: where the tile says something else by now, the note
+//   says so, and the person decides which of the two is right.
 // - A correction reaches the notes, not what a conversation has read before: the window says so, and
 //   offers a new conversation beside it.
 // The tile that shows it all as a picture (Memory.tsx) has the same page of notes beside its picture.
 
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   folderByKey,
   folderName,
   folderOf,
   NOTE_FACT_MAX,
   parseWidgetRef,
+  stampOf,
+  thingIn,
+  tileIn,
   WISH_MAX,
   type AssistantWish,
   type BoardResponse,
@@ -35,13 +41,16 @@ import {
   type NoteRun,
   type NotesOutline,
   type PageKind,
+  type Thing,
+  type TileAddress,
 } from '@tilee/hub/shared';
-import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
+import { errorSentence, HubError, type BoardClient, type ClientState, type DataEntry } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import type { NotesNews } from '../notes-reader.ts';
+import { openFromTile } from '../sheet.ts';
 import { shownTitle } from '../tile-names.ts';
 import { BackIcon, ChatIcon, CloseIcon, PencilIcon, SearchIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
-import { changePage, conversationOf, dayText, DoneNotice, Loading, nameOfSet, pageKind, sourceText, type Done, type SetKey } from './NoteParts.tsx';
+import { askAssistant, changePage, conversationOf, dayText, DoneNotice, Loading, nameOfSet, pageKind, pageName, sourceText, thingText, tilesOnBoard, type Done, type SetKey } from './NoteParts.tsx';
 import { PlaybookBody, usePlaybooks } from './Playbooks.tsx';
 import { checksCount, offersTidying, TidyOffer, ToCheck } from './ToCheck.tsx';
 import { useWaking, WaitingForWorkspace } from './Waking.tsx';
@@ -183,6 +192,11 @@ export function KnowsDialog({ set: first, client, onClose }: { set: SetKey; clie
             onChat={(run) => {
               close();
               client.showAnswer(run.conversation, run.message!);
+            }}
+            onAsked={close}
+            onTile={(tile) => {
+              close();
+              openFromTile(state.board!.board.pinned, tile);
             }}
           />
         )}
@@ -393,10 +407,8 @@ function Noted({
                   disabled={busy}
                   onClick={() =>
                     void act(async () => {
-                      const chat = set === null ? ('assistant' as const) : (await client.openTileChat(set, nameOfSet(state, set))).conversation;
-                      await client.sendMessage(sortRequest(), chat);
+                      await askAssistant(client, state, set, sortRequest());
                       onChat();
-                      client.showConversation(chat);
                     })
                   }
                 >
@@ -561,6 +573,8 @@ export function NotePage({
   onOpen,
   onDone,
   onChat,
+  onAsked,
+  onTile,
 }: {
   set: SetKey;
   path: string;
@@ -570,6 +584,10 @@ export function NotePage({
   onOpen: (path: string | null) => void;
   onDone: (done: Done) => void;
   onChat: (run: NoteRun) => void;
+  /** The assistant was asked for something: its chat shows it. */
+  onAsked?: () => void;
+  /** Opens a tile of the board. */
+  onTile: (tile: string) => void;
 }) {
   const [shown, setShown] = useState<NotePageResponse | null>(null);
   const [gone, setGone] = useState<string | null>(null);
@@ -578,6 +596,9 @@ export function NotePage({
   // It was another one when the person saved: what it says now stands above what they typed.
   const [met, setMet] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The notes, by their lines, that the assistant was asked to correct by what their tile says now.
+  const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
+  const tiles = useMemo(() => tilesOnBoard(state.board), [state.board]);
   const waking = useWaking(client);
   const load = useCallback(async () => {
     setGone(null);
@@ -632,6 +653,27 @@ export function NotePage({
     }
   };
 
+  /** What a tile says now into its note: the assistant's work, which reads the tile, and corrects what depends on the note too. */
+  const takeOver = async (fact: NoteFactShown, tile: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await askAssistant(client, state, set, t('Your note {note} on the page “{page}” comes from the tile “{tile}”, which says something else now. Please correct the note by what the tile says, and look at what depends on it.', { note: fact.id!, page: pageName(path), tile }));
+      setAsked((lines) => new Set([...lines, fact.sha]));
+      onDone({ what: 'asked', undo: null });
+      onAsked?.();
+    } catch (failure) {
+      setError(errorSentence(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Beside the picture the page has one list of all it is linked with, and a note says only which page is missing. A tile that is not on the board is not named. */
+  const shows = (link: NoteLinkShown): boolean => {
+    const tile = tileOf(link);
+    return beside ? link.page === null && tile === null : tile === null || tiles.has(tile);
+  };
   const back = !beside && (
     <button type="button" className="knows-back" onClick={() => onOpen(null)}>
       <BackIcon size={13} /> {t('All notes')}
@@ -714,12 +756,27 @@ export function NotePage({
                     />
                   ) : (
                     <Fact
-                      fact={beside ? { ...part.fact, links: part.fact.links.filter((link) => link.page === null) } : part.fact}
+                      fact={part.fact}
+                      links={part.fact.links.filter(shows)}
+                      tiles={tiles}
                       run={part.fact.run ? shown?.runs[part.fact.run] : undefined}
                       state={state}
                       busy={busy}
                       onOpen={onOpen}
+                      onTile={onTile}
                       onChat={onChat}
+                      says={
+                        asked.has(part.fact.sha) ? null : (
+                          <TileSays
+                            fact={part.fact}
+                            tiles={tiles}
+                            client={client}
+                            busy={busy}
+                            onTakeOver={part.fact.id === null ? undefined : (tile) => void takeOver(part.fact, tile)}
+                            onRight={(stamp) => void act({ do: 'still', path, fact: { id: part.fact.id, sha: part.fact.sha }, stamp }, 'right')}
+                          />
+                        )
+                      }
                       onChange={() => {
                         setError(null);
                         setMet(false);
@@ -768,19 +825,28 @@ export function NotePage({
 /** One note: its words, what it is linked with, and where it comes from. */
 function Fact({
   fact,
+  links,
+  tiles,
+  says,
   run,
   state,
   busy,
   onOpen,
+  onTile,
   onChat,
   onChange,
   onDrop,
 }: {
   fact: NoteFactShown;
+  links: readonly NoteLinkShown[];
+  tiles: ReadonlyMap<string, string>;
+  /** What its tile says by now, where that is something else. */
+  says: ReactNode;
   run: NoteRun | undefined;
   state: ClientState;
   busy: boolean;
   onOpen: (path: string) => void;
+  onTile: (tile: string) => void;
   onChat: (run: NoteRun) => void;
   onChange: () => void;
   onDrop: () => void;
@@ -791,13 +857,14 @@ function Fact({
       <p className="knows-text" dir="auto">
         {fact.text}
       </p>
-      {fact.links.length > 0 && (
+      {links.length > 0 && (
         <span className="knows-links">
-          {fact.links.map((link) => (
-            <Link key={`${link.needs ? 'needs ' : ''}${link.to}`} link={link} onOpen={onOpen} />
+          {links.map((link) => (
+            <Link key={`${link.needs ? 'needs ' : ''}${link.to}`} link={link} tiles={tiles} onOpen={onOpen} onTile={onTile} />
           ))}
         </span>
       )}
+      {says}
       <div className="knows-fact-foot">
         <p className="knows-entry-meta">
           {/* The answer that wrote it, while the chat still shows it. */}
@@ -824,22 +891,86 @@ function Fact({
   );
 }
 
-/** What a note is linked with, or depends on; a page that is not there is only named. */
-function Link({ link, onOpen }: { link: NoteLinkShown; onOpen: (path: string) => void }) {
-  const name = link.title ?? link.to;
+/**
+ * What the tile says now of the one thing a note is from: null as long as it is what the note was written
+ * by, and where nobody can tell (the tile is not on the board, holds nothing yet, or has several such).
+ */
+function useTileSays(from: TileAddress | null, client: BoardClient): { thing: Thing; stamp: string } | 'gone' | null {
+  const [entry, setEntry] = useState<DataEntry | null>(null);
+  const tile = from?.thing && from.stamp ? from.tile : null;
+  useEffect(() => {
+    setEntry(null);
+    if (tile === null) return;
+    let here = true;
+    const off = client.subscribeData(tile, setEntry);
+    client.ensureData(tile).then(
+      (now) => here && setEntry(now),
+      // Without its contents there is nothing to compare with.
+      () => {},
+    );
+    return () => {
+      here = false;
+      off();
+    };
+  }, [client, tile]);
+  if (tile === null || !entry || entry.updatedAt === null) return null;
+  const thing = thingIn(entry.data, from!.thing!);
+  if (typeof thing === 'string') return thing === 'gone' ? 'gone' : null;
+  const stamp = stampOf(thing);
+  return stamp === from!.stamp ? null : { thing, stamp };
+}
+
+/** "The tile says something else now", with what it says and the two answers to it. */
+function TileSays({ fact, tiles, client, busy, onTakeOver, onRight }: { fact: NoteFactShown; tiles: ReadonlyMap<string, string>; client: BoardClient; busy: boolean; onTakeOver: ((tile: string) => void) | undefined; onRight: (stamp: string | null) => void }) {
+  const from = tileIn(fact.source);
+  const says = useTileSays(from && tiles.has(from.tile) ? from : null, client);
+  if (!from || says === null) return null;
+  const text = says === 'gone' ? '' : thingText(says.thing);
+  return (
+    <div className="knows-now knows-tile-says" data-testid="tile-says">
+      <p className="field-hint">{says === 'gone' ? t('This is no longer in the tile.') : text ? t('The tile says something else now:') : t('The tile says something else now.')}</p>
+      {text && (
+        <p className="knows-text" dir="auto">
+          {/* What somebody else's tile says is quoted, as their notes are. */}
+          {from.tile.startsWith('@') ? t('“{text}”', { text }) : text}
+        </p>
+      )}
+      <span className="knows-done-actions">
+        {says !== 'gone' && onTakeOver && (
+          <button type="button" className="button button-small" disabled={busy} onClick={() => onTakeOver(from.tile)}>
+            {t('Take it over')}
+          </button>
+        )}
+        <button type="button" className="button button-small" disabled={busy} onClick={() => onRight(says === 'gone' ? null : says.stamp)}>
+          {t('The note is right')}
+        </button>
+      </span>
+    </div>
+  );
+}
+
+const tileOf = (link: NoteLinkShown): string | null => (link.page === null ? (tileIn(link.to)?.tile ?? null) : null);
+
+/** What a note is linked with, or depends on: a page, or a tile of the board. A page that is not there is only named. */
+function Link({ link, tiles, onOpen, onTile }: { link: NoteLinkShown; tiles: ReadonlyMap<string, string>; onOpen: (path: string) => void; onTile: (tile: string) => void }) {
+  const tile = tileOf(link);
+  const name = (tile === null ? link.title : tiles.get(tile)) ?? link.to;
   const words: ReactNode = (
     <>
-      <bdi>{link.needs ? t('Depends on {title}', { title: name }) : name}</bdi>
+      <bdi>
+        {link.needs ? t('Depends on {title}', { title: name }) : name}
+        {tile !== null && <span className="sr-only">, {pageKind('tile')}</span>}
+      </bdi>
       {link.why && <bdi className="knows-link-why">{link.why}</bdi>}
     </>
   );
-  const to = link.page;
-  return to === null ? (
+  const open = link.page !== null ? () => onOpen(link.page!) : tile !== null ? () => onTile(tile) : null;
+  return open === null ? (
     <span className="knows-link" data-missing="" title={t('There is no such page')}>
       {words}
     </span>
   ) : (
-    <button type="button" className="knows-link" data-needs={link.needs ? '' : undefined} onClick={() => onOpen(to)}>
+    <button type="button" className="knows-link" data-needs={link.needs ? '' : undefined} data-tile={tile ?? undefined} onClick={open}>
       {words}
     </button>
   );

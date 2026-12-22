@@ -977,7 +977,7 @@
 
 /*
  * No marks: a name stands in brackets, and they say what it is. (Emil) is a person, [Kindergarten] a
- * place, <Holiday> a plan, {Swimming} a habit and /Recycling/ a topic. A screen reader has the word for it.
+ * place, <Holiday> a plan, {Swimming} a habit, /Recycling/ a topic and |Shifts| a tile. A screen reader has the word for it.
  */
 :root[data-style='terminal'] {
   --bracket: '/';
@@ -1004,6 +1004,11 @@
   --bracket-end: '}';
 }
 
+:root[data-style='terminal'] :is(.memory-dot, .knows-entry)[data-kind='tile'] {
+  --bracket: '|';
+  --bracket-end: '|';
+}
+
 :root[data-style='terminal'] :is(.memory-name, .memory-links .knows-entry-title)::before {
   content: var(--bracket);
   content: var(--bracket) / '';
@@ -1023,6 +1028,11 @@
   justify-content: center;
   min-height: 44px;
   transform: translate(-50%, -50%);
+}
+
+/* The name in the middle has its brackets on its own line as well. */
+:root[data-style='terminal'] .memory-dot[data-centre] {
+  max-width: min(176px, 36%);
 }
 
 :root[data-style='terminal'] .memory-small .memory-dot {
