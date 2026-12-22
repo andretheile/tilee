@@ -264,9 +264,14 @@ export function TileMenuPopover({ ref, at, title, onClose, onEscape, notes, publ
     setMore(to);
   };
   useEffect(() => {
-    // The page scrolling under the menu closes it; a menu higher than a low screen scrolls inside.
+    // The page scrolling under the menu closes it; a menu higher than a low screen scrolls inside. On a
+    // phone the page also scrolls by itself, to hold its place while a tile further up changes its
+    // height (fit.ts): then the menu's button stands where it stood, and the menu stays.
     const onScroll = (event: Event) => {
-      if (!(event.target instanceof Node && ref.current?.contains(event.target))) onClose();
+      if (event.target instanceof Node && ref.current?.contains(event.target)) return;
+      const opener = document.querySelector(`${button}[aria-expanded="true"]`);
+      if (opener && Math.abs(opener.getBoundingClientRect().top - at.above) < 2) return;
+      onClose();
     };
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onClose);
@@ -274,7 +279,7 @@ export function TileMenuPopover({ ref, at, title, onClose, onEscape, notes, publ
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onClose);
     };
-  }, [ref, onClose]);
+  }, [ref, onClose, button, at]);
   return (
     <div className="menu tile-menu-popover" role="menu" aria-label={t('More for {title}', { title })} ref={ref} style={{ top: at.top, right: at.right }} data-more={more ? '' : undefined}>
       {more && (
