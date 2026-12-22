@@ -57,6 +57,7 @@ import { LoginHub } from './logins.ts';
 import { ModelSettings } from './models.ts';
 import { LineTells } from './line-tells.ts';
 import { NowLines, NowZone, TileLines } from './now.ts';
+import { FinishedLines } from './now-done.ts';
 import { ADMIN_STREAM, InvitationHub } from './invitations.ts';
 import { addressKey } from './addresses.ts';
 import { CodeHub } from './codes.ts';
@@ -1090,6 +1091,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
     nowZone: new NowZone(store, options.now),
     nowLines: new NowLines(store, options.now),
     tileLines: new TileLines(store, options.now),
+    finishedLines: new FinishedLines(options.now),
     bus,
     runtimeErrors: new RuntimeErrorLog(),
     openStreams: new Set(),

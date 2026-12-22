@@ -6,8 +6,8 @@
 //
 // - The hub keeps no line. One row per person and tile (tile_phone, schema step 56) holds when to look
 //   next (`next_at`), and at that time the hub reads what the tile says now through the same code that
-//   makes Today (todayOf in now-api.ts): a line replaced, cleared, ended or hidden is not sent, and one
-//   the person would not see in Today never is.
+//   makes Today (todayOf in now-api.ts): a line replaced, cleared, ended, hidden, put off or done already
+//   is not sent, and one the person would not see in Today never is.
 // - When: at a line's `from`, or as soon as it is said once that has passed (a change to the tile's
 //   lines marks the row due: `said`, `tileSaid`). Not sent: the lines open when the switch goes on; the
 //   same text again (or the same window with another text) while the first line lives; a line whose
@@ -274,10 +274,11 @@ export class LineTells {
     let held = row.held;
     const handled = (line: NowLine) => seen.some((s) => s.text === line.text || (line.from !== undefined && s.from === line.from && s.until === line.until));
     for (const line of lines) {
-      if (!opened(line, now) || handled(line)) continue;
+      // Done already: not in Today, and no reason to pass over another line of the same window.
+      if (!opened(line, now) || line.tick === 'made' || handled(line)) continue;
       seen.push(seenLine(line));
-      // Hidden by the person: not in their Today.
-      if (line.dismissed) continue;
+      // Hidden by the person, or put off until tomorrow: not in their Today, and no news when it is back.
+      if (line.dismissed || line.later !== undefined) continue;
       // A line said without `from` opened when it was said, which made the row due.
       const start = line.from === undefined ? (row.next_at ?? now) : Date.parse(line.from);
       if (now - start > LATE_MS) {

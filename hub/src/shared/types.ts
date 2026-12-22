@@ -3,6 +3,7 @@
 import type { ThemeTokens } from './theme.ts';
 import type { WidgetSetupStep } from './setup.ts';
 import type { DataChanges } from '@tilee/rules/data-changes';
+import { canBeSeen, itemChangeOf, type ItemChange } from '@tilee/rules/item-change';
 import type { JobAsk } from '@tilee/rules/job-ask';
 import type { RefreshWindow } from '@tilee/rules/refresh-window';
 import type { DeclaredSetting, SettingWords } from '@tilee/rules/project-settings';
@@ -201,12 +202,25 @@ const NOW_LINE_AHEAD_MS = NOW_LINE_AHEAD_DAYS * 86_400_000;
  * One line as a tile says it: `from` left out is "from now on". `due` is the day the line's matter is
  * due, for a line that has one: a day and no time, as the person's calendar has it, so that the page
  * tells by the person's own clock whether it is today or past (dueRank). It orders Today and shows nowhere.
+ * `done` is the one small change to the tile's own data that finishes the line's matter
+ * (rules/item-change.ts): with it, the line gets a tick in Today, and goes once the data says it is made.
  */
 export interface NowLineInput {
   text: string;
   from?: string;
   until: string;
   due?: string;
+  done?: ItemChange;
+}
+
+/** What the hub fills in for a line's `done`: the day of whoever presses. */
+export const NOW_LINE_WORDS = ['$today'] as const;
+
+/** A line's `done` checked and in one form; or why it is refused. */
+export function lineDoneOf(value: unknown): { change: ItemChange } | { error: string } {
+  const checked = itemChangeOf(value, NOW_LINE_WORDS);
+  if ('error' in checked || canBeSeen(checked.change)) return checked;
+  return { error: 'needs a value besides "$today", so that the board can tell when it is done' };
 }
 
 /**
@@ -221,6 +235,22 @@ export interface NowLine extends NowLineInput {
   dismissed?: true;
   /** Said by the tile's script or job, not by its page. */
   script?: true;
+  /**
+   * For a line with `done`: `open`, the person may finish it from Today; `made`, the tile's data says it
+   * is done, and it is not shown. Left out where there is nothing to press: the tile is only to look at,
+   * or the thing is not in its data (any more).
+   */
+  tick?: 'open' | 'made';
+  /** The person put it off: it is not shown before this time. */
+  later?: string;
+  /** It can be put off until this time, the person's next midnight: something of it is left to show then. */
+  tomorrow?: string;
+}
+
+/** The answer to `POST /api/now-lines/done`. */
+export interface NowDoneResponse {
+  /** What `POST /api/now-lines/undo` takes, for some minutes; null when somebody else had just done it. */
+  undo: string | null;
 }
 
 /** `GET /api/now`: the placed entries, and the lines of the tiles on the board as the person sees them in Today. */
@@ -262,7 +292,7 @@ export function nowLinesOf(value: unknown, now: number, graceMs = 0): { lines: N
   for (const [index, line] of value.entries()) {
     const which = `line ${index + 1}`;
     if (typeof line !== 'object' || line === null || Array.isArray(line)) return { error: `${which} is not { text, from, until }` };
-    const { text, from, until, due } = line as Record<string, unknown>;
+    const { text, from, until, due, done } = line as Record<string, unknown>;
     if (typeof text !== 'string' || text.trim() === '') return { error: `${which}: text is required` };
     const trimmed = text.trim();
     if (Array.from(trimmed).length > NOW_LINE_TEXT_MAX) return { error: `${which}: text may have at most ${NOW_LINE_TEXT_MAX} characters` };
@@ -275,8 +305,16 @@ export function nowLinesOf(value: unknown, now: number, graceMs = 0): { lines: N
     if (start !== null && start >= end) return { error: `${which}: from must be before until` };
     if (end > latest) return { error: `${which}: until may be at most ${NOW_LINE_AHEAD_DAYS} days ahead; the tile says the line again when it is shown later` };
     if (due !== undefined && !isDueDay(due)) return { error: `${which}: due must be a day such as 2026-12-24, or left out` };
+    const finish = done === undefined ? null : lineDoneOf(done);
+    if (finish && 'error' in finish) return { error: `${which}: done ${finish.error}` };
     if (end <= now) continue;
-    lines.push({ text: trimmed, ...(start === null ? {} : { from: new Date(start).toISOString() }), until: new Date(end).toISOString(), ...(due === undefined ? {} : { due }) });
+    lines.push({
+      text: trimmed,
+      ...(start === null ? {} : { from: new Date(start).toISOString() }),
+      until: new Date(end).toISOString(),
+      ...(due === undefined ? {} : { due }),
+      ...(finish === null ? {} : { done: finish.change }),
+    });
   }
   return { lines };
 }
@@ -1600,7 +1638,8 @@ export interface BoardResponse {
   ended?: Record<string, EndedShare>;
   /**
    * The lines the tiles on the board said (`board.setNow`) for this person, their own and shared
-   * ones, those whose time is not over, the dismissed ones marked; the page shows those whose window is open, after `board.now`.
+   * ones, those whose time is not over, the dismissed, finished and put off ones marked; the page shows
+   * those whose window is open, after `board.now`.
    */
   nowLines: NowLine[];
   /** The assistant's note at the top of Today, until its end, or null. */

@@ -6,9 +6,11 @@
 // keeps `by` and `at` of every entry that stays as it was, so an agent that reads the list, adds
 // one entry and writes it back does not take credit for the others.
 
+import { itemState } from '@tilee/rules/item-change';
 import type { HubContext } from './context.ts';
-import { allPinnedWidgets, isDueDay, NOW_BY, NOW_LINES_MAX, NOW_NOTE_BY, nowLinesOf, nowNoteOf, parseWidgetRef, type NowBy, type NowEntry, type NowItem, type NowLine, type NowLineInput, type NowNote, type PinnedEntry } from './shared/types.ts';
+import { allPinnedWidgets, isDueDay, lineDoneOf, NOW_BY, NOW_LINES_MAX, NOW_NOTE_BY, nowLinesOf, nowNoteOf, parseWidgetRef, type NowBy, type NowEntry, type NowItem, type NowLine, type NowLineInput, type NowNote, type PinnedEntry, type ShareAccess } from './shared/types.ts';
 import type { DataStore } from './store.ts';
+import { nextDaily } from './timezones.ts';
 
 interface NowInput {
   widget: string;
@@ -155,23 +157,23 @@ export function boardNow(ctx: HubContext, user: string): NowEntry[] {
   return entries.map(({ widget, reason, until, by }) => (reason ? { widget, reason, until, by } : { widget, until, by }));
 }
 
-/** A tile's line as stored: what it said, and whether the person dismissed it. */
-type StoredLine = NowLineInput & { dismissed?: true };
+const isTime = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value));
+
+/** What a tile said, as stored. */
+function isSaid(v: Record<string, unknown>): boolean {
+  return typeof v.text === 'string' && isTime(v.until) && (v.from === undefined || isTime(v.from)) && (v.due === undefined || isDueDay(v.due)) && (v.done === undefined || !('error' in lineDoneOf(v.done)));
+}
+
+/** A tile's line as stored: what it said, whether the person dismissed it, and until when they put it off. */
+type StoredLine = NowLineInput & { dismissed?: true; later?: string };
 
 function isStoredLine(value: unknown): value is StoredLine {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
-  return (
-    typeof v.text === 'string' &&
-    typeof v.until === 'string' &&
-    Number.isFinite(Date.parse(v.until)) &&
-    (v.from === undefined || (typeof v.from === 'string' && Number.isFinite(Date.parse(v.from)))) &&
-    (v.due === undefined || isDueDay(v.due)) &&
-    (v.dismissed === undefined || v.dismissed === true)
-  );
+  return isSaid(v) && (v.dismissed === undefined || v.dismissed === true) && (v.later === undefined || isTime(v.later));
 }
 
-const sameLine = (a: NowLineInput, b: NowLineInput) => a.text === b.text && a.from === b.from && a.until === b.until && a.due === b.due;
+const sameLine = (a: NowLineInput, b: NowLineInput) => a.text === b.text && a.from === b.from && a.until === b.until && a.due === b.due && JSON.stringify(a.done) === JSON.stringify(b.done);
 
 /**
  * The lines the tiles on a person's board say for Now (`board.setNow`), their own and those shared
@@ -228,17 +230,22 @@ export class NowLines {
 
   /**
    * Replaces a tile's lines with those it says now, once they pass nowLinesOf (a browser's clock may
-   * run up to `graceMs` ahead). A line with a text the person dismissed stays dismissed; one with
-   * another text shows. Returns the lines as kept and whether anything changed, or why they are refused.
+   * run up to `graceMs` ahead). A line with a text the person dismissed stays dismissed, and one they put
+   * off stays so until its time; one with another text shows. Returns the lines as kept and whether
+   * anything changed, or why they are refused.
    */
   set(user: string, widget: string, said: unknown, graceMs: number): { lines: NowLineInput[]; changed: boolean } | { error: string } {
     const checked = nowLinesOf(said, this.#now(), graceMs);
     if ('error' in checked) return checked;
     const raw = this.#store.getNowLines(user).get(widget);
     const before = raw === undefined ? [] : this.#parse(raw);
-    const dismissed = new Set(before.filter((line) => line.dismissed).map((line) => line.text));
-    const next: StoredLine[] = checked.lines.map((line) => (dismissed.has(line.text) ? { ...line, dismissed: true } : { ...line }));
-    const same = next.length === before.length && next.every((line, i) => sameLine(line, before[i]!) && line.dismissed === before[i]!.dismissed);
+    const now = this.#now();
+    const next: StoredLine[] = checked.lines.map((line) => {
+      const were = before.filter((b) => b.text === line.text);
+      const later = were.find((b) => b.later !== undefined && Date.parse(b.later) > now)?.later;
+      return { ...line, ...(were.some((b) => b.dismissed) ? { dismissed: true as const } : {}), ...(later === undefined ? {} : { later }) };
+    });
+    const same = next.length === before.length && next.every((line, i) => sameLine(line, before[i]!) && line.dismissed === before[i]!.dismissed && line.later === before[i]!.later);
     if (!same) this.#store.setNowLines(user, widget, next.length > 0 ? JSON.stringify(next) : null);
     return { lines: checked.lines, changed: !same };
   }
@@ -252,21 +259,33 @@ export class NowLines {
     this.#store.setNowLines(user, widget, JSON.stringify(lines.map((line) => (line.text === text ? { ...line, dismissed: true as const } : line))));
     return true;
   }
+
+  /** The person put a tile's line with this text off until `until`. Returns whether there was one. */
+  putOff(user: string, widget: string, text: string, until: string): boolean {
+    const raw = this.#store.getNowLines(user).get(widget);
+    if (raw === undefined) return false;
+    const lines = this.#parse(raw);
+    if (!lines.some((line) => line.text === text)) return false;
+    this.#store.setNowLines(user, widget, JSON.stringify(lines.map((line) => (line.text === text ? { ...line, later: until } : line))));
+    return true;
+  }
+
+  /** The time by the hub's clock. */
+  time(): number {
+    return this.#now();
+  }
 }
 
-/** A line a tile's script or job said, as stored: with the viewers who dismissed it. */
-type StoredTileLine = NowLineInput & { dismissedBy?: string[] };
+/** A line a tile's script or job said, as stored: with the viewers who dismissed it, and those who put it off, until when. */
+type StoredTileLine = NowLineInput & { dismissedBy?: string[]; laterBy?: Record<string, string> };
 
 function isStoredTileLine(value: unknown): value is StoredTileLine {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
   return (
-    typeof v.text === 'string' &&
-    typeof v.until === 'string' &&
-    Number.isFinite(Date.parse(v.until)) &&
-    (v.from === undefined || (typeof v.from === 'string' && Number.isFinite(Date.parse(v.from)))) &&
-    (v.due === undefined || isDueDay(v.due)) &&
-    (v.dismissedBy === undefined || (Array.isArray(v.dismissedBy) && v.dismissedBy.every((u) => typeof u === 'string')))
+    isSaid(v) &&
+    (v.dismissedBy === undefined || (Array.isArray(v.dismissedBy) && v.dismissedBy.every((u) => typeof u === 'string'))) &&
+    (v.laterBy === undefined || (typeof v.laterBy === 'object' && v.laterBy !== null && Object.values(v.laterBy).every(isTime)))
   );
 }
 
@@ -307,8 +326,8 @@ export class TileLines {
 
   /**
    * Replaces the lines of the owner's tile `widget` with those its script says now, once they pass
-   * nowLinesOf, as a page's do. A line keeps who dismissed it while its text stays. Returns the lines
-   * as kept and whether anything changed, or why they are refused.
+   * nowLinesOf, as a page's do. A line keeps who dismissed it, and who put it off, while its text stays.
+   * Returns the lines as kept and whether anything changed, or why they are refused.
    */
   set(owner: string, widget: string, said: unknown, graceMs: number): { lines: NowLineInput[]; changed: boolean } | { error: string } {
     const checked = nowLinesOf(said, this.#now(), graceMs);
@@ -316,9 +335,12 @@ export class TileLines {
     const raw = this.#store.getTileLines(owner).get(widget);
     const before = raw === undefined ? [] : this.#parse(raw);
     const next: StoredTileLine[] = checked.lines.map((line) => {
-      const by = before.find((b) => b.text === line.text)?.dismissedBy;
-      return by && by.length > 0 ? { ...line, dismissedBy: by } : { ...line };
+      const was = before.find((b) => b.text === line.text);
+      const by = was?.dismissedBy;
+      const laterBy = this.#stillOff(was?.laterBy);
+      return { ...line, ...(by && by.length > 0 ? { dismissedBy: by } : {}), ...(laterBy ? { laterBy } : {}) };
     });
+    // Who put a line off and until when is no news to anybody: it is kept, not told.
     const same = next.length === before.length && next.every((line, i) => sameLine(line, before[i]!) && (line.dismissedBy ?? []).join() === (before[i]!.dismissedBy ?? []).join());
     if (!same) this.#store.setTileLines(owner, widget, next.length > 0 ? JSON.stringify(next) : null);
     return { lines: checked.lines, changed: !same };
@@ -335,6 +357,23 @@ export class TileLines {
     return true;
   }
 
+  /** Those who put a line off and whose time has not come yet, or undefined. */
+  #stillOff(laterBy: Record<string, string> | undefined): Record<string, string> | undefined {
+    const now = this.#now();
+    const left = Object.entries(laterBy ?? {}).filter(([, until]) => Date.parse(until) > now);
+    return left.length > 0 ? Object.fromEntries(left) : undefined;
+  }
+
+  /** The viewer put the line of the owner's tile with this text off until `until`. Returns whether there was one. */
+  putOff(owner: string, widget: string, viewer: string, text: string, until: string): boolean {
+    const raw = this.#store.getTileLines(owner).get(widget);
+    if (raw === undefined) return false;
+    const lines = this.#parse(raw);
+    if (!lines.some((line) => line.text === text)) return false;
+    this.#store.setTileLines(owner, widget, JSON.stringify(lines.map((line) => (line.text === text ? { ...line, laterBy: { ...this.#stillOff(line.laterBy), [viewer]: until } } : line))));
+    return true;
+  }
+
   /** Takes away the lines of these tiles of the owner. Returns the tiles that had any. */
   forget(owner: string, widgets: Iterable<string>): string[] {
     const stored = this.#store.getTileLines(owner);
@@ -344,40 +383,88 @@ export class TileLines {
   }
 }
 
+/** The time zone the person's days are counted in; in local mode, that of the computer. */
+export function timeZoneOf(ctx: HubContext, user: string): string {
+  return ctx.server ? ctx.server.routines.timezone(user) : Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
 /**
- * The lines of the tiles on the user's board that it shows (`shown`: its own widgets and the shared
- * ones it may see), as `nowLines` of the board's answer: for each tile, what its page said for this
- * person, then what its script said (the tile's own, read from its owner's file), a text both said
- * once. Read from the working board (`draft`), it also forgets the page's lines of shared tiles that
- * are no longer there.
+ * The lines of the tiles on the user's board that it shows (`access`: what the user may do with a
+ * tile's data, null for one that is not shown), as `nowLines` of the board's answer: for each tile,
+ * what its page said for this person, then what its script said (the tile's own, read from its owner's
+ * file), a text both said once. Read from the working board (`draft`), it also forgets the page's
+ * lines of shared tiles that are no longer there.
+ *
+ * Each line is held against what the tile holds at this moment (`tick`), so one whose matter somebody
+ * finished elsewhere goes, whether or not the tile's page ran since.
  */
-export function boardNowLines(ctx: HubContext, user: string, pinned: readonly PinnedEntry[], shown: Readonly<Record<string, unknown>>, draft: boolean): NowLine[] {
-  const widgets = allPinnedWidgets(pinned).filter((widget) => Object.hasOwn(shown, widget));
+export function boardNowLines(ctx: HubContext, user: string, pinned: readonly PinnedEntry[], access: (widget: string) => ShareAccess | null, draft: boolean): NowLine[] {
+  const widgets = allPinnedWidgets(pinned).filter((widget) => access(widget) !== null);
   const said = ctx.nowLines.list(user, widgets, draft);
   const owners = new Map<string, Map<string, StoredTileLine[]>>();
-  const scriptLines = (widget: string): StoredTileLine[] => {
-    const ref = parseWidgetRef(widget);
-    const owner = ref ? ref.owner : user;
+  const scriptLines = (owner: string, name: string): StoredTileLine[] => {
     let lines = owners.get(owner);
     if (!lines) {
       lines = ctx.tileLines.of(owner);
       owners.set(owner, lines);
     }
-    return lines.get(ref ? ref.name : widget) ?? [];
+    return lines.get(name) ?? [];
   };
+  const now = ctx.nowLines.time();
+  const midnight = nextDaily(now, '00:00', undefined, timeZoneOf(ctx, user));
   const out: NowLine[] = [];
   for (const widget of widgets) {
+    const ref = parseWidgetRef(widget);
+    const [owner, name] = ref ? [ref.owner, ref.name] : [user, widget];
     const lines = said.filter((line) => line.widget === widget);
-    for (const { dismissedBy, ...line } of scriptLines(widget)) {
+    for (const { dismissedBy, laterBy, ...line } of scriptLines(owner, name)) {
       const dismissed = dismissedBy?.includes(user) ?? false;
+      const later = laterBy && Object.hasOwn(laterBy, user) ? laterBy[user] : undefined;
       const same = lines.find((l) => l.text === line.text);
       if (same) {
         if (dismissed) same.dismissed = true;
+        if (later !== undefined) same.later = later;
         continue;
       }
-      lines.push(dismissed ? { widget, ...line, dismissed: true, script: true } : { widget, ...line, script: true });
+      lines.push({ widget, ...line, ...(dismissed ? { dismissed: true } : {}), ...(later === undefined ? {} : { later }), script: true });
+    }
+    if (lines.some((line) => line.done)) {
+      const stored = ctx.store.get(owner, name);
+      const data = stored ? (JSON.parse(stored.json) as unknown) : null;
+      for (const line of lines) {
+        const state = line.done ? itemState(data, line.done) : 'gone';
+        if (state === 'made' || (state === 'open' && access(widget) === 'edit')) line.tick = state;
+      }
+    }
+    for (const line of lines) {
+      if (line.later !== undefined && Date.parse(line.later) <= now) delete line.later;
+      if (hasTomorrow(line, lines, midnight)) line.tomorrow = new Date(midnight).toISOString();
     }
     out.push(...lines);
   }
   return out;
+}
+
+/**
+ * Whether something of the line is left to show after `midnight`: its own time goes on, or the tile
+ * says another line about the same thing that has begun by then. Without it, putting the line off would
+ * be missing it.
+ */
+function hasTomorrow(line: NowLine, lines: readonly NowLine[], midnight: number): boolean {
+  if (Date.parse(line.until) > midnight) return true;
+  return lines.some(
+    (other) =>
+      other.text !== line.text &&
+      other.done !== undefined &&
+      other.done.list === line.done?.list &&
+      other.done.id === line.done.id &&
+      !other.dismissed &&
+      Date.parse(other.until) > midnight &&
+      (other.from === undefined || Date.parse(other.from) <= midnight),
+  );
+}
+
+/** Whether the person sees the line in Today now, by the hub's clock: its window is open, and it is not hidden, done or put off. */
+export function isShown(line: NowLine, now: number): boolean {
+  return !line.dismissed && line.tick !== 'made' && !(line.later !== undefined && Date.parse(line.later) > now) && (line.from === undefined || Date.parse(line.from) <= now) && Date.parse(line.until) > now;
 }

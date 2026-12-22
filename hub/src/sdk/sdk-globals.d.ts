@@ -70,13 +70,29 @@ interface BoardSdk {
 /**
  * One line for Now: plain text of at most 80 characters; `from` left out is "from now on". `due`, the
  * day its matter is due ('2026-12-24', or a Date for the viewer's day), brings it to the top of Today
- * on that day and above that once the day is past.
+ * on that day and above that once the day is past. `done` says which change to the tile's own data
+ * finishes it, and gives the line a tick in Today.
  */
 interface BoardNowLine {
   text: string;
   from?: string | Date;
   until: string | Date;
   due?: string | Date;
+  done?: BoardNowDone;
+}
+
+/**
+ * How a line of Today is done: one item of a list at the top of the tile's data, by its `id`, and the
+ * values it gets (`set`), or the entry a list inside it gets (`add`; `once`: the value no other entry
+ * has). At most five values: texts, numbers, true, false or null; the text '$today' is the day of
+ * whoever presses.
+ */
+interface BoardNowDone {
+  list: string;
+  id: string | number;
+  set?: Record<string, string | number | boolean | null>;
+  add?: Record<string, Record<string, string | number | boolean | null>>;
+  once?: string;
 }
 
 /** What board.query resolves with. */

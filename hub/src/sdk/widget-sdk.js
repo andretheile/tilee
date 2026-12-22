@@ -740,6 +740,7 @@
       var copy = { text: line.text, until: timeText(line.until) };
       if (line.from !== undefined && line.from !== null) copy.from = timeText(line.from);
       if (line.due !== undefined && line.due !== null) copy.due = dayText(line.due);
+      if (line.done !== undefined && line.done !== null) copy.done = line.done;
       return copy;
     });
     return whenInitialized().then(function () {
