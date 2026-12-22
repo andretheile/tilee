@@ -1,5 +1,5 @@
 import { MarkNotice } from './People.tsx';
-import { Fragment, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import {
   boardOrderForPage,
   compactLayout,
@@ -16,6 +16,7 @@ import {
   parseWidgetRef,
   phoneOrder,
   stackedPlaces,
+  STYLE_LOOKS,
   type BoardResponse,
   type GridLength,
   type NowBy,
@@ -464,6 +465,9 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   // Today's order of the board, sent by the routine that arranges it: on the owner's own board (the
   // hub gives it to no other view), in the phone's column and on the wide grid, never while arranging.
   const todayOrder = board.arranged && server && !published && !arranging ? board.arranged : null;
+  const arrangedLine = !wall && todayOrder ? <ArrangedLine arranged={todayOrder} onOwn={() => void client.dropArranged().catch(() => {})} /> : null;
+  /** Today without a card, its note the board's headline (looks.ts). */
+  const headline = STYLE_LOOKS[tokens.style].today === 'headline';
   /** A tile's board commands: where it stands, then arranging its page. */
   const menuOf = (widget: string, folderKey: string | null): TileMenuEntry[] => [...placesOf(widget, folderKey), ...arrangeEntries];
 
@@ -471,7 +475,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const sheetTitleId = useId();
 
   return (
-    <div className="page board-page" data-chat-open={chat.open ? '' : undefined} data-has-dock={server && !wall ? '' : undefined} data-wall={wall ? '' : undefined}>
+    <div className="page board-page" data-chat-open={chat.open ? '' : undefined} data-has-dock={server && !wall && !chat.inBar ? '' : undefined} data-wall={wall ? '' : undefined}>
       {/* On a wall (wall.ts) the tiles have the screen: no chat or foot, hardly a notice, and no bar but a folder's name and the way back. */}
       <TopBar
         bar={bar}
@@ -479,6 +483,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
         state={state}
         client={client}
         place="board"
+        chat={sheet ? null : chat.bar}
         folder={openedFolder !== null}
         heading={
           openedFolder ? (
@@ -633,9 +638,11 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 board={board}
                 state={state}
                 client={client}
+                headline={headline}
+                arranged={headline ? arrangedLine : null}
               />
             )}
-            {!wall && todayOrder && <ArrangedLine arranged={todayOrder} onOwn={() => void client.dropArranged().catch(() => {})} />}
+            {!headline && arrangedLine}
             {(layout.length > 0 || arranging) && (
               <PinnedGrid
                 entries={layout}
@@ -669,7 +676,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
           </>
         )}
       </main>
-      {!wall && !sheet && chat.dock}
+      {!wall && !sheet && !chat.inBar && chat.dock}
       {!wall && <ToTop bar={bar} />}
       {/*
         The board's foot, after the tiles and above the dock (the page's end has room for it). A local
@@ -790,10 +797,10 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   );
 }
 
+const dayText = (day: Date) => formatDate(day, { weekday: 'long', day: 'numeric', month: 'long' });
+
 function Today() {
-  const today = useToday();
-  const text = formatDate(today, { weekday: 'long', day: 'numeric', month: 'long' });
-  return <p className="board-date">{text}</p>;
+  return <p className="board-date">{dayText(useToday())}</p>;
 }
 
 interface ZoneProps<T> {
@@ -835,6 +842,8 @@ const TODAY_FOUR = '(min-width: 1100px)';
 const TODAY_THREE = '(min-width: 840px)';
 /** How many lines Today shows at rest on a phone, one under the other. */
 const TODAY_PHONE_LINES = 3;
+/** A note of up to this many characters is short enough for a headline in a look that has it as one. */
+const HEADLINE_MAX = 80;
 /** Within this long after midnight an open page asks for Today anew. */
 const TODAY_ANEW_MS = 60_000;
 
@@ -859,7 +868,7 @@ function useTodayRoom(): { columns: number; lines: number } {
  */
 function TodayNote({ text, onDismiss }: { text: string; onDismiss: () => void }) {
   return (
-    <li className="today-line today-note" data-now-note="">
+    <li className="today-line today-note" data-now-note="" data-long={text.length > HEADLINE_MAX ? '' : undefined}>
       <div className="today-line-open">
         <span className="today-line-name">
           <span className="today-line-title">{t('From the assistant')}</span>
@@ -888,17 +897,25 @@ function TodayNote({ text, onDismiss }: { text: string; onDismiss: () => void })
  * whose matter is done already, whoever did it, is not shown. Above them all, the assistant's note when
  * it wrote one (TodayNote), outside the count of one row. A line hidden or finished can be brought
  * back for some seconds ("Undo", client.hideInToday, client.finishInToday).
+ *
+ * `headline` (the look's, looks.ts): it has no card and no title in sight; the note is the board's
+ * headline, the date where there is none, and `arranged`, the line about whose order the tiles stand
+ * in, shares its foot with "Show all".
  */
 function TodayPart({
   entries,
   board,
   state,
   client,
+  headline,
+  arranged,
 }: {
   entries: readonly NowEntry[];
   board: BoardResponse;
   state: ClientState;
   client: BoardClient;
+  headline: boolean;
+  arranged: ReactNode;
 }) {
   const [all, setAll] = useState(false);
   const room = useTodayRoom();
@@ -928,7 +945,8 @@ function TodayPart({
     return () => window.clearTimeout(timer);
   }, [passed, client]);
   // What is overdue and what is due today, by the day of the person looking.
-  const today = useToday().toLocaleDateString('en-CA');
+  const day = useToday();
+  const today = day.toLocaleDateString('en-CA');
   const placed: TodayLine[] = entries
     .filter((e) => (!e.until || !(Date.parse(e.until) <= now)) && !(hidden?.kind === 'placed' && hidden.widget === e.widget))
     .map((e, i) => ({ key: `placed:${e.widget}:${i}`, widget: e.widget, text: e.reason ?? '', by: e.by && e.by !== 'user' ? byLabel(e.by) : null, said: null, finished: null, undo: false, tomorrow: null, rank: 2 }));
@@ -984,22 +1002,40 @@ function TodayPart({
     if (control) focusByPage(control, { preventScroll: true });
   }, [back, hidden]);
 
+  const nothing = every.length === 0 && !note;
+  const showAll = more && (
+    <button type="button" className="link-button today-more" aria-expanded={all} onClick={() => setAll((was) => !was)}>
+      {all ? t('Show less') : t('Show all ({n})', { n: every.length })}
+    </button>
+  );
   return (
     <section
       ref={part}
-      className="tile today"
+      className={headline ? 'today today-open' : 'tile today'}
       aria-labelledby={heading}
-      data-empty={every.length === 0 && !note ? '' : undefined}
+      data-empty={nothing ? '' : undefined}
+      // Lines are left out: "Show all" shows them, and with them what puts a line away where there is no pointer.
+      data-rest={more && !all ? '' : undefined}
       // At the keyboard "Undo" is some steps of Tab away: it waits while the focus is in Today.
       onFocus={() => cameByKey() && client.holdToday(true)}
       onBlur={() => client.holdToday(false)}
     >
-      <div className="tile-bar today-bar">
-        <h2 id={heading} className="tile-title today-title">
-          {t('Today')}
-        </h2>
-        {every.length === 0 && !note && <span className="today-quiet">{t('Nothing for today')}</span>}
-      </div>
+      {headline ? (
+        <>
+          <h2 id={heading} className="sr-only">
+            {t('Today')}
+          </h2>
+          {!note && <p className="today-headline">{dayText(day)}</p>}
+          {nothing && <p className="today-quiet">{t('Nothing for today')}</p>}
+        </>
+      ) : (
+        <div className="tile-bar today-bar">
+          <h2 id={heading} className="tile-title today-title">
+            {t('Today')}
+          </h2>
+          {nothing && <span className="today-quiet">{t('Nothing for today')}</span>}
+        </div>
+      )}
       {(shown.length > 0 || note) && (
         <ul className="today-lines" style={{ '--today-columns': room.columns } as CSSProperties}>
           {note && <TodayNote text={note.text} onDismiss={() => client.hideInToday({ kind: 'note', at: note.at })} />}
@@ -1026,11 +1062,14 @@ function TodayPart({
           </>
         )}
       </p>
-      {more && (
-        <button type="button" className="link-button today-more" aria-expanded={all} onClick={() => setAll((was) => !was)}>
-          {all ? t('Show less') : t('Show all ({n})', { n: every.length })}
-        </button>
-      )}
+      {headline
+        ? (showAll || arranged) && (
+            <div className="today-foot">
+              {showAll}
+              {arranged}
+            </div>
+          )
+        : showAll}
     </section>
   );
 }

@@ -53,6 +53,14 @@ for (const style of styles) {
           const touch = size === 'phone';
           const context = await browser.newContext({ baseURL: server.url, storageState: session, viewport, deviceScaleFactor: 2, isMobile: touch, hasTouch: touch });
           const shown = await context.newPage();
+          // What only a run of the assistant writes: its sentence for the day, and today's order.
+          const at = new Date().toISOString();
+          await shown.route('**/api/board*', async (route) => {
+            const response = await route.fetch();
+            const nowNote = { text: lang === 'de' ? 'Heute hat Ruth Geburtstag. Um 13 Uhr regnet es.' : 'It is Ruth’s birthday today. Rain at one.', until, by: 'routine', at };
+            const arranged = { order: ['weather'], routine: lang === 'de' ? 'Morgen' : 'Morning', at };
+            await route.fulfill({ response, json: { ...((await response.json()) as object), nowNote, arranged } });
+          });
           const name = (scene: string) => `${style}-${mode}-${size}-${scene}${lang === 'de' ? '-de' : ''}`;
           await shown.goto('/');
           await expect(shown.locator('html')).toHaveAttribute('data-style', style);

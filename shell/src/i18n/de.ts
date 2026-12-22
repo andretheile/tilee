@@ -1577,6 +1577,8 @@ export const de = {
   'Warm paper and ink': 'Warmes Papier und Tinte',
   Calm: 'Ruhig',
   'Earlier styles': 'Frühere Stile',
+  'Your day first, quiet lines': 'Der Tag zuerst, leise Linien',
+  'Calm, first version': 'Ruhig, erste Fassung',
   'Clear to read, quiet lines': 'Klar lesbar, leise Linien',
   Contrast: 'Kontrast',
   'Strongest for reading': 'Am besten lesbar',

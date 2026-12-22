@@ -8,6 +8,7 @@
 // The styles from before this table have no entry in it beyond their place in the picker, and look
 // as they always did (hub/test/theme.test.ts).
 
+import { DAY_TILE } from './looks/day.ts';
 import type { ThemeFile, ThemeStyle } from './types.ts';
 
 /** A setting of theme.json that a look may bring itself. */
@@ -40,10 +41,23 @@ export interface StyleLook {
    * the body, and uses the `--board-*` variables.
    */
   tile?: string;
+  /**
+   * How Today stands on the board. Left out: on a card above the tiles. `headline`: without a card,
+   * the assistant's note as the board's headline (the date where there is none), and a foot under the
+   * lines that holds "Show all" and whose order the tiles stand in.
+   */
+  today?: 'headline';
+  /**
+   * Where the button of the chat is. Left out: it floats at the foot of the screen. `bar`: in the top
+   * bar wherever that stays in view; on a phone at the foot, smaller, and aside while the page
+   * scrolls down.
+   */
+  chat?: 'bar';
 }
 
 export const STYLE_LOOKS: Record<ThemeStyle, StyleLook> = {
-  calm: {},
+  day: { tile: DAY_TILE, today: 'headline', chat: 'bar' },
+  calm: { earlier: true },
   contrast: {},
   atelier: { earlier: true },
   clean: { earlier: true },

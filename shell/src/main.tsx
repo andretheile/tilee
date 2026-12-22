@@ -9,6 +9,7 @@ import { heardPageBuild } from './page-build.ts';
 import './fonts.css';
 import './styles.css';
 import './atelier.css';
+import './looks/day.css';
 import './lite.css';
 
 const root = document.getElementById('root');

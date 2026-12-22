@@ -111,21 +111,24 @@ describe('contrast of every style and colour plate', () => {
     }
   }
 
-  it('calm and contrast meet AAA (7:1) and every other style AA (4.5:1)', () => {
+  it('day, calm and contrast meet AAA (7:1) and every other style AA (4.5:1)', () => {
+    expect(STYLE_PRESETS.day.minContrast).toBe(7);
     expect(STYLE_PRESETS.calm.minContrast).toBe(7);
     expect(STYLE_PRESETS.contrast.minContrast).toBe(7);
     for (const style of ['atelier', 'soft', 'neon', 'paper'] as const) expect(STYLE_PRESETS[style].minContrast).toBe(4.5);
   });
 
-  it('calm keeps its text at 7:1 on every colour of the mist gradient, where the pages around the board set text without a plate', () => {
+  it('day and calm keep their text at 7:1 on every colour of the mist gradient, where the page sets text without a plate', () => {
     const source = fs.readFileSync(new URL('../../shell/src/components/Backdrop.tsx', import.meta.url), 'utf8');
     const mist = /mist: \{\s*light:\s*'([^']+)',\s*dark:\s*'([^']+)'/.exec(source);
     expect(mist).not.toBeNull();
     for (const [mode, css] of [['light', mist![1]!], ['dark', mist![2]!]] as const) {
       const stops = css.match(/#[0-9a-f]{6}/g) ?? [];
       expect(stops.length).toBeGreaterThan(2);
-      const tokens = resolveTheme({ ...DEFAULT_THEME, mode }, mode === 'dark');
-      for (const text of [tokens.fg, tokens.muted]) expect(lowest(text, stops)).toBeGreaterThanOrEqual(7);
+      for (const style of ['day', 'calm'] as const) {
+        const tokens = resolveTheme({ ...DEFAULT_THEME, style, mode }, mode === 'dark');
+        for (const text of [tokens.fg, tokens.muted]) expect(lowest(text, stops), style).toBeGreaterThanOrEqual(7);
+      }
     }
   });
 
@@ -480,7 +483,7 @@ describe('theme.json and its fields', () => {
     });
     expect(validated).toEqual(DEFAULT_THEME);
     expect(messages).toEqual([
-      'error: style must be "calm", "atelier", "clean", "paper", "contrast", "soft" or "neon"; using "calm"',
+      'error: style must be "day", "calm", "atelier", "clean", "paper", "contrast", "soft" or "neon"; using "calm"',
       'error: palette must be "travertine", "alabaster", "linen", "sage", "slate" or "clay"; using the style\'s own',
       'error: font must be "atelier", "system", "serif", "mono" or "rounded"; using the style\'s own, "system"',
       'error: fontSize must be "small", "medium", "large" or "xlarge"; using "medium"',

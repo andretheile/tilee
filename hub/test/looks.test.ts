@@ -1,6 +1,6 @@
 // What a look may bring besides its colours (shared/looks.ts): settings of its own, which hide what
 // theme.json holds of them without touching it, a font; and the page's store of the fonts
-// (shell/src/looks/font-store.ts). No style has any of it yet, so a style is given it here.
+// (shell/src/looks/font-store.ts). An earlier style, which has none of it, is given it here.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fontStore } from '../../shell/src/looks/font-store.ts';
