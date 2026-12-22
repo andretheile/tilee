@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { chosenVariant, isAdjusted, isStandardLook, layoutOf, lookStyle, tidyTheme, withLayout, withStyle, withVariant } from '../../shell/src/theme-file.ts';
 import { lookOf, STYLE_LOOKS } from '../src/shared/looks.ts';
 import { DEFAULT_THEME, resolveTheme, themeBase, variantsOf } from '../src/shared/theme.ts';
-import { THEME_STYLES, type ThemeFile } from '../src/shared/types.ts';
+import { THEME_PATTERNS, THEME_STYLES, type ThemeFile } from '../src/shared/types.ts';
 import { checkThemeBody } from '../src/validate.ts';
 
 const day: ThemeFile = { ...DEFAULT_THEME, mode: 'auto', fontSize: 'large' };
@@ -81,6 +81,17 @@ describe('the other choices of a look', () => {
     }
   });
 
+  it('have a pattern, or none, until another look or the way back', () => {
+    for (const pattern of THEME_PATTERNS) {
+      const own: ThemeFile = { ...themeBase('glaze'), pattern };
+      expect(tidyTheme(own)).toEqual(own);
+      expect(isAdjusted(own)).toBe(true);
+      expect(withStyle(own, 'glaze')).toEqual(themeBase('glaze'));
+      expect(withStyle(own, 'day')).not.toHaveProperty('pattern');
+    }
+    expect(tidyTheme({ ...themeBase('glaze'), pattern: undefined })).not.toHaveProperty('pattern');
+  });
+
   it('are a file the hub takes as it is', () => {
     for (const style of THEME_STYLES) {
       for (const variant of [undefined, ...variantsOf(lookStyle({ style }))]) {
@@ -97,6 +108,6 @@ describe('the other choices of a look', () => {
 
   it('make a board one whose look somebody has chosen', () => {
     expect(isStandardLook(day)).toBe(true);
-    for (const own of [{ variant: 'paper' }, { today: 'card' }, { chat: 'float' }] as const) expect(isStandardLook({ ...day, ...own })).toBe(false);
+    for (const own of [{ variant: 'paper' }, { today: 'card' }, { chat: 'float' }, { pattern: 'none' }] as const) expect(isStandardLook({ ...day, ...own })).toBe(false);
   });
 });
