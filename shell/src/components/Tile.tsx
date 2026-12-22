@@ -110,6 +110,16 @@ interface TileProps {
   full?: SheetFull;
   /** On the board or a folder's page, outside arranging: whether it is collapsed to its bar, and the person's control. */
   collapse?: TileCollapse;
+  /** One line of the list (looks.ts, `list`): the words the page has for it where the tile has no form of one line. */
+  line?: string;
+}
+
+/**
+ * What stands on a tile's line of the list in place of the tile itself, where its page has no form of one
+ * line or shows none now (`data-line` of the body, fit.ts; the look's CSS shows one or the other).
+ */
+export function LineWords({ line }: { line: string | undefined }) {
+  return line === undefined ? null : <p className="tile-line-words">{line}</p>;
 }
 
 /**
@@ -309,7 +319,7 @@ function problemsFor(problems: readonly Problem[], name: string): Problem[] {
  * to one that is not, or no longer, shared with the user.
  */
 export function Tile(props: TileProps) {
-  const { name, board, tokens, client, zone, onClose, titleId, folder = null, folderCover, places, full, collapse } = props;
+  const { name, board, tokens, client, zone, onClose, titleId, folder = null, folderCover, places, full, collapse, line } = props;
   const ref = parseWidgetRef(name);
   if (!ref) return <OwnTile {...props} />;
   const info = board.widgets[name];
@@ -327,6 +337,7 @@ export function Tile(props: TileProps) {
         zone={zone}
         places={places}
         collapse={collapse}
+        line={line}
         takeOff={
           (board.view ?? 'draft') === 'draft' && hasPinnedWidget(board.board.pinned, name)
             ? { run: () => client.takeOffBoard(name), possible: props.onHub === true || canReach(board.workspace) }
@@ -366,6 +377,7 @@ export function Tile(props: TileProps) {
       onFull={fuller}
       full={full}
       collapse={collapse}
+      line={line}
     />
   );
 }
@@ -420,6 +432,7 @@ function OwnTile({
   places,
   full,
   collapse,
+  line,
 }: TileProps) {
   const info = board.widgets[name];
   const [pushOpen, setPushOpen] = useState(false);
@@ -497,9 +510,9 @@ function OwnTile({
   // full height. While the set-up is not known yet the frame is about to show: its band from last time.
   const bodyFit: BodyFit =
     !info ? 'card' : info.embed || info.manifest.kind === 'site' ? (board.mode === 'server' ? 'full' : 'card') : framed || (page && setup !== null && !setup.known) ? 'frame' : 'card';
-  const fit = useFit(board.user ?? '', name, zone === 'pinned' && bodyFit === 'frame');
+  const fit = useFit(board.user ?? '', name, zone !== 'pinned' || bodyFit !== 'frame' ? null : line === undefined ? 'band' : 'line');
   const article = useRef<HTMLElement>(null);
-  useLooked(client, name, article, { shown: framed && !collapsed && tellsNews(board, name), opened: zone === 'full' });
+  useLooked(client, name, article, { shown: framed && !collapsed && line === undefined && tellsNews(board, name), opened: zone === 'full' });
 
   if (!info) {
     const problems = problemsFor(board.problems, name);
@@ -513,6 +526,7 @@ function OwnTile({
         data-state="error"
         data-missing={missing ? '' : undefined}
         data-collapsed={collapsed ? '' : undefined}
+        data-line={line === undefined ? undefined : ''}
         aria-label={t('{name}: cannot be shown', { name })}
       >
         <TileBar
@@ -539,6 +553,7 @@ function OwnTile({
               }
             />
         </div>
+        <LineWords line={line} />
         {folderCover?.foot}
       </article>
     );
@@ -596,6 +611,7 @@ function OwnTile({
       data-refresh={info.refresh ? refreshState(info.refresh, trigger) : undefined}
       data-shared={shared ? '' : undefined}
       data-collapsed={collapsed ? '' : undefined}
+      data-line={line === undefined ? undefined : ''}
       aria-label={displayTitle}
       {...files?.drag}
     >
@@ -751,6 +767,7 @@ function OwnTile({
             />
           )}
       </div>
+      <LineWords line={line} />
       {zone === 'pinned' && bodyFit === 'frame' && opener && <TileMore title={displayTitle} onOpen={opener} />}
       {folderCover?.foot}
       {consent && embed && <EmbedConsentDialog embed={embed} allow={(host) => client.allowEmbedHost(host)} onClose={() => setConsent(false)} />}
@@ -863,6 +880,8 @@ interface SharedTileProps {
   full?: SheetFull;
   /** On the person's board or a folder's page: its collapse to its bar. */
   collapse?: TileCollapse;
+  /** One line of the list, with the page's words for it (TileProps). */
+  line?: string;
 }
 
 /**
@@ -904,6 +923,7 @@ export function SharedTile({
   myName = null,
   peopleTitle,
   collapse,
+  line,
 }: SharedTileProps) {
   const editable = access === 'edit' && write !== undefined && !embed && !site;
   const [fault, setFault] = useState<{ revision: string; message: string } | null>(null);
@@ -924,9 +944,9 @@ export function SharedTile({
   const collapsed = collapse?.collapsed === true;
   // In the phone's column (OwnTile says how).
   const bodyFit: BodyFit = embed || site ? 'full' : framed ? 'frame' : 'card';
-  const fit = useFit(viewer ?? '', dataKey, zone === 'pinned' && bodyFit === 'frame');
+  const fit = useFit(viewer ?? '', dataKey, zone !== 'pinned' || bodyFit !== 'frame' ? null : line === undefined ? 'band' : 'line');
   const article = useRef<HTMLElement>(null);
-  useLooked(client, dataKey, article, { shown: framed && !collapsed && zone !== 'shared' && tellsNews(client.getState().board, dataKey), opened: zone === 'full' });
+  useLooked(client, dataKey, article, { shown: framed && !collapsed && line === undefined && zone !== 'shared' && tellsNews(client.getState().board, dataKey), opened: zone === 'full' });
   // Of the person's theme only what the hub put into its document (themeForAnotherAccount), also
   // when the look changes: the rest would tell its owner who looks.
   const frameTokens = useMemo(() => tokensForAnotherAccount(tokens), [tokens]);
@@ -941,6 +961,7 @@ export function SharedTile({
       data-owner={owner.id}
       data-access={editable ? 'edit' : 'view'}
       data-collapsed={collapsed ? '' : undefined}
+      data-line={line === undefined ? undefined : ''}
       aria-label={
         editable
           ? t('{title}, shared by {name} (@{handle}). You can tick and add', { title, name: owner.name, handle: owner.id })
@@ -1016,6 +1037,7 @@ export function SharedTile({
             />
           )}
       </div>
+      <LineWords line={line} />
       {zone === 'pinned' && bodyFit === 'frame' && onOpen && <TileMore title={folderCover?.name ?? title} onOpen={onOpen} />}
       {folderCover?.foot}
     </article>
@@ -1037,6 +1059,7 @@ function NotSharedTile({
   folderCover,
   places = [],
   collapse,
+  line,
   takeOff,
 }: {
   reference: string;
@@ -1048,6 +1071,7 @@ function NotSharedTile({
   folderCover?: FolderCoverOf;
   places?: readonly TileMenuEntry[];
   collapse?: TileCollapse;
+  line?: string;
   /** Takes it off the person's board, where it stands on it; not possible while the workspace is away. */
   takeOff?: { run: () => Promise<void>; possible: boolean };
 }) {
@@ -1061,6 +1085,7 @@ function NotSharedTile({
       data-zone={zone}
       data-state="not-shared"
       data-collapsed={collapsed ? '' : undefined}
+      data-line={line === undefined ? undefined : ''}
       aria-label={ended ? endedSentence(ended) : t('Not shared with you')}
     >
       <TileBar
@@ -1098,6 +1123,7 @@ function NotSharedTile({
             )}
           </div>
       </div>
+      <LineWords line={line} />
       {folderCover?.foot}
     </article>
   );

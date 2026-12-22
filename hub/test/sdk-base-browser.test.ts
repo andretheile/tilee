@@ -497,6 +497,29 @@ describe('the band a cover draws in', () => {
     await page.close();
   });
 
+  it('says `cut` in a frame of one line whose page has no form that fits it, and never in a higher one', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const css = 'body { padding: 0; } p { margin: 0; line-height: 20px; } @media (max-height: 100px) { .more { display: none; } }';
+    const oneLine = async (html: string, height = 54) => {
+      const { page, extents } = await framed(html, tokens.light, async (p) => {
+        await p.route(`${BOARD}/`, (route) => route.fulfill({ contentType: 'text/html', body: board.replace('height="300"', `height="${height}"`).replace('<script>', `<script>window.theme = ${JSON.stringify(tokens.light)};`) }));
+      });
+      await expect.poll(async () => (await extents()).length).toBeGreaterThan(0);
+      const { cut } = (await extents()).at(-1)! as { cut?: boolean };
+      await page.close();
+      return cut;
+    };
+    const lines = (n: number, attributes = '') => `<p${attributes}>line</p>`.repeat(n);
+    expect(await oneLine(cover(css, `<p>12 things</p>${lines(5, ' class="more"')}`))).toBe(false);
+    expect(await oneLine(cover(css, lines(5)))).toBe(true);
+    // One line of a longer text shows, by the page's own clamp: that is a form of one line.
+    expect(await oneLine(cover(`${css} div { height: 20px; overflow: hidden; }`, `<div>${lines(5)}</div>`))).toBe(false);
+    // Nothing drawn says nothing; a tile that fills its frame is asked too.
+    expect(await oneLine(cover(css, ''))).toBe(true);
+    expect(await oneLine(cover(css, lines(5)).replace('<body>', '<body class="t-fill">'))).toBe(true);
+    expect(await oneLine(cover(css, lines(30)), 300)).toBe(false);
+  });
+
   it('agrees with the frame\'s pixels under the board\'s font size (the root\'s zoom), and says nothing of an opened tile unless its page asks (`fit`)', async (ctx) => {
     if (!browser) return ctx.skip();
     // zoom 1.5: the 20 pixels of a line are 30, the padding 15.

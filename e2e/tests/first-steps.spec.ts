@@ -622,7 +622,7 @@ test('the second step in German on small phones: the looks three in a row, as la
     // The one long word of the names stands whole, in the widest letters too.
     const long = german.locator('.style-name', { hasText: G('Tear-off calendar') });
     await page.setViewportSize({ width: 360, height: 844 });
-    await cards.nth(3).tap();
+    await cards.nth(4).tap();
     await expect(page.locator('html')).toHaveAttribute('data-style', 'terminal');
     await expect.poll(async () => (await long.boundingBox())!.height).toBeLessThan(20);
 

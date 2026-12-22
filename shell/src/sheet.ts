@@ -66,6 +66,15 @@ export function openTile(name: string, over: 'board' | 'shared', folder: string 
 }
 
 /**
+ * Another tile of the same page in the opened one's place, where a press beside the sheet can reach it
+ * (looks.ts, `list`): in the same history entry, so that Back closes the sheet.
+ */
+export function openInstead(name: string, folder: string | null): void {
+  const state: unknown = window.history.state;
+  navigate(tileAddress(name, folder), { replace: true, state: { ...(typeof state === 'object' ? state : null), [OVER_BOARD]: true }, scroll: false });
+}
+
+/**
  * Opens a tile of the board where it is: over its folder's page for a tile in one (two entries: Back
  * closes the sheet, then the folder), else over the board. From the notices, anywhere outside the folder.
  */

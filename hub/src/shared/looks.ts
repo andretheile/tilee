@@ -11,6 +11,7 @@
 import { DAY_TILE } from './looks/day.ts';
 import { GLAZE_FONTS, GLAZE_TILE } from './looks/glaze.ts';
 import { LEAF_FONTS, LEAF_TILE } from './looks/leaf.ts';
+import { LINES_FONTS, LINES_TILE } from './looks/lines.ts';
 import { TERMINAL_FONTS, TERMINAL_TILE } from './looks/terminal.ts';
 import type { ThemeFile, ThemeStyle } from './types.ts';
 
@@ -66,6 +67,13 @@ export interface StyleLook {
    */
   mosaic?: true;
   /**
+   * The board is a list: every tile is one line of it, in the phone's order, and a few that are about
+   * today stand open beside it (below 1000 pixels before it), chosen when the board loads and at
+   * midnight (shell/src/list.ts). A tile opens beside the list. Arranging orders the list, on a wide
+   * screen too. The places in board.json stay as they are.
+   */
+  list?: true;
+  /**
    * Where the button of the chat is. Left out: it floats at the foot of the screen. `bar`: in the top
    * bar wherever that stays in view; on a phone at the foot, smaller, and aside while the page
    * scrolls down. `prompt`: a line across the foot of the screen that says what one can write there;
@@ -102,6 +110,15 @@ export const STYLE_LOOKS: Record<ThemeStyle, StyleLook> = {
     calendar: true,
     chat: 'bar',
     gap: 32,
+  },
+  lines: {
+    font: '"Atkinson Tilee", "Atkinson Tilee Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    fonts: LINES_FONTS,
+    own: ['palette', 'accent', 'font', 'radius', 'density', 'background'],
+    tile: LINES_TILE,
+    today: 'headline',
+    list: true,
+    chat: 'bar',
   },
   terminal: {
     font: '"Iosevka Tilee", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',

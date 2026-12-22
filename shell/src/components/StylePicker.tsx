@@ -31,6 +31,11 @@ export const STYLE_TEXT: Record<ThemeStyle, StyleText> = {
     text: () => t('A calendar block, heavy rules, red for today'),
     brings: () => t('Tear-off calendar brings its own colours, font, corners, spacing and background.'),
   },
+  lines: {
+    name: () => t('One line each'),
+    text: () => t('Two colours, a list, and what counts today open'),
+    brings: () => t('One line each brings its own colours, font, corners, spacing and background.'),
+  },
   terminal: {
     name: () => t('Terminal'),
     text: () => t('Line frames, block figures, Chat as a prompt'),
