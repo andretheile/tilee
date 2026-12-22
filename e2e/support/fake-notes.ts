@@ -5,6 +5,7 @@
 import { createLogger } from '../../runner/src/log.ts';
 import { Notes } from '../../runner/src/notes.ts';
 import type { RepoFiles } from '../../runner/src/repo-files.ts';
+import { MARKS_FILE } from '../../rules/note-pages.ts';
 
 type Op = { op: string; path: string };
 
@@ -51,11 +52,13 @@ export class FakeNotes {
       return { ok: true, entries: names.map((name) => ({ name, type: rel.includes(name) ? 'file' : 'dir' })) };
     }
     const text = (file: string) => /\.(md|txt)$/.test(file);
+    const marks = this.files.get(`${path}/${MARKS_FILE}`);
     return {
       ok: true,
       files: rel.filter(text).map((file) => ({ path: file, data: Buffer.from(this.files.get(`${path}/${file}`)!).toString('base64') })),
-      left: rel.filter((file) => !text(file)).map((file) => ({ path: file, why: 'kind' })),
+      left: rel.filter((file) => !text(file) && file !== MARKS_FILE).map((file) => ({ path: file, why: 'kind' })),
       more: 0,
+      marks: marks === undefined ? null : Buffer.from(marks).toString('base64'),
     };
   }
 }

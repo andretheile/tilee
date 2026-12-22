@@ -16,16 +16,25 @@
 //
 // - The file's name never changes, the title may. Links name the file's name, or an id.
 // - A line that starts with `- ` is a fact. The mark at its end holds the fact's lasting id, where it
-//   comes from, the first characters of the run that wrote it, and `other` when somebody else wrote it.
+//   comes from, the first characters of the run that wrote it, and `other` when somebody else wrote it:
+//   or `ok:` and the hash of its words, once the person said that those are right.
 // - `[[page|why]]` links a fact with a page, and `needs [[page|why]]` says that it depends on it. The
 //   link belongs to the fact and goes with it. `[[@handle/p-…|why]]` names somebody else's page.
 //
 // The reader takes whatever it finds: a file without a head, a line without a mark and a link to
 // nowhere are shown, never lost. `repaired` puts a page right, at its next change. An id is random,
 // never made of a title or a place, and never used twice.
+//
+// What an assistant suggests about the notes (two facts that disagree, one that is over, two pages for
+// the same thing) stands beside the pages in `.check.json`: a suggestion changes no page. It names a fact
+// by its id and the hash of its line, and is gone when that is another line now. What the person did not
+// follow stays there, so that nobody suggests it again.
 
 import { createHash, randomBytes } from 'node:crypto';
-import { NOTE_LIMITS, PAGE_KINDS, type FactRef, type NoteFact, type NoteLink, type NotePage, type NotePart, type PageKind } from './note-types.ts';
+import {
+  NOTE_LIMITS, NOTE_PATH_MAX, PAGE_KINDS,
+  type CheckedNote, type FactRef, type NoteCheck, type NoteFact, type NoteLink, type NotePage, type NotePart, type PageKind,
+} from './note-types.ts';
 import { CONTROL_OR_BIDI } from './text.ts';
 
 export * from './note-types.ts';
@@ -54,6 +63,9 @@ const HEAD_LINE = /^([A-Za-z][A-Za-z0-9_-]*):(.*)$/;
 const PAGE_ID = /^p-[a-z0-9]{4,32}$/;
 const FACT_ID = /^f-[a-z0-9]{4,32}$/;
 const RUN = /^[A-Za-z0-9_-]{4,64}$/;
+/** The person confirmed these words, which somebody else wrote. */
+const OK = /^ok:[0-9a-f]{8}$/;
+const okOf = (text: string): string => `ok:${noteHash(text).slice(0, 8)}`;
 /** A fact's mark, at the end of one of its lines: the last one counts, any before it is text. */
 const MARK = /<!--[ \t]*(f-[a-z0-9]{4,32})((?:[ \t]+[^\s<>]+){0,3})[ \t]*-->[ \t]*$/gm;
 const DATE = /^(\d{4}-\d{2}-\d{2})(?::[ \t]*|[ \t]+|$)/;
@@ -119,6 +131,7 @@ function withoutLastLinks(text: string): string {
 
 function factOf(raw: string): NoteFact {
   let text = raw.replace(/^[-*][ \t]+/, '');
+  let ok: string | null = null;
   const fact: NoteFact = { id: null, date: null, text: '', links: [], source: null, run: null, other: false, raw };
   const mark = [...text.matchAll(MARK)].at(-1);
   if (mark) {
@@ -126,6 +139,10 @@ function factOf(raw: string): NoteFact {
     const words = mark[2]!.trim().split(/[ \t]+/).filter(Boolean);
     fact.id = mark[1]!;
     if (words.at(-1) === 'other') fact.other = words.pop() !== undefined;
+    else if (OK.test(words.at(-1) ?? '')) {
+      ok = words.pop()!;
+      fact.other = true;
+    }
     const [source, run] = words;
     if (source !== undefined && isSource(source)) fact.source = source;
     if (run !== undefined && RUN.test(run)) fact.run = run;
@@ -142,6 +159,8 @@ function factOf(raw: string): NoteFact {
     .map((line) => line.trim())
     .join('\n')
     .trim();
+  // Said of these words: with others in their place it says nothing.
+  if (ok !== null && ok === okOf(fact.text)) fact.confirmed = true;
   return fact;
 }
 
@@ -223,8 +242,9 @@ export function titleOf(page: NotePage, name: string): string {
 /** A fact as the line that is written for it. */
 export function factLine(fact: Omit<NoteFact, 'raw'> & { id: string }): string {
   const links = fact.links.map(({ to, why, needs }) => `${needs ? 'needs ' : ''}[[${to}${why ? `|${why}` : ''}]]`);
-  const mark = [fact.id, fact.source ?? (fact.run || fact.other ? '-' : null), fact.run ?? (fact.other && fact.source ? '-' : null), fact.other ? 'other' : null].filter(Boolean);
-  return ['-', fact.date ? `${fact.date}:` : null, noteLine(fact.text, NOTE_LIMITS.fact), ...links, `<!-- ${mark.join(' ')} -->`].filter(Boolean).join(' ');
+  const text = noteLine(fact.text, NOTE_LIMITS.fact);
+  const mark = [fact.id, fact.source ?? (fact.run || fact.other ? '-' : null), fact.run ?? (fact.other && fact.source ? '-' : null), fact.confirmed ? okOf(text) : fact.other ? 'other' : null].filter(Boolean);
+  return ['-', fact.date ? `${fact.date}:` : null, text, ...links, `<!-- ${mark.join(' ')} -->`].filter(Boolean).join(' ');
 }
 
 /** The page as its file, each fact's line and each text as they are in it. */
@@ -273,11 +293,12 @@ export function findFact(page: NotePage, ref: FactRef): { at: number } | 'change
   return ref.id !== null && page.parts.some((part) => 'fact' in part && part.fact.id === ref.id) ? 'changed' : 'gone';
 }
 
-/** The page with the fact at `at` changed; its links stay, and an older note keeps its form. */
-export function withChange(page: NotePage, at: number, change: Partial<Pick<NoteFact, 'text' | 'date' | 'source' | 'run' | 'other' | 'links'>>): NotePage {
+/** The page with the fact at `at` changed; its links stay, and an older note keeps its form. Other words, or another source, are not confirmed. */
+export function withChange(page: NotePage, at: number, change: Partial<Pick<NoteFact, 'text' | 'date' | 'source' | 'run' | 'other' | 'confirmed' | 'links'>>): NotePage {
   const part = page.parts[at];
   if (!part || !('fact' in part)) return page;
-  const fact = { ...part.fact, ...change };
+  const { confirmed, ...before } = part.fact;
+  const fact = { ...before, ...(confirmed && change.text === undefined && change.source === undefined ? { confirmed } : {}), ...change };
   const raw = page.isPage
     ? factLine({ ...fact, id: fact.id ?? newNoteId('f') })
     : factLine({ ...fact, id: 'f-none' }).replace(/ <!-- [^<>]* -->$/, '');
@@ -309,8 +330,123 @@ export function pageFinder<T extends { name: string; id: string | null; facts: r
 
 /** A file of the notes as a question or a change may name it: plain names, at most two folders deep. */
 export function isNotePath(path: unknown): path is string {
-  if (typeof path !== 'string' || path.length > 600 || HIDDEN_IN_PATH.test(path)) return false;
+  if (typeof path !== 'string' || path.length > NOTE_PATH_MAX || HIDDEN_IN_PATH.test(path)) return false;
   const parts = path.split('/');
   return parts.length <= NOTE_LIMITS.depth + 2 && parts.every((part) => part !== '' && part !== '.' && part !== '..' && part.length <= 255);
 }
 const HIDDEN_IN_PATH = /[\u0000-\u001f\u007f\ud800-\udfff]/u;
+
+// --- what is to be checked ----------------------------------------------------------------------
+
+/** The file beside the pages that holds what an assistant suggests about them. */
+export const MARKS_FILE = '.check.json';
+export const MARK_REASONS = ['clash', 'over', 'same'] as const;
+
+/** A fact as it was when it was marked, or a page by its file's name; `sha` of a page that is over: it is another one once something was added. */
+export type NoteRef = { fact: string; sha: string } | { page: string; sha: string | null };
+
+export interface NoteMark {
+  id: string;
+  why: (typeof MARK_REASONS)[number];
+  of: NoteRef[];
+  says: string;
+  /** The person did not follow it. */
+  kept: boolean;
+}
+
+export interface NoteMarks {
+  marks: NoteMark[];
+  noOffer: boolean;
+}
+
+const MARK_ID = /^c-[a-z0-9]{4,32}$/;
+const SHA = /^[0-9a-f]{64}$/;
+
+export const newMarkId = (): string => newNoteId('f').replace('f-', 'c-');
+
+function refOf(value: unknown): NoteRef | null {
+  const { fact, page, sha } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  if (typeof fact === 'string' && FACT_ID.test(fact) && typeof sha === 'string' && SHA.test(sha)) return { fact, sha };
+  if (typeof page === 'string' && page.length <= NOTE_PATH_MAX && (sha === null || (typeof sha === 'string' && SHA.test(sha)))) return { page, sha };
+  return null;
+}
+
+/** Reads the suggestions, whatever is in the file: what is none is left out. */
+export function parseMarks(file: string): NoteMarks {
+  let value: unknown = null;
+  try {
+    value = JSON.parse(file);
+  } catch {
+    // No suggestions, then.
+  }
+  const { marks, noOffer } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const read: NoteMark[] = [];
+  for (const each of Array.isArray(marks) ? marks.slice(0, 2 * NOTE_LIMITS.marks) : []) {
+    const { id, why, of, says, kept } = (each && typeof each === 'object' ? each : {}) as Record<string, unknown>;
+    const reason = MARK_REASONS.find((known) => known === why);
+    const refs = Array.isArray(of) ? of.map(refOf) : [];
+    if (typeof id !== 'string' || !MARK_ID.test(id) || !reason || refs.length !== (reason === 'over' ? 1 : 2) || refs.includes(null) || read.some((mark) => mark.id === id)) continue;
+    read.push({ id, why: reason, of: refs as NoteRef[], says: typeof says === 'string' ? noteLine(says, NOTE_LIMITS.says) : '', kept: kept === true });
+  }
+  return { marks: read, noOffer: noOffer === true };
+}
+
+/** The suggestions as their file; past the limit the oldest go, first those that the person did not follow. */
+export function marksText({ marks, noOffer }: NoteMarks): string {
+  let over = marks.length - NOTE_LIMITS.marks;
+  const some = marks.filter((mark) => !mark.kept || over-- <= 0);
+  return `${JSON.stringify({ marks: some.slice(-NOTE_LIMITS.marks), ...(noOffer ? { noOffer } : {}) }, null, 1)}\n`;
+}
+
+const refKey = (ref: NoteRef): string => ('fact' in ref ? `${ref.fact} ${ref.sha}` : `${ref.page} ${ref.sha ?? ''}`);
+/** Whether two suggestions say the same of the same notes, in whatever order. */
+export const sameMark = (a: Pick<NoteMark, 'why' | 'of'>, b: Pick<NoteMark, 'why' | 'of'>): boolean => a.why === b.why && a.of.map(refKey).sort().join('\n') === b.of.map(refKey).sort().join('\n');
+
+/** What a file of the notes has to say of itself here. */
+interface CheckedFile {
+  path: string;
+  name: string;
+  title: string;
+  text: string;
+  page: NotePage;
+  facts: readonly NoteFact[];
+}
+
+const checkedFact = (file: CheckedFile, fact: NoteFact): CheckedNote => ({
+  path: file.path, title: file.title, kind: file.page.kind, sha: noteHash(fact.raw), fact: { id: fact.id, text: fact.text, date: fact.date, source: fact.source },
+});
+
+/** The note a suggestion names, while it is what it was. */
+export function markedNote(files: readonly CheckedFile[], ref: NoteRef): CheckedNote | null {
+  if ('page' in ref) {
+    const file = files.find((one) => one.name === ref.page && one.page.isPage);
+    if (!file) return null;
+    const sha = noteHash(file.text);
+    return ref.sha === null || ref.sha === sha ? { path: file.path, title: file.title, kind: file.page.kind, sha, fact: null } : null;
+  }
+  for (const file of files) for (const fact of file.facts) if (fact.id === ref.fact && noteHash(fact.raw) === ref.sha) return checkedFact(file, fact);
+  return null;
+}
+
+/** Whether somebody else wrote it, and the person has not said that it is right. */
+export const isUnconfirmed = (fact: NoteFact, theirs: ReadonlySet<string> = new Set()): boolean =>
+  (fact.other || fromOthers(fact.source) || (fact.source !== null && fact.source.startsWith('tile:') && theirs.has(fact.source.slice('tile:'.length)))) && fact.confirmed !== true;
+
+/** All that the person has to decide about these notes: what disagrees first, then the other suggestions, then what somebody else wrote (`theirs`: the tiles that others may change too). */
+export function checksOf(files: readonly CheckedFile[], marks: readonly NoteMark[], theirs?: ReadonlySet<string>): NoteCheck[] {
+  const checks: NoteCheck[] = [];
+  const asked = new Set<string>();
+  for (const why of MARK_REASONS) {
+    for (const mark of marks) {
+      if (mark.why !== why || mark.kept) continue;
+      const notes = mark.of.map((ref) => markedNote(files, ref));
+      if (notes.includes(null)) continue;
+      checks.push({ why, id: mark.id, notes: notes as CheckedNote[], says: mark.says });
+      for (const note of notes) if (note!.fact) asked.add(`${note!.path}\n${note!.sha}`);
+    }
+  }
+  // One question about a fact is enough.
+  const others = files.flatMap((file) => (file.page.isPage ? file.facts.filter((fact) => isUnconfirmed(fact, theirs)).map((fact) => checkedFact(file, fact)) : [])).filter((note) => !asked.has(`${note.path}\n${note.sha}`));
+  others.sort((a, b) => ((a.fact!.date ?? '') < (b.fact!.date ?? '') ? 1 : (a.fact!.date ?? '') > (b.fact!.date ?? '') ? -1 : 0));
+  return [...checks, ...others.map((note): NoteCheck => ({ why: 'other', id: null, notes: [note], says: '' }))];
+}

@@ -19,7 +19,7 @@ export { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitRule, ty
 import type { TileKind } from '@tilee/rules/tile-kinds';
 export { hasOwnPage, tileKind, tileReach, type TileKind, type TileReach } from '@tilee/rules/tile-kinds';
 
-export type { NoteChange, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind } from '@tilee/rules/note-types';
+export type { CheckedNote, NoteChange, NoteCheck as NoteQuestion, NoteChecks, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind } from '@tilee/rules/note-types';
 
 // The board's model has its home in rules/board-rules.ts, which the runner applies too.
 import {
@@ -4431,9 +4431,13 @@ export type Weekday = (typeof WEEKDAYS)[number];
 
 /**
  * `every`: every `minutes` (at least 15). `daily`: at each of `times` (HH:MM, the user's time zone;
- * 1 to ROUTINE_TIMES_MAX, each once, in order), on `days` or every day.
+ * 1 to ROUTINE_TIMES_MAX, each once, in order), on `days` or every day. `monthly`: at `time` on that
+ * `day` of the month, 1 to ROUTINE_DAY_MAX.
  */
-export type RoutineSchedule = { kind: 'every'; minutes: number } | { kind: 'daily'; times: string[]; days?: Weekday[] };
+export type RoutineSchedule = { kind: 'every'; minutes: number } | { kind: 'daily'; times: string[]; days?: Weekday[] } | { kind: 'monthly'; day: number; time: string };
+
+/** The last day that every month has. */
+export const ROUTINE_DAY_MAX = 28;
 
 /** The most times a day one daily routine has: a quarter of the account's daily limit of routine runs (48). */
 export const ROUTINE_TIMES_MAX = 12;
@@ -4521,6 +4525,12 @@ export interface Routine {
    * day's order. At most one routine of a person; only the user marks it, with a session.
    */
   arranges: boolean;
+  /**
+   * It goes through the assistants' notes (chat.ts, TIDY_PARAGRAPH): its runs suggest what the person
+   * could tidy and change none. At most one routine of a person, which belongs to no tile; only the
+   * user marks it, with a session.
+   */
+  tidies: boolean;
 }
 
 /** How long a routine that came due waits for its turn behind another routine's run before it is skipped. */
@@ -4668,6 +4678,8 @@ export interface RoutineInput {
   wantsTell?: ChannelName[];
   /** Session only: it arranges the board each morning; true takes the mark from the user's other routines. */
   arranges?: boolean;
+  /** Session only: it goes through the assistants' notes; true takes the mark from the user's other routines. */
+  tidies?: boolean;
 }
 
 /** On a widget in `GET /api/board`: the routine that keeps it current. */

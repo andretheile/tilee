@@ -32,7 +32,7 @@ import type { Env } from './auth.ts';
 import { folderBoards, snapshotBoards } from './boards.ts';
 import { ChatHub } from './chat.ts';
 import { TileChatStore } from './tile-chats.ts';
-import { reported } from './said.ts';
+import { reported, say } from './said.ts';
 import { BusyNowFile } from './busy.ts';
 import { ConnectHub } from './connects.ts';
 import { DEFAULT_UPLOADS_LIMIT_MB, devicePushOn, LOCAL_USER, type HubConfig } from './config.ts';
@@ -462,6 +462,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     },
     // A run its widget asked for also only while that is still allowed.
     routineAllowed: (user, routine, run) => parts.routines.mayStart(user, routine, run),
+    // A runner from before such runs would let one change the notes, which the person was told it cannot.
+    routineBeyond: (user, routine) => (parts.routines.get(user, routine)?.tidies && !parts.triggers.knows(user, 'notes-look') ? say('chat.runner_before_look') : null),
     // A routine runs only once allowed, so its level is what the user allowed.
     routineInternet: (user, routine) => parts.routines.get(user, routine)?.internet ?? null,
     internetLevels: (user, agent) => parts.agents.agent(user, agent)?.internetLevels ?? null,
@@ -490,9 +492,12 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     // A tile's chat has its own notes, a folder's its own and those of the tiles in it now, the board's
     // every one, and it can pass something on to each that is or could be opened. A routine uses those of the chat it answers in; one of a tile that answers in the
     // board's chat, since the tile has none, the tile's or its folder's all the same.
+    // The one that goes through the notes, to suggest what to tidy, looks at every one and changes none.
     notesFor: (user, chat, routine) => {
       const pinned = pinnedOf(user);
-      const widget = !chat && routine ? (parts.routines.get(user, routine)?.widget ?? null) : null;
+      const its = !chat && routine ? parts.routines.get(user, routine) : null;
+      if (its?.tidies) return { own: null, read: 'all', look: true };
+      const widget = its?.widget ?? null;
       const key = chat ?? (widget && !parseWidgetRef(widget) ? (folderOf(pinned, widget)?.folder ?? widget) : null);
       if (!key) {
         const chats = [...tileChats.list(user).map((t) => t.widget), ...pinned.map((entry) => (isFolder(entry) ? entry.folder : entry.widget))];

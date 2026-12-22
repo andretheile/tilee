@@ -2,10 +2,12 @@
 // the person's own words on how an assistant should be.
 //
 // For the person (a session only, never a token, a run, a connector or an app):
-//   POST /api/notes/list          { set }: the pages of one set of notes and their links; `set` is the
-//                                 key of the tile or folder whose chat it belongs to, null the board's
+//   POST /api/notes/list          { set }: the pages of one set of notes, their links, and what only the
+//                                 person can decide about them; `set` is the key of the tile or folder
+//                                 whose chat it belongs to, null the board's
 //   POST /api/notes/page          { set, path }: one page
-//   POST /api/notes/change        { set, change }: another text, or something deleted
+//   POST /api/notes/change        { set, change }: another text, something deleted, or an answer to a
+//                                 suggestion of the assistant's
 //   POST /api/notes/tile          puts the tile that shows all this on the board; it holds nothing of it
 //   GET  /api/notes/wishes        how each assistant should be, in the person's words
 //   PUT  /api/notes/wish          { set, text }: another one; an empty text takes it away
@@ -36,8 +38,8 @@ import {
 } from './shared/types.ts';
 import { RunnerAnswers } from './runner-answers.ts';
 import type { DirectTrigger } from './triggers.ts';
-import { isNotePath, NOTE_LEFT, NOTE_LIMITS, NOTE_REFUSALS, PAGE_KINDS } from '@tilee/rules/note-pages';
-import { CONTROL_OR_BIDI } from '@tilee/rules/text';
+import { CHECK_REASONS, isNotePath, NOTE_LEFT, NOTE_LIMITS, NOTE_PATH_MAX, NOTE_REFUSALS, PAGE_KINDS } from '@tilee/rules/note-pages';
+import { codePoints, CONTROL_OR_BIDI } from '@tilee/rules/text';
 
 const ANSWER_ID = /^[0-9a-f-]{36}$/;
 const ANSWER_MAX_BYTES = 4 * 1024 * 1024;
@@ -56,36 +58,51 @@ function mayRead(reader: { user: string }, entry: { owner: string; set: SetKey }
   return reader.user === entry.owner;
 }
 
-const line = (max: number) => z.string().max(max);
+/** At most `max` characters, counted as the notes' own rules cut them: one outside the BMP, such as an emoji, is one. */
+const line = (max: number) => z.string().refine((text) => text.length <= max || (text.length <= 2 * max && codePoints(text) <= max), { error: 'too long' });
 const count = z.number().int().min(0).max(1_000_000);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable();
 const sha = z.string().regex(/^[0-9a-f]{64}$/);
 const pathSchema = z.string().refine(isNotePath, { error: 'not a file of the notes' });
-const linkSchema = { to: line(160), page: line(600).nullable(), why: line(NOTE_LIMITS.why), needs: z.boolean() };
+const linkSchema = { to: line(160), page: line(NOTE_PATH_MAX).nullable(), why: line(NOTE_LIMITS.why), needs: z.boolean() };
 const entrySchema = {
-  path: line(600),
+  path: line(NOTE_PATH_MAX),
   page: z.boolean(),
   id: line(40).nullable(),
-  title: line(600),
+  title: line(NOTE_PATH_MAX),
   kind: z.enum(PAGE_KINDS),
   about: line(NOTE_LIMITS.about),
   others: count,
   newest: day,
 };
+const checkedSchema = z.strictObject({
+  path: line(NOTE_PATH_MAX),
+  title: line(NOTE_PATH_MAX),
+  kind: z.enum(PAGE_KINDS),
+  sha,
+  fact: z.strictObject({ id: line(40).nullable(), text: line(NOTE_LIMITS.fileBytes), date: day, source: line(400).nullable() }).nullable(),
+});
+const checksSchema = z.strictObject({
+  items: z.array(z.strictObject({ why: z.enum(CHECK_REASONS), id: line(40).nullable(), notes: z.array(checkedSchema).min(1).max(2), says: line(NOTE_LIMITS.says) })).max(NOTE_LIMITS.checks),
+  more: count,
+  noOffer: z.boolean(),
+});
 const outlineSchema = z.strictObject({
   entries: z.array(z.strictObject({ ...entrySchema, facts: count, links: z.array(z.strictObject({ fact: line(40).nullable(), ...linkSchema })).max(100) })).max(NOTE_LIMITS.files),
   left: z.array(z.strictObject({ path: line(2000), why: z.enum(NOTE_LEFT) })).max(1000),
   more: count,
   sets: z.array(z.strictObject({ key: z.string().regex(WIDGET_NAME_PATTERN), files: count })).max(1000).nullable(),
+  check: checksSchema.optional(),
 });
 const factSchema = z.strictObject({
   id: line(40).nullable(),
   date: day,
   text: line(NOTE_LIMITS.fileBytes),
-  links: z.array(z.strictObject({ ...linkSchema, title: line(600).nullable() })).max(NOTE_LIMITS.links),
+  links: z.array(z.strictObject({ ...linkSchema, title: line(NOTE_PATH_MAX).nullable() })).max(NOTE_LIMITS.links),
   source: line(400).nullable(),
   run: line(64).nullable(),
   other: z.boolean(),
+  confirmed: z.literal(true).optional(),
   sha,
 });
 const pageSchema = z.strictObject({
@@ -93,7 +110,7 @@ const pageSchema = z.strictObject({
   sha,
   text: line(NOTE_LIMITS.fileBytes),
   parts: z.array(z.union([z.strictObject({ fact: factSchema }), z.strictObject({ text: line(NOTE_LIMITS.fileBytes) })])).max(NOTE_LIMITS.fileBytes),
-  from: z.array(z.strictObject({ page: line(600), title: line(600), why: line(NOTE_LIMITS.why), needs: z.boolean() })).max(NOTE_LIMITS.files * NOTE_LIMITS.links),
+  from: z.array(z.strictObject({ page: line(NOTE_PATH_MAX), title: line(NOTE_PATH_MAX), why: line(NOTE_LIMITS.why), needs: z.boolean() })).max(NOTE_LIMITS.files * NOTE_LIMITS.links),
 });
 const errorSchema = z.strictObject({ code: z.enum(NOTE_REFUSALS), message: line(200) });
 const outlineAnswer = z.strictObject({ outline: outlineSchema });
@@ -113,6 +130,9 @@ const changeBody = z.strictObject(
       z.strictObject({ do: z.literal('text'), path: pathSchema, sha: sha.nullable(), text: line(NOTE_LIMITS.fileBytes) }),
       z.strictObject({ do: z.literal('delete'), path: z.string().min(1).max(2000), sha: sha.nullable() }),
       z.strictObject({ do: z.literal('clear') }),
+      z.strictObject({ do: z.literal('confirm'), path: pathSchema, fact: factRef }),
+      z.strictObject({ do: z.literal('keep'), id: z.string().regex(/^c-[a-z0-9]{4,32}$/), kept: z.boolean() }),
+      z.strictObject({ do: z.literal('no-offer') }),
     ]),
   },
   { error: 'expected { "set", "change" }' },
@@ -151,7 +171,9 @@ export class NotesHub {
   constructor(options: { db: DatabaseSync; now?: () => number }) {
     this.#db = options.db;
     this.#now = options.now ?? Date.now;
-    this.limit = new RateLimiter(120, 60_000, options.now);
+    // A person who goes through what is to be checked asks up to four times for each answer: the page as
+    // it was, the change, and what is shown of it again.
+    this.limit = new RateLimiter(240, 60_000, options.now);
   }
 
   wishes(user: string): AssistantWish[] {
@@ -258,7 +280,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, listBody);
     if (body instanceof Response) return body;
     const entry = { owner: c.get('user'), set: body.set };
-    const answer = await ask(entry.owner, (id) => ({ type: 'notes-list', id, set: body.set }));
+    const answer = await ask(entry.owner, (id) => ({ type: 'notes-list', id, set: body.set, check: true, theirs: [...server.sharing.editedByOthers(entry.owner)] }));
     if (isUnanswered(answer)) return unanswered(c, answer);
     const outline = outlineAnswer.safeParse(answer);
     if (!outline.success) return refusal(c, entry, answer);

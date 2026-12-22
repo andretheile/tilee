@@ -144,16 +144,16 @@ describe('everything at once', () => {
 });
 
 describe('what stands on the board at rest', () => {
-  it('counts the last seven days, and what somebody else wrote on those pages', () => {
+  it('counts the last seven days', () => {
     const pages = board(
       entry('Swimming', [['Nora']], { newest: '2026-12-22' }),
       entry('Nora', [], { newest: '2026-12-16', facts: 3, others: 1 }),
       entry('Car', [], { newest: '2026-12-15', facts: 2, others: 1 }),
       entry('Trip', [], { newest: null }),
     );
-    expect(atRest(pages, '2026-12-22')).toMatchObject({ fresh: 2, names: ['Swimming', 'Nora'], check: 1 });
+    expect(atRest(pages, '2026-12-22')).toMatchObject({ fresh: 2, names: ['Swimming', 'Nora'] });
     // Over the turn of a year.
-    expect(atRest(pages, '2027-01-02')).toMatchObject({ fresh: 0, names: [], check: 0 });
+    expect(atRest(pages, '2027-01-02')).toMatchObject({ fresh: 0, names: [] });
   });
 
   it('names no page about somebody’s health and none that only somebody else wrote, and draws neither', () => {

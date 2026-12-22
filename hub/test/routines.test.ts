@@ -92,8 +92,9 @@ describe('the API', () => {
       // Told on the board only.
       tell: [],
       wantsTell: [],
-      // It does not arrange the board.
+      // It does not arrange the board, nor go through the notes.
       arranges: false,
+      tidies: false,
     });
     await page.waitFor((e) => e.event === 'routines');
     // Quiet and on unless asked otherwise.
@@ -127,6 +128,9 @@ describe('the API', () => {
       [{ ...morning, prompt: 'x'.repeat(4001) }, /at most 4,000/],
       [{ ...morning, schedule: { kind: 'every', minutes: 14 } }, /at least 15/],
       [{ ...morning, schedule: { kind: 'every', minutes: 30.5 } }, /whole number/],
+      [{ ...morning, schedule: { kind: 'monthly', day: 29, time: '07:00' } }, /day may be at most 28, which every month has/],
+      [{ ...morning, schedule: { kind: 'monthly', day: 0, time: '07:00' } }, /from 1/],
+      [{ ...morning, schedule: { kind: 'monthly', day: 1, time: '7:00' } }, /HH:MM/],
       [{ ...morning, schedule: { kind: 'daily', times: ['7:00'] } }, /HH:MM/],
       [{ ...morning, schedule: { kind: 'daily', times: ['24:00'] } }, /HH:MM/],
       [{ ...morning, schedule: { kind: 'daily', times: ['07:00'], days: [] } }, /at least one day/],
@@ -320,6 +324,23 @@ describe('the scheduler', () => {
     clock = Date.parse('2026-11-26T18:00:05Z');
     await world.api('PATCH', `/api/routines/${routine.id}`, { as: 'alice', body: { schedule: routine.schedule } });
     expect((await list()).routines[0]?.nextRun).toBe('2026-12-02T06:00:00.000Z');
+  });
+
+  it('runs a monthly routine once a month on its day, in the person\'s time zone and across a change of daylight-saving time and of the year', async () => {
+    await world.api('PUT', '/api/me', { as: 'alice', body: { timezone: 'Europe/Berlin' } });
+    clock = Date.parse('2026-12-22T14:00:00Z');
+    const made = (await create({ ...morning, schedule: { kind: 'monthly', day: 22, time: '10:00', more: 1 } })).body;
+    expect(made).toMatchObject({ schedule: { kind: 'monthly', day: 22, time: '10:00' }, nextRun: '2027-01-22T09:00:00.000Z' });
+    expect(made.schedule).not.toHaveProperty('more');
+    // Its next run is counted from every run.
+    for (const [now, next] of [['2027-01-22T09:00:05Z', '2027-02-22T09:00:00.000Z'], ['2027-02-22T09:00:05Z', '2027-03-22T09:00:00.000Z'], ['2027-03-22T09:00:05Z', '2027-04-22T08:00:00.000Z']] as const) {
+      clock = Date.parse(now);
+      tick();
+      expect((await list()).routines[0]).toMatchObject({ nextRun: next, lastRun: { at: iso(clock) } });
+    }
+    // Another time zone moves it as it moves a daily one: there it is not ten yet.
+    await world.api('PUT', '/api/me', { as: 'alice', body: { timezone: 'America/New_York' } });
+    expect((await list()).routines[0]!.nextRun).toBe('2027-03-22T14:00:00.000Z');
   });
 
   it('skips a time that comes while the routine\'s own run from the time before is still going, and runs at the next one', async () => {
