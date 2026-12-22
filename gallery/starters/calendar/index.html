@@ -7,11 +7,11 @@
   html, body { margin: 0; height: 100%; }
   body {
     position: relative; display: flex; flex-direction: column; gap: 8px; overflow: hidden;
-    padding: var(--board-gap, 16px);
+    padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px);
   }
 
   .top { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .today { flex: 1; min-width: 0; margin: 0; font-size: var(--t-l); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .today { flex: 1; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .manage {
     flex: none; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; cursor: pointer;
     border: 1px solid var(--board-border); border-radius: 50%; background: none; color: var(--board-muted);
@@ -42,7 +42,7 @@
   .event.all-day .when { color: var(--board-accent); font-weight: 600; }
   .nothing { color: var(--board-muted); font-size: var(--t-s); padding: 4px 0; }
 
-  /* The cover: the next three things from now on; opened, the whole agenda. */
+  /* The cover: what comes next, as many things as fit; opened, the whole agenda. */
   .first { flex: none; list-style: none; margin: 0; padding: 0; }
   .first .event { grid-template-columns: 5.2em minmax(0, 1fr); }
   .first .until, .first .place, .first .cal { display: none; }
@@ -90,7 +90,7 @@
 </head>
 <body>
 <div class="top">
-  <h2 class="today" id="today"></h2>
+  <h2 class="today t-lead" id="today"></h2>
   <button class="manage t-detail" id="manage" type="button" aria-label="{{t.calendars}}" title="{{t.calendars}}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/></svg></button>
 </div>
 <ul class="notes" id="notes"></ul>
@@ -161,7 +161,6 @@
   };
   const NAME_MAX = 40;
   const $ = (id) => document.getElementById(id);
-  const FIRST = 3;           // things the cover shows; the opened tile shows the whole agenda
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -324,10 +323,12 @@
 
     // The cover: the next three things from now on, with their day where it is not today.
     const ahead = [...days.keys()].sort().flatMap((day) => days.get(day).filter((r) => !r.past).map((r) => (day === today ? r : { ...r, when: `${dayFmt({ weekday: 'short' }).format(asUtcDate(day))} ${r.when}` })));
-    $('first').replaceChildren(...(ahead.length ? ahead.slice(0, FIRST).map(rowFor) : [el('li', 'nothing', T.nothingAhead)]));
+    board.fitRows($('first'), ahead, rowFor, (n) => {
+      $('more').hidden = n === 0;
+      $('more').textContent = fill(T.more, { n });
+    });
+    if (!ahead.length) $('first').append(el('li', 'nothing', T.nothingAhead));
     $('first').hidden = none;
-    $('more').hidden = ahead.length <= FIRST;
-    $('more').textContent = fill(T.more, { n: ahead.length - FIRST });
 
     // The next thing, for the smallest tile.
     const next = (days.get(today) ?? []).find((r) => !r.past) ?? [...days.entries()].filter(([d]) => d > today).map(([, rows]) => rows[0])[0];

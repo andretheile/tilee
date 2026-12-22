@@ -3,7 +3,7 @@
 // `dim` lays the page colour over it, `blur` blurs it. Nothing of this reaches a widget.
 
 import { useLayoutEffect, useState } from 'react';
-import { DEFAULT_THEME, type GradientPreset, type ThemeBackground, type ThemeTokens } from '@tilee/hub/shared';
+import { DEFAULT_THEME, STYLE_LOOKS, type GradientPreset, type ThemeBackground, type ThemeTokens } from '@tilee/hub/shared';
 import { useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { lite } from '../lite.ts';
 
@@ -76,9 +76,9 @@ interface BackdropProps {
   pictureUrl: string | null;
 }
 
-/** The layer behind the page, never in lite. It marks the root while it shows, so text on the page gets plates. */
+/** The layer behind the page, never in lite nor in a look that brings its own background. It marks the root while it shows, so text on the page gets plates. */
 export function Backdrop({ background, tokens, pictureUrl }: BackdropProps) {
-  const image = lite ? null : backdropImage(background, tokens.mode, pictureUrl);
+  const image = lite || STYLE_LOOKS[tokens.style].own?.includes('background') ? null : backdropImage(background, tokens.mode, pictureUrl);
   useLayoutEffect(() => {
     const root = document.documentElement;
     if (image) root.dataset.backdrop = background.kind;
@@ -97,7 +97,7 @@ export function Backdrop({ background, tokens, pictureUrl }: BackdropProps) {
     inset: blur > 0 ? `${-blur * 2}px` : undefined,
     '--dim': dim,
   } as React.CSSProperties;
-  return <div className="board-backdrop" data-kind={background.kind} aria-hidden="true" style={style} />;
+  return <div className="board-backdrop" data-kind={background.kind} data-preset={background.kind === 'gradient' ? background.preset : undefined} aria-hidden="true" style={style} />;
 }
 
 /**

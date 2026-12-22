@@ -124,10 +124,16 @@ describe('a person without the builder', () => {
     expect(routineRun.origin).toBe('routine');
     expect(routineRun.prompt.startsWith(`${NO_BUILDER_LINE}\n\n`)).toBe(true);
     await end(routineRun.run);
-    // With the builder again, the assistant is told nothing.
+    // With the builder again, the assistant is told nothing of it: before the message stands what the
+    // routine wrote (chat-context.ts) and nothing else, and before the next one nothing at all.
     switchBuilder('alice', true);
     await send('And now?', 'assistant');
-    expect((await nextRun(3)).prompt).toBe('And now?');
+    const again = await nextRun(3);
+    expect(again.prompt).not.toContain(NO_BUILDER_LINE);
+    expect(again.prompt).toMatch(/^Said here earlier: [^\n]+\n- At [^ ]+Z, the routine "Often" wrote: "[^"\n]+"\n\nThe user's message:\nAnd now\?$/);
+    await end(again.run);
+    await send('And then?', 'assistant');
+    expect((await nextRun(4)).prompt).toBe('And then?');
   });
 });
 

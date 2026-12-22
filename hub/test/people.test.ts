@@ -618,7 +618,9 @@ describe('a widget that does not know its people', () => {
     const id = await family();
     expect((await share('alice', 'plain', { lists: [{ id, access: 'edit' }] })).status).toBe(200);
     const own = await json<BoardResponse>(api('GET', '/api/board', { as: 'alice' }));
-    expect(Object.keys(own.widgets.plain!).sort()).toEqual(['manifest', 'revision', 'url']);
+    expect(Object.keys(own.widgets.plain!).sort()).toEqual(['manifest', 'news', 'revision', 'url']);
+    // The owner's own switch, as others may change the tile (tile-news.ts).
+    expect(own.widgets.plain?.news).toEqual({ on: true });
     expect(own.widgets.plain?.manifest).toEqual({ version: 1, title: 'Plain', size: { w: 4, h: 3 }, dataVersion: 1 });
     const shared = await json<SharedResponse>(api('GET', '/api/shared', { as: 'bob' }));
     expect(Object.keys(shared.widgets.find((w) => w.name === 'plain')!).sort()).toEqual(['access', 'manifest', 'name', 'owner', 'ref', 'revision', 'url', 'via']);

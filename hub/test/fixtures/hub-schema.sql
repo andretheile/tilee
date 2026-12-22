@@ -1,4 +1,4 @@
--- user_version 69
+-- user_version 71
 
 -- index ask_people_by_person on ask_people
 CREATE INDEX ask_people_by_person ON ask_people (person_id);
@@ -59,6 +59,9 @@ CREATE INDEX device_outbox_due ON device_outbox (due_at) WHERE sending = 0;
 
 -- index devices_by_user on devices
 CREATE INDEX devices_by_user ON devices (user_id);
+
+-- index fit_rules_by_user on fit_rules
+CREATE INDEX fit_rules_by_user ON fit_rules (user_id);
 
 -- index gallery_contributions_by_user on gallery_contributions
 CREATE INDEX gallery_contributions_by_user ON gallery_contributions (user_id, made_at);
@@ -244,6 +247,8 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 
 -- index sqlite_autoindex_embed_hosts_1 on embed_hosts
 
+-- index sqlite_autoindex_fit_rules_1 on fit_rules
+
 -- index sqlite_autoindex_gallery_ideas_1 on gallery_ideas
 
 -- index sqlite_autoindex_gallery_marks_1 on gallery_marks
@@ -402,6 +407,8 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 
 -- index sqlite_autoindex_tile_library_views_1 on tile_library_views
 
+-- index sqlite_autoindex_tile_looks_1 on tile_looks
+
 -- index sqlite_autoindex_tile_phone_1 on tile_phone
 
 -- index sqlite_autoindex_tile_run_approvals_1 on tile_run_approvals
@@ -447,6 +454,9 @@ CREATE INDEX tile_library_names_by_time ON tile_library_names (view, named_at);
 
 -- index tile_library_parts_by_path on tile_library_parts
 CREATE INDEX tile_library_parts_by_path ON tile_library_parts (path);
+
+-- index tile_looks_by_tile on tile_looks
+CREATE INDEX tile_looks_by_tile ON tile_looks (owner_id, widget);
 
 -- index tile_phone_by_widget on tile_phone
 CREATE INDEX tile_phone_by_widget ON tile_phone (widget);
@@ -809,6 +819,24 @@ CREATE TABLE embed_hosts (
     host     TEXT NOT NULL,
     added_at TEXT NOT NULL,
     PRIMARY KEY (user_id, host)
+  ) STRICT;
+
+-- table fit_rules on fit_rules
+CREATE TABLE fit_rules (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    rule         TEXT NOT NULL,
+    tiles        TEXT NOT NULL,
+    watched      INTEGER NOT NULL CHECK (watched IN (0, 1)),
+    enabled      INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    proposed_run TEXT,
+    replaces     TEXT,
+    created_at   TEXT NOT NULL,
+    result       TEXT,
+    known        TEXT,
+    hidden       TEXT NOT NULL DEFAULT '[]',
+    later        TEXT,
+    news         TEXT
   ) STRICT;
 
 -- table gallery_account on gallery_account
@@ -1716,6 +1744,16 @@ CREATE TABLE tile_library_views (
     view    TEXT NOT NULL CHECK (view IN ('draft', 'published')),
     digest  TEXT NOT NULL,
     PRIMARY KEY (user_id, view)
+  ) STRICT;
+
+-- table tile_looks on tile_looks
+CREATE TABLE tile_looks (
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    looked_at TEXT NOT NULL,
+    quiet     INTEGER NOT NULL DEFAULT 0 CHECK (quiet IN (0, 1)),
+    PRIMARY KEY (person_id, owner_id, widget)
   ) STRICT;
 
 -- table tile_phone on tile_phone

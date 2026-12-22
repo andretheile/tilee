@@ -16,10 +16,11 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import type { ShellToWidgetMessage, ThemeTokens } from '@tilee/hub/shared';
+import type { ShellToWidgetMessage, ThemeStyle, ThemeTokens } from '@tilee/hub/shared';
 import { guardFrame, ownWidgetVerdict, takeKeyboard } from '../focus-guard.ts';
 import { frameAddress } from '../frame-address.ts';
 import { t, useLanguage } from '../i18n/index.ts';
+import { sendFonts } from '../looks/fonts.ts';
 import { previewAnswerer, type PreviewAnswerer } from '../preview.ts';
 import { CheckIcon, KeyboardIcon, TryIcon } from './icons.tsx';
 
@@ -40,10 +41,11 @@ const isEscape = (raw: unknown): boolean => typeof raw === 'object' && raw !== n
 /**
  * Answers the messages of one preview frame, and only those whose source is its window: keyed by
  * the frame, never by the name its SDK reports (an entry's widget may be named as one of the
- * viewer's own). `onEscape`: Escape was pressed in it and its tile did not use the key. Returns what
- * tells it a new theme, and what ends it when the frame goes.
+ * viewer's own). `style` is the look the page shows, whose fonts the frame gets once it is ready.
+ * `onEscape`: Escape was pressed in it and its tile did not use the key. Returns what tells it a new
+ * theme, and what ends it when the frame goes.
  */
-function connectPreview(frame: Window, answerer: PreviewAnswerer, onReady?: () => void, onEscape?: () => void): { setTheme: (tokens: ThemeTokens) => void; stop: () => void } {
+function connectPreview(frame: Window, answerer: PreviewAnswerer, style: () => ThemeStyle, onReady: () => void, onEscape: () => void): { setTheme: (tokens: ThemeTokens) => void; stop: () => void } {
   if (!listening) {
     window.addEventListener('message', onMessage);
     listening = true;
@@ -53,15 +55,21 @@ function connectPreview(frame: Window, answerer: PreviewAnswerer, onReady?: () =
     // The document has an opaque origin, so there is no narrower target than '*'.
     for (const message of messages) if (active) frame.postMessage(message, '*');
   };
+  const fonts = () => sendFonts(style(), (message) => post([message]));
   const handler = (raw: unknown) => {
     const wasReady = answerer.ready;
     post(answerer.receive(raw));
-    if (!wasReady && answerer.ready) onReady?.();
-    if (onEscape && isEscape(raw)) onEscape();
+    if (isEscape(raw)) onEscape();
+    if (wasReady || !answerer.ready) return;
+    onReady();
+    fonts();
   };
   previews.set(frame, handler);
   return {
-    setTheme: (tokens) => post(answerer.theme(tokens)),
+    setTheme: (tokens) => {
+      post(answerer.theme(tokens));
+      if (answerer.ready) fonts();
+    },
     stop: () => {
       active = false;
       if (previews.get(frame) === handler) previews.delete(frame);
@@ -155,8 +163,10 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
     loads.current = 0;
     const answerer = previewAnswerer({ name: initial.name, example: initial.example, theme: () => tokensRef.current });
     // Only from the frame that has the keyboard.
-    const escaped = () => document.activeElement === ref.current && escapeRef.current?.();
-    const connection = connectPreview(frame, answerer, () => (ready.current = true), escaped);
+    const escaped = () => {
+      if (document.activeElement === ref.current) escapeRef.current?.();
+    };
+    const connection = connectPreview(frame, answerer, () => tokensRef.current.style, () => (ready.current = true), escaped);
     connectionRef.current = connection;
     return () => {
       connectionRef.current = null;

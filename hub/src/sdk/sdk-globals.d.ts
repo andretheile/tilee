@@ -7,6 +7,8 @@ interface BoardSdkConfig {
   shellOrigin: string;
   theme: import('../shared/theme.ts').ThemeTokenSet;
   pictures?: Record<string, string>;
+  /** The CSS of the board's look for its tiles (shared/looks.ts); absent where the style has none. */
+  look?: string;
   /** The page's language, from the frame's address; absent where the address names none. */
   lang?: 'en' | 'de';
 }
@@ -35,8 +37,8 @@ interface BoardMark {
 /** An open question of the tile to its people: numbers, and names only of those who show theirs in it. */
 type BoardAsk = import('../shared/types.ts').TileAsk;
 
-// The base's classes (BASE_CSS): t-muted, t-label, t-row, t-chip, t-button, t-primary, t-field, t-fade, t-empty, t-cover, t-detail; on
-// <body>, is-empty (nothing to show) and t-fill (on a phone the board shows the whole cover, not only the band watchExtent measures).
+// The base's classes (BASE_CSS): t-figure, t-lead, t-muted, t-label, t-row, t-chip (with t-warn, t-urgent), t-now, t-check, t-meter, t-button,
+// t-primary, t-field, t-fade, t-empty, t-cover, t-detail; the size --t-top, the body's padding-top; on <body>, is-empty (nothing to show) and t-fill (on a phone the board shows the whole cover, not only the band watchExtent measures).
 interface BoardSdk {
   readonly name: string;
   /** The language of the page the tile is on; fixed for the frame's life. */
@@ -65,6 +67,11 @@ interface BoardSdk {
   query(name: string, params?: unknown[]): Promise<BoardQueryAnswer>;
   /** Sealed address of a picture kept for this widget, or null. */
   picture(key: string): string | null;
+  /**
+   * Fills a list on the cover with as many rows as the tile has room for, at least one, and again when
+   * the tile's size changes. Each row is made once, by `row`; `left` hears how many items are left out.
+   */
+  fitRows<T>(list: Element, items: readonly T[], row: (item: T, index: number) => Element, left?: (n: number) => void): void;
   onPeople(fn: (people: readonly BoardPerson[] | null) => void): () => void;
   onMarks(fn: (marks: Readonly<Record<string, readonly BoardMark[]>> | null, key: string | null) => void): () => void;
   setMark(key: string, value?: unknown): Promise<readonly BoardMark[]>;

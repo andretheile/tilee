@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import type { FitRule } from '@tilee/rules/fits';
 import { AccountStore, openHubDb } from '../src/accounts.ts';
 import { runAdmin } from '../src/admin-commands.ts';
 import { AgentStore } from '../src/agents.ts';
@@ -422,6 +423,61 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
       expect(r.code, String(message)).toBe(1);
       expect(r.err).toMatch(message);
     }
+  });
+});
+
+describe('the rules of what must fit', () => {
+  const rule = (say: string, tile: string) => ({ say, each: { tile: 'tasks', list: 'items', day: 'date', within: 14 }, must: { nothingIn: { tile, list: 'times', day: 'from', same: { who: 'who' } } }, gap: '{title}: away' });
+  const tiles = (tile: string) => [{ tile: 'tasks', title: 'Tasks', version: 1 }, { tile, title: 'Away', ...(tile.startsWith('@') ? { owner: 'Bob' } : {}), version: 2 }];
+  const rulesIn = (dir: string) => {
+    const db = openHubDb(dir);
+    try {
+      return db.prepare("SELECT json_extract(rule, '$.say') AS say, watched, enabled, result, hidden, tiles FROM fit_rules WHERE user_id = 'alice' ORDER BY rowid").all().map((row) => ({ ...row }));
+    } finally {
+      db.close();
+    }
+  };
+  async function withRules(): Promise<string> {
+    const { dir } = await aliceOnA();
+    const db = openHubDb(dir);
+    const insert = db.prepare("INSERT INTO fit_rules (id, user_id, rule, tiles, watched, enabled, created_at, result, hidden) VALUES (?, ?, ?, ?, ?, ?, '2026-12-01T12:00:00.000Z', '{\"can\":true}', '[\"x\"]')");
+    insert.run('f_own', 'alice', JSON.stringify(rule('Own', 'away')), JSON.stringify(tiles('away')), 1, 0);
+    insert.run('f_bobs', 'alice', JSON.stringify(rule('With Bob', '@bob/away')), JSON.stringify(tiles('@bob/away')), 1, 1);
+    insert.run('f_asked', 'alice', JSON.stringify(rule('Only proposed', 'away')), JSON.stringify(tiles('away')), 0, 1);
+    insert.run('f_not', 'bob', JSON.stringify(rule('Bob’s', 'away')), JSON.stringify(tiles('away')), 1, 1);
+    db.close();
+    return dir;
+  }
+
+  it('come back in a restore, without what was found; elsewhere only those that read the account’s own tiles', async () => {
+    const dir = await withRules();
+    const json = admin(dir, ['export-account', 'alice']).out;
+    expect(json).not.toContain('Only proposed');
+    expect(json).not.toContain('Bob’s');
+    const own = { say: 'Own', watched: 1, enabled: 0, result: null, hidden: '[]', tiles: JSON.stringify(tiles('away')) };
+    expect(admin(dir, ['import-account', 'alice', '--replace', '--framed'], framed(json, dir)).code).toBe(0);
+    expect(rulesIn(dir)).toEqual([own, { ...own, say: 'With Bob', enabled: 1, tiles: JSON.stringify(tiles('@bob/away')) }]);
+
+    const dirB = await tempDir('archive-rules-');
+    const db = openHubDb(dirB);
+    account(db, 'alice');
+    db.close();
+    const moved = admin(dirB, ['import-account', 'alice', '--framed'], framed(json, dir));
+    expect(moved.code, moved.err).toBe(0);
+    expect(plan(moved).leftOut).toContain('the rule "With Bob" is left out: it reads a tile somebody shared');
+    expect(rulesIn(dirB)).toEqual([own]);
+  });
+
+  it('are held to the form the API takes; an older archive has none', async () => {
+    const dir = await withRules();
+    const { rules, ...older } = JSON.parse(admin(dir, ['export-account', 'alice']).out) as HubAccountArchive;
+    expect(validateAccountArchive(older).rules).toEqual([]);
+    const [one] = rules!;
+    const rule = one!.rule as FitRule;
+    for (const wrong of [{ ...one, rule: { ...rule, then: 'mail' } }, { ...one, rule: { ...rule, gap: 'a\u202eb' } }, { ...one, tiles: one!.tiles.slice(1) }, { ...one, watched: true }]) {
+      expect(() => validateAccountArchive({ ...older, rules: [wrong] })).toThrow(/hub\.json: rules\.0/);
+    }
+    expect(() => validateAccountArchive({ ...older, rules: Array.from({ length: 21 }, () => one) })).toThrow(/rules/);
   });
 });
 

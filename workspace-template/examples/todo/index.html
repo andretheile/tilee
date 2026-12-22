@@ -5,12 +5,11 @@
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body { display: flex; flex-direction: column; gap: 10px; overflow: hidden; padding: var(--board-gap, 16px); }
+  body { display: flex; flex-direction: column; gap: 10px; overflow: hidden; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
   .bar { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-  .count { font-size: var(--t-s); }
-  /* The cover: how many are open, the first three, each ticked off with a press, and how many more;
+  .count.t-muted { font-size: var(--t-s); }
+  /* The cover: how many are open, as many of them as fit, each ticked off with a press, and how many more;
      opened, every task with its delete button, the field to add one and "Clear done". */
-  :root[data-view='cover'] .count { font-size: var(--t-l); font-weight: 650; color: var(--board-fg); }
   #first { flex: none; overflow: visible; }
   /* "Add one below" is for the opened tile, where the field is; the cover of a fresh list says to open it. */
   :root[data-view='cover'] #empty-hint { display: none; }
@@ -21,15 +20,7 @@
   .link { border: 0; padding: 0; background: none; cursor: pointer; font-size: var(--t-s); color: var(--board-accent); }
   ul { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
   li { align-items: flex-start; }
-  .check {
-    flex: none; width: 18px; height: 18px; margin-top: 1px; padding: 0;
-    display: grid; place-items: center; cursor: pointer;
-    border: 1.5px solid var(--board-muted); border-radius: 50%; background: none;
-    color: var(--board-accent-fg);
-  }
-  .check svg { width: 11px; height: 11px; visibility: hidden; }
-  li.done .check { background: var(--board-accent); border-color: var(--board-accent); }
-  li.done .check svg { visibility: visible; }
+  .check { margin-top: 1px; }
   .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   li.done .text { color: var(--board-muted); text-decoration: line-through; }
   .delete {
@@ -43,7 +34,6 @@
   .error { font-size: var(--t-s); color: var(--board-danger); }
   .by { font-size: var(--t-xs); }
   body.read-only .add, body.read-only .delete, body.read-only .link, body.read-only .by { display: none; }
-  body.read-only .check { cursor: default; }
   @media (max-height: 170px) { .bar, .by, .more { display: none; } li { padding: 4px 0; } }
   @media (max-height: 120px) { .add, #empty-hint, #empty-invite { display: none; } }
   @media (max-height: 100px) {
@@ -55,8 +45,8 @@
      take 44 px around them, and "Clear done" is 44 px high. */
   @media (pointer: coarse) {
     li { min-height: 44px; padding-top: 0; padding-bottom: 0; align-items: center; }
-    .check, .delete { position: relative; }
-    .check::after, .delete::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
+    .delete { position: relative; }
+    .delete::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
     .link { min-height: 44px; }
   }
 </style>
@@ -80,8 +70,7 @@
   // Data (dataVersion 1): { "items": [ { "id": string, "text": string, "done": boolean } ] }
   // The agent may write this too, for example: bin/board data set todo items.json
   const $ = (id) => document.getElementById(id);
-  const FIRST = 3;   // open tasks the cover shows; the opened tile shows them all
-  const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  if (document.documentElement.dataset.view === 'cover') $('count').className = 'count t-lead';
 
   let stored = [];   // the list as the board last delivered it
   let items = [];    // what the view shows: stored, plus own changes still on their way
@@ -112,11 +101,10 @@
     li.className = item.done ? 't-row done' : 't-row';
     const check = document.createElement('button');
     check.type = 'button';
-    check.className = 'check';
+    check.className = 'check t-check';
     check.setAttribute('role', 'checkbox');
     check.setAttribute('aria-checked', String(item.done));
     check.setAttribute('aria-label', item.text);
-    check.innerHTML = CHECK;
     check.disabled = board.readOnly;
     check.addEventListener('click', () => change(setDone(item.id, !item.done)));
     const text = document.createElement('span');
@@ -141,9 +129,11 @@
     const done = items.filter((i) => i.done).length;
     const open = items.length - done;
     const todo = items.filter((i) => !i.done);
-    $('first').replaceChildren(...todo.slice(0, FIRST).map((item) => row(item, false)));
-    $('more').hidden = todo.length <= FIRST;
-    $('more').textContent = `+ ${todo.length - FIRST} more`;
+    // As many as fit, and again when the tile's size changes.
+    board.fitRows($('first'), todo, (item) => row(item, false), (n) => {
+      $('more').hidden = n === 0;
+      $('more').textContent = `+ ${n} more`;
+    });
     if (focused && focusedIn) [...$(focusedIn).querySelectorAll('.check')].find((b) => b.getAttribute('aria-label') === focused)?.focus();
     // The person fills this list: with nothing ever stored (null) it is fresh, stays open and invites;
     // used and emptied, it says is-empty and the board shows its bar (AGENTS.md, Design rules).
@@ -200,7 +190,8 @@
         own.stored = true;
         own.json = JSON.stringify(value);
         if (!own.seen.includes(own.json)) return;
-        pending = pending.filter((p) => p !== own);
+        // The ones before it are stored with it: left on top, they would undo it on the screen.
+        pending = pending.slice(pending.indexOf(own) + 1);
         show();
       })
       .catch((err) => {

@@ -9,6 +9,7 @@ import {
 } from '@tilee/hub/shared';
 import { formatDate, formatRelative, t } from './i18n/index.ts';
 import { drawnTheme, still } from './lite.ts';
+import { lookFonts } from './looks/fonts.ts';
 
 // --- theme --------------------------------------------------------------------------------
 
@@ -20,12 +21,14 @@ function subscribeDark(callback: () => void): () => void {
   return () => media.removeEventListener('change', callback);
 }
 
+export const prefersDark = (): boolean => window.matchMedia(darkQuery).matches;
+
 /** Theme tokens for theme.json as this device draws them (lite.ts), following the system colour scheme when the mode is `auto`. */
 export function useThemeTokens(theme: ThemeFile | undefined): ThemeTokens {
-  const prefersDark = useSyncExternalStore(subscribeDark, () => window.matchMedia(darkQuery).matches);
+  const dark = useSyncExternalStore(subscribeDark, prefersDark);
   const key = JSON.stringify(theme ?? DEFAULT_THEME);
   // Keyed on content: a board refresh with an unchanged theme must not restyle every widget.
-  return useMemo(() => drawnTheme(JSON.parse(key) as ThemeFile, prefersDark), [key, prefersDark]);
+  return useMemo(() => drawnTheme(JSON.parse(key) as ThemeFile, dark), [key, dark]);
 }
 
 /**
@@ -51,9 +54,11 @@ export function revealNextLook(): void {
  * on this page animates with the View Transitions API where the browser has it and the page is not
  * still (lite.ts); nothing else does. `standard` says that the tokens are the standard look's, shown
  * because no board's look is there (`data-standard` on the root), so that a page opened next keeps
- * the standard look whole (StandardLookUnlessBoard).
+ * the standard look whole (StandardLookUnlessBoard). The look's fonts, where it brings any, are
+ * loaded now; until they are there its text shows in the next font of the stack.
  */
 export function useApplyTheme(tokens: ThemeTokens, known = true, standard = false): void {
+  useEffect(() => void lookFonts(tokens.style), [tokens.style]);
   useLayoutEffect(() => {
     const root = document.documentElement;
     const prevKey = root.dataset.themeKey;

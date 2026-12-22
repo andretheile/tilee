@@ -56,7 +56,7 @@ const isWord = (value: unknown): value is ItemWord => (ITEM_WORDS as readonly un
 /** An own key's value: never what an object inherits. */
 const get = (item: Item, key: string): unknown => (Object.hasOwn(item, key) ? item[key] : undefined);
 
-function keyError(name: string, which: string): string | null {
+export function keyError(name: string, which: string): string | null {
   if (!KEY.test(name)) return `${which} must be a name of letters, digits, "_" and "-", at most 40 characters`;
   return name in Object.prototype || name === 'prototype' ? `${which} may not be "${name}"` : null;
 }

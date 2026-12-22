@@ -7,33 +7,24 @@
   html, body { margin: 0; height: 100%; }
   body {
     position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
-    padding: var(--board-gap, 16px);
+    padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px);
   }
 
   /* The one big date. */
   .event { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .big { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-  .count { font-size: clamp(34px, 17vmin, 72px); font-weight: 700; line-height: 1; letter-spacing: -0.03em; white-space: nowrap; }
   .unit { color: var(--board-muted); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .when { color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .weeks { display: none; }
-  .bar { height: 6px; border-radius: 3px; background: var(--board-border); overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--board-accent); box-shadow: var(--board-glow); }
+  .bar { flex: none; }
+  .bar i { width: 0; }
   body.today .count { color: var(--board-accent); }
 
   /* Milestones in date order; the next one stands out, overdue ones are marked. */
   ul { list-style: none; margin: 0 -4px; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
   li { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: var(--t-radius); }
   li + li { margin-top: 1px; }
-  li.next { background: color-mix(in srgb, var(--board-accent) 10%, var(--board-surface)); }
-  .check {
-    flex: none; width: 18px; height: 18px; padding: 0; display: grid; place-items: center; cursor: pointer;
-    border: 1.5px solid var(--board-muted); border-radius: 5px; background: none; color: var(--board-accent-fg);
-  }
-  .check svg { width: 11px; height: 11px; visibility: hidden; }
-  li.done .check { background: var(--board-accent); border-color: var(--board-accent); }
-  li.done .check svg { visibility: visible; }
-  .check:disabled { cursor: default; }
+  li.next { background: color-mix(in srgb, var(--board-accent) 6%, var(--board-surface)); }
   .text {
     flex: 1; min-width: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -44,7 +35,7 @@
   .date { flex: none; color: var(--board-muted); font-size: var(--t-s); white-space: nowrap; }
   li.late .date { color: var(--board-danger); font-weight: 600; }
 
-  /* The cover: the next three milestones still open, each ticked off with a press; opened, all of them,
+  /* The cover: the next milestones still open, as many as fit, each ticked off with a press; opened, all of them,
      each text a button to change it, and the buttons to set the date and add a milestone. */
   #first { flex: none; overflow: visible; }
   .more { flex: none; margin: 0; font-size: var(--t-s); }
@@ -65,9 +56,6 @@
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
   body.read-only .foot { display: none; }
-  /* Only to look at: a dot for what is open, a tick for what is done, and no circle that asks for a press. */
-  body.read-only .check { border-color: transparent; background: radial-gradient(circle, var(--board-muted) 2.5px, transparent 3px); color: var(--board-accent); }
-  body.read-only li.done .check { background: none; }
   body.blank .main, body.blank ul { display: none; }
   body:not(.blank) .empty { display: none; }
 
@@ -75,12 +63,10 @@
   @media (max-height: 260px) { .bar { display: none; } }
   @media (max-height: 170px) {
     ul, .more, .when, .empty span, .empty svg, body:not(.blank) .foot { display: none; }
-    .count { font-size: clamp(26px, 24vmin, 44px); }
   }
   @media (max-height: 100px) {
     body { justify-content: center; gap: 0; }
     .event, .foot { display: none !important; }
-    .count { font-size: 24px; }
     .unit { font-size: var(--t-m); }
   }
   /* A finger (manual/phone.md): a row is at least 44 px high, its text a button of that height, and
@@ -88,18 +74,17 @@
   @media (pointer: coarse) {
     li { min-height: 44px; padding-top: 0; padding-bottom: 0; gap: 14px; }
     button.text { align-self: stretch; }
-    .check { position: relative; }
-    .check::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
+    span.text { line-height: 44px; }
   }
 </style>
 </head>
 <body>
 <section class="main">
   <div class="event" id="event"></div>
-  <div class="big"><span class="count" id="count"></span><span class="unit" id="unit"></span></div>
+  <div class="big"><span class="count t-figure" id="count"></span><span class="unit" id="unit"></span></div>
   <div class="when" id="when"></div>
 </section>
-<div class="bar" id="bar" role="progressbar" aria-label="{{t.progress}}" aria-valuemin="0" aria-valuemax="100"><i id="fill"></i></div>
+<div class="bar t-meter" id="bar" role="progressbar" aria-label="{{t.progress}}" aria-valuemin="0" aria-valuemax="100"><i id="fill"></i></div>
 <ul class="t-cover" id="first" aria-label="{{t.milestones}}"></ul>
 <p class="more t-cover t-muted" id="more" hidden></p>
 <ul class="t-fade t-detail" id="list" aria-label="{{t.milestones}}"></ul>
@@ -154,13 +139,11 @@
   // which milestone it is about (`done`), so that a press on the board's tick for it ticks it here.
   const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const $ = (id) => document.getElementById(id);
-  const FIRST = 3;   // open milestones the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
     return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n });
   };
-  const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   // ------------------------------------------------------------ dates
   // "YYYY-MM-DD", counted as whole days in UTC, so that summer time never moves a day.
@@ -223,7 +206,8 @@
         own.stored = true;
         own.json = JSON.stringify(value);
         if (!own.seen.includes(own.json)) return;
-        pending = pending.filter((p) => p !== own);
+        // The ones before it are stored with it: left on top, they would undo it on the screen.
+        pending = pending.slice(pending.indexOf(own) + 1);
         render();
       })
       .catch((err) => {
@@ -254,12 +238,11 @@
     li.className = [m.done ? 'done' : '', m === next ? 'next' : '', late ? 'late' : ''].filter(Boolean).join(' ');
     const check = document.createElement('button');
     check.type = 'button';
-    check.className = 'check';
+    check.className = 'check t-check';
     check.setAttribute('role', 'checkbox');
     check.setAttribute('aria-checked', String(m.done));
     check.setAttribute('aria-label', m.text);
     check.dataset.id = m.id;
-    check.innerHTML = CHECK;
     check.disabled = board.readOnly === true;
     check.addEventListener('click', () => change(setDone(m.id, !m.done)).catch(() => {}));
     const text = document.createElement(board.readOnly || cover ? 'span' : 'button');
@@ -328,9 +311,10 @@
     const focusedId = document.activeElement?.dataset?.id;
     const focusedIn = document.activeElement?.closest?.('ul')?.id ?? 'list';
     const open = list.filter((m) => !m.done);
-    $('first').replaceChildren(...open.slice(0, FIRST).map((m) => rowFor(m, day, next, true)));
-    $('more').hidden = open.length <= FIRST;
-    $('more').textContent = fill(T.more, { n: open.length - FIRST });
+    board.fitRows($('first'), open, (m) => rowFor(m, day, next, true), (n) => {
+      $('more').hidden = n === 0;
+      $('more').textContent = fill(T.more, { n });
+    });
     $('list').replaceChildren(...list.map((m) => rowFor(m, day, next)));
     if (focusedId) $(focusedIn).querySelector(`.check[data-id="${CSS.escape(focusedId)}"]`)?.focus();
   }

@@ -513,6 +513,31 @@ describe('the family month starter: on the page', () => {
     }
   });
 
+  it('shows what was put on a day once, also when two changes come back together', async (t) => {
+    const board = await openBoard({ w: { html: EN, data: example(), width: 758, height: 786 } });
+    if (!board) return t.skip('no Chromium');
+    try {
+      const page = board.locator('w');
+      await page.locator('#next').click();
+      const box = (title) => page.locator('.fits', { hasText: title }).locator('button');
+      const sports = async () => (await row(page, '2026-12-01').textContent()).split('Sport').length - 1;
+      const queued = (n) => until(() => board.shell((x) => window.fakeShell.queued() === x, n), { message: `${n} on their way` });
+      assert.equal(await sports(), 0);
+      await board.shell(() => window.fakeShell.hold(true));
+      await box('Time for sport').first().click();
+      await queued(1);
+      await box('Sourdough bread').first().click();
+      await queued(2);
+      assert.equal(await sports(), 1, 'shown at once');
+      await board.shell(() => window.fakeShell.release());
+      assert.equal((await board.stored()).days.find((d) => d.date === '2026-12-01').sport.length, 1);
+      assert.equal(await sports(), 1, 'and not put there again over the stored day');
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
   it('keeps what two people agree on at the same moment', async (t) => {
     const data = example();
     const board = await openBoard({ kim: { html: EN, data, user: { id: 'kim', name: 'Kim' }, width: 758, height: 700 }, alex: { html: EN, data, user: { id: 'alex', name: 'Alex' }, width: 758, height: 700 } }, { viewport: { width: 800, height: 1450 } });

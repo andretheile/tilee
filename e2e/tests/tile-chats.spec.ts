@@ -229,7 +229,7 @@ for (const size of [
     await expect(chips.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByLabel('Message in the chat of Plan')).toBeVisible();
     await expect(panel.getByRole('heading', { level: 2 })).toHaveText('Plan');
-    await expect(panel.getByText('This chat has its own history and its own notes, and keeps to this folder; the routines of its tiles answer here.')).toBeVisible();
+    await expect(panel.getByText('This chat has its own history and its own notes, and keeps to this folder; the routines of its tiles answer here and read what you write back.')).toBeVisible();
     await close();
 
     // On the folder's page its tiles have none of their own; the page's menu has the folder's.
@@ -273,6 +273,8 @@ for (const language of ['en', 'de'] as const) {
     const back = panel.locator('.chat-back');
     /** Everything of the head in the screen, in one row, nothing over another, the ways on 44 pixels tall. */
     const headFits = async () => {
+      // Once the panel has slid in: on its way, 44 pixels are measured as 43.999996 now and then.
+      await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
       const head = await panel.locator('.chat-head').evaluate((el) =>
         [...el.querySelectorAll<HTMLElement>('.chat-back, .chat-title, .chat-agent, .chat-head-actions')].map((e) => {
           const { left, right, height } = e.getBoundingClientRect();

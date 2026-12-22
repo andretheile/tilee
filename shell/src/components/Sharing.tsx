@@ -69,8 +69,8 @@ function SubPage({ board, tokens, state, client, current, children, sheet = null
   const bar = useRef<HTMLElement>(null);
   const chat = usePageChat({ board, state, client, tokens });
   return (
-    <div className="page page-sub" data-has-dock="" data-chat-open={chat.open ? '' : undefined}>
-      <TopBar bar={bar} board={board} state={state} client={client} place={current} heading={<BackToBoard board={board} />} onFirstSteps={firstSteps(state, client)} />
+    <div className="page page-sub" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
+      <TopBar bar={bar} board={board} state={state} client={client} place={current} heading={<BackToBoard board={board} />} chat={sheetOpen ? null : chat.bar} onFirstSteps={firstSteps(state, client)} />
       <ActingBanner state={state} client={client} />
       {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
       <MarkNotice notice={state.markNotice} client={client} settingsHref={settingsPath('people')} />
@@ -86,7 +86,7 @@ function SubPage({ board, tokens, state, client, current, children, sheet = null
       {/* The server's links. */}
       <PageFoot options={state.mailOptions} />
       <ToTop bar={bar} />
-      {!sheetOpen && chat.dock}
+      {!sheetOpen && !chat.inBar && chat.dock}
       {!sheetOpen && chat.panel}
       {sheet?.(
         sheetOpen && (

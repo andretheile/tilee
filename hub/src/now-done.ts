@@ -132,5 +132,6 @@ export async function putLineOff(ctx: HubContext, user: string, widget: string, 
   // The page's line and the script's with that text alike, as when the person hides one.
   ctx.nowLines.putOff(user, widget, text, until);
   ctx.tileLines.putOff(tile.owner, tile.widget, user, text, until);
+  ctx.server?.fits.putOff(user, widget, text, until);
   return { until };
 }

@@ -10,7 +10,7 @@ import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { updateLabel } from './TileUpdate.tsx';
-import { ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HelpIcon, HistoryIcon, JobIcon, MoreIcon, PaperclipIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, SettingsIcon, ShareIcon, SpinnerIcon, TermsIcon, WrenchIcon } from './icons.tsx';
+import { ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HelpIcon, HistoryIcon, JobIcon, MoreIcon, PaperclipIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, SettingsIcon, ShareIcon, SpinnerIcon, TermsIcon, UsersIcon, WrenchIcon } from './icons.tsx';
 
 /**
  * The "…" button of a tile and its menu, which holds everything there is to do with the tile; its bar
@@ -28,7 +28,8 @@ import { ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, H
  * `onUpdate`: the update of a taken tile whose source has a newer version, only then; `onPlaybook`:
  * the tile's instructions for the assistant, where it has some or had them switched off; `onHistory`: the
  * widget's own history, where its push address is too; `phone`: the person's switch that sends the
- * tile's lines in Today to their phone too, while Telegram is paired; `places`: where the tile stands, its folder's
+ * tile's lines in Today to their phone too, while Telegram is paired; `news`: their switch for the line
+ * that says what others changed, where others may change the tile; `places`: where the tile stands, its folder's
  * commands ("Put into folder…", "Take out of …", "Show on the cover"), wherever the board can be
  * arranged; `arrange`: arranging the page the tile is on, as the board's own menu has it.
  */
@@ -43,6 +44,7 @@ export function TileMenu({
   onShare,
   onAsk,
   phone,
+  news,
   onJobs,
   connect,
   onSetup,
@@ -64,6 +66,7 @@ export function TileMenu({
   onShare?: () => void;
   onAsk?: () => void;
   phone?: TilePhone;
+  news?: TileSwitch;
   onJobs?: (button: HTMLElement) => void;
   connect?: TileRefresh;
   onSetup?: () => void;
@@ -106,6 +109,18 @@ export function TileMenu({
             checked: phone.on,
             title: t('Each line this tile says in Today comes to your phone when its time begins: to your Telegram chat and as a notification on your devices, wherever you set them up.'),
             run: phone.toggle,
+          },
+        ]
+      : []),
+    ...(news
+      ? [
+          {
+            key: 'news',
+            label: t('Say what others changed'),
+            icon: <UsersIcon size={14} />,
+            checked: news.on,
+            title: t('A line under the title says how many things others changed since you last looked. Only you see it.'),
+            run: news.toggle,
           },
         ]
       : []),
@@ -173,12 +188,16 @@ export interface TileMenuEntry {
   run: () => void;
 }
 
-/** The switch that sends a tile's lines in Today to the person's phone too. */
-export interface TilePhone {
+/** A switch in the menu that is the person's own for the tile. */
+export interface TileSwitch {
   on: boolean;
+  toggle: () => void;
+}
+
+/** The switch that sends a tile's lines in Today to the person's phone too. */
+export interface TilePhone extends TileSwitch {
   /** A day's limit held one of its lines back today. */
   held: boolean;
-  toggle: () => void;
 }
 
 /** A command of the tile's own that may not be possible now: its words, and why not in `title`. */

@@ -150,12 +150,17 @@ for (const name of listStarters()) {
     it('has the same shape in German and in English', async (t) => {
       const en = renderStarter(name, 'en', { starter });
       const de = renderStarter(name, 'de', { starter });
+      // At its own width, and so high that every row has room: at its own height longer words can wrap, and
+      // the language with more lines shows fewer rows (board.fitRows).
+      const roomy = { ...sizes.own, height: 2400 };
+      const leftOut = () => (document.getElementById('more')?.getClientRects().length ?? 0) > 0;
       for (const data of [starterExample(name, 'en', { starter, today: TODAY, now: NOW }), null]) {
-        const board = await openBoard({ en: { html: en, data, ...sizes.own }, de: { html: de, data, ...sizes.own } });
+        const board = await openBoard({ en: { html: en, data, ...roomy }, de: { html: de, data, ...roomy } });
         if (!board) return t.skip('Playwright has no Chromium here');
         try {
           const [a, b] = [await board.frame('en').evaluate(structureInPage), await board.frame('de').evaluate(structureInPage)];
           assert.equal(b, a, data ? 'with the English example in both' : 'with no data');
+          if (en.includes('board.fitRows')) for (const lang of LANGUAGES) assert.equal(await board.frame(lang).evaluate(leftOut), false, `${lang}: every row is compared`);
           // Every control in the page, shown or not: what fits may differ with the length of the words.
           const count = () => document.querySelectorAll('button, input, select, textarea, a[href], [tabindex]').length;
           assert.equal(await board.frame('de').evaluate(count), await board.frame('en').evaluate(count), 'the same number of controls');
@@ -168,7 +173,7 @@ for (const name of listStarters()) {
 }
 
 // The marks of a starter where the viewer may only look: a tick or a dot, no box and no circle that asks for a press.
-const MARKS = { todo: '.check', countdown: '.check', 'who-does-what': '.check', shopping: '.box', habits: '#list .day', chores: '.done' };
+const MARKS = { todo: '.check', countdown: '.check', 'who-does-what': '.check', shopping: '.t-check', habits: '#list .day', chores: '.done' };
 
 describe('a starter shared only to look at draws its marks flat', () => {
   for (const [name, selector] of Object.entries(MARKS)) {

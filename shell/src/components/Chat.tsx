@@ -12,7 +12,7 @@
 // Under the answer of a run that proposed a routine, or changed one, the chat
 // shows the routine in full with Allow and Discard, as the routines panel does.
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   AGENT_LABELS,
   AGENT_NAMES,
@@ -25,12 +25,14 @@ import {
   isFolder,
   parseWidgetRef,
   runAgentLabel,
+  STYLE_LOOKS,
   TILE_CHATS_MAX,
   type AgentName,
   type BoardResponse,
   type ChatMessage,
   type ChatMode,
   type Conversation,
+  type FitRuleInfo,
   type JobRequest,
   type ProjectSettingProposal,
   type Routine,
@@ -49,6 +51,7 @@ import { Markdown } from './Markdown.tsx';
 import { settingsOfPath } from '../settings-place.ts';
 import { underSheet } from '../sheet.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
+import { FitProposal } from './Fits.tsx';
 import { RoutineProposal } from './Routines.tsx';
 import { JobRequestCard } from './Jobs.tsx';
 import { SettingProposalCard } from './ProjectSettings.tsx';
@@ -57,7 +60,7 @@ import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
 import { PlaybooksChanged } from './Playbooks.tsx';
 import { ContentsChanged } from './ChatContents.tsx';
 import { ProposedChanges } from './Proposed.tsx';
-import { ChatTopics } from './ChatTopics.tsx';
+import { AT_END, ChatTopics } from './ChatTopics.tsx';
 import {
   AgentIcon,
   AlertIcon,
@@ -228,6 +231,42 @@ function useDockGivesWay(el: HTMLDivElement | null): void {
   }, [el]);
 }
 
+/** Where the top bar stays in view while the page scrolls (styles.css), so that the chat can stand in it. */
+const BAR_STAYS = '(min-width: 721px) and (min-height: 501px)';
+
+function subscribeBar(onChange: () => void): () => void {
+  const media = window.matchMedia(BAR_STAYS);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+
+/** A scroll of fewer pixels than this is no direction. */
+const ASIDE_AFTER = 8;
+
+/**
+ * In a look that has the chat in the bar, the dock of a phone steps aside while the page scrolls down
+ * (`data-aside` on its wrap) and comes back with the first scroll up, at the page's end, where the
+ * last row has room above it, and when it has something new to say. It keeps its place for the
+ * keyboard, which brings it back too (day.css).
+ */
+function useDockStepsAside(el: HTMLDivElement | null, news: ChatNews): void {
+  useEffect(() => {
+    if (!el || el.closest('.tile-sheet')) return;
+    delete el.dataset.aside;
+    let at = window.scrollY;
+    const look = () => {
+      const by = window.scrollY - at;
+      if (Math.abs(by) < ASIDE_AFTER) return;
+      at = window.scrollY;
+      const end = document.documentElement.scrollHeight - window.innerHeight;
+      if (by > 0 && at > 0 && at < end - ASIDE_AFTER) el.dataset.aside = '';
+      else delete el.dataset.aside;
+    };
+    window.addEventListener('scroll', look, { passive: true });
+    return () => window.removeEventListener('scroll', look);
+  }, [el, news]);
+}
+
 /**
  * Opens the chat about a tile, or a folder by its key, from its menu: the chat the list in the chat's
  * head opens (client.chatAbout). None once the account has the most tile chats and this one is not
@@ -273,8 +312,12 @@ export interface ChatDock {
   /** Opens the chat as it is (its conversation chosen elsewhere). */
   show: () => void;
   close: () => void;
-  /** The dock with the chat button, at the foot of the screen. */
+  /** The dock with the chat button, at the foot of the screen; also in an opened tile's sheet. */
   dock: React.ReactNode;
+  /** The look has the button in the top bar here (looks.ts, `chat`): the page shows no dock of its own. */
+  inBar: boolean;
+  /** The button for the top bar, while `inBar`. */
+  bar: React.ReactNode;
   /** The chat panel while it is open. */
   panel: React.ReactNode;
 }
@@ -380,25 +423,25 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
   // The dock's place: on the page, or in an opened tile's sheet, where it is drawn anew.
   const [wrap, setWrap] = useState<HTMLDivElement | null>(null);
   useDockGivesWay(wrap);
+  const barStays = useSyncExternalStore(subscribeBar, () => window.matchMedia(BAR_STAYS).matches);
+  const atBar = STYLE_LOOKS[tokens.style].chat === 'bar';
+  const inBar = server && !wall && atBar && barStays;
   const docked = server && !open;
   // While the chat is open the dock is not there: the panel has its own close.
+  const news: ChatNews =
+    Object.values(state.chats).some((c) => Boolean(c?.run)) || Object.keys(state.chatRuns).length > 0
+      ? 'working'
+      : state.chatEnded
+        ? state.chatEnded.ok
+          ? 'answered'
+          : 'failed'
+        : null;
+  useDockStepsAside(atBar ? wrap : null, news);
+  const chatButton = <ChatButton ref={button} news={news} report={Object.keys(state.chatReports).length > 0} onOpen={toggle} />;
   const dock = docked ? (
     <div ref={setWrap} className="board-dock-wrap">
       <nav className="board-dock" data-floats="" aria-label={t('Board controls')}>
-        <ChatButton
-          ref={button}
-          news={
-            Object.values(state.chats).some((c) => Boolean(c?.run)) || Object.keys(state.chatRuns).length > 0
-              ? 'working'
-              : state.chatEnded
-                ? state.chatEnded.ok
-                  ? 'answered'
-                  : 'failed'
-                : null
-          }
-          report={Object.keys(state.chatReports).length > 0}
-          onOpen={toggle}
-        />
+        {chatButton}
       </nav>
     </div>
   ) : null;
@@ -420,7 +463,7 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
         }}
       />
     ) : null;
-  return { open: server && open, show, close, dock, panel };
+  return { open: server && open, show, close, dock, inBar, bar: inBar && docked ? chatButton : null, panel };
 }
 
 /**
@@ -525,14 +568,14 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
     builder: state.outbox.builder?.text ?? client.keptChatText('builder') ?? '',
   }));
   useEffect(() => client.keepChatText(drafts), [client, drafts]);
-  // Text for the builder from the gallery or an offer card:
+  // Text for the builder from the gallery or an offer card, or for the assistant from a notice:
   // into its input, as it is; nothing is sent by itself.
   const draft = state.chatDraft;
   const [draftKey, setDraftKey] = useState<{ conversation: Conversation; n: number }>({ conversation: 'builder', n: 0 });
   useEffect(() => {
     if (!draft) return;
-    setDrafts((d) => ({ ...d, builder: draft.text }));
-    setDraftKey((k) => ({ conversation: 'builder', n: k.n + 1 }));
+    setDrafts((d) => ({ ...d, [draft.to]: draft.text }));
+    setDraftKey((k) => ({ conversation: draft.to, n: k.n + 1 }));
     client.takeChatDraft(draft.n);
   }, [draft, client]);
   // A message the outbox delivered by itself leaves the input, unless the user wrote something else meanwhile.
@@ -613,12 +656,13 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
   const now = Math.max(useNow(30_000), useNowUntil(deadlines(activeAgent)));
   const ready = activeAgent?.signedIn !== false && canRun(availability(activeAgent, now));
 
-  // When the panel opens: the conversations, the agents as they are now, and the routines, for
-  // the cards under the runs that proposed one (kept current from then on).
+  // When the panel opens: the conversations, the agents as they are now, and the routines and the
+  // rules, for the cards under the runs that proposed one (kept current from then on).
   useEffect(() => {
     void client.loadChats();
     void client.loadAgents();
     void client.loadRoutines();
+    void client.loadFits();
   }, [client]);
 
   // Escape closes the chat when nothing lies over the page, and whenever the keyboard is in the chat,
@@ -955,6 +999,8 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
   const failedFiles = files.some((f) => f.state === 'failed');
   const readyFiles = files.filter((f) => f.state === 'ready' && f.id);
   const atBottom = useRef(true);
+  // Where the conversation stood when the page last put it there or heard of the person's scrolling.
+  const stood = useRef<{ top: number; height: number; view: number } | null>(null);
   // What a run proposes for a project's setting stands under its answer: the list of projects carries it.
   const projectsLoaded = state.projects !== null;
   useEffect(() => {
@@ -1105,21 +1151,33 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
     setAttachError(onAttach(list));
   };
 
-  // Follow the conversation while the user is at its end.
+  // Follow the conversation while the user is at its end. The browser tells of a scroll only with the
+  // next frame: one that stands higher than it was left has been scrolled up just now, and stays. What
+  // it lost in height, or its view gained, moves it up too without anyone scrolling.
+  const follow = useCallback(() => {
+    const log = logRef.current;
+    if (!log || !atBottom.current) return;
+    const was = stood.current;
+    if (was) {
+      const byItself = Math.max(0, was.height - log.scrollHeight) + Math.max(0, log.clientHeight - was.view);
+      if (was.top - log.scrollTop - byItself >= AT_END) {
+        atBottom.current = false;
+        return;
+      }
+    }
+    log.scrollTop = log.scrollHeight;
+    stood.current = { top: log.scrollTop, height: log.scrollHeight, view: log.clientHeight };
+  }, []);
   const run = chat?.run ?? null;
   useLayoutEffect(() => {
-    const log = logRef.current;
-    if (log && atBottom.current) log.scrollTop = log.scrollHeight;
-  }, [chat?.messages.length, run?.text, run?.activity.length, run?.id]);
+    follow();
+  }, [follow, chat?.messages.length, run?.text, run?.activity.length, run?.id]);
   // What comes after the message that brought it (a routine's card, a proposal, the offers with their
   // previews) grows the conversation later: while the person is at its end, the end follows, so that the
   // new card stands whole above the composer, its buttons included. Scrolled up, nothing moves.
   useEffect(() => {
     const log = logRef.current;
     if (!log) return;
-    const follow = () => {
-      if (atBottom.current) log.scrollTop = log.scrollHeight;
-    };
     const sizes = new ResizeObserver(follow);
     const watch = () => {
       sizes.disconnect();
@@ -1136,7 +1194,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
       sizes.disconnect();
       added.disconnect();
     };
-  }, []);
+  }, [follow]);
 
   // What the input holds right now, and the message that is on its way to the hub. The user may go
   // on typing while a message is on its way: what they write then is theirs and never cleared, and
@@ -1231,6 +1289,11 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
   const proposals = new Map<string, Routine[]>();
   for (const routine of state.routines?.routines ?? []) {
     if (routine.proposedRun) proposals.set(routine.proposedRun, [...(proposals.get(routine.proposedRun) ?? []), routine]);
+  }
+  // The rules a run proposed, in the same way.
+  const fitProposals = new Map<string, FitRuleInfo[]>();
+  for (const rule of state.fits?.rules ?? []) {
+    if (rule.proposedRun) fitProposals.set(rule.proposedRun, [...(fitProposals.get(rule.proposedRun) ?? []), rule]);
   }
   // The last notice of a run the agent could not do carries what to do, as long as that still applies.
   const lastUnavailable = chat?.messages.filter((m) => m.notice === 'unavailable').at(-1)?.id ?? null;
@@ -1389,7 +1452,8 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
           }
           onScroll={(event) => {
             const el = event.currentTarget;
-            atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+            atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < AT_END;
+            stood.current = { top: el.scrollTop, height: el.scrollHeight, view: el.clientHeight };
           }}
         >
           {!chat ? (
@@ -1403,8 +1467,8 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
                 <p className="chat-empty-title">{t('Ask about {title}', { title: tileTitle })}</p>
                 <p>
                   {ofFolder
-                    ? t('This chat has its own history and its own notes, and keeps to this folder; the routines of its tiles answer here. Like the assistant, it can update your data but never changes your tiles.')
-                    : t('This chat has its own history and its own notes, and keeps to this tile; the tile’s routines answer here. Like the assistant, it can update your data but never changes your tiles.')}
+                    ? t('This chat has its own history and its own notes, and keeps to this folder; the routines of its tiles answer here and read what you write back. Like the assistant, it can update your data but never changes your tiles.')
+                    : t('This chat has its own history and its own notes, and keeps to this tile; the tile’s routines answer here and read what you write back. Like the assistant, it can update your data but never changes your tiles.')}
                 </p>
               </div>
             ) : mode === 'assistant' ? (
@@ -1462,6 +1526,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
             chat.messages.map((message) => {
               const last = message.run !== null && lastOfRun.get(message.run) === message.id;
               const proposed = last && message.run ? proposals.get(message.run) : undefined;
+              const fits = last && message.run ? fitProposals.get(message.run) : undefined;
               const asked = last && message.run ? requests.get(message.run) : undefined;
               const suggested = last && message.run ? settingProposals.get(message.run) : undefined;
               return (
@@ -1490,6 +1555,13 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
                     <div className="chat-proposals" data-run={message.run}>
                       {proposed.map((routine) => (
                         <RoutineProposal key={routine.id} routine={routine} client={client} titleOf={titleOf} place="chat" />
+                      ))}
+                    </div>
+                  )}
+                  {fits && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      {fits.map((info) => (
+                        <FitProposal key={info.id} info={info} state={state} client={client} />
                       ))}
                     </div>
                   )}

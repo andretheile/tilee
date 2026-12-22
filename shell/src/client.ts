@@ -66,6 +66,8 @@ import {
   type ConnectInfo,
   type ConnectStep,
   type ConnectsResponse,
+  type FitRuleInfo,
+  type FitRulesResponse,
   type ChatMode,
   type Conversation,
   type TileChat,
@@ -131,6 +133,7 @@ import {
   type PeopleAnswersResponse,
   type PeopleState,
   type TileMark,
+  type TileNews,
   type QueryParam,
   type PutDataResponse,
   type RefreshStatus,
@@ -192,6 +195,7 @@ import { readReports, reportsKey, writeReports, type KeptReports } from './chat-
 import { heardPageBuild } from './page-build.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from './reach.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
+import { wall } from './wall.ts';
 import { rememberDevice, setIconBadge, thisDevice, unsubscribeHere } from './device-push.ts';
 
 export { UnreachableError };
@@ -403,6 +407,9 @@ export interface ClientState {
   /** Server mode: loaded when the routines panel is first opened, then kept current. */
   routines: RoutinesResponse | null;
   routinesError: string | null;
+  /** Server mode: what must fit, the person's rules and the proposals that wait; loaded with the chat or its entry in the settings, then kept current. */
+  fits: FitRulesResponse | null;
+  fitsError: string | null;
   /** Server mode: the account's time zone; null until it is known or set. */
   timezone: string | null;
   /** Server mode: the user's background picture. */
@@ -417,6 +424,8 @@ export interface ClientState {
   editNotice: { edit: EditKind | 'data'; message: Told; tone?: 'info' } | null;
   /** The tiles (by their data key) with a change that waits because the hub cannot be reached; until it is stored. */
   waitingTiles: readonly string[];
+  /** What others changed since the person last looked, by tile, as it was when this visit began; less what they put away. */
+  tileNews: Readonly<Record<string, TileNews>>;
   /** Server mode: the model and thinking level per kind of run, once loaded. */
   models: ModelsResponse | null;
   /** Server mode: while the session acts for a page account, the person signed in. */
@@ -535,7 +544,7 @@ export interface ClientState {
    * Text for the builder's input, from the gallery or an offer card: the board
    * opens the chat on the builder with it there, and nothing is sent.
    */
-  chatDraft: { text: string; n: number } | null;
+  chatDraft: { text: string; n: number; to: ChatMode } | null;
   /** Files for the message of a conversation, from a tile's menu or dropped on a tile (takeFiles): the chat attaches them, and nothing is sent. */
   chatFiles: { conversation: Conversation; files: readonly File[]; text: string; n: number } | null;
   /** Counts the asks of a tile's or a folder's menu to show the chat (chatAbout). */
@@ -799,6 +808,8 @@ interface DataWrite {
   readonly n: number;
   /** Whose board the page showed when it was made; it is never sent for another account. */
   readonly account: string | null;
+  /** The person pressed or typed just before: it is their change, not one the tile's page makes by itself. */
+  readonly pressed: boolean;
   /** It was sent at least once, so it may have arrived. */
   sent: boolean;
   /** It has waited for the hub. */
@@ -922,6 +933,8 @@ const URL_REFRESH_MS = 60 * 60 * 1000;
 const BOARD_AGAIN_MS = 1000;
 /** The page asks for its notices again this often while it is open, besides the `notices` events. */
 const NOTICES_EVERY_MS = 60 * 60 * 1000;
+/** Out of sight for this long, the page begins a new visit when it shows again: what others changed meanwhile is news. */
+const NEW_VISIT_MS = 10 * 60 * 1000;
 /**
  * After a `notices` event the page waits a random time of up to this long before it asks: a change in
  * the library reaches every open page at once, and their requests spread over this time.
@@ -1230,7 +1243,7 @@ type Reload = 'always' | 'server' | 'loaded';
  * `event` is the event after which it loads again, `on` when; `resync` when a resync loads it again,
  * after the event stream was down (none: never).
  */
-type Load = ({ path: string; error?: 'sharedError' | 'routinesError' } | { load: 'loadTileChats' | 'loadHistory' | 'loadWidgetHistory' | 'loadWidgetContents' }) & {
+type Load = ({ path: string; error?: 'sharedError' | 'routinesError' | 'fitsError' } | { load: 'loadTileChats' | 'loadHistory' | 'loadWidgetHistory' | 'loadWidgetContents' }) & {
   event?: string;
   on?: Reload;
   resync?: Reload;
@@ -1259,6 +1272,8 @@ const LOADS = {
   // The model settings, changed in the settings or with a chat command.
   models: { path: '/api/agents/models', event: 'models', on: 'loaded', resync: 'loaded' },
   routines: { path: '/api/routines', error: 'routinesError', event: 'routines', on: 'loaded', resync: 'loaded' },
+  // What must fit: a rule proposed, watched, switched or deleted, or a check that found something else.
+  fits: { path: '/api/rules', error: 'fitsError', event: 'rules', on: 'loaded', resync: 'loaded' },
   storage: { path: '/api/me/storage', event: 'storage', on: 'loaded', resync: 'loaded' },
   // Jobs and the allowance.
   jobs: { path: '/api/jobs', event: 'jobs', on: 'always', resync: 'server' },
@@ -1322,6 +1337,8 @@ function firstState(): ClientState {
     chatQueued: { assistant: 0, builder: 0 },
     routines: null,
     routinesError: null,
+    fits: null,
+    fitsError: null,
     timezone: null,
     assets: null,
     themePreview: null,
@@ -1329,6 +1346,7 @@ function firstState(): ClientState {
     pendingLayout: null,
     editNotice: null,
     waitingTiles: [],
+    tileNews: {},
     models: null,
     actor: null,
     pageSettings: null,
@@ -1381,6 +1399,11 @@ function firstState(): ClientState {
     noticesAsked: 0,
     tileTrouble: {},
   };
+}
+
+/** What others changed, by tile, as the hub told it with the board. */
+function newsOf(board: BoardResponse): Record<string, TileNews> {
+  return Object.fromEntries(Object.entries(board.widgets).flatMap(([key, { news }]) => (news?.line ? [[key, news.line]] : [])));
 }
 
 export class BoardClient implements DataSource {
@@ -1445,6 +1468,14 @@ export class BoardClient implements DataSource {
    */
   #missedFirst = false;
   #boardRequest = 0;
+  /** The next answer for the person's own board begins a visit and is asked what others changed; never a wall's (wall.ts). */
+  #visitDue = !wall;
+  #hiddenSince: number | null = null;
+  /** When this page last ran, by a look each minute: a gap is the computer's sleep, which no page is told of. */
+  #ranAt = Date.now();
+  #ranLook: number | undefined;
+  /** The tiles the hub is about to be told the person looked at. */
+  #lookedAt: string[] = [];
   /** The refreshes the stream told of since the last request for the board began: its answer may be older than they are. */
   #refreshedSince: Record<string, RefreshStatus> = {};
   /**
@@ -1490,6 +1521,11 @@ export class BoardClient implements DataSource {
     // The event stream opens once the board has loaded: before that the user may not be signed in.
     void this.refreshBoard();
     this.#noticesHourly = window.setInterval(() => void this.loadNotices(), NOTICES_EVERY_MS);
+    this.#ranAt = Date.now();
+    this.#ranLook = window.setInterval(() => {
+      if (this.#sleptLong() && this.#state.auth === 'signed-in') void this.refreshBoard();
+    }, 60_000);
+    this.#hiddenSince = document.visibilityState === 'visible' ? null : Date.now();
     document.addEventListener('visibilitychange', this.#onVisibility);
     window.addEventListener('storage', this.#onStorage);
   }
@@ -1504,6 +1540,7 @@ export class BoardClient implements DataSource {
     window.clearTimeout(this.#noticesSoon);
     this.#noticesSoon = undefined;
     window.clearInterval(this.#noticesHourly);
+    window.clearInterval(this.#ranLook);
     document.removeEventListener('visibilitychange', this.#onVisibility);
     window.removeEventListener('storage', this.#onStorage);
     this.#disconnect();
@@ -1514,11 +1551,30 @@ export class BoardClient implements DataSource {
     if (this.#reportsOf !== null && event.key === reportsKey(this.#reportsOf)) this.#takeReports(this.#reportsOf);
   };
 
-  /** The tab shows again: what changed while it was hidden may have changed the notices. */
+  /** The tab shows again: what changed while it was hidden may have changed the notices, and after a while it is news. */
   readonly #onVisibility = (): void => {
-    if (document.visibilityState === 'visible') void this.loadNotices();
-    else this.settleToday(true);
+    if (document.visibilityState !== 'visible') {
+      this.#hiddenSince ??= Date.now();
+      this.settleToday(true);
+      return;
+    }
+    const away = this.#hiddenSince === null ? 0 : Date.now() - this.#hiddenSince;
+    this.#hiddenSince = null;
+    if (!wall && away >= NEW_VISIT_MS) {
+      this.#visitDue = true;
+      if (this.#state.auth === 'signed-in') void this.refreshBoard();
+    }
+    void this.loadNotices();
   };
+
+  /** Whether the computer slept for long since the last look; what others changed meanwhile is news, as after a while out of sight. */
+  #sleptLong(): boolean {
+    const now = Date.now();
+    const slept = !wall && now - this.#ranAt >= NEW_VISIT_MS;
+    this.#ranAt = now;
+    if (slept) this.#visitDue = true;
+    return slept;
+  }
 
   /**
    * A wall found that the hub answers while its stream is gone, or may be dead without the browser
@@ -1722,6 +1778,8 @@ export class BoardClient implements DataSource {
   }
 
   #resync(): void {
+    // The stream is back before the next look, and the board that is loaded now begins the visit.
+    this.#sleptLong();
     void this.refreshBoard();
     for (const key of [...this.#people.keys()]) void this.#reloadPeople(key);
     if (this.#state.peopleAnswers) void this.loadPeopleAnswers();
@@ -1774,6 +1832,7 @@ export class BoardClient implements DataSource {
     // The first state; the two stamps go on counting, so that an open view still sees the next change.
     this.#set({ ...firstState(), auth: 'signed-out', libraryStamp: this.#state.libraryStamp, tablesAndKeptStamp: this.#state.tablesAndKeptStamp });
     if (lost) this.#set({ editNotice: { edit: 'data', message: () => t('Your last changes in a tile were not saved: this browser was signed out before they could be sent.') } });
+    this.#visitDue = !wall;
     this.#welcomeDecided = false;
     this.#firstChatTaken = false;
     this.#keptChatText = {};
@@ -1787,10 +1846,11 @@ export class BoardClient implements DataSource {
     const view = this.#state.view;
     // This answer is the newest word on everything an event changed before the request began.
     const heard = this.#boardHeard;
+    const visit = this.#visitDue && view === 'draft';
     window.clearTimeout(this.#boardAgain);
     try {
       // While the server restarts this waits quietly; the banner says so (reach.ts).
-      const res = await hubGet(`/api/board${view === 'published' ? '?view=published' : ''}`, { headers: { Accept: 'application/json' } });
+      const res = await hubGet(`/api/board${view === 'published' ? '?view=published' : visit ? '?visit=1' : ''}`, { headers: { Accept: 'application/json' } });
       if (res.status === 401) {
         if (request === this.#boardRequest) this.#signedOut();
         return;
@@ -1800,7 +1860,8 @@ export class BoardClient implements DataSource {
       if (request !== this.#boardRequest) return;
       const board = withRefreshes(answer, this.#refreshedSince);
       const firstLoad = this.#state.auth !== 'signed-in';
-      this.#set({ board, loadError: null, auth: 'signed-in' });
+      this.#set({ board, loadError: null, auth: 'signed-in', ...(visit && { tileNews: newsOf(board) }) });
+      if (visit) this.#visitDue = false;
       // An event that changed the board while this answer was on its way may be missing from it: ask once more.
       if (heard !== this.#boardHeard) this.#askBoardAgain();
       if (board.mode === 'server' && board.user) this.#reportsOnBoard(board.user, board.arranged?.at ?? null);
@@ -1953,6 +2014,7 @@ export class BoardClient implements DataSource {
   async #signedIn(user: AccountUser): Promise<void> {
     deletedAccount = null;
     // Another account may have been signed in here before: its first visit is not this one's.
+    this.#visitDue = !wall;
     this.#welcomeDecided = false;
     this.#firstChatTaken = false;
     this.#keptChatText = {};
@@ -3912,7 +3974,7 @@ export class BoardClient implements DataSource {
   /**
    * A tile's lines for Now, from its frame: of a tile on the person's board, their own or one someone
    * shares with them (kept for the person alone); lines the hub has already from the page (not those
-   * its script said) are not sent again, and a tile's lines go at most once every NOW_LINES_GAP_MS (the
+   * its script said, nor those of a rule of the person's) are not sent again, and a tile's lines go at most once every NOW_LINES_GAP_MS (the
    * latest wins), so that a tile that says something new at every turn costs the hub little.
    */
   setNowLines(key: string, lines: readonly NowLineInput[]): void {
@@ -3920,7 +3982,7 @@ export class BoardClient implements DataSource {
     if (!board || !Object.hasOwn(board.widgets, key)) return;
     let entry = this.#nowLines.get(key);
     if (!entry) {
-      entry = { sent: linesJson(board.nowLines.filter((line) => line.widget === key && !line.script)), at: 0, waiting: null, timer: undefined };
+      entry = { sent: linesJson(board.nowLines.filter((line) => line.widget === key && !line.script && !line.rule)), at: 0, waiting: null, timer: undefined };
       this.#nowLines.set(key, entry);
     }
     if (entry.timer === undefined && linesJson(lines) === entry.sent) return;
@@ -3952,6 +4014,51 @@ export class BoardClient implements DataSource {
     }
     try {
       await this.#call(on ? 'PUT' : 'DELETE', `/api/tile-phone/${encodeURIComponent(widget)}`);
+    } finally {
+      void this.refreshBoard();
+    }
+  }
+
+  // --- what others changed in a tile (hub/src/tile-news.ts) --------------------------------
+
+  /** Whether this page tells the person what others changed in a tile, and so tells the hub when they looked. */
+  #tellsNews(key: string): boolean {
+    return !wall && this.#state.board?.widgets[key]?.news?.on === true;
+  }
+
+  /** The person had the tile in view: what others changed up to now is no news at the next visit. Its line stays for this one. */
+  tileSeen(key: string): void {
+    if (!this.#tellsNews(key)) return;
+    this.#lookedAt.push(key);
+    if (this.#lookedAt.length > 1) return;
+    // Those of one moment go together. If it does not arrive, the next visit says once more what it said now.
+    queueMicrotask(() => {
+      const tiles = this.#lookedAt;
+      this.#lookedAt = [];
+      void hubFetch('/api/tile-news/looked', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tiles }) }).catch(() => {});
+    });
+  }
+
+  /** The person opened the tile, or put its line away. */
+  tileOpened(key: string): void {
+    this.tileSeen(key);
+    this.#dropNews(key);
+  }
+
+  #dropNews(key: string): void {
+    if (!Object.hasOwn(this.#state.tileNews, key)) return;
+    const { [key]: _, ...tileNews } = this.#state.tileNews;
+    this.#set({ tileNews });
+  }
+
+  /** The person's own switch in the tile's menu: whether they are told what others change in it. The board shows it at once. */
+  async setTileNews(key: string, on: boolean): Promise<void> {
+    const board = this.#state.board;
+    const info = board?.widgets[key];
+    if (board && info) this.#set({ board: { ...board, widgets: { ...board.widgets, [key]: { ...info, news: { on } } } } });
+    this.#dropNews(key);
+    try {
+      await this.#call('PUT', '/api/tile-news/switch', { tile: key, on });
     } finally {
       void this.refreshBoard();
     }
@@ -4008,6 +4115,34 @@ export class BoardClient implements DataSource {
   async runRoutine(id: string): Promise<void> {
     await this.#call('POST', `/api/routines/${encodeURIComponent(id)}/run`);
     await this.loadRoutines();
+  }
+
+  // --- what must fit (server mode) -------------------------------------------------------
+
+  loadFits(): Promise<void> {
+    return this.#load('fits');
+  }
+
+  /** The person's "Watch this" at a proposed rule: from now on the hub watches it, in place of the one it was proposed for. */
+  watchRule(id: string): Promise<void> {
+    return this.#changeRule(id, { watch: true });
+  }
+
+  /** Switches a watched rule on or off. */
+  switchRule(id: string, on: boolean): Promise<void> {
+    return this.#changeRule(id, { on });
+  }
+
+  async #changeRule(id: string, patch: { watch: true } | { on: boolean }): Promise<void> {
+    await this.#call<FitRuleInfo>('PATCH', `/api/rules/${encodeURIComponent(id)}`, patch);
+    await this.loadFits();
+  }
+
+  /** Deletes a rule, or turns a proposed one down. */
+  async deleteRule(id: string): Promise<void> {
+    await this.#call('DELETE', `/api/rules/${encodeURIComponent(id)}`);
+    const { fits } = this.#state;
+    if (fits) this.#set({ fits: { ...fits, rules: fits.rules.filter((rule) => rule.id !== id) } });
   }
 
   // --- the page --------------------------------------------------------------------------
@@ -4887,7 +5022,17 @@ export class BoardClient implements DataSource {
    */
   askBuilder(text: string): void {
     this.setChatTab('builder');
-    this.#set({ chatDraft: { text, n: (this.#state.chatDraft?.n ?? 0) + 1 } });
+    this.#draft('builder', text);
+  }
+
+  /** The same for the assistant, in the board's chat. */
+  askAssistant(text: string): void {
+    this.setChatTab(DEFAULT_CONVERSATION);
+    this.#draft('assistant', text);
+  }
+
+  #draft(to: ChatMode, text: string): void {
+    this.#set({ chatDraft: { text, to, n: (this.#state.chatDraft?.n ?? 0) + 1 } });
   }
 
   /**
@@ -5069,6 +5214,8 @@ export class BoardClient implements DataSource {
       waits: how.waits,
       n: ++this.#writeCount,
       account: this.#state.board?.user ?? null,
+      // A browser that cannot tell counts as pressed.
+      pressed: (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false,
       sent: false,
       waited: false,
       ended: false,
@@ -5186,7 +5333,10 @@ export class BoardClient implements DataSource {
       return true;
     }
     const base = after ? after.stored : write.base;
-    const query = base === undefined ? '' : `?base=${base === null ? '' : encodeURIComponent(base)}`;
+    // Whoever changes something in a tile has looked at it; a change that waited for the network was made earlier.
+    const looked = write.pressed && !write.waited && this.#tellsNews(name);
+    const params = [...(base === undefined ? [] : [`base=${base === null ? '' : encodeURIComponent(base)}`]), ...(looked ? ['looked=1'] : [])];
+    const query = params.length > 0 ? `?${params.join('&')}` : '';
     const again = write.sent;
     write.sent = true;
     try {

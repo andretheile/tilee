@@ -778,7 +778,7 @@ document.getElementById('go').addEventListener('click', function () {
   // Its own name, its example, nobody as the last writer, the viewer's dark theme; nothing else.
   expect(init).toMatchObject({ type: 'board:init', name: 'echo', data: { n: 1 }, by: null, byMe: false, readOnly: false, updatedAt: '1970-01-01T00:00:00.000Z' });
   expect(init.theme.mode).toBe('dark');
-  expect(Object.keys(init).sort()).toEqual(['by', 'byMe', 'data', 'name', 'readOnly', 'theme', 'type', 'updatedAt']);
+  expect(Object.keys(init).sort()).toEqual(['by', 'byMe', 'data', 'look', 'name', 'readOnly', 'theme', 'type', 'updatedAt']);
   const told = JSON.stringify(init);
   for (const word of [viewer.handle, 'linker', 'weather', 'the viewer', 'token']) expect(told).not.toContain(word);
 

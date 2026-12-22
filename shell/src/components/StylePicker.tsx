@@ -1,0 +1,90 @@
+// The styles as cards, each with a small board drawn in the style itself: the looks first, large, and
+// the styles from before them under "Earlier styles", which is open while the board has one of those.
+// The cards are one radio group. Each is a button of its own, so that the arrow keys, which would
+// change the board at every step and drop an accent or a font chosen before, choose nothing.
+
+import { useEffect, useState } from 'react';
+import { STYLE_LOOKS, THEME_STYLES, themeCssVariables, themeScheme, type ThemeFile, type ThemeStyle } from '@tilee/hub/shared';
+import { prefersDark } from '../hooks.ts';
+import { formatDate, t } from '../i18n/index.ts';
+import { drawnTheme } from '../lite.ts';
+import { lookFonts } from '../looks/fonts.ts';
+import { CheckIcon } from './icons.tsx';
+
+interface StyleText {
+  name: () => string;
+  text: () => string;
+  /** For a look that brings some settings itself (looks.ts, `own`): the line that stands in their place. */
+  brings?: () => string;
+}
+
+export const STYLE_TEXT: Record<ThemeStyle, StyleText> = {
+  day: { name: () => t('Calm'), text: () => t('Your day first, quiet lines') },
+  calm: { name: () => t('Calm, first version'), text: () => t('Clear to read, quiet lines') },
+  atelier: { name: () => t('Atelier'), text: () => t('Ceramic stone and terracotta') },
+  clean: { name: () => t('Clean'), text: () => t('Calm and plain') },
+  paper: { name: () => t('Paper'), text: () => t('Warm paper and ink') },
+  contrast: { name: () => t('Contrast'), text: () => t('Strongest for reading') },
+  soft: { name: () => t('Soft'), text: () => t('Pastel, floating tiles') },
+  neon: { name: () => t('Neon'), text: () => t('Dark, with a glow') },
+};
+
+const LOOKS = THEME_STYLES.filter((style) => !STYLE_LOOKS[style].earlier);
+const EARLIER = THEME_STYLES.filter((style) => STYLE_LOOKS[style].earlier);
+
+/** `theme`: the board's, for light or dark. */
+export function StylePicker({ theme, onPick }: { theme: ThemeFile; onPick: (style: ThemeStyle) => void }) {
+  const [unfolded, setUnfolded] = useState(() => EARLIER.includes(theme.style));
+  const cards = (styles: readonly ThemeStyle[]) =>
+    styles.map((style) => <StyleCard key={style} style={style} selected={theme.style === style} theme={theme} onPick={() => onPick(style)} />);
+  return (
+    <div className="style-picker" role="radiogroup" aria-label={t('Style')}>
+      <div className="style-cards">{cards(LOOKS)}</div>
+      <details className="fold" open={unfolded} onToggle={(event) => setUnfolded(event.currentTarget.open)}>
+        <summary>{t('Earlier styles')}</summary>
+        <div className="style-cards style-cards-small">{cards(EARLIER)}</div>
+      </details>
+    </div>
+  );
+}
+
+function StyleCard({ style, selected, theme, onPick }: { style: ThemeStyle; selected: boolean; theme: ThemeFile; onPick: () => void }) {
+  const name = STYLE_TEXT[style].name();
+  const text = STYLE_TEXT[style].text();
+  return (
+    <button type="button" role="radio" aria-checked={selected} className="style-card" onClick={onPick} aria-label={t('{style}: {text}', { style: name, text })}>
+      <StyleSample style={style} theme={theme} />
+      <span className="style-name">
+        {selected && <CheckIcon size={11} />}
+        {name}
+      </span>
+      <span className="style-text">{text}</span>
+    </button>
+  );
+}
+
+/**
+ * A few parts of a board in the style's own colours and font, light or dark as the board is: the day,
+ * a tile with a figure, one with rows to tick. A look changes the drawing in its own stylesheet
+ * (`.style-sample[data-sample='<key>']`).
+ */
+function StyleSample({ style, theme }: { style: ThemeStyle; theme: ThemeFile }) {
+  const sample: ThemeFile = { ...theme, style, palette: undefined, accent: undefined, radius: undefined, font: undefined, background: { kind: 'none' }, tileOpacity: 1 };
+  const look = drawnTheme(sample, themeScheme(sample, prefersDark()) === 'dark');
+  useEffect(() => void lookFonts(style), [style]);
+  return (
+    <span className="style-sample" data-sample={style} style={themeCssVariables(look) as React.CSSProperties} aria-hidden="true">
+      <span className="style-day">{formatDate(Date.now(), { weekday: 'long' })}</span>
+      <span className="style-tile">
+        <span className="style-figure">{formatDate(Date.now(), { day: 'numeric' })}</span>
+        <span className="style-line" />
+        <span className="style-line style-line-short" />
+      </span>
+      <span className="style-tile">
+        <span className="style-row" />
+        <span className="style-row" />
+        <span className="style-chip" />
+      </span>
+    </span>
+  );
+}

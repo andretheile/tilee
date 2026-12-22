@@ -16,6 +16,8 @@
 //   and past the caps: 10 a day per tile
 //   and person, 20 a day per person, which the tile's menu then says. A line counts once toward these
 //   caps, and toward the 40 a day of each channel it went to (ChannelHub).
+// - The line of a person's own rule about the tile (fits.ts) goes the same way, at the time and as often
+//   as it has something new to tell (its `news`), not each time its text changes.
 // - Whose: the person's own tiles, and a tile someone shares with them where they switched it on
 //   themselves (`@owner/name`), its owner named in the message. Never by a token, a run or a script.
 // - Off by itself: when the tile leaves the board or the share ends (the next look, or the board's
@@ -86,6 +88,9 @@ interface Seen {
   text: string;
   from?: string;
   until: string;
+  /** For the line of a rule (fits.ts): the rule, and the news it had. Its text changes with every entry that is solved. */
+  rule?: string;
+  news?: string;
 }
 
 interface Row {
@@ -108,15 +113,21 @@ function seenOf(raw: string): Seen[] {
   }
 }
 
-const opened = (line: NowLine, now: number) => line.from === undefined || Date.parse(line.from) <= now;
-const seenLine = ({ text, from, until }: NowLine): Seen => (from === undefined ? { text, until } : { text, from, until });
+/** When a line opens for the phone: its `from`, or for a rule's line when it has something new to tell. */
+const opens = (line: NowLine): string | undefined => line.from ?? line.news;
+const opened = (line: NowLine, now: number) => {
+  const at = opens(line);
+  return at === undefined || Date.parse(at) <= now;
+};
+const seenLine = ({ text, from, until, rule, news }: NowLine): Seen => ({ text, ...(from === undefined ? {} : { from }), until, ...(rule === undefined ? {} : { rule }), ...(news === undefined ? {} : { news }) });
 
-/** The earliest `from` still ahead among the lines, or null. */
+/** The earliest time still ahead at which one of the lines opens, or null. */
 function nextFrom(lines: readonly NowLine[], now: number): number | null {
   let next: number | null = null;
   for (const line of lines) {
-    if (line.from === undefined) continue;
-    const at = Date.parse(line.from);
+    const from = opens(line);
+    if (from === undefined) continue;
+    const at = Date.parse(from);
     if (at > now && (next === null || at < next)) next = at;
   }
   return next;
@@ -269,18 +280,24 @@ export class LineTells {
     const server = this.#options.context.server!;
     const day = this.#day(user, now);
     const language = server.accounts.language(user) ?? 'en';
-    const seen = seenOf(row.seen).filter((s) => Date.parse(s.until) > now);
+    let seen = seenOf(row.seen).filter((s) => Date.parse(s.until) > now);
     let sent = row.day === day ? row.sent : 0;
     let held = row.held;
-    const handled = (line: NowLine) => seen.some((s) => s.text === line.text || (line.from !== undefined && s.from === line.from && s.until === line.until));
+    const handled = (line: NowLine) =>
+      line.rule !== undefined
+        ? // Without news, nothing came since the person allowed the rule and read what does not fit.
+          line.news === undefined || seen.some((s) => s.rule === line.rule && s.news === line.news)
+        : seen.some((s) => s.text === line.text || (line.from !== undefined && s.from === line.from && s.until === line.until));
     for (const line of lines) {
       // Done already: not in Today, and no reason to pass over another line of the same window.
       if (!opened(line, now) || line.tick === 'made' || handled(line)) continue;
+      if (line.rule !== undefined) seen = seen.filter((s) => s.rule !== line.rule);
       seen.push(seenLine(line));
       // Hidden by the person, or put off until tomorrow: not in their Today, and no news when it is back.
       if (line.dismissed || line.later !== undefined) continue;
       // A line said without `from` opened when it was said, which made the row due.
-      const start = line.from === undefined ? (row.next_at ?? now) : Date.parse(line.from);
+      const from = opens(line);
+      const start = from === undefined ? (row.next_at ?? now) : Date.parse(from);
       if (now - start > LATE_MS) {
         this.#options.log(`phone.late @${user} ${row.widget}: its window opened ${Math.round((now - start) / 60_000)} minutes ago`);
         continue;

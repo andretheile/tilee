@@ -217,6 +217,9 @@ export async function writeWithout<R>(ctx: HubContext, write: ValueWrite<R>, dat
     release();
   }
   if (!result.ok) return result.reason === 'refused' ? { ...result, reason: 'refused', refusal } : result;
+  // A person's own change that the hub keeps without their name would be told to them as someone else's:
+  // it counts as a look at the tile (tile-news.ts).
+  if (ctx.server && write.by !== null && writer.store === null && kind.kind === 'person') ctx.server.tileNews.looked(write.by, [widgetRef(write.owner, write.widget)], result.updatedAt);
   // The owner's pages, viewers of a shared widget and its public page follow along.
   await dataChanged(ctx, write.owner, write.widget, data, result.updatedAt, writer.tell);
   return { ok: true, updatedAt: result.updatedAt, by: writer.tell, stored: writer.store };

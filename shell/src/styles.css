@@ -7,6 +7,8 @@
 
 :root {
   --board-gap: 16px;
+  /* Between tiles. A look may set another; the tiles keep `--board-gap`, which many use for their own edges. */
+  --grid-gap: var(--board-gap);
 
   --row: 88px;
   --bar: 36px;
@@ -773,7 +775,7 @@ a {
 .grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: var(--board-gap);
+  gap: var(--grid-gap);
 }
 
 .grid {
@@ -1052,6 +1054,20 @@ a {
     min-width: 44px;
     min-height: 44px;
   }
+
+  /* Its words stay where they are; the press reaches further. */
+  .link-button.today-more {
+    position: relative;
+  }
+
+  .link-button.today-more::after {
+    content: '';
+    position: absolute;
+    top: calc(50% - 22px);
+    right: -8px;
+    left: -8px;
+    height: 44px;
+  }
 }
 
 @media (hover: none) {
@@ -1242,7 +1258,7 @@ button.tile-action {
   height: auto;
 }
 
-.tile[data-collapsed] > :is(.tile-body, .tile-more, .tile-refresh-error, .tile-needs-workspace, .tile-job) {
+.tile[data-collapsed] > :is(.tile-body, .tile-more, .tile-refresh-error, .tile-needs-workspace, .tile-news, .tile-job) {
   display: none;
 }
 
@@ -1328,7 +1344,7 @@ button.tile-collapse:disabled {
   }
 
   .grid[data-narrow]:not([data-arranging]) > .cell {
-    --frame-h: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap) - var(--bar-row));
+    --frame-h: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--grid-gap) - var(--bar-row));
     height: auto;
   }
 
@@ -1417,7 +1433,7 @@ button.tile-collapse:disabled {
 .tile-more-button::after {
   content: '';
   position: absolute;
-  inset: -8px -6px;
+  inset: -9px -7px;
 }
 
 .tile-more-button:hover {
@@ -2315,6 +2331,59 @@ a.menu-item {
   font-size: var(--fs-s);
 }
 
+/* What others changed since the person last looked: in the strip's look, its words open the tile, × puts it away. */
+.tile-news {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+  margin: 0 8px 6px;
+  padding-right: 4px;
+  border-radius: calc(min(var(--board-radius), 14px) * 0.6);
+  background: color-mix(in srgb, var(--board-fg) 6%, transparent);
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+  line-height: 1.35;
+}
+
+/* Someone else's tile has a line under its bar: the strip keeps off it. */
+.tile-shared > .tile-news {
+  margin-top: 6px;
+}
+
+.tile-news:has(button.tile-news-text:hover) {
+  background: color-mix(in srgb, var(--board-fg) 10%, transparent);
+}
+
+.tile-news-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 4px 4px 10px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+button.tile-news-text {
+  cursor: pointer;
+}
+
+.tile-news-text:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: -1px;
+}
+
+.tile-news .icon-button {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
 /*
  * A strip under a tile's bar that says something went wrong: its mark, one sentence in the page's
  * text, and its one button. In a narrow tile the sentence wraps and the button goes under it, at the
@@ -2916,6 +2985,13 @@ a.menu-item {
   display: none;
 }
 
+/* A finger on the line that says what others changed does not make the bar above it higher, which would move the line away under it. */
+@media (hover: none) {
+  .tile:has(> .tile-news:is(:hover, :focus-within)) :is(.tile-owner-name, .tile-owner-handle) {
+    display: none;
+  }
+}
+
 /* Someone else's tile that the person may only look at: said all the time, not only under the pointer. */
 .tile-view-only {
   flex: none;
@@ -3243,7 +3319,7 @@ a.menu-item {
 .dialog-notice {
   padding: 9px 12px;
   border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-warning) 12%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 12%, transparent));
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
   font-size: var(--fs-m);
 }
@@ -3394,13 +3470,15 @@ a.menu-item {
   margin-right: 0;
 }
 
-/* The page and copies for others: closed until somebody looks for them. */
-.share-more {
+/* A part closed until somebody looks for it: the page and copies for others, the earlier styles. */
+.share-more,
+.fold {
   border: 1px solid var(--board-border);
   border-radius: var(--radius-xl);
 }
 
-.share-more > summary {
+.share-more > summary,
+.fold > summary {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -3412,11 +3490,13 @@ a.menu-item {
   cursor: pointer;
 }
 
-.share-more > summary:hover {
+.share-more > summary:hover,
+.fold > summary:hover {
   background: var(--hover);
 }
 
-.share-more > summary::before {
+.share-more > summary::before,
+.fold > summary::before {
   content: '';
   flex: none;
   width: 6px;
@@ -3427,11 +3507,13 @@ a.menu-item {
   transform: translateY(-2px) rotate(-45deg);
 }
 
-.share-more[open] > summary::before {
+.share-more[open] > summary::before,
+.fold[open] > summary::before {
   transform: translateY(-3px) rotate(45deg);
 }
 
-.share-more > summary::-webkit-details-marker {
+.share-more > summary::-webkit-details-marker,
+.fold > summary::-webkit-details-marker {
   display: none;
 }
 
@@ -3700,7 +3782,7 @@ a.menu-item {
 .shared-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: var(--board-gap);
+  gap: var(--grid-gap);
   align-items: start;
 }
 
@@ -3713,7 +3795,7 @@ a.menu-item {
 }
 
 .shared-item > .tile {
-  height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap));
+  height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--grid-gap));
 }
 
 .shared-caption {
@@ -5303,6 +5385,19 @@ a.menu-item {
   cursor: pointer;
 }
 
+@media (pointer: coarse) {
+  .chat-tiles {
+    padding-block: 4px;
+  }
+
+  .chat-tile-chip,
+  .chat-tile-add {
+    min-width: 44px;
+    height: 44px;
+    padding: 0 14px;
+  }
+}
+
 .chat-view {
   position: relative;
   display: flex;
@@ -6066,7 +6161,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 .chat-notice[data-tone='warning'] {
-  background: color-mix(in srgb, var(--board-warning) 12%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 12%, transparent));
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
 }
 
@@ -7156,7 +7251,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 /*
- * calm, the standard: hairlines and one soft shadow, titles in the text colour, a tile's actions under
+ * calm, the standard before day: hairlines and one soft shadow, titles in the text colour, a tile's actions under
  * the pointer or with keyboard focus, one focus ring. A field's line keeps 3:1 against its ground.
  */
 :root[data-style='calm'] {
@@ -7690,6 +7785,12 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   min-width: 0;
 }
 
+/* What belongs to this browser alone, after the board's look. */
+.settings-body > fieldset + .settings-section {
+  padding-top: 18px;
+  border-top: 1px solid var(--board-border);
+}
+
 .settings-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -7736,11 +7837,20 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   text-align: center;
 }
 
-/* The seven looks fill their rows evenly: four and three. */
+/* The styles as cards (StylePicker.tsx): the looks large, the earlier styles small and inside their fold. */
+.style-picker {
+  display: grid;
+  gap: 10px;
+}
+
 .style-cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+}
+
+.style-cards-small {
+  padding: 4px 10px 10px;
 }
 
 .style-card {
@@ -7768,56 +7878,104 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   box-shadow: var(--ring-chosen);
 }
 
+/* A miniature of a board: its type is off the scale, and every colour is the drawn style's own. */
 .style-sample {
   display: grid;
-  grid-template-columns: 1.6fr 1fr;
-  gap: 5px;
-  height: 64px;
+  grid-template-columns: 1.3fr 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 6px;
+  height: 104px;
   margin-bottom: 4px;
-  padding: 7px;
+  padding: 9px;
   overflow: hidden;
+  border: 1px solid var(--board-border);
   border-radius: var(--radius-m);
+  background: var(--board-bg);
+  color: var(--board-fg);
+  font-family: var(--board-font);
+  line-height: 1.1;
+}
+
+.style-day {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
 }
 
 .style-tile {
   display: grid;
   align-content: start;
-  gap: 4px;
-  padding: 6px;
+  gap: 5px;
+  padding: 7px;
   overflow: hidden;
+  border: 1px solid var(--board-border);
+  border-radius: calc(var(--board-radius) / 2.5);
+  background: var(--board-surface);
+  box-shadow: var(--board-shadow);
 }
 
-.style-tile-small {
-  place-items: center;
+.style-sample[data-sample='soft'] .style-tile {
+  border-color: transparent;
 }
 
-.style-word {
-  /* Off the scale: a word inside a 64px miniature of the look. */
-  font-size: 10px;
+.style-sample[data-sample='neon'] .style-tile {
+  box-shadow: var(--board-glow);
+}
+
+.style-figure {
+  font-size: 19px;
   font-weight: var(--fw-strong);
-  line-height: 1;
 }
 
-.style-line {
+.style-line,
+.style-row {
   height: 3px;
   border-radius: 2px;
-  opacity: 0.85;
+  background: var(--board-muted);
 }
 
 .style-line-short {
   width: 60%;
 }
 
-.style-chip {
-  width: 22px;
-  height: 7px;
-  border-radius: 4px;
+/* A row to tick: its box, then its words. */
+.style-row {
+  position: relative;
+  margin: 2px 0 2px 12px;
 }
 
-.style-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+.style-row::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: -12px;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--board-muted);
+  border-radius: 2px;
+}
+
+.style-chip {
+  width: 26px;
+  height: 9px;
+  border-radius: 5px;
+  background: var(--board-accent);
+}
+
+.style-cards-small .style-sample {
+  height: 74px;
+  padding: 7px;
+}
+
+.style-cards-small .style-day {
+  display: none;
+}
+
+.style-cards-small .style-figure {
+  font-size: 15px;
 }
 
 .style-name {
@@ -8234,7 +8392,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   gap: 8px;
   padding: 9px 11px;
   border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-warning) 10%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 10%, transparent));
   color: color-mix(in srgb, var(--board-warning) 55%, var(--board-fg));
   font-size: var(--fs-m);
   line-height: 1.45;
@@ -8404,7 +8562,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 
 .grid[data-arranging] {
   /* Room to drop a tile below the last row. */
-  padding-bottom: calc(var(--row) + var(--board-gap));
+  padding-bottom: calc(var(--row) + var(--grid-gap));
 }
 
 .grid[data-arranging] .cell {
@@ -8595,8 +8753,10 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
     .account-button,
     .menu,
     .notices-panel,
+    .today-headline,
     .today-lines,
     .today-more,
+    .today-foot .arranged-line,
     .tile-bar,
     .tile-refresh-error,
     .tile-error,
@@ -8711,7 +8871,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--board-warning) 35%, var(--board-border));
   border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-warning) 7%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 7%, var(--board-surface)));
   font-size: var(--fs-m);
 }
 
@@ -8760,7 +8920,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--board-warning) 45%, var(--board-border));
   border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-warning) 8%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 8%, var(--board-surface)));
   color: var(--board-fg);
   font-size: var(--fs-m);
   line-height: 1.45;
@@ -8796,7 +8956,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   margin: 4px 0 0;
   padding: 7px 9px;
   border-radius: var(--radius-m);
-  background: color-mix(in srgb, var(--board-warning) 11%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 11%, transparent));
   color: color-mix(in srgb, var(--board-warning) 65%, var(--board-fg));
   font-size: var(--fs-s);
   line-height: 1.45;
@@ -8822,7 +8982,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   margin: 0;
   padding: 7px 9px;
   border-radius: var(--radius-m);
-  background: color-mix(in srgb, var(--board-warning) 10%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 10%, transparent));
 }
 
 .routine-proposal-internet svg {
@@ -8978,7 +9138,7 @@ pre.routine-change-before {
     grid-column: 1;
     grid-row: auto;
     order: var(--order);
-    height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap));
+    height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--grid-gap));
   }
 
   /* A tile collapsed to its bar is as high as its bar, and the column closes up below it. */
@@ -9213,21 +9373,8 @@ pre.routine-change-before {
     display: none;
   }
 
-  /* On a phone they are one row that scrolls, with room for the chosen card's ring and the focus ring. */
   .style-cards {
-    grid-template-columns: none;
-    grid-auto-columns: minmax(128px, 38%);
-    grid-auto-flow: column;
-    margin: -6px;
-    padding: 6px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scroll-snap-type: x proximity;
-  }
-
-  .style-card {
-    scroll-snap-align: start;
-    scroll-margin-inline: 6px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .background-options {
@@ -9706,7 +9853,7 @@ pre.routine-change-before {
 
 .acting-banner {
   border-color: color-mix(in srgb, var(--board-warning) 40%, var(--board-border));
-  background: color-mix(in srgb, var(--board-warning) 9%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 9%, var(--board-surface)));
 }
 
 .acting-banner > svg {
@@ -10015,7 +10162,7 @@ pre.routine-change-before {
   padding: 8px 14px;
   border: 1px solid color-mix(in srgb, var(--board-warning) 40%, var(--board-border));
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-warning) 10%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 10%, var(--board-surface)));
   box-shadow: var(--shadow-raised);
   color: var(--board-fg);
   font-size: var(--fs-m);
@@ -10227,7 +10374,7 @@ pre.routine-change-before {
 .secret-row[data-state='wanted'] {
   border-style: dashed;
   border-color: color-mix(in srgb, var(--board-warning) 45%, var(--board-border));
-  background: color-mix(in srgb, var(--board-warning) 5%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 5%, var(--board-surface)));
 }
 
 .secret-head {
@@ -10425,7 +10572,7 @@ pre.routine-change-before {
 
 /* A tile whose refresh script ran without a secret it declares: the strip in the warning's colour. */
 .tile-missing-secrets {
-  background: color-mix(in srgb, var(--board-warning) 11%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 11%, transparent));
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
 }
 
@@ -11132,7 +11279,7 @@ pre.routine-change-before {
   margin: 2px 0 0;
   padding: 8px 10px;
   border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-warning) 11%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 11%, transparent));
   color: color-mix(in srgb, var(--board-warning) 65%, var(--board-fg));
   font-size: var(--fs-m);
   line-height: 1.45;
@@ -11354,6 +11501,22 @@ pre.routine-change-before {
     content: '';
     position: absolute;
     inset: -6px;
+  }
+
+  /* What others changed: as high as a tap, the words and the × side by side. */
+  .tile-news {
+    padding-right: 0;
+  }
+
+  .tile-news-text {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .tile-news .icon-button {
+    width: 44px;
+    height: 44px;
   }
 
   .dialog-head .icon-button {
@@ -11605,11 +11768,13 @@ pre.routine-change-before {
   }
 
   .share-suggestion,
-  .share-more > summary {
+  .share-more > summary,
+  .fold > summary {
     min-height: 44px;
   }
 
-  .share-more > summary {
+  .share-more > summary,
+  .fold > summary {
     align-items: center;
   }
 
@@ -11908,7 +12073,7 @@ pre.routine-change-before {
 }
 
 .ws[data-s='slow'] {
-  background: color-mix(in srgb, var(--board-warning) 9%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 9%, var(--board-surface)));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-warning) 30%, var(--board-border));
 }
 

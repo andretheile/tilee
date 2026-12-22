@@ -240,7 +240,10 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const id = c.get('user');
     const user = server.accounts.user(id);
     if (!user) return apiError(c, 401, 'not_signed_in', 'sign in first');
-    if (timezone && server.accounts.setTimezone(id, timezone)) server.routines.timezoneChanged(id);
+    if (timezone && server.accounts.setTimezone(id, timezone)) {
+      server.routines.timezoneChanged(id);
+      server.fits.changed(id);
+    }
     if (language) server.accounts.setLanguage(c.get('actor') || id, language, body.ifNone === true);
     return c.json(me(user, c.get('actor')));
   });

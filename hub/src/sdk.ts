@@ -1,6 +1,7 @@
 // Inlines the widget SDK into a widget document.
 
 import fs from 'node:fs';
+import { tileLook } from './shared/looks.ts';
 import type { ThemeTokenSet } from './shared/theme.ts';
 import type { Language } from './shared/types.ts';
 
@@ -152,7 +153,9 @@ function scriptSafeJson(value: unknown): string {
 }
 
 export function sdkScriptTag(config: SdkConfig): string {
-  const json = scriptSafeJson(config);
+  // The tiles' CSS of the board's look goes in with it, so that the tile is drawn in the look at once.
+  const look = tileLook(config.theme.light.style);
+  const json = scriptSafeJson(look ? { ...config, look } : config);
   return `<script data-board-sdk>${sdkSource().replace(CONFIG_TOKEN, () => json)}</script>`;
 }
 

@@ -246,6 +246,8 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
     const before = widgets.flatMap((name) => audienceViewers(ctx, user, name));
     const previous = pages.set(user, next);
     if (previous.enabled && !next.enabled) server.pageBus.disconnect(user);
+    // Who saw a tile through the page alone has it no longer.
+    if (previous.enabled !== next.enabled) server.tileNews.settle(user);
     notifyShared(ctx, [...before, ...widgets.flatMap((name) => audienceViewers(ctx, user, name))]);
     pageChanged(ctx, user);
     ctx.bus.publish(user, { event: 'page', data: {} });

@@ -1,0 +1,495 @@
+/*
+ * day, "Calm": the day comes first. The assistant's sentence is the board's headline and stands on the
+ * page itself, the board's name steps back beside the date, and the chat is a button of the bar where
+ * the bar stays in view. A tile's edge is drawn by its shadow, its title is a quiet label over the
+ * content. What waits for the person is amber. Inside the tiles: hub/src/shared/looks/day.ts.
+ */
+:root[data-style='day'] {
+  --tile-border: transparent;
+  --tile-shadow: var(--board-shadow);
+  --tile-shadow-hover: 0 0 0 1px color-mix(in srgb, var(--board-fg) 30%, transparent), 0 8px 24px -8px rgb(17 24 39 / 0.2);
+  --line-control: color-mix(in srgb, var(--board-fg) 28%, transparent);
+  --line-field: color-mix(in srgb, var(--board-fg) 50%, var(--board-surface));
+  --warning-tint: #ffefc2;
+}
+
+:root[data-style='day'][data-mode='dark'] {
+  --tile-shadow-hover: 0 0 0 1px color-mix(in srgb, var(--board-fg) 34%, transparent), 0 8px 24px -8px rgb(0 0 0 / 0.7);
+  --warning-tint: #3a2f14;
+}
+
+/* Drawn without shadows (lite.css), a tile keeps its edge as a line. */
+:root[data-lite][data-style='day'] {
+  --tile-border: var(--board-border);
+}
+
+@media not all and (pointer: coarse) {
+  :root[data-style='day'] {
+    --bar: 40px;
+  }
+
+  :root[data-style='day'][data-density='compact'] {
+    --bar: 32px;
+  }
+}
+
+/* ---------------------------------------------------------------- the bar: name and date in one row */
+
+:root[data-style='day'] .board-bar[data-place='board'] .topbar-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:root[data-style='day'] .board-title {
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+:root[data-style='day'] .topbar-heading .board-date {
+  flex: none;
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* With no note of the assistant's, the date is the headline and stands once. */
+:root[data-style='day'] .page:has(.today-headline) .topbar-heading .board-date {
+  display: none;
+}
+
+/* On the page's own colour and on the soft gradients the name needs no plate; on a picture it does. */
+:root[data-style='day'][data-backdrop='gradient'] .board-bar[data-place='board'] .topbar-heading {
+  margin: 0;
+  padding: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+:root[data-style='day'][data-backdrop='image'] .topbar-heading {
+  flex: 0 1 auto;
+  margin: -8px auto -8px 0;
+  padding: 8px 16px;
+}
+
+:root[data-style='day'][data-backdrop] .back-link {
+  margin-left: 0;
+}
+
+/* On a coloured gradient the second level of text on the page itself takes the full text colour. */
+:root[data-style='day']:has(.board-backdrop[data-kind='gradient']:not([data-preset='mist'])) :is(.board-date, .page-foot, .today-open) {
+  --board-muted: var(--board-fg);
+}
+
+:root[data-style='day'] .board-bar .chat-button {
+  padding: 0 14px;
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+  background: var(--board-accent);
+  color: var(--board-accent-fg);
+  font-weight: var(--fw-strong);
+}
+
+:root[data-style='day'] .board-bar .chat-button:hover {
+  background: color-mix(in srgb, var(--board-accent) 88%, var(--board-fg));
+}
+
+:root[data-style='day'] .board-bar .chat-button > svg {
+  color: currentcolor;
+}
+
+/* Its dot sits on the round corner, not beside it. */
+:root[data-style='day'] .chat-button .chat-button-dot {
+  top: 0;
+  right: 5px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--board-bg);
+  background: var(--board-success);
+  animation: none;
+}
+
+/* Its word stays also where the bar's other buttons show their icons only. */
+:root[data-style='day'] .board-bar .chat-button > span:not(.chat-button-dot) {
+  display: inline;
+}
+
+@media (max-width: 720px) {
+  /* The name with the date under it, and the buttons beside them: one row. */
+  :root[data-style='day'] .board-bar {
+    flex-wrap: nowrap;
+  }
+
+  :root[data-style='day'] .board-bar .topbar-heading {
+    order: 1;
+    flex: 1 1 auto;
+  }
+
+  :root[data-style='day'] .board-bar[data-place='board'] .topbar-heading {
+    display: block;
+  }
+
+  :root[data-style='day'][data-backdrop='image'] .board-bar .topbar-heading {
+    flex: 0 1 auto;
+  }
+
+  :root[data-style='day'] .board-bar .topbar-actions {
+    order: 2;
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+
+  :root[data-style='day'] .board-title {
+    font-size: 16px;
+  }
+
+  :root[data-style='day'] .topbar-heading .board-date {
+    margin-top: 2px;
+  }
+}
+
+/* ---------------------------------------------------------------- Today: a headline, then its lines */
+
+:root[data-style='day'] .today-open {
+  margin-bottom: 28px;
+}
+
+:root[data-style='day'] .today-headline,
+:root[data-style='day'] .today-note .today-line-text {
+  color: var(--board-fg);
+  font-size: 28px;
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.022em;
+  line-height: 1.2;
+}
+
+:root[data-style='day'] .today-open .today-quiet {
+  margin-top: 6px;
+  font-size: var(--fs-m);
+}
+
+:root[data-style='day'] .today-headline + .today-lines {
+  margin-top: 18px;
+}
+
+:root[data-style='day'] .today-open .today-lines {
+  gap: 14px 24px;
+  padding: 0;
+}
+
+:root[data-style='day'] .today-open .today-line-open {
+  gap: 3px;
+  padding: 0;
+}
+
+:root[data-style='day'] .today-open .today-line-open:hover {
+  background: none;
+}
+
+:root[data-style='day'] .today-open .today-line:not(.today-note) {
+  padding-top: 9px;
+  border-top: 1px solid color-mix(in srgb, var(--board-fg) 22%, transparent);
+}
+
+:root[data-style='day'] .today-open .today-line:not(.today-note):has(.today-line-open:hover) {
+  border-top-color: color-mix(in srgb, var(--board-fg) 60%, transparent);
+}
+
+:root[data-style='day'] .today-open .today-line-name {
+  font-size: var(--fs-s);
+}
+
+:root[data-style='day'] .today-open .today-line:not(.today-note) .today-line-text {
+  font-size: var(--fs-l);
+  font-weight: 500;
+}
+
+/* The sentence is read first; who wrote it stands under it, and beside that what puts it away. */
+:root[data-style='day'] .today-note {
+  margin-bottom: 8px;
+}
+
+:root[data-style='day'] .today-note .today-line-open {
+  flex: 0 1 auto;
+  max-width: min(960px, 100%);
+}
+
+:root[data-style='day'] .today-note .today-line-text {
+  order: -1;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+}
+
+:root[data-style='day'] .today-note[data-long] .today-line-text {
+  max-width: 44em;
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  line-height: 1.4;
+}
+
+:root[data-style='day'] .today-open .today-line-away,
+:root[data-style='day'] .today-open .today-line-undo {
+  top: 6px;
+  right: 0;
+}
+
+:root[data-style='day'] .today-open .today-note .today-line-away {
+  position: static;
+  align-self: flex-end;
+  height: 18px;
+  margin-left: 4px;
+}
+
+:root[data-style='day'] .today-open .today-tick {
+  margin: 4px 4px 0 -5px;
+}
+
+:root[data-style='day'] .today-open .today-undo {
+  margin: 10px 0 0;
+}
+
+:root[data-style='day'] .today-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 18px;
+  margin-top: 10px;
+  font-size: var(--fs-s);
+}
+
+:root[data-style='day'] .today-foot .today-more {
+  align-self: center;
+  margin: 0;
+  padding: 0;
+}
+
+:root[data-style='day'] .today-foot .arranged-line {
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+}
+
+:root[data-style='day'] .today-foot .arranged-line-own {
+  min-height: 24px;
+  padding-right: 0;
+  font-size: inherit;
+}
+
+/* Over a picture the day stands on the tiles' surface. */
+:root[data-style='day'][data-backdrop='image'] .today-open {
+  padding: 16px 18px;
+  border-radius: var(--board-radius);
+  background: var(--tile-fill, var(--board-surface));
+  -webkit-backdrop-filter: var(--tile-backdrop, none);
+  backdrop-filter: var(--tile-backdrop, none);
+  box-shadow: var(--tile-shadow);
+}
+
+@media (max-width: 720px) {
+  :root[data-style='day'] .today-open {
+    margin-bottom: 20px;
+  }
+
+  :root[data-style='day'] .today-headline,
+  :root[data-style='day'] .today-note:not([data-long]) .today-line-text {
+    font-size: 25px;
+  }
+
+  :root[data-style='day'] .today-open .today-lines {
+    gap: 0;
+  }
+
+  :root[data-style='day'] .today-note {
+    margin-bottom: 14px;
+  }
+
+  :root[data-style='day'] .today-open .today-line:not(.today-note) {
+    padding: 9px 0 10px;
+  }
+
+  :root[data-style='day'] .today-open .today-line:not(.today-note) .today-line-text {
+    font-size: 15px;
+  }
+
+  :root[data-style='day'] .today-foot {
+    margin-top: 2px;
+  }
+
+  :root[data-style='day'] .today-foot .arranged-line {
+    margin-left: 0;
+  }
+}
+
+/* Under a finger, what puts a line away waits behind "Show all", so that at rest the day is only read. */
+@media (hover: none) {
+  :root[data-style='day'] .today-open[data-rest] :is(.today-line-away, .today-line-more) {
+    display: none;
+  }
+
+  :root[data-style='day'] .today-open :is(.today-line-away, .today-line-more) {
+    margin: -6px -14px -6px 0;
+  }
+
+  :root[data-style='day'] .today-open .today-note .today-line-away {
+    align-self: flex-start;
+    height: auto;
+    margin: -6px -14px -6px 4px;
+  }
+
+  :root[data-style='day'] .today-open .today-tick {
+    margin: -4px -2px -4px -13px;
+  }
+}
+
+@media (pointer: coarse) {
+  :root[data-style='day'] .today-foot .link-button {
+    min-height: 44px;
+  }
+}
+
+/* ---------------------------------------------------------------- tiles */
+
+:root[data-style='day'] .cell > .tile:hover {
+  border-color: var(--tile-border);
+  box-shadow: var(--tile-shadow-hover);
+}
+
+:root[data-style='day'] .cell > .tile > .tile-bar {
+  padding-left: calc(var(--board-gap) - var(--tile-edge));
+}
+
+:root[data-style='day'] .cell > .tile > .tile-bar .tile-title {
+  font-size: var(--fs-s);
+  letter-spacing: 0;
+}
+
+/* Collapsed, a tile is its title, and what stands beside it stays the quieter of the two. */
+:root[data-style='day'] .tile[data-collapsed] .tile-title {
+  color: var(--board-fg);
+}
+
+/* What the page draws in a tile's place starts where the tiles' own content starts. */
+:root[data-style='day'] .cell .folder-lines {
+  padding: 0 calc(var(--board-gap) - var(--tile-edge)) 10px;
+}
+
+:root[data-style='day'] .cell :is(.tile-setup, .people-step, .tile-notice) {
+  padding-right: calc(var(--board-gap) - var(--tile-edge));
+  padding-left: calc(var(--board-gap) - var(--tile-edge));
+}
+
+/* What others changed: its words begin where the title and the content do. */
+:root[data-style='day'] .cell .tile-news {
+  margin-right: calc(var(--board-gap) - var(--tile-edge) - 6px);
+  margin-left: calc(var(--board-gap) - var(--tile-edge) - 10px);
+}
+
+/* A folder's lines share one left edge: the tile's title, and under it the line the tile draws itself. */
+:root[data-style='day'] .folder-line {
+  gap: 0;
+}
+
+:root[data-style='day'] .folder-line + .folder-line {
+  border-top-color: color-mix(in srgb, var(--board-fg) 10%, transparent);
+}
+
+:root[data-style='day'] .folder-line-title {
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:root[data-style='day'] .folder-line-frame {
+  margin-left: calc(-1 * var(--board-gap));
+}
+
+/* ---------------------------------------------------------------- controls */
+
+:root[data-style='day'] .button:not(.button-primary, .button-danger, .chat-button) {
+  border-color: var(--line-control);
+}
+
+:root[data-style='day'] .button:not(.button-primary, .button-danger, .chat-button):hover {
+  border-color: color-mix(in srgb, var(--board-fg) 60%, transparent);
+}
+
+:root[data-style='day'] .topbar-actions .button:not(.button-primary, .button-danger, .chat-button, [aria-pressed='true']) {
+  background: color-mix(in srgb, var(--board-surface) 72%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+:root[data-style='day'] :is(.input, .chat-composer) {
+  border-color: var(--line-field);
+}
+
+:root[data-style='day'] :focus-visible {
+  outline: 2px solid var(--board-fg);
+  outline-offset: 2px;
+}
+
+/* A focused field draws its own line in the text colour, twice as strong, and no ring besides. */
+:root[data-style='day'] :is(.input:focus, .chat-composer:focus-within) {
+  border-color: var(--board-fg);
+  outline: none;
+  box-shadow: 0 0 0 1px var(--board-fg);
+}
+
+/* ---------------------------------------------------------------- the chat at the foot of a phone, and in an opened tile */
+
+:root[data-style='day'] .board-dock {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 10px 28px -10px rgb(17 24 39 / 0.45), 0 2px 6px rgb(17 24 39 / 0.12);
+  transition: opacity 120ms ease, transform 180ms ease;
+}
+
+:root[data-lite][data-style='day'] .board-dock {
+  box-shadow: none;
+}
+
+:root[data-style='day'] .board-dock .chat-button {
+  border-radius: var(--radius-pill);
+}
+
+@media (max-width: 720px), (max-height: 500px) {
+  :root[data-style='day'] .board-dock .chat-button {
+    height: 48px;
+    padding: 0 20px;
+  }
+
+  /* Reading on, the tiles have the screen; the first scroll back brings the chat again (Chat.tsx). */
+  :root[data-style='day'] .board-dock-wrap[data-aside]:not(:focus-within) .board-dock {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-style='day'] .board-dock {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------- its card in the settings */
+
+.style-sample[data-sample='day'] .style-day {
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+
+.style-sample[data-sample='day'] .style-tile {
+  border-color: transparent;
+}
+
+.style-sample[data-sample='day'] .style-row::before {
+  border-radius: 50%;
+}

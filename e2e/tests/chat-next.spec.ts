@@ -2,12 +2,15 @@
 // stand-in agent, in the builder's chat and in the assistant's: two suggestions are two buttons; a
 // press sends exactly that text as the person's message, and the buttons go; a typed message makes
 // them go too; an older answer shows none; a reload keeps them under the newest answer. And the hint
-// of a tile in the gallery that changed stands first in the same row. With SHOTS_DIR set, pictures.
+// of a tile in the gallery that changed stands first in the same row. A routine's report has them too:
+// a press answers it, the chat is told what was asked, and the routine's next run what was answered.
+// With SHOTS_DIR set, pictures.
 
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { expect, test } from '../support/server.ts';
+import { G } from '../support/german.ts';
 import { api } from '../support/page.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -110,4 +113,81 @@ test('next steps as buttons under the newest answer: a press sends that text, an
     expect(box && box.x + box.width).toBeLessThanOrEqual(390);
   }
   await shot(page, 'next-phone', chat);
+});
+
+test('a routine asks in its tile’s chat with buttons: a press answers it, the chat knows the question, and the next run of the routine the answer', async ({ world }) => {
+  if (SHOTS) test.setTimeout(90_000);
+  const prompts: string[] = [];
+  const FINE = 'Knee is fine';
+  const QUESTION = 'Easy run today, 5 km. How is your knee?';
+  const user = await world.user('chat-asks-', {
+    name: 'Ada Example',
+    viewport: { width: 1440, height: 1000 },
+    onRun: async (run, r) => {
+      const prompt = run.prompt ?? '';
+      prompts.push(prompt);
+      const asks = prompt.startsWith('This is the routine') && prompts.length === 1;
+      if (asks) expect((await r.asAgent(run, 'POST', `/api/workspace/runs/${run.run}/next`, { texts: [FINE, 'Still hurts'] })).body).toEqual({ shown: true });
+      await r.runEvents(run.run, [{ type: 'end', ok: true, text: asks ? QUESTION : prompt.endsWith(FINE) ? 'Good, then the long run on Sunday stays.' : 'Long run today, 14 km.', error: null, commit: null }]);
+    },
+  });
+  const { runner, page } = user;
+  await runner.connect();
+  await runner.reportAgents({ claude: agent });
+  const origin = runner.hubUrl;
+  expect((await api(page, origin, 'PUT', '/api/agents/active', { agent: 'claude' })).status).toBe(200);
+  expect((await api(page, origin, 'POST', '/api/chat/tiles', { widget: 'weather', title: 'Weather' })).status).toBe(201);
+  const made = await api(page, origin, 'POST', '/api/routines', { title: 'Coach', prompt: 'Say what to train today.', schedule: { kind: 'daily', times: ['07:00'] }, widget: 'weather' });
+  expect(made.status).toBe(201);
+  const chat = page.getByRole('complementary', { name: 'Chat' });
+  const openIt = async () => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Chat' }).click();
+    await chat.getByRole('button', { name: 'Weather' }).click();
+  };
+  /** The chat as it is, on a desk in English and on a phone in German, light and dark. */
+  const shots = async (name: string) => {
+    if (!SHOTS) return;
+    for (const [language, width, height] of [['en', 1440, 1000], ['de', 390, 844]] as const) {
+      expect((await api(page, origin, 'PUT', '/api/me', { language })).status).toBe(200);
+      await page.setViewportSize({ width, height });
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Chat' }).first().click();
+      await chat.getByRole('button', { name: 'Weather' }).click();
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme });
+        await shot(page, `${name}-${width}-${colorScheme}-${language}`);
+      }
+      await page.emulateMedia({ colorScheme: 'light' });
+    }
+    expect((await api(page, origin, 'PUT', '/api/me', { language: 'en' })).status).toBe(200);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+  };
+
+  await openIt();
+  const empty = 'This chat has its own history and its own notes, and keeps to this tile; the tile’s routines answer here and read what you write back. Like the assistant, it can update your data but never changes your tiles.';
+  await expect(chat.getByText(empty)).toBeVisible();
+  expect(G(empty)).toContain('die Routinen der Kachel antworten hier und lesen, was du zurückschreibst.');
+  await shots('empty');
+
+  const run = () => api(page, origin, 'POST', `/api/routines/${made.body.id}/run`);
+  await openIt();
+  expect((await run()).status).toBeLessThan(300);
+  const answers = chat.locator('.chat-msg[data-role="agent"]');
+  const buttons = chat.getByTestId('next-step');
+  await expect(answers.last()).toContainText(QUESTION);
+  await expect(buttons).toHaveText([FINE, 'Still hurts']);
+  await shots('asked');
+  await openIt();
+  await buttons.filter({ hasText: FINE }).click();
+  await expect(chat.locator('.chat-msg[data-role="user"]').last()).toHaveText(FINE);
+  await expect(answers.last()).toContainText('Good, then the long run on Sunday stays.');
+  await expect(buttons).toHaveCount(0);
+  expect(prompts[1]).toContain(`the routine "Coach" wrote: "${QUESTION}"`);
+  expect(prompts[1]!.endsWith(`The user's message:\n${FINE}`)).toBe(true);
+  expect((await run()).status).toBeLessThan(300);
+  await expect(answers.last()).toContainText('Long run today, 14 km.');
+  expect(prompts[2]).toContain(`you wrote: "${QUESTION}"`);
+  expect(prompts[2]).toContain(`the user wrote: "${FINE}"`);
+  await shots('answered');
 });

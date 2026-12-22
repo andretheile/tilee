@@ -7,11 +7,11 @@
   html, body { margin: 0; height: 100%; }
   body {
     position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
-    padding: var(--board-gap, 16px);
+    padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px);
   }
 
   .top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-  .big { font-size: clamp(20px, 7vmin, 28px); font-weight: 650; line-height: 1.1; white-space: nowrap; }
+  .big { white-space: nowrap; }
   .sub { color: var(--board-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tiny { display: none; flex: none; margin: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -49,7 +49,7 @@
   .done[aria-pressed="true"] { border-color: var(--board-success); background: var(--board-success); color: var(--board-surface); }
   .done:disabled { cursor: default; }
 
-  /* The cover: the first three chores, open ones first, each with its done button; opened, all, each
+  /* The cover: as many chores as fit, open ones first, each with its done button; opened, all, each
      name a button to change the chore, and the buttons to add. */
   #first { flex: none; overflow: visible; }
   .more { flex: none; margin: 0; font-size: var(--t-s); }
@@ -110,7 +110,7 @@
 </style>
 </head>
 <body>
-<div class="top"><span class="big" id="big"></span><span class="sub" id="sub"></span></div>
+<div class="top"><span class="big t-lead" id="big"></span><span class="sub" id="sub"></span></div>
 <p class="tiny" id="tiny"></p>
 <ul class="t-cover" id="first" aria-label="{{t.chores}}"></ul>
 <p class="more t-cover t-muted" id="more" hidden></p>
@@ -193,7 +193,6 @@
   const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const KEEP_DONE = 24;
   const $ = (id) => document.getElementById(id);
-  const FIRST = 3;   // chores the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
@@ -332,7 +331,8 @@
       .then((value) => {
         own.stored = true;
         if (!own.seen.includes(JSON.stringify(value))) return;
-        pending = pending.filter((p) => p !== own);
+        // The ones before it are stored with it: left on top, they would undo it on the screen.
+        pending = pending.slice(pending.indexOf(own) + 1);
         show();
       })
       .catch((err) => {
@@ -453,11 +453,12 @@
     const focused = document.activeElement?.closest?.('.chore')?.dataset.id;
     const focusedClass = document.activeElement?.className;
     const focusedIn = document.activeElement?.closest?.('ul')?.id ?? 'list';
-    const first = [...open, ...rows.filter((r) => !open.includes(r))].slice(0, FIRST);
-    $('first').replaceChildren(...first.map((r) => card(r.c, r.s, name, true)));
     $('first').hidden = chores.length === 0;
-    $('more').hidden = rows.length <= FIRST;
-    $('more').textContent = fill(T.more, { n: rows.length - FIRST });
+    const first = [...open, ...rows.filter((r) => !open.includes(r))];
+    board.fitRows($('first'), first, (r) => card(r.c, r.s, name, true), (n) => {
+      $('more').hidden = n === 0;
+      $('more').textContent = fill(T.more, { n });
+    });
     $('list').replaceChildren(...rows.map((r) => card(r.c, r.s, name)));
     if (focused) $(focusedIn).querySelector(`.chore[data-id="${CSS.escape(focused)}"] .${['name', 'swap'].includes(focusedClass) ? focusedClass : 'done'}`)?.focus();
     $('list').hidden = chores.length === 0;

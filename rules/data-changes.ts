@@ -75,13 +75,13 @@ function sameJson(a: unknown, b: unknown): boolean {
 }
 
 /** A text as a name in a summary; '' when nothing of it can be shown. */
-function shortName(text: string): string {
+export function shortName(text: string): string {
   // Of a very long text only its beginning is looked at.
   const line = [...text.slice(0, 1000).replace(NOT_IN_A_NAME, ' ').trim()];
   return line.length <= CHANGE_NAME_MAX ? line.join('') : `${line.slice(0, CHANGE_NAME_MAX - 1).join('').trimEnd()}…`;
 }
 
-function nameOf(item: Item): string {
+export function nameOf(item: Item): string {
   for (const key of NAME_KEYS) {
     const value = get(item, key);
     const name = typeof value === 'string' ? shortName(value) : '';

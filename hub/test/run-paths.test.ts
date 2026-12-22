@@ -78,6 +78,9 @@ describe('the paths a run\'s token may use', () => {
     expect(runTokenMay('assistant', 'POST', '/api/widgets/search')).toBe(false);
     // An assistant's run reads the summary of the board and sends an order (the hub decides whose); a
     // builder's does neither, and no run takes the person's own order back.
+    // The rules of what must fit: read by the assistant's runs, proposed in a chat, and never touched otherwise.
+    expect(MODES.map((mode) => ['GET', 'POST', 'PATCH', 'DELETE'].map((method) => runTokenMay(mode, method, '/api/rules')))).toEqual([[false, false, false, false], [true, true, false, false], [true, false, false, false]]);
+    for (const mode of MODES) for (const method of METHODS) expect(runTokenMay(mode, method, '/api/rules/f_abcdefgh'), `${mode} ${method}`).toBe(false);
     expect(runTokenMay('assistant', 'GET', '/api/workspace/arrange')).toBe(true);
     expect(runTokenMay('assistant', 'PUT', '/api/workspace/runs/run_1/arrange')).toBe(true);
     expect(runTokenMay('assistant', 'PUT', '/api/workspace/arrange')).toBe(false);

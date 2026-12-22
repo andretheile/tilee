@@ -621,12 +621,19 @@ describe('bin/board suggest', () => {
     hub.endTestRun('ann', run, 'Done.');
   });
 
-  it('says in one line where nobody can press a button, and where it does not work', async () => {
+  it('in a routine\'s run says where else its answer goes, without buttons; and says where it does not work', async () => {
     const { run, token: runToken } = hub.issueRunToken('ann', 'routine');
     const routine = await board(['suggest', 'Show me more'], { BOARD_TOKEN: runToken, BOARD_RUN: run, BOARD_RUN_MODE: 'assistant' });
     expect(routine.status, routine.stderr).toBe(0);
-    expect(routine.stdout.trim()).toBe('Not shown: nobody can press a button under a routine\'s answer. Let your answer stand without them.');
-    hub.endTestRun('ann', run, 'The day ahead.');
+    expect(routine.stdout).toContain('Shown under your answer as a button');
+    expect(routine.stdout).not.toContain('also goes to the user');
+    // A report that also goes to the phone has no buttons there: said.
+    user().tellChannels = ['telegram'];
+    const phone = await board(['suggest', 'Knee is fine', 'Still hurts'], { BOARD_TOKEN: runToken, BOARD_RUN: run, BOARD_RUN_MODE: 'assistant' });
+    user().tellChannels = [];
+    expect(phone.stdout).toContain('This routine\'s answer also goes to the user by Telegram, without the buttons: it must read as a question by itself.');
+    hub.endTestRun('ann', run, 'How is your knee?');
+    expect(user().chat.messages.at(-1)).toMatchObject({ role: 'agent', next: ['Knee is fine', 'Still hurts'] });
     const outside = await board(['suggest', 'Show me more']);
     expect(outside.status).toBe(1);
     expect(outside.stderr).toContain('works only in a run started by the board\'s chat');

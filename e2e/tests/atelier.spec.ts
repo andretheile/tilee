@@ -6,7 +6,7 @@
 import type { Locator, Page } from '@playwright/test';
 import type { AgentState } from '../support/fake-runner.ts';
 import { boardFiles, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { earlierStyles, openSetting } from '../support/menu.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
@@ -55,7 +55,8 @@ const WATCH_LOOK = () => {
 };
 
 for (const [name, theme, scheme, look] of [
-  ['a dark board that names no style on a light system', { version: 1, mode: 'dark', accent: '#4f7cff' }, 'light', 'calm:dark:'],
+  ['a dark board that names no style on a light system', { version: 1, mode: 'dark', accent: '#4f7cff' }, 'light', 'day:dark:'],
+  ['a board with the first version of Calm, the standard before', { version: 1, mode: 'light', style: 'calm', background: { kind: 'gradient', preset: 'mist' }, accent: '#57534e' }, 'light', 'calm:light:'],
   ['a dark atelier board on a dark system', { version: 1, mode: 'dark', style: 'atelier' }, 'dark', 'atelier:dark:'],
   ['a board that names clean', { version: 1, mode: 'light', style: 'clean' }, 'light', 'clean:light:'],
   ['a light atelier board', { version: 1, mode: 'light', style: 'atelier' }, 'light', 'atelier:light:'],
@@ -93,7 +94,9 @@ test('the reveal plays for a change the person makes in the Look settings, and f
   expect(await reveals()).toBe(0);
   // The person picks a style: that one plays.
   await openSetting(page, 'Look');
-  await page.locator('dialog.settings-dialog').getByRole('radio', { name: /^Paper/ }).click();
+  const dialog = page.locator('dialog.settings-dialog');
+  await earlierStyles(dialog);
+  await dialog.getByRole('radio', { name: /^Paper/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-style', 'paper');
   await expect.poll(reveals).toBe(1);
 });

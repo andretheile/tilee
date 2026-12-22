@@ -333,8 +333,8 @@ async function cutOff(page: Page): Promise<string[]> {
       if (box.width === 0 || box.height === 0) continue;
       const style = getComputedStyle(el);
       if (style.visibility === 'hidden' || style.display === 'contents') continue;
-      // Not words of the page: what a person or an agent wrote (titles of widgets, names).
-      if (el.closest('.tile-title, .board-title, .menu-name, .chat-bubble, .widget-frame')) continue;
+      // Not words of the page: what a person or an agent wrote (titles of widgets, names). Nor what is only read out.
+      if (el.closest('.sr-only, .tile-title, .board-title, .menu-name, .chat-bubble, .widget-frame')) continue;
       if (!/[A-Za-zÄÖÜäöüß]/.test(el.textContent ?? '')) continue;
       const clips = style.overflowX !== 'visible' || style.textOverflow === 'ellipsis';
       if (clips && el.scrollWidth > el.clientWidth + 1) {

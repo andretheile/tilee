@@ -1806,6 +1806,46 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX ask_person_stops_by_asker ON ask_person_stops (asker_id);
   `,
+  // 70: when a person last looked at a tile that others may change (tile-news.ts), their own or one
+  // shared with them, so that the tile can say what others changed since; `quiet`: they do not want it
+  // to. Shown to nobody, the tile's owner included. It goes with the share, the tile and either account.
+  `
+  CREATE TABLE tile_looks (
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    looked_at TEXT NOT NULL,
+    quiet     INTEGER NOT NULL DEFAULT 0 CHECK (quiet IN (0, 1)),
+    PRIMARY KEY (person_id, owner_id, widget)
+  ) STRICT;
+  CREATE INDEX tile_looks_by_tile ON tile_looks (owner_id, widget);
+  `,
+  // 71: what must fit, a person's rules (fits.ts). `rule`: the rule as JSON (rules/fits.ts). `tiles`: for
+  // each tile it reads, its title, its owner's name and the `dataVersion` it had when the rule was made
+  // (JSON). `watched` 0: an assistant's proposal, which the person has not allowed. `result`: what its last
+  // check found (JSON, null before the first and while it is off). `known`: the day of the last check that
+  // could be made, and the hashes of the entries that did not fit then (JSON). `hidden`: the hashes of those
+  // the person hid (JSON). `later`: until when they put its line off. `news`: since when its line has
+  // something new to tell. They are the account's alone and go with it.
+  `
+  CREATE TABLE fit_rules (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    rule         TEXT NOT NULL,
+    tiles        TEXT NOT NULL,
+    watched      INTEGER NOT NULL CHECK (watched IN (0, 1)),
+    enabled      INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    proposed_run TEXT,
+    replaces     TEXT,
+    created_at   TEXT NOT NULL,
+    result       TEXT,
+    known        TEXT,
+    hidden       TEXT NOT NULL DEFAULT '[]',
+    later        TEXT,
+    news         TEXT
+  ) STRICT;
+  CREATE INDEX fit_rules_by_user ON fit_rules (user_id);
+  `,
 ];
 
 /** The schema version this code works with. */

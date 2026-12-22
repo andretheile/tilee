@@ -12,6 +12,7 @@ import {
   ClockIcon,
   DatabaseIcon,
   FileIcon,
+  FitsIcon,
   FlagIcon,
   GalleryIcon,
   GlobeIcon,
@@ -99,6 +100,13 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
       return zone ? `${lead} ${t('Times are in {zone}.', { zone: zone.replace(/_/g, ' ') })}` : lead;
     },
     words: () => t('schedule daily every day repeat automatic prompt reminder remind alarm#search'),
+  },
+  // Rules in plain words that the hub checks by itself, without AI (rules/fits.ts).
+  fits: {
+    heading: 'agent',
+    icon: FitsIcon,
+    lead: (state) => t('Rules you told your assistant, such as “every match has four cars”. {app} checks them by itself, without AI, and says in Today when something does not fit.', { app: state.board?.appName ?? '' }),
+    words: () => t('rule rules check watch warn conflict missing clash plan plans#search'),
   },
   // The channels through which the hub reaches the person outside the board.
   channels: {
@@ -277,6 +285,7 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'agents',
   'agent',
   'routines',
+  'fits',
   'channels',
   'playbooks',
   'secrets',
@@ -331,6 +340,7 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     agents: true,
     agent: true,
     routines: true,
+    fits: server,
     channels: true,
     // A board on the hub has no assistant, and so no instructions for one.
     playbooks: server,

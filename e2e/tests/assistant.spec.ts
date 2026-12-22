@@ -510,8 +510,15 @@ for (const size of SIZES) {
     await panel.getByRole('tab', { name: 'Assistant' }).click();
     await send(page, 'assistant', 'Tell me a lot');
     await expect(panel.locator('.chat-msg[data-role="agent"]')).toHaveCount(1);
-    await log.evaluate((el) => el.scrollTo(0, 0));
+    // Something new comes in the same moment, before the page has heard of the scrolling.
+    await log.evaluate((el) => {
+      el.scrollTo(0, 0);
+      const late = document.createElement('p');
+      el.append(late);
+      setTimeout(() => late.remove(), 0);
+    });
     await page.waitForTimeout(200);
+    expect(await log.evaluate((el) => el.scrollTop)).toBe(0);
     await runNow(page, routine);
     await expect(panel.locator('.chat-msg[data-role="agent"]')).toHaveCount(2);
     await page.waitForTimeout(300);

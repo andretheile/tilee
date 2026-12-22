@@ -3,6 +3,7 @@
 import type { ThemeTokens } from './theme.ts';
 import type { WidgetSetupStep } from './setup.ts';
 import type { DataChanges } from '@tilee/rules/data-changes';
+import type { FitCannot, FitDays, FitGap, FitRule } from '@tilee/rules/fits';
 import { canBeSeen, itemChangeOf, type ItemChange } from '@tilee/rules/item-change';
 import type { JobAsk } from '@tilee/rules/job-ask';
 import type { RefreshWindow } from '@tilee/rules/refresh-window';
@@ -11,6 +12,7 @@ import { PROJECT_NAME_PATTERN, projectNameReserved } from '@tilee/rules/project-
 
 export type { RefreshWindow } from '@tilee/rules/refresh-window';
 export type { ChangedThings, DataChanges, ListChanges } from '@tilee/rules/data-changes';
+export { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitRule, type FitWeekday } from '@tilee/rules/fits';
 
 // The board's model has its home in rules/board-rules.ts, which the runner applies too.
 import {
@@ -245,12 +247,57 @@ export interface NowLine extends NowLineInput {
   later?: string;
   /** It can be put off until this time, the person's next midnight: something of it is left to show then. */
   tomorrow?: string;
+  /** Said by the hub for a rule of the person's (fits.ts), whose id this is, at the tile the rule is about. */
+  rule?: string;
+  /** With `rule`: when it last had something new to tell, which may lie ahead; what the phone goes by. */
+  news?: string;
 }
 
 /** The answer to `POST /api/now-lines/done`. */
 export interface NowDoneResponse {
   /** What `POST /api/now-lines/undo` takes, for some minutes; null when somebody else had just done it. */
   undo: string | null;
+}
+
+/** Rules a person watches at a time, and proposals that wait for their yes. */
+export const FIT_RULES_MAX = 20;
+export const FIT_PROPOSALS_MAX = 5;
+
+/** A tile a rule reads, as it was called when the rule was last checked; `owner` is the name of who shares it. */
+export interface FitTile {
+  tile: string;
+  title: string;
+  owner?: string;
+}
+
+/**
+ * What a rule's last check found. `can: false`: it could not be checked, and nothing is known: `why`, the
+ * `tile` it is about, the `name` of the list or field ('' where it is about the tile itself), and `since`
+ * when. `tile`, it is not on the board (any more), or no longer shared; `version`, the tile's data has
+ * another form (`dataVersion`) than when the person allowed the rule.
+ */
+export type FitResult =
+  | { can: true; looked: number; count: number; gaps: Omit<FitGap, 'key'>[]; unread: number; days?: FitDays; alone?: true }
+  | { can: false; why: FitCannot | 'tile' | 'version'; tile: string; name: string; since: string };
+
+/** A rule of the person's (fits.ts), in `GET /api/rules`: watched, or an assistant's proposal that waits for "Watch this". */
+export interface FitRuleInfo {
+  id: string;
+  rule: FitRule;
+  watched: boolean;
+  /** A watched rule can be switched off, and is not checked then. */
+  on: boolean;
+  tiles: FitTile[];
+  /** Null while it is switched off. */
+  result: FitResult | null;
+  /** The run that proposed it, for the card under its answer. */
+  proposedRun: string | null;
+  /** The person's rule this one takes the place of once they watch it. */
+  replaces: string | null;
+}
+
+export interface FitRulesResponse {
+  rules: FitRuleInfo[];
 }
 
 /** `GET /api/now`: the placed entries, and the lines of the tiles on the board as the person sees them in Today. */
@@ -692,7 +739,7 @@ export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded';
 export type ThemeDensity = 'comfortable' | 'compact';
 
 /** Style presets, in the order the Look settings offer them, every one of them. */
-export const THEME_STYLES = ['calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
+export const THEME_STYLES = ['day', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
 export type ThemeStyle = (typeof THEME_STYLES)[number];
 /** Colour plates: a fixed list of palettes for light and dark, never free colours. */
 export const THEME_PALETTES = ['travertine', 'alabaster', 'linen', 'sage', 'slate', 'clay'] as const;
@@ -1540,6 +1587,29 @@ export interface WidgetInfo {
    * Left out otherwise, and never on a board anybody else is shown.
    */
   playbook?: 'on' | 'off';
+  /**
+   * Server mode, the person's own working board: a tile that somebody else may change too, their own or
+   * one shared with them. Whether they want to be told what others changed, and, where the page asked
+   * for it (`?visit=1`), what others changed since they last looked. Left out for every other tile, and
+   * while somebody acts for a page account.
+   */
+  news?: { on: boolean; line?: TileNews };
+}
+
+/**
+ * What other people changed in a tile since the person last looked at it (hub/src/tile-news.ts): who and
+ * how many things, never which. With nobody in `by` and `others` false the hub does not have it all any
+ * more: something changed, and that is all there is to say.
+ */
+export interface TileNews {
+  /** The first of them by name, as far as this person may be told. */
+  by: string[];
+  /** Others too, or somebody who may not be named; alone it is "Someone". */
+  others: boolean;
+  /** What all of them did, or `changed` when it was of more than one kind. */
+  did: 'added' | 'removed' | 'ticked' | 'unticked' | 'changed';
+  /** To how many things; null when that cannot be told. */
+  n: number | null;
 }
 
 /**
@@ -4056,7 +4126,7 @@ export interface ChatMessage {
   /** On an agent's answer, a routine's report included: the changes of tiles its run proposed, each waiting for the person (GET /api/proposed says how they stand). */
   proposed?: RunProposed[];
   /**
-   * On an answer of a chat run that ended well: what the agent suggests the person would likely say
+   * On an answer of a run that ended well, a routine's report included: what the agent suggests the person would likely say
    * next (`bin/board suggest`), at most three, each one line of at most 80 characters. The page
    * shows them as buttons under the newest answer of its chat only, and a press sends exactly that
    * text as the person's message.
@@ -4634,6 +4704,8 @@ export type NoticeFacts =
   | { kind: 'storage-over' }
   | { kind: 'routine-failed'; routine: RoutineRef; tile: NoticeTile | null; skipped: RoutineSkip | null; message: string | null; messageSaid?: Said }
   | { kind: 'job-failed'; run: string; tile: NoticeTile; job: string; message: string | null; messageSaid?: Said }
+  /** A rule of what must fit that the hub can no longer check; `tile` is the one it is about, or the other it reads, whichever is the cause. */
+  | { kind: 'rule-unchecked'; rule: { id: string; say: string }; tile: NoticeTile; why: (FitResult & { can: false })['why'] }
   /** `changed`: the failing began shortly after a change of the tile, which its history can take back; said only once its repair is offered. */
   | { kind: 'refresh-failed'; tile: NoticeTile; failed: boolean; missingSecrets: string[]; changed?: true }
   // New.
@@ -4724,6 +4796,8 @@ export type HubEvent =
   | { event: 'playbooks'; data: Record<string, never> }
   | { event: 'now'; data: Record<string, never> }
   | { event: 'routines'; data: Record<string, never> }
+  /** A rule of the account's was proposed, watched, switched or deleted, or what its check found changed (GET /api/rules). */
+  | { event: 'rules'; data: Record<string, never> }
   | { event: 'assets'; data: Record<string, never> }
   | { event: 'models'; data: Record<string, never> }
   /** The user's page settings changed, in this or another tab. */
@@ -4840,6 +4914,13 @@ export interface WidgetDataState {
   byMe: boolean;
 }
 
+/** One font file of a look, on its way to a frame. */
+export interface FrameFont {
+  family: string;
+  weight: string;
+  data: ArrayBuffer;
+}
+
 /**
  * Messages from the shell to a widget frame. A write refused because the data
  * changed meanwhile comes back with `code: 'changed'` and the current data, for `board.update` to
@@ -4849,16 +4930,23 @@ export type ShellToWidgetMessage =
   /**
    * `people` only where the tile knows its people and the person
    * looking is one of them; every other frame's `board:init` has none. `asks` only on a board of the
-   * person's: a page, a public link and a preview have none.
+   * person's: a page, a public link and a preview have none. `look`: the CSS of the board's look for its
+   * tiles (looks.ts), empty for a style without one; apart from `theme`, which the tile's own code
+   * reads.
    */
-  | ({ type: 'board:init'; name: string; theme: ThemeTokens; readOnly: boolean; people?: PeopleState; asks?: FrameAsks } & WidgetDataState)
+  | ({ type: 'board:init'; name: string; theme: ThemeTokens; look: string; readOnly: boolean; people?: PeopleState; asks?: FrameAsks } & WidgetDataState)
   /**
    * `again`: the same data once more, sent to a frame that was given an
    * answer with `stale: true` once its workspace may answer anew, so that its `onData` handlers run and
    * it asks again; the SDK changes nothing of what it holds for it.
    */
   | ({ type: 'board:data'; again?: true } & WidgetDataState)
-  | { type: 'board:theme'; theme: ThemeTokens }
+  | { type: 'board:theme'; theme: ThemeTokens; look: string }
+  /**
+   * The font files of the board's look as bytes. A tile's policy lets it load none
+   * (`font-src data:`); a font made of bytes needs no address. Only for a look that brings fonts.
+   */
+  | { type: 'board:fonts'; fonts: readonly FrameFont[] }
   // `no_gesture`: the write came while the user had not just acted in the widget's frame.
   | ({ type: 'board:set-data-result'; id: number | string; ok: boolean; error?: string; code?: 'changed' | 'no_gesture' } & Partial<WidgetDataState>)
   /**
