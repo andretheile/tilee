@@ -13034,6 +13034,16 @@ pre.routine-change-before {
   .first-steps .first-step-actions {
     justify-content: center;
   }
+
+  /* As close as the taps allow: below the looks, the board that shows them stays in view. */
+  .first-steps .first-step-actions:has(> .button) {
+    margin-top: 4px;
+    padding-top: 12px;
+  }
+
+  .first-steps-help {
+    margin-top: -10px;
+  }
 }
 
 /*

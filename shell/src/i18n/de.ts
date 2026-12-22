@@ -2885,7 +2885,7 @@ export const de = {
   // Step 2: the looks of the Look settings, tried on the board (ChooseLook.tsx).
   'Choose your look': 'Wähle dein Aussehen',
   'Press one and your board shows it at once.': 'Drück auf eins, und dein Board zeigt es sofort.',
-  'You can change this any time in {place}.': 'Du kannst das jederzeit unter {place} ändern.',
+  'You can change this any time in {place}.': 'Jederzeit änderbar unter {place}.',
   'Continue with this look': 'Weiter mit diesem Aussehen',
   'Your board has the look {look} now.': 'Dein Board hat jetzt das Aussehen {look}.',
   'Your board is ready': 'Dein Board ist fertig',

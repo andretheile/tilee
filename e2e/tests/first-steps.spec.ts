@@ -679,6 +679,15 @@ test('the second step in German on small phones: the looks three in a row, as la
       // The day, in the look that is tried, shows below the card: a good part of it.
       expect((await page.locator('section.today').boundingBox())!.y, `${width}`).toBeLessThan(844 - 140);
     }
+    // In every other look it begins on the same screen too, also where the bar or the letters take more room.
+    for (const look of await cards.all()) {
+      await look.tap();
+      await expect(look).toBeChecked();
+      for (const width of [390, 360]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect.poll(async () => (await page.locator('section.today').boundingBox())!.y, { message: `${await look.getAttribute('aria-label')} ${width}` }).toBeLessThan(844 - 50);
+      }
+    }
   } finally {
     await context.close();
   }
