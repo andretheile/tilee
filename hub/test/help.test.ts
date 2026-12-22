@@ -1,5 +1,6 @@
-// The help: both languages hold the same parts in the same order, on every kind of server; the list
-// at the top names every part; what a server does not offer is left out, and what the page could not
+// The help: both languages hold the same parts on every kind of server, each short in the help
+// itself and whole on its own page; the groups hold every part once; an address below the help's leads
+// to a part's page; what a server does not offer is left out, and what the page could not
 // ask about says "if your server offers it"; and every label the help takes from the page is a
 // sentence the page itself uses, with its German, and named in both languages alike.
 
@@ -7,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { SigninOptions } from '../src/shared/types.ts';
-import { contents, HELP_DEPENDS, HELP_PARTS, helpFacts, UNKNOWN_FACTS, type HelpFacts, type HelpText, type HelpWriter } from '../../shell/src/help.ts';
+import { HELP_DEPENDS, HELP_GROUPS, HELP_PARTS, helpAddress, helpFacts, UNKNOWN_FACTS, type HelpFacts, type HelpText, type HelpWriter } from '../../shell/src/help.ts';
 import { de } from '../../shell/src/i18n/de.ts';
 import { helpDe } from '../../shell/src/i18n/help/de.ts';
 import { helpEn } from '../../shell/src/i18n/help/en.ts';
@@ -60,7 +61,10 @@ function servers(): SigninOptions[] {
 }
 
 /** The whole text of the help, as one string. */
-const whole = (text: HelpText) => [text.lead, ...HELP_PARTS.flatMap((id) => [text.parts[id].title, text.parts[id].body])].join('\n');
+const whole = (text: HelpText) => [text.lead, ...Object.values(text.groups), ...HELP_PARTS.flatMap((id) => [text.parts[id].title, text.parts[id].short, text.parts[id].body])].join('\n');
+
+/** The words of a text as a reader counts them, without the marks of Markdown. */
+const words = (text: string) => text.replace(/[*#`]/g, '').split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 
 /** The help in `language`, its labels in that language, as the page renders it. */
 function write(language: 'en' | 'de', writer: HelpWriter, facts: HelpFacts): HelpText {
@@ -83,12 +87,13 @@ describe('the parts', () => {
     expect(write('en', helpEn, withApp).parts.tiles.body).not.toMatch(/Offer to the gallery/);
   });
 
-  it('are the same in both languages, in the same order, on every kind of server and on one the page could not ask', () => {
+  it('are the same in both languages, on every kind of server and on one the page could not ask', () => {
     const titles: Record<string, string[]> = {};
     for (const facts of [UNKNOWN_FACTS, ...servers().map(helpFacts)]) {
       for (const [name, language, writer] of WRITERS) {
         const text = write(language, writer, facts);
-        expect(Object.keys(text.parts), name).toEqual([...HELP_PARTS]);
+        expect(Object.keys(text.parts).sort(), name).toEqual([...HELP_PARTS].sort());
+        expect(Object.keys(text.groups).sort(), name).toEqual(HELP_GROUPS.map((group) => group.id).sort());
         const shown = HELP_PARTS.map((id) => text.parts[id].title);
         // A heading never changes with the server: the part's address and its name stay together.
         titles[name] ??= shown;
@@ -105,27 +110,48 @@ describe('the parts', () => {
         }
         // The text the page renders: no place left unfilled, no "undefined", no empty item.
         expect(whole(text), name).not.toMatch(/undefined|null|\{[a-z]+\}|\n- *\n|\n- *$/);
+        // And no heading on a part's page without a text under it.
+        for (const id of HELP_PARTS) expect(text.parts[id].body, `${name} ${id}`).not.toMatch(/^# .*\n+(?:# |$(?![\s\S]))/m);
       }
     }
     // German is German: no heading is left in English.
     titles.English!.forEach((english, index) => expect(titles.German![index], english).not.toBe(english));
   });
 
-  it('the list at the top names every part, in the page’s order, by its heading', () => {
-    for (const [name, language, writer] of WRITERS) {
-      const text = write(language, writer, UNKNOWN_FACTS);
-      expect(contents(text), name).toEqual(HELP_PARTS.map((id) => ({ id, title: text.parts[id].title })));
+  it('are short in the help itself, a few lines each, and the page of a long part has headings', () => {
+    for (const facts of [UNKNOWN_FACTS, ...servers().map(helpFacts)]) {
+      for (const [name, language, writer] of WRITERS) {
+        const text = write(language, writer, facts);
+        for (const id of HELP_PARTS) {
+          const { short, body } = text.parts[id];
+          expect(short.split('\n').every((line) => line.startsWith('- ')), `${name} ${id}`).toBe(true);
+          expect(words(short), `${name} ${id}: too long for the short help, so it belongs on the part's page`).toBeLessThanOrEqual(60);
+          if (words(body) > 400) expect(body, `${name} ${id}: long, without a heading`).toMatch(/^# /m);
+        }
+      }
     }
   });
 
+  it('are each in one group, and each has a page below the help’s two addresses', () => {
+    expect(new Set(HELP_PARTS).size).toBe(HELP_PARTS.length);
+    expect(HELP_GROUPS.flatMap((group) => [...group.parts])).toEqual([...HELP_PARTS]);
+    for (const base of ['/help', '/hilfe']) {
+      for (const at of [base, `${base}/`]) expect(helpAddress(at), at).toEqual({ base, part: null });
+      for (const id of HELP_PARTS) for (const at of [`${base}/${id}`, `${base}/${id}/`]) expect(helpAddress(at), at).toEqual({ base, part: id });
+      // An address that names no part shows the short help, not an empty page.
+      expect(helpAddress(`${base}/nothing-here`)).toEqual({ base, part: null });
+    }
+    for (const at of ['/', '/helper', '/helpful/tiles', '/help/tiles/more', '/settings/help', '/p/help']) expect(helpAddress(at), at).toBeNull();
+  });
+
   it('names for each part the facts of the server its text depends on', () => {
-    expect(Object.keys(HELP_DEPENDS)).toEqual([...HELP_PARTS]);
+    expect(Object.keys(HELP_DEPENDS).sort()).toEqual([...HELP_PARTS].sort());
     for (const facts of Object.values(HELP_DEPENDS)) for (const fact of facts) expect(Object.keys(UNKNOWN_FACTS)).toContain(fact);
   });
 });
 
 describe('true for this server', () => {
-  const words = {
+  const spoken = {
     en: { unknown: /if your server|where your server/i, telegram: /telegram/i, mail: /mail/i, mailbox: /mailbox/i, passkey: /passkey/i, imprint: /imprint/i, privacy: /privacy notice/i },
     de: { unknown: /wenn dein Server|wo dein Server/i, telegram: /telegram/i, mail: /e-mail/i, mailbox: /postfach/i, passkey: /passkey/i, imprint: /impressum/i, privacy: /datenschutz/i },
   };
@@ -137,16 +163,16 @@ describe('true for this server', () => {
         const text = write(language, writer, facts);
         const all = whole(text);
         const said = `${name} on ${JSON.stringify(options)}`;
-        expect(all, said).not.toMatch(words[language].unknown);
-        if (!options.telegram) expect(all, said).not.toMatch(words[language].telegram);
+        expect(all, said).not.toMatch(spoken[language].unknown);
+        if (!options.telegram) expect(all, said).not.toMatch(spoken[language].telegram);
         // Mail is spoken of where the server sends it, or where a mailbox can be connected.
-        if (!options.codes && !options.mailboxes) expect(all, said).not.toMatch(words[language].mail);
-        expect(words[language].mailbox.test(all), `${said}: the mailbox`).toBe(options.mailboxes === true);
-        if (!options.passkeys) expect(all, said).not.toMatch(words[language].passkey);
+        if (!options.codes && !options.mailboxes) expect(all, said).not.toMatch(spoken[language].mail);
+        expect(spoken[language].mailbox.test(all), `${said}: the mailbox`).toBe(options.mailboxes === true);
+        if (!options.passkeys) expect(all, said).not.toMatch(spoken[language].passkey);
         // Where help ends, it points to the operator through the imprint, where there is one.
-        expect(words[language].imprint.test(all), `${said}: the imprint`).toBe(options.imprint);
-        expect(words[language].imprint.test(text.parts['more-help'].body), `${said}: the imprint`).toBe(options.imprint);
-        expect(words[language].privacy.test(all), `${said}: the privacy notice`).toBe(options.privacy);
+        expect(spoken[language].imprint.test(all), `${said}: the imprint`).toBe(options.imprint);
+        expect(spoken[language].imprint.test(text.parts['more-help'].body), `${said}: the imprint`).toBe(options.imprint);
+        expect(spoken[language].privacy.test(all), `${said}: the privacy notice`).toBe(options.privacy);
         const pageLabels = ['Show my page', 'On my page', 'Page settings'];
         setLanguage(language);
         for (const label of pageLabels) {
@@ -173,8 +199,8 @@ describe('true for this server', () => {
   it('says "if your server offers it" where the page could not ask', () => {
     for (const [name, language, writer] of WRITERS) {
       const text = write(language, writer, UNKNOWN_FACTS);
-      expect(whole(text), name).toMatch(words[language].unknown);
-      for (const id of ['own-computer', 'account'] as const) expect(text.parts[id].body, `${name} ${id}`).toMatch(words[language].unknown);
+      expect(whole(text), name).toMatch(spoken[language].unknown);
+      for (const id of ['own-computer', 'account'] as const) expect(text.parts[id].body, `${name} ${id}`).toMatch(spoken[language].unknown);
     }
   });
 

@@ -319,7 +319,10 @@ export const de = {
   // --- Help (Help.tsx, the account menu). Die Teile selbst: i18n/help/de.ts ---
   Help: 'Hilfe',
   Contents: 'Inhalt',
-  'To the contents': 'Zum Inhalt',
+  'All topics': 'Alle Themen',
+  'Read more': 'Mehr dazu',
+  'Read more: {topic}': 'Mehr dazu: {topic}',
+  'Next topic: {topic}': 'Nächstes Thema: {topic}',
   'See also: {parts}': 'Siehe auch: {parts}',
   'The help could not be loaded. Check your connection, or reload the page.': 'Die Hilfe konnte nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
 

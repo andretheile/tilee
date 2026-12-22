@@ -21,6 +21,7 @@ import { ListsView, SharedView } from './components/Sharing.tsx';
 import { StartersToTry } from './components/StartersToTry.tsx';
 import { VisitorGalleryPage } from './components/VisitorGallery.tsx';
 import { WelcomePage } from './components/Welcome.tsx';
+import { helpAddress } from './help.ts';
 import { navigate, useApplyTheme, usePath, useThemeTokens } from './hooks.ts';
 import { LookInUse } from './look.ts';
 import { holdReload } from './page-build.ts';
@@ -48,8 +49,6 @@ const GALLERY_ROUTE = /^\/gallery\/?$/;
 const OPERATOR_TEXT_ROUTES = OPERATOR_TEXTS.map((text) => ({ text, route: new RegExp(`^/(?:${OPERATOR_TEXT_ADDRESSES[text].join('|')})/?$`) }));
 const FORGOT_ROUTE = /^\/forgot\/?$/;
 const SIGNUP_ROUTE = /^\/signup\/?$/;
-/** The help, at its address and its German twin. */
-const HELP_ROUTE = /^\/(?:help|hilfe)\/?$/;
 /** A page: one segment that is a handle and not a path of the shell. */
 const PAGE_ROUTE = /^\/([a-z0-9][a-z0-9_-]{0,39})\/?$/;
 
@@ -82,7 +81,8 @@ function Routes() {
   const notice = OPERATOR_TEXT_ROUTES.find(({ route }) => route.test(path))?.text;
   if (notice) return <NoticePage key={notice} notice={notice} client={client} />;
   // So is the help.
-  if (HELP_ROUTE.test(path)) return <HelpPage client={client} />;
+  const help = helpAddress(path);
+  if (help) return <HelpPage client={client} base={help.base} part={help.part} />;
   const handle = PAGE_ROUTE.exec(path)?.[1];
   if (handle && !isReservedHandle(handle)) return <PageView key={handle} handle={handle} client={client} />;
   return <BoardApp path={path} />;

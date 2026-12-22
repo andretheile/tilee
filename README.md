@@ -154,7 +154,7 @@ In the page, `board.onData(fn)` reads the tile's data, `board.update(fn)` change
 
 | Document | Read it for |
 |---|---|
-| Help, at `/help` on every server | Using the board, part by part |
+| Help, at `/help` on every server | Using the board, in short; each topic links to its full page, in English and German |
 | [`docker/README.md`](docker/README.md) | Running a server: settings, workspaces, sign-in, mail, updates, backups |
 | [`docs/operator-guide.md`](docs/operator-guide.md) | What a server keeps apart, what an agent can reach, what stays open |
 | [`docs/architecture.md`](docs/architecture.md) | The parts, what talks to what, and where each part lives in the tree |

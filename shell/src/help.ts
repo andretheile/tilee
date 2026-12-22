@@ -5,29 +5,38 @@
 import type { Registration, SigninOptions } from '@tilee/hub/shared';
 
 /**
- * The parts, in the page's order. Each part's id is its address on the page
- * (`/help#agent`, `/hilfe#agent`): the same in both languages, and never changed when its heading is.
+ * The parts in their groups, in the page's order. A part's id is its address: `/help#agent` in the
+ * short help, `/help/agent` for its own page with everything about it (`/hilfe` alike). It is the same
+ * in both languages, and never changed when its heading or its group is.
  */
-export const HELP_PARTS = [
-  'tiles',
-  'gallery',
-  'arranging',
-  'folders',
-  'agent',
-  'chats',
-  'now',
-  'notices',
-  'sharing',
-  'look',
-  'wall',
-  'account',
-  'own-computer',
-  'keyboard',
-  'who-reads-what',
-  'more-help',
+export const HELP_GROUPS = [
+  { id: 'board', parts: ['tiles', 'gallery', 'arranging', 'folders', 'look', 'wall'] },
+  { id: 'day', parts: ['chats', 'now', 'notices', 'agent', 'own-computer'] },
+  { id: 'others', parts: ['sharing', 'who-reads-what'] },
+  { id: 'account', parts: ['account', 'keyboard', 'more-help'] },
 ] as const;
 
-export type HelpPartId = (typeof HELP_PARTS)[number];
+export type HelpGroupId = (typeof HELP_GROUPS)[number]['id'];
+export type HelpPartId = (typeof HELP_GROUPS)[number]['parts'][number];
+
+/** Every part, in the page's order. */
+export const HELP_PARTS: readonly HelpPartId[] = HELP_GROUPS.flatMap((group): readonly HelpPartId[] => group.parts);
+
+export const isHelpPart = (id: string): id is HelpPartId => (HELP_PARTS as readonly string[]).includes(id);
+
+const HELP_ADDRESS = /^(\/(?:help|hilfe))(?:\/([^/]+))?\/?$/;
+
+/**
+ * What an address of the help shows: the page of one part, or the short help (`part` null), which an
+ * address below it that names no part shows too. `base` is `/help` or `/hilfe`, which the help's own
+ * links keep. Null for an address that is not the help's.
+ */
+export function helpAddress(pathname: string): { base: string; part: HelpPartId | null } | null {
+  const found = HELP_ADDRESS.exec(pathname);
+  if (!found) return null;
+  const part = found[2] ?? '';
+  return { base: found[1]!, part: isHelpPart(part) ? part : null };
+}
 
 /**
  * What the help may say of this server, from the answer every page without a session may
@@ -130,11 +139,14 @@ export const HELP_DEPENDS: Record<HelpPartId, readonly (keyof HelpFacts)[]> = {
   'more-help': ['mail', 'registration', 'privacy', 'imprint'],
 };
 
-/** One part as a language writes it: a heading, Markdown, and the parts it points to. */
+/** One part as a language writes it: a heading, both texts in Markdown, and the parts it points to. */
 interface HelpPart {
   title: string;
+  /** The part in the short help: a few lines, what most people need of it. */
+  short: string;
+  /** Its own page: everything about it, under headings (`# …`) where it is long. */
   body: string;
-  /** Other parts that say more, linked under it. */
+  /** Other parts that say more, linked at the end of its page. */
   see?: readonly HelpPartId[];
 }
 
@@ -142,15 +154,12 @@ interface HelpPart {
 export interface HelpText {
   /** The sentence under the page's heading. */
   lead: string;
+  /** The headings of the groups. */
+  groups: Record<HelpGroupId, string>;
   parts: Record<HelpPartId, HelpPart>;
 }
 
 export type HelpWriter = (facts: HelpFacts) => HelpText;
-
-/** The parts as the list at the top names them: every part, in the page's order. */
-export function contents(text: HelpText): { id: HelpPartId; title: string }[] {
-  return HELP_PARTS.map((id) => ({ id, title: text.parts[id].title }));
-}
 
 /** A text that is not Markdown (a label, the server's name), with what Markdown would read escaped. */
 export function plain(text: string): string {
@@ -163,6 +172,6 @@ export function label(text: string): string {
 }
 
 /** Of three texts, the one for a fact that is true, unknown (null) or false. */
-export function by(fact: boolean | null, yes: string, unknown: string, no: string): string {
+export function by<T>(fact: boolean | null, yes: T, unknown: T, no: T): T {
   return fact === true ? yes : fact === null ? unknown : no;
 }

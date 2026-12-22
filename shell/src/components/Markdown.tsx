@@ -48,10 +48,11 @@ const CARET = <span className="chat-caret" aria-hidden="true" />;
 
 /**
  * Formats `text`; the same text gives the same elements, so a re-render changes nothing. `writing`:
- * the text is still being written, and a caret stands at its end.
+ * the text is still being written, and a caret stands at its end. `topHeading`: the element of its
+ * first-level headings, where the text stands right under a page's own heading (2).
  */
-export const Markdown = memo(function Markdown({ text, writing = false }: { text: string; writing?: boolean }) {
+export const Markdown = memo(function Markdown({ text, writing = false, topHeading }: { text: string; writing?: boolean; topHeading?: number }) {
   // Kept from rendering again by memo, so it listens to the page's language itself.
   useLanguage();
-  return <div className="md">{renderMarkdown(text, { CodeBlock, end: writing ? CARET : null })}</div>;
+  return <div className="md">{renderMarkdown(text, { CodeBlock, topHeading, end: writing ? CARET : null })}</div>;
 });
