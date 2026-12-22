@@ -305,8 +305,6 @@ export interface Rest {
   /** Pages with something new in the last seven days: all of them, and the names it may say. */
   fresh: number;
   names: string[];
-  /** Notes somebody else wrote on these pages. */
-  check: number;
 }
 
 const DAY_MS = 86_400_000;
@@ -322,6 +320,5 @@ export function atRest(pages: Pages, today: string): Rest {
     pages: shown,
     fresh: fresh.length,
     names: fresh.filter((page) => shown.has(page.key)).sort((a, b) => compare(b.newest!, a.newest!) || byWeight(a, b)).map((page) => page.title),
-    check: fresh.reduce((sum, page) => sum + page.others, 0),
   };
 }

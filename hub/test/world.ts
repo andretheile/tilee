@@ -105,7 +105,7 @@ export async function createWorld(options: HubOptions & { config?: Partial<HubCo
       }
       return { status: res.status, body, text };
     },
-    async runner(handle, knows = 'folders, notes, intake') {
+    async runner(handle, knows = 'folders, notes, notes-look, intake') {
       const controller = new AbortController();
       // As a runner in its container says it (runner/src/hub.ts).
       const res = await hub.shellApp.request(`${BASE}/api/workspace/triggers`, {

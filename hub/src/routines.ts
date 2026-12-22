@@ -362,6 +362,8 @@ export class RoutineHub {
   readonly #timer: NodeJS.Timeout | null;
   /** Users whose waiting routines are being served now: a start ends no run, but it is not served twice at once. */
   readonly #serving = new Set<string>();
+  /** While a run starts, the ends that come at once (`#start`); null otherwise. */
+  #endedAtOnce: EndedRun[] | null = null;
 
   constructor(options: RoutineHubOptions) {
     this.#db = options.db;
@@ -710,11 +712,19 @@ export class RoutineHub {
          ON CONFLICT (user_id) DO UPDATE SET runs = CASE WHEN day = excluded.day THEN runs + 1 ELSE 1 END, day = excluded.day`,
       )
       .run(user, today);
-    const run = this.#options.chat.startRoutine(
-      user,
-      { id: row.id, title: row.title, prompt: row.prompt, quiet: row.quiet === 1, widget: row.widget, arranges: row.arranges === 1, tidies: row.tidies === 1, ...(asked ? { asked: { by: asked.by, widget: asked.widget, at, note: asked.note } } : {}) },
-      agent,
-    );
+    // A run that cannot start ends at once, before its start is written down here: its end comes after that.
+    const ended: EndedRun[] = [];
+    this.#endedAtOnce = ended;
+    let run: ChatRun;
+    try {
+      run = this.#options.chat.startRoutine(
+        user,
+        { id: row.id, title: row.title, prompt: row.prompt, quiet: row.quiet === 1, widget: row.widget, arranges: row.arranges === 1, tidies: row.tidies === 1, ...(asked ? { asked: { by: asked.by, widget: asked.widget, at, note: asked.note } } : {}) },
+        agent,
+      );
+    } finally {
+      this.#endedAtOnce = null;
+    }
     this.#setLastRun(user, row.id, { at, ok: null, run: run.id });
     const recent: RoutineRunEntry[] = [{ at, run: run.id, by, ok: null, note: asked?.note ?? null }, ...recentOf(row.recent_runs)].slice(0, RECENT_RUNS_KEPT);
     // A start of any kind (its schedule, the person's run now, its widget's) is its turn: it
@@ -725,6 +735,7 @@ export class RoutineHub {
         .prepare('INSERT INTO routine_events (user_id, routine_id, at, day, asked_by, event_key, run_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .run(user, row.id, at, today, asked.by, asked.key, run.id);
     }
+    for (const one of ended) this.runEnded(user, one);
     return run;
   }
 
@@ -948,6 +959,7 @@ export class RoutineHub {
    */
   runEnded(user: string, run: EndedRun): void {
     if (!run.routine) return;
+    if (this.#endedAtOnce) return void this.#endedAtOnce.push(run);
     const row = this.#row(user, run.routine.id);
     if (row) {
       this.#endAsked(user, row, run.id);

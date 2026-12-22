@@ -222,6 +222,15 @@ describe('the routine that goes through the notes', () => {
     await end(other.run, 'Done.');
     expect((await runTrigger(((await send('And now?')).body.run as ChatRun).id)).notes).not.toHaveProperty('look');
   });
+
+  it('does not start in a workspace from before such runs, which would let it change them; others do', async () => {
+    const [its, other] = [(await make(tidy)).body.id, (await make({ ...tidy, title: 'Plain', tidies: false })).body.id];
+    await world.runner('alice', 'folders, notes, intake');
+    expect((await world.api('POST', `/api/routines/${its}/run`, { as: 'alice' })).status).toBeLessThan(300);
+    const last = (await world.api<{ routines: Trigger[] }>('GET', '/api/routines', { as: 'alice' })).body.routines.find((r) => r.id === its)!.lastRun;
+    expect(last).toMatchObject({ ok: false, messageSaid: { code: 'chat.runner_before_look' } });
+    expect((await world.api<{ run: ChatRun }>('POST', `/api/routines/${other}/run`, { as: 'alice' })).body.run.status).toBe('running');
+  });
 });
 
 describe('how an assistant should be', () => {

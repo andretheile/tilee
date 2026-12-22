@@ -337,6 +337,8 @@ interface ChatHubOptions {
   proposals?(user: string, run: string): number;
   /** Whether the user allowed this routine: a routine's run starts only then. */
   routineAllowed?(user: string, routine: string, run: string): boolean;
+  /** Why the connected workspace cannot run this routine as it is meant, and it does not start; null when it can. */
+  routineBeyond?(user: string, routine: string): Sentence | null;
   /** A routine's own level of internet, which its user allowed; null for the user's level for routines. */
   routineInternet?(user: string, routine: string): InternetLevel | null;
   /** The levels the agent can give in the user's workspace, or null when its runner does not say. */
@@ -1388,6 +1390,11 @@ export class ChatHub {
     // may have changed it meanwhile, or it waited across the update that made routines need consent.
     if (next.origin === 'routine' && next.routine_id && this.#options.routineAllowed && !this.#options.routineAllowed(user, next.routine_id, next.id)) {
       this.#end(user, next.id, 'cancelled', runError('cancelled', say('chat.routine_not_allowed')));
+      return this.#dispatch(user, mode);
+    }
+    const beyond = next.origin === 'routine' && next.routine_id ? (this.#options.routineBeyond?.(user, next.routine_id) ?? null) : null;
+    if (beyond) {
+      this.#end(user, next.id, 'failed', runError('unavailable', beyond));
       return this.#dispatch(user, mode);
     }
     // The hub's own check before it starts a run: nothing that needs the model

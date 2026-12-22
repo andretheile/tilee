@@ -2911,6 +2911,7 @@ const LOCAL_ROUTINES = 'This board is local: routines need a hosted board, where
 function describeSchedule(s) {
   if (!isObj(s)) return 'unknown schedule';
   if (s.kind === 'every') return `every ${s.minutes} min`;
+  if (s.kind === 'monthly') return `on day ${s.day} of every month at ${s.time}`;
   if (s.kind === 'daily' && Array.isArray(s.times)) {
     const times = s.times.length > 1 ? `${s.times.slice(0, -1).join(', ')} and ${s.times.at(-1)}` : s.times.join('');
     return `daily at ${times}${Array.isArray(s.days) && s.days.length && s.days.length < 7 ? ` on ${s.days.join(',')}` : ''}`;
@@ -2968,6 +2969,7 @@ function routineWidgetLines(r) {
   if (tell.length) lines.push(`tells its result by ${tell.join(' and ')} too (the user chose it)`);
   if (wantsTell.length) lines.push(`asks to tell its result by ${wantsTell.join(' and ')}: waiting for the user to agree on the board page (routines panel)`);
   if (r.arranges === true) lines.push('arranges the board for the day (the user chose it): its runs read bin/board arrange and send the order');
+  if (r.tidies === true) lines.push('goes through the notes (the user chose it): its runs suggest what to tidy with bin/board notes clash, over and same, and change no note');
   return lines;
 }
 

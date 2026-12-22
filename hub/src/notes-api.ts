@@ -170,7 +170,9 @@ export class NotesHub {
   constructor(options: { db: DatabaseSync; now?: () => number }) {
     this.#db = options.db;
     this.#now = options.now ?? Date.now;
-    this.limit = new RateLimiter(120, 60_000, options.now);
+    // A person who goes through what is to be checked asks up to four times for each answer: the page as
+    // it was, the change, and what is shown of it again.
+    this.limit = new RateLimiter(240, 60_000, options.now);
   }
 
   wishes(user: string): AssistantWish[] {
