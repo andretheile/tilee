@@ -24,7 +24,7 @@ export function ChannelsSettings({ state, client }: { state: ClientState; client
   return (
     <div className="settings-body channels-settings" data-testid="channels-settings">
       <p className="secret-note">
-        {t('Besides the board, your assistant can reach you here. Only three things are ever sent: the answers to what you write from there, the results of the routines you choose in the routines panel, and what the assistant sends on purpose, where you allow it below.')}
+        {t('Besides the board, your assistant can reach you here. Only this is ever sent: the answers to what you write from there, the results of the routines you choose in the routines panel, questions from people you share tiles with, and what the assistant sends on purpose, where you allow it below.')}
       </p>
       {!channels.telegram && !channels.mail && !channels.device && <p className="field-hint">{t('This server has no way to reach you outside the board yet: its administrator can set up a Telegram bot or mail.')}</p>}
       {channels.telegram && <TelegramPart telegram={channels.telegram} perDay={channels.perDay} client={client} />}
@@ -44,6 +44,22 @@ function AssistantSwitch({ on, onChange, busy }: { on: boolean; onChange: (on: b
       <span className="page-switch-text">
         <span className="page-switch-name">{t('Also when the assistant wants to tell me something')}</span>
         <span className="page-switch-hint">{t('Such as a cancelled train or a reminder you asked for. It stands on the board too.')}</span>
+      </span>
+    </label>
+  );
+}
+
+/** Questions that somebody asks about a tile (AskOthers.tsx); they wait in the bell either way. */
+function AsksSwitch({ on, onChange, busy, hint }: { on: boolean; onChange: (on: boolean) => void; busy: boolean; hint: string }) {
+  return (
+    <label className="page-switch">
+      <span className="switch">
+        <input type="checkbox" aria-label={t('Questions from people I share tiles with')} checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span />
+      </span>
+      <span className="page-switch-text">
+        <span className="page-switch-name">{t('Questions from people I share tiles with')}</span>
+        <span className="page-switch-hint">{hint}</span>
       </span>
     </label>
   );
@@ -78,7 +94,7 @@ function TelegramPart({ telegram, perDay, client }: { telegram: NonNullable<Chan
       </h3>
       {/* What passes through Telegram, what the board sends there, and how it is switched off. */}
       <p className="field-hint">
-        {t('What you and your assistant write there passes through Telegram’s servers. The board sends there only the answers to what you write there, the results of routines you choose, and what the assistant tells you if you allow it; at most {max} messages a day. Unpair here to switch it off.', { max: perDay })}
+        {t('What you and your assistant write there passes through Telegram’s servers. The board sends there only the answers to what you write there, the results of routines you choose, questions from people you share tiles with, and what the assistant tells you if you allow it; at most {max} messages a day. Unpair here to switch it off.', { max: perDay })}
       </p>
       {telegram.paired ? (
         <>
@@ -86,6 +102,7 @@ function TelegramPart({ telegram, perDay, client }: { telegram: NonNullable<Chan
             <CheckIcon size={12} /> {t('Paired with a chat {when}. What you write to {bot} there goes to your assistant.', { when: telegram.since ? relativeTime(telegram.since, now) : '', bot })}
           </p>
           {telegram.topics && <p className="field-hint">{t('Each of your tile chats has a topic of its own there; what you write in General goes to the assistant of your board.')}</p>}
+          <AsksSwitch on={telegram.asks} busy={busy} hint={t('With a button for each answer. Whoever asks sees what you press.')} onChange={(on) => void act(() => client.setChannel('telegram', { asks: on }))} />
           <AssistantSwitch on={telegram.assistant} busy={busy} onChange={(on) => void act(() => client.setChannel('telegram', { assistant: on }))} />
           {confirm ? (
             <div className="secret-confirm" role="group" aria-label={t('Unpair Telegram?')}>
@@ -231,7 +248,7 @@ function DevicePart({ device, perDay, account, client }: { device: NonNullable<C
         {device.devices.length > 0 && <span className="settings-value">{t('{n} of {max} today', { n: device.sentToday, max: perDay })}</span>}
       </h3>
       <p className="field-hint">
-        {t('A notification shows the tile’s name and the first line of what is told, and passes the push service of your phone’s or browser’s maker in encrypted form. The board sends there only the results of routines you choose, the lines of tiles you send to your phone, and what the assistant tells you if you allow it; at most {max} a day. Remove a device here to switch it off.', { max: perDay })}
+        {t('A notification shows the tile’s name and the first line of what is told, and passes the push service of your phone’s or browser’s maker in encrypted form. The board sends there only the results of routines you choose, the lines of tiles you send to your phone, what waits for you and questions from people you share tiles with, unless you switch that off, and what the assistant tells you if you allow it; at most {max} a day. Remove a device here to switch it off.', { max: perDay })}
       </p>
       {device.devices.length > 0 && (
         <ul className="secret-rows" data-testid="device-list">
@@ -279,6 +296,7 @@ function DevicePart({ device, perDay, account, client }: { device: NonNullable<C
           </span>
         </label>
       )}
+      {device.devices.length > 0 && <AsksSwitch on={device.asks} busy={busy} hint={t('A press on it opens the tile, where you answer.')} onChange={(on) => void act(() => client.setChannel('device', { asks: on }))} />}
       {device.devices.length > 0 && <AssistantSwitch on={device.assistant} busy={busy} onChange={(on) => void act(() => client.setChannel('device', { assistant: on }))} />}
       {error && (
         <p className="form-error" role="alert">

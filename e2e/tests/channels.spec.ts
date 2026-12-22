@@ -2,7 +2,8 @@
 // (hub/test/telegram-stand-in.ts, started here, never Telegram), the fake runner answering the runs.
 // Settings shows what passes through Telegram before anything is switched on, a code to pair with,
 // then the chat as paired; a message written on Telegram becomes a run whose answer goes back there
-// and stands on the board with the message marked; and unpairing, in the page.
+// and stands on the board with the message marked; a question about a tile answered there with a press, and
+// its switch; and unpairing, in the page.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -87,6 +88,43 @@ test('pairing in Settings, a message from Telegram answered there and shown on t
   await expect(again).toHaveAttribute('data-state', 'unpaired');
   telegram.text(chat, 'Still there?');
   await expect.poll(() => telegram.to(chat).at(-1)?.text ?? '').toContain('this bot answers only people who paired it');
+});
+
+test('a question about a tile comes to the paired chat with a button per answer, one press answers it, and a switch keeps questions away', async ({ world, server, telegram }) => {
+  const mira = await world.user('qm', { name: 'Mira Example' });
+  await mira.page.goto('/');
+  const ref = `@${mira.handle}/echo`;
+  const theo = await world.user('qt', { name: 'Theo Example', files: () => ({ ...boardFiles(1), 'board.json': JSON.stringify({ version: 1, title: 'Board', pinned: [{ widget: ref, x: 0, y: 0, w: 4, h: 4 }] }) }) });
+  expect(await apiCall(mira.page, server, 'PUT', `/api/shares/echo/people/${theo.handle}`, { access: 'view' })).toBe(200);
+  await theo.page.goto('/settings/messages');
+  const part = theo.page.locator('dialog.settings-dialog').getByTestId('telegram-channel');
+  await part.getByRole('button', { name: 'Pair with Telegram' }).click();
+  const chat = 424_242_077;
+  telegram.text(chat, (await part.getByTestId('pairing-code').textContent())!.trim());
+  await expect(part).toHaveAttribute('data-state', 'paired');
+  await expect(part).toContainText('questions from people you share tiles with');
+  const asks = part.getByRole('checkbox', { name: 'Questions from people I share tiles with' });
+  await expect(asks).toBeChecked();
+
+  const people = (await (await mira.page.request.get(`/api/asks/${mira.handle}/echo/people`)).json()).people as { id: string }[];
+  const ask = (text: string) => apiCall(mira.page, server, 'POST', '/api/asks', { owner: mira.handle, widget: 'echo', text, answers: ['Yes', 'No'], need: 1, until: null, people: people.map(({ id }) => id) });
+  expect(await ask('Who can drive on Saturday?')).toBe(201);
+  const strip = theo.page.locator('.tile').getByTestId('tile-ask');
+  await theo.page.goto('/');
+  await expect(strip).toContainText('Who can drive on Saturday?');
+  const message = await telegram.waitFor(() => telegram.to(chat).find((m) => m.text.includes('Mira Example asks: Who can drive on Saturday?')));
+  expect(message.buttons.flat().map((button) => button.text)).toEqual(['Yes', 'No']);
+  telegram.press(chat, message, 'Yes');
+  await expect(strip).toHaveCount(0);
+  await expect.poll(() => message.text).toContain('Your answer: Yes. This is settled.');
+
+  await theo.page.goto('/settings/messages');
+  await asks.click();
+  await expect(asks).not.toBeChecked();
+  expect(await ask('And on Sunday?')).toBe(201);
+  await theo.page.goto('/');
+  await expect(strip).toContainText('And on Sunday?');
+  expect(telegram.to(chat).some((m) => m.text.includes('Sunday'))).toBe(false);
 });
 
 test('a tile’s lines to the phone: the switch in its menu, offered once Telegram is paired, on and off', async ({ world, server, telegram }) => {

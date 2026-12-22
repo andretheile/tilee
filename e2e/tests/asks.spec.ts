@@ -171,6 +171,9 @@ test('the answer can be changed until it is settled; those asked see numbers and
   await expect(hers.locator('.ask-names li')).toHaveText(['Ivy Example has not answered', 'Theo Example “Pizza”']);
   await hers.getByRole('button', { name: 'Ask again' }).click();
   await expect(hers.locator('.ask-state')).toContainText('Asked again.');
+  // Once a day: from when it goes again stands in place of the button.
+  await expect(hers).toContainText('You can ask again from ');
+  await expect(hers.getByRole('button', { name: 'Ask again' })).toHaveCount(0);
   await hers.getByRole('button', { name: 'Close this question' }).click();
   await expect(hers.locator('.ask-state')).toHaveText('Closed: 1 said “Pizza”, 1 has not answered.');
   await ivy.page.goto('/');

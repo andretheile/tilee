@@ -519,6 +519,7 @@ export class NoticeStore {
     // --- questions about a tile: asked of the account, and its own that ended.
     const asked = (ask: Ask) => ({ ask, tile: { widget: ask.ref, title: ask.title } });
     for (const { key, at, ask } of await server.asks.waiting(account)) add('waiting', key, at, { kind: 'ask', ...asked(ask) });
+    for (const { key, at, prepared } of await server.asks.preparedWaiting(account)) add('waiting', key, at, { kind: 'ask-prepared', prepared, tile: { widget: prepared.ref, title: prepared.title } });
     for (const { key, at, ask } of await server.asks.ended(account)) add('new', key, at, { kind: 'ask-ended', ...asked(ask) });
 
     // --- the account's gallery proposals that were answered.

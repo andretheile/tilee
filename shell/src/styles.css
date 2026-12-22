@@ -10834,6 +10834,16 @@ pre.routine-change-before {
   margin-top: 8px;
 }
 
+/* A prepared question's card (AskPrepared.tsx), with a second line under some of its facts. */
+.prepared-ask {
+  overflow-wrap: anywhere;
+}
+
+.prepared-ask-more {
+  display: block;
+  color: var(--board-muted);
+}
+
 /* The window that asks. */
 .ask-top {
   outline: none;
@@ -10958,6 +10968,7 @@ pre.routine-change-before {
 
 @media (pointer: coarse) {
   .ask-answers .button,
+  .chat-proposals .button,
   .tile-ask-line {
     min-height: 44px;
   }

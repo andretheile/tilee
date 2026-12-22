@@ -534,7 +534,7 @@ describe('the limits', () => {
     expect((await seen('bob', id))!.text).toBe('Who can drive?');
   });
 
-  it('10 open questions per tile, 20 sent a day, 10 a day to one person, asking again counted', async () => {
+  it('10 open questions per tile, 20 sent a day, 10 a day to one person, asking again once a day and counted', async () => {
     const people = ['bob', 'carol', 'dave'];
     const ids: string[] = [];
     for (let i = 0; i < 10; i++) ids.push(await asked('alice', [people[i % 2]!]));
@@ -545,10 +545,11 @@ describe('the limits', () => {
     const last = await asked('alice', ['bob', 'dave']);
     expect((await whom('alice')).body.people).toMatchObject([{ id: 'bob', not: 'today' }, { id: 'carol' }, { id: 'dave' }]);
     expect(codeOf(await ask('alice', ['bob']))).toBe('asked_enough');
-    for (let i = 0; i < 5; i++) expect((await world.api('POST', `/api/asks/${last}/again`, { as: 'alice' })).status).toBe(200);
+    expect((await world.api('POST', `/api/asks/${last}/again`, { as: 'alice' })).status).toBe(200);
+    expect(codeOf(await world.api('POST', `/api/asks/${last}/again`, { as: 'alice' }))).toBe('asked_again');
     expect((await notices('bob', 'ask')).find((n) => n.key.startsWith(`ask:${last}`))!.key).toBe(`ask:${last}:1`);
+    for (let i = 0; i < 4; i++) await asked('alice', ['carol']);
     expect(codeOf(await ask('alice', ['carol']))).toBe('too_many_asks');
-    expect(codeOf(await world.api('POST', `/api/asks/${last}/again`, { as: 'alice' }))).toBe('too_many_asks');
     skew = DAY + 1000;
     expect((await ask('alice', ['bob', 'carol'])).status).toBe(201);
   });
@@ -573,7 +574,7 @@ describe('an account that is deleted', () => {
     expect((await asks('alice')).map((one) => one.id).sort()).toEqual([theirs, open].sort());
     // Nobody is left who has not answered: the question ended, and its asker heard of it.
     expect(await seen('alice', open)).toMatchObject({ ending: 'settled', asked: 1, gone: 1, people: [{ id: 'bob' }] });
-    for (const table of ['asks', 'ask_people', 'ask_sent', 'ask_tile_stops', 'ask_person_stops']) expect(JSON.stringify(db.prepare(`SELECT * FROM ${table}`).all()), table).not.toContain('zach');
+    for (const table of ['asks', 'ask_people', 'ask_sent', 'ask_tile_stops', 'ask_person_stops', 'ask_prepared', 'ask_prepared_people']) expect(JSON.stringify(db.prepare(`SELECT * FROM ${table}`).all()), table).not.toContain('zach');
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     const file = path.join(world.dataDir, 'hub.sqlite');
     for (const one of [file, `${file}-wal`].filter((p) => fs.existsSync(p))) {
