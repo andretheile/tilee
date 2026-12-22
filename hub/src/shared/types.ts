@@ -2,12 +2,14 @@
 
 import type { ThemeTokens } from './theme.ts';
 import type { WidgetSetupStep } from './setup.ts';
+import type { DataChanges } from '@tilee/rules/data-changes';
 import type { JobAsk } from '@tilee/rules/job-ask';
 import type { RefreshWindow } from '@tilee/rules/refresh-window';
 import type { DeclaredSetting, SettingWords } from '@tilee/rules/project-settings';
 import { PROJECT_NAME_PATTERN, projectNameReserved } from '@tilee/rules/project-request';
 
 export type { RefreshWindow } from '@tilee/rules/refresh-window';
+export type { ChangedThings, DataChanges, ListChanges } from '@tilee/rules/data-changes';
 
 // The board's model has its home in rules/board-rules.ts, which the runner applies too.
 import {
@@ -2748,6 +2750,60 @@ export interface PutDataResponse {
  */
 export interface ChangedResponse extends DataResponse {
   error: { code: 'changed'; message: string };
+}
+
+/** A tile's earlier contents are kept this long after they were replaced, and at most so many per tile. */
+export const EARLIER_CONTENTS_DAYS = 30;
+export const EARLIER_CONTENTS_PER_TILE = 20;
+
+/**
+ * What wrote a tile's contents, by how its request signed in: a person in a browser, the run of an
+ * assistant in a chat, of a routine or of the builder, an app a person let in, a script (a tile's own or
+ * a job, also at a connector), another system (a push address, a source that publishes), or unknown:
+ * written before the hub kept it, or by a hub in local mode, which cannot tell.
+ */
+export type ContentsWriterKind = 'person' | 'assistant' | 'routine' | 'builder' | 'app' | 'script' | 'push' | 'unknown';
+
+export interface ContentsWriter {
+  kind: ContentsWriterKind;
+  /** The tile's owner, or what acts for them; false for somebody the tile is shared with, and for their assistant. */
+  own: boolean;
+  /** The person, where one is known and may be named; a tile that knows its people names them by its own id. */
+  by: DataBy;
+}
+
+/** Contents a tile had before, with the change that replaced them. The contents themselves are in no answer. */
+export interface EarlierContents {
+  id: number;
+  /** When they were stored, and what wrote them. */
+  storedAt: string;
+  writer: ContentsWriter;
+  /** The `dataVersion` the tile had when they were written; null when the hub does not know it. */
+  dataVersion: number | null;
+  /** They may have another form than the tile reads now: putting them back needs `otherVersion: true`. */
+  otherVersion: boolean;
+  /** The change that replaced them. */
+  change: {
+    /** Its first write and its last: writes of one person shortly after each other, and all of a run in a row, are one change. */
+    at: string;
+    until: string;
+    writer: ContentsWriter;
+    /** It put earlier contents back: when those had been stored. */
+    putBack: string | null;
+    /** What it changed; null when that could not be told. */
+    changes: DataChanges | null;
+  };
+}
+
+/** `GET /api/widgets/:widget/contents`: the owner's page alone. */
+export interface EarlierContentsResponse {
+  widget: string;
+  /** The version of the contents now, the `base` for putting earlier ones back; null while the tile has none. */
+  updatedAt: string | null;
+  /** The tile's `dataVersion` now. */
+  dataVersion: number | null;
+  /** The newest first. */
+  earlier: EarlierContents[];
 }
 
 export interface RuntimeError {
