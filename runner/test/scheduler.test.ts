@@ -480,3 +480,124 @@ describe('a refresh window (fake time)', () => {
     expect(sched.status().night!.nextRun).toBe(iso('2026-12-14T10:05:00Z'));
   });
 });
+
+describe('a secret the person entered (fake time)', () => {
+  const HOUR = 60 * MIN;
+  const steps = (every = HOUR): RefreshSpec => ({ ...spec('steps', every), secrets: ['WATCH_TOKEN'] });
+  /** A scheduler with a store that holds what `values` holds when a run begins. */
+  function withStore(values: Record<string, string>) {
+    const fake = fakeLauncher();
+    const secrets = {
+      redact: (text: string) => text,
+      beginRun: async (declared: readonly string[]) => ({
+        env: Object.fromEntries(declared.filter((n) => values[n] !== undefined).map((n) => [n, values[n]!])),
+        missing: declared.filter((n) => values[n] === undefined),
+        redact: (text: string) => text,
+        collect: async () => {},
+        finish: async () => [],
+      }),
+    };
+    const sched = new RefreshScheduler({ launch: fake.launch, log: memoryLogger(), onStatus: vi.fn(), secrets });
+    return { fake, sched };
+  }
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+
+  it('runs the scripts that declare it at once, says so until the run ends, and keeps their interval from there', async () => {
+    const values: Record<string, string> = {};
+    const { fake, sched } = withStore(values);
+    sched.sync(entries(steps(), spec('weather', HOUR)));
+    sched.start();
+    await settle();
+    fake.runs.forEach((r) => r.finish());
+    await settle();
+    expect(sched.status().steps).toMatchObject({ missingSecrets: ['WATCH_TOKEN'] });
+    expect(sched.status().steps!.retrying).toBeUndefined();
+
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    values.WATCH_TOKEN = 'one';
+    sched.secretEntered('WATCH_TOKEN');
+    expect(sched.status().steps).toMatchObject({ missingSecrets: ['WATCH_TOKEN'], retrying: true });
+    expect(sched.busy()).not.toBeNull();
+    await settle();
+    expect(fake.of('steps')).toHaveLength(2);
+    expect(fake.of('steps')[1]!.env.WATCH_TOKEN).toBe('one');
+    expect(fake.of('weather')).toHaveLength(1);
+    fake.of('steps')[1]!.finish();
+    await settle();
+    const status = sched.status().steps!;
+    expect(status.missingSecrets).toBeUndefined();
+    expect(status.retrying).toBeUndefined();
+    expect(status.nextRun).toBe(new Date(T0 + 5 * MIN + HOUR).toISOString());
+  });
+
+  it('a script that is running got the old values, and runs once more when it has ended', async () => {
+    const values: Record<string, string> = {};
+    const { fake, sched } = withStore(values);
+    sched.sync(entries(steps()));
+    sched.start();
+    await settle();
+    values.WATCH_TOKEN = 'one';
+    sched.secretEntered('WATCH_TOKEN');
+    sched.secretEntered('WATCH_TOKEN');
+    await settle();
+    expect(fake.runs).toHaveLength(1);
+    fake.runs[0]!.finish();
+    await settle();
+    expect(sched.status().steps).toMatchObject({ missingSecrets: ['WATCH_TOKEN'], retrying: true });
+    expect(fake.runs).toHaveLength(2);
+    fake.runs[1]!.finish({ code: 1, stderr: 'wrong token' });
+    await settle();
+    // One try, also when it fails.
+    expect(sched.status().steps).toMatchObject({ ok: false, message: 'wrong token' });
+    expect(sched.status().steps!.retrying).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(HOUR - 1);
+    expect(fake.runs).toHaveLength(2);
+  });
+
+  it('keeps the limit of two at a time, and starts nothing while the runner is about to sleep', async () => {
+    const values: Record<string, string> = {};
+    const { fake, sched } = withStore(values);
+    const list = ['a', 'b', 'c', 'd'].map((w) => ({ ...spec(w, HOUR), secrets: ['WATCH_TOKEN'] }));
+    sched.sync(entries(...list));
+    sched.start();
+    for (let i = 0; i < 2; i++) {
+      await settle();
+      fake.runs.forEach((r) => r.finish());
+    }
+    await settle();
+    expect(fake.runs).toHaveLength(4);
+    sched.pause();
+    sched.secretEntered('WATCH_TOKEN');
+    await settle();
+    expect(fake.runs).toHaveLength(4);
+    sched.resume();
+    await settle();
+    expect(fake.runs).toHaveLength(6);
+    expect(fake.maxActive()).toBe(2);
+  });
+
+  it('a script that may not start now is not started by it either', async () => {
+    const fake = fakeLauncher();
+    let over = false;
+    const sched = new RefreshScheduler({ launch: fake.launch, log: memoryLogger(), onStatus: vi.fn(), refusal: () => (over ? 'the workspace is over its allowance' : null) });
+    sched.sync(entries(steps()));
+    sched.start();
+    await settle();
+    fake.runs[0]!.finish();
+    await settle();
+    over = true;
+    sched.secretEntered('WATCH_TOKEN');
+    await settle();
+    expect(fake.runs).toHaveLength(1);
+    expect(sched.status().steps!.retrying).toBeUndefined();
+  });
+
+  it('a run that a stop of the runner took away starts after the next start', async () => {
+    const { fake, sched } = withStore({ WATCH_TOKEN: 'one' });
+    sched.seed({ steps: { ok: true, lastRun: new Date(T0 - MIN).toISOString(), lastSuccess: null, nextRun: null, message: '', missingSecrets: ['WATCH_TOKEN'], retrying: true } });
+    sched.sync(entries(steps()));
+    sched.start();
+    await settle();
+    expect(fake.runs).toHaveLength(1);
+  });
+});

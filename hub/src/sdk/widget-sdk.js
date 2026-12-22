@@ -714,6 +714,20 @@
   }
 
   /**
+   * A line's `due` as a day: a Date is the day it is for the person looking.
+   * @param {unknown} day
+   */
+  function dayText(day) {
+    if (!(day instanceof Date)) return day;
+    if (Number.isNaN(day.getTime())) return 'Invalid Date';
+    /** @param {number} n @param {number} width */
+    var padded = function (n, width) {
+      return String(n).padStart(width, '0');
+    };
+    return padded(day.getFullYear(), 4) + '-' + padded(day.getMonth() + 1, 2) + '-' + padded(day.getDate(), 2);
+  }
+
+  /**
    * @param {ReadonlyArray<BoardNowLine>} lines
    * @returns {Promise<void>}
    */
@@ -725,6 +739,7 @@
       /** @type {Record<string, unknown>} */
       var copy = { text: line.text, until: timeText(line.until) };
       if (line.from !== undefined && line.from !== null) copy.from = timeText(line.from);
+      if (line.due !== undefined && line.due !== null) copy.due = dayText(line.due);
       return copy;
     });
     return whenInitialized().then(function () {
@@ -1221,6 +1236,50 @@
   }
   window.addEventListener('click', onLinkClick, true);
   window.addEventListener('auxclick', onLinkClick, true);
+
+  // The board's own keys while the keyboard is in the tile, which the board does not see there:
+  // Escape, and Cmd+K for the chat. The tile's own use of the key wins, so the board hears of it only
+  // once the page's own listeners are through: not when one of them stopped it (`preventDefault`,
+  // `stopPropagation`), nor when Escape closed or changed anything here (a dialog, a field, the page).
+  // Only the key's name is told, never anything typed.
+  window.addEventListener('keydown', function (event) {
+    var escape = event.key === 'Escape';
+    if (!escape && !(event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k')) return;
+    if (!event.isTrusted || event.repeat || event.isComposing) return;
+    var at = /** @type {HTMLInputElement | null} */ (event.composedPath()[0] instanceof Element ? event.composedPath()[0] : null);
+    if (!escape && at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) return;
+    var layer = null;
+    try {
+      layer = document.fullscreenElement || document.querySelector(':modal, :popover-open');
+    } catch (_) {
+      layer = document.querySelector('dialog[open]');
+    }
+    if (escape && layer) return;
+    var focused = document.activeElement;
+    var value = at && at.value;
+    var changed = false;
+    /** @param {MutationRecord[]} records */
+    var look = function (records) {
+      // An attribute set to what it was (`hidden` on what is hidden already) is no change.
+      changed = changed || records.some(function (record) {
+        return record.type !== 'attributes' || /** @type {Element} */ (record.target).getAttribute(record.attributeName || '') !== record.oldValue;
+      });
+    };
+    var observer = new MutationObserver(look);
+    if (escape) observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeOldValue: true });
+    var through = false;
+    // Added now, it comes after every listener of the page's own.
+    window.addEventListener('keydown', function () {
+      through = !event.defaultPrevented;
+      if (through && !escape) event.preventDefault();
+    }, { once: true });
+    setTimeout(function () {
+      look(observer.takeRecords());
+      observer.disconnect();
+      if (!through || changed || (escape && (event.defaultPrevented || document.activeElement !== focused || (at && at.value !== value)))) return;
+      post({ type: 'board:key', key: escape ? 'Escape' : 'Meta+K' });
+    }, 0);
+  }, true);
 
   // A press on a free spot of the tile at rest (its cover view, whether or not the page marks
   // t-cover or t-detail) asks the board to open the tile. A spot is free when it is

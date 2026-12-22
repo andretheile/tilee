@@ -269,6 +269,8 @@ const SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
 const PLAYBOOK_SWEEP_MS = 30_000;
 /** How often the authorization server of apps with access takes away its expired codes, tokens and apps. */
 const OAUTH_SWEEP_MS = 10 * 60_000;
+/** How often tiles' earlier contents that are older than they are kept are deleted, also in files nobody writes to. */
+const EARLIER_SWEEP_MS = 6 * 60 * 60_000;
 export const PASSWORD_CHECKS = 2;
 
 function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions, store: DataStore, workers: HubWorkers): ServerParts {
@@ -1001,7 +1003,7 @@ interface ViteLike {
 export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   // Events are handed on in slices; all at once with the work inline (tests).
   const bus = new EventBus({ slices: !options.workersInline });
-  const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, answersBudgetBytes: options.answersBudgetBytes, now: options.now });
+  const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, answersBudgetBytes: options.answersBudgetBytes, now: options.now, log: options.log });
   // The numbers for Prometheus, counted as things happen (the workers' times, the listeners' answers).
   let metricsRef: HubMetrics | null = null;
   // Started with the hub (start), or as a task needs one before; ended with it.
@@ -1170,6 +1172,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   let libraryRun: AbortController | null = null;
   // Apps with access: what has expired is taken away from start() until close().
   let oauthSweep: NodeJS.Timeout | null = null;
+  let earlierSweep: NodeJS.Timeout | null = null;
 
   const listen = (httpServer: http.Server, port: number, host = config.host): Promise<void> =>
     new Promise((resolve, reject) => {
@@ -1343,6 +1346,9 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         oauthSweep.unref();
       }
 
+      earlierSweep = setInterval(() => void context.store.sweepEarlier(), EARLIER_SWEEP_MS);
+      earlierSweep.unref();
+
       // The collector of a tile's libraries, and the round that tries again what failed for a while.
       if (libraries.mode === 'hub') {
         libraryRun = new AbortController();
@@ -1369,6 +1375,8 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       libraries.close();
       if (oauthSweep) clearInterval(oauthSweep);
       oauthSweep = null;
+      if (earlierSweep) clearInterval(earlierSweep);
+      earlierSweep = null;
       // The tool calls of apps that wait for a run end now, before the chat closes.
       context.server?.mcpWaits?.close();
       context.server?.triggers.close();

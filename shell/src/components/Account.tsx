@@ -437,6 +437,15 @@ export function ResetPage({ code, client }: { code: string; client: BoardClient 
 
 // --- the bar's menu --------------------------------------------------------------------------
 
+/** Ends the session in this browser and leaves for the sign-in page. */
+async function signOutHere(client: BoardClient): Promise<void> {
+  try {
+    await client.signOut();
+  } finally {
+    navigate('/', { replace: true });
+  }
+}
+
 interface AccountMenuProps {
   /** The person signed in; null on a board without accounts, whose bar has a "…" button with the same menu. */
   user: string | null;
@@ -500,10 +509,7 @@ export function AccountMenu({ user, me, client, page = [], places = [], onSettin
             stays: true,
             onSelect: () => {
               setBusy(true);
-              void client.signOut().finally(() => {
-                setBusy(false);
-                navigate('/', { replace: true });
-              });
+              void signOutHere(client).catch(() => undefined).finally(() => setBusy(false));
             },
           },
         ];
@@ -650,6 +656,29 @@ function clockIn(timezone: string): string {
   } catch {
     return '';
   }
+}
+
+/** The settings' Sign out: the same act as the account menu's, where a search for "log out" finds it. */
+export function SignOutPanel({ client }: { client: BoardClient }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="settings-body">
+      <div className="settings-actions">
+        <button
+          type="button"
+          className="button button-primary"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            void signOutHere(client).catch(() => undefined).finally(() => setBusy(false));
+          }}
+        >
+          {busy && <SpinnerIcon size={13} />}
+          {t('Sign out')}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /** The settings' Time zone: the account's, which routines that run at a time of day keep. */

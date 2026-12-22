@@ -69,6 +69,8 @@ export const refreshStatusSchema = z.object({
           .optional(),
         // When the script last ended its refresh window for the day.
         windowEnded: isoTime.optional(),
+        // The script runs again because the person entered a secret it declares.
+        retrying: z.boolean().optional(),
       }),
     )
     .refine((widgets) => Object.keys(widgets).length <= 200, { error: 'at most 200 widgets' }),
@@ -91,6 +93,7 @@ export function refreshStatuses(widgets: z.infer<typeof refreshStatusSchema>['wi
     if (s.messageSaid && (s.message ?? '').length <= 500) statuses[name]!.messageSaid = s.messageSaid;
     if (s.missingSecrets && s.missingSecrets.length > 0) statuses[name]!.missingSecrets = [...new Set(s.missingSecrets)];
     if (s.windowEnded) statuses[name]!.windowEnded = new Date(s.windowEnded).toISOString();
+    if (s.retrying) statuses[name]!.retrying = true;
   }
   return statuses;
 }

@@ -10,20 +10,27 @@
 // - The size (1 MB of JSON, read no further than that), the JSON itself, the version it is based on
 //   (`base`), and the owner's storage (413 `storage_full`).
 // - Who is recorded as the one who changed it, and everyone who sees the widget hearing of it.
+// - What the data was before, kept so that the change can be undone (earlier-data.ts).
+//
+// writeValue() is the same for a write that has no body: the hub changes the data for somebody who
+// pressed something, such as putting earlier contents back (contents-api.ts).
 
 import type { Context } from 'hono';
 import type { HubContext } from './context.ts';
+import type { DataWriter } from './earlier-data.ts';
 import { apiError, changedAnswer, MAX_DATA_BYTES, readCapped } from './http.ts';
 import { dataBody, dataChanged } from './shares.ts';
 import { writerOf } from './people.ts';
 import type { BoardView, DataBy } from './shared/types.ts';
 
-interface DataWrite {
+export interface DataWrite {
   /** Whose widget it is. */
   owner: string;
   widget: string;
   /** Who is recorded as the one who changed it: a person's id, or null for a script, an agent or a push. */
   by: string | null;
+  /** What writes (auth.ts, writerOfRequest), and what it puts back when it does (contents-api.ts). */
+  writer: Pick<DataWriter, 'kind' | 'run'> & { putBack?: { storedAt: string; dataVersion: number | null } };
   /** The `updatedAt` the write is based on; undefined replaces whatever is there. */
   base?: string | null;
   /** Whether whoever gets a 409 `changed` may be told who changed the data. */
@@ -61,20 +68,35 @@ export function ownerFull({ limit }: { used: number; limit: number }): string {
   );
 }
 
+/** The `dataVersion` of a tile as `view` has it, or the other view when it is not there; null when it is in neither. */
+export async function dataVersionOf(ctx: HubContext, owner: string, widget: string, view: BoardView): Promise<number | null> {
+  for (const one of [view, view === 'draft' ? 'published' : 'draft'] as const) {
+    const widgets = (await ctx.boards.load(owner, one)).widgets;
+    if (Object.hasOwn(widgets, widget)) return widgets[widget]!.manifest.dataVersion;
+  }
+  return null;
+}
+
+/** The snapshot the right reads, held in memory until what this returns is called. */
+const holdFor = async (ctx: HubContext, write: Pick<DataWrite, 'snapshot'>): Promise<() => void> =>
+  write.snapshot && ctx.server ? ctx.server.snapshots.hold(write.snapshot.user, write.snapshot.view) : () => {};
+
+/** The writer's right as it is now, asked with its snapshot at hand: null while it holds. */
+export async function rightNow(ctx: HubContext, write: Pick<DataWrite, 'snapshot' | 'right'>): Promise<Response | null> {
+  const release = await holdFor(ctx, write);
+  try {
+    return write.right();
+  } finally {
+    release();
+  }
+}
+
 /**
  * Reads the body and writes it as the widget's data, if the right still holds then. Returns the
  * answer to send for a refusal, or what was stored.
  */
 export async function writeData(ctx: HubContext, c: Context, write: DataWrite): Promise<Response | { updatedAt: string; by: DataBy }> {
-  const hold = async (): Promise<() => void> =>
-    write.snapshot && ctx.server ? ctx.server.snapshots.hold(write.snapshot.user, write.snapshot.view) : () => {};
-  let release = await hold();
-  let early: Response | null;
-  try {
-    early = write.right();
-  } finally {
-    release();
-  }
+  const early = await rightNow(ctx, write);
   if (early) return early;
   const text = await readCapped(c.req.raw, MAX_DATA_BYTES);
   if (text === null) return apiError(c, 413, 'payload_too_large', write.tooLarge ?? 'data must be at most 1 MB of JSON');
@@ -84,8 +106,24 @@ export async function writeData(ctx: HubContext, c: Context, write: DataWrite): 
   } catch (error) {
     return apiError(c, 400, 'invalid_json', write.notJson ? write.notJson(error as Error) : `the body must be JSON: ${(error as Error).message}`);
   }
+  return store(ctx, c, write, data, JSON.stringify(data));
+}
+
+/**
+ * Writes `data` as the widget's data without a request's body: the same right, size, base and storage
+ * as a body has, and the same news to everyone who sees the widget.
+ */
+export async function writeValue(ctx: HubContext, c: Context, write: DataWrite, data: unknown): Promise<Response | { updatedAt: string; by: DataBy }> {
+  const json = JSON.stringify(data);
+  if (Buffer.byteLength(json, 'utf8') > MAX_DATA_BYTES) return apiError(c, 413, 'payload_too_large', write.tooLarge ?? 'data must be at most 1 MB of JSON');
+  return store(ctx, c, write, data, json);
+}
+
+async function store(ctx: HubContext, c: Context, write: DataWrite, data: unknown, json: string): Promise<Response | { updatedAt: string; by: DataBy }> {
+  const { putBack, ...kind } = write.writer;
+  const dataVersion = putBack ? putBack.dataVersion : await dataVersionOf(ctx, write.owner, write.widget, write.snapshot?.view ?? 'draft');
   let refusal: Response | null = null;
-  release = await hold();
+  const release = await holdFor(ctx, write);
   let writer: ReturnType<typeof writerOf>;
   let result: ReturnType<typeof ctx.store.write>;
   try {
@@ -94,8 +132,9 @@ export async function writeData(ctx: HubContext, c: Context, write: DataWrite): 
     // later yes) can name them for it. Decided once more after the body arrived, with the write, while
     // the snapshot the right reads is held.
     writer = writerOf(ctx, write.owner, write.widget, write.by);
-    result = ctx.store.write(write.owner, write.widget, JSON.stringify(data), {
+    result = ctx.store.write(write.owner, write.widget, json, {
       by: writer.store,
+      writer: { ...kind, person: write.by, dataVersion, ...(putBack ? { putBack: putBack.storedAt } : {}) },
       base: write.base,
       // At the moment of the write, after the body arrived.
       allowed: () => (refusal = write.right()) === null,
