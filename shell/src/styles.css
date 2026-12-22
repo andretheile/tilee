@@ -5333,6 +5333,7 @@ a.menu-item {
 .tile > .chat-drop {
   inset: 0;
   border-radius: inherit;
+  color: var(--board-fg);
   text-align: center;
   pointer-events: auto;
 }

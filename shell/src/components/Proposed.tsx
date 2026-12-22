@@ -265,7 +265,7 @@ export function ProposedLook({ id, client, onClose }: { id: number; client: Boar
           <>
             <p className="field-hint">{t('This is how the tile would look. Nothing you press in it here is kept.')}</p>
             <div className="tile gallery-preview" data-live="">
-              <PreviewFrame url={url} name={ref_?.name ?? tile} example={shown.data} title={title} tokens={tokens} tryIn={null} live />
+              <PreviewFrame url={url} name={ref_?.name ?? tile} example={shown.data} title={title} tokens={tokens} tryIn={null} live onEscape={() => ref.current?.close()} />
             </div>
           </>
         )}

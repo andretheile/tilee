@@ -12,14 +12,13 @@
 //
 // A tile the person has already, drawn with contents that are only proposed (Proposed.tsx, `live`), takes
 // input at once and shows its open view, as it does opened on the board: it is no stranger's code there.
-// Escape pressed in it closes the dialog it is in, as in an opened tile.
+// Escape pressed in it is told to whoever shows it, which closes, as an opened tile does.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { ShellToWidgetMessage, ThemeTokens } from '@tilee/hub/shared';
 import { guardFrame, ownWidgetVerdict, takeKeyboard } from '../focus-guard.ts';
 import { frameAddress } from '../frame-address.ts';
-import { keyFrom } from '../frames.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { previewAnswerer, type PreviewAnswerer } from '../preview.ts';
 import { CheckIcon, KeyboardIcon, TryIcon } from './icons.tsx';
@@ -99,6 +98,8 @@ interface Props {
   opens?: boolean;
   /** A tile the person has already: open and to be used at once, without "Try it". What it is told and may ask stays a preview's. */
   live?: boolean;
+  /** Escape was pressed in it, and its tile did not use the key: the page itself does not see the keys pressed in a frame. */
+  onEscape?: () => void;
 }
 
 /** The one preview of the page that is being tried, by the key of its frame. */
@@ -121,7 +122,7 @@ export function PreviewFrame(props: Props) {
   return <PreviewDocument key={useLanguage()} {...props} />;
 }
 
-function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, small = false, opens = false, live = false }: Props) {
+function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, small = false, opens = false, live = false, onEscape }: Props) {
   const ref = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const key = useId();
@@ -143,6 +144,8 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
   const loads = useRef(0);
   const staleRef = useRef(onStale);
   staleRef.current = onStale;
+  const escapeRef = useRef(onEscape);
+  escapeRef.current = onEscape;
   const [initial] = useState(() => ({ name, example }));
 
   useLayoutEffect(() => {
@@ -151,13 +154,15 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
     ready.current = false;
     loads.current = 0;
     const answerer = previewAnswerer({ name: initial.name, example: initial.example, theme: () => tokensRef.current });
-    const connection = connectPreview(frame, answerer, () => (ready.current = true), live ? () => keyFrom(ref.current, 'Escape') : undefined);
+    // Only from the frame that has the keyboard.
+    const escaped = () => document.activeElement === ref.current && escapeRef.current?.();
+    const connection = connectPreview(frame, answerer, () => (ready.current = true), escaped);
     connectionRef.current = connection;
     return () => {
       connectionRef.current = null;
       connection.stop();
     };
-  }, [initial, shown, stopped, open, live]);
+  }, [initial, shown, stopped, open]);
 
   // The keyboard arriving in the frame: the person's, while it is tried; never the frame's own doing.
   useLayoutEffect(() => {
