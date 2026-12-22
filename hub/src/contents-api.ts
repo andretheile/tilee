@@ -51,7 +51,7 @@ function isOtherVersion(kept: number | null, now: number | null): boolean {
 }
 
 /** Writes one of the earlier contents back, if the person may and nothing came between. */
-async function putBack(ctx: HubContext, c: Context<Env>, write: Omit<DataWrite, 'writer'>, id: number, secondYes: boolean): Promise<Response> {
+export async function putBack(ctx: HubContext, c: Context<Env>, write: Omit<DataWrite, 'writer'>, id: number, secondYes: boolean): Promise<Response> {
   const now = await dataVersionOf(ctx, write.owner, write.widget, write.snapshot?.view ?? 'draft');
   const kept = ctx.store.earlierContents(write.owner, write.widget, id);
   if (!kept) return apiError(c, 404, 'not_kept', 'these earlier contents are no longer kept');
@@ -110,6 +110,17 @@ export async function withStanding(ctx: HubContext, user: string, messages: read
   );
 }
 
+/** A write of a tile of the user's own, which the caller has found. */
+export const ownWrite = (ctx: HubContext, c: Context<Env>, widget: string): Omit<DataWrite, 'writer' | 'base'> => ({
+  owner: c.get('user'),
+  widget,
+  // As for any write in a browser; local mode records nobody (api.ts).
+  by: c.get('auth') === 'session' ? c.get('user') : null,
+  named: true,
+  right: () => (c.get('stillAuthorized')() ? null : authEnded(ctx, c)),
+  full: ownerFull,
+});
+
 /** `workspaceWriteRate` counts a run's undo with its other writes of data (api.ts). */
 export function registerContentsRoutes(app: Hono<Env>, ctx: HubContext, workspaceWriteRate: (c: Context<Env>) => Response | null): void {
   const limit = bodyMax(MAX_BODY_BYTES, 'the body is too large');
@@ -121,16 +132,6 @@ export function registerContentsRoutes(app: Hono<Env>, ctx: HubContext, workspac
     if (!(await ctx.boards.widgetExists(c.get('user'), name))) return apiError(c, 404, 'unknown_widget', `there is no widget "${name}" on your board`);
     return name;
   };
-
-  const ownWrite = (c: Context<Env>, widget: string): Omit<DataWrite, 'writer' | 'base'> => ({
-    owner: c.get('user'),
-    widget,
-    // As for any write in a browser; local mode records nobody (api.ts).
-    by: c.get('auth') === 'session' ? c.get('user') : null,
-    named: true,
-    right: () => (c.get('stillAuthorized')() ? null : authEnded(ctx, c)),
-    full: ownerFull,
-  });
 
   app.get('/api/widgets/:widget/contents', async (c) => {
     const widget = await ownWidget(c);
@@ -163,7 +164,7 @@ export function registerContentsRoutes(app: Hono<Env>, ctx: HubContext, workspac
   app.post('/api/widgets/:widget/contents/undo', limit, async (c) => {
     const widget = await ownWidget(c);
     if (typeof widget !== 'string') return widget;
-    return undoRun(ctx, c, ownWrite(c, widget));
+    return undoRun(ctx, c, ownWrite(ctx, c, widget));
   });
 
   app.post('/api/widgets/:widget/contents/:id/restore', limit, async (c) => {
@@ -173,7 +174,7 @@ export function registerContentsRoutes(app: Hono<Env>, ctx: HubContext, workspac
     if (!/^\d{1,15}$/.test(id)) return apiError(c, 404, 'not_kept', 'these earlier contents are no longer kept');
     const body = await readBody(c, restoreSchema);
     if (body instanceof Response) return body;
-    return putBack(ctx, c, { ...ownWrite(c, widget), base: body.base }, Number(id), body.otherVersion === true);
+    return putBack(ctx, c, { ...ownWrite(ctx, c, widget), base: body.base }, Number(id), body.otherVersion === true);
   });
 
   // "Undo that", said to the assistant. A run token reaches its own run only (auth.ts, run-paths.ts).
@@ -195,7 +196,7 @@ export function registerContentsRoutes(app: Hono<Env>, ctx: HubContext, workspac
     } else {
       if (!WIDGET_NAME_PATTERN.test(body.widget)) return apiError(c, 400, 'invalid_widget_name', 'widget is the name of a tile, or @owner/name');
       if (!(await ctx.boards.widgetExists(user, body.widget))) return apiError(c, 404, 'unknown_widget', `there is no widget "${body.widget}" on your board`);
-      write = ownWrite(c, body.widget);
+      write = ownWrite(ctx, c, body.widget);
     }
     const refused = await rightNow(ctx, write);
     if (refused) return refused;

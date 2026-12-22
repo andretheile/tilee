@@ -39,6 +39,8 @@ function parse(data: unknown): WidgetToShellMessage | null {
       return { type: 'board:open-link', url: message.url };
     case 'board:open':
       return { type: 'board:open' };
+    case 'board:file-drag':
+      return { type: 'board:file-drag' };
     // The page's own keys, by name; any other is nobody's business here.
     case 'board:key':
       if (message.key !== 'Escape' && message.key !== 'Meta+K') return null;

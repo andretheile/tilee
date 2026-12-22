@@ -1237,6 +1237,10 @@ export class MockHub {
   routineRunAnswer: ((body: unknown) => { status: number; body: unknown } | null) | null = null;
   /** The refusal of `bin/board data undo` for a widget; undone, unless a test says otherwise. */
   undoAnswer: ((widget: string) => { status: number; code: string } | null) | null = null;
+  /** What `bin/board data propose` handed over, in order. */
+  readonly proposed: Array<{ run: string; widget: unknown; base: unknown; from: unknown; data: unknown }> = [];
+  /** The answer to `bin/board data propose`: kept, with nothing it can tell of, unless a test says otherwise. */
+  proposeAnswer: ((widget: string) => { status: number; body: unknown }) | null = null;
 
   private async handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://hub');
@@ -3105,12 +3109,12 @@ export class MockHub {
 
   /**
    * What a run's token may do: the hub's list (runTokenMay, rules/run-paths.ts), and, standing in for
-   * the hub's routes, a run's own paths (suggestion, next, tell, arrange) only for that run.
+   * the hub's routes, a run's own paths (suggestion, next, tell, arrange, undo, propose) only for that run.
    */
   private runTokenAllows(method: string, path: string, run: string, user: UserState): boolean {
     const kind = this.isRoutineRun(user, run) ? 'routine' : user.chat.runs.get(run)?.mode === 'builder' ? 'builder' : 'assistant';
     if (!runTokenMay(kind, method, path)) return false;
-    const own = /^\/api\/workspace\/runs\/([^/]+)\/(?:suggestion|next|tell|arrange|undo)$/.exec(path);
+    const own = /^\/api\/workspace\/runs\/([^/]+)\/(?:suggestion|next|tell|arrange|undo|propose)$/.exec(path);
     return !own || decodeURIComponent(own[1] ?? '') === run;
   }
 
@@ -3155,6 +3159,17 @@ export class MockHub {
       const refused = this.undoAnswer?.(String(widget));
       if (refused) throw new ApiError(refused.status, refused.code, 'nothing was undone');
       this.json(res, 200, { updatedAt: new Date().toISOString(), by: null });
+      return true;
+    }
+
+    // ---- new contents for the person to take over (bin/board data propose), an assistant's run only; the mock answers with proposeAnswer
+    if ((m = /^\/api\/workspace\/runs\/([^/]+)\/propose$/.exec(path)) && method === 'POST') {
+      const run = user.chat.runs.get(decodeURIComponent(m[1] ?? ''));
+      if (!run) throw new ApiError(404, 'unknown_run', 'No such run');
+      const { widget, base, from, data } = (await this.body(req, 2 * 1024 * 1024)) as { widget?: unknown; base?: unknown; from?: unknown; data?: unknown };
+      this.proposed.push({ run: run.id, widget, base, from, data });
+      const answer = this.proposeAnswer?.(String(widget)) ?? { status: 201, body: { id: this.proposed.length, changes: null, replaced: 0, channel: null } };
+      this.json(res, answer.status, answer.body);
       return true;
     }
 

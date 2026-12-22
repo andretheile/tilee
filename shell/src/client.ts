@@ -10,6 +10,7 @@ import {
   conversationMode,
   DEFAULT_CONVERSATION,
   parseWidgetRef,
+  TILE_CHATS_MAX,
   widgetRef,
   saidOf,
   type Said,
@@ -109,6 +110,9 @@ import {
   type PageSettingsResponse,
   type PinnedEntry,
   type PostMessageResponse,
+  type ProposedContents,
+  type ProposedLookResponse,
+  type ProposedResponse,
   type UploadsResponse,
   type PublicJwk,
   type PushAddressesResponse,
@@ -353,6 +357,8 @@ export interface ClientState {
   askStops: AskStop[] | null;
   /** The user's answers to tiles that know their people, loaded with the settings. */
   peopleAnswers: PeopleAnswersResponse['answers'] | null;
+  /** Server mode: the changes of tiles the assistant proposed, as each stands. */
+  proposed: ProposedResponse | null;
   /** What the user's frames marked in their name lately. */
   markNotice: MarkNoticeState | null;
   sharedError: string | null;
@@ -539,6 +545,8 @@ export interface ClientState {
    * opens the chat on the builder with it there, and nothing is sent.
    */
   chatDraft: { text: string; n: number; to: ChatMode } | null;
+  /** Files for the message of a conversation, from a tile's menu or dropped on a tile (takeFiles): the chat attaches them, and nothing is sent. */
+  chatFiles: { conversation: Conversation; files: readonly File[]; text: string; n: number } | null;
   /** Counts the asks of a tile's or a folder's menu to show the chat (chatAbout). */
   chatAsked: number;
   /**
@@ -1251,6 +1259,8 @@ const LOADS = {
   shareLog: { path: '/api/shares/log' },
   // The `shared` and `people` events load it again with more.
   shared: { path: '/api/shared', error: 'sharedError', resync: 'loaded' },
+  // Changes of tiles proposed, taken over or answered, here or in another tab; a tile that changed since moves them too (#proposedMoved).
+  proposed: { path: '/api/proposed', event: 'proposed', on: 'always', resync: 'server' },
   // Questions about tiles: one asked, answered, settled or gone, here or by anyone they concern.
   asks: { path: '/api/asks', event: 'asks', on: 'always', resync: 'server' },
   // A tile chat opened or removed, here or in another tab.
@@ -1305,6 +1315,7 @@ function firstState(): ClientState {
     asks: null,
     askStops: null,
     peopleAnswers: null,
+    proposed: null,
     markNotice: null,
     sharedError: null,
     shareLog: null,
@@ -1378,6 +1389,7 @@ function firstState(): ClientState {
     shareAsked: null,
     tablesAndKeptStamp: 0,
     chatDraft: null,
+    chatFiles: null,
     chatAsked: 0,
     firstStepsAsked: null,
     taking: null,
@@ -1640,6 +1652,7 @@ export class BoardClient implements DataSource {
     on<{ name: string; data: unknown; updatedAt: string; by?: DataBy }>('data', ({ name, data, updatedAt, by }) => {
       this.#apply(name, { data, updatedAt, by: by ?? null });
       this.#linesFollow(name);
+      this.#proposedMoved(name);
       if (this.#state.widgetContents?.name === name) void this.loadWidgetContents();
     });
     on<WorkspaceStatus>('workspace', (workspace) => {
@@ -1692,6 +1705,7 @@ export class BoardClient implements DataSource {
     on<{ ref: string; data: unknown; updatedAt: string; by?: DataBy }>('shared-data', ({ ref, data, updatedAt, by }) => {
       this.#apply(ref, { data, updatedAt, by: by ?? null });
       this.#linesFollow(ref);
+      this.#proposedMoved(ref);
     });
 
     // Agents, sign-in and chat.
@@ -1810,6 +1824,7 @@ export class BoardClient implements DataSource {
     window.clearTimeout(this.#boardAgain);
     window.clearTimeout(this.#noticesSoon);
     this.#noticesSoon = undefined;
+    window.clearTimeout(this.#proposedSoon);
     this.#data.clear();
     this.#people.clear();
     this.#wasLive = false;
@@ -1862,6 +1877,7 @@ export class BoardClient implements DataSource {
         if (firstLoad || !this.#state.jobs) void this.loadJobs();
         if (firstLoad || !this.#state.onboarding) void this.loadOnboarding();
         if (firstLoad) void this.loadNotices();
+        if (firstLoad || !this.#state.proposed) void this.#load('proposed');
         if (firstLoad || !this.#state.asks) void this.#load('asks');
         window.clearTimeout(this.#urlTimer);
         this.#urlTimer = window.setTimeout(() => void this.refreshBoard(), URL_REFRESH_MS);
@@ -2459,6 +2475,76 @@ export class BoardClient implements DataSource {
     const ref = parseWidgetRef(tile);
     const at = ref ? `/api/shared/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.name)}` : `/api/widgets/${encodeURIComponent(tile)}`;
     await this.#call<PutDataResponse>('POST', `${at}/contents/undo`, { run, ...(otherVersion ? { otherVersion } : {}) });
+  }
+
+  // --- changes of tiles that the assistant proposed ----------------------------------------
+
+  #proposedLoads: Promise<void> | null = null;
+
+  /** How they stand now; an answer that shows one the page does not know yet asks for it. Several asks at once are one. */
+  loadProposed(): Promise<void> {
+    this.#proposedLoads ??= this.#load('proposed').finally(() => (this.#proposedLoads = null));
+    return this.#proposedLoads;
+  }
+
+  /** One that waits, with the contents it would put into the tile. */
+  lookAtProposed(id: number): Promise<ProposedLookResponse> {
+    return this.#call<ProposedLookResponse>('GET', `/api/proposed/${id}`);
+  }
+
+  /** The user takes it over: only a press of theirs calls this (Proposed.tsx). */
+  takeProposed(id: number): Promise<void> {
+    return this.#answerProposed(id, 'take');
+  }
+
+  /** Puts back what was in the tile before one that was taken over. */
+  undoProposed(id: number, otherVersion: boolean): Promise<void> {
+    return this.#answerProposed(id, 'undo', otherVersion ? { otherVersion } : {});
+  }
+
+  /** The user does not want it. */
+  refuseProposed(id: number): Promise<void> {
+    return this.#answerProposed(id, 'close', { answer: 'no' });
+  }
+
+  /**
+   * Its tile changed since: the user asks for it to be read once more, in fixed words that quote nothing
+   * of what was read. What a routine proposed, the routine reads again; else the chat it came from does,
+   * or the assistant's when that one is gone. The chat then shows it.
+   */
+  async readProposedAgain({ id, tile, conversation, routine }: ProposedContents): Promise<void> {
+    if (routine) await this.runRoutine(routine);
+    const at = routine || conversationMode(conversation) !== 'assistant' || (conversation !== 'assistant' && !this.#state.tileChats?.some((c) => c.conversation === conversation)) ? 'assistant' : conversation;
+    if (!routine) {
+      const text = t('The tile {name} changed before I took your change over. Read it from the same source again, and propose it for the tile as it is now.', { name: tile });
+      const answer = await this.#call<PostMessageResponse | ChatCommandResponse>('POST', '/api/chat/messages', { text, conversation: at, key: newKey() }, false);
+      const chat = this.#state.chats[at];
+      if (chat && !chat.messages.some((m) => m.id === answer.message.id)) this.#setChat(at, { ...chat, messages: [...chat.messages, answer.message].slice(-CHAT_KEEP) }, false);
+    }
+    await this.#answerProposed(id, 'close', { answer: 'again' });
+    this.setChatTab(at);
+    this.#set({ chatAsked: this.#state.chatAsked + 1 });
+  }
+
+  /** An answer to one, and how they all stand then; also after a refusal, which means that it stands otherwise than the page showed. */
+  async #answerProposed(id: number, how: 'take' | 'undo' | 'close', body?: unknown): Promise<void> {
+    try {
+      this.#set({ proposed: await this.#call<ProposedResponse>('POST', `/api/proposed/${id}/${how}`, body) });
+    } catch (failure) {
+      await this.#load('proposed');
+      throw failure;
+    } finally {
+      this.#loadNoticesSoon();
+    }
+  }
+
+  #proposedSoon: number | undefined;
+
+  /** The contents of a tile changed: what was proposed for it, or taken over in it, may stand otherwise now. */
+  #proposedMoved(tile: string): void {
+    if (!this.#state.proposed?.proposed.some((one) => one.tile === tile && (one.state === 'open' || one.undo))) return;
+    window.clearTimeout(this.#proposedSoon);
+    this.#proposedSoon = window.setTimeout(() => void this.#load('proposed'), 200);
   }
 
   /** Deletes the tile's earlier contents; what is in it now stays. */
@@ -3422,6 +3508,30 @@ export class BoardClient implements DataSource {
       this.#set({ chatAboutError: errorWords(error) });
     }
     this.#set({ chatAsked: this.#state.chatAsked + 1 });
+  }
+
+  /**
+   * Opens the chat about a tile (for a tile in a folder the folder's, `chat`) with `files` attached and a
+   * request in its input for the user to send. Where the account has no room for one more tile chat, the
+   * assistant's; there and in a folder's chat the request names the tile.
+   */
+  async takeFiles(tile: string, chat: { key: string; title: string }, files: readonly File[]): Promise<void> {
+    const chats = this.#state.tileChats ?? [];
+    if (chats.length >= TILE_CHATS_MAX && !chats.some((c) => c.widget === chat.key)) {
+      this.setChatTab('assistant');
+      this.#set({ chatAsked: this.#state.chatAsked + 1 });
+    } else await this.chatAbout(chat.key, chat.title);
+    const conversation = this.#state.chatTab;
+    const about = this.#state.tileChats?.find((c) => c.conversation === conversation)?.widget;
+    const text = about === tile ? t('Take this into the tile.') : t('Take this into the tile {name}.', { name: tile });
+    this.#set({ chatFiles: { conversation, files, text, n: (this.#state.chatFiles?.n ?? 0) + 1 } });
+  }
+
+  /** The chat took the files for its input: they are given once. */
+  takeChatFiles(): ClientState['chatFiles'] {
+    const given = this.#state.chatFiles;
+    if (given) this.#set({ chatFiles: null });
+    return given;
   }
 
   /** The chat panel opened or closed (Chat.tsx): opened, the conversation it shows is read. */
