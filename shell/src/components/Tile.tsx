@@ -843,7 +843,7 @@ export function SharedTile({
       data-collapsed={collapsed ? '' : undefined}
       aria-label={
         editable
-          ? t('{title}, shared by {name} (@{handle}). You can edit it', { title, name: owner.name, handle: owner.id })
+          ? t('{title}, shared by {name} (@{handle}). You can tick and add', { title, name: owner.name, handle: owner.id })
           : t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })
       }
     >
@@ -1203,12 +1203,12 @@ function audienceEditors(audience: Audience): string[] {
   return editors;
 }
 
-/** "Family can edit." or "Family and Friends can edit."; empty when nobody can. */
+/** "Family can tick and add." or "Family and Friends can tick and add."; empty when nobody can. */
 function editorsSentence(audience: Audience): string {
   const editors = audienceEditors(audience);
   if (editors.length === 0) return '';
   const who = joinAnd(editors);
-  return t('{who} can edit.', { who: `${who.charAt(0).toUpperCase()}${who.slice(1)}` });
+  return t('{who} can tick and add.', { who: `${who.charAt(0).toUpperCase()}${who.slice(1)}` });
 }
 
 /** "Shared with Theo Example, Family, everyone on this server and anyone with the link." */
