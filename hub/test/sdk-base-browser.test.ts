@@ -497,18 +497,24 @@ describe('the band a cover draws in', () => {
     await page.close();
   });
 
-  it('agrees with the frame\'s pixels under the board\'s font size (the root\'s zoom), and says nothing of an opened tile', async (ctx) => {
+  it('agrees with the frame\'s pixels under the board\'s font size (the root\'s zoom), and says nothing of an opened tile unless its page asks (`fit`)', async (ctx) => {
     if (!browser) return ctx.skip();
     // zoom 1.5: the 20 pixels of a line are 30, the padding 15.
     const { page, last } = await framed(cover('p { margin: 0; height: 20px; background: #ddd; }', '<p></p>'), { ...tokens.light, zoom: 1.5 });
     await expect.poll(last).toEqual({ top: 0, bottom: 60, more: false });
     await page.close();
-    const open = await framed(cover('p { margin: 0; height: 20px; background: #ddd; }', '<p></p>'), tokens.light, async (p) => {
-      await p.route(`${BOARD}/`, (route) => route.fulfill({ contentType: 'text/html', body: board.replace('#view=cover', '#view=open').replace('<script>', `<script>window.theme = ${JSON.stringify(tokens.light)};`) }));
-    });
+    const opened = (init: string) =>
+      framed(cover('p { margin: 0; height: 20px; background: #ddd; }', '<p></p>'), tokens.light, async (p) => {
+        await p.route(`${BOARD}/`, (route) => route.fulfill({ contentType: 'text/html', body: board.replace('#view=cover', '#view=open').replace('readOnly: false', init).replace('<script>', `<script>window.theme = ${JSON.stringify(tokens.light)};`) }));
+      });
+    const open = await opened('readOnly: false');
     await expect.poll(async () => ((await open.page.evaluate('window.said')) as { type: string }[]).some((m) => m.type === 'board:empty')).toBe(true);
     await open.page.waitForTimeout(400);
     expect(await open.extents()).toEqual([]);
     await open.page.close();
+    // The page of a public link shows the opened tile as high as what it draws.
+    const fits = await opened('readOnly: false, fit: true');
+    await expect.poll(fits.last).toEqual({ top: 0, bottom: 40, more: false });
+    await fits.page.close();
   });
 });

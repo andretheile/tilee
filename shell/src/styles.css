@@ -4113,9 +4113,49 @@ button.tile-news-text {
   font-weight: var(--fw-strong);
 }
 
+/* The name and the tile stand in the page's middle: as wide as an opened tile, a wide one's as a board. */
+.public-head,
 .public-main {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+.public-page[data-width='wide'] > :is(.public-head, .public-main) {
+  max-width: 1280px;
+}
+
+.public-page[data-width='full'] > :is(.public-head, .public-main) {
+  max-width: none;
+}
+
+.public-main {
+  container-type: size;
   flex: 1;
   min-height: 0;
+}
+
+/*
+ * As high as what the tile draws (--drawn-h, which its page says), up to the window. As on the phone's
+ * column the frame keeps the whole height, so that nothing in the tile changes size with it, and the
+ * tile is a window on it.
+ */
+.tile-public {
+  max-height: 100%;
+}
+
+.tile-public[data-fit] {
+  height: calc(var(--drawn-h) + 2 * var(--tile-edge));
+  min-height: 80px;
+}
+
+.tile-public[data-fit] > .tile-body {
+  overflow: clip;
+}
+
+.tile-public[data-fit] .widget-frame {
+  bottom: auto;
+  height: calc(100cqh - 2 * var(--tile-edge));
 }
 
 .public-status {

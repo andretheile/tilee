@@ -1159,7 +1159,7 @@
           resolve();
         });
         watchEmpty();
-        if (VIEW === 'cover') watchExtent();
+        if (VIEW === 'cover' || message.fit) watchExtent();
         break;
       case 'board:people':
         if (state.initialized) receivePeople(message.people);
