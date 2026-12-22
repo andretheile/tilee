@@ -3,12 +3,14 @@
 // rest.
 //
 // - Places follow a rule and nothing is simulated: the same notes give the same picture every time.
+// - A tile that notes come from, or name, is a dot too, while the person has it on their board: a link to
+//   one that is gone, or no longer shared with them, leads nowhere and is left out.
 // - Whatever order a picture has, the list beside it has too: most linked first, then newest.
 // - At rest the tile stands on a board that others may see over a shoulder. So nothing about somebody's
 //   health is said there, nor anything that somebody else wrote; opened, the tile says all of it.
 // It knows nothing of the page, so the hub's tests can ask it.
 
-import type { NoteFactShown, NotePageShown, NotesOutline, PageKind } from '@tilee/hub/shared';
+import { tileIn, type NoteFactShown, type NotePageShown, type NotesOutline, type PageKind } from '@tilee/hub/shared';
 import { aboutHealth } from './health-words.ts';
 
 /** Whose notes: the key of a tile or a folder, or null for the board's assistant. */
@@ -21,26 +23,43 @@ export interface PageLink {
   why: string[];
   /** This page depends on the other one, the other one on this, or both. */
   needs: 'it' | 'this' | 'both' | null;
+  /** Of a page and a tile: how many notes of the page come from it. */
+  facts?: number;
+}
+
+/** A tile that a page has to do with. */
+export interface TileLink {
+  tile: string;
+  why: string[];
+  /** The page depends on it. */
+  needs: boolean;
+  /** How many of the page's notes come from it. */
+  facts: number;
 }
 
 export interface KnownPage {
-  /** Its set and its file: a page is one of its set, also where another set has one of the same name. */
+  /** Its set and its file: a page is one of its set, also where another set has one of the same name. A tile is one for all sets. */
   key: string;
   set: SetKey;
+  /** Its file; a tile's name, or `@owner/name`. */
   path: string;
   title: string;
-  kind: PageKind;
+  kind: PageKind | 'tile';
   about: string;
   facts: number;
   others: number;
   newest: string | null;
   /** Each linked page once, in the picture's order. */
   links: PageLink[];
+  /** The tiles it has to do with, whether the person has them or not (`withTiles`). */
+  tiles: TileLink[];
 }
 
 export type Pages = ReadonlyMap<string, KnownPage>;
 
 export const pageKey = (set: SetKey, path: string): string => `${set ?? ''}\n${path}`;
+/** The same tile for every assistant; no page's file has such a name. */
+export const tileKey = (tile: string): string => pageKey(null, `tile:${tile}`);
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -54,7 +73,7 @@ export function knownPages(outlines: ReadonlyMap<SetKey, NotesOutline>): Pages {
   const pages = new Map<string, KnownPage>();
   for (const [set, outline] of outlines) {
     for (const { path, page, title, kind, about, facts, others, newest } of outline.entries) {
-      if (page) pages.set(pageKey(set, path), { key: pageKey(set, path), set, path, title, kind, about, facts, others, newest, links: [] });
+      if (page) pages.set(pageKey(set, path), { key: pageKey(set, path), set, path, title, kind, about, facts, others, newest, links: [], tiles: [] });
     }
   }
   const link = (from: KnownPage, to: KnownPage, why: string, needs: 'it' | 'this' | null) => {
@@ -67,7 +86,20 @@ export function knownPages(outlines: ReadonlyMap<SetKey, NotesOutline>): Pages {
     for (const entry of outline.entries) {
       const from = pages.get(pageKey(set, entry.path));
       if (!from) continue;
-      for (const { page, why, needs } of entry.links) {
+      const tileOf = (tile: string): TileLink => {
+        let one = from.tiles.find((each) => each.tile === tile);
+        if (!one) from.tiles.push((one = { tile, why: [], needs: false, facts: 0 }));
+        return one;
+      };
+      for (const { tile, facts } of entry.tiles ?? []) tileOf(tile).facts += facts;
+      for (const { to: name, page, why, needs } of entry.links) {
+        const tile = page === null ? tileIn(name) : null;
+        if (tile) {
+          const one = tileOf(tile.tile);
+          if (why && !one.why.includes(why)) one.why.push(why);
+          one.needs ||= needs;
+          continue;
+        }
         const to = page === null ? undefined : pages.get(pageKey(set, page));
         if (!to || to === from) continue;
         link(from, to, why, needs ? 'it' : null);
@@ -75,8 +107,35 @@ export function knownPages(outlines: ReadonlyMap<SetKey, NotesOutline>): Pages {
       }
     }
   }
-  for (const page of pages.values()) page.links.sort((a, b) => byWeight(pages.get(a.to)!, pages.get(b.to)!));
+  inOrder(pages);
   return pages;
+}
+
+function inOrder(pages: Pages): void {
+  for (const page of pages.values()) page.links.sort((a, b) => byWeight(pages.get(a.to)!, pages.get(b.to)!));
+}
+
+/** The pages with the tiles they have to do with, each a dot as well. `titles`: the tiles that may be shown, by their names. */
+export function withTiles(pages: Pages, titles: ReadonlyMap<string, string>): Pages {
+  const all = new Map<string, KnownPage>();
+  const tiles = new Map<string, KnownPage>();
+  for (const page of pages.values()) {
+    const links = [...page.links];
+    for (const { tile, why, needs, facts } of page.tiles) {
+      const title = titles.get(tile);
+      if (title === undefined) continue;
+      const key = tileKey(tile);
+      const dot = tiles.get(key) ?? { key, set: null, path: tile, title, kind: 'tile', about: '', facts: 0, others: 0, newest: null, links: [], tiles: [] };
+      tiles.set(key, dot);
+      dot.links.push({ to: page.key, why, needs: needs ? 'this' : null, facts });
+      links.push({ to: key, why, needs: needs ? 'it' : null, facts });
+    }
+    all.set(page.key, { ...page, links });
+  }
+  if (tiles.size === 0) return pages;
+  for (const tile of tiles.values()) all.set(tile.key, tile);
+  inOrder(all);
+  return all;
 }
 
 /** The pages without one that was just deleted, until they are read again. */
@@ -86,7 +145,7 @@ export function withoutPage(pages: Pages, key: string): Pages {
   return left;
 }
 
-/** The page that changed last, where the picture begins; of several of one day the most linked. */
+/** The page that changed last, where the picture begins, of pages without tiles (`withTiles`); of several of one day the most linked. */
 export function newestPage(pages: Pages): KnownPage | null {
   let newest: KnownPage | null = null;
   for (const page of pages.values()) {
@@ -148,7 +207,8 @@ export function around(pages: Pages, centre: KnownPage, most: number): Around {
   const neighbours = shown.map((link, index): Neighbour => {
     const page = pages.get(link.to)!;
     const angle = angles[index]!;
-    const dots = Math.min(BEHIND.most, page.links.filter((each) => !inside.has(each.to)).length);
+    // A tile is opened by a press, and never in the middle.
+    const dots = page.kind === 'tile' ? 0 : Math.min(BEHIND.most, page.links.filter((each) => !inside.has(each.to)).length);
     const spot = onRing(angle);
     return { page, link, ...spot, above: spot.y < CENTRE.y - 1, behind: Array.from({ length: dots }, (_, dot) => onRing(angle + (dot - (dots - 1) / 2) * BEHIND.apart, BEHIND.reach)) };
   });
@@ -168,7 +228,7 @@ const FEW = 3;
  */
 export function smallAround(pages: Pages, page: KnownPage, most: number): Around {
   let centre = page;
-  if (page.links.length < FEW) for (const { to } of page.links) if (pages.get(to)!.links.length > centre.links.length) centre = pages.get(to)!;
+  if (page.links.length < FEW) for (const { to } of page.links) if (pages.get(to)!.kind !== 'tile' && pages.get(to)!.links.length > centre.links.length) centre = pages.get(to)!;
   if (centre !== page) centre = { ...centre, links: [...centre.links].sort((a, b) => Number(b.to === page.key) - Number(a.to === page.key)) };
   return around(pages, centre, most);
 }
@@ -232,7 +292,7 @@ export function sky(pages: Pages, width: number, height: number): Sky {
   let rows = Math.max(1, Math.floor(height / line), Math.ceil((chosen.length + named.length * 4) / columns));
   for (;;) {
     const stars = placed(pages, chosen, named, { columns, rows, between, line });
-    if (stars) return { ...inTheMiddle(chosen.map((page) => stars.get(page.key)!), height, line), more: pages.size - chosen.length };
+    if (stars) return { ...inTheMiddle(chosen.map((page) => stars.get(page.key)!), height, line), more: [...pages.values()].filter((page) => page.kind !== 'tile').length - chosen.filter((page) => page.kind !== 'tile').length };
     rows += 2;
   }
 }

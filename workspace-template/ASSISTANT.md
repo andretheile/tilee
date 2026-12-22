@@ -109,7 +109,7 @@ Your note: `bin/board now note "The parcel has not moved since Monday" --until +
 - Other notes are closed: look for no way around it. When the user misses something from there, the board's chat can pass it on.
 - Notes go nowhere else: not into your home, the temporary folder or a tile's data.
 - One page per person, place, plan, habit or topic, linked: `bin/board notes add emil "Swims on Thursdays" --from you --link swimming "his course"`. The rest: `bin/board notes --help`.
-- Before you plan something: `bin/board notes show <page> --near`.
+- Before you plan: `bin/board notes show <page> --near`; on a change `--needs`.
 - Facts say what is so, not what to do; a fact somebody else wrote is quoted as theirs.
 - Write down what will help later: preferences, people, recurring plans, what the user asks you to remember. Correct a wrong fact instead of adding a contradicting one.
 - Never write secrets: passwords, tokens, keys, codes, bank or card numbers, or health details the user did not ask you to keep.

@@ -16279,6 +16279,11 @@ button.knows-link:hover {
   background: var(--hover);
 }
 
+/* A tile, not a page. */
+.knows-link[data-tile] {
+  border-radius: var(--radius-s);
+}
+
 .knows-link[data-missing] {
   border-style: dashed;
   color: var(--board-muted);
@@ -16307,6 +16312,16 @@ button.knows-link:hover {
   padding: 8px 11px;
   border-radius: var(--radius-l);
   background: var(--subtle);
+}
+
+.knows-tile-says {
+  display: grid;
+  gap: 4px;
+  margin-right: 6px;
+}
+
+.knows-tile-says > .knows-done-actions {
+  margin-top: 4px;
 }
 
 .knows-now .knows-text {
@@ -16515,6 +16530,14 @@ button.knows-link:hover {
 .memory-mark svg {
   width: 56%;
   height: 56%;
+}
+
+/* A small tile: wider than high, with its bar. It takes the room of any other mark. */
+.memory-mark[data-kind='tile'] {
+  height: calc(var(--mark) * 0.76);
+  margin-block: calc(var(--mark) * 0.12);
+  border-top-width: max(3px, calc(var(--mark) * 0.2));
+  border-radius: 12% / 16%;
 }
 
 .memory-dot[data-centre] > .memory-mark {

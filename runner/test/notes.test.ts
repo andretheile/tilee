@@ -120,6 +120,16 @@ describe('what a run that only looks through the notes changes', () => {
     expect(fs.existsSync(s.stateFile)).toBe(false);
   });
 
+  it('does not take the name of another page that is still to come back', async () => {
+    const s = setup({ 'board/a/nora.md': 'Nora', 'board/nora-put-back.md': 'Mine' });
+    await s.look().keep();
+    fs.rmSync(s.at('board/nora-put-back.md'));
+    fs.rmSync(s.at('board/a'), { recursive: true });
+    fs.writeFileSync(s.at('board/a'), 'a file by its name');
+    expect(await s.look().putBack()).toEqual(['memory/board/']);
+    expect([s.read('board/nora-put-back.md'), s.read('board/nora-put-back-2.md')]).toEqual(['Mine', 'Nora']);
+  });
+
   it('is not put back twice by a runner that stopped before it had them all; a file of the runner\'s that is none is let be', async () => {
     const s = setup({ 'board/a/index.md': 'A', 'board/b/index.md': 'B' });
     await s.look().keep();

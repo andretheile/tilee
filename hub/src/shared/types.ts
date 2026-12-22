@@ -20,6 +20,7 @@ import type { TileKind } from '@tilee/rules/tile-kinds';
 export { hasOwnPage, tileKind, tileReach, type TileKind, type TileReach } from '@tilee/rules/tile-kinds';
 
 export type { CheckedNote, NoteChange, NoteCheck as NoteQuestion, NoteChecks, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind } from '@tilee/rules/note-types';
+export { stampOf, thingIn, tileIn, type Thing, type TileAddress } from '@tilee/rules/note-tiles';
 
 // The board's model has its home in rules/board-rules.ts, which the runner applies too.
 import {

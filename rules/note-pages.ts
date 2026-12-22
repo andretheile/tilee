@@ -19,7 +19,8 @@
 //   comes from, the first characters of the run that wrote it, and `other` when somebody else wrote it:
 //   or `ok:` and the hash of its words, once the person said that those are right.
 // - `[[page|why]]` links a fact with a page, and `needs [[page|why]]` says that it depends on it. The
-//   link belongs to the fact and goes with it. `[[@handle/p-…|why]]` names somebody else's page.
+//   link belongs to the fact and goes with it. `[[@handle/p-…|why]]` names somebody else's page, and
+//   `[[tile:shifts|why]]` a tile (note-tiles.ts), as a fact's source may.
 //
 // The reader takes whatever it finds: a file without a head, a line without a mark and a link to
 // nowhere are shown, never lost. `repaired` puts a page right, at its next change. An id is random,
@@ -35,6 +36,7 @@ import {
   NOTE_LIMITS, NOTE_PATH_MAX, PAGE_KINDS,
   type CheckedNote, type FactRef, type NoteCheck, type NoteFact, type NoteLink, type NotePage, type NotePart, type PageKind,
 } from './note-types.ts';
+import { tileIn } from './note-tiles.ts';
 import { CONTROL_OR_BIDI } from './text.ts';
 
 export * from './note-types.ts';
@@ -43,10 +45,10 @@ export * from './note-types.ts';
 export const PAGE_NAME = /^[a-z0-9][a-z0-9-]{0,59}$/;
 
 /** Where a fact comes from: an address, or null when the line does not say. */
-const SOURCE = /^(?:you|corrected|mail|calendar|web|tile:(?:@[a-z0-9][a-z0-9_-]{0,39}\/)?[a-z0-9][a-z0-9-]{0,39}|table:[A-Za-z_][A-Za-z0-9_.]{0,127}|file:[^\s<>]{1,300}|service:[a-z0-9][a-z0-9-]{0,39})$/;
+const SOURCE = /^(?:you|corrected|mail|calendar|web|table:[A-Za-z_][A-Za-z0-9_.]{0,127}|file:[^\s<>]{1,300}|service:[a-z0-9][a-z0-9-]{0,39})$/;
 
 export function isSource(value: string): boolean {
-  return SOURCE.test(value);
+  return SOURCE.test(value) || tileIn(value) !== null;
 }
 
 /**
@@ -430,7 +432,7 @@ export function markedNote(files: readonly CheckedFile[], ref: NoteRef): Checked
 
 /** Whether somebody else wrote it, and the person has not said that it is right. */
 export const isUnconfirmed = (fact: NoteFact, theirs: ReadonlySet<string> = new Set()): boolean =>
-  (fact.other || fromOthers(fact.source) || (fact.source !== null && fact.source.startsWith('tile:') && theirs.has(fact.source.slice('tile:'.length)))) && fact.confirmed !== true;
+  (fact.other || fromOthers(fact.source) || theirs.has(tileIn(fact.source)?.tile ?? '')) && fact.confirmed !== true;
 
 /** All that the person has to decide about these notes: what disagrees first, then the other suggestions, then what somebody else wrote (`theirs`: the tiles that others may change too). */
 export function checksOf(files: readonly CheckedFile[], marks: readonly NoteMark[], theirs?: ReadonlySet<string>): NoteCheck[] {
