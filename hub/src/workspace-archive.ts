@@ -465,7 +465,7 @@ export function exportAccountArchive(
   const sessions = options.withLogins
     ? (db.prepare('SELECT conversation, session, fresh FROM chat_sessions WHERE user_id = ? ORDER BY conversation').all(account) as { conversation: string; session: string; fresh: number }[])
     : [];
-  const tileChats = db.prepare('SELECT widget, title, created_at FROM tile_chats WHERE user_id = ? ORDER BY created_at, widget').all(account) as {
+  const tileChats = db.prepare('SELECT widget, title, created_at FROM tile_chats WHERE user_id = ? ORDER BY created_at, rowid').all(account) as {
     widget: string;
     title: string;
     created_at: string;

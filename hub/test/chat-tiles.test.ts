@@ -67,6 +67,9 @@ describe('opening a tile chat', () => {
     // A tile in a folder talks in the folder's chat.
     expect((await open('extra', 'Extra')).body.tileChat).toMatchObject({ conversation: 'assistant:todo', title: 'Daily things' });
     expect((await list()).map((t) => t.widget)).toEqual(['todo', 'notes']);
+    // Also when both were opened in the same millisecond.
+    db().prepare("UPDATE tile_chats SET created_at = '2026-12-01T00:00:00.000Z'").run();
+    expect((await list()).map((t) => t.widget)).toEqual(['todo', 'notes']);
     expect(await list('bob')).toEqual([]);
     // Workspace and run tokens never reach these paths.
     expect((await world.api('GET', '/api/chat/tiles', { token: 'alice' })).status).toBe(403);

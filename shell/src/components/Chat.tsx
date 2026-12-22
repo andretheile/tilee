@@ -56,7 +56,7 @@ import { OfferCards } from './OfferCards.tsx';
 import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
 import { PlaybooksChanged } from './Playbooks.tsx';
 import { ContentsChanged } from './ChatContents.tsx';
-import { ChatTopics } from './ChatTopics.tsx';
+import { AT_END, ChatTopics } from './ChatTopics.tsx';
 import {
   AgentIcon,
   AlertIcon,
@@ -937,6 +937,8 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
   const failedFiles = files.some((f) => f.state === 'failed');
   const readyFiles = files.filter((f) => f.state === 'ready' && f.id);
   const atBottom = useRef(true);
+  // Where the conversation stood when the page last put it there or heard of the person's scrolling.
+  const stood = useRef<{ top: number; height: number; view: number } | null>(null);
   // What a run proposes for a project's setting stands under its answer: the list of projects carries it.
   const projectsLoaded = state.projects !== null;
   useEffect(() => {
@@ -1071,21 +1073,33 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
     setAttachError(onAttach(list));
   };
 
-  // Follow the conversation while the user is at its end.
+  // Follow the conversation while the user is at its end. The browser tells of a scroll only with the
+  // next frame: one that stands higher than it was left has been scrolled up just now, and stays. What
+  // it lost in height, or its view gained, moves it up too without anyone scrolling.
+  const follow = useCallback(() => {
+    const log = logRef.current;
+    if (!log || !atBottom.current) return;
+    const was = stood.current;
+    if (was) {
+      const byItself = Math.max(0, was.height - log.scrollHeight) + Math.max(0, log.clientHeight - was.view);
+      if (was.top - log.scrollTop - byItself >= AT_END) {
+        atBottom.current = false;
+        return;
+      }
+    }
+    log.scrollTop = log.scrollHeight;
+    stood.current = { top: log.scrollTop, height: log.scrollHeight, view: log.clientHeight };
+  }, []);
   const run = chat?.run ?? null;
   useLayoutEffect(() => {
-    const log = logRef.current;
-    if (log && atBottom.current) log.scrollTop = log.scrollHeight;
-  }, [chat?.messages.length, run?.text, run?.activity.length, run?.id]);
+    follow();
+  }, [follow, chat?.messages.length, run?.text, run?.activity.length, run?.id]);
   // What comes after the message that brought it (a routine's card, a proposal, the offers with their
   // previews) grows the conversation later: while the person is at its end, the end follows, so that the
   // new card stands whole above the composer, its buttons included. Scrolled up, nothing moves.
   useEffect(() => {
     const log = logRef.current;
     if (!log) return;
-    const follow = () => {
-      if (atBottom.current) log.scrollTop = log.scrollHeight;
-    };
     const sizes = new ResizeObserver(follow);
     const watch = () => {
       sizes.disconnect();
@@ -1102,7 +1116,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
       sizes.disconnect();
       added.disconnect();
     };
-  }, []);
+  }, [follow]);
 
   // What the input holds right now, and the message that is on its way to the hub. The user may go
   // on typing while a message is on its way: what they write then is theirs and never cleared, and
@@ -1355,7 +1369,8 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
           }
           onScroll={(event) => {
             const el = event.currentTarget;
-            atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+            atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < AT_END;
+            stood.current = { top: el.scrollTop, height: el.scrollHeight, view: el.clientHeight };
           }}
         >
           {!chat ? (
