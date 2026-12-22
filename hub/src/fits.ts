@@ -536,6 +536,8 @@ export class FitHub {
       if (enabled === 0) continue;
       const reads = JSON.parse(tiles) as StoredTile[];
       if (places !== null && !reads.some(({ tile }) => places.has(this.#place(user, tile)))) continue;
+      // The loop is given back before each: twenty rules over full lists take a while.
+      await new Promise((resolve) => setImmediate(resolve));
       const found: (StoredTile | null)[] = [];
       for (const { tile } of reads) found.push(await board.tile(tile));
       if (this.#closed) return;
@@ -548,8 +550,6 @@ export class FitHub {
       if (row.watched === 0) continue;
       said.add((JSON.parse(row.rule) as FitRule).each.tile);
       if (after.unchecked !== after.was) notices = true;
-      // The loop is given back: twenty rules over full lists take a while.
-      await new Promise((resolve) => setImmediate(resolve));
     }
     if (this.#closed) return;
     if (listChanged) this.#publish(user);
