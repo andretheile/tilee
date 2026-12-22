@@ -128,14 +128,15 @@ function apple(state) {
     if (url.pathname.endsWith('/webasseturls')) {
       return json({ items: Object.fromEntries(body.photoGuids.flatMap((guid) => ['small', 'large'].map((s) => [`${s}-${guid}`, { url_location: 'cvws.icloud-content.com', url_path: `/${guid}/${s}.JPG?o=x` }]))) });
     }
-    if (url.hostname === 'cvws.icloud-content.com') return new Response(png(10, 20, 30));
+    // Each photo's bytes end with its name, so that a test can say which one a place holds.
+    if (url.hostname === 'cvws.icloud-content.com') return new Response(Buffer.concat([png(10, 20, 30), Buffer.from(url.pathname.split('/')[1])]));
     return new Response('', { status: 500 });
   };
 }
 
 /** A tile: its data as it was last stored, and the hub's pictures of it. `give(key)` may refuse. */
 function tile(data = null) {
-  const t = { data, stored: [], pictures: new Map(), given: [], refuse: null };
+  const t = { data, stored: [], pictures: new Map(), given: [], refuse: null, every: null };
   t.store = async (value) => {
     t.data = JSON.parse(JSON.stringify(value));
     t.stored.push(t.data);
@@ -153,7 +154,10 @@ function tile(data = null) {
   };
   t.photos = () => [...t.pictures].filter(([, bytes]) => bytes).map(([key]) => key).sort();
   t.shown = () => t.data.photos.map((p) => p.key).sort();
-  t.sync = (link, state, now = T0) => sync({ link, data: t.data, zone: 'Europe/Berlin', now, send: apple(state), store: t.store, give: t.give });
+  /** What the places hold, as the days of their photos (the stand-in's PHOTO-n is of n days after 1 January 2025). */
+  t.held = () => Object.fromEntries(t.photos().map((key) => [key, new Date(Date.parse('2025-01-01T11:00:00Z') + Number(/PHOTO-(\d+)$/.exec(t.pictures.get(key).toString('latin1'))[1]) * DAY).toISOString().slice(0, 10)]));
+  t.said = () => Object.fromEntries(t.data.photos.map((p) => [p.key, p.day]).sort());
+  t.sync = (link, state, now = T0) => sync({ link, data: t.data, zone: 'Europe/Berlin', now, every: t.every, send: apple(state), store: t.store, give: t.give });
   return t;
 }
 
@@ -362,6 +366,79 @@ describe('the photos script keeps the tile in line with its album', () => {
     assert.equal(t.data.album.count, 60);
   });
 
+  describe('when a person puts earlier contents back, while the pictures stay as they are', () => {
+    const HALF = HOUR / 2;
+    const [a, b, c, d] = album(4);
+    /** A tile whose album held a and b, then c and b (and d, when `more`), and whose first contents are put back. */
+    const putBack = async (more = []) => {
+      const t = tile();
+      t.every = HALF;
+      await t.sync(NEW_LINK, { photos: [a, b] });
+      const earlier = t.data;
+      await t.sync(NEW_LINK, { photos: [c, b, ...more] }, T0 + HALF);
+      assert.deepEqual(t.held(), t.said());
+      t.data = earlier;
+      assert.notDeepEqual(t.held(), t.said(), 'the contents name another photo than the place holds');
+      return t;
+    };
+
+    it('the next refresh puts every photo right', async () => {
+      const t = await putBack();
+      await t.sync(NEW_LINK, { photos: [a, b] }, T0 + 2 * HALF);
+      assert.deepEqual(Object.values(t.said()).sort(), ['2025-01-02', '2025-01-03']);
+      assert.deepEqual(t.held(), t.said());
+    });
+
+    it('a place that the contents do not name is emptied too', async () => {
+      const t = await putBack([d]);
+      assert.equal(t.photos().length, 3);
+      await t.sync(NEW_LINK, { photos: [a, b] }, T0 + 2 * HALF);
+      assert.equal(t.photos().length, 2);
+      assert.deepEqual(t.held(), t.said());
+    });
+
+    it('an album that cannot be read just then leaves the doubt, and the photos, for the refresh after it', async () => {
+      const t = await putBack();
+      const shown = t.said();
+      for (const n of [2, 3]) {
+        await t.sync(NEW_LINK, { photos: [a, b], answer: () => new Response('', { status: 503 }) }, T0 + n * HALF);
+        assert.deepEqual([t.said(), t.data.unsure, t.data.album.problem.code], [shown, true, 'http']);
+      }
+      await t.sync(NEW_LINK, { photos: [a, b] }, T0 + 4 * HALF);
+      assert.deepEqual(t.held(), t.said());
+      assert.equal(t.data.unsure, undefined);
+    });
+
+    it('put back too soon to be noticed, it is right again the next day', async () => {
+      const t = await putBack();
+      await t.sync(NEW_LINK, { photos: [a, b] }, T0 + HALF + 60_000);
+      assert.notDeepEqual(t.held(), t.said());
+      await t.sync(NEW_LINK, { photos: [a, b] }, T0 + DAY);
+      assert.deepEqual(t.held(), t.said());
+    });
+
+    it('a run that is cut short names every place that may hold another photo', async () => {
+      const t = await putBack([d]);
+      let given = 0;
+      t.refuse = () => (given++ ? 'refused' : null);
+      await t.sync(NEW_LINK, { photos: [a, b] }, T0 + 2 * HALF);
+      for (const key of t.photos()) assert.ok(key in t.data.kept, `${key} holds a photo`);
+      t.refuse = null;
+      await t.sync(NEW_LINK, { photos: [a, b] }, T0 + 3 * HALF);
+      assert.equal(t.photos().length, 2);
+      assert.deepEqual(t.held(), t.said());
+    });
+
+    it('and without that, a refresh half an hour later fetches nothing again', async () => {
+      const t = tile();
+      t.every = HALF;
+      await t.sync(NEW_LINK, { photos: [a, b] });
+      t.given = [];
+      await t.sync(NEW_LINK, { photos: [a, b] }, T0 + HALF + 90_000);
+      assert.deepEqual(t.given, []);
+    });
+  });
+
   it('another album: every photo of the one before is gone', async () => {
     const t = tile();
     await t.sync(NEW_LINK, { photos: album(20) });
@@ -506,6 +583,23 @@ describe('the photos scripts on the command line', () => {
     const again = await run(ws, 'refresh.mjs', { env: { PHOTOS_ALBUM_LINK: OLD_LINK } });
     assert.deepEqual([again.code, again.err], [0, '']);
     assert.deepEqual(ws.data().photos, data.photos);
+  });
+
+  it('a refresh fetches the photos again when the data is older than the tile\'s own refresh interval explains', async () => {
+    // A zone where it is around noon now: an hour ago is the same day there.
+    const west = new Date().getUTCHours() - 12;
+    const env = { PHOTOS_ALBUM_LINK: OLD_LINK, BOARD_TIME_ZONE: `Etc/GMT${west < 0 ? '-' : '+'}${Math.abs(west)}` };
+    for (const [every, fetched] of [['30m', true], ['6h', false]]) {
+      const ws = workspace('en');
+      assert.equal((await run(ws, 'connect.mjs', { env, lines: [OLD_LINK] })).code, 0);
+      fs.writeFileSync(path.join(ws.dir, 'widgets', 'photos', 'widget.json'), JSON.stringify({ refresh: { command: './refresh.mjs', every } }));
+      fs.writeFileSync(path.join(ws.dir, 'data.json'), JSON.stringify({ ...ws.data(), refreshedAt: new Date(Date.now() - HOUR).toISOString() }));
+      for (const key of ws.pictures()) fs.rmSync(path.join(ws.dir, 'pictures', key));
+      const again = await run(ws, 'refresh.mjs', { env });
+      assert.deepEqual([again.code, again.err], [0, '']);
+      assert.deepEqual(ws.pictures(), fetched ? [...KEYS] : [], every);
+      assert.deepEqual(ws.data().photos.map((p) => p.key).sort(), ['p01', 'p02']);
+    }
   });
 
   it('refuses what is no album, and one it cannot read, in the person\'s language, without saying the link, and changes nothing', async () => {

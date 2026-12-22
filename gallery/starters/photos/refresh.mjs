@@ -26,10 +26,17 @@
 // not among today's, is replaced by another one or by a blank picture, those that left the album
 // first. `kept` in the data names every place that holds a photo, or may hold one ('', written before
 // a photo is given), so that a run that is cut short leaves none behind unnoticed.
+//
+// `kept` is this script's own note: the board does not tell a script what its pictures are. It relies
+// on nobody but this script writing the data, and that does not always hold: a person can put a tile's
+// earlier contents back, and the pictures stay as they are. Such contents carry the `refreshedAt` of
+// their time, so the note is believed only while it is of today and no older than one and a half
+// refresh intervals (`believed`). Otherwise every place may hold anything, and all photos of the day
+// are fetched again. Contents put back within that time go unnoticed until the next day at most.
 
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -460,6 +467,14 @@ export function placesOf(data) {
   return { kept, shown };
 }
 
+/** Whether the data can be taken as the last word on what the places hold (see the top). `every` is the time between refreshes, null when unknown. */
+export function believed(data, { now, zone, every = null }) {
+  if (!isObject(data) || data.example === true) return true; // it names no place, and nothing is shown
+  const at = Date.parse(data.refreshedAt);
+  if (data.unsure === true || !(at <= now) || dayIn(at, zone) !== dayIn(now, zone)) return false;
+  return every === null || now - at <= 1.5 * every;
+}
+
 const inOrder = (photos) => [...photos].sort((a, b) => ((a.day ?? '') < (b.day ?? '') ? -1 : (a.day ?? '') > (b.day ?? '') ? 1 : a.id < b.id ? -1 : 1));
 
 /**
@@ -467,12 +482,14 @@ const inOrder = (photos) => [...photos].sort((a, b) => ((a.day ?? '') < (b.day ?
  * are missing into free places and blanks what is left over. `store(data)` stores the tile's data and
  * `give(key, bytes)` keeps a picture and says 'kept', 'unreadable' (this one the board cannot read)
  * or 'refused' (it takes no more now). An album that cannot be read leaves the photos as they are,
- * with `album.problem` saying why. Returns `{ album, data, waiting }`, `waiting` the photos of today
+ * with `album.problem` saying why, and `unsure` when they were in doubt. `every` is the time between
+ * refreshes in milliseconds. Returns `{ album, data, waiting }`, `waiting` the photos of today
  * still to come.
  */
-export async function sync({ link, data, zone = 'UTC', now = Date.now(), send, store, give, started = Date.now(), album }) {
+export async function sync({ link, data, zone = 'UTC', now = Date.now(), send, store, give, started = Date.now(), album, every }) {
   const iso = new Date(now).toISOString();
-  const { kept, shown } = placesOf(data);
+  const { kept: noted, shown } = placesOf(data);
+  const sure = believed(data, { now, zone, every });
   const before = isObject(data) && data.example !== true && isObject(data.album) ? data.album : null;
   const said = (code, status) => ({ code, ...(status ? { status } : {}), since: before?.problem?.code === code && typeof before.problem.since === 'string' ? before.problem.since : iso });
   album ??= await readAlbum(link, { send });
@@ -487,7 +504,8 @@ export async function sync({ link, data, zone = 'UTC', now = Date.now(), send, s
     const next = {
       album: { title: before?.title ?? '', count: before?.count ?? 0, readAt: before?.readAt ?? null, problem },
       photos: shown,
-      kept,
+      kept: noted,
+      ...(sure ? {} : { unsure: true }),
       refreshedAt: iso,
       setup: { add: true },
     };
@@ -495,11 +513,12 @@ export async function sync({ link, data, zone = 'UTC', now = Date.now(), send, s
     return { album, data: next, waiting: 0 };
   }
 
+  const kept = sure ? noted : Object.fromEntries(KEYS.map((key) => [key, '']));
   const today = photosOfDay(album.photos, dayIn(now, zone));
   const chosen = new Map(today.map((p) => [p.id, p]));
   const inAlbum = new Set(album.photos.map((p) => p.id));
   const entry = (p, key) => ({ key, id: p.id, day: p.taken === null ? null : dayIn(p.taken, zone), ...(p.caption ? { caption: p.caption } : {}) });
-  const photos = shown.filter((s) => chosen.has(s.id)).map((s) => entry(chosen.get(s.id), s.key));
+  const photos = (sure ? shown : []).filter((s) => chosen.has(s.id)).map((s) => entry(chosen.get(s.id), s.key));
   const missing = today.filter((p) => !photos.some((s) => s.id === p.id));
   const staying = new Set(photos.map((s) => s.key));
   let waiting = missing.length;
@@ -522,8 +541,9 @@ export async function sync({ link, data, zone = 'UTC', now = Date.now(), send, s
     if (answer === 'refused') refused = true;
     return answer;
   };
-  // Blank at once: a photo that left the album, and a place that gets no other photo.
-  const blank = new Set([...leaving.filter((key) => !inAlbum.has(kept[key])), ...leaving.slice(waiting)]);
+  // Blank at once: a photo that left the album, and a place that gets no other photo. In doubt only
+  // the latter: every other place gets its photo in this run or stays noted as one that may hold any.
+  const blank = new Set([...leaving.filter((key) => sure && !inAlbum.has(kept[key])), ...leaving.slice(waiting)]);
   for (const key of blank) if ((await keep(key, BLANK)) === 'kept') delete kept[key];
 
   if (waiting && !refused) {
@@ -583,6 +603,15 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function board(args, input) {
   return execFileSync(process.execPath, [BOARD_CLI, ...args], { input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'inherit'] });
 }
+/** The time between two refreshes in milliseconds, from this tile's own widget.json; null when it does not say. */
+function interval() {
+  try {
+    const m = /^(\d{1,4})(m|h|d)$/.exec(JSON.parse(readFileSync(path.join(HERE, 'widget.json'), 'utf8')).refresh.every);
+    return m ? Number(m[1]) * { m: 60_000, h: 3_600_000, d: 86_400_000 }[m[2]] : null;
+  } catch {
+    return null;
+  }
+}
 const dataNow = () => JSON.parse(board(['data', 'get', WIDGET]));
 
 /** `sync` with this tile's own data, pictures and time zone. */
@@ -594,6 +623,7 @@ async function syncTile(link, album, started) {
       album,
       started,
       data: dataNow(),
+      every: interval(),
       zone: process.env.BOARD_TIME_ZONE || 'UTC',
       store: async (value) => void board(['data', 'set', WIDGET, '-'], JSON.stringify(value)),
       give: async (key, bytes) => {
