@@ -46,7 +46,7 @@ for (const style of styles) {
         const put = async (at: string, body: unknown) => expect(await apiCall(page, server, 'PUT', at, body), at).toBe(200);
         await put('/api/me', { language: lang });
         const until = new Date(Date.now() + 20 * 3_600_000).toISOString();
-        await put('/api/now', { entries: [{ widget: 'countdown', reason: lang === 'de' ? 'Noch drei Tage' : 'Three days to go', until }] });
+        await put('/api/now', { entries: [{ widget: 'shopping', reason: lang === 'de' ? 'Kerzen für den Kuchen' : 'Candles for the cake', until }] });
 
         const session = await page.context().storageState();
         for (const [size, viewport] of [['desk', DESK], ['phone', PHONE]] as const) {
@@ -57,7 +57,7 @@ for (const style of styles) {
           const at = new Date().toISOString();
           await shown.route('**/api/board*', async (route) => {
             const response = await route.fetch();
-            const nowNote = { text: lang === 'de' ? 'Heute hat Ruth Geburtstag. Um 13 Uhr regnet es.' : 'It is Ruth’s birthday today. Rain at one.', until, by: 'routine', at };
+            const nowNote = { text: lang === 'de' ? 'Maya wird heute 30. Du bringst den Kuchen mit.' : 'Maya turns 30 today. You bring the cake.', until, by: 'routine', at };
             const arranged = { order: ['weather'], routine: lang === 'de' ? 'Morgen' : 'Morning', at };
             await route.fulfill({ response, json: { ...((await response.json()) as object), nowNote, arranged } });
           });

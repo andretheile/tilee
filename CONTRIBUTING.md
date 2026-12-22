@@ -19,6 +19,8 @@ MODE=server DATA_DIR=./data-server pnpm dev
 DATA_DIR=./data-server pnpm -s hub:admin invite     # in a second terminal: prints a one-time invitation link
 ```
 
+In server mode the hub refuses to start while `GITHUB_TOKEN` is in its environment (a token belongs in a file): run `env -u GITHUB_TOKEN …` where your shell sets it, for the browser tests too.
+
 A board in server mode comes from a workspace's runner, which runs only inside the workspace image, so a real workspace needs Docker: see [`docker/README.md`](docker/README.md). The browser tests use a fake runner (`e2e/support/fake-runner.ts`) instead.
 
 [`docs/architecture.md`](docs/architecture.md) says where each part lives in the tree.
@@ -36,11 +38,11 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | `pnpm deploy:test` | The deployer (`tools/deploy/deploy`), with stand-ins for Docker, the repository and GitHub's API | Linux: bash 4 or later, git, Python 3, curl, flock, pkill |
 | `pnpm gallery:check`, `pnpm gallery:test` | The starters, the ideas and the copy of the shared gallery; the starters in a browser | Node; Playwright's Chromium for `gallery:test` |
 | `pnpm eval:test` | The benchmark's checks and its table (`eval/`), without a hub | Node |
-| `pnpm looks` | Draws the looks on a sample board and measures contrast and touch sizes, for whoever changes how the page looks; the pictures go to `e2e/looks/out/` | `pnpm build` first, and `pnpm exec playwright install chromium` once |
+| `pnpm looks` | Draws the looks on a sample board and measures contrast and touch sizes, for whoever changes how the page looks; the pictures go to `e2e/looks/out/`. The README's pictures are its `<look>-<light or dark>-desk-board.png`, made smaller | `pnpm build` first, and `pnpm exec playwright install chromium` once |
 | `pnpm e2e` | Builds, then runs every browser test (Playwright, Chromium): local mode, and server mode with the fake runner | `pnpm exec playwright install chromium` once |
 | `pnpm exec playwright test -c e2e/playwright.config.ts <spec>` | One browser test file, after `pnpm build` | As above |
 | `E2E_REAL_RUNNER=1 pnpm exec playwright test -c e2e/playwright.config.ts real-runner` | The real runner against the real hub, without Docker, with stand-in CLIs | `pnpm build && pnpm runner:build` first |
-| `BOARD_CONTAINER_TEST=1 pnpm --filter @tilee/<package> exec vitest run test/<file>` | The tests that build images and start containers: in the runner `containers`, `copilot-container`, `agy-container`, `opencode-container`, `intake-container`, `embed-service`, `lazy-database-pg`; in the hub `sql-shape-pg`, `assistant-tables-pg`; in the provisioner `container`, `workspaces-docker` | Docker; some take half an hour |
+| `BOARD_CONTAINER_TEST=1 pnpm --filter @tilee/<package> exec vitest run test/<file>` | The tests that build images and start containers: in the runner `containers`, `copilot-container`, `agy-container`, `grok-container`, `opencode-container`, `intake-container`, `mail-container`, `connector-container`, `embed-service`, `lazy-database-pg`, `slot-roles-pg`; in the hub `sql-shape-pg`, `assistant-tables-pg`; in the provisioner `container`, `workspaces-docker` | Docker; some take half an hour |
 | `node tools/mcp-check/mcp-check.mjs` | Apps with access from end to end against a real hub process in server mode with `MCP=on`, without a browser or a real vendor: discovery, registration, consent, tokens, MCP calls in both generations of the protocol, refresh with reuse, revocation; one line per step (it waits a minute for a refresh token's grace) | Node |
 | `tools/own-machine-check` | A workspace on a person's own computer, built and started as `compose.workspace.yaml` does, and what it made | Docker |
 | `E2E_CONTAINERS=1 pnpm exec playwright test -c e2e/playwright.config.ts --workers=1 <spec>` | The real hub, provisioner and workspaces in containers, driven by a browser: `containers`, `provisioner-containers`, `sleep-containers`, `archive-containers` | Docker |
@@ -59,6 +61,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests to `dev`, not to `main
 ## Proposing a change
 
 - For anything larger than a small fix, open an issue first and say what you want to change and why.
+- Branch from `dev` and open the pull request against `dev`. `main` is what the live installation runs; it gets its changes from `dev`, with a release.
 - In a pull request, say which behaviour the change adds or changes, and add or change the tests that show it. A security fix comes with a test that fails before it.
 - Keep names that installations have data under as they are: setting names, routes, file formats, Docker objects' names (`board-…`). A change to the hub's database is a new step at the end of `MIGRATIONS` in `hub/src/schema.ts`, never a change to `SCHEMA` or to a step that was released; `hub/test/migration.test.ts` compares a new database with the kept schema in `hub/test/fixtures/hub-schema.sql`.
 - A security weakness is not reported in an issue: see [`SECURITY.md`](SECURITY.md).

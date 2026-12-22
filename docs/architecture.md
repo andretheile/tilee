@@ -12,6 +12,8 @@ For a contributor: the parts of Tilee, what talks to what, where trust ends, and
 | Workspace | One person's Docker container: their board as a git repository, their agent CLIs, a PostgreSQL database, a file space | `docker/workspace.Dockerfile` |
 | Runner | The program in a workspace that talks to the hub: uploads the board, runs agents, refresh scripts and jobs, answers the hub's requests | `runner/src/` (`runner.ts`; one adapter per agent CLI in `agents/`) |
 | Workspace helpers | The start program, the services that run things as each Unix user, the shell shim, the database supervisor, the volume preparation | `runner/exec/` |
+| Connector at home | The workspace's image started as a connector (`board-start --connector`) on a computer in a person's home network: runs only the refresh scripts of the tiles that person said yes to, each reaching only the addresses given for it. No repository, agent or database | `runner/src/connector.ts`, `connector-tiles.ts`; `compose.connector.yaml` |
+| Shared rules | What the hub, the runner and partly the page must decide alike: a board's and a snapshot's form, kinds of tiles, notes, what must fit, which paths a run may use | `rules/` |
 | Workspace template | What a new workspace's repository starts from: the agents' manuals (`AGENTS.md`, `manual/`, `ASSISTANT.md`), `bin/board`, example tiles | `workspace-template/` |
 | Provisioner | Makes, stops and starts workspace containers for the hub; the only part that holds the Docker socket | `provisioner/src/` |
 | Apps with access | The hub as a remote MCP server for an AI app a person lets in (Claude, ChatGPT, Gemini), with its own OAuth authorization server: the consent page, the tokens, the tools, and the list that holds an app to at most an assistant chat run's rights. Only in server mode with `MCP=on` | `hub/src/mcp-*.ts`, `hub/src/oauth-*.ts`; the page's `shell/src/components/Authorize.tsx` and `Apps.tsx` |
@@ -53,7 +55,7 @@ flowchart LR
 
 | Data | Where |
 |---|---|
-| Accounts, lists and shares, chat, routines, rules of what must fit, a person's words on how their assistants should be, the library, tokens (as hashes) | `hub.sqlite` in the hub's data folder; its schema version and migrations are in `hub/src/schema.ts` |
+| Accounts, lists and shares, chat, routines, questions about a tile with their answers, rules of what must fit, a person's words on how their assistants should be, the library, tokens (as hashes) | `hub.sqlite` in the hub's data folder; its schema version and migrations are in `hub/src/schema.ts` |
 | A tile's data, what it was before its last changes (`hub/src/earlier-data.ts`), the contents proposed for it that wait for the person's yes (`hub/src/proposed-data.ts`), and the Now zone | `users/<handle>/data.sqlite` |
 | The board's files as the hub serves them | `users/<handle>/snapshots/` (a draft and the last commit), files shared between boards by content in `snapshots/blobs/` |
 | A board the hub keeps for an account without a workspace | `users/<handle>/hub-history/` and the snapshots |
@@ -73,7 +75,7 @@ An account's board lives in one of three places: on the hub alone, with no works
 5. **The hub and the outside.** A gallery's ideas, a publish from another repository, a mail address and a Telegram message are a stranger's input: each is checked before the hub keeps or shows it. An app a person let in (`MCP=on`) reaches the board from its vendor's servers with a token that works only at `/api/mcp`, and only for what that person allowed and what an assistant chat run may (`hub/src/mcp-rights.ts`), while one of the account's own runs is going only what that run may too, and nothing while a page account the person manages is working; what it reads then leaves the server for that vendor, and the hub cannot see what the vendor does with it.
 6. **The server's operator** can read everything on the server. Nothing in the product protects people from the person who runs their server.
 
-## Three flows
+## Five flows
 
 ### A message to the builder
 
