@@ -31,7 +31,7 @@ const STEP_MAX = 8;
 const STEP_MIN = 3;
 const GAP = 8;
 /** Where the person is at the log's end, as Chat.tsx follows it. */
-const AT_END = 48;
+export const AT_END = 48;
 /** With a finger, or where the chat is the whole screen (Chat.tsx): the list, not marks to aim at. */
 const LIST_ONLY = '(pointer: coarse), (max-width: 720px)';
 
