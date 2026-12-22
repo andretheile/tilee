@@ -150,7 +150,8 @@ test('off from a folder and back: in its place and as the cover it was; the last
   await expect.poll(() => pinnedOf(runner)[0]).toMatchObject({ folder: 'plan', groupTitle: 'Plan', x: 0, y: 0, w: 4, h: 3, subTiles: [{ widget: 'version' }] });
 
   // With the folder's page open, the list puts a tile into the folder.
-  await page.goto('/folder/plan');
+  await page.locator('.cell[data-folder="plan"]').getByRole('button', { name: 'Open Plan', exact: true }).click();
+  await expect(page).toHaveURL(/\/folder\/plan$/);
   await (await takenOff(page)).getByRole('button', { name: 'Put into this folder: Echo' }).click();
   await expect(page.locator(pinned('echo'))).toBeVisible();
   await expect.poll(() => pinnedOf(runner).find((entry) => entry.folder === 'plan')?.subTiles?.map((tile) => tile.widget)).toEqual(['version', 'echo']);
