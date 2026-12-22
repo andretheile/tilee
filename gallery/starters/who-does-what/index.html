@@ -44,6 +44,7 @@
   li:hover .delete, .delete:focus-visible { opacity: 1; }
   .delete:hover { color: var(--board-fg); background: var(--board-bg); }
   @media (hover: none) { .delete { opacity: 1; } }
+  .ask { flex: none; text-decoration: underline; text-underline-offset: 2px; }
   .add { display: flex; gap: 6px; }
   input { flex: 1; }
   select { flex: 0 1 9em; width: auto; }
@@ -67,6 +68,8 @@
     .check, .delete { position: relative; }
     .check::after, .delete::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
     .link { min-height: 44px; }
+    /* The delete button's 44 px begin beside it. */
+    .ask { min-width: 44px; margin-right: 12px; }
   }
 </style>
 </head>
@@ -100,9 +103,14 @@
   // for an earlier wording, not for this one. Where the tile does not know its people (a page, a
   // preview, before its owner switched it on), "done" in the data stands in, as in the plain to-do
   // list, and says nobody's name.
+  //
+  // A to-do for anyone can be put to the others: "Ask" opens the board's own window, filled in, and
+  // nobody is asked before the person's press there. Where the tile knows its people, the first yes is
+  // entered as the to-do's "for".
   const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const $ = (id) => document.getElementById(id);
+  const ASK_MAX = 160;   // characters of a question
   const FIRST = 3;   // open to-dos the cover shows; the opened tile shows them all
   const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -160,6 +168,18 @@
     showError(fill(T.couldNotSave, { reason: err && err.message ? err.message : err }));
   }
 
+  // Older boards ask nobody; `canAsk` is false wherever nobody can be asked (a page, a preview, who may only look).
+  const askText = (item) => {
+    const text = Array.from(fill(T.askText, { text: item.text }));
+    return text.length > ASK_MAX ? `${text.slice(0, ASK_MAX - 1).join('')}…` : text.join('');
+  };
+  /** The open question about a to-do: the one that enters its first yes there, or that says the same. */
+  const askOf = (item) => (board.asks || []).find((a) => (a.change && a.change.list === 'items' && a.change.id === item.id) || a.text === askText(item)) || null;
+  function ask(item) {
+    board.ask({ text: askText(item), ...(knows() ? { change: { list: 'items', id: item.id, set: { for: '$person' } } } : {}) })
+      .catch((err) => showError(err && err.code === 'no_press' ? T.askNoPress : T.askFailed));
+  }
+
   /** One to-do, ticked off with a press; with its delete button in the opened tile's list (`full`). */
   function row(item, full = true) {
     const li = document.createElement('li');
@@ -188,6 +208,8 @@
     }
     const by = marksOf(item).map((m) => m.by.name);
     if (by.length > 0) meta.push(fill(T.doneBy, { names: names(by) }));
+    const asked = item.id && !isDone(item) ? askOf(item) : null;
+    if (asked) meta.push(fill(T.asked, { n: asked.counts.reduce((sum, n) => sum + n, 0), of: asked.asked }));
     const before = earlier(item).map((m) => m.by.name);
     if (before.length > 0) meta.push(fill(T.earlierWording, { names: names(before) }));
     if (meta.length > 0) {
@@ -203,6 +225,15 @@
     del.setAttribute('aria-label', fill(T.deleteTask, { text: item.text }));
     del.addEventListener('click', () => drop(item.id ? [item.id] : [], item));
     li.append(check, body);
+    if (full && board.canAsk === true && item.id && !item.for && !isDone(item) && !asked) {
+      const who = document.createElement('button');
+      who.type = 'button';
+      who.className = 'link ask';
+      who.textContent = T.ask;
+      who.setAttribute('aria-label', fill(T.askLabel, { text: item.text }));
+      who.addEventListener('click', () => ask(item));
+      li.append(who);
+    }
     if (full) li.append(del);
     return li;
   }
@@ -322,9 +353,10 @@
     pending = pending.filter((own) => !own.stored);
     show();
   });
-  // Older boards have neither; the list works without them.
+  // Older boards have none of these; the list works without them.
   if (typeof board.onPeople === 'function') board.onPeople(render);
   if (typeof board.onMarks === 'function') board.onMarks(render);
+  if (typeof board.onAsks === 'function') board.onAsks(render);
 </script>
 </body>
 </html>

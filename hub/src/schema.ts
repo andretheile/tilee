@@ -1736,6 +1736,76 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
   `,
+  // 69: questions to the people who have a tile (asks.ts). asks: a question about one tile, by the one
+  // who asked it: its text and answers (JSON, the first is the yes), after how many of them it is
+  // settled (`need`; 0: once everyone has answered), when it ends by itself (`until_at`; `timed`: the
+  // asker gave that time), and how it ended; `gone` counts those who cannot answer any more, without a
+  // name. With a change of the tile's contents: the change (JSON, rules/item-change.ts), what stood in
+  // its place when the question was sent, and what became of it. ask_people: whom it was sent to, how
+  // often, and their answer. Both go with the tile's owner and with the asker, a person's row with their
+  // account. ask_sent: who was asked by whom within the last day, for the limits, without the question.
+  // ask_tile_stops and ask_person_stops: the tiles and the people a person wants no more questions from.
+  `
+  CREATE TABLE asks (
+    id        TEXT PRIMARY KEY,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    asker_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    text      TEXT NOT NULL,
+    answers   TEXT NOT NULL,
+    need      INTEGER NOT NULL CHECK (need >= 0),
+    asked_at  TEXT NOT NULL,
+    until_at  TEXT NOT NULL,
+    timed     INTEGER NOT NULL CHECK (timed IN (0, 1)),
+    ended_at  TEXT,
+    ending    TEXT CHECK (ending IN ('settled', 'short', 'time', 'closed')),
+    gone      INTEGER NOT NULL DEFAULT 0,
+    change    TEXT,
+    place     TEXT,
+    entered   TEXT,
+    CHECK ((ended_at IS NULL) = (ending IS NULL))
+  ) STRICT;
+  CREATE INDEX asks_by_tile ON asks (owner_id, widget);
+  CREATE INDEX asks_by_asker ON asks (asker_id);
+  CREATE INDEX asks_open ON asks (until_at) WHERE ended_at IS NULL;
+  CREATE INDEX asks_ended ON asks (ended_at) WHERE ended_at IS NOT NULL;
+  CREATE TABLE ask_people (
+    ask_id      TEXT NOT NULL REFERENCES asks (id) ON DELETE CASCADE,
+    person_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    times       INTEGER NOT NULL DEFAULT 1,
+    asked_at    TEXT NOT NULL,
+    answer      INTEGER,
+    answered_at TEXT,
+    PRIMARY KEY (ask_id, person_id)
+  ) STRICT;
+  CREATE INDEX ask_people_by_person ON ask_people (person_id);
+  CREATE TABLE ask_sent (
+    send      TEXT NOT NULL,
+    asker_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    at        TEXT NOT NULL,
+    PRIMARY KEY (send, person_id)
+  ) STRICT;
+  CREATE INDEX ask_sent_by_asker ON ask_sent (asker_id, at);
+  CREATE INDEX ask_sent_by_person ON ask_sent (person_id);
+  CREATE TABLE ask_tile_stops (
+    id        TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    at        TEXT NOT NULL,
+    UNIQUE (person_id, owner_id, widget)
+  ) STRICT;
+  CREATE INDEX ask_tile_stops_by_tile ON ask_tile_stops (owner_id, widget);
+  CREATE TABLE ask_person_stops (
+    id        TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    asker_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    at        TEXT NOT NULL,
+    UNIQUE (person_id, asker_id)
+  ) STRICT;
+  CREATE INDEX ask_person_stops_by_asker ON ask_person_stops (asker_id);
+  `,
 ];
 
 /** The schema version this code works with. */

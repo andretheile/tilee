@@ -311,6 +311,7 @@ describe('the words are the bell’s', () => {
     termsChanged: 'terms',
     termsNew: 'terms',
     address: 'address',
+    ask: 'ask',
   };
 
   it('every sentence is one the bell says for that kind, with the same places, and its German is the page’s', () => {

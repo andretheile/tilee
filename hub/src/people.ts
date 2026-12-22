@@ -458,7 +458,7 @@ function marksOf(rows: readonly MarkRow[], named: ReadonlyMap<string, TilePerson
 }
 
 /** The people who said yes, by handle, as the tile is told them: by its id for them, owner first and then by name. */
-function yesPeople(ctx: HubContext, owner: string, widget: string, people: readonly string[]): Map<string, TilePerson> {
+export function yesPeople(ctx: HubContext, owner: string, widget: string, people: readonly string[]): Map<string, TilePerson> {
   const server = ctx.server;
   if (!server) return new Map();
   const answers = server.people.answers(owner, widget);
@@ -535,7 +535,7 @@ export function notifyPeople(ctx: HubContext, owner: string, widget: string, per
  * published page is no longer the one it was switched on for or no longer asks for it, goes with every
  * answer and mark, and the share log says so; the answers and marks of anyone no longer among a tile's
  * people go. Everyone concerned hears of it. A published snapshot the hub does not hold yet is
- * judged later.
+ * judged later. The questions to the people of the owner's tiles follow (asks.ts).
  */
 export function settlePeople(ctx: HubContext, owner: string): void {
   const server = ctx.server;
@@ -574,4 +574,5 @@ export function settlePeople(ctx: HubContext, owner: string): void {
     const gone = server.people.keepOnly(owner, widget, new Set(listedPeople(ctx, owner, widget)));
     if (gone.length > 0) notifyPeople(ctx, owner, widget, [...people, ...gone]);
   }
+  server.asks.settle(owner);
 }

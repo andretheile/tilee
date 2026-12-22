@@ -77,6 +77,7 @@ import { QueryHub } from './queries.ts';
 import { UsageStore } from './usage.ts';
 import { RoutineHub } from './routines.ts';
 import { ArrangedBoards } from './arranged.ts';
+import { AskHub } from './asks.ts';
 import { RuntimeErrorLog } from './runtime-errors.ts';
 import { SecretReports } from './secret-reports.ts';
 import { MailboxStore } from './mailboxes.ts';
@@ -159,6 +160,8 @@ export interface HubOptions {
   routineTickMs?: number;
   /** How often the hub looks for a tile's lines due on the phone; 0 starts no timer (tests call tick()). */
   lineTellTickMs?: number;
+  /** How often the hub looks for questions whose time is up; 0 starts no timer (tests call tick()). */
+  askTickMs?: number;
   /** How often the devices' outbox is looked at besides when something is queued; 0 starts no timer (tests call pump()). */
   deviceTickMs?: number;
   /**
@@ -639,6 +642,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     arranged: new ArrangedBoards({ store, timezone: (user) => accounts.timezone(user) ?? 'UTC', now: options.now }),
     // Made with the context, below.
     lineTells: null as unknown as LineTells,
+    asks: null as unknown as AskHub,
     // Made with the context below, where the server has notifications on devices on.
     devices: null,
     deviceWaits: null,
@@ -1173,6 +1177,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
     });
   }
   if (server) server.lineTells = new LineTells({ db: server.db, context, now: options.now, tickMs: options.lineTellTickMs, log: options.log ?? ((line) => console.error(line)) });
+  if (server) server.asks = new AskHub({ db: server.db, context, now: options.now, tickMs: options.askTickMs, log: options.log ?? ((line) => console.error(line)) });
   if (server) server.deletions = new AccountDeletions(context, { log: options.log ?? ((line) => console.error(line)), now: options.now, times: options.deletionTimes, afterStep: options.deletionAfterStep });
   // Every write into an account's folders asks whether it still stands.
   const unregisterAccountCheck = server ? registerAccountCheck(config.dataDir, (user) => server.accounts.stands(user)) : () => {};
@@ -1411,6 +1416,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       context.server?.chat.close();
       context.server?.routines.close();
       context.server?.lineTells.close();
+      context.server?.asks.close();
       context.server?.devices?.close();
       context.server?.deviceWaits?.close();
       context.server?.queries.close();
