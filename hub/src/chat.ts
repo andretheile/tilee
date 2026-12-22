@@ -80,7 +80,7 @@ import type { RunNotes, TriggerHub, TriggerRecord } from './triggers.ts';
 export const CHAT_TEXT_MAX = 8000;
 export const QUEUE_MAX = 5;
 export const MESSAGES_KEPT = 500;
-const MESSAGES_SHOWN = 100;
+export const MESSAGES_SHOWN = 100;
 export const RUN_STALE_MS = 5 * 60_000;
 export const ACTIVITY_MAX = 120;
 /** A build suggestion. */

@@ -26,7 +26,6 @@ import {
   type NoteChange, type NoteEntry, type NoteFact, type NoteLeft, type NotePage, type NotePageShown, type NoteRefusal, type NotesOutline,
 } from '@tilee/rules/note-pages';
 import { WIDGET_NAME_PATTERN } from '@tilee/rules/board-rules';
-import type { TriggerResult } from './hub.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { notesFolder, type RepoFiles } from './repo-files.ts';
@@ -92,7 +91,7 @@ export class Notes {
     this.opts = opts;
   }
 
-  async trigger(trigger: { id: string; type: string } & Record<string, unknown>): Promise<TriggerResult> {
+  async trigger(trigger: { id: string; type: string } & Record<string, unknown>): Promise<{ ok: boolean; message: string }> {
     if (!ID.test(trigger.id)) return { ok: false, message: 'a trigger needs a valid "id"' };
     let answer: Record<string, unknown>;
     try {

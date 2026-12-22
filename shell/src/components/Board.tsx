@@ -47,6 +47,7 @@ import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
 import { ArrangeBar, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
 import { chatAboutRun, useChatDock } from './Chat.tsx';
+import { hasAssistantHere, KnowsDialog } from './Knows.tsx';
 import { TodayLineItem, type TodayLine } from './TodayLine.tsx';
 import { boardTitle, EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
@@ -396,6 +397,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   // board's arrangement can be saved (the owner's draft, its workspace reachable), on a phone too, where nothing is dragged.
   const canPlace = server && !published && !arrangingPage && online;
   const [folderAsk, setFolderAsk] = useState<{ kind: 'put'; widget: string } | { kind: 'rename' | 'dissolve' | 'share'; key: string } | { kind: 'share-like'; widget: string; key: string } | null>(null);
+  /** The folder whose assistant's window is open, from the folder's menu. */
+  const [knows, setKnows] = useState<string | null>(null);
   /** A tile of the person's put into a folder whose other tiles are shared alike: asked once whether it is shared so too. */
   const askShareLike = (widget: string, key: string) => {
     const folder = folderByKey(layout, key);
@@ -526,6 +529,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
         inHead={inHead}
         // The folder's chat, as the list in the chat's head opens it.
         onChat={chatAboutRun(client, folder.folder, name)}
+        onKnows={hasAssistantHere(board, state) ? { title: name, open: () => setKnows(folder.folder) } : undefined}
         // Its own tiles shared with the same people in one go; the folder itself is not shared.
         onShare={published ? undefined : ask('share')}
         places={[
@@ -776,6 +780,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       {folderAsk?.kind === 'share' && folderByKey(layout, folderAsk.key) && (
         <FolderShareDialog folder={folderByKey(layout, folderAsk.key)!} name={folderName(folderByKey(layout, folderAsk.key)!, titleOf)} board={board} state={state} client={client} onClose={() => setFolderAsk(null)} />
       )}
+      {knows !== null && <KnowsDialog set={knows} client={client} onClose={() => setKnows(null)} />}
       {folderAsk?.kind === 'share-like' && folderByKey(layout, folderAsk.key) && (
         <ShareLikeFolderDialog
           widget={folderAsk.widget}

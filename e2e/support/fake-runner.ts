@@ -29,6 +29,7 @@
 // and offer in the browser without a real runner.
 
 import { createHash, createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto';
+import { FakeNotes } from './fake-notes.ts';
 import { openSealed, readTriggers } from './triggers.ts';
 import { takenHash, tileFacts, type TileFacts } from '../../rules/taken.ts';
 import { TAKE_FILE, WIDGET_NAME_PATTERN, type PinnedTile } from '../../rules/board-rules.ts';
@@ -89,7 +90,11 @@ export interface Trigger {
     // The board's files for the person's download.
     | 'export'
     // A tile's instructions for the assistant, switched off or on again.
-    | 'playbook-set';
+    | 'playbook-set'
+    // The person looks at their assistants' notes, or changes something there.
+    | 'notes-list'
+    | 'notes-page'
+    | 'notes-change';
   /** `playbook-set`: on or off, and for on the text and its SHA-256. */
   on?: boolean;
   /**
@@ -345,6 +350,8 @@ export interface FakeRunnerOptions {
    * which a test plays with fallAsleep().
    */
   refuseSleep?: string;
+  /** The assistants' notes by their path in the workspace, such as `memory/tiles/coach/emil.md`; none unless given. */
+  notes?: Record<string, string>;
 }
 
 let counter = 0;
@@ -549,6 +556,8 @@ export class FakeRunner {
   /** The one-time key of each sign-in's latest need-code. */
   readonly #loginKeys = new Map<string, KeyObject>();
   readonly #loginAgents = new Map<string, string>();
+  /** The assistants' notes. */
+  readonly notes: FakeNotes;
   #options: FakeRunnerOptions;
   /** It has reported its secrets: a woken runner reports them again, with a key of its own (wake). */
   #secretsReported = false;
@@ -559,6 +568,10 @@ export class FakeRunner {
     this.hubUrl = hubUrl;
     this.token = token;
     this.#options = options;
+    this.notes = new FakeNotes(options.notes ?? {}, async (route, body) => {
+      const res = await fetch(`${this.hubUrl}${route}`, { method: 'POST', headers: { authorization: `Bearer ${this.token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      await res.text();
+    });
   }
 
   get head(): FakeCommit | undefined {
@@ -1448,6 +1461,10 @@ export class FakeRunner {
       })
         .then((res) => res.text())
         .catch(() => {});
+      return;
+    }
+    if (FakeNotes.takes(trigger.type)) {
+      await this.notes.answer(trigger).catch(() => {});
       return;
     }
     if (trigger.type === 'db-assistant-table') {

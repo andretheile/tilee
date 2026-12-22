@@ -59,6 +59,7 @@ import { JobRequestCard } from './Jobs.tsx';
 import { SettingProposalCard } from './ProjectSettings.tsx';
 import { OfferCards } from './OfferCards.tsx';
 import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
+import { hasAssistantHere, KnowsDialog } from './Knows.tsx';
 import { PlaybooksChanged } from './Playbooks.tsx';
 import { ContentsChanged } from './ChatContents.tsx';
 import { ProposedChanges } from './Proposed.tsx';
@@ -82,6 +83,7 @@ import {
   SparkIcon,
   SpinnerIcon,
   StopIcon,
+  TermsIcon,
   TrashIcon,
   WarningIcon,
   WrenchIcon,
@@ -693,6 +695,8 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
   // arrow where its words would be the heading once more; its name says where it leads all the same.
   const heading = tileChat?.title ?? (mode === 'builder' ? t('Builder') : t('Board'));
   const backTo = under ?? t('Board');
+  const [knowsOpen, setKnowsOpen] = useState(false);
+  const knows = tileChat ? t('What “{title}” knows', { title: heading }) : t('What your assistant knows');
 
   const choose = (next: ChatMode, focus = false) => {
     const remembered = lastAssistant.current;
@@ -722,6 +726,12 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
           </button>
         </div>
         <div className="chat-head-actions">
+          {/* What this assistant knows: the board's, or the tile's or folder's whose chat this is. */}
+          {mode === 'assistant' && hasAssistantHere(board, state) && (
+            <button type="button" className="icon-button" aria-label={knows} title={knows} aria-haspopup="dialog" onClick={() => setKnowsOpen(true)} data-testid="chat-knows">
+              <TermsIcon size={15} />
+            </button>
+          )}
           <button
             type="button"
             className="icon-button"
@@ -820,6 +830,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
         tokens={tokens}
         draftKey={draftKey.conversation === tab ? draftKey.n : 0}
       />
+      {knowsOpen && <KnowsDialog set={tileChat?.widget ?? null} client={client} onClose={() => setKnowsOpen(false)} />}
     </aside>
   );
 }
@@ -1446,7 +1457,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
           <span>{t('Drop to attach to your message')}</span>
         </div>
       )}
-      <ChatTopics logRef={logRef} messages={chat?.messages ?? NO_MESSAGES} atBottom={atBottom} onNewest={() => inputRef.current?.focus()}>
+      <ChatTopics logRef={logRef} messages={chat?.messages ?? NO_MESSAGES} atBottom={atBottom} onNewest={() => inputRef.current?.focus()} show={state.chatShow?.conversation === conversation ? state.chatShow.message : null} onShown={() => client.answerShown()}>
         <div
           className="chat-log"
           ref={logRef}

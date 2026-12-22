@@ -15425,3 +15425,418 @@ summary.code-file-name {
 .app-grant-confirm .field-hint {
   margin: 0;
 }
+
+/* ---------------------------------------------------------------- what an assistant knows (Knows.tsx) */
+
+/* On a phone it is the sheet every dialog is. */
+@media (min-width: 721px) {
+  .knows-dialog {
+    width: min(640px, calc(100vw - 24px));
+  }
+}
+
+.knows-parts {
+  display: grid;
+  gap: 26px;
+}
+
+/* The way back within the window, above the name of what is shown. */
+.knows-back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 5px;
+  margin: -4px 0 4px -8px;
+  padding: 5px 12px 5px 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--board-muted);
+  font: inherit;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.knows-back:hover {
+  background: var(--hover);
+  color: var(--board-fg);
+}
+
+.knows-dialog textarea.input {
+  height: auto;
+  min-height: 72px;
+  padding: 9px 11px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.knows-wish,
+.knows-edit {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.knows-wish-foot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.knows-wish-foot .button {
+  flex: none;
+}
+
+.knows-failed {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.knows-failed .form-error {
+  justify-self: stretch;
+}
+
+.knows-done-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.knows-edit .knows-done-actions {
+  justify-content: flex-end;
+}
+
+.knows-done .form-error {
+  flex-basis: 100%;
+}
+
+.knows-search {
+  position: relative;
+  color: var(--board-muted);
+}
+
+.knows-search svg {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.knows-search .input {
+  padding-left: 32px;
+}
+
+/* The pages, one card to the list and a line between them. */
+.knows-list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  list-style: none;
+}
+
+.knows-list > li + li {
+  border-top: 1px solid var(--board-border);
+}
+
+.knows-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.knows-entry:hover {
+  background: var(--hover);
+}
+
+.knows-entry:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: -2px;
+}
+
+.knows-entry-title {
+  align-self: center;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.knows-entry-meta {
+  align-self: center;
+  margin: 0;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.knows-entry-about {
+  grid-column: 1 / -1;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  overflow-wrap: anywhere;
+}
+
+.knows-left {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+}
+
+.knows-left > span {
+  display: grid;
+  min-width: 0;
+}
+
+.knows-left .knows-entry-meta {
+  align-self: start;
+}
+
+.knows-older {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.knows-older > .knows-list {
+  justify-self: stretch;
+}
+
+:is(.knows-older, .knows-from, .knows-instructions) > h4 {
+  margin: 0;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+}
+
+.knows-more,
+.knows-clear {
+  justify-self: start;
+}
+
+.knows-clear {
+  margin-top: 6px;
+}
+
+.knows-instructions {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* One page. */
+.knows-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.knows-page-head h3 {
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.knows-page-head .knows-entry-meta {
+  margin-top: 2px;
+}
+
+.knows-text {
+  margin: 0;
+  font-size: var(--fs-l);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.knows-facts {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.knows-fact {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 11px 6px 6px 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+}
+
+.knows-fact > .knows-text,
+.knows-fact > .knows-links {
+  padding-right: 6px;
+}
+
+.knows-fact > .knows-edit {
+  padding: 0 6px 6px 0;
+}
+
+/* What somebody else wrote is quoted. */
+.knows-fact[data-other] > .knows-text {
+  padding-left: 10px;
+  border-left: 3px solid var(--board-border);
+}
+
+.knows-fact-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.knows-fact-foot .knows-entry-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+  padding-bottom: 5px;
+  overflow-wrap: anywhere;
+}
+
+.knows-fact-actions {
+  display: flex;
+  flex: none;
+}
+
+.knows-source {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentcolor 45%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.knows-source:hover {
+  color: var(--board-fg);
+  text-decoration-color: currentcolor;
+}
+
+.knows-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.knows-link {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 3px 11px;
+  border: 1px solid var(--board-border);
+  border-radius: 14px;
+  background: var(--board-surface);
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+button.knows-link {
+  cursor: pointer;
+}
+
+button.knows-link:hover {
+  background: var(--hover);
+}
+
+.knows-link[data-missing] {
+  border-style: dashed;
+  color: var(--board-muted);
+}
+
+.knows-link-why {
+  color: var(--board-muted);
+  font-weight: var(--fw-regular);
+}
+
+.knows-from {
+  display: grid;
+  gap: 8px;
+}
+
+.knows-page-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--board-border);
+}
+
+.knows-now {
+  padding: 8px 11px;
+  border-radius: var(--radius-l);
+  background: var(--subtle);
+}
+
+.knows-now .knows-text {
+  max-height: 30vh;
+  overflow: auto;
+}
+
+@media (pointer: coarse), (max-width: 720px) {
+  .knows-dialog .button-small,
+  .knows-back,
+  .knows-link {
+    min-height: 44px;
+  }
+
+  .knows-link {
+    padding: 6px 14px;
+    border-radius: 22px;
+  }
+
+  .knows-source {
+    min-height: 44px;
+  }
+
+  .knows-dialog .knows-fact-actions .icon-button,
+  .knows-left .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  .knows-wish-foot {
+    display: grid;
+  }
+
+  .knows-wish-foot .button {
+    justify-self: end;
+    min-height: 44px;
+  }
+}

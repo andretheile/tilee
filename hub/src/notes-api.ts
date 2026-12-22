@@ -24,6 +24,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { Env } from './auth.ts';
+import { MESSAGES_SHOWN } from './chat.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { isHubNativeBoard } from './hub-board.ts';
 import { apiError, bodyMax, readBody, workspaceOffline } from './http.ts';
@@ -176,7 +177,8 @@ export class NotesHub {
 
   /**
    * The runs that wrote the notes of a page, by the characters their marks have, among the account's
-   * own. One that is gone, or that two runs could be, is left out.
+   * own, each with its answer while the chat still shows it. One that is gone, or that two runs could
+   * be, is left out.
    */
   runs(user: string, marks: readonly string[]): Record<string, NoteRun> {
     const wanted = [...new Set(marks.filter((mark) => /^[A-Za-z0-9_-]{8}$/.test(mark)))];
@@ -184,10 +186,11 @@ export class NotesHub {
     const rows = this.#db
       .prepare(
         `SELECT substr(r.id, 5, 8) AS mark, r.conversation, r.created_at, r.origin, r.routine_title,
-                (SELECT m.id FROM chat_messages m WHERE m.user_id = r.user_id AND m.conversation = r.conversation AND m.run = r.id AND m.role = 'agent' ORDER BY m.seq DESC LIMIT 1) AS message
+                (SELECT m.id FROM (SELECT id, seq, run, role FROM chat_messages WHERE user_id = r.user_id AND conversation = r.conversation ORDER BY seq DESC LIMIT ?) m
+                  WHERE m.run = r.id AND m.role = 'agent' ORDER BY m.seq DESC LIMIT 1) AS message
            FROM chat_runs r WHERE r.user_id = ? AND substr(r.id, 5, 8) IN (SELECT value FROM json_each(?))`,
       )
-      .all(user, JSON.stringify(wanted)) as { mark: string; conversation: string; created_at: string; origin: string; routine_title: string | null; message: string | null }[];
+      .all(MESSAGES_SHOWN, user, JSON.stringify(wanted)) as { mark: string; conversation: string; created_at: string; origin: string; routine_title: string | null; message: string | null }[];
     const found = new Map<string, NoteRun | null>();
     for (const row of rows) {
       const run = { conversation: row.conversation as NoteRun['conversation'], message: row.message, at: row.created_at, routine: row.origin === 'routine' ? (row.routine_title ?? '') : null };

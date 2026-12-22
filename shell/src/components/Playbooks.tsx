@@ -1,6 +1,6 @@
 // Server mode: the tiles' instructions for the assistant (their playbooks, `playbooks/<widget>.md`).
-// The tile's menu opens one tile's (PlaybookDialog), the settings list them all (PlaybooksSettings),
-// a builder's answer that changed them opens them too. The text is shown exactly as the assistant
+// The window with what a tile's assistant knows holds its tile's (Knows.tsx), the settings list them all
+// (PlaybooksSettings), and one tile's open from there and from a builder's answer that changed them (PlaybookDialog). The text is shown exactly as the assistant
 // reads it, as plain text; the switch turns them off, or on again by the SHA-256 of the text shown.
 // Only their owner's page ever gets them (GET /api/playbooks).
 
@@ -52,7 +52,7 @@ function cannotSwitchOn(playbook: PlaybookInfo, reachable: boolean): string | nu
 }
 
 /** Loads the playbooks once, for whatever part of the page shows them; the client keeps them current after. */
-function usePlaybooks(client: BoardClient, state: ClientState): { playbooks: PlaybookInfo[] | null; error: string | null } {
+export function usePlaybooks(client: BoardClient, state: ClientState): { playbooks: PlaybookInfo[] | null; error: string | null } {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
@@ -111,7 +111,7 @@ function usePlaybookSwitch(playbook: PlaybookInfo, state: ClientState, client: B
 }
 
 /** One tile's instructions: their state, the switch, and the text exactly as written. */
-function PlaybookBody({ playbook, state, client }: { playbook: PlaybookInfo; state: ClientState; client: BoardClient }) {
+export function PlaybookBody({ playbook, state, client }: { playbook: PlaybookInfo; state: ClientState; client: BoardClient }) {
   const reachable = canReach(state.board?.workspace);
   const blocked = playbook.state === 'off' && !playbook.pending ? cannotSwitchOn(playbook, reachable) : null;
   const { control, problem } = usePlaybookSwitch(playbook, state, client);
@@ -148,7 +148,7 @@ function PlaybookBody({ playbook, state, client }: { playbook: PlaybookInfo; sta
   );
 }
 
-/** One tile's instructions for the assistant, from its menu or from a builder's answer. */
+/** One tile's instructions for the assistant, from the settings or from a builder's answer. */
 export function PlaybookDialog({ widget, title, client, onClose }: { widget: string; title: string; client: BoardClient; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();

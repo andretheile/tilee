@@ -2449,7 +2449,7 @@ export interface NotesListResponse {
   outline: NotesOutline;
 }
 
-/** The run that wrote a note: the conversation it was in, its answer there while that is still there, and the routine's title for a routine's. */
+/** The run that wrote a note: the conversation it was in, its answer while the chat still shows it, and the routine's title for a routine's. */
 export interface NoteRun {
   conversation: Conversation;
   message: string | null;
