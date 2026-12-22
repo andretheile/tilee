@@ -18,6 +18,12 @@ function gate() {
   return { open, wait: () => opened };
 }
 
+/**
+ * Ends the holding of answers at the end of a test: a follow-up request may still be on its way then,
+ * and answering it after the page is closed would fail the test.
+ */
+const letGo = (page: Page) => page.unrouteAll({ behavior: 'ignoreErrors' });
+
 /** A signed-in person whose runner is connected, with the page not yet opened. */
 async function person(world: World, prefix: string) {
   const user = await world.user(prefix, { files: () => boardFiles(1) });
@@ -50,6 +56,7 @@ test('a refresh status that arrives while the board is being read stays on the p
   // The answer was made before the status. The page has its title, and still the status.
   await expect(page).toHaveTitle(/Snapshot board 2/);
   await expect(strip(page)).toHaveCount(1);
+  await letGo(page);
 });
 
 test('a refresh status between the first board and the first open of the stream stays on the page', async ({ world }) => {
@@ -126,6 +133,7 @@ test("a tile's data that is being read when the stream opens is read again", asy
   answer.open();
 
   await expect(frame(page, 'echo').locator('#value')).toContainText('new');
+  await letGo(page);
 });
 
 test('a steady stream of events does not make a steady stream of board requests', async ({ world }) => {
@@ -158,6 +166,7 @@ test('a steady stream of events does not make a steady stream of board requests'
   // apart, as long as an answer is held; the bound lies between, for a machine that is late to see one.
   const followUps = starts.slice(1);
   for (let i = 1; i < followUps.length; i++) expect(followUps[i]! - followUps[i - 1]!).toBeGreaterThanOrEqual(700);
+  await letGo(page);
 });
 
 // The pages of visitors have a stream of their own, opened after their own first load.
