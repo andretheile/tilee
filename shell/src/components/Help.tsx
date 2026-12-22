@@ -24,6 +24,7 @@ import { linkTo, useMedia } from '../hooks.ts';
 import { t, tx, useLanguage, type Language } from '../i18n/index.ts';
 import { StandardLookUnlessBoard } from './Backdrop.tsx';
 import { PageFoot } from './Foot.tsx';
+import { HelpClip } from './HelpClip.tsx';
 import { HelpSearch } from './HelpSearch.tsx';
 import { BackIcon, BoardMark } from './icons.tsx';
 import { knownAppName } from './Mail.tsx';
@@ -277,7 +278,7 @@ function Overview({ text, facts, base }: { text: HelpText; facts: HelpFacts; bas
 
 /** The page of one part: everything about it, the parts that say more, and the ones before and after it. */
 function Topic({ text, facts, base, part, sections: shown }: { text: HelpText; facts: HelpFacts; base: string; part: HelpPartId; sections: readonly HelpSection[] }) {
-  const { see = [] } = text.parts[part];
+  const { see = [], clips = {} } = text.parts[part];
   const at = HELP_PARTS.indexOf(part);
   const step = (id: HelpPartId | undefined, label: string, className: string) =>
     id && (
@@ -294,6 +295,7 @@ function Topic({ text, facts, base, part, sections: shown }: { text: HelpText; f
               {title}
             </h2>
             <Markdown text={body} />
+            {clips[id] && <HelpClip clip={clips[id]} />}
           </section>
         ) : (
           <Markdown key="lead" text={body} />

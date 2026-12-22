@@ -85,6 +85,13 @@ export const helpDe: HelpWriter = (f) => {
           h('shared', 'Kacheln, die andere mit dir teilen'),
           `Eine Kachel, die jemand anderes mit dir teilt, zeigt seinen Namen in ihrer Titelleiste. Drück sie einmal, bevor du sie benutzt (${b(t('Press to use'))}).`,
         ),
+        clips: {
+          files: {
+            name: 'file',
+            about:
+              'Ein Clip auf Englisch, ohne Ton: Eine Tabelle mit den Diensten des nächsten Monats wird auf der Kachel „Duty roster“ (Dienstplan) abgelegt. Ein Fenster zeigt, was sich ändern würde, und nach dem Übernehmen steht der Monat in der Kachel.',
+          },
+        },
         see: ['chats', 'gallery', 'sharing', 'arranging'],
       },
       gallery: {
@@ -124,6 +131,13 @@ export const helpDe: HelpWriter = (f) => {
           f.galleryProposals !== false &&
             'Eine Kachel, die ein Projekt aus Paketen deines Arbeitsbereichs ausführt, nimmt das Projekt mit, wenn die Galerie für alle es nicht mit denselben Paketen und Hosts hat: Dein Ja gibt auch seine Pakete, seine Hosts und das, wofür es laut dir ist, an alle. Hat diese Galerie es schon, geht nur die Kachel.',
         ),
+        clips: {
+          start: {
+            name: 'start',
+            about:
+              'Ein Clip auf Englisch, ohne Ton: Auf einem neuen Board bringen zwei Antworten drei Kacheln, und ein Look wird gewählt. Dann wird eine KI verbunden, und aus der ersten Bitte an sie, dem Wetter, wird eine Kachel.',
+          },
+        },
         see: ['tiles'],
       },
       arranging: {

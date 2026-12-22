@@ -83,6 +83,13 @@ export const helpEn: HelpWriter = (f) => {
           h('shared', 'Tiles that others share with you'),
           `A tile that someone else shares with you shows their name in its title bar. Press it once before you use it (${b(t('Press to use'))}).`,
         ),
+        clips: {
+          files: {
+            name: 'file',
+            about:
+              'A clip without sound: a spreadsheet with next month’s duties is dropped on the tile “Duty roster”. A window shows what would change, and once that is taken over, the month is in the tile.',
+          },
+        },
         see: ['chats', 'gallery', 'sharing', 'arranging'],
       },
       gallery: {
@@ -122,6 +129,13 @@ export const helpEn: HelpWriter = (f) => {
           f.galleryProposals !== false &&
             'A tile that runs a project of packages of your workspace takes the project along when the gallery for everyone does not have it with the same packages and hosts: your yes gives its packages, its hosts and what you say it is for to everyone too. When that gallery has it already, only the tile goes.',
         ),
+        clips: {
+          start: {
+            name: 'start',
+            about:
+              'A clip without sound: on a new board, two answers bring three tiles, and a look is chosen. Then an AI is connected, and the first request to it, for the weather, becomes a tile.',
+          },
+        },
         see: ['tiles'],
       },
       arranging: {

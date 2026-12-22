@@ -325,6 +325,49 @@ test('a part’s page holds everything about it, at an address of its own, with 
   expect([...new Set(requests)]).toEqual(['/api/signin/options']);
 });
 
+test('the clips stand under their headings on the parts’ pages, in both languages and on a phone, say what they show, and are loaded only when played', async ({ browser, server }) => {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 360, height: 740 }]) {
+    const context = await browser.newContext({ baseURL: server.url, viewport });
+    const page = await context.newPage();
+    const films: string[] = [];
+    page.on('request', (request) => request.url().includes('.mp4') && films.push(request.url()));
+    try {
+      for (const [address, clip] of [['tiles#files', 'file'], ['gallery#start', 'start']] as const) {
+        const [part, heading] = address.split('#') as [string, string];
+        for (const [base, says] of [['/help', /^A clip without sound: /], ['/hilfe', /^Ein Clip auf Englisch, ohne Ton: /]] as const) {
+          await openHelp(page, `${base}/${part}`);
+          const german = (await page.locator('html').getAttribute('lang')) === 'de';
+          if (german !== (base === '/hilfe')) await page.getByTestId('language-link').click();
+          const figure = page.locator(`section[aria-labelledby="${heading}"] [data-clip="${clip}"]`);
+          await expect(figure.locator('figcaption')).toHaveText(says);
+          await expect(page.locator('.help-clip')).toHaveCount(1);
+          const film = figure.locator('video');
+          await expect(film).toHaveAccessibleName(says);
+          await expect(film).toHaveAttribute('controls', '');
+          await expect(film).toHaveAttribute('preload', 'none');
+          // Its place is held before anything of it is there, as wide as the text and in the clip's shape.
+          const box = (await film.boundingBox())!;
+          expect(box.width).toBeLessThanOrEqual(viewport.width);
+          expect(box.width / box.height).toBeCloseTo(16 / 9, 1);
+          expect(films).toEqual([]);
+          // The server sends the film as one, in pieces, and its first picture.
+          const [src, poster] = await film.evaluate((el) => [(el as HTMLVideoElement).src, (el as HTMLVideoElement).poster]);
+          const piece = await context.request.get(src!, { headers: { range: 'bytes=0-1' } });
+          expect(piece.status()).toBe(206);
+          expect(piece.headers()['content-type']).toBe('video/mp4');
+          const picture = await context.request.get(poster!);
+          expect(picture.headers()['content-type']).toBe('image/jpeg');
+        }
+      }
+      // The short help has none.
+      await openHelp(page, '/help');
+      await expect(page.locator('.help-clip')).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test('the search goes over the text of every page, in both languages, with a press and with the keyboard, and leads to the place it found', async ({ world }) => {
   const page = await world.anonymous();
   const requests = apiRequests(page);

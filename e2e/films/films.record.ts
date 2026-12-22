@@ -3,8 +3,9 @@
 //   pnpm films                 all of them
 //   pnpm films -g build        this one
 //
-// They land in e2e/films/out/, each as a GIF and an MP4; the README's are copied to docs/media/ by
-// hand. It needs ffmpeg. The people and their boards are made up, and a stand-in plays the AI.
+// They land in e2e/films/out/. By hand, the README's GIFs are copied to docs/media/, and the .small
+// files of those in the documentation pages (/help/tiles) to shell/src/clips/. It needs ffmpeg. The
+// people and their boards are made up, and a stand-in plays the AI.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -225,8 +226,20 @@ test('day', async ({ world, server, browser }) => {
 });
 
 test('start', async ({ world, server, browser }) => {
+  const weather = gate();
   const { page } = await person(world, server, browser, 'Lena', board('My board', {}), {
     begins: true,
+    onRun: async (run: Run, r) => {
+      await doing(r, run, 'Writing widgets/weather/index.html');
+      await weather.wait;
+      // The first tiles make room for it.
+      const now = JSON.parse(r.draft['board.json']!) as { pinned: { y: number }[] };
+      const made = board('My board', { weather: { starter: 'weather', at: [0, 0, 6, 3] } });
+      const pins = [...(JSON.parse(made.files['board.json']!) as typeof now).pinned, ...now.pinned.map((pin) => ({ ...pin, y: pin.y + 3 }))];
+      const { sha } = await r.commit('Weather', { ...r.draft, ...made.files, 'theme.json': r.draft['theme.json']!, 'board.json': JSON.stringify({ ...now, pinned: pins }) });
+      await r.putData('weather', made.data.weather);
+      await answers(r, run, 'The **weather** is on your board, with the next 24 hours.', { commit: sha, widgets: ['weather'] });
+    },
     onLogin: async (login, r) => {
       await r.loginStep(login.id, { step: 'link', url: 'https://claude.ai/oauth/authorize?code=true&state=made-up', userCode: null });
       await r.askForCode(login.id);
@@ -247,19 +260,31 @@ test('start', async ({ world, server, browser }) => {
     await film.press(card.getByRole('radio', { name: /^Tear-off calendar/ }), { hold: 900 });
     await film.press(card.getByRole('radio', { name: /^Calm/ }), { hold: 500 });
     await film.press(card.getByRole('button', { name: 'Use this look' }), { hold: 800 });
-    film.say('Connect the AI you already have, when you want your own tiles.');
-    await film.press(card.getByRole('button', { name: 'Choose your AI' }), { hold: 1400 });
-    await film.press(page.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }), { hold: 700 });
-    const signIn = page.getByRole('dialog', { name: 'Sign in to Claude Code' });
-    await film.press(signIn.getByRole('button', { name: 'Start sign-in' }), { hold: 0 });
+    film.say('Want tiles made just for you? Connect the AI you already use.');
+    await film.press(card.getByRole('radiogroup').getByText('Claude', { exact: true }), { hold: 500 });
+    await film.press(card.getByRole('button', { name: 'Continue with Claude' }), { hold: 0 });
+    const signedIn = page.getByRole('dialog', { name: 'Sign in to Claude Code' });
+    const code = signedIn.getByLabel(/^Code from/);
+    await code.waitFor();
     film.say('You sign in on its own site and bring a code back.');
-    await signIn.getByLabel('Code from claude.ai').waitFor();
     await film.show(1200);
-    await film.press(signIn.getByLabel('Code from claude.ai'), { hold: 100 });
+    await film.press(code, { hold: 100 });
     await film.type(page, 'made-up-code#film', { letters: 6, ms: 90 });
-    await film.press(signIn.getByRole('button', { name: 'Continue' }), { hold: 0 });
-    await signIn.getByText('Signed in to Claude Code', { exact: true }).waitFor();
-    await film.show(2200);
+    await film.press(signedIn.getByRole('button', { name: 'Continue' }), { hold: 0 });
+    await signedIn.waitFor({ state: 'detached' });
+    film.say('Then say what you would like to see.');
+    const chat = page.locator('.chat-panel');
+    await film.show(900);
+    await film.press(chat.getByRole('button', { name: 'Show the weather where I live' }), { hold: 500 });
+    await film.press(chat.getByRole('button', { name: /^Send/ }), { hold: 700 });
+    weather.open();
+    await expect(chat).toContainText('is on your board');
+    // On a slow machine the tile can draw itself before it has its size; it does so again when its window changes.
+    await frame(page, 'weather').locator('html').evaluate(() => void window.dispatchEvent(new Event('resize')));
+    await expect(frame(page, 'weather').locator('#svg path').first()).toBeVisible();
+    await rest(page);
+    film.say('Your AI builds it, and there it is.');
+    await film.show(3200);
   });
 });
 
