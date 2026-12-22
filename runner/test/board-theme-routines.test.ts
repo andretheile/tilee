@@ -59,7 +59,7 @@ describe('bin/board check and the extended theme', () => {
     const cases: Array<[unknown, string]> = [
       // A name the board may know before this workspace does is no mistake; what can be no name is.
       [{ style: 'glitter' }, 'warning  theme.json  "style" is "glitter", which this workspace does not know yet. A style chosen on the board page is right as it stands: leave it.'],
-      [{ style: '#c44628' }, 'error    theme.json  "style" must be one of "day", "glaze", "leaf", "terminal", "calm", "atelier", "clean", "paper", "contrast", "soft", "neon"'],
+      [{ style: '#c44628' }, 'error    theme.json  "style" must be one of "day", "glaze", "leaf", "lines", "terminal", "calm", "atelier", "clean", "paper", "contrast", "soft", "neon"'],
       // A colour plate is a name of the list, never a colour.
       [{ palette: 'marble' }, 'error    theme.json  "palette" must be one of "travertine", "alabaster", "linen", "sage", "slate", "clay"'],
       [{ palette: '#ff0000' }, '"palette" must be one of "travertine", "alabaster", "linen", "sage", "slate", "clay"'],

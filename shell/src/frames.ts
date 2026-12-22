@@ -53,7 +53,7 @@ function parse(data: unknown): WidgetToShellMessage | null {
       const { top, bottom, more } = message;
       if (typeof top !== 'number' || typeof bottom !== 'number' || typeof more !== 'boolean') return null;
       if (!Number.isFinite(top) || !Number.isFinite(bottom) || top < 0 || top > bottom || bottom > MAX_EXTENT) return null;
-      return { type: 'board:extent', top, bottom, more };
+      return { type: 'board:extent', top, bottom, more, cut: message.cut === true };
     }
     case 'board:query': {
       // A name and plain values. The hub checks the values against their kinds;

@@ -392,6 +392,39 @@ export const STYLE_PRESETS: Record<ThemeStyle, StylePreset> = {
     glow: false,
     darkFirst: false,
   },
+  // Two colours, blotting paper and ink, which change places in the dark. The list stands on `bg`, what
+  // is open on the paler `surface`. No third colour says a state: a word does.
+  lines: {
+    light: {
+      bg: '#f7cdc6',
+      surface: '#fdeeeb',
+      fg: '#1b1d52',
+      muted: '#33355e',
+      border: '#cfa3a6',
+      danger: '#1b1d52',
+      warning: '#1b1d52',
+      success: '#1b1d52',
+      shadow: 'none',
+    },
+    dark: {
+      bg: '#171a3d',
+      surface: '#0f1130',
+      fg: '#f7cdc6',
+      muted: '#d9b3b4',
+      border: '#54557f',
+      danger: '#f7cdc6',
+      warning: '#f7cdc6',
+      success: '#f7cdc6',
+      shadow: 'none',
+    },
+    accent: '#1b1d52',
+    accentDark: '#f7cdc6',
+    radius: 0,
+    font: 'system',
+    minContrast: 7,
+    glow: false,
+    darkFirst: false,
+  },
   // One ink on one paper, black on white or the other way round. Colour says only a state; the accent
   // is the ink itself until the person chooses one, which then shows in links and in what is chosen.
   terminal: {

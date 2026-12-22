@@ -67,7 +67,7 @@ A small thing of your own that is round, such as a choice to press, takes `borde
 
 ## One line
 
-A frame at most 100 px high shows one line: the lead figure and what it is about, ending in an ellipsis, with nothing to press. Every page needs this form:
+A frame at most 100 px high shows one line: the lead figure and what it is about, ending in an ellipsis, with nothing to press. Every page needs this form, for folders, and for the look "One line each", where every tile is such a line; one that is cut off there gives its place to the tile's line in Today, or to "Open":
 
 ```css
 .line { display: none; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* flex: none, or the body's padding squeezes it */

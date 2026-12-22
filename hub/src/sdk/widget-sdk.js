@@ -1277,6 +1277,8 @@
   var EXTENT_MOST_ELEMENTS = 3000;
   /** At most four reports of the band a second; the last one wins. */
   var EXTENT_GAP_MS = 250;
+  /** A frame up to this high shows a tile's form of one line (`@media (max-height: 100px)`). */
+  var LINE_MOST = 100;
   /** Elements that are drawn as themselves; the measure does not look into them. */
   /** @type {Record<string, true>} */
   var DRAWN = { img: true, svg: true, canvas: true, video: true, input: true, select: true, textarea: true, button: true, progress: true, meter: true, iframe: true, object: true, embed: true };
@@ -1314,20 +1316,34 @@
    * itself (images, controls, charts) and elements with a background, border or shadow of their own
    * (not html or body), each clipped by the ancestors that clip it and capped at the frame. Hidden
    * subtrees do not count. With `t-fill` on the body, or past EXTENT_MOST_ELEMENTS, the whole frame.
-   * Null while the frame has no height (a collapsed tile).
-   * @returns {{ top: number, bottom: number, more: boolean } | null}
+   * In a frame of one line `cut` says that the page has no form that fits it: something it draws is cut
+   * off at the foot, or it draws nothing; also with `t-fill`. Null while the frame has no height (a
+   * collapsed tile).
+   * @returns {{ top: number, bottom: number, more: boolean, cut: boolean } | null}
    */
   function measureExtent() {
     var height = window.innerHeight;
+    var oneLine = height <= LINE_MOST;
     var width = window.innerWidth;
     var body = document.body;
     if (!body || !(height > 0)) return null;
-    if (body.classList.contains('t-fill')) return { top: 0, bottom: height, more: false };
+    if (body.classList.contains('t-fill') && !oneLine) return { top: 0, bottom: height, more: false, cut: false };
     var top = Infinity;
     var bottom = -Infinity;
     var more = false;
+    var cut = false;
     var count = 0;
     var whole = false;
+    /**
+     * In a frame of one line: whether a line of text, or what is drawn as itself, ends lower than what
+     * can be seen of it. What a clamp or a box of one line hides below itself was made to be hidden.
+     * @param {{ top: number, bottom: number }} rect
+     * @param {{ bottom: number }} clip
+     */
+    var tellCut = function (rect, clip) {
+      var low = Math.min(clip.bottom, height);
+      if (rect.bottom > low + 3 && (rect.top < low - 3 || low > height - 12)) cut = true;
+    };
     var range = document.createRange();
     /**
      * @param {{ left: number, top: number, right: number, bottom: number }} rect
@@ -1365,6 +1381,7 @@
           var first = lines[0];
           var last = lines[lines.length - 1];
           var span = range.getBoundingClientRect();
+          if (oneLine) for (var i = 0; i < lines.length; i++) tellCut(/** @type {DOMRect} */ (lines[i]), clip);
           var above = first ? Math.max(0, (line - first.height) / 2) : 0;
           var below = last ? Math.max(0, (line - last.height) / 2) : 0;
           add({ left: span.left, right: span.right, top: span.top - above, bottom: span.bottom + below }, clip, scrolls);
@@ -1382,6 +1399,7 @@
         var rect = style.display === 'contents' ? null : node.getBoundingClientRect();
         var drawn = DRAWN[node.localName] === true;
         if (rect && visible && (drawn || paints(style))) add(rect, clip, scrolls);
+        if (oneLine && rect && visible && drawn && rect.height > 0) tellCut(rect, clip);
         if (drawn) continue;
         var inner = clip;
         var innerScrolls = scrolls;
@@ -1402,11 +1420,12 @@
     // The root and the body clip at the frame anyway (the base keeps the cover from scrolling): what
     // runs past it is what `more` tells.
     walk(body, { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity }, false, bodyStyle.visibility === 'visible', lineOf(bodyStyle));
-    if (whole) return { top: 0, bottom: height, more: false };
+    if (whole) return { top: 0, bottom: height, more: false, cut: oneLine };
+    cut = cut || (oneLine && more);
     var padTop = (parseFloat(bodyStyle.paddingTop) || 0) * zoom;
     var padBottom = (parseFloat(bodyStyle.paddingBottom) || 0) * zoom;
-    if (top === Infinity) return { top: 0, bottom: Math.min(height, Math.ceil(padTop + padBottom)), more: more };
-    return { top: Math.max(0, Math.floor(top - padTop)), bottom: Math.min(height, Math.ceil(bottom + padBottom)), more: more };
+    if (top === Infinity) return { top: 0, bottom: Math.min(height, Math.ceil(padTop + padBottom)), more: more, cut: oneLine };
+    return { top: Math.max(0, Math.floor(top - padTop)), bottom: Math.min(height, Math.ceil(bottom + padBottom)), more: more, cut: cut };
   }
 
   /**
@@ -1506,9 +1525,9 @@
    * changed, at most four a second. Nothing while the frame has no height.
    */
   function watchExtent() {
-    /** @type {{ top: number, bottom: number, more: boolean } | null} */
+    /** @type {{ top: number, bottom: number, more: boolean, cut: boolean } | null} */
     var said = null;
-    /** @type {{ top: number, bottom: number, more: boolean } | null} */
+    /** @type {{ top: number, bottom: number, more: boolean, cut: boolean } | null} */
     var waiting = null;
     var sentAt = 0;
     var sendTimer = 0;
@@ -1530,7 +1549,7 @@
       said = waiting;
       waiting = null;
       sentAt = Date.now();
-      post({ type: 'board:extent', top: said.top, bottom: said.bottom, more: said.more });
+      post({ type: 'board:extent', top: said.top, bottom: said.bottom, more: said.more, cut: said.cut });
     };
     var measure = function () {
       if (!asked) return;
@@ -1539,7 +1558,7 @@
       window.clearTimeout(fallback);
       var extent = measureExtent();
       if (!extent) return;
-      var same = said !== null && Math.abs(extent.top - said.top) < 1 && Math.abs(extent.bottom - said.bottom) < 1 && extent.more === said.more;
+      var same = said !== null && Math.abs(extent.top - said.top) < 1 && Math.abs(extent.bottom - said.bottom) < 1 && extent.more === said.more && extent.cut === said.cut;
       waiting = same ? null : extent;
       if (waiting) send();
     };

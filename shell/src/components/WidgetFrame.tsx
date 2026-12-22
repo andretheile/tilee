@@ -96,6 +96,8 @@ export interface FrameExtent {
   top: number;
   bottom: number;
   more: boolean;
+  /** In a frame of one line: the page has no form that fits it. */
+  cut: boolean;
 }
 
 // What the shell tells a widget's code is for its developer, the agent, and stays English; what the
@@ -582,7 +584,7 @@ function WidgetDocument({
           break;
         case 'board:extent':
           // Only from a frame that was answered, and only of its cover or where it was asked: the band it drew there.
-          if (initialized.current && (coverView || fits)) callbacks.current.onExtent?.({ top: message.top, bottom: message.bottom, more: message.more });
+          if (initialized.current && (coverView || fits)) callbacks.current.onExtent?.({ top: message.top, bottom: message.bottom, more: message.more, cut: message.cut === true });
           break;
       }
     });

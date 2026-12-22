@@ -20,6 +20,8 @@ export interface Extent {
   top: number;
   bottom: number;
   more: boolean;
+  /** In a frame of one line: the page has no form that fits it. */
+  cut?: boolean;
 }
 
 /** A tile's band changes at most this often. */
@@ -166,17 +168,33 @@ function flush(): void {
   if (again !== Infinity) timer = window.setTimeout(schedule, Math.max(16, again));
 }
 
+/** So long a page's drawing has to be cut off on its line before the line takes it for that: a page on its way draws more than one thing. */
+const CUT_MS = 500;
+
 /**
- * A tile's body as the window on its cover's band, while `on` (a cover in the board's column whose
- * frame is shown): `ref` goes on the body, `report` takes the frame's reports. The band seen last in
- * this browser is set before the first paint.
+ * A tile's body as the window on its cover's band, while `as` is `band` (a cover in the board's column
+ * whose frame is shown): `ref` goes on the body, `report` takes the frame's reports. The band seen last
+ * in this browser is set before the first paint. As one `line` of the list (looks.ts) the body says
+ * whether the page has a form of one line (`data-line`: `drawn`, or `cut`), which decides whether it
+ * shows or the page's own words do; without the attribute the page has not said it yet. What the page
+ * draws is moved to the middle of the line (`--line-shift`).
  */
-export function useFit(handle: string, widget: string, on: boolean): { ref: RefObject<HTMLDivElement | null>; report: (extent: Extent) => void } {
+export function useFit(handle: string, widget: string, as: 'band' | 'line' | null): { ref: RefObject<HTMLDivElement | null>; report: (extent: Extent) => void } {
   const ref = useRef<HTMLDivElement>(null);
   const current = useRef<Fitted | null>(null);
+  const isLine = useRef(false);
+  const cutTimer = useRef(0);
   useLayoutEffect(() => {
     const body = ref.current;
-    if (!on || !body) return;
+    isLine.current = as === 'line';
+    if (as === 'line') {
+      return () => {
+        window.clearTimeout(cutTimer.current);
+        body?.removeAttribute('data-line');
+        body?.style.removeProperty('--line-shift');
+      };
+    }
+    if (as !== 'band' || !body) return;
     listen();
     const fit: Fitted = { body, handle, widget, waiting: null, shownAt: -Infinity };
     show(body, lastExtent(handle, widget));
@@ -187,8 +205,20 @@ export function useFit(handle: string, widget: string, on: boolean): { ref: RefO
       if (current.current === fit) current.current = null;
       show(body, null);
     };
-  }, [on, handle, widget]);
+  }, [as, handle, widget]);
   const report = useCallback((extent: Extent) => {
+    if (isLine.current) {
+      const body = ref.current;
+      window.clearTimeout(cutTimer.current);
+      if (!body) return;
+      if (extent.cut) {
+        cutTimer.current = window.setTimeout(() => body.setAttribute('data-line', 'cut'), CUT_MS);
+        return;
+      }
+      body.setAttribute('data-line', 'drawn');
+      body.style.setProperty('--line-shift', `${Math.round((body.clientHeight - extent.top - extent.bottom) / 2)}px`);
+      return;
+    }
     const fit = current.current;
     if (!fit) return;
     fit.waiting = extent;

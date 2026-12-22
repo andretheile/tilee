@@ -69,6 +69,14 @@ const TONES: Partial<Record<ThemeStyle, Tones>> = {
   leaf: { page: leafTones, due: (tokens) => tokens },
 };
 
+/**
+ * The tokens of a tile that is one line of the list (looks.ts, `list`): on the page's own colour, and
+ * without room at its sides, which the line has.
+ */
+export function lineTokens(tokens: ThemeTokens): ThemeTokens {
+  return { ...tokens, surface: tokens.bg, gap: 0 };
+}
+
 /** The look's own variables for the page; none for a look that has only the board's colours. */
 export function lookTones(tokens: ThemeTokens): Record<string, string> {
   return TONES[tokens.style]?.page(tokens) ?? {};

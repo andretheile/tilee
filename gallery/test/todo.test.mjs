@@ -110,7 +110,8 @@ describe('the to-do starter: a day for a task', () => {
 
   it('is said in Today when it is due and when it is overdue, with how the task is done; without a day a list says nothing', async (t) => {
     const html = renderStarter('todo', 'en');
-    const board = await openBoard({ w: { html, data: { items }, view: 'cover', width: 270, height: 254 }, plain: { html, widget: 'plain', data: { items: items.slice(0, 1) }, view: 'cover', width: 270, height: 254 } });
+    // High enough for all four tasks in every look (GALLERY_LOOK).
+    const board = await openBoard({ w: { html, data: { items }, view: 'cover', width: 270, height: 300 }, plain: { html, widget: 'plain', data: { items: items.slice(0, 1) }, view: 'cover', width: 270, height: 254 } });
     if (!board) return t.skip('no Chromium');
     try {
       const saidBy = async (name) => (await board.log()).now.filter((e) => e.frame === name).at(-1)?.lines;
