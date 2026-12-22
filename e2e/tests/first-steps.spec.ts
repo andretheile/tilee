@@ -201,7 +201,7 @@ test('a registered person: the card on the empty board, a workspace asked for an
 
     // Sent: every step is done, and the browser keeps that for the next load.
     await page.getByRole('complementary', { name: 'Chat' }).getByRole('button', { name: 'Send' }).click();
-    await expect(card(page)).toContainText('Everything is set up.');
+    await expect(card(page)).toContainText('Everything is set up. Add another tile any time with +.');
     await expect(steps(page)).toHaveCount(0);
     await expect(card(page).getByText(/Step \d of 4/)).toHaveCount(0);
     await expect.poll(() => stored(page, handle)).toBe('done');
@@ -498,7 +498,7 @@ test('an account with every step done never sees the card by itself; the menu sh
     await page.getByRole('button', { name: 'Account: Eve Example' }).click();
     await chooseInMenu(page, 'First steps');
     await expect(card(page)).toBeVisible();
-    await expect(card(page)).toContainText('Everything is set up.');
+    await expect(card(page)).toContainText('Everything is set up. Add another tile any time with +.');
     await expect(steps(page)).toHaveCount(0);
   } finally {
     await context.close();

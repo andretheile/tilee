@@ -16,7 +16,7 @@ import {
   WRITER_HTML,
   type World,
 } from '../support/server.ts';
-import { chooseInMenu, openSetting, tileMenuEntry } from '../support/menu.ts';
+import { chooseToAdd, openSetting, tileMenuEntry } from '../support/menu.ts';
 import { fromNow, SAYER_HTML, SAYER_MANIFEST } from '../support/sayer.ts';
 
 const manifest = (title: string) => JSON.stringify({ version: 1, title, size: { w: 4, h: 2 } });
@@ -144,7 +144,7 @@ test('a widget shared with a list appears live for the member, read-only, and di
   await expect(writer.locator('#value')).not.toHaveText('none');
 
   // "Shared with me", grouped by owner, live as well.
-  await chooseInMenu(bob.page, /^Shared with me/);
+  await chooseToAdd(bob.page, 'shared');
   const group = bob.page.getByRole('region', { name: 'Shared by Alice Example' });
   await expect(group.locator('.owner-handle')).toHaveText(`@${alice.handle}`);
   await expect(group.locator('.tile')).toHaveCount(2);

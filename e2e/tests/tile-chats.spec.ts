@@ -4,7 +4,7 @@
 // one question, and opened again it starts afresh.
 
 import type { AgentState, FakeRunner, PinnedEntry, Trigger } from '../support/fake-runner.ts';
-import { accountMenu } from '../support/menu.ts';
+import { tileMenuEntry } from '../support/menu.ts';
 import { boardFiles, expect, test } from '../support/server.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -232,12 +232,11 @@ for (const size of [
     await expect(panel.getByText('This chat has its own history and its own notes, and keeps to this folder; the routines of its tiles answer here and read what you write back.')).toBeVisible();
     await close();
 
-    // On the folder's page its tiles have none of their own; the page's menu has the folder's.
+    // On the folder's page its tiles have none of their own; the folder's menu, beside its name, has it.
     await page.goto('/folder/plan');
     await expect((await menuOf('version', 'Version')).getByRole('menuitem', { name: /^Chat about/ })).toHaveCount(0);
     await page.keyboard.press('Escape');
-    const menu = await accountMenu(page);
-    await press(menu.getByRole('menuitem', { name: 'Chat about Plan' }));
+    await press(await tileMenuEntry(page.locator('.topbar-title-row'), 'Chat about Plan'));
     await expect(chips.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-pressed', 'true');
     await expect(chips.getByRole('button', { name: 'Plan' })).toHaveCount(1);
     await close();
