@@ -15,6 +15,7 @@ import { PageFoot } from './Foot.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { PlaceButton } from './Place.tsx';
 import { BackIcon, CheckIcon, CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon, UsersIcon } from './icons.tsx';
+import { NotesShared } from './OthersNotes.tsx';
 import { initials } from './people.ts';
 import { unknownSentence } from './SharePerson.tsx';
 import { joinAnd, SharedTile } from './Tile.tsx';
@@ -263,6 +264,7 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
           </section>
         ))
       )}
+      {board.mode === 'server' && state.actor === null && <NotesShared client={client} state={state} />}
     </SubPage>
   );
 }

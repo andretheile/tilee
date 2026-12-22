@@ -112,7 +112,10 @@ import {
   type AssistantWishesResponse,
   type NoteChange,
   type NotePageResponse,
+  type NoteReadersResponse,
   type MemoryTileResponse,
+  type NotePageShown,
+  type NotesFromOthersResponse,
   type NotesListResponse,
   type NotesOutline,
   type PageSettingsResponse,
@@ -161,6 +164,8 @@ import {
   type SharedResponse,
   type SharePersonBody,
   type SharesResponse,
+  type ShownAnswer,
+  type ShownNotesResponse,
   type ShareAccess,
   type StaySignedIn,
   type ThemeFile,
@@ -468,6 +473,8 @@ export interface ClientState {
   connectorsStamp: number;
   /** Server mode: what may have changed the assistants' notes last (a run of one ended, the person changed them), so that what shows them asks again. */
   notesNews: NotesNews | null;
+  /** Server mode: counts the `shown-notes` events, so that what shows others' notes, or who sees the person's own, asks again. */
+  shownNotesStamp: number;
   /** Server mode, MCP: the apps the person let in and the board's address for them, once Apps with access was opened. */
   apps: AppGrantsResponse | null;
   /** Server mode: a widget's connect script the dialog shows, if any. */
@@ -1385,6 +1392,7 @@ function firstState(): ClientState {
     connectors: null,
     connectorsStamp: 0,
     notesNews: null,
+    shownNotesStamp: 0,
     apps: null,
     connect: null,
     pushAddresses: null,
@@ -1767,6 +1775,7 @@ export class BoardClient implements DataSource {
       void this.loadConnectors();
       if (Object.values(this.#state.board?.widgets ?? {}).some((w) => w.runsAt)) void this.refreshBoard();
     });
+    on('shown-notes', () => this.#set({ shownNotesStamp: this.#state.shownNotesStamp + 1 }));
     on<ConnectEvent>('connect', (event) => this.#connectEvent(event));
     // The first visit and the workspace; for administrators, new accounts and the accounts.
     on<OnboardingResponse>('onboarding', (view) => this.#onboardingEvent(view));
@@ -4347,6 +4356,41 @@ export class BoardClient implements DataSource {
     const changed = await this.#call<NotePageResponse>('POST', '/api/notes/change', { set, change });
     this.#set({ notesNews: 'path' in change ? { set, page: { path: change.path, now: changed } } : { set } });
     return changed;
+  }
+
+  /**
+   * `person` sees these notes of a page, in the words it has here (`shown`): exactly these, or with
+   * `beside` these as well as what they see of it already (and its new title and first words, with `head`).
+   */
+  async showNotes(set: string | null, shown: NotePageResponse & { page: NotePageShown }, show: { person: string; facts: string[]; beside?: { head: boolean } }): Promise<NotePageResponse> {
+    const { path, sha } = shown.page;
+    const { readers } = await this.#call<NoteReadersResponse>('POST', '/api/notes/show', { set, path, sha, ...show });
+    const now = { ...shown, readers };
+    // Whether somebody still sees older words stands with the notes, which are read again.
+    this.#set({ notesNews: { set, page: { path, now } } });
+    return now;
+  }
+
+  /** `person` sees a note no more, or with a page's id all of that page; null is everything. It needs no workspace. */
+  async unshowNotes(person: string, entry: string | null, set?: string | null): Promise<void> {
+    await this.#call('POST', '/api/notes/unshow', { person, entry });
+    this.#set({ notesNews: { set } });
+  }
+
+  /** Whom the person shows notes to, and whom else they know. Kept by whoever asks, as all of the notes. */
+  async loadShownNotes(): Promise<ShownNotesResponse> {
+    return this.#call<ShownNotesResponse>('GET', '/api/notes/shown');
+  }
+
+  /** What others show the person of their notes, and who asks to. */
+  async loadNotesFromOthers(): Promise<NotesFromOthersResponse> {
+    return this.#call<NotesFromOthersResponse>('GET', '/api/shown-notes');
+  }
+
+  async answerShownNotes(owner: string, answer: ShownAnswer): Promise<NotesFromOthersResponse> {
+    const now = await this.#call<NotesFromOthersResponse>('PUT', `/api/shown-notes/${encodeURIComponent(owner)}`, { answer });
+    void this.loadNotices();
+    return now;
   }
 
   /** Puts the tile of what the assistant knows on the board: the name it got, once the workspace wrote it. */

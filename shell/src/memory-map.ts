@@ -5,12 +5,15 @@
 // - Places follow a rule and nothing is simulated: the same notes give the same picture every time.
 // - A tile that notes come from, or name, is a dot too, while the person has it on their board: a link to
 //   one that is gone, or no longer shared with them, leads nowhere and is left out.
+// - Pages that others show the person are dots too, in a field of their own: two graphs side by side, which
+//   touch where somebody drew a line, and are never made one. A link to a page that is not shown is left
+//   out, and nothing says so. They are nowhere at rest.
 // - Whatever order a picture has, the list beside it has too: most linked first, then newest.
 // - At rest the tile stands on a board that others may see over a shoulder. So nothing about somebody's
 //   health is said there, nor anything that somebody else wrote; opened, the tile says all of it.
 // It knows nothing of the page, so the hub's tests can ask it.
 
-import { tileIn, type NoteFactShown, type NotePageShown, type NotesOutline, type PageKind } from '@tilee/hub/shared';
+import { farIn, tileIn, type AccountUser, type NoteFactShown, type NotePageShown, type NotesFromOthersResponse, type NotesOutline, type PageKind } from '@tilee/hub/shared';
 import { aboutHealth } from './health-words.ts';
 
 /** Whose notes: the key of a tile or a folder, or null for the board's assistant. */
@@ -37,6 +40,14 @@ export interface TileLink {
   facts: number;
 }
 
+/** A link of the person's own page to a page, or a note, of somebody else's. */
+export interface FarLink {
+  /** `@handle/p-…` or `@handle/f-…`. */
+  to: string;
+  why: string;
+  needs: boolean;
+}
+
 export interface KnownPage {
   /** Its set and its file: a page is one of its set, also where another set has one of the same name. A tile is one for all sets. */
   key: string;
@@ -53,6 +64,10 @@ export interface KnownPage {
   links: PageLink[];
   /** The tiles it has to do with, whether the person has them or not (`withTiles`). */
   tiles: TileLink[];
+  /** The notes of others it is linked with, whether the person still sees them or not (`withOthers`). */
+  far?: FarLink[];
+  /** Whose it is, for a page that somebody shows the person. */
+  of?: AccountUser;
 }
 
 export type Pages = ReadonlyMap<string, KnownPage>;
@@ -60,6 +75,9 @@ export type Pages = ReadonlyMap<string, KnownPage>;
 export const pageKey = (set: SetKey, path: string): string => `${set ?? ''}\n${path}`;
 /** The same tile for every assistant; no page's file has such a name. */
 export const tileKey = (tile: string): string => pageKey(null, `tile:${tile}`);
+
+/** A page of somebody else; `path` is its id. No set has an `@` in its key, and no page's file such a name. */
+export const othersKey = (owner: string, id: string): string => `@${owner}\n${id}`;
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -76,12 +94,6 @@ export function knownPages(outlines: ReadonlyMap<SetKey, NotesOutline>): Pages {
       if (page) pages.set(pageKey(set, path), { key: pageKey(set, path), set, path, title, kind, about, facts, others, newest, links: [], tiles: [] });
     }
   }
-  const link = (from: KnownPage, to: KnownPage, why: string, needs: 'it' | 'this' | null) => {
-    let one = from.links.find((each) => each.to === to.key);
-    if (!one) from.links.push((one = { to: to.key, why: [], needs: null }));
-    if (why && !one.why.includes(why)) one.why.push(why);
-    if (needs) one.needs = one.needs === null || one.needs === needs ? needs : 'both';
-  };
   for (const [set, outline] of outlines) {
     for (const entry of outline.entries) {
       const from = pages.get(pageKey(set, entry.path));
@@ -100,6 +112,10 @@ export function knownPages(outlines: ReadonlyMap<SetKey, NotesOutline>): Pages {
           one.needs ||= needs;
           continue;
         }
+        if (page === null && farIn(name)) {
+          (from.far ??= []).push({ to: name, why, needs });
+          continue;
+        }
         const to = page === null ? undefined : pages.get(pageKey(set, page));
         if (!to || to === from) continue;
         link(from, to, why, needs ? 'it' : null);
@@ -109,6 +125,14 @@ export function knownPages(outlines: ReadonlyMap<SetKey, NotesOutline>): Pages {
   }
   inOrder(pages);
   return pages;
+}
+
+/** One more reason for `from` to be linked with `to`; `needs`: which of the two depends on the other. */
+function link(from: KnownPage, to: KnownPage, why: string, needs: 'it' | 'this' | null): void {
+  let one = from.links.find((each) => each.to === to.key);
+  if (!one) from.links.push((one = { to: to.key, why: [], needs: null }));
+  if (why && !one.why.includes(why)) one.why.push(why);
+  if (needs) one.needs = one.needs === null || one.needs === needs ? needs : 'both';
 }
 
 function inOrder(pages: Pages): void {
@@ -136,6 +160,55 @@ export function withTiles(pages: Pages, titles: ReadonlyMap<string, string>): Pa
   for (const tile of tiles.values()) all.set(tile.key, tile);
   inOrder(all);
   return all;
+}
+
+/**
+ * The person's pages with those that others show them, `from` the hub: linked among each other as their
+ * owner linked them, and with the person's own as the person did, with a page or a note on it. What such a
+ * link leads to is there or is not; where it is not, there is no link.
+ */
+export function withOthers(pages: Pages, from: NotesFromOthersResponse['from']): Pages {
+  if (from.length === 0) return pages;
+  const all = new Map([...pages].map(([key, page]) => [key, { ...page, links: [...page.links] }]));
+  /** Every entry's page by the address a link has. */
+  const at = new Map<string, KnownPage>();
+  for (const { owner, pages: theirs } of from) {
+    for (const { id, title, kind, about, facts } of theirs) {
+      const newest = facts.reduce<string | null>((day, { date }) => (date !== null && (day === null || date > day) ? date : day), null);
+      const page: KnownPage = { key: othersKey(owner.id, id), set: null, path: id, title, kind, about, facts: facts.length, others: 0, newest, links: [], tiles: [], of: owner };
+      all.set(page.key, page);
+      for (const entry of [id, ...facts.map((fact) => fact.id)]) at.set(`@${owner.id}/${entry}`, page);
+    }
+  }
+  const both = (one: KnownPage, other: KnownPage | undefined, why: string, needs: boolean) => {
+    if (!other || other === one) return;
+    link(one, other, why, needs ? 'it' : null);
+    link(other, one, why, needs ? 'this' : null);
+  };
+  for (const { owner, pages: theirs } of from) for (const { id, facts } of theirs) for (const { to, why, needs } of facts.flatMap((fact) => fact.links)) both(all.get(othersKey(owner.id, id))!, at.get(`@${owner.id}/${to}`), why, needs);
+  for (const page of pages.values()) for (const { to, why, needs } of page.far ?? []) both(all.get(page.key)!, at.get(to), why, needs);
+  inOrder(all);
+  return all;
+}
+
+/** Links of a page into one graph: its own, or, with `of`, somebody else's; null is the person's own, seen from another's page. */
+export interface LinksInto {
+  of: AccountUser | null;
+  /** The page's own graph. */
+  same: boolean;
+  links: PageLink[];
+}
+
+/** What a page is linked with, its own graph first and then each other one: the order of its list, and of its picture. */
+export function linksByGraph(pages: Pages, page: KnownPage): LinksInto[] {
+  const graphs: LinksInto[] = [{ of: page.of ?? null, same: true, links: [] }];
+  for (const link of page.links) {
+    const of = pages.get(link.to)!.of ?? null;
+    let graph = graphs.find((one) => one.of?.id === of?.id);
+    if (!graph) graphs.push((graph = { of, same: false, links: [] }));
+    graph.links.push(link);
+  }
+  return graphs;
 }
 
 /** The pages without one that was just deleted, until they are read again. */
@@ -171,13 +244,31 @@ export interface Neighbour extends Spot {
   behind: Spot[];
 }
 
-export interface Around {
+/** A part of the picture, in hundredths of its width and its height. */
+export interface Box {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** Another graph in the picture of a page, in a field of its own, with some of its pages; those without `link` have nothing to do with the page. */
+export interface Field extends Box {
+  of: AccountUser | null;
+  neighbours: (Spot & { page: KnownPage; link: PageLink | null })[];
+}
+
+export interface Around extends Spot {
   centre: KnownPage;
   neighbours: Neighbour[];
-  /** Lines between neighbours that are linked with each other too. */
-  sides: [Spot, Spot][];
-  /** How many more it is linked with. */
+  fields: Field[];
+  /** Where the page and its neighbours stand, when they are somebody else's. */
+  frame: Box | null;
+  /** Lines between others in the picture that are linked with each other too; `far`: from one graph to another. */
+  sides: { from: Spot; to: Spot; far: boolean }[];
+  /** How many more it is linked with, and the place of the first of them in its list. */
   more: number;
+  next: number;
 }
 
 export const CENTRE: Spot = { x: 50, y: 49 };
@@ -185,38 +276,116 @@ const REACH = { x: 33, y: 33 };
 /** How much further out the small dots stand, and how far apart, in degrees. */
 const BEHIND = { reach: 1.42, apart: 9, most: 3 };
 
+/** Two decimals are finer than a pixel, and the same on every machine. */
+const round = (n: number): number => Math.round(n * 100) / 100;
+
+/** The page's own place, how far around it the others stand, and the arc without any, in degrees, through which lines lead to another graph. */
+interface Ring {
+  at: Spot;
+  reach: Spot;
+  gap: { at: number; half: number } | null;
+}
+const ALONE: Ring = { at: CENTRE, reach: REACH, gap: null };
+
 /** The place at `degrees` (0: to the right, clockwise) on the ring, `out` times as far out as a neighbour. */
-function onRing(degrees: number, out = 1): Spot {
+function onRing({ at, reach }: Ring, degrees: number, out = 1): Spot {
   const angle = (degrees * Math.PI) / 180;
-  // Two decimals are finer than a pixel, and the same on every machine.
-  const round = (n: number) => Math.round(n * 100) / 100;
-  return { x: round(CENTRE.x + REACH.x * out * Math.cos(angle)), y: round(CENTRE.y + REACH.y * out * Math.sin(angle)) };
+  return { x: round(at.x + reach.x * out * Math.cos(angle)), y: round(at.y + reach.y * out * Math.sin(angle)) };
 }
 
-/** Where `count` neighbours stand: evenly around, the first at the top, or beside it where their number is even. */
-export function ring(count: number): number[] {
+/** Where `count` neighbours stand: evenly around, the first at the top, or beside it where their number is even. With a gap: evenly on the rest of the ring. */
+export function ring(count: number, gap: Ring['gap'] = null): number[] {
+  if (gap) {
+    const step = (360 - 2 * gap.half) / Math.max(1, count);
+    const angles = Array.from({ length: count }, (_, index) => ((((gap.at + gap.half + (index + 0.5) * step + 90) % 360) + 360) % 360) - 90);
+    // The first is the first from the top on, clockwise.
+    return angles.sort((a, b) => a - b);
+  }
   const step = 360 / Math.max(1, count);
   const first = -90 + (count % 2 === 0 ? step / 2 : 0);
   return Array.from({ length: count }, (_, index) => first + index * step);
 }
 
-export function around(pages: Pages, centre: KnownPage, most: number): Around {
-  const shown = centre.links.slice(0, most);
-  const inside = new Set([centre.key, ...shown.map((link) => link.to)]);
-  const angles = ring(shown.length);
+/**
+ * Where another graph stands beside the page's own: to the right of it, or in a narrow picture under it.
+ * One of them has room for several pages, two share it, and a third is not in the picture.
+ */
+const BESIDE = {
+  wide: { ring: { at: { x: 32, y: 49 }, reach: { x: 22.5, y: 33 }, gap: { at: 0, half: 34 } }, frame: { left: 1, top: 2, width: 62, height: 95 }, field: { left: 66, top: 2, width: 32.5, height: 95 }, most: [4, 2] },
+  narrow: { ring: { at: { x: 50, y: 32.5 }, reach: { x: 33, y: 21.5 }, gap: { at: 90, half: 30 } }, frame: { left: 2, top: 0, width: 96, height: 66 }, field: { left: 2, top: 68.5, width: 96, height: 30 }, most: [3, 1] },
+} as const;
+/** Between two fields. */
+const APART = 2.5;
+
+/** The fields of other graphs: those that the page is linked with, and in a wide picture of an own page also what else others show. */
+function fieldsOf(pages: Pages, centre: KnownPage, graphs: readonly LinksInto[], shape: 'wide' | 'narrow'): Field[] {
+  const linked = graphs.filter((graph) => !graph.same);
+  const others = new Map<string, { of: AccountUser | null; pages: { page: KnownPage; link: PageLink | null }[] }>(linked.map(({ of, links }) => [of?.id ?? '', { of, pages: links.map((link) => ({ page: pages.get(link.to)!, link })) }]));
+  if (shape === 'wide' && !centre.of) {
+    for (const page of [...pages.values()].sort(byWeight)) {
+      if (!page.of) continue;
+      const graph = others.get(page.of.id) ?? { of: page.of, pages: [] };
+      others.set(page.of.id, graph);
+      if (!graph.pages.some((one) => one.page === page)) graph.pages.push({ page, link: null });
+    }
+  }
+  const { field, most } = BESIDE[shape];
+  const shown = [...others.values()].slice(0, most.length);
+  const wide = shape === 'wide';
+  return shown.map((graph, index): Field => {
+    const part = ((wide ? field.height : field.width) - APART * (shown.length - 1)) / shown.length;
+    const box: Box = wide ? { ...field, top: round(field.top + index * (part + APART)), height: round(part) } : { ...field, left: round(field.left + index * (part + APART)), width: round(part) };
+    const dots = graph.pages.slice(0, most[shown.length - 1]);
+    return {
+      of: graph.of,
+      ...box,
+      neighbours: dots.map(({ page, link }, at) => {
+        const along = (at + 0.5) / dots.length;
+        // Under the name of the field, one below the other, three and more to the left and the right in turn, so
+        // that a line between two does not run through a third; in a narrow picture one beside the other.
+        const across = dots.length < 3 ? 0.5 : at % 2 === 0 ? 0.36 : 0.64;
+        return { page, link, ...(wide ? { x: round(box.left + box.width * across), y: round(box.top + 5 + (box.height - 10) * along) } : { x: round(box.left + box.width * along), y: round(box.top + box.height * 0.42) }) };
+      }),
+    };
+  });
+}
+
+/** A page and what it is linked with. `shape`: the picture has room for other graphs beside the page's own, and in which form; left out where it has none to show. */
+export function around(pages: Pages, centre: KnownPage, most: number, shape: 'wide' | 'narrow' | null = null): Around {
+  const graphs = linksByGraph(pages, centre);
+  const fields = shape ? fieldsOf(pages, centre, graphs, shape) : [];
+  const place: Ring = shape && fields.length > 0 ? BESIDE[shape].ring : ALONE;
+  const own = graphs[0]!.links;
+  const shown = own.slice(0, most);
+  const inside = new Set([centre.key, ...shown.map((link) => link.to), ...fields.flatMap((field) => field.neighbours.map(({ page }) => page.key))]);
+  const angles = ring(shown.length, place.gap);
   const neighbours = shown.map((link, index): Neighbour => {
     const page = pages.get(link.to)!;
     const angle = angles[index]!;
     // A tile is opened by a press, and never in the middle.
     const dots = page.kind === 'tile' ? 0 : Math.min(BEHIND.most, page.links.filter((each) => !inside.has(each.to)).length);
-    const spot = onRing(angle);
-    return { page, link, ...spot, above: spot.y < CENTRE.y - 1, behind: Array.from({ length: dots }, (_, dot) => onRing(angle + (dot - (dots - 1) / 2) * BEHIND.apart, BEHIND.reach)) };
+    const spot = onRing(place, angle);
+    return { page, link, ...spot, above: spot.y < place.at.y - 1, behind: Array.from({ length: dots }, (_, dot) => onRing(place, angle + (dot - (dots - 1) / 2) * BEHIND.apart, BEHIND.reach)) };
   });
-  const sides: [Spot, Spot][] = [];
-  neighbours.forEach((one, index) => {
-    for (const other of neighbours.slice(index + 1)) if (one.page.links.some((link) => link.to === other.page.key)) sides.push([{ x: one.x, y: one.y }, { x: other.x, y: other.y }]);
+  const all = [...neighbours, ...fields.flatMap((field) => field.neighbours)];
+  const sides: Around['sides'] = [];
+  all.forEach((one, index) => {
+    for (const other of all.slice(index + 1)) {
+      if (one.page.links.some((link) => link.to === other.page.key)) sides.push({ from: { x: one.x, y: one.y }, to: { x: other.x, y: other.y }, far: one.page.of?.id !== other.page.of?.id });
+    }
   });
-  return { centre, neighbours, sides, more: centre.links.length - shown.length };
+  const list = graphs.flatMap((graph) => graph.links);
+  const next = list.findIndex((link) => !inside.has(link.to));
+  return {
+    centre,
+    ...place.at,
+    neighbours,
+    fields,
+    frame: !centre.of ? null : shape && fields.length > 0 ? BESIDE[shape].frame : { left: 1, top: 1, width: 98, height: 97 },
+    sides,
+    more: list.filter((link) => !inside.has(link.to)).length,
+    next: next === -1 ? list.length : next,
+  };
 }
 
 /** Fewer neighbours than this make no picture. */
@@ -295,6 +464,40 @@ export function sky(pages: Pages, width: number, height: number): Sky {
     if (stars) return { ...inTheMiddle(chosen.map((page) => stars.get(page.key)!), height, line), more: [...pages.values()].filter((page) => page.kind !== 'tile').length - chosen.filter((page) => page.kind !== 'tile').length };
     rows += 2;
   }
+}
+
+/** Another graph in the picture of everything: where its field begins and ends, in pixels. */
+export interface SkyField {
+  of: AccountUser;
+  y: number;
+  height: number;
+}
+
+/** Round about a field, above it, and for the name at its top, in pixels; and how high it is at least. */
+const FIELD = { side: 8, above: 14, name: 34, least: 110 };
+
+/** Everything at once: the person's own pages as `sky` puts them, and below them each other graph in a field of its own. */
+export function skies(pages: Pages, width: number, height: number): Sky & { fields: SkyField[] } {
+  const graphs = new Map<string, Map<string, KnownPage>>([['', new Map()]]);
+  for (const page of pages.values()) {
+    const whose = page.of?.id ?? '';
+    if (!graphs.has(whose)) graphs.set(whose, new Map());
+    graphs.get(whose)!.set(page.key, page);
+  }
+  const [own, ...others] = [...graphs.values()] as [Map<string, KnownPage>, ...Map<string, KnownPage>[]];
+  // One who has no pages yet sees the others' at the top.
+  const first = own.size > 0 ? sky(own, width, others.length > 0 ? height * 0.6 : height) : { stars: [], height: 0, more: 0 };
+  const fields: SkyField[] = [];
+  const all: Sky = { ...first, stars: [...first.stars] };
+  for (const graph of others) {
+    const theirs = sky(graph, width - 2 * FIELD.side, FIELD.least);
+    const y = all.height + FIELD.above;
+    fields.push({ of: [...graph.values()][0]!.of!, y, height: theirs.height + FIELD.name });
+    all.stars.push(...theirs.stars.map((star) => ({ ...star, x: star.x + FIELD.side, y: star.y + y + FIELD.name })));
+    all.height = y + FIELD.name + theirs.height;
+    all.more += theirs.more;
+  }
+  return { ...all, fields };
 }
 
 /** The rows nobody stands in, above and below, are left out; the rest is in the middle of `height`, or makes it higher. */

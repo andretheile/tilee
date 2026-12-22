@@ -16157,6 +16157,10 @@ summary.code-file-name {
   margin: -10px 0 -10px -8px;
 }
 
+.knows-page-head h4 {
+  margin: 0;
+}
+
 .knows-page-head h3 {
   font-size: var(--fs-2xl);
   font-weight: var(--fw-strong);
@@ -16284,6 +16288,11 @@ button.knows-link:hover {
   border-radius: var(--radius-s);
 }
 
+.knows-link[data-theirs] {
+  border-style: dashed;
+  border-color: var(--board-muted);
+}
+
 .knows-link[data-missing] {
   border-style: dashed;
   color: var(--board-muted);
@@ -16297,6 +16306,121 @@ button.knows-link:hover {
 .knows-from {
   display: grid;
   gap: 8px;
+}
+
+/* Who else sees the page, and below each note who sees that one (ShowNotes.tsx). */
+.note-readers {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.note-readers > .field-hint {
+  margin: 0;
+}
+
+.note-readers > .knows-now {
+  justify-self: stretch;
+  margin-right: 0;
+}
+
+.note-reader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin: 0 6px 0 0;
+  padding: 3px 0 2px;
+  border-top: 1px solid var(--board-border);
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+
+.note-reader > .knows-source {
+  color: var(--board-fg);
+}
+
+.note-reader[data-seen] > span {
+  color: var(--board-fg);
+  font-weight: var(--fw-strong);
+}
+
+.show-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+
+.show-who > h3 {
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.show-who > h3:focus {
+  outline: none;
+}
+
+.show-who > .button {
+  margin-left: auto;
+}
+
+.show-ticks .share-option {
+  align-items: flex-start;
+}
+
+.show-ticks input {
+  flex: none;
+  margin-top: 4px;
+}
+
+.show-preview {
+  display: grid;
+  gap: 10px;
+  max-height: 44vh;
+  padding: 14px;
+  overflow: auto;
+  border: 1.5px dashed color-mix(in srgb, var(--board-fg) 45%, var(--board-surface));
+  border-radius: var(--radius-xl);
+}
+
+.show-hints {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* The notes may be many: the way to go on is always there. */
+.show-dialog .dialog-foot {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  margin-bottom: -18px;
+  padding-bottom: 18px;
+  background: var(--board-surface);
+}
+
+/* What others show, on the page "Shared with me". */
+.notes-shared-person {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.notes-shared-person + .notes-shared-person {
+  margin-top: 22px;
+}
+
+.notes-shared-person > :is(.owner-head, .knows-list, .rows) {
+  justify-self: stretch;
+  margin-bottom: 0;
+}
+
+.notes-shared-person > .sub-text {
+  margin: 0;
 }
 
 .knows-page-foot {
@@ -16499,6 +16623,8 @@ button.knows-link:hover {
   --memory-centre-fg: var(--board-accent-fg);
   --memory-link: color-mix(in srgb, var(--board-accent) 62%, var(--board-surface));
   --memory-side: color-mix(in srgb, var(--board-fg) 24%, var(--board-surface));
+  --memory-field: color-mix(in srgb, var(--board-accent) 7%, var(--board-surface));
+  --memory-theirs-line: color-mix(in srgb, var(--board-fg) 62%, var(--board-surface));
 }
 
 :root[data-style='contrast'] :is(.memory-rest, .memory, .memory-example) {
@@ -16567,6 +16693,59 @@ button.knows-link:hover {
 
 .memory-behind {
   fill: var(--memory-side);
+}
+
+/* From one graph to another: broken, and thicker than any other. */
+.memory-lines .memory-far {
+  stroke: var(--memory-link);
+  stroke-width: 2;
+  stroke-dasharray: 7 5;
+}
+
+/* Another graph has a field of its own, with whose it is above it, and its marks a broken outline. */
+.memory-theirs {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 7px 12px;
+  border-radius: var(--radius-xl);
+  background: var(--memory-field);
+  pointer-events: none;
+}
+
+/* Over the lines, as the names of the pages are. */
+.memory-theirs > bdi {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  background: var(--memory-field);
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-sky-field > .memory-theirs {
+  right: 8px;
+  left: 8px;
+}
+
+:is(.memory-dot, .knows-entry)[data-theirs] > .memory-mark {
+  border: 1.5px dashed var(--memory-theirs-line);
+  background: var(--board-surface);
+  color: var(--board-fg);
+}
+
+.memory-dot[data-theirs] > .memory-name {
+  background: var(--memory-field);
+}
+
+.memory-dot[data-centre][data-theirs] > .memory-mark {
+  border-width: 2.5px;
+  border-color: var(--memory-centre-bg);
 }
 
 .memory-arrow {
@@ -16866,6 +17045,11 @@ button.memory-dot:focus-visible {
   height: 410px;
 }
 
+/* Another graph below the page's own. */
+.memory-picture[data-fields] {
+  height: 560px;
+}
+
 /* Above the picture and never in it, and as high without them, so that the picture stays where it is. */
 .memory-ways {
   display: flex;
@@ -16946,6 +17130,10 @@ button.memory-dot:focus-visible {
   grid-column: 2 / -1;
 }
 
+.memory-links + .memory-links {
+  margin-top: 4px;
+}
+
 .memory-older {
   justify-self: start;
 }
@@ -16958,7 +17146,8 @@ button.memory-dot:focus-visible {
     min-height: 0;
   }
 
-  .memory-picture {
+  .memory-picture,
+  .memory-picture[data-fields] {
     height: auto;
     min-height: 0;
     padding-bottom: 12px;

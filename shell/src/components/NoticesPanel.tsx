@@ -12,7 +12,7 @@
 // hub keeps what was put away, the page's own problems too, so that it holds on every device.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { AGENT_LABELS, failureWords, folderOf, hasOwnPage, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type Ask, type BoardResponse, type Notice, type NoticeGroup, type PreparedAsk, type ProposedContents } from '@tilee/hub/shared';
+import { AGENT_LABELS, failureWords, folderOf, hasOwnPage, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type AccountUser, type Ask, type BoardResponse, type Notice, type NoticeGroup, type PreparedAsk, type ProposedContents } from '@tilee/hub/shared';
 import { outcomeText } from '../ask-words.ts';
 import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, navigate, relativeTime, replaceSearch, SETTINGS_ENTRY, useNow, useSearch } from '../hooks.ts';
@@ -30,6 +30,7 @@ import { repairRule, uncheckedText } from './Fits.tsx';
 import { jobErrorText } from './Jobs.tsx';
 import { askProposal, failureText } from './Proposals.tsx';
 import { ProposedAnswers, proposedLine, ProposedLook, ProposedThings } from './Proposed.tsx';
+import { NoNotesDialog, NotesOfDialog } from './OthersNotes.tsx';
 import { TermsDialog } from './Terms.tsx';
 import { joinAnd } from './Tile.tsx';
 import { TileRunDialog } from './TileRun.tsx';
@@ -81,6 +82,8 @@ type PanelDialog =
   | { kind: 'asks'; widget: string; title: string }
   | { kind: 'stop-asks'; ask: Ask }
   | { kind: 'prepared-ask'; prepared: PreparedAsk }
+  | { kind: 'notes-of'; owner: AccountUser }
+  | { kind: 'no-notes'; owner: AccountUser }
   | { kind: 'shared-folder'; owner: string; tiles: { ref: string; title: string }[]; name: string };
 
 /** What the words and buttons of the entries need. */
@@ -453,6 +456,22 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         sentence: names.length > 0 ? `${t('It goes to {names}.', { names: names.join(', ') })} ${t('Nobody has been asked yet.')}` : t('None of them can be asked now.'),
         action: { label: t('Look at it'), run: () => ctx.openDialog({ kind: 'prepared-ask', prepared }) },
         also: { label: t('No'), stays: true, run: () => client.dropPrepared(prepared.id) },
+      };
+    }
+    case 'shown-notes': {
+      const { owner } = notice;
+      return {
+        title: t('{name} wants to show you {n} page of their notes|{name} wants to show you {n} pages of their notes', { name: owner.name, n: notice.pages }),
+        sentence: t('From what their assistant knows. You can only look, and stop any time.'),
+        action: {
+          label: t('Look#notes'),
+          stays: true,
+          run: async () => {
+            await client.answerShownNotes(owner.id, 'look');
+            ctx.openDialog({ kind: 'notes-of', owner });
+          },
+        },
+        also: { label: t('No…'), run: () => ctx.openDialog({ kind: 'no-notes', owner }) },
       };
     }
     case 'ask-ended':
@@ -858,6 +877,8 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
       {dialog?.kind === 'asks' && <AsksDialog client={client} dataKey={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'stop-asks' && <StopAsksDialog client={client} ask={dialog.ask} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'prepared-ask' && <PreparedAskWindow client={client} prepared={dialog.prepared} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'notes-of' && <NotesOfDialog client={client} owner={dialog.owner.id} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'no-notes' && <NoNotesDialog client={client} owner={dialog.owner} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'history' && (
         <WidgetHistoryDialog
           name={dialog.widget}
