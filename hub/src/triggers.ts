@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { WIDGET_NAME_PATTERN } from './shared/types.ts';
 import type { AgentName, ChatMode, EncryptedCode, InternetLevel, Language, PinnedEntry, QueryParam, RunnerAccess, RunOrigin, ThemeFile, TriggerOutcome, TriggerType, Said } from './shared/types.ts';
 import { reported, say, type Sentence } from './said.ts';
+import type { NoteChange } from '@tilee/rules/note-pages';
 import type { TileFacts } from '@tilee/rules/taken';
 
 export const TRIGGER_TIMEOUT_MS = 60_000;
@@ -222,6 +223,14 @@ export type DirectTrigger =
   /** A page of the kept originals, and the person's removal of some (answered on POST /api/workspace/kept-answers/:id). */
   | { type: 'kept-list'; id: string; offset: number; limit: number }
   | { type: 'kept-remove'; id: string; refs: string[] }
+  /**
+   * The person looks at one set of their assistants' notes, or changes something there; `set` is the
+   * key of the tile or folder whose chat it belongs to, null the board's (answered on
+   * POST /api/workspace/notes-answers/:id).
+   */
+  | { type: 'notes-list'; id: string; set: string | null }
+  | { type: 'notes-page'; id: string; set: string | null; path: string }
+  | { type: 'notes-change'; id: string; set: string | null; change: NoteChange }
   /**
    * The person agreed to a project's request; the request's own
    * row, answered on POST /api/workspace/projects/requests/:id/done. `id` is the request's.

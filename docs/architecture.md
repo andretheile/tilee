@@ -53,11 +53,12 @@ flowchart LR
 
 | Data | Where |
 |---|---|
-| Accounts, lists and shares, chat, routines, rules of what must fit, the library, tokens (as hashes) | `hub.sqlite` in the hub's data folder; its schema version and migrations are in `hub/src/schema.ts` |
+| Accounts, lists and shares, chat, routines, rules of what must fit, a person's words on how their assistants should be, the library, tokens (as hashes) | `hub.sqlite` in the hub's data folder; its schema version and migrations are in `hub/src/schema.ts` |
 | A tile's data, what it was before its last changes (`hub/src/earlier-data.ts`), the contents proposed for it that wait for the person's yes (`hub/src/proposed-data.ts`), and the Now zone | `users/<handle>/data.sqlite` |
 | The board's files as the hub serves them | `users/<handle>/snapshots/` (a draft and the last commit), files shared between boards by content in `snapshots/blobs/` |
 | A board the hub keeps for an account without a workspace | `users/<handle>/hub-history/` and the snapshots |
 | The board's source and its history | The workspace's git repository (volume `board-ws-<handle>-repo`) |
+| What the assistants noted about the person | The workspace's `memory/`, in the same volume as the repository and never committed; the hub only passes it on to its owner's page |
 | Agents' sign-ins, secrets for tiles' scripts | The workspace's home volume, never the hub |
 | The workspace's own tables and big files | Its database volume and file space |
 
@@ -104,6 +105,10 @@ An assistant run goes the same way with these differences: its commands run as `
 ### A file a tile reads
 
 A tile may name a script that reads its kind of file (`intake` in its `widget.json`, `rules/intake.ts`). When a person adds a file to the tile, the hub (`hub/src/intakes-api.ts`) keeps it as it keeps a chat's attachment and sends the runner the trigger `intake`; a run may ask for the same with `bin/board data propose <tile> --file <path>`. The runner (`runner/src/intake.ts`) has the script read the file as the user `intake`, through the helper `runner/exec/board-intake`: without an AI model, network, secrets or database, with nothing of the workspace and the file space in reach but the tile's folder and that one file, for at most 60 seconds and 1 MB. The script gets the tile's contents of now and prints the new ones with what it was unsure about, or one sentence why the file is not of its kind. The runner posts either with the workspace token; the hub keeps the contents as a proposal (`hub/src/proposed-data.ts`), and they reach the tile only with the person's yes. When the tile changed meanwhile, the file is read again against what it holds then.
+
+### What an assistant noted
+
+An assistant's notes are Markdown files in the workspace's `memory/`, a folder for each chat: pages with a title, a kind, facts with where they come from, and links between them (`rules/note-pages.ts`). The assistant writes them with `bin/board notes`, which gives every fact a lasting mark, and a file it writes by hand is read as well. When the owner opens "What “…” knows", the page asks the hub (`hub/src/notes-api.ts`), the hub sends the runner the trigger `notes-list` or `notes-page`, and the runner (`runner/src/notes.ts`) reads the files through the repo's helper (`runner/exec/board-repo`) and answers; a change goes the same way as `notes-change`, between two runs, and names the note by the hash of what was shown. The hub keeps nothing of it ([what the operator guide says](operator-guide.md#the-owner-reads-and-corrects-them)). What a person writes about how an assistant should be is the hub's own (`assistant_wishes`), and goes into the prompt of that chat's runs.
 
 ### A refresh script
 

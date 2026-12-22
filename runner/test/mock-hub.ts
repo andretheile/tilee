@@ -2355,8 +2355,8 @@ export class MockHub {
       this.json(res, 200, { ok: true });
       return true;
     }
-    // ---- the runner's answers about a table and the kept originals, and what holds
-    if ((m = /^\/api\/workspace\/(kept-answers|assistant-answers)\/([^/]+)$/.exec(path)) && method === 'POST') {
+    // ---- the runner's answers about a table, the kept originals and the notes, and what holds
+    if ((m = /^\/api\/workspace\/(kept-answers|assistant-answers|notes-answers)\/([^/]+)$/.exec(path)) && method === 'POST') {
       const id = decodeURIComponent(m[2] ?? '');
       const body = (await this.body(req, 256 * 1024)) as Record<string, unknown>;
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ApiError(400, 'invalid_body', 'an answer is an object');

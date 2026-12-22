@@ -17,6 +17,7 @@
 // the database (db.ts), keeps the allowance for the file space and the database (usage.ts), and
 // runs a widget's jobs when the user starts them (jobs.ts).
 
+import { localDate } from '@tilee/rules/wall-clock';
 import path from 'node:path';
 import { answer, failure, plain, say, type Sentence } from './said.ts';
 import { AgentAccess, DEFAULT_ACCESS_TIMINGS, systemClock, type AccessTimings, type Clock } from './access.ts';
@@ -34,6 +35,7 @@ import { AgentChecks, type CheckTimings } from './check.ts';
 import { ConnectSession, DEFAULT_CONNECT_TIMINGS, type ConnectTimings } from './connect.ts';
 import { NO_DATABASE, type Database } from './db.ts';
 import { Jobs, type JobTimings, type ProjectPlace } from './jobs.ts';
+import { Notes } from './notes.ts';
 import { TablesAndKept } from './tables-and-kept.ts';
 import { buildExport, exportBody, exportFailedBody } from './export.ts';
 import { Allowance, walkFiles, type AllowanceTimings, type FilesMeasure } from './usage.ts';
@@ -243,16 +245,16 @@ export interface RunnerOptions {
 
 const NO_AGENTS: TriggerResult = { ok: false, message: 'agents are not set up in this runner' };
 /** Triggers answered on paths of their own, never with POST /api/workspace/triggers/:id/result. */
-const OWN_ANSWER: ReadonlySet<string> = new Set(['db-query', 'db-info', 'job-start', 'job-stop', 'publish', 'project-apply', 'project-remove', 'project-settings', 'export', 'intake', ...TablesAndKept.OWN_ANSWER]);
+const OWN_ANSWER: ReadonlySet<string> = new Set(['db-query', 'db-info', 'job-start', 'job-stop', 'publish', 'project-apply', 'project-remove', 'project-settings', 'export', 'intake', ...Notes.TRIGGERS, ...TablesAndKept.OWN_ANSWER]);
 /**
  * What only reads or sets something for later (a widget's query, the
  * database's view, the agents' access, a pause). The hub sends these to a connected runner whatever
  * its state, without waking it, so after a yes to `sleep` they neither end its readiness nor start
  * its schedules; everything else reaches it only once the hub has kept it awake, and is work.
  */
-const QUIET: ReadonlySet<string> = new Set(['db-query', 'db-info', 'access-set', 'pause', 'resume', 'export', 'project-settings', ...TablesAndKept.QUIET]);
+const QUIET: ReadonlySet<string> = new Set(['db-query', 'db-info', 'access-set', 'pause', 'resume', 'export', 'project-settings', ...Notes.QUERIES, ...TablesAndKept.QUIET]);
 /** A query, whoever asks it, is no reason to say no to `sleep`; nor is reading the board's files for a download. */
-const QUERIES: ReadonlySet<string> = new Set(['db-query', 'db-info', 'export', ...TablesAndKept.QUERIES]);
+const QUERIES: ReadonlySet<string> = new Set(['db-query', 'db-info', 'export', ...Notes.QUERIES, ...TablesAndKept.QUERIES]);
 const NO_SECRETS: TriggerResult = { ok: false, message: 'secrets are not set up in this runner' };
 const NO_MAIL: TriggerResult = answer(false, say('mail.not_set_up'));
 
@@ -319,6 +321,7 @@ export class Runner {
   private readonly intakes: Intakes;
   /** The tables an assistant may write, and the kept originals. */
   private readonly tablesAndKept: TablesAndKept;
+  private readonly notes: Notes;
   private readonly jobs: Jobs;
   /** Projects that exist as repositories, at the commits of the hub's record. */
   private readonly projects: ProjectManager;
@@ -395,6 +398,13 @@ export class Runner {
         })
       : null;
     this.tablesAndKept = new TablesAndKept({ database, allowance: this.allowance, exec: this.exec, filesDir: opts.allowance?.filesDir ?? null, workspaceDir: this.dir, hub: this.hub, log: this.log });
+    this.notes = new Notes({
+      files: this.exec.memoryFiles(this.dir),
+      betweenRuns: (write) => (this.chat ? this.chat.betweenRuns(write) : write()),
+      today: () => localDate(Date.now(), this.scheduler.timeZone),
+      hub: this.hub,
+      log: this.log,
+    });
     database.onStateChange?.((state) => {
       if (state.state === 'ready' || state.state === 'absent' || state.state === 'failed') {
         void this.allowance?.refreshDatabase();
@@ -1323,7 +1333,7 @@ export class Runner {
           result = await this.intakes.trigger(trigger);
           break;
         default:
-          result = TablesAndKept.TRIGGERS.has(trigger.type) ? await this.tablesAndKept.trigger(trigger) : { ok: false, message: `unknown trigger type "${String(trigger.type)}"` };
+          result = Notes.TRIGGERS.has(trigger.type) ? await this.notes.trigger(trigger) : TablesAndKept.TRIGGERS.has(trigger.type) ? await this.tablesAndKept.trigger(trigger) : { ok: false, message: `unknown trigger type "${String(trigger.type)}"` };
       }
     } catch (error) {
       result = { ok: false, message: errorText(error) };

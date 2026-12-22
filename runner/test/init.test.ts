@@ -70,6 +70,18 @@ describe('first start', () => {
     expect(JSON.parse(fs.readFileSync(path.join(dir, '.board/config.json'), 'utf8'))).toEqual({ hubUrl: 'http://hub:4400', token: 'bw_kept_by_user' });
   });
 
+  it('keeps notes that are there already out of the first commit', async () => {
+    const dir = tmpDir();
+    write(dir, 'board.json', '{}');
+    write(dir, 'memory/board/people.md', '- Ann likes trains.\n');
+    const env = gitEnv(tmpDir('home-'));
+    const log = memoryLogger();
+    await prepareWorkspace({ dir, templateDir: TEMPLATE_DIR, hubUrl: 'http://hub:4400', git: new Git(dir, env), log });
+    expect(log.has('git.initial-commit')).toBe(true);
+    expect(git(dir, env, 'log', '--all', '--format=', '--name-only').split('\n').filter((f) => f === 'board.json' || f.startsWith('memory'))).toEqual(['board.json']);
+    expect(fs.existsSync(path.join(dir, 'memory/board/people.md'))).toBe(true);
+  });
+
   it('treats a folder holding only .board/ as empty', async () => {
     const dir = tmpDir();
     write(dir, '.board/config.json', '{}');

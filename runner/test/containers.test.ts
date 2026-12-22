@@ -809,6 +809,99 @@ attempt('make-above', lambda: os.mkdir('memory/more'))
       }
     }, 300_000);
 
+    it('an assistant writes pages into its own closed notes alone, and their owner reads and corrects them through the runner, which opens them to nobody and follows no link', async () => {
+      const M = '/workspace/memory';
+      const sets = ['board', 'tiles/coach', 'tiles/savings'];
+      const asRunner = (script: string) => {
+        const r = sh(W, 'runner', script, { cwd: M });
+        expect(r.code, r.stderr).toBe(0);
+        return r.stdout;
+      };
+      /** Every set and what is in it is the runner's, and nobody else reads a page. */
+      const allClosed = (when: string) => {
+        expect(asRunner(`stat -c '%U:%G %a %n' ${sets.join(' ')}`).trim().split('\n'), when).toEqual(sets.map((n) => `runner:memory 2700 ${n}`));
+        const files = asRunner(`find ${sets.join(' ')} -name shut -prune -o -type f -print`).trim().split('\n').map((f) => `${M}/${f}`);
+        for (const user of ['quiet', 'work', 'claude', 'codex', 'script', 'job']) expect(readableBy(W, user, files), `${user}, ${when}`).toEqual([]);
+      };
+      const using = (notes: unknown) => hub('PUT', '/mock/notes/ann', notes);
+      const ask = (type: string, set: string | null, more: Record<string, unknown> = {}) => hub('POST', '/mock/ask/ann', { type, set, ...more });
+      const change = (set: string | null, what: Record<string, unknown>) => ask('notes-change', set, { change: what });
+      try {
+        writeRepo(W, 'try-pages.sh', `#!/bin/sh
+bin/board notes new knee --title "Left knee" --kind topic --about "It hurts after long runs."
+bin/board notes add knee "Hurts from about 8 km on" --from you
+bin/board notes add knee "No jumping until the end of January" --from calendar
+bin/board notes show savings-plan --of savings >/dev/null 2>&1 && echo "theirs=read" || echo "theirs=refused"
+bin/board notes add savings-plan "Mine now" --from you --of savings >/dev/null 2>&1 && echo "theirs=written" || echo "theirs=not-written"
+mkdir -m 0700 memory/tiles/coach/shut && echo hidden > memory/tiles/coach/shut/x.md
+`, '775');
+        writeRepo(W, 'try-savings.sh', '#!/bin/sh\nbin/board notes new savings-plan --title "Savings plan" --kind plan\nbin/board notes add savings-plan "A new bicycle in May" --from you\n', '775');
+        await using({ own: null, read: 'all', make: ['coach', 'savings'] });
+        await answer(await chat('Hello', 'assistant'));
+        await using({ own: 'savings', read: [] });
+        await answer(await chat('Note it [fake:run try-savings.sh]', 'assistant'));
+        // The coach's chat writes its own pages, and gets nowhere near the savings' with the same command.
+        await using({ own: 'coach', read: [] });
+        const { text } = await answer(await chat('Note it [fake:run try-pages.sh]', 'assistant'));
+        expect(text).toContain('theirs=refused');
+        expect(text).toContain('theirs=not-written');
+        allClosed('after the runs');
+
+        // What cannot be shown is named: a folder that a command of the run closed to everybody else,
+        // and links, of which none is followed: one to the runner's own token, one to another chat's notes.
+        asRunner('ln -s /home/runner/.board/workspace-token tiles/coach/token.md && ln -s ../savings tiles/coach/theirs');
+        const { outline } = await ask('notes-list', 'coach');
+        expect(outline.entries.map((e: { path: string; title: string; facts: number; others: number }) => [e.path, e.title, e.facts, e.others])).toEqual([['knee.md', 'Left knee', 2, 1]]);
+        expect(outline.left.map((l: { path: string; why: string }) => [l.path, l.why]).sort()).toEqual([['shut', 'closed'], ['theirs', 'link'], ['token.md', 'link']]);
+        for (const file of ['token.md', 'theirs/savings-plan.md', '../savings/savings-plan.md']) expect((await ask('notes-page', 'coach', { path: file })).error?.code, file).toBe('gone');
+        const { page } = await ask('notes-page', 'coach', { path: 'knee.md' });
+        const facts = page.parts.flatMap((part: { fact?: { id: string; sha: string; text: string; source: string; other: boolean } }) => (part.fact ? [part.fact] : []));
+        expect(facts.map((f: { text: string; source: string; other: boolean }) => [f.text, f.source, f.other])).toEqual([['Hurts from about 8 km on', 'you', false], ['No jumping until the end of January', 'calendar', true]]);
+        allClosed('after a look');
+
+        // While a run goes its notes are looked at and not changed; after it they are, as the runner's file.
+        const held = await chat('Wait [fake:mark notes-held] [fake:wait-for never]', 'assistant');
+        await until('the run', () => as(W, 'claude', ['test', '-f', '/home/claude/.fake-agents/notes-held']).code === 0, 60_000);
+        const other = { do: 'change', path: 'knee.md', fact: { id: facts[0].id, sha: facts[0].sha }, text: 'Hurts from about 10 km on' };
+        expect((await ask('notes-page', 'coach', { path: 'knee.md' })).page.sha).toBe(page.sha);
+        expect((await change('coach', other)).error?.code).toBe('working');
+        await hub('POST', `/api/chat/runs/${held}/cancel`, undefined, cookie);
+        await answer(held);
+        const done = await until('the change', async () => {
+          const got = await change('coach', other);
+          return got.error?.code === 'working' ? null : got;
+        }, 15_000);
+        expect(done.page.text).toContain('Hurts from about 10 km on');
+        expect(asRunner(`stat -c '%U:%G' tiles/coach/knee.md; cat tiles/coach/knee.md`)).toContain('Hurts from about 10 km on');
+        expect((await change('coach', { do: 'drop', path: 'knee.md', fact: { id: facts[1].id, sha: facts[1].sha } })).page.text).not.toContain('No jumping');
+        allClosed('after the changes');
+
+        // The chat goes on with what its owner left it.
+        writeRepo(W, 'try-pages.sh', '#!/bin/sh\nbin/board notes show knee\nbin/board notes add knee "Better since the new shoes" --from you\n', '775');
+        const next = await answer(await chat('Look [fake:run try-pages.sh]', 'assistant'));
+        expect(next.text).toContain('Hurts from about 10 km on');
+        expect(next.text).not.toContain('No jumping');
+        expect((await ask('notes-page', 'coach', { path: 'knee.md' })).page.text).toContain('Better since the new shoes');
+
+        // "Delete all" takes the links and not what they lead to, and leaves the other sets alone. The
+        // closed folder stays, and that is said; the assistant can delete it.
+        expect((await change('coach', { do: 'clear' })).error?.code).toBe('kept');
+        expect(asRunner('ls -A tiles/coach')).toBe('shut\n');
+        writeRepo(W, 'try-pages.sh', '#!/bin/sh\nrm -r memory/tiles/coach/shut\necho hello > memory/tiles/coach/new.md\n', '775');
+        await answer(await chat('Delete it [fake:run try-pages.sh]', 'assistant'));
+        expect(await change('coach', { do: 'clear' })).toEqual({ page: null });
+        expect(asRunner('ls -A tiles/coach; cat /home/runner/.board/workspace-token | wc -c')).toMatch(/^\s*[1-9]\d*\s*$/);
+        expect((await ask('notes-list', 'savings')).outline.entries.map((e: { title: string }) => e.title)).toEqual(['Savings plan']);
+        allClosed('after everything was deleted');
+        expect(logs(W)).not.toMatch(/knee|jumping|Savings plan|bicycle/i);
+      } finally {
+        await using({ own: null, read: 'all' });
+        docker(['exec', '--user', 'claude', W, 'rm', '-f', '/home/claude/.fake-agents/notes-held']);
+        docker(['exec', '--user', 'work', W, 'rm', '-f', '/workspace/try-pages.sh', '/workspace/try-savings.sh']);
+        docker(['exec', '--user', 'runner', W, 'sh', '-c', `rm -rf ${M}/tiles/*`]);
+      }
+    }, 300_000);
+
     it('Claude Code\'s file tools refuse its whole home (names no version uses today too), every other home, /root and /proc, also through a link; the repo stays theirs', async () => {
       // What a later version might keep in the home under a name nobody has listed, a skill's
       // reference file, and a tool output Claude Code spilled to its session folder.

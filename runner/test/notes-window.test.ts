@@ -1,0 +1,311 @@
+// The runner's answers about an assistant's notes, for their owner's window on the board (src/notes.ts):
+// the outline of a set, one page, and a change to it. First the answers themselves, with the real helper
+// (exec/board-repo) on folders of notes; then through a runner and the stand-in hub, beside a run that
+// goes. That the folders keep the rights of a workspace's users is in containers.test.ts.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { NOTE_LIMITS, noteHash, parsePage, type NoteChange, type NotePageShown, type NotesOutline } from '@tilee/rules/note-pages';
+import { plainExec, type Exec } from '../src/exec.ts';
+import { Notes } from '../src/notes.ts';
+import { RepoFiles } from '../src/repo-files.ts';
+import { agentWorkspace, call, signIn, startAgentRunner } from './agents-helpers.ts';
+import { cleanupTmp, memoryLogger, tmpDir, until, write } from './helpers.ts';
+import { MockHub } from './mock-hub.ts';
+
+const cleanups: Array<() => unknown> = [];
+afterEach(async () => {
+  for (const fn of cleanups.splice(0).reverse()) await fn();
+  cleanupTmp();
+});
+
+const PAGE = (id: string, title: string, kind: string, ...body: string[]) => `---\nid: ${id}\ntitle: ${title}\nkind: ${kind}\n---\n${body.join('\n')}\n`;
+const EMIL = PAGE('p-emil0001', 'Emil', 'person', 'Your son, five years old.', '', '- 2026-12-10: Swims on Thursdays. [[swimming|his course]] <!-- f-emil0001 you 8e21f0ab -->', '- 2026-12-12: Has a cold. [[@nora/p-12345678|her notes]] <!-- f-emil0002 mail - other -->');
+const SWIMMING = PAGE('p-swim0001', 'Swimming course', 'plan', '- 2026-12-11: Costs 80 euros. needs [[p-emil0001|his health]] [[gone|no page]] <!-- f-swim0001 web -->');
+
+interface Answer {
+  outline?: NotesOutline;
+  page?: NotePageShown | null;
+  error?: { code: string; message: string };
+}
+
+function setup(files: Record<string, string> = {}) {
+  const dir = tmpDir('notes-');
+  for (const set of ['board', 'tiles/coach', 'tiles/savings']) fs.mkdirSync(path.join(dir, 'memory', set), { recursive: true });
+  for (const [rel, text] of Object.entries(files)) write(dir, `memory/${rel}`, text);
+  const answers: Answer[] = [];
+  const log = memoryLogger();
+  let working = false;
+  const notes = new Notes({
+    files: new RepoFiles({ root: dir }),
+    betweenRuns: async (change) => (working ? 'working' : change()),
+    today: () => '2026-12-22',
+    hub: {
+      request: async (method, route, body) => {
+        expect([method, route]).toEqual(['POST', '/api/workspace/notes-answers/q1']);
+        answers.push(body as Answer);
+        return {};
+      },
+    },
+    log,
+  });
+  const ask = async (type: string, set: unknown, more: Record<string, unknown> = {}): Promise<Answer> => {
+    const result = await notes.trigger({ id: 'q1', type, set, ...more });
+    const answer = answers.pop()!;
+    expect(result).toEqual({ ok: !answer.error, message: '' });
+    return answer;
+  };
+  return {
+    dir, log, ask,
+    list: async (set: string | null) => (await ask('notes-list', set)).outline!,
+    page: async (set: string | null, file: string) => (await ask('notes-page', set, { path: file })).page!,
+    change: (set: string | null, change: NoteChange) => ask('notes-change', set, { change }),
+    read: (rel: string) => fs.readFileSync(path.join(dir, 'memory', rel), 'utf8'),
+    there: (rel: string) => fs.existsSync(path.join(dir, 'memory', rel)),
+    busy: (is: boolean) => (working = is),
+  };
+}
+
+const factOf = (page: NotePageShown, id: string | null) => page.parts.flatMap((part) => ('fact' in part && part.fact.id === id ? [part.fact] : []))[0]!;
+
+describe('the outline of a set and one page', () => {
+  it('holds the pages of that set alone, with their links, and leads to the other sets only from the board\'s', async () => {
+    const s = setup({ 'tiles/coach/emil.md': EMIL, 'tiles/coach/more/swimming.md': SWIMMING.replace('p-emil0001', 'emil'), 'tiles/coach/swimming.md': SWIMMING, 'tiles/savings/emil.md': PAGE('p-savings1', 'Emil', 'person', '- Costs a lot') });
+    const outline = await s.list('coach');
+    expect(outline).toMatchObject({ left: [], more: 0, sets: null });
+    expect(outline.entries.map((e) => [e.path, e.page, e.title, e.kind, e.facts, e.others, e.newest])).toEqual([
+      ['emil.md', true, 'Emil', 'person', 2, 1, '2026-12-12'],
+      ['more/swimming.md', true, 'Swimming course', 'plan', 1, 1, '2026-12-11'],
+      ['swimming.md', true, 'Swimming course', 'plan', 1, 1, '2026-12-11'],
+    ]);
+    expect(outline.entries[0]!.links).toEqual([
+      { fact: 'f-emil0001', to: 'swimming', page: 'swimming.md', why: 'his course', needs: false },
+      { fact: 'f-emil0002', to: '@nora/p-12345678', page: null, why: 'her notes', needs: false },
+    ]);
+    // A link by a page's id leads to it as one by its file's name does; one to nowhere is there, without a page.
+    expect(outline.entries[2]!.links.map((l) => [l.to, l.page, l.needs])).toEqual([['p-emil0001', 'emil.md', true], ['gone', null, false]]);
+    const board = await s.list(null);
+    expect(board).toEqual({ entries: [], left: [], more: 0, sets: [{ key: 'coach', files: 3 }, { key: 'savings', files: 1 }] });
+    // A tile without notes yet has an empty set, not a mistake.
+    expect(await s.list('meals')).toEqual({ entries: [], left: [], more: 0, sets: null });
+
+    const page = await s.page('coach', 'emil.md');
+    expect(page).toMatchObject({ title: 'Emil', about: 'Your son, five years old.', sha: noteHash(EMIL), text: EMIL });
+    expect(page.from).toEqual([
+      { page: 'more/swimming.md', title: 'Swimming course', why: 'his health', needs: true },
+      { page: 'swimming.md', title: 'Swimming course', why: 'his health', needs: true },
+    ]);
+    expect(factOf(page, 'f-emil0001')).toMatchObject({ text: 'Swims on Thursdays.', source: 'you', run: '8e21f0ab', other: false, links: [{ page: 'swimming.md', title: 'Swimming course' }] });
+    expect(factOf(page, 'f-emil0002')).toMatchObject({ other: true, links: [{ to: '@nora/p-12345678', page: null, title: null }] });
+    // From the web: somebody else's, though its mark does not say so.
+    expect(factOf(await s.page('coach', 'swimming.md'), 'f-swim0001').other).toBe(true);
+  });
+
+  it('answers in no time for a set that is full of links, and names the first 500 that lead to a page', async () => {
+    // As much as a set may hold: each fact links to one of the last page.
+    const facts = (p: number) => Array.from({ length: 1700 }, (_, f) => `- [[f-31x${f}xx]] <!-- f-${p}x${f}xx -->`).join('\n');
+    const s = setup(Object.fromEntries(Array.from({ length: 32 }, (_, p) => [`board/p${p}.md`, facts(p)])));
+    const start = performance.now();
+    const outline = await s.list(null);
+    const page = await s.page(null, 'p31.md');
+    expect(performance.now() - start).toBeLessThan(10_000);
+    expect(outline.entries.map((e) => [e.facts, e.links.length, e.links[0]!.page])).toEqual(Array.from({ length: 32 }, () => [1700, 60, 'p31.md']));
+    expect(page.from).toHaveLength(500);
+    expect(page.from[0]).toEqual({ page: 'p0.md', title: 'P0', why: '', needs: false });
+  });
+
+  it('refuses every other set and path before it is part of one', async () => {
+    const s = setup({ 'board/people.md': '- Likes tea\n', 'tiles/coach/emil.md': EMIL });
+    write(s.dir, 'secret.md', 'x');
+    for (const set of ['../board', 'board/', 'Coach', '', 7, undefined, ['coach'], 'a'.repeat(41)]) expect((await s.ask('notes-list', set)).error?.code, JSON.stringify(set)).toBe('invalid');
+    for (const file of ['../coach/emil.md', '../../board/people.md', '/etc/passwd', '../../../secret.md', 'emil', '', '.', undefined, 7]) {
+      expect((await s.ask('notes-page', 'savings', { path: file })).error?.code, String(file)).toBe('gone');
+      expect((await s.change('savings', { do: 'delete', path: file as string, sha: null })).error?.code, String(file)).toMatch(/gone|invalid/);
+      expect((await s.change('savings', { do: 'text', path: file as string, sha: null, text: 'x' })).error?.code, String(file)).toBe('invalid');
+    }
+    expect(s.read('tiles/coach/emil.md')).toBe(EMIL);
+    expect(s.read('board/people.md')).toBe('- Likes tea\n');
+    expect(fs.readFileSync(path.join(s.dir, 'secret.md'), 'utf8')).toBe('x');
+  });
+
+  it('never goes through a link, and names what cannot be shown: it can be deleted', async () => {
+    const s = setup({ 'tiles/coach/old.txt': 'Tea at five.\n', 'tiles/coach/more/deep/er/x.md': 'x', 'tiles/coach/picture.png': 'x', 'tiles/coach/.hidden.md': 'x', 'tiles/coach/large.md': 'x'.repeat(NOTE_LIMITS.fileBytes + 1), 'board/people.md': '- Likes tea\n' });
+    fs.writeFileSync(path.join(s.dir, 'memory/tiles/coach/bytes.md'), Buffer.from([0xff, 0xfe, 0x41]));
+    fs.symlinkSync('../../board/people.md', path.join(s.dir, 'memory/tiles/coach/link.md'));
+    fs.symlinkSync('../../board', path.join(s.dir, 'memory/tiles/coach/linked'));
+    fs.writeFileSync(path.join(s.dir, 'memory/tiles/coach/.notes.lock'), '');
+    const outline = await s.list('coach');
+    expect(outline.entries.map((e) => [e.path, e.page, e.title])).toEqual([['old.txt', false, 'Old']]);
+    expect(Object.fromEntries(outline.left.map((l) => [l.path, l.why]))).toEqual({
+      '.hidden.md': 'kind', 'bytes.md': 'text', 'large.md': 'size', 'link.md': 'link', linked: 'link', 'more/deep/er': 'folder', 'picture.png': 'kind',
+    });
+    expect((await s.ask('notes-page', 'coach', { path: 'link.md' })).error?.code).toBe('gone');
+    expect((await s.ask('notes-page', 'coach', { path: 'linked/people.md' })).error?.code).toBe('gone');
+    // Nothing is written through it either, and its removal takes the link, not what it leads to.
+    expect((await s.change('coach', { do: 'text', path: 'link.md', sha: null, text: 'x' })).error?.code).toBe('changed');
+    expect((await s.change('coach', { do: 'delete', path: 'linked/people.md', sha: null })).error?.code).toBe('gone');
+    for (const file of ['link.md', 'linked', 'more/deep/er', 'large.md']) expect(await s.change('coach', { do: 'delete', path: file, sha: null }), file).toEqual({ page: null });
+    expect(s.read('board/people.md')).toBe('- Likes tea\n');
+    expect((await s.list('coach')).left.map((l) => l.path)).toEqual(['.hidden.md', 'bytes.md', 'picture.png']);
+  });
+
+  it('holds the limits, and says what it left out', async () => {
+    const s = setup(Object.fromEntries(Array.from({ length: NOTE_LIMITS.files + 230 }, (_, i) => [`tiles/coach/n${String(i).padStart(4, '0')}.md`, `- ${i}\n`])));
+    const outline = await s.list('coach');
+    expect([outline.entries.length, outline.left.length, outline.more]).toEqual([NOTE_LIMITS.files, 200, 30]);
+    expect(new Set(outline.left.map((l) => l.why))).toEqual(new Set(['many']));
+    const big = setup(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`tiles/coach/n${i}.md`, 'x'.repeat(60 * 1024)])));
+    const some = await big.list('coach');
+    expect(some.entries.length).toBe(Math.floor(NOTE_LIMITS.bytes / (60 * 1024)));
+    expect((await big.change('coach', { do: 'text', path: 'one-more.md', sha: null, text: 'x'.repeat(60 * 1024) })).error?.code).toBe('limit');
+  });
+});
+
+describe('a change', () => {
+  it('is made to the fact that was read, and to nothing else', async () => {
+    const s = setup({ 'tiles/coach/emil.md': EMIL, 'tiles/coach/swimming.md': SWIMMING });
+    fs.chmodSync(path.join(s.dir, 'memory/tiles/coach'), 0o2700);
+    const page = await s.page('coach', 'emil.md');
+    const { sha } = factOf(page, 'f-emil0001');
+    const done = await s.change('coach', { do: 'change', path: 'emil.md', fact: { id: 'f-emil0001', sha }, text: ' Swims on\nFridays. ' });
+    const lines = s.read('tiles/coach/emil.md').split('\n');
+    expect(lines).toEqual(EMIL.split('\n').with(7, '- 2026-12-22: Swims on Fridays. [[swimming|his course]] <!-- f-emil0001 corrected -->'));
+    expect(done.page).toMatchObject({ sha: noteHash(lines.join('\n')) });
+    // The folder has the rights it had, and the file those of a note.
+    expect((fs.statSync(path.join(s.dir, 'memory/tiles/coach')).mode & 0o7777).toString(8)).toBe('2700');
+    expect((fs.statSync(path.join(s.dir, 'memory/tiles/coach/emil.md')).mode & 0o777).toString(8)).toBe('664');
+    expect(fs.readdirSync(path.join(s.dir, 'memory/tiles/coach')).sort()).toEqual(['emil.md', 'swimming.md']);
+
+    // The same change again, from the page as it was: another one now, and here it is.
+    const again = await s.change('coach', { do: 'drop', path: 'emil.md', fact: { id: 'f-emil0001', sha } });
+    expect(again).toMatchObject({ error: { code: 'changed' }, page: { sha: done.page!.sha } });
+    // Another fact of the page is as it was, and so can be deleted by what was read before.
+    const other = factOf(page, 'f-emil0002');
+    const dropped = await s.change('coach', { do: 'drop', path: 'emil.md', fact: { id: other.id, sha: other.sha } });
+    expect(parsePage(s.read('tiles/coach/emil.md')).parts).toHaveLength(2);
+    expect((await s.change('coach', { do: 'drop', path: 'emil.md', fact: { id: other.id, sha: other.sha } })).error?.code).toBe('gone');
+    // Put back: the text as it was before, by the page as it is.
+    await s.change('coach', { do: 'text', path: 'emil.md', sha: dropped.page!.sha, text: done.page!.text });
+    expect(s.read('tiles/coach/emil.md')).toBe(done.page!.text);
+    expect((await s.change('coach', { do: 'change', path: 'emil.md', fact: { id: other.id, sha: other.sha }, text: ' \n ' })).error?.code).toBe('invalid');
+  });
+
+  it('leaves an older note its form, and puts a page right', async () => {
+    const old = '# People\n\n- 2026-11-25: Prefers trains.\n- Likes tea\n- Likes tea\n';
+    const s = setup({ 'board/people.md': old, 'board/run.md': '---\ntitle: Run\nkind: habit\n---\n- Runs on Sundays\n- Rests <!-- f-aaaa1111 you -->\n- Rests <!-- f-aaaa1111 you -->\n' });
+    const people = await s.page(null, 'people.md');
+    expect(people.page).toBe(false);
+    const [, trains, tea] = people.parts.flatMap((part) => ('fact' in part ? [part.fact] : [null])) as { id: null; sha: string }[];
+    await s.change(null, { do: 'change', path: 'people.md', fact: { id: null, sha: trains!.sha }, text: 'Prefers flights.' });
+    await s.change(null, { do: 'change', path: 'people.md', fact: { id: null, sha: tea!.sha }, text: 'Likes coffee' });
+    expect(s.read('board/people.md')).toBe('# People\n\n- 2026-12-22: Prefers flights.\n- Likes coffee\n- Likes tea\n');
+    const run = await s.page(null, 'run.md');
+    const sundays = factOf(run, null);
+    const right = (await s.change(null, { do: 'change', path: 'run.md', fact: { id: null, sha: sundays.sha }, text: 'Runs on Mondays' })).page!;
+    const ids = right.parts.flatMap((part) => ('fact' in part ? [part.fact.id] : []));
+    expect(ids).toEqual([expect.stringMatching(/^f-/), 'f-aaaa1111', expect.stringMatching(/^f-/)]);
+    expect(new Set(ids).size).toBe(3);
+    expect(right).toMatchObject({ id: expect.stringMatching(/^p-/), title: 'Run', kind: 'habit' });
+  });
+
+  it('deletes a page, brings it back, and deletes everything; a file changed in between stays', async () => {
+    const s = setup({ 'tiles/coach/more/emil.md': EMIL, 'tiles/coach/picture.png': 'x', 'tiles/savings/x.md': 'x' });
+    expect(await s.change('coach', { do: 'delete', path: 'more/emil.md', sha: noteHash('other') })).toMatchObject({ error: { code: 'changed' }, page: { text: EMIL } });
+    expect(await s.change('coach', { do: 'delete', path: 'more/emil.md', sha: noteHash(EMIL) })).toEqual({ page: null });
+    expect((await s.change('coach', { do: 'text', path: 'more/emil.md', sha: null, text: EMIL })).page?.text).toBe(EMIL);
+    expect((await s.change('coach', { do: 'text', path: 'more/emil.md', sha: null, text: 'over it' })).error?.code).toBe('changed');
+    expect(await s.change('coach', { do: 'clear' } as NoteChange)).toEqual({ page: null });
+    expect(fs.readdirSync(path.join(s.dir, 'memory/tiles/coach'))).toEqual([]);
+    expect(s.there('tiles/savings/x.md')).toBe(true);
+    // No folder is made here: only a run's start makes one, with its rights.
+    expect((await s.change('meals', { do: 'text', path: 'x.md', sha: null, text: 'x' })).error?.code).toBe('gone');
+    expect(s.there('tiles/meals')).toBe(false);
+  });
+
+  it('is refused while an assistant works; the notes can be read', async () => {
+    const s = setup({ 'tiles/coach/emil.md': EMIL });
+    s.busy(true);
+    const { sha } = factOf(await s.page('coach', 'emil.md'), 'f-emil0001');
+    for (const change of [{ do: 'drop', path: 'emil.md', fact: { id: 'f-emil0001', sha } }, { do: 'clear' }, { do: 'delete', path: 'emil.md', sha: noteHash(EMIL) }] as NoteChange[]) expect((await s.change('coach', change)).error?.code).toBe('working');
+    expect(s.read('tiles/coach/emil.md')).toBe(EMIL);
+  });
+
+  it('puts no name and no word of a note into the log', async () => {
+    const s = setup({ 'tiles/coach/emil.md': EMIL });
+    fs.rmSync(path.join(s.dir, 'memory/board'), { recursive: true });
+    fs.writeFileSync(path.join(s.dir, 'memory/board'), 'a file where the folder was');
+    expect((await s.ask('notes-list', null)).error).toEqual({ code: 'unavailable', message: 'the notes cannot be read now' });
+    await s.ask('notes-page', 'coach', { path: 'emil.md' });
+    await s.ask('notes-page', 'coach', { path: 'emil-secret.md' });
+    const lines = JSON.stringify(s.log.lines);
+    expect(lines).toContain('notes.not-read');
+    expect(lines).not.toMatch(/emil|Swims|coach/i);
+  });
+});
+
+describe('beside a run', () => {
+  it('a change waits for no run and a run for the change; while one goes, nothing is written', async () => {
+    const hub = new MockHub({ routineTickMs: 0 });
+    await hub.listen();
+    cleanups.push(() => hub.close());
+    const token = hub.issueToken('ann');
+    const ws = agentWorkspace();
+    signIn(ws.home, 'claude');
+    write(ws.dir, 'memory/board/emil.md', EMIL);
+    // What the runner does with the notes, in its order: a write is held until it is let go.
+    const order: string[] = [];
+    let letGo = () => {};
+    const held = new Promise<void>((resolve) => (letGo = resolve));
+    class Files extends RepoFiles {
+      override async write(...args: Parameters<RepoFiles['write']>) {
+        order.push('write');
+        await held;
+        await super.write(...args);
+        order.push('written');
+      }
+    }
+    const exec: Exec = {
+      ...plainExec(tmpDir('home-')),
+      memoryFiles: (root) => new Files({ root }),
+      keepMemory: async (_repo, notes) => {
+        order.push(notes === 'closed' ? 'closed' : 'opened');
+        return { aside: null, restored: null, made: false, mode: false, others: [], moved: 0, stuck: [] };
+      },
+    };
+    const { log } = await startAgentRunner(ws, hub, token, cleanups, { exec });
+    const user = hub.user('ann');
+    await hub.waitFor(() => hub.online('ann') && user.agents && user.history, 10_000, 'runner ready');
+    const cookie = hub.createSession('ann');
+    await call(hub, cookie, 'PUT', '/api/agents/active', { agent: 'claude' });
+    const ask = (trigger: Record<string, unknown>) => hub.askDatabase('ann', { set: null, ...trigger } as never) as Promise<Answer>;
+    const chat = async (text: string) => {
+      const res = await call(hub, cookie, 'POST', '/api/chat/messages', { text, conversation: 'assistant' });
+      return user.chat.runs.get(res.json.run.id)!;
+    };
+    order.length = 0;
+
+    const page = (await ask({ type: 'notes-page', path: 'emil.md' })).page!;
+    const { sha } = factOf(page, 'f-emil0001');
+    const changing = ask({ type: 'notes-change', change: { do: 'change', path: 'emil.md', fact: { id: 'f-emil0001', sha }, text: 'Swims on Fridays.' } });
+    await until(() => order.includes('write'), 10_000, 'the write');
+    const run = await chat('Look [fake:mark going] [fake:wait-for go]');
+    // The run has looked at the folder already when the note is written, and does not put it back.
+    await until(() => log.has('run.check-begun'), 10_000, 'the check\'s begin');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(order).toEqual(['write']);
+    letGo();
+    expect((await changing).page?.text).toContain('Swims on Fridays.');
+    await until(() => fs.existsSync(path.join(ws.home, '.fake-agents', 'going')), 15_000, 'the run');
+    expect(order).toEqual(['write', 'written', 'opened']);
+
+    // The run goes: its notes can be looked at, and are not written.
+    expect((await ask({ type: 'notes-list' })).outline?.entries).toHaveLength(1);
+    expect((await ask({ type: 'notes-change', change: { do: 'clear' } })).error?.code).toBe('working');
+    fs.writeFileSync(path.join(ws.home, '.fake-agents', 'go'), '');
+    await hub.waitFor(() => run.endedAt, 30_000, 'the run\'s end');
+    await until(() => order.at(-1) === 'closed', 10_000, 'the notes closed');
+    expect((await ask({ type: 'notes-change', change: { do: 'delete', path: 'emil.md', sha: noteHash(fs.readFileSync(path.join(ws.dir, 'memory/board/emil.md'))) } })).page).toBeNull();
+    expect(JSON.stringify(log.lines)).not.toMatch(/emil|Swims/i);
+  }, 60_000);
+});

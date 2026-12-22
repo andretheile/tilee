@@ -40,6 +40,11 @@
 #                                  the sets of notes that `notes` names and closes every other one
 #                                  (board_fs.settle_notes: {own, read}, or "closed"); returns
 #                                  {aside, restored, made, mode, others, moved, stuck}
+#   notes   {path, files, each, bytes, depth}   every file of one set of notes, for its owner to see
+#                                  (runner/src/notes.ts): {files: [{path, data (base64)}], left: [{path,
+#                                  why: link | folder | kind | size | many | text | closed}], more: how
+#                                  many of `left` are not named}, and `missing` for a folder
+#                                  that is not there
 #
 # A request may name `memoryOwner`, the uid memory/ must have, for a root other than /workspace (tests).
 
@@ -440,6 +445,107 @@ def op_memory(root, op):
         os.close(fd)
 
 
+# How many files that are not read op_notes names, and how many entries it looks at.
+NOTES_LEFT = 200
+NOTES_ENTRIES = 20_000
+
+
+def op_notes(root, op):
+    """
+    The plain text files of one folder and of those in it, `depth` folders deep, each opened through its
+    folder's descriptor and never through a link. What is no such file, or past the limits, is only named.
+    """
+    limit, each, room, depth = (int(op[k]) for k in ('files', 'each', 'bytes', 'depth'))
+    try:
+        top = walk(root, parts_of(op['path']))
+    except FileNotFoundError:
+        return {'files': [], 'left': [], 'more': 0, 'missing': True}
+    files, left, more, seen = [], [], 0, 0
+
+    def leave(rel, why):
+        nonlocal more
+        if len(left) < NOTES_LEFT:
+            left.append({'path': rel, 'why': why})
+        else:
+            more += 1
+
+    def read(folder, name, size):
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=folder)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                return None
+            data = b''
+            while len(data) <= size and (chunk := os.read(fd, size + 1 - len(data))):
+                data += chunk
+            return data
+        finally:
+            os.close(fd)
+
+    stack = [(top, '', iter(sorted(os.listdir(top))))]
+    try:
+        while stack:
+            folder, above, names = stack[-1]
+            name = next(names, None)
+            if name is None:
+                os.close(stack.pop()[0])
+                continue
+            seen += 1
+            if seen > NOTES_ENTRIES:
+                more += 1
+                break
+            # What a command is writing just now (bin/board notes): neither a note nor in anyone's way.
+            if name == '.notes.lock' or (name.startswith('.') and name.endswith('.tmp')):
+                continue
+            rel = f'{above}{name}'
+            # A name that is no text cannot be shown, and not named either.
+            if not rel.isprintable():
+                more += 1
+                continue
+            st = lstat_at(folder, name)
+            if st is None:
+                continue
+            if stat.S_ISDIR(st.st_mode):
+                if len(stack) > depth:
+                    leave(rel, 'folder')
+                    continue
+                try:
+                    child = os.open(name, DIR_FLAGS, dir_fd=folder)
+                    stack.append((child, f'{rel}/', iter(sorted(os.listdir(child)))))
+                except OSError:
+                    leave(rel, 'closed')
+                continue
+            if stat.S_ISLNK(st.st_mode):
+                leave(rel, 'link')
+            elif not stat.S_ISREG(st.st_mode) or name.startswith('.') or not name.endswith(('.md', '.txt')):
+                leave(rel, 'kind')
+            elif st.st_size > each:
+                leave(rel, 'size')
+            elif len(files) >= limit or st.st_size > room:
+                leave(rel, 'many')
+            else:
+                try:
+                    data = read(folder, name, each)
+                except OSError:
+                    leave(rel, 'closed')
+                    continue
+                if data is None or len(data) > each:
+                    leave(rel, 'size')
+                    continue
+                try:
+                    text = data.decode('utf-8')
+                except UnicodeDecodeError:
+                    text = '\0'
+                if '\0' in text:
+                    leave(rel, 'text')
+                    continue
+                room -= len(data)
+                files.append({'path': rel, 'data': base64.b64encode(data).decode()})
+    finally:
+        for folder, _, _ in stack:
+            os.close(folder)
+    return {'files': files, 'left': left, 'more': more}
+
+
 def memory_owner(root_path, given):
     """The uid memory/ must have: the runner's in the image's repo; elsewhere the request's, if any."""
     if os.path.normpath(root_path) == REPO:
@@ -451,7 +557,7 @@ def memory_owner(root_path, given):
 
 
 OPS = {'read': op_read, 'stat': op_stat, 'list': op_list, 'write': op_write, 'remove': op_remove, 'mkdir': op_mkdir,
-       'symlink': op_symlink, 'chmod': op_chmod, 'stray': op_stray, 'copyin': op_copyin, 'memory': op_memory}
+       'symlink': op_symlink, 'chmod': op_chmod, 'stray': op_stray, 'copyin': op_copyin, 'memory': op_memory, 'notes': op_notes}
 
 
 def main():

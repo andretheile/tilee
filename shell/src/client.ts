@@ -107,6 +107,12 @@ import {
   type ProjectsResponse,
   type ProjectSettingsBody,
   type ProjectSettingsResponse,
+  type AssistantWish,
+  type AssistantWishesResponse,
+  type NoteChange,
+  type NotePageResponse,
+  type NotesListResponse,
+  type NotesOutline,
   type PageSettingsResponse,
   type PinnedEntry,
   type PostMessageResponse,
@@ -553,6 +559,8 @@ export interface ClientState {
   chatDraft: { text: string; n: number; to: ChatMode } | null;
   /** Files for the message of a conversation, from a tile's menu or dropped on a tile (takeFiles): the chat attaches them, and nothing is sent. */
   chatFiles: { conversation: Conversation; files: readonly File[]; text: string; n: number } | null;
+  /** The message the chat is asked to bring into view (showAnswer), until it did. */
+  chatShow: { conversation: Conversation; message: string } | null;
   /** Counts the asks of a tile's or a folder's menu to show the chat (chatAbout). */
   chatAsked: number;
   /** The tiles that came onto the board since the page was loaded, until the person has seen them there (show-new-tiles.ts). */
@@ -1403,6 +1411,7 @@ function firstState(): ClientState {
     tablesAndKeptStamp: 0,
     chatDraft: null,
     chatFiles: null,
+    chatShow: null,
     chatAsked: 0,
     newTiles: [],
     tileToShow: null,
@@ -4311,6 +4320,48 @@ export class BoardClient implements DataSource {
 
   async verifyKept(): Promise<void> {
     await this.#call('POST', '/api/kept/verify', {});
+  }
+
+  // --- what the assistants know --------------------------------------------------------------
+
+  /** One set of notes: a tile's or a folder's by its key, the board's for null. None of it is kept here. */
+  async loadNotes(set: string | null): Promise<NotesOutline> {
+    return (await this.#call<NotesListResponse>('POST', '/api/notes/list', { set })).outline;
+  }
+
+  async loadNotePage(set: string | null, path: string): Promise<NotePageResponse> {
+    return this.#call<NotePageResponse>('POST', '/api/notes/page', { set, path });
+  }
+
+  /** Changes a page; refused with `notes_changed` when it is another one now, which the error's details then hold. */
+  async changeNotes(set: string | null, change: NoteChange): Promise<NotePageResponse> {
+    return this.#call<NotePageResponse>('POST', '/api/notes/change', { set, change });
+  }
+
+  async loadWishes(): Promise<AssistantWish[]> {
+    return (await this.#call<AssistantWishesResponse>('GET', '/api/notes/wishes')).wishes;
+  }
+
+  /** How an assistant should be, in the person's words; an empty text takes them away. */
+  async setWish(set: string | null, text: string): Promise<AssistantWish[]> {
+    return (await this.#call<AssistantWishesResponse>('PUT', '/api/notes/wish', { set, text })).wishes;
+  }
+
+  /** Opens the chat on one conversation. */
+  showConversation(conversation: Conversation): void {
+    this.setChatTab(conversation);
+    this.#set({ chatAsked: this.#state.chatAsked + 1 });
+  }
+
+  /** Opens the chat on one message of a conversation. */
+  showAnswer(conversation: Conversation, message: string): void {
+    this.#set({ chatShow: { conversation, message } });
+    this.showConversation(conversation);
+  }
+
+  /** The chat brought the message into view. */
+  answerShown(): void {
+    this.#set({ chatShow: null });
   }
 
   // --- notices -----------------------------------------------------------------------------

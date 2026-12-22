@@ -448,4 +448,20 @@ describe('memory/', () => {
       expect(files.filter((f) => f.includes('memory'))).toEqual([]);
     }
   });
+
+  it('stays as a run leaves it in a repository that holds notes from before they were excluded', async () => {
+    const s = await setup();
+    write(s.ws.dir, 'memory/people.md', '- Ann likes trains.\n');
+    write(s.ws.dir, 'memory/old.md', '- Gone soon.\n');
+    git(s.ws.dir, s.ws.env, 'add', '--force', '--', 'memory');
+    git(s.ws.dir, s.ws.env, 'commit', '--quiet', '-m', 'Everything');
+    const before = read(s, 'board.json');
+    const run = await send(s, 'Note it [fake:shell-edit memory/people.md] [fake:shell-edit board.json]');
+    fs.rmSync(path.join(s.ws.dir, 'memory/old.md'));
+    await ended(s, run);
+    expect(read(s, 'memory/people.md')).toContain('written by a script');
+    expect(fs.existsSync(path.join(s.ws.dir, 'memory/old.md'))).toBe(false);
+    expect(read(s, 'board.json')).toBe(before);
+    expect(endOf(s, run).reverted).toEqual(['board.json']);
+  });
 });

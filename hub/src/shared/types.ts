@@ -10,10 +10,13 @@ import type { JobAsk } from '@tilee/rules/job-ask';
 import type { RefreshWindow } from '@tilee/rules/refresh-window';
 import type { DeclaredSetting, SettingWords } from '@tilee/rules/project-settings';
 import { PROJECT_NAME_PATTERN, projectNameReserved } from '@tilee/rules/project-request';
+import type { NOTE_LIMITS, NotePageShown, NotesOutline } from '@tilee/rules/note-types';
 
 export type { RefreshWindow } from '@tilee/rules/refresh-window';
 export type { ChangedThings, DataChanges, ListChanges } from '@tilee/rules/data-changes';
 export { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitRule, type FitWeekday } from '@tilee/rules/fits';
+
+export type { NoteChange, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind } from '@tilee/rules/note-types';
 
 // The board's model has its home in rules/board-rules.ts, which the runner applies too.
 import {
@@ -2445,6 +2448,41 @@ export interface KeptResponse {
   lastCheck: { at: string; checked: number; changed: number; missing: number } | null;
 }
 
+/** Characters of a person's own words on how an assistant should be, and of one of its notes. */
+export const WISH_MAX = 1000;
+export const NOTE_FACT_MAX: (typeof NOTE_LIMITS)['fact'] = 1000;
+
+/** `POST /api/notes/list`: one set of notes. */
+export interface NotesListResponse {
+  outline: NotesOutline;
+}
+
+/** The run that wrote a note: the conversation it was in, its answer while the chat still shows it, and the routine's title for a routine's. */
+export interface NoteRun {
+  conversation: Conversation;
+  message: string | null;
+  at: string;
+  routine: string | null;
+}
+
+/** `POST /api/notes/page` and `/api/notes/change`: a page as it is now (null: it is deleted), and the runs its notes name. */
+export interface NotePageResponse {
+  page: NotePageShown | null;
+  runs: Record<string, NoteRun>;
+}
+
+/** How an assistant should be, in the person's words: the board's (`set` null), a tile's or a folder's. */
+export interface AssistantWish {
+  set: string | null;
+  text: string;
+  at: string;
+}
+
+/** `GET /api/notes/wishes` and `PUT /api/notes/wish`. */
+export interface AssistantWishesResponse {
+  wishes: AssistantWish[];
+}
+
 /** `GET /api/db`: what is in the database, for its owner. */
 export interface DbResponse {
   /** Whether the workspace has a database the board can ask. */
@@ -2843,6 +2881,10 @@ export type TriggerType =
   | 'kept-list'
   | 'kept-remove'
   | 'kept-verify'
+  // The person looks at their assistants' notes, or changes something there.
+  | 'notes-list'
+  | 'notes-page'
+  | 'notes-change'
   // A connector: the tiles it runs, or the addresses they reach, changed.
   | 'tiles';
 

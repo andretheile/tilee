@@ -222,7 +222,7 @@ export class HubClient {
   handover: string | null = null;
 
   /** What this runner knows, said when it connects (`X-Board-Knows`): the hub asks nothing else of one that does not say it. */
-  readonly knows = new Set(['folders']);
+  readonly knows = new Set(['folders', 'notes']);
 
   /**
    * The board the hub holds for this workspace to take over, or null when there is none

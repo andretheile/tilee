@@ -314,7 +314,7 @@ describe('the runner', () => {
         ...(fenced ? { intake: { spawner: plainSpawn, command: 'python3', args: ['-I', STAND_IN, ws.dir, files, path.join(tmpDir('r-'), 'requests')] } } : {}),
       });
       await hub.waitFor(() => hub.online('ann') && hub.user('ann').history, 10_000, 'the runner');
-      expect(said[0]).toBe(fenced ? 'folders, intake' : 'folders');
+      expect(said[0]).toBe(fenced ? 'folders, notes, intake' : 'folders, notes');
       const res = await fetch(`${hub.url}/mock/uploads/ann`, { method: 'POST', body: JSON.stringify({ name: 'plan.txt', type: 'text/plain', data: Buffer.from('2027-01-04 F\n2027-01-05 K2').toString('base64') }) });
       const upload = { id: ((await res.json()) as { id: string }).id, name: 'plan.txt', size: 26, type: 'text/plain' };
       hub.sendTrigger('ann', { id: 'in_7', type: 'intake', widget: 'duties', name: 'plan.txt', upload }, false);

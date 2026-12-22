@@ -129,10 +129,10 @@ test('the take shows the instructions and takes them only with the tick; the men
   await page.goto('/');
   const tileOnBoard = page.locator(pinned('trip-notes'));
   await expect(tileOnBoard).toBeVisible();
-  const entry = await tileMenuEntry(tileOnBoard, 'Instructions for the assistant');
+  const entry = await tileMenuEntry(tileOnBoard, /^What “.+” knows$/);
   await shot(page, 'playbooks4-menu-390');
   await entry.click();
-  const instructions = page.getByTestId('playbook-dialog');
+  const instructions = page.getByTestId('knows');
   await expect(instructions.getByTestId('playbook')).toHaveAttribute('data-state', 'on');
   await expect(instructions.getByTestId('playbook-taken')).toContainText('From the gallery shared with everyone, reviewed there, version 1. You let your assistant follow them on');
   await shot(page, 'playbooks4-menu-dialog-390');
@@ -162,7 +162,7 @@ test('the take shows the instructions and takes them only with the tick; the men
   expect(sent).toMatchObject({ playbook: null, playbookBase: sha(TEXT) });
   expect(runner.head?.files['playbooks/trip-notes.md']).toBeUndefined();
   await updating.locator('.dialog-foot').getByRole('button', { name: 'Close' }).click();
-  await (await tileMenuEntry(page.locator(pinned('trip-notes')), 'Instructions for the assistant')).click();
+  await (await tileMenuEntry(page.locator(pinned('trip-notes')), /^What “.+” knows$/)).click();
   await expect(instructions.getByTestId('playbook')).toHaveAttribute('data-state', 'off');
   expect(await instructions.getByTestId('playbook-text').textContent()).toBe(NEWER);
   await expect(instructions.getByTestId('playbook-taken')).toHaveText('From the gallery shared with everyone, reviewed there, version 2. You said no to them, so they stay off until you switch them on.');

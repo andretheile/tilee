@@ -25,8 +25,8 @@ import { BackIcon, ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, Exter
  * button; `connect`: its connect script; `onSetup`: brings the tile's set-up card back, while one of
  * its steps is open; `onProjectSettings`: the settings of the project the tile names, at its card
  * under Settings, Projects, where its package declares some; `onHome`: what of a tile runs at the person's connector, and their yes to it;
- * `onUpdate`: the update of a taken tile whose source has a newer version, only then; `onPlaybook`:
- * the tile's instructions for the assistant, where it has some or had them switched off; `onHistory`: the
+ * `onUpdate`: the update of a taken tile whose source has a newer version, only then; `onKnows`:
+ * what the tile's assistant knows, by the name of its tile or folder, on the person's own board; `onHistory`: the
  * widget's own history, where its push address is too; `phone`: the person's switch that sends the
  * tile's lines in Today to their phone too, while Telegram is paired; `news`: their switch for the line
  * that says what others changed, where others may change the tile; `places`: where the tile stands (its
@@ -55,7 +55,7 @@ export function TileMenu({
   onProjectSettings,
   onHome,
   onUpdate,
-  onPlaybook,
+  onKnows,
   onHistory,
   places = [],
   inHead = false,
@@ -79,7 +79,8 @@ export function TileMenu({
   onHome?: () => void;
   /** The tile's source has a newer version: its number (null for a starter), and the update's dialog. */
   onUpdate?: { to: number | null; open: () => void };
-  onPlaybook?: () => void;
+  /** What the assistant of the tile, or of its folder, knows: whose it is, and the window. */
+  onKnows?: { title: string; open: () => void };
   onHistory?: () => void;
   places?: readonly TileMenuEntry[];
   /** Beside a folder's name in the page's head, not in a tile's bar: a button that always shows. */
@@ -111,7 +112,7 @@ export function TileMenu({
     ...(connect ? [{ key: 'connect', label: connect.label, icon: <PlugIcon size={14} />, dialog: true, rare: true, disabled: connect.disabled, title: connect.title, run: back(connect.run) }] : []),
     ...(onProjectSettings ? [{ key: 'project-settings', label: t('Settings of the project'), icon: <SettingsIcon size={14} />, dialog: true, rare: true, run: back(onProjectSettings) }] : []),
     ...(onHome ? [{ key: 'home', label: t('At home'), icon: <PlugIcon size={14} />, dialog: true, rare: true, run: back(onHome) }] : []),
-    ...(onPlaybook ? [{ key: 'playbook', label: t('Instructions for the assistant'), icon: <TermsIcon size={14} />, dialog: true, rare: true, run: back(onPlaybook) }] : []),
+    ...(onKnows ? [{ key: 'knows', label: t('What “{title}” knows', { title: onKnows.title }), icon: <TermsIcon size={14} />, dialog: true, rare: true, run: back(onKnows.open) }] : []),
     ...(onHistory ? [{ key: 'history', label: t('History'), icon: <HistoryIcon size={14} />, dialog: true, rare: true, run: back(onHistory) }] : []),
   ];
   const people: TileMenuEntry[] = [

@@ -1,9 +1,10 @@
 // The check after an assistant run. Before the run the runner records the
 // working folder as a git tree; afterwards it compares, restores every tracked file the run changed
 // or deleted, and moves every new file it created to .board/stray-<run id>/: a refresh script or
-// the user in a shell may have made one meanwhile, and nothing is deleted. Ignored paths (memory/,
-// .board/) are never part of either tree, so the assistant's notes stay. The repository's own
-// index, HEAD and files are not touched while recording.
+// the user in a shell may have made one meanwhile, and nothing is deleted. Ignored paths (.board/)
+// are never part of either tree. The assistant's notes (memory/) are none of this check's business: they
+// stay as they are and are not named, also in a repository that holds some from before they were
+// ignored. The repository's own index, HEAD and files are not touched while recording.
 //
 // Every file of the repo this touches is read and written through the repo's
 // helper as work (repo-files.ts), which follows no link at any part of a path; the folder for the
@@ -226,7 +227,7 @@ export class AssistantCheck {
     const moved = new Set<string>();
     for (let round = 0; round < 3; round++) {
       const changes = (await changesBetween(git, this.before, await worktreeTree(git))).filter(
-        (c) => !(c.status === 'A' && (this.wasIgnored(c.path) || c.path.startsWith('memory/') || c.path.startsWith(`${STRAY_PARENT}/stray-`))),
+        (c) => !c.path.startsWith('memory/') && !(c.status === 'A' && (this.wasIgnored(c.path) || c.path.startsWith(`${STRAY_PARENT}/stray-`))),
       );
       for (const hidden of await this.newIgnoreFiles()) {
         if (!changes.some((c) => c.path === hidden)) changes.push({ status: 'A', path: hidden });
