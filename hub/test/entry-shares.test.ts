@@ -275,6 +275,64 @@ describe('what the person does with what they show', () => {
     expect([await sees('ben'), await sees('nora')]).toEqual([{ 'Christmas by the lake': ['Bring the DOG.'] }, { 'Christmas by the lake': ['Bring the red sledge.', 'The train leaves at ten.'] }]);
   });
 
+  /** What Nora reads of the note about the train. */
+  const train = async (as = 'nora') => (await shownTo(as)).from[0]!.pages[0]!.facts.find((fact) => fact.id === 'f-train001')!;
+  const HUT = 'memory/board/hut.md';
+  const hut = notePage('p-hut00001', 'Hut', '', '2026-12-01: Has a stove. <!-- f-hut00001 you -->');
+
+  it('a change to another page passes nothing on that an assistant wrote: a page that the note leads to is deleted', async () => {
+    await assistant(() => edit(LINDAU, 'The train leaves at nine.', 'Eva is ILL again.'));
+    const { page: hotel } = await page('memory/board/hotel.md');
+    expect((await change({ do: 'delete', path: 'hotel.md', sha: hotel!.sha })).status).toBe(200);
+    expect(await everythingFor('nora')).not.toMatch(/ILL/);
+    expect((await train()).text).toBe('The train leaves at nine.');
+    expect((await page()).readers![0]!.facts['f-train001']).toBe('The train leaves at nine.');
+  });
+
+  it('nor when a page comes that the note leads to; who had the newest words before gets the link, who waits keeps the older ones', async () => {
+    edit(LINDAU, '[[p-hotel001|where we stay]]', '[[hut|where we stay]]');
+    await show('nora', ['f-train001', 'f-sledge01']);
+    await assistant(() => edit(LINDAU, 'The train leaves at nine.', 'Eva is ILL again.'));
+    // Ben is shown the new words, Nora still sees the older ones: one is up to date, the other waits.
+    await show('ben', ['f-train001']);
+    await say('ben', 'look');
+    expect((await change({ do: 'text', path: 'hut.md', sha: null, text: hut })).status).toBe(200);
+    expect([(await train()).text, (await train('ben')).text]).toEqual(['The train leaves at nine.', 'Eva is ILL again.']);
+    const readers = async () => Object.fromEntries((await page()).readers!.map((reader) => [reader.id, reader.facts['f-train001']]));
+    expect(await readers()).toEqual({ ben: null, nora: 'The train leaves at nine.' });
+    // The link was there when each was shown the note, so both have it once they see where it leads.
+    for (const person of ['nora', 'ben']) await show(person, ['f-hut00001'], HUT);
+    for (const person of ['nora', 'ben']) expect((await train(person)).links).toEqual([{ to: 'p-hut00001', why: 'where we stay', needs: false }]);
+    expect(await readers()).toEqual({ ben: null, nora: 'The train leaves at nine.' });
+    // And both lose it with the page.
+    const { page: there } = await page(HUT);
+    await change({ do: 'delete', path: 'hut.md', sha: there!.sha });
+    for (const person of ['nora', 'ben']) expect((await train(person)).links).toEqual([]);
+    expect((await train()).text).toBe('The train leaves at nine.');
+  });
+
+  it('of one note or one title her change passes on what she changed in it, and no link or word that waits beside it', async () => {
+    ann.files.set(HUT, hut);
+    await show('nora', ['f-hut00001'], HUT);
+    await assistant(() => {
+      edit(LINDAU, '[[p-hotel001|where we stay]]', '[[p-hotel001|where we stay]] [[hut|because Eva is ILL]]');
+      edit(LINDAU, 'Three days by the lake.', 'Without Eva, who is ILL.');
+    });
+    const { page: now } = await page();
+    const fact = now!.parts.flatMap((part) => ('fact' in part ? [part.fact] : [])).find((one) => one.id === 'f-train001')!;
+    const { page: again } = (await change({ do: 'change', path: 'lindau.md', fact: { id: fact.id, sha: fact.sha }, text: 'The train leaves at ten.' })).body;
+    expect((await change({ do: 'text', path: 'lindau.md', sha: again!.sha, text: again!.text.replace('title: Christmas in Lindau', 'title: Christmas by the lake') })).status).toBe(200);
+    // The new words and the new title are there; the assistant's link and its first words are not.
+    expect(await everythingFor('nora')).not.toMatch(/ILL/);
+    const lake = (await shownTo('nora')).from[0]!.pages.find((one) => one.id === 'p-lindau01')!;
+    expect([lake.title, lake.about, await train()]).toEqual(['Christmas by the lake', 'Three days by the lake.', { id: 'f-train001', date: expect.any(String), text: 'The train leaves at ten.', links: [] }]);
+    // The page says to Ann that both still wait, and her yes gives them.
+    expect((await page()).readers![0]).toMatchObject({ head: { title: 'Christmas by the lake', about: 'Three days by the lake.' }, facts: { 'f-train001': 'The train leaves at ten.' } });
+    await show('nora', ['f-train001', 'f-sledge01']);
+    expect((await train()).links).toEqual([{ to: 'p-hut00001', why: 'because Eva is ILL', needs: false }]);
+    expect((await page()).readers![0]).toMatchObject({ head: null, facts: { 'f-train001': null } });
+  });
+
   it('one more note comes beside what Nora sees, and one yes is to one note: the others that wait still do', async () => {
     await assistant(() => {
       edit(LINDAU, 'Bring the red sledge.', 'Bring the DOG.');

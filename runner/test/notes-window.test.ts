@@ -175,8 +175,8 @@ describe('what somebody else can be shown', () => {
       {
         path: 'emil.md', sha: noteHash(EMIL), id: 'p-emil0001', head: { title: 'Emil', kind: 'person', about: 'Your son, five years old.' },
         facts: [
-          { id: 'f-emil0001', page: 'p-emil0001', date: '2026-12-10', text: 'Swims on Thursdays.', links: [{ to: 'p-swim0001', why: 'his course', needs: false }] },
-          { id: 'f-emil0002', page: 'p-emil0001', date: '2026-12-12', text: 'Has a cold.', links: [] },
+          { id: 'f-emil0001', page: 'p-emil0001', date: '2026-12-10', text: 'Swims on Thursdays.', links: [{ to: 'p-swim0001', why: 'his course', needs: false }], linksSha: expect.stringMatching(/^[0-9a-f]{64}$/) },
+          { id: 'f-emil0002', page: 'p-emil0001', date: '2026-12-12', text: 'Has a cold.', links: [], linksSha: expect.stringMatching(/^[0-9a-f]{64}$/) },
         ],
       },
     ]);
@@ -185,6 +185,19 @@ describe('what somebody else can be shown', () => {
     expect(some.map((page) => [page.id, page.facts.map((fact) => fact.id)])).toEqual([['p-emil0001', ['f-emil0002']], ['p-swim0001', []]]);
     expect(await entries(s, { entries: [] })).toEqual([]);
     expect(await entries(s, { path: '../savings/emil.md' })).toEqual([]);
+  });
+
+  it('says of a fact\'s links whether they are others, or only what they lead to came or went', async () => {
+    const s = setup({ 'tiles/coach/emil.md': EMIL, 'tiles/coach/swimming.md': SWIMMING });
+    const first = async () => (await entries(s, { entries: ['f-emil0001'] }))[0]!.facts[0]!;
+    const was = await first();
+    fs.rmSync(path.join(s.dir, 'memory/tiles/coach/swimming.md'));
+    expect(await first()).toEqual({ ...was, links: [] });
+    // One that leads nowhere is another link all the same.
+    write(s.dir, 'memory/tiles/coach/emil.md', EMIL.replace('Swims on Thursdays.', 'Swims on Thursdays. [[nowhere|a secret]]'));
+    const now = await first();
+    expect([now.text, now.links]).toEqual([was.text, []]);
+    expect(now.linksSha).not.toBe(was.linksSha);
   });
 
   it('needs ids: a page without them is put into its form when the person asks for it, and from the text they saw', async () => {

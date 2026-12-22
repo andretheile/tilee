@@ -98,7 +98,7 @@ async function aliceOnA(): Promise<{ dir: string; publicToken: string; pushToken
     db.prepare("INSERT INTO agent_access (user_id, agent, stay, signed_in_until, counting, paused, paused_until) VALUES ('alice', 'claude', '4', '2099-01-01T00:00:00.000Z', 1, 0, NULL), ('alice', 'codex', '1', '2020-01-01T00:00:00.000Z', 1, 0, NULL)").run();
     // Notes she shows to bob: an archive holds neither the words nor who sees them.
     const shares = new EntryShares({ db, store, accounts: new AccountStore(db), changed: () => {} });
-    shares.show('alice', 'bob', null, { path: 'x.md', sha: 'a'.repeat(64), id: 'p-shown001', head: { title: 'Shown page', kind: 'topic', about: '' }, facts: [{ id: 'f-shown001', page: 'p-shown001', date: null, text: 'Shown note', links: [] }] }, ['f-shown001']);
+    shares.show('alice', 'bob', null, { path: 'x.md', sha: 'a'.repeat(64), id: 'p-shown001', head: { title: 'Shown page', kind: 'topic', about: '' }, facts: [{ id: 'f-shown001', page: 'p-shown001', date: null, text: 'Shown note', links: [], linksSha: 'b'.repeat(64) }] }, ['f-shown001']);
     shares.answer('bob', 'alice', 'look');
     const pushToken = 'p'.repeat(43);
     db.prepare("INSERT INTO push_addresses (owner_id, widget, token, hash, created_at) VALUES ('alice', 'tasks', ?, ?, '2026-12-01T12:00:00.000Z')").run(pushToken, hashSecret(pushToken));

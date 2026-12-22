@@ -237,5 +237,14 @@ export interface PageEntries {
   sha: string;
   id: string;
   head: ShownHead;
-  facts: (ShownFact & { id: string })[];
+  facts: (EntryFact & { id: string })[];
+}
+
+/** A fact as the hub keeps it, for its owner's sake: whoever is shown it gets a `ShownFact`. */
+export interface EntryFact extends ShownFact {
+  /**
+   * The hash of its links as they stand in the file, also of those that lead nowhere: where it is the same
+   * and `links` is not, nobody changed the fact, only a page that it leads to came or went.
+   */
+  linksSha: string;
 }

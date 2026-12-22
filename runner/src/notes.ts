@@ -253,6 +253,7 @@ export class Notes {
               const other = linked(to);
               return other && other !== file && other.id !== null && other.page.isPage ? [{ to: other.id, why, needs }] : [];
             }),
+            linksSha: noteHash(JSON.stringify(fact.links)),
           })),
         },
       ];

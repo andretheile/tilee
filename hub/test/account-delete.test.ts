@@ -434,7 +434,7 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   expect(db.prepare("SELECT ref, author_name, author_id FROM widget_origins WHERE owner_id = 'rosa' AND widget = 'tapcount'").get()).toEqual({ ref: tap.body.id, author_name: 'Quentin', author_id: 'quentin' });
   expect(db.prepare("SELECT offered_by, offered_by_id FROM workspace_projects WHERE user_id = 'rosa' AND name = 'tapcount'").get()).toEqual({ offered_by: 'Quentin', offered_by_id: 'quentin' });
   // Notes he shows to her, and one of hers, about him, that she shows to him alone.
-  const notes = (id: string, title: string) => ({ path: 'x.md', sha: 'a'.repeat(64), id: `p-${id}`, head: { title, kind: 'person' as const, about: '' }, facts: [{ id: `f-${id}`, page: `p-${id}`, date: null, text: `A note of ${title}`, links: [] }] });
+  const notes = (id: string, title: string) => ({ path: 'x.md', sha: 'a'.repeat(64), id: `p-${id}`, head: { title, kind: 'person' as const, about: '' }, facts: [{ id: `f-${id}`, page: `p-${id}`, date: null, text: `A note of ${title}`, links: [], linksSha: 'b'.repeat(64) }] });
   expect(server.entryShares.show('quentin', 'rosa', null, notes('quentins1', 'Quentin'), ['f-quentins1'])).toBe('ok');
   expect(server.entryShares.show('rosa', 'quentin', null, notes('rosas0001', 'My friend Quentin'), ['f-rosas0001'])).toBe('ok');
   server.entryShares.answer('quentin', 'rosa', 'look');

@@ -140,6 +140,7 @@ const entriesSchema = z
           date: day,
           text: line(NOTE_LIMITS.fileBytes),
           links: z.array(z.strictObject({ to: z.string().regex(PAGE_ID), why: line(NOTE_LIMITS.why), needs: z.boolean() })).max(NOTE_LIMITS.links),
+          linksSha: sha,
         }),
       ),
     }),

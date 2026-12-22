@@ -9,7 +9,8 @@
 // - A right opens what it names and nothing else: not the page a link leads to, nor another fact.
 // - A right holds for words. It keeps their hash, and what somebody gets is the copy with that hash,
 //   made when the person saw those words and pressed for it (or wrote them). Whatever an assistant makes
-//   of the file since, another text under the same id included, waits for the person's yes.
+//   of the file since, another text under the same id included, waits for the person's yes; a change of
+//   the person's own passes on what it changed in that entry, and nothing that waits beside it.
 // - A link to a page that the reader does not see is left out, and nothing says that there was one.
 // - Entries are looked at, by single people with an account of their own: no page account, no list, no
 //   link, not everyone on the server.
@@ -25,7 +26,7 @@
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { CONTROL_OR_BIDI } from '@tilee/rules/text';
-import { NOTE_LIMITS, type PageEntries, type ShownFact, type ShownHead } from '@tilee/rules/note-types';
+import { NOTE_LIMITS, type EntryFact, type PageEntries, type ShownFact, type ShownHead } from '@tilee/rules/note-types';
 import { transaction, type AccountStore } from './accounts.ts';
 import type { AccountUser, NoteReader, ShownNotePage, ShownOffer, ShownToPerson } from './shared/types.ts';
 import type { DataStore } from './store.ts';
@@ -47,8 +48,8 @@ const seen = (text: string): string => text.replace(HIDDEN, (c) => (c === '\n' ?
 
 /** What is shown of an entry, in one form: the same words are always the same text, and have the same hash. */
 const headWords = ({ title, kind, about }: ShownHead): string => JSON.stringify({ title: seen(title), kind, about: seen(about) } satisfies ShownHead);
-const factWords = ({ page, date, text, links }: ShownFact): string =>
-  JSON.stringify({ page, date, text: seen(text), links: links.map(({ to, why, needs }) => ({ to, why: seen(why), needs })) } satisfies ShownFact);
+const factWords = ({ page, date, text, links, linksSha }: EntryFact): string =>
+  JSON.stringify({ page, date, text: seen(text), links: links.map(({ to, why, needs }) => ({ to, why: seen(why), needs })), linksSha } satisfies EntryFact);
 /** The hash is of the entry and its words, so that the words of one entry are never another's. */
 const hashOf = (entry: string, words: string): string => createHash('sha256').update(`${entry}\n${words}`).digest('hex');
 
@@ -70,6 +71,23 @@ function whole(copies: readonly ShownCopy[]): string[] {
   const heads = new Set(copies.filter((copy) => isPage(copy.entry)).map((copy) => copy.entry));
   const pages = new Set(copies.filter((copy) => !isPage(copy.entry)).map((copy) => copy.page));
   return copies.filter((copy) => heads.has(copy.page) && pages.has(copy.page)).map((copy) => copy.entry);
+}
+
+/**
+ * What somebody who sees the words `theirs` of an entry gets when the person makes `now` of what was
+ * `was`: each part that the person changed, or that was the same as theirs, as it is now. Every other
+ * part is an assistant's, and stays as they see it until the person says yes to it.
+ */
+function passedOn(entry: string, theirs: string, was: string, now: string): string {
+  const part = <T>(mine: T, before: T, after: T): T => (mine === before || before !== after ? after : mine);
+  if (isPage(entry)) {
+    const [a, b, c] = [theirs, was, now].map((words) => JSON.parse(words) as ShownHead) as [ShownHead, ShownHead, ShownHead];
+    return headWords({ title: part(a.title, b.title, c.title), kind: part(a.kind, b.kind, c.kind), about: part(a.about, b.about, c.about) });
+  }
+  const [a, b, c] = [theirs, was, now].map((words) => JSON.parse(words) as EntryFact) as [EntryFact, EntryFact, EntryFact];
+  // Of its links the hash says whether they are others: what they lead to can come and go without the fact.
+  const linksSha = part(a.linksSha, b.linksSha, c.linksSha);
+  return factWords({ page: c.page, date: part(a.date, b.date, c.date), text: part(a.text, b.text, c.text), links: linksSha === c.linksSha ? c.links : a.links, linksSha });
 }
 
 export type ShowResult = 'ok' | 'changed' | 'never' | 'too_many_people' | 'too_many_entries' | 'too_long';
@@ -110,7 +128,10 @@ export class EntryShares {
     if (this.#answer(owner, reader) !== 'yes' || !this.#both(owner, reader)) return null;
     const copy = this.#copyFor(owner, reader, entry);
     if (!copy || (!isPage(entry) && this.#copyFor(owner, reader, copy.page) === null)) return null;
-    return JSON.parse(copy.words) as ShownHead | ShownFact;
+    if (isPage(entry)) return JSON.parse(copy.words) as ShownHead;
+    // The hash of its links is over those too that are left out, so it stays here.
+    const { linksSha: _, ...fact } = JSON.parse(copy.words) as EntryFact;
+    return fact;
   }
 
   #both(owner: string, reader: string): boolean {
@@ -261,7 +282,7 @@ export class EntryShares {
   #sameTo(owner: string, person: string, was: ShownCopy, now: ShownCopy): boolean {
     if (was.sha === now.sha) return true;
     const [a, b] = [was, now].map(({ words }) => {
-      const { links, ...fact } = JSON.parse(words) as ShownFact;
+      const { links, linksSha: _, ...fact } = JSON.parse(words) as EntryFact;
       return JSON.stringify([fact, links.filter((link) => this.#copyFor(owner, person, link.to) !== null)]);
     });
     return a === b;
@@ -337,29 +358,34 @@ export class EntryShares {
   }
 
   /**
-   * The person changed their notes themselves: what is another one now goes to those who see it, in the
-   * new words, and what is gone is taken away. `asked` names the entries the workspace was asked about;
-   * `was` and `now` are the pages that hold them, right before the change and right after it. What an
-   * assistant had changed before that, and the person left as it is, still waits. A fact that was not
-   * there before the change, or whose id stood at two texts (which names neither), is shown no more.
+   * The person changed their notes themselves: what they changed goes to those who see it, and what is gone
+   * is taken away. `asked` names the entries the workspace was asked about; `was` and `now` are the pages
+   * that hold them, right before the change and right after it. What an assistant had changed before that,
+   * and the person left as it is, still waits, in the same entry too: so it is worked out for each of those
+   * who see it, from the words they see (`passedOn`). A fact that was not there before the change, or
+   * whose id stood at two texts (which names neither), is shown no more.
    */
   follow(owner: string, set: SetKey, asked: readonly string[], was: readonly PageEntries[], now: readonly PageEntries[]): void {
     const before = named(set, was);
     const shown = new Map(this.#store.shownCopies(owner).filter((copy) => copy.set === set).map((copy) => [copy.entry, copy.page]));
-    const news = [...named(set, now).values()].filter((copy) => {
+    const news: { person: string; copy: ShownCopy }[] = [];
+    for (const copy of named(set, now).values()) {
       const old = before.get(copy.entry);
-      if (!old || old.page !== copy.page || old.sha === copy.sha || shown.get(copy.entry) !== copy.page || !asked.includes(copy.entry)) return false;
-      return [...((JSON.parse(copy.words) as Partial<ShownFact>).text ?? '')].length <= NOTE_LIMITS.fact;
-    });
+      if (!old || old.page !== copy.page || old.sha === copy.sha || shown.get(copy.entry) !== copy.page || !asked.includes(copy.entry)) continue;
+      if ([...((JSON.parse(copy.words) as Partial<ShownFact>).text ?? '')].length > NOTE_LIMITS.fact) continue;
+      for (const { id: person } of this.#people(owner)) {
+        const theirs = this.#copyFor(owner, person, copy.entry);
+        const next = theirs && copyOf(set, copy.page, copy.entry, passedOn(copy.entry, theirs.words, old.words, copy.words));
+        if (next && next.sha !== theirs.sha) news.push({ person, copy: next });
+      }
+    }
     if (news.length > 0) {
-      const people = new Set<string>();
       transaction(this.#db, () => {
-        for (const copy of news) {
-          for (const row of this.#db.prepare('UPDATE entry_shares SET sha = ? WHERE owner_id = ? AND entry = ? RETURNING person_id').all(copy.sha, owner, copy.entry)) people.add(String(row['person_id']));
-        }
+        const give = this.#db.prepare('UPDATE entry_shares SET sha = ? WHERE owner_id = ? AND entry = ? AND person_id = ?');
+        for (const { person, copy } of news) give.run(copy.sha, owner, copy.entry, person);
       });
-      this.#tidy(owner, news);
-      this.#changed(owner, [...people]);
+      this.#tidy(owner, news.map(({ copy }) => copy));
+      this.#changed(owner, [...new Set(news.map(({ person }) => person))]);
     }
     this.check(owner, set, asked, now.map((page) => ({ ...page, facts: page.facts.filter((fact) => before.has(fact.id)) })));
   }
