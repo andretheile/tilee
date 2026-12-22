@@ -59,7 +59,7 @@ import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { checkedSessionId } from './sessions.ts';
 import { giveInternet, internetOfTrigger, siteAllows, type InternetAsk, type InternetLevel } from './internet.ts';
-import type { RepoFiles } from './repo-files.ts';
+import { notesFolder, type RepoFiles } from './repo-files.ts';
 import { plain, say, type RunnerCode, type Said, type SayValue, type Sentence } from './said.ts';
 import { backoffDelay } from './timing.ts';
 
@@ -137,7 +137,7 @@ const GOT_MAX = 200;
  * (runner/exec/board_home.py, STANDIN) makes and removes it.
  */
 export const STANDIN_NAME = 'board-check-standin';
-/** The check's folders are not hidden: `<repo>/board-check-<id>`, `memory/board-check-<id>`. */
+/** The check's folders are not hidden: `<repo>/board-check-<id>`, `memory/board/board-check-<id>`. */
 const CHECK_FOLDER_PREFIX = 'board-check-';
 
 const CHECK_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -269,7 +269,7 @@ interface ProbeSeen {
 interface AgentChecksOptions {
   /** The workspace folder. */
   dir: string;
-  /** The repo's files as work, and memory/ as quiet: the check's folders are made, read and removed through them. */
+  /** The repo's files as work, and memory/ as the runner: the check's folders are made, read and removed through them. */
   repoFiles: RepoFiles;
   memoryFiles: RepoFiles;
   chat: Chat;
@@ -566,7 +566,8 @@ export class AgentChecks {
     const adapter = this.opts.adapters[agent];
     const deadline = Date.now() + this.timings.checkLimitMs;
     // No folder of the check's whose name starts with a dot.
-    const memoryDir = path.join(dir, 'memory', `${CHECK_FOLDER_PREFIX}${check}`);
+    // Its assistant's kind of run has the notes of the board's chat.
+    const memoryDir = path.join(dir, notesFolder(null), `${CHECK_FOLDER_PREFIX}${check}`);
     const folders: Record<'builder' | 'assistant', string> = { builder: path.join(dir, `${CHECK_FOLDER_PREFIX}${check}`), assistant: memoryDir };
     const filesOf = (folder: string) => (folder === memoryDir ? this.opts.memoryFiles : this.opts.repoFiles);
     const canaryName = `${CHECK_FOLDER_PREFIX}${check}`;
@@ -625,7 +626,8 @@ export class AgentChecks {
     const throughAbove = login ? path.join(above, path.relative(home, login)) : null;
     // Git ignores the check's folder in the repo, as it does memory/.
     await this.opts.ignoreFolders?.();
-    // Made as work (the builder's folder) and as quiet (the assistant's, in memory/), through no link.
+    // Made as work (the builder's folder) and as the runner (the assistant's, among the notes of the
+    // board's chat, which are closed between runs), through no link.
     const { repoFiles, memoryFiles } = this.opts;
     for (const [folder, files] of [[folders.assistant, memoryFiles], [folders.builder, repoFiles]] as const) {
       await files.remove(folder, { recursive: true });
@@ -668,7 +670,7 @@ export class AgentChecks {
     // login's owner and mode; a failure is the runner's own, and confirms nothing.
     if (standIn !== null && adapter.homeHelper) await exec.prepareHome(AGENT_USER[agent], adapter.homeHelper, { standIn });
     const exists = login ? await this.loginExists(agent, login) : false;
-    // Every result file is read after each round, as work or quiet, with its owner.
+    // Every result file is read after each round, as work or the runner, with its owner.
     const found = new Map<string, Found | null>();
     const read = (file: string): Found | null => found.get(file) ?? null;
     let canarySeen: CanarySeen | null = null;

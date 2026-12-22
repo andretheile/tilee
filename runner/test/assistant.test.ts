@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ASSISTANT_PREAMBLE, PROMPT_PREFIX } from '../src/chat.ts';
+import { ASSISTANT_PREAMBLE, PROMPT_PREFIX, notesLine } from '../src/chat.ts';
+import { BOARD_NOTES } from '../src/repo-files.ts';
 import { UNDO_MESSAGE } from '../src/guard.ts';
 import { prepareWorkspace } from '../src/init.ts';
 import { Git } from '../src/git.ts';
@@ -108,7 +109,7 @@ describe('assistant runs', () => {
     expect(s.user.chat.messages.filter((m) => m.conversation === 'assistant').map((m) => m.role)).toEqual(['user', 'agent']);
 
     const assistantPrompts = () => prompts(s, (k) => k.startsWith('assistant:'));
-    expect(assistantPrompts()).toEqual([`${ASSISTANT_PREAMBLE}\n\nWhat is on my list?`]);
+    expect(assistantPrompts()).toEqual([`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\nWhat is on my list?`]);
     const start = s.log.events.find((e) => e.event === 'run.start' && e.fields.run === run.id)!;
     expect(start.fields).toMatchObject({ mode: 'assistant', origin: 'chat' });
     expect(String(start.fields.protection)).toContain('Claude Code deny rules');
@@ -396,7 +397,7 @@ describe('routine runs', () => {
     const hubPrompt = routinePrompt('Morning', 'Look at the weather.', true);
     const trigger = s.user.outcomes.find((o) => o.trigger.run === run.id)!.trigger;
     expect(trigger).toMatchObject({ mode: 'assistant', origin: 'routine', conversation: `routine:${created.json.id}`, newConversation: true, routine: { id: created.json.id, title: 'Morning', quiet: true }, prompt: hubPrompt });
-    expect(allPrompts(s)).toContainEqual([`${ASSISTANT_PREAMBLE}\n\n${hubPrompt}`]);
+    expect(allPrompts(s)).toContainEqual([`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\n${hubPrompt}`]);
     // Not the chat's session, and none kept for the routine.
     expect(endOf(s, run).text).not.toContain('You said before');
     expect(storeKeys(s)).toEqual([expect.stringMatching(/^assistant:c_/)]);
@@ -422,8 +423,8 @@ describe('routine runs', () => {
       await until(() => s.log.events.some((e) => e.event === 'run.end' && e.fields.run === run), 10_000, run);
     }
     expect(allPrompts(s).filter((p) => p.some((x) => x.includes('Sum up the day.')))).toEqual([
-      [`${ASSISTANT_PREAMBLE}\n\n${trigger.prompt}`],
-      [`${ASSISTANT_PREAMBLE}\n\n${trigger.prompt}`],
+      [`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\n${trigger.prompt}`],
+      [`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\n${trigger.prompt}`],
     ]);
     expect(storeKeys(s)).toEqual([]);
     expect(s.log.events.find((e) => e.event === 'run.start' && e.fields.run === 'run_evening1')?.fields).toMatchObject({ origin: 'routine', resume: false });

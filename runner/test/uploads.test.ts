@@ -8,7 +8,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ASSISTANT_PREAMBLE, PROMPT_PREFIX } from '../src/chat.ts';
+import { ASSISTANT_PREAMBLE, PROMPT_PREFIX, notesLine } from '../src/chat.ts';
+import { BOARD_NOTES } from '../src/repo-files.ts';
 import { UPLOAD_DATA_SENTENCE, UPLOAD_HEADING, UPLOAD_SCRIPT, attachmentLines, attachmentsOf, safeUploadName, shownType, uploadDate } from '../src/uploads.ts';
 import type { FilesMeasure } from '../src/usage.ts';
 import { agentWorkspace, call, signIn, startAgentRunner } from './agents-helpers.ts';
@@ -247,7 +248,7 @@ describe('a message with files, through the hub and the runner', () => {
     const fine = await upload(s, { name: 'fine.txt', type: 'text/plain', bytes: 4 });
     const run = await send(s, 'Look [fake:say ok]', [more, huge, gone, lying, fine], 'assistant');
     expect(endOf(s, run)).toMatchObject({ ok: true, text: 'ok' });
-    expect(lastPrompt(s)).toBe(`${ASSISTANT_PREAMBLE}\n\nLook [fake:say ok]\n\n${[
+    expect(lastPrompt(s)).toBe(`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\nLook [fake:say ok]\n\n${[
       UPLOAD_HEADING,
       '- more.bin is missing: the hub sent more than the 10 bytes it named.',
       '- huge.zip is missing: it is larger than the 25 MB a file may have (25.0 MB).',
@@ -268,7 +269,7 @@ describe('a message with files, through the hub and the runner', () => {
     const a = await upload(s, { name: 'notes.txt', type: 'text/plain', bytes: 5 });
     const run = await send(s, '', [a], 'assistant');
     expect(endOf(s, run).ok).toBe(true);
-    expect(lastPrompt(s)).toBe(`${ASSISTANT_PREAMBLE}\n\n${[UPLOAD_HEADING, `- ${s.files}/uploads/${day()}/notes.txt (5 B, text/plain)`, UPLOAD_DATA_SENTENCE].join('\n')}`);
+    expect(lastPrompt(s)).toBe(`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\n${[UPLOAD_HEADING, `- ${s.files}/uploads/${day()}/notes.txt (5 B, text/plain)`, UPLOAD_DATA_SENTENCE].join('\n')}`);
     const bare = await s.hub.sendTrigger('ann', { type: 'agent-run', run: 'run_bare', agent: 'claude', prompt: '', conversation: 'c1', mode: 'builder', runToken: `br_${'a'.repeat(43)}` }).outcome;
     expect(bare).toMatchObject({ ok: false, message: 'agent-run needs a "prompt"' });
   }, 60_000);

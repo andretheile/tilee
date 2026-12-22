@@ -126,7 +126,7 @@ describe('board-prep: the walk of /workspace, which a running workspace\'s users
     expect(r.status, r.stderr).toBe(0);
     expect(JSON.parse(r.stdout)).toEqual([]);
     expect(Object.fromEntries(['.', 'board.json', 'bin', 'bin/run', 'bin/pipe', '.git', '.git/HEAD', 'a', 'a/f', 'zz', 'zz/x', 'memory'].map((p) => [p, mode(path.join(repo, p))]))).toEqual({
-      '.': '2775', 'board.json': '664', bin: '2775', 'bin/run': '775', 'bin/pipe': '660', '.git': '2770', '.git/HEAD': '664', a: '2775', 'a/f': '660', zz: '2775', 'zz/x': '660', memory: '2770',
+      '.': '2775', 'board.json': '664', bin: '2775', 'bin/run': '775', 'bin/pipe': '660', '.git': '2770', '.git/HEAD': '664', a: '2775', 'a/f': '660', zz: '2775', 'zz/x': '660', memory: '2750',
     });
     expect([mode(outside), mode(path.join(outside, '.board')), mode(path.join(outside, '.board/workspace-token'))]).toEqual(['700', '700', '600']);
   });
