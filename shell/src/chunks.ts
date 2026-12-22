@@ -30,11 +30,13 @@ export function whenBuildServed(hear: (id: string) => void): void {
 export function chunk<T>(load: () => Promise<T>): () => Promise<T> {
   let pending: Promise<T> | null = null;
   return () => {
-    pending ??= load().catch(async (error: unknown) => {
+    pending ??= load().catch((error: unknown) => {
       pending = null;
-      const id = await servedBuild();
+      // Asked beside the failure, which goes on at once: a page that starts in German draws nothing until it knows (main.tsx).
       // page-build.ts is not imported here: it needs a document, and the hub's tests import this without one.
-      if (id) for (const hear of [...hearers]) hear(id);
+      void servedBuild().then((id) => {
+        if (id) for (const hear of [...hearers]) hear(id);
+      });
       throw error;
     });
     return pending;

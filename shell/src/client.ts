@@ -168,7 +168,7 @@ import {
 } from '@tilee/hub/shared';
 import { withoutTile } from './folders.ts';
 import { errorText, secretNameText } from './i18n/errors.ts';
-import { language, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
+import { languageMeant, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
 import { firstFree } from './layout.ts';
 import { saidText, toldText, type Told } from './i18n/said.ts';
 import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
@@ -1681,11 +1681,12 @@ export class BoardClient implements DataSource {
         () => {},
       );
       // The account's language; while it has none, the page's (this browser's choice, else its
-      // languages) is saved to it the first time a page learns it. The hub saves it only while the
+      // languages) is saved to it the first time a page learns it: the one it should be in, also when
+      // the German texts did not come and it is in English for now. The hub saves it only while the
       // account still has none, and answers the one it has: one set meanwhile stays, and is shown.
       if (chosen) setLanguage(chosen);
       else
-        void this.#call<MeResponse>('PUT', '/api/me', { language: language(), ifNone: true }).then(
+        void this.#call<MeResponse>('PUT', '/api/me', { language: languageMeant(), ifNone: true }).then(
           (now) => {
             if (now.language) setLanguage(now.language);
           },
@@ -2019,7 +2020,7 @@ export class BoardClient implements DataSource {
 
   /** Asks for a code to `address`; its mail is in the page's language. */
   startCode(body: { purpose: 'signup'; invite?: string; address: string } | { purpose: 'reset'; address: string }): Promise<CodeStarted> {
-    return send<CodeStarted>('POST', '/api/codes', { ...body, language: language() });
+    return send<CodeStarted>('POST', '/api/codes', { ...body, language: languageMeant() });
   }
 
   /** The code this browser holds, so that a reloaded page goes on; null when it holds none. */
@@ -2054,7 +2055,7 @@ export class BoardClient implements DataSource {
    * the page has (termsHash).
    */
   async signUp(account: { handle: string; name: string; password?: string; terms?: string }): Promise<void> {
-    const { user } = await send<MeResponse>('POST', '/api/signup', { ...account, language: language() });
+    const { user } = await send<MeResponse>('POST', '/api/signup', { ...account, language: languageMeant() });
     await this.#signedIn(user);
   }
 
@@ -2066,7 +2067,7 @@ export class BoardClient implements DataSource {
 
   /** The password, then a code to the new address. */
   startAddress(address: string, password: string): Promise<AddressStarted> {
-    return send<AddressStarted>('POST', '/api/me/address', { address, password, language: language() });
+    return send<AddressStarted>('POST', '/api/me/address', { address, password, language: languageMeant() });
   }
 
   resendAddress(): Promise<CodeResent> {
@@ -2128,7 +2129,7 @@ export class BoardClient implements DataSource {
   /** `terms` as for signUp. */
   async acceptInvite(code: string, account: { handle: string; name: string; password?: string; terms?: string }): Promise<void> {
     // The new account gets the language its invitation's page was in.
-    const { user } = await send<MeResponse>('POST', `/api/invites/${encodeURIComponent(code)}/accept`, { ...account, language: language() });
+    const { user } = await send<MeResponse>('POST', `/api/invites/${encodeURIComponent(code)}/accept`, { ...account, language: languageMeant() });
     await this.#signedIn(user);
   }
 

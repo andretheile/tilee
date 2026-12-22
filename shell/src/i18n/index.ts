@@ -128,6 +128,14 @@ export function chooseLanguage(next: Language): Promise<void> {
   return setLanguage(next);
 }
 
+/**
+ * The language the page should be in: as `language()`, except while the German texts are on their way
+ * or did not come and it is in English for now. What the hub keeps, or writes a mail in, takes this one.
+ */
+export function languageMeant(): Language {
+  return failed ?? wanted;
+}
+
 /** The language the page could not be put into at the last switch, because its texts did not load; null otherwise. */
 export function languageTrouble(): Language | null {
   return failed;

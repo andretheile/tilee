@@ -106,6 +106,24 @@ test('a German first visit asks for the catalog beside the main script and shows
   }
 });
 
+test("a new account opened in a German browser gets German as its language, also when the German texts do not come at first", async ({ world }) => {
+  const { page } = await world.user('teile');
+  // This browser is German; the account has no language yet, and the page saves its own to it.
+  await page.addInitScript(() => localStorage.setItem('board-language', 'de'));
+  let blocked = true;
+  await page.route(`**/assets/${catalog()}`, (route) => (blocked ? route.abort() : route.continue()));
+  await page.route('**/api/me', async (route) => {
+    // By the time the account's language is saved, the texts can be had again.
+    if (route.request().method() === 'PUT') blocked = false;
+    await route.continue();
+  });
+  const saved = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/me' && request.method() === 'PUT' && request.postDataJSON()?.language !== undefined);
+  await page.goto('/');
+  expect((await saved).postDataJSON()).toEqual({ language: 'de', ifNone: true });
+  // The hub answers with the account's language, and the page asks for the texts again and is in it.
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+});
+
 test('switching to German loads the catalog; when its request fails the page stays as it was, usable and in English, and the next try works', async ({ world }) => {
   const page = await world.anonymous();
   await page.goto('/');

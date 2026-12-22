@@ -739,7 +739,7 @@ export const de = {
     'Dieser Job wurde geändert, nachdem er angezeigt wurde. Sieh dir an, was er jetzt ausführt, und starte ihn dann neu.',
   'This request waited more than 24 hours and has ended. Ask the builder again if you still want it.':
     'Diese Anfrage hat mehr als 24 Stunden gewartet und ist abgelaufen. Frag den Builder nochmal, wenn du sie noch willst.',
-  "Can't reach the hub. Check your connection and try again.": 'Der Server ist nicht erreichbar. Prüf deine Verbindung und versuch es nochmal oder lade die Seite neu.',
+  "Can't reach the hub. Check your connection and try again.": 'Der Server ist nicht erreichbar. Prüf deine Verbindung und versuch es nochmal.',
   '{n} h': '{n} Std.',
   '{n} min': '{n} Min.',
   'Runs#job': 'Führt aus',
