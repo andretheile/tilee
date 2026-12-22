@@ -198,7 +198,7 @@
   font-size: 20px;
 }
 
-:root[data-style='glaze'] .board-bar :is(.notices-button, .account-more, .account-button, .account-button .avatar) {
+:root[data-style='glaze'] .board-bar :is(.add-tile-button, .notices-button, .account-more, .account-button, .account-button .avatar) {
   width: var(--bar-control);
   height: var(--bar-control);
   border: 0;
@@ -206,12 +206,12 @@
   box-shadow: none;
 }
 
-:root[data-style='glaze'] .board-bar :is(.notices-button, .account-more, .account-button .avatar) {
+:root[data-style='glaze'] .board-bar :is(.add-tile-button, .notices-button, .account-more, .account-button .avatar) {
   background: var(--pale);
   color: var(--board-fg);
 }
 
-:root[data-style='glaze'] .board-bar :is(.notices-button, .account-more):hover,
+:root[data-style='glaze'] .board-bar :is(.add-tile-button, .notices-button, .account-more):hover,
 :root[data-style='glaze'] .board-bar .account-button:hover .avatar {
   background: color-mix(in srgb, var(--board-fg) 12%, var(--pale));
 }
@@ -565,6 +565,21 @@
   }
 }
 
+/* A tile that has just come onto the board, for some seconds: a frame of the glaze inside its edge, as the
+   grout beside it is too thin for one around it. */
+:root[data-style='glaze'] .zone-pinned .cell[data-new] > .tile {
+  outline: none;
+}
+
+:root[data-style='glaze'] .cell[data-new] > .tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 4px solid var(--board-accent);
+  pointer-events: none;
+}
+
 /* A folder has the glaze thinned with white. */
 :root[data-style='glaze'] .cell[data-folder] > .tile {
   --board-surface: var(--pale);
@@ -641,6 +656,15 @@
   box-shadow: none;
 }
 
+/* An empty board says so on a tile of its own: the wall's grout does not run through the words. */
+:root[data-style='glaze'] .board-page .empty {
+  margin-top: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--board-surface);
+  box-shadow: 0 0 0 var(--grid-gap) var(--grout);
+}
+
 :root[data-style='glaze'] .first-steps-bar {
   padding: 8px var(--board-gap) 0;
 }
@@ -678,7 +702,7 @@
   border-radius: 3px;
 }
 
-:root[data-style='glaze'] :is(.chat-panel, .menu, .notices-panel) {
+:root[data-style='glaze'] :is(.chat-panel, .menu, .notices-panel, .taken-off-notice) {
   border-radius: 3px;
 }
 
