@@ -153,7 +153,8 @@ describe('a write of another account\'s tile', () => {
 describe('the page\'s widget frame', () => {
   it('asks actedIn of a write of another account\'s tile, and nothing of the page as a whole', () => {
     const source = fs.readFileSync(path.join(SHELL, 'components', 'WidgetFrame.tsx'), 'utf8');
-    expect(source).toContain('if (needsGesture && !again && !actedIn(ref.current)) {');
+    expect(source).toContain('const acted = !needsGesture || actedIn(ref.current);');
+    expect(source).toContain('if (!acted && !again) {');
     expect(source).not.toContain('userActivation');
   });
 });
