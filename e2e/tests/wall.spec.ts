@@ -57,12 +57,16 @@ async function pressInTile(page: Page): Promise<void> {
 }
 
 test('?wall=1 leaves only the tiles, in this browser until it ends; a touch shows the way out, which needs two more presses', async ({ world }) => {
-  const { page } = await world.user('wall', { name: 'Ada Example', viewport: TABLET });
+  const { page, runner } = await world.user('wall', { name: 'Ada Example', viewport: TABLET });
+  await runner.uploadRefreshStatus({ weather: { ok: false, lastRun: new Date().toISOString(), lastSuccess: null, nextRun: null, message: 'The service answered 503.' } });
   await wall(page, '/?wall=1&lite=1');
   // It stays for a load without the parameter, with lite beside it.
   await wall(page, '/');
   await expect(page.locator('html')).toHaveAttribute('data-lite', '');
   for (const gone of ['.topbar', '.board-dock', '.chat-panel', '.page-foot', '.today', '.tile-actions', '.tile-collapse', '.to-top:not(.wall-button)']) await expect(page.locator(gone), gone).toHaveCount(0);
+  // A tile that could not refresh says so, without the button that opens the notices elsewhere.
+  await expect(page.locator(pinned('weather')).locator('.tile-refresh-error')).toBeVisible();
+  await expect(page.locator(pinned('weather')).getByRole('button', { name: 'Details' })).toHaveCount(0);
   // The first tile stands at the screen's edge.
   expect((await page.locator(pinned('echo')).boundingBox())!.y).toBeLessThanOrEqual(24);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Snapshot board 1');

@@ -1394,7 +1394,8 @@ function RoutineStatus({ view }: { view: RoutineView }) {
  * run missed (its name in the tooltip) and Enter it, else that it failed or did not run and Details,
  * which opens the notices, where the script's or the runner's own words are (the tile's menu has the
  * script's too). While a run goes on because the person entered a key, only "Trying again…". In a narrow
- * tile the sentence wraps; in the narrowest the strip is its mark and its button (styles.css).
+ * tile the sentence wraps; in the narrowest the strip is its mark and its button (styles.css). On a wall
+ * (wall.ts) it says so without the button: neither the settings nor the notices are there.
  */
 function RefreshProblem({ title, strip, onSecrets, client }: { title: string; strip: RefreshStrip; onSecrets?: () => void; client: BoardClient }) {
   if (strip.kind === 'retrying') {
@@ -1413,7 +1414,7 @@ function RefreshProblem({ title, strip, onSecrets, client }: { title: string; st
       <div className="tile-refresh-error tile-missing-secrets" role="note" title={t('Not entered yet: {list}', { list: joinAnd(strip.names) })}>
         <KeyIcon size={12} />
         <p>{sentence}</p>
-        {onSecrets && (
+        {onSecrets && !wall && (
           <button type="button" className="button button-small" onClick={onSecrets}>
             {t('Enter it')}
           </button>
@@ -1426,9 +1427,11 @@ function RefreshProblem({ title, strip, onSecrets, client }: { title: string; st
     <div className="tile-refresh-error" role="note" title={sentence}>
       <AlertIcon size={12} />
       <p>{sentence}</p>
-      <button type="button" className="button button-small" onClick={() => client.openNotices()}>
-        {t('Details')}
-      </button>
+      {!wall && (
+        <button type="button" className="button button-small" onClick={() => client.openNotices()}>
+          {t('Details')}
+        </button>
+      )}
     </div>
   );
 }
