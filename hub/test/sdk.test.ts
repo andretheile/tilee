@@ -477,7 +477,7 @@ describe('board.setNow', () => {
 
   it('sends the lines once the board is there, with Dates as ISO times, and resolves on the answer', async () => {
     const page = fakePage();
-    const done = setNow(page, [{ text: 'Maya turns 30 tomorrow', from: new Date('2026-12-15T23:00:00Z'), until: new Date('2026-12-16T23:00:00Z') }, { text: 'Bin day', until: '2026-12-16T07:00:00Z', due: '2026-12-16' }, { text: 'Tax', until: '2026-12-16T07:00:00Z', due: new Date(2026, 0, 5, 23, 30) }]);
+    const done = setNow(page, [{ text: 'Maya turns 30 tomorrow', from: new Date('2026-12-15T23:00:00Z'), until: new Date('2026-12-16T23:00:00Z') }, { text: 'Bin day', until: '2026-12-16T07:00:00Z', due: '2026-12-16' }, { text: 'Tax', until: '2026-12-16T07:00:00Z', due: new Date(2026, 0, 5, 23, 30), done: { list: 'items', id: 7, set: { done: true } } }]);
     await page.flush();
     expect(said(page)).toEqual([]);
     init(page);
@@ -490,7 +490,7 @@ describe('board.setNow', () => {
         { text: 'Maya turns 30 tomorrow', from: '2026-12-15T23:00:00.000Z', until: '2026-12-16T23:00:00.000Z' },
         { text: 'Bin day', until: '2026-12-16T07:00:00Z', due: '2026-12-16' },
         // The day as the person looking has it.
-        { text: 'Tax', until: '2026-12-16T07:00:00Z', due: '2026-01-05' },
+        { text: 'Tax', until: '2026-12-16T07:00:00Z', due: '2026-01-05', done: { list: 'items', id: 7, set: { done: true } } },
       ],
     });
     page.deliver({ type: 'board:now-result', id: message!.id, ok: true });

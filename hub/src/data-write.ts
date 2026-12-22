@@ -15,7 +15,8 @@
 //
 // writeValue() is the same for a write that has no body: the hub changes the data for somebody who
 // pressed something, such as putting earlier contents back (contents-api.ts) or taking proposed ones over
-// (proposed-api.ts).
+// (proposed-api.ts). writeWithout() is what both do in the end, and needs no request at all: its
+// refusals are data, for a write that answers none (item-write.ts).
 
 import type { Context } from 'hono';
 import { authEnded, type Env } from './auth.ts';
@@ -25,8 +26,10 @@ import { apiError, changedAnswer, MAX_DATA_BYTES, readCapped } from './http.ts';
 import { dataBody, dataChanged, sharedWidget, sharedWidgetNow } from './shares.ts';
 import { writerOf } from './people.ts';
 import { widgetRef, type BoardView, type DataBy } from './shared/types.ts';
+import type { StoredData } from './store.ts';
 
-export interface DataWrite {
+/** A write as every one of them needs it. `R` is what a right that no longer holds says. */
+export interface ValueWrite<R> {
   /** Whose widget it is. */
   owner: string;
   widget: string;
@@ -36,19 +39,23 @@ export interface DataWrite {
   writer: Pick<DataWriter, 'kind' | 'run' | 'alone'> & { putBack?: { storedAt: string; dataVersion: number | null } };
   /** The `updatedAt` the write is based on; undefined replaces whatever is there. */
   base?: string | null;
-  /** Whether whoever gets a 409 `changed` may be told who changed the data. */
-  named: boolean;
   /**
-   * The writer's right: null while it holds, otherwise the answer to send. Asked before the body is
-   * read and again right before the write. It must not wait for anything: it runs inside the write.
+   * The writer's right: null while it holds, otherwise why not (for a request, the answer to send).
+   * Asked before the body is read and again right before the write. It must not wait for anything: it
+   * runs inside the write.
    */
-  right(): Response | null;
+  right(): R | null;
   /**
    * The snapshot `right` reads, if any: held in the hub's memory for each check, and read from disk
    * again first when it fell out of the cache while the body arrived, so that an eviction never
    * turns into a refusal.
    */
   snapshot?: { user: string; view: BoardView };
+}
+
+export interface DataWrite extends ValueWrite<Response> {
+  /** Whether whoever gets a 409 `changed` may be told who changed the data. */
+  named: boolean;
   /** What a write beyond the owner's storage says to this writer. */
   full(usage: { used: number; limit: number }): string;
   /** Messages of a path that may not repeat what it was sent (a push). */
@@ -110,11 +117,11 @@ export async function dataVersionOf(ctx: HubContext, owner: string, widget: stri
 }
 
 /** The snapshot the right reads, held in memory until what this returns is called. */
-const holdFor = async (ctx: HubContext, write: Pick<DataWrite, 'snapshot'>): Promise<() => void> =>
+const holdFor = async (ctx: HubContext, write: Pick<ValueWrite<unknown>, 'snapshot'>): Promise<() => void> =>
   write.snapshot && ctx.server ? ctx.server.snapshots.hold(write.snapshot.user, write.snapshot.view) : () => {};
 
 /** The writer's right as it is now, asked with its snapshot at hand: null while it holds. */
-export async function rightNow(ctx: HubContext, write: Pick<DataWrite, 'snapshot' | 'right'>): Promise<Response | null> {
+export async function rightNow<R>(ctx: HubContext, write: Pick<ValueWrite<R>, 'snapshot' | 'right'>): Promise<R | null> {
   const release = await holdFor(ctx, write);
   try {
     return write.right();
@@ -146,15 +153,50 @@ export async function writeData(ctx: HubContext, c: Context, write: DataWrite): 
  * as a body has, and the same news to everyone who sees the widget.
  */
 export async function writeValue(ctx: HubContext, c: Context, write: DataWrite, data: unknown): Promise<Response | { updatedAt: string; by: DataBy }> {
-  const json = JSON.stringify(data);
-  if (Buffer.byteLength(json, 'utf8') > MAX_DATA_BYTES) return apiError(c, 413, 'payload_too_large', write.tooLarge ?? 'data must be at most 1 MB of JSON');
-  return store(ctx, c, write, data, json);
+  return store(ctx, c, write, data, JSON.stringify(data));
 }
 
 async function store(ctx: HubContext, c: Context, write: DataWrite, data: unknown, json: string): Promise<Response | { updatedAt: string; by: DataBy }> {
+  const written = await writeWithout(ctx, write, data, json);
+  if (written.ok) {
+    // A run's answer says what it changed, but not where a tile that knows its people may not name them.
+    const { run } = write.writer;
+    if (run !== null && ctx.server) {
+      const user = c.get('user') as string;
+      const own = write.owner === user;
+      if (own || written.stored !== null) ctx.server.chat.wroteContents(user, run, own ? write.widget : widgetRef(write.owner, write.widget));
+    }
+    return { updatedAt: written.updatedAt, by: written.by };
+  }
+  switch (written.reason) {
+    case 'too_large':
+      return apiError(c, 413, 'payload_too_large', write.tooLarge ?? 'data must be at most 1 MB of JSON');
+    case 'refused':
+      return written.refusal ?? apiError(c, 403, 'forbidden', 'you may no longer change this data');
+    case 'changed':
+      return changedAnswer(c, dataBody(ctx, written.current, write.named, { owner: write.owner, widget: write.widget }));
+    case 'full':
+      return apiError(c, 413, 'storage_full', write.full(written));
+  }
+}
+
+/** `stored`: who is recorded with it, a person's id; null for nobody, or somebody the tile may not name. */
+export type Written<R> =
+  | { ok: true; updatedAt: string; by: DataBy; stored: string | null }
+  | { ok: false; reason: 'too_large' }
+  | { ok: false; reason: 'refused'; refusal: R | null }
+  | { ok: false; reason: 'changed'; current: StoredData | null }
+  | { ok: false; reason: 'full'; used: number; limit: number };
+
+/**
+ * The write itself, without a request: the checks of the right, the size, the version it is based on
+ * and the owner's storage, who is recorded, and the news to everyone who sees the widget.
+ */
+export async function writeWithout<R>(ctx: HubContext, write: ValueWrite<R>, data: unknown, json = JSON.stringify(data)): Promise<Written<R>> {
+  if (Buffer.byteLength(json, 'utf8') > MAX_DATA_BYTES) return { ok: false, reason: 'too_large' };
   const { putBack, ...kind } = write.writer;
   const dataVersion = putBack ? putBack.dataVersion : await dataVersionOf(ctx, write.owner, write.widget, write.snapshot?.view ?? 'draft');
-  let refusal: Response | null = null;
+  let refusal: R | null = null;
   const release = await holdFor(ctx, write);
   let writer: ReturnType<typeof writerOf>;
   let result: ReturnType<typeof ctx.store.write>;
@@ -174,24 +216,8 @@ async function store(ctx: HubContext, c: Context, write: DataWrite, data: unknow
   } finally {
     release();
   }
-  if (!result.ok) {
-    switch (result.reason) {
-      case 'refused':
-        return refusal ?? apiError(c, 403, 'forbidden', 'you may no longer change this data');
-      case 'changed':
-        return changedAnswer(c, dataBody(ctx, result.current, write.named, { owner: write.owner, widget: write.widget }));
-      case 'full':
-        return apiError(c, 413, 'storage_full', write.full(result));
-    }
-  }
-  // A run's answer says what it changed, but not where a tile that knows its people may not name them.
-  const { run } = write.writer;
-  if (run !== null && ctx.server) {
-    const user = c.get('user') as string;
-    const own = write.owner === user;
-    if (own || writer.store !== null) ctx.server.chat.wroteContents(user, run, own ? write.widget : widgetRef(write.owner, write.widget));
-  }
+  if (!result.ok) return result.reason === 'refused' ? { ...result, reason: 'refused', refusal } : result;
   // The owner's pages, viewers of a shared widget and its public page follow along.
   await dataChanged(ctx, write.owner, write.widget, data, result.updatedAt, writer.tell);
-  return { updatedAt: result.updatedAt, by: writer.tell };
+  return { ok: true, updatedAt: result.updatedAt, by: writer.tell, stored: writer.store };
 }

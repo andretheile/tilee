@@ -432,7 +432,7 @@ describe("a tile's own lines (board.setNow)", () => {
     expect((await world.api('PUT', '/api/now-lines', { body: { widget: 'todo', lines: [] } })).status).toBe(401);
     expect((await world.api('POST', '/api/now-lines/dismiss', { token: 'alice', body: { widget: 'todo', text: 'x' } })).status).not.toBe(200);
     // A body of more than 4 KB.
-    expect((await world.api('PUT', '/api/now-lines', { as: 'alice', body: { widget: 'todo', lines: [], pad: 'x'.repeat(5000) } })).status).toBe(413);
+    expect((await world.api('PUT', '/api/now-lines', { as: 'alice', body: { widget: 'todo', lines: [], pad: 'x'.repeat(17 * 1024) } })).status).toBe(413);
   });
 
   it('drop lines whose time is over, show those of tiles on the board only, and go with the tile', async () => {
@@ -644,7 +644,7 @@ describe("a tile's lines from its script or job (bin/board now say)", () => {
     expect((await world.api('PUT', '/api/now-lines', { token: 'alice', body: { widget: 'todo', lines: [] } })).status).toBe(403);
     expect((await world.api('POST', '/api/now-lines/dismiss', { token: 'alice', body: { widget: 'todo', text: 'As if from the page' } })).status).toBe(403);
     // A body of more than 4 KB.
-    expect((await world.api('PUT', '/api/tile-lines/todo', { token: 'alice', body: { lines: [], pad: 'x'.repeat(5000) } })).status).toBe(413);
+    expect((await world.api('PUT', '/api/tile-lines/todo', { token: 'alice', body: { lines: [], pad: 'x'.repeat(17 * 1024) } })).status).toBe(413);
     // A script that loops is held: TILE_LINES_PER_MINUTE calls a minute for the whole workspace.
     let status = 200;
     for (let i = 0; i < TILE_LINES_PER_MINUTE + 1 && status !== 429; i++) status = (await scriptSays(i % 2 ? 'todo' : 'notes', [{ text: `Turn ${i}`, until }])).status;
@@ -733,8 +733,8 @@ describe("a tile's lines from its script or job (bin/board now say)", () => {
     const today = await read(run);
     expect(today.entries.map((e) => [e.widget, e.reason, e.by])).toEqual([['@alice/todo', 'Take the umbrella', 'user']]);
     expect(today.lines).toEqual(seen);
-    // Exactly what his board shows him, with the owner's name.
-    expect((await lines('bob')).map((l) => ({ ...l, ...(l.widget.startsWith('@') ? { owner } : {}) }))).toEqual(seen);
+    // Exactly what his board shows him, with the owner's name, but not what he can press there.
+    expect((await lines('bob')).map(({ tomorrow, ...l }) => ({ ...l, ...(l.widget.startsWith('@') ? { owner } : {}) }))).toEqual(seen);
     // Alice reads her own: her page's line beside the script's, nothing of Bob's.
     expect((await read({ as: 'alice' })).lines.map((l) => [l.widget, l.text, l.owner])).toEqual([
       ['todo', 'Two things due today', undefined],

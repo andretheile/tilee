@@ -32,15 +32,17 @@ import { cameByKey, focusByPage } from '../focus.ts';
 import { addToFolder, dissolved, withCollapsed, folderKeyFor, moveIntoFolder, newFolderWith, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../folders.ts';
 import { lastOnPhone, movedOnPhone } from '../layout.ts';
 import { useQuiet } from '../collapse.ts';
-import { canReach, editWaits, type BoardClient, type ClientState, type TodayHidden, type TriggerState } from '../client.ts';
+import { canReach, editWaits, errorSentence, type BoardClient, type ClientState, type TodayHidden, type TriggerState } from '../client.ts';
 import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
 import { boardSheetOf, closeFolder, closeSheet, folderOfPath, folderPageOf, isFullSearch, openFolder, openFromToday, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
 import { nameWithout, shownTitle, tileNameOutside } from '../tile-names.ts';
+import { sameSaid, withFinished } from '../today.ts';
 import { noBuilderSentence } from '../i18n/errors.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
 import { ArrangeBar, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
 import { chatAboutEntry, useChatDock } from './Chat.tsx';
+import { TodayLineItem, type TodayLine } from './TodayLine.tsx';
 import { boardTitle, EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
@@ -832,6 +834,8 @@ const TODAY_FOUR = '(min-width: 1100px)';
 const TODAY_THREE = '(min-width: 840px)';
 /** How many lines Today shows at rest on a phone, one under the other. */
 const TODAY_PHONE_LINES = 3;
+/** Within this long after midnight an open page asks for Today anew. */
+const TODAY_ANEW_MS = 60_000;
 
 function subscribeMedia(onChange: () => void): () => void {
   const lists = [TODAY_FOUR, TODAY_THREE].map((query) => window.matchMedia(query));
@@ -848,19 +852,6 @@ function useTodayRoom(): { columns: number; lines: number } {
   return narrow ? { columns: 1, lines: TODAY_PHONE_LINES } : { columns: wide, lines: wide };
 }
 
-/** One line of Today: where it comes from and what it says, as shown. */
-interface TodayLine {
-  key: string;
-  widget: string;
-  text: string;
-  /** Who placed it, when it was placed by someone other than the person. */
-  by: string | null;
-  /** A placed entry, or a line the tile said itself. */
-  placed: boolean;
-  /** Overdue 0, due today 1, else 2 (dueRank). */
-  rank: 0 | 1 | 2;
-}
-
 /**
  * The assistant's note at the top of Today: one line of its own that belongs to no tile, across the
  * row, named as the assistant's; plain text, nothing to open. Hidden, it is gone (the hub's DELETE).
@@ -874,9 +865,11 @@ function TodayNote({ text, onDismiss }: { text: string; onDismiss: () => void })
         </span>
         <span className="today-line-text">{text}</span>
       </div>
-      <button type="button" className="today-line-dismiss" aria-label={t("Hide the assistant's note")} title={t('Hide')} onClick={onDismiss}>
-        <CloseIcon size={12} />
-      </button>
+      <span className="today-line-away">
+        <button type="button" className="today-line-dismiss" aria-label={t("Hide the assistant's note")} title={t('Hide')} onClick={onDismiss}>
+          <CloseIcon size={12} />
+        </button>
+      </span>
     </li>
   );
 }
@@ -889,10 +882,11 @@ function TodayNote({ text, onDismiss }: { text: string; onDismiss: () => void })
  * before both. At rest one row of them, at most one per tile; "Show all ({n})" shows every
  * line of every tile in place, "Show less" goes back. With nothing to say it is a low bar. A line is
  * the tile's name small over its text, plain text, never markup or a link; a press opens the tile
- * where it is, over its folder for a tile in one; its dismiss shows under the pointer or the
- * keyboard's focus, and always on a screen without hover. Above them all, the assistant's note when
- * it wrote one (TodayNote), outside the count of one row. A line hidden can be brought back for some
- * seconds ("Undo", client.hideInToday).
+ * where it is, over its folder for a tile in one; what else can be done with a line stands on it
+ * (TodayLineItem): the tick of a line its tile says how to finish, "Tomorrow" and "Hide". A line
+ * whose matter is done already, whoever did it, is not shown. Above them all, the assistant's note when
+ * it wrote one (TodayNote), outside the count of one row. A line hidden or finished can be brought
+ * back for some seconds ("Undo", client.hideInToday, client.finishInToday).
  */
 function TodayPart({
   entries,
@@ -910,26 +904,51 @@ function TodayPart({
   const heading = useId();
   // The line hidden last is out already, though the hub does not know it while "Undo" stands.
   const hidden = state.todayHidden;
-  const said = board.nowLines.filter(
-    (line) => !line.dismissed && Object.hasOwn(board.widgets, line.widget) && !(hidden?.kind === 'line' && hidden.widget === line.widget && hidden.text === line.text),
-  );
+  const { todayDone } = state;
+  const said = withFinished(board.nowLines, todayDone)
+    .map((line) => ({ line, finished: todayDone.find((one) => one.line === line) ?? null }))
+    .filter(
+      ({ line, finished }) =>
+        Object.hasOwn(board.widgets, line.widget) &&
+        !((hidden?.kind === 'line' || hidden?.kind === 'later') && sameSaid(hidden, line)) &&
+        (finished !== null || (!line.dismissed && line.tick !== 'made')),
+    );
   const deadlines = [
     board.nowNote ? Date.parse(board.nowNote.until) : NaN,
     ...entries.map((e) => (e.until ? Date.parse(e.until) : NaN)),
-    ...said.flatMap((line) => [Date.parse(line.until), line.from ? Date.parse(line.from) : NaN]),
+    ...said.flatMap(({ line }) => [line.until, line.from, line.later, line.tomorrow].map((at) => (at ? Date.parse(at) : NaN))),
   ].filter(Number.isFinite);
   const now = useNowUntil(deadlines);
+  // A midnight passed: until when "Tomorrow" would put a line off is the hub's to say anew, once, and not of every open page at the same moment.
+  const passed = said.reduce((last, { line }) => (line.tomorrow && line.tomorrow > last && Date.parse(line.tomorrow) <= now ? line.tomorrow : last), '');
+  useEffect(() => {
+    if (!passed) return;
+    const timer = window.setTimeout(() => void client.refreshBoard(), Math.random() * TODAY_ANEW_MS);
+    return () => window.clearTimeout(timer);
+  }, [passed, client]);
   // What is overdue and what is due today, by the day of the person looking.
   const today = useToday().toLocaleDateString('en-CA');
   const placed: TodayLine[] = entries
     .filter((e) => (!e.until || !(Date.parse(e.until) <= now)) && !(hidden?.kind === 'placed' && hidden.widget === e.widget))
-    .map((e, i) => ({ key: `placed:${e.widget}:${i}`, widget: e.widget, text: e.reason ?? '', by: e.by && e.by !== 'user' ? byLabel(e.by) : null, placed: true, rank: 2 }));
+    .map((e, i) => ({ key: `placed:${e.widget}:${i}`, widget: e.widget, text: e.reason ?? '', by: e.by && e.by !== 'user' ? byLabel(e.by) : null, said: null, finished: null, undo: false, tomorrow: null, rank: 2 }));
   const open = said
-    .filter((line) => (!line.from || Date.parse(line.from) <= now) && Date.parse(line.until) > now)
-    .map((line) => ({ line, rank: dueRank(line.due, today) }))
+    .filter(({ line, finished }) => finished !== null || ((!line.from || Date.parse(line.from) <= now) && Date.parse(line.until) > now && !(line.later && Date.parse(line.later) > now)))
+    .map((one) => ({ ...one, rank: dueRank(one.line.due, today) }))
     // The longest overdue first; else the soonest to end.
     .sort((a, b) => a.rank - b.rank || (a.rank === 0 ? a.line.due!.localeCompare(b.line.due!) : 0) || Date.parse(a.line.until) - Date.parse(b.line.until))
-    .map(({ line, rank }): TodayLine => ({ key: `said:${line.widget}:${line.text}`, widget: line.widget, text: line.text, by: null, placed: false, rank }));
+    .map(
+      ({ line, finished, rank }): TodayLine => ({
+        key: `said:${line.widget}:${line.text}`,
+        widget: line.widget,
+        text: line.text,
+        by: null,
+        said: line,
+        finished: finished?.state ?? null,
+        undo: finished?.state === 'done' && finished.undo !== null,
+        tomorrow: line.tomorrow && Date.parse(line.tomorrow) > now ? line.tomorrow : null,
+        rank,
+      }),
+    );
   const note = board.nowNote && Date.parse(board.nowNote.until) > now && !(hidden?.kind === 'note' && hidden.at === board.nowNote.at) ? board.nowNote : null;
   // Overdue, then due today, then the placed entries and the tiles' other lines.
   const inOrder = (lines: readonly TodayLine[]) => [...lines.filter((line) => line.rank < 2), ...placed, ...lines.filter((line) => line.rank === 2)];
@@ -983,47 +1002,17 @@ function TodayPart({
       {(shown.length > 0 || note) && (
         <ul className="today-lines" style={{ '--today-columns': room.columns } as CSSProperties}>
           {note && <TodayNote text={note.text} onDismiss={() => client.hideInToday({ kind: 'note', at: note.at })} />}
-          {shown.map((line) => {
-            const name = nameOf(line.widget);
-            const why = [line.text, line.by].filter(Boolean).join(', ');
-            return (
-              <li key={line.key} className="today-line" {...(line.placed ? { 'data-now-line': line.widget } : { 'data-now-said': line.widget })}>
-                <button
-                  type="button"
-                  className="today-line-open"
-                  aria-label={why ? t('Open {title}: {reason}', { title: name, reason: why }) : t('Open {title}', { title: name })}
-                  onClick={() => openFromToday(board.board.pinned, line.widget)}
-                >
-                  <span className="today-line-name">
-                    <span className="today-line-title">{name}</span>
-                    {line.by && (
-                      <>
-                        {' · '}
-                        <span className="today-line-by">{line.by}</span>
-                      </>
-                    )}
-                  </span>
-                  {line.text && <span className="today-line-text">{line.text}</span>}
-                </button>
-                <button
-                  type="button"
-                  className="today-line-dismiss"
-                  aria-label={line.placed ? t('Hide {title} from Today', { title: name }) : t('Hide this line of {title}', { title: name })}
-                  title={t('Hide')}
-                  onClick={() => client.hideInToday(line.placed ? { kind: 'placed', widget: line.widget } : { kind: 'line', widget: line.widget, text: line.text })}
-                >
-                  <CloseIcon size={12} />
-                </button>
-              </li>
-            );
-          })}
+          {shown.map((line) => (
+            <TodayLineItem key={line.key} line={line} name={nameOf(line.widget)} client={client} onOpen={() => openFromToday(board.board.pinned, line.widget)} />
+          ))}
         </ul>
       )}
       {/* Always there, so that a screen reader hears what comes into it. */}
-      <p className="today-undo" role="status" data-shown={hidden ? '' : undefined}>
+      <p className="today-undo" role="status" data-shown={hidden || state.todayError ? '' : undefined}>
+        {!hidden && state.todayError !== null && <span>{errorSentence(state.todayError)}</span>}
         {hidden && (
           <>
-            <span>{t('Hidden from Today.')}</span>
+            <span>{hidden.kind === 'later' ? t('Back tomorrow. Nothing changes in the tile.') : t('Hidden from Today.')}</span>
             <button
               type="button"
               className="link-button"

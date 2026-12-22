@@ -381,7 +381,8 @@ describe('bounds and a tile just placed', () => {
   });
 
   it('what a board on the hub keeps counts toward UPLOADS_LIMIT_MB: a take beyond it is refused (board_full); a removal is always taken', async () => {
-    world = await createWorld({ config: { uploadsLimitBytes: 60 * 1024 } });
+    // Room for To-do in both views (some 67 KB), and not for Shopping beside it.
+    world = await createWorld({ config: { uploadsLimitBytes: 72 * 1024 } });
     world.addUser('alice');
     world.hub.context.server!.accounts.moveWorkspace('alice', 'hub');
     await seedHubBoard(world.hub.context, 'alice', 'en');

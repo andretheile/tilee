@@ -6,10 +6,10 @@
   "tags": ["tasks", "list", "shared"],
   "en": {
     "title": "To-do",
-    "description": "A to-do list you tick off right on the board. Shared with edit rights, several people can add and tick at the same time without undoing each other."
+    "description": "A to-do list you tick off right on the board. Give a task a day, and Today names it when it is due. Shared with edit rights, several people can add and tick at the same time without undoing each other."
   },
   "de": {
     "title": "Aufgaben",
-    "description": "Eine Aufgabenliste zum Abhaken, direkt auf dem Board. Geteilt mit Bearbeitungsrecht können mehrere gleichzeitig eintragen und abhaken, ohne sich gegenseitig etwas zu überschreiben."
+    "description": "Eine Aufgabenliste zum Abhaken, direkt auf dem Board. Gib einer Aufgabe einen Tag, dann nennt Heute sie, wenn sie fällig ist. Geteilt mit Bearbeitungsrecht können mehrere gleichzeitig eintragen und abhaken, ohne sich gegenseitig etwas zu überschreiben."
   }
 }

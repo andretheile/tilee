@@ -65,8 +65,8 @@ const USAGE = `Usage: bin/board <command>
                                characters that belongs to no tile; it replaces the one before
   now remove-note              Take the assistant's note out of Today
   now say <widget> <file|->    Inside the widget's refresh or connect script or its job: its lines in
-                               Today, a JSON list of up to 3 { "text", "from", "until", "due" } from
-                               a file or stdin, replacing the ones it said before; [] clears them
+                               Today, a JSON list of up to 3 { "text", "from", "until", "due", "done" }
+                               from a file or stdin, replacing the ones it said before; [] clears them
   routine list                 List the routines (hosted boards)
   routine add --title "<title>" --daily HH:MM[,HH:MM...] [--days mon,tue,...] --prompt "<text>" [--not-quiet]
   routine add --title "<title>" --every <minutes> --prompt "<text>" [--not-quiet]
@@ -2278,16 +2278,17 @@ const MAX_TILE_LINES = 3;
 
 /**
  * `now say <widget> <file|->`: the lines a tile says in Today from its script or job, a JSON list
- * of up to three { text, from, until, due } that replaces what it said before. The hub checks them as
+ * of up to three { text, from, until, due, done } that replaces what it said before. The hub checks them as
  * it checks a page's (board.setNow): one line of plain text of at most 80 characters, until at most 30
- * days ahead, due (left out for a line without one) a day such as 2026-12-24.
+ * days ahead, due (left out for a line without one) a day such as 2026-12-24, done how the person
+ * finishes it in Today: one item of the tile's data and the values it gets (manual/cover.md).
  */
 async function nowSay(args) {
   const [name, source, ...extra] = args;
   if (!name) throw usageError('now say needs the widget whose lines these are.');
   if (name.startsWith('@')) throw new CliError(`A script says only its own tile's lines; "${name}" is someone else's.`, 2);
   requireName(name);
-  if (!source) throw usageError('now say needs a JSON file, or - to read from stdin: a list of up to 3 { "text", "from", "until", "due" }, or [] to clear.');
+  if (!source) throw usageError('now say needs a JSON file, or - to read from stdin: a list of up to 3 { "text", "from", "until", "due", "done" }, or [] to clear.');
   if (extra.length) throw usageError(`Unexpected argument "${extra[0]}". Pipe the list in with -.`);
   let text;
   if (source === '-') {
@@ -2301,7 +2302,7 @@ async function nowSay(args) {
   const label = source === '-' ? 'stdin' : source;
   let lines;
   try { lines = JSON.parse(text); } catch (err) { throw new CliError(`${label} is not valid JSON: ${err.message}`, 2); }
-  if (!Array.isArray(lines)) throw new CliError(`${label} is not a list. Send a list of up to ${MAX_TILE_LINES} { "text", "from", "until", "due" }, or [] to clear.`, 2);
+  if (!Array.isArray(lines)) throw new CliError(`${label} is not a list. Send a list of up to ${MAX_TILE_LINES} { "text", "from", "until", "due", "done" }, or [] to clear.`, 2);
   if (lines.length > MAX_TILE_LINES) throw new CliError(`A tile says at most ${MAX_TILE_LINES} lines in Today; ${label} has ${lines.length}.`, 2);
   let res;
   try {

@@ -14,7 +14,19 @@
     "lastChangedBy": "Last changed by {name}",
     "couldNotSave": "Could not save: {reason}",
     "more": "+ {n} more",
-    "allDone": "All done"
+    "allDone": "All done",
+    "setDay": "Set a day",
+    "dayOf": "Day for {text}",
+    "due": "due {date}",
+    "dueToday": "due today",
+    "overdue": "overdue · {date}",
+    "fieldDay": "To be done by (optional)",
+    "needDay": "Pick the whole date, or leave it empty.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "noDay": "No day",
+    "nowDue": "Due today: {text}",
+    "nowOverdue": "Overdue: {text}"
   },
   "de": {
     "tasks": "Aufgaben",
@@ -31,6 +43,18 @@
     "lastChangedBy": "Zuletzt geändert von {name}",
     "couldNotSave": "Nicht gespeichert: {reason}",
     "more": "+ {n} weitere",
-    "allDone": "Alles erledigt"
+    "allDone": "Alles erledigt",
+    "setDay": "Tag festlegen",
+    "dayOf": "Tag für {text}",
+    "due": "bis {date}",
+    "dueToday": "heute fällig",
+    "overdue": "überfällig · {date}",
+    "fieldDay": "Zu erledigen bis (optional)",
+    "needDay": "Gib das ganze Datum an oder lass es leer.",
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "noDay": "Kein Tag",
+    "nowDue": "Heute fällig: {text}",
+    "nowOverdue": "Überfällig: {text}"
   }
 }
