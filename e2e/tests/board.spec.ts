@@ -396,8 +396,12 @@ test('narrow screens stack the tiles in y, then x order', async ({ page }) => {
   await page.goto('/');
   await expect(frame(page, 'echo').locator('#value')).not.toHaveText('waiting');
   const order = ['echo', 'counter', 'editable', 'probe', 'broken', 'thrower', 'fragile', 'wanderer', 'pinger'];
-  const boxes = [];
-  for (const name of order) boxes.push(await page.locator(pinned(name)).boundingBox());
+  // All positions in one go: the tiles take the height of their content (fit.ts) a little after the
+  // page is there, so boxes read one after another may come from before and after a change.
+  const boxes = await page.evaluate((selectors) => selectors.map((selector) => {
+    const { x, y } = document.querySelector(selector)!.getBoundingClientRect();
+    return { x, y };
+  }), order.map(pinned));
   for (let i = 1; i < boxes.length; i++) {
     expect(boxes[i]!.x).toBe(boxes[0]!.x);
     expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y);

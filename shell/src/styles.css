@@ -708,7 +708,22 @@ a {
   line-clamp: 3;
 }
 
-.notice-action {
+/* A tile that fails run after run says since when and what is probably the matter. */
+.notice-sentence:has(+ .notice-quote) {
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
+/* A script's own words: its one line, cut after the second. */
+.notice-quote {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-top: 8px;
 }
 
@@ -2360,6 +2375,44 @@ a.menu-item {
   align-self: end;
 }
 
+/* With tiles to try under the form (StartersToTry.tsx): the first screen is the page as it is
+   without them, its foot with the language switch included, and ends with their heading, so that a person
+   sees there is more below while the tiles themselves, which load only in sight, are out of it. */
+.auth-page:has(> .auth-more) {
+  grid-template-rows: auto auto 1fr;
+}
+
+.auth-page:has(> .auth-more) > .auth-column {
+  min-height: calc(100vh - 148px);
+  min-height: calc(100svh - 148px);
+  align-content: center;
+}
+
+.auth-more {
+  align-self: start;
+  width: min(1040px, 100%);
+}
+
+.auth-more-title {
+  margin-top: 20px;
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.01em;
+}
+
+.auth-more-text {
+  max-width: 640px;
+  margin-top: 4px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  text-wrap: pretty;
+}
+
+.auth-more > .gallery-grid {
+  min-height: 420px;
+  margin: 16px 0;
+}
+
 /* The board's foot stands at the page's end, also when there are few tiles or none: the tiles take
    the room between the bar and the foot, and the page's padding keeps the foot above the dock. */
 .board-page {
@@ -2407,6 +2460,12 @@ a.menu-item {
   outline: 2px solid var(--board-accent);
   outline-offset: 2px;
   text-decoration: underline;
+}
+
+.language-trouble {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
 }
 
 .field {
@@ -2580,6 +2639,11 @@ a.menu-item {
   color: var(--board-muted);
   font-size: var(--fs-m);
   font-weight: var(--fw-strong);
+}
+
+.help-loading {
+  margin: 22px 0 0;
+  color: var(--board-muted);
 }
 
 .help-contents {
@@ -9807,6 +9871,97 @@ pre.routine-change-before {
   color: var(--board-warning);
 }
 
+/* ---------------------------------------------------------------- a wall (wall.ts, components/Wall.tsx) */
+
+/* Only the tiles, as near the screen's edge as they are to each other; a longer board scrolls. */
+.board-page[data-wall] {
+  max-width: none;
+  padding: var(--board-gap);
+  padding-top: max(var(--board-gap), env(safe-area-inset-top));
+  padding-right: max(var(--board-gap), env(safe-area-inset-right));
+  padding-bottom: max(var(--board-gap), env(safe-area-inset-bottom));
+  padding-left: max(var(--board-gap), env(safe-area-inset-left));
+}
+
+.wall-folder {
+  padding-bottom: var(--board-gap);
+}
+
+/* The way out: with the keyboard it shows by its focus, so it can be reached there while it is unseen. */
+.wall-button:not([data-shown]):not(:focus-visible) {
+  visibility: visible;
+  pointer-events: none;
+}
+
+.wall-button:focus-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+.dialog.wall-out {
+  width: min(360px, calc(100vw - 32px));
+}
+
+.wall-choice {
+  gap: 14px;
+}
+
+.wall-choice .settings-heading {
+  margin-bottom: -6px;
+}
+
+/* Below, where it hides no tile's name. */
+.wall-old {
+  top: auto;
+  bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+.wall-signed-out {
+  position: relative;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 32px 24px 0;
+  font-size: var(--fs-4xl);
+  font-weight: var(--fw-strong);
+  line-height: 1.35;
+  text-align: center;
+}
+
+/* The sign-in page below the sentence still ends with the screen. */
+:root:has(.wall-signed-out) .auth-page {
+  min-height: calc(100dvh - 92px);
+}
+
+.wall-night {
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  cursor: none;
+}
+
+.wall-night::backdrop {
+  background: transparent;
+}
+
+.wall-night[data-black],
+.wall-night[data-black]::backdrop {
+  background: #000;
+}
+
+.wall-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 /* ---------------------------------------------------------------- the hub serves a newer page (page-build.ts) */
 
 .outdated-banner,
@@ -12431,6 +12586,20 @@ button.ws-offline:hover {
   box-shadow: none;
 }
 
+/* Opened by "Try it" (Preview.tsx): as high as its fields and its list need, and still whole on a phone. */
+.tile.gallery-preview:has(> .preview[data-open]) {
+  height: clamp(280px, 70vh, 460px);
+}
+
+.tile.gallery-preview:has(> .preview[data-open])::after {
+  content: none;
+}
+
+/* The cards beside it are stretched to its height: their words and buttons stay together under their tiles. */
+.gallery-grid:has(.preview[data-open]) > .gallery-card[data-entry] {
+  align-content: flex-start;
+}
+
 /* Soft bottom fade prevents clipped preview content from slicing text lines harshly at the edge. */
 .tile.gallery-preview::after {
   content: '';
@@ -13370,6 +13539,7 @@ summary.code-file-name {
 .preview {
   position: absolute;
   inset: 0;
+  scroll-margin-top: 12px;
 }
 
 /*

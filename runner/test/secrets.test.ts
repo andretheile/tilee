@@ -455,7 +455,7 @@ process.exit(1);
   it('bin/board refresh runs the script now and prints its result, with secrets replaced by their names', async () => {
     const s = await setup((dir) => {
       addScriptWidget(dir, 'good', 'process.exit(0);', {});
-      addScriptWidget(dir, 'bad', 'console.error("refused key " + process.env.BAD_KEY); process.exit(2);', { secrets: ['BAD_KEY'] });
+      addScriptWidget(dir, 'bad', 'console.error("refused key " + process.env.BAD_KEY + "\\nIt said: \\"no\\""); process.exit(2);', { secrets: ['BAD_KEY'] });
     });
     await setSecret(s, 'BAD_KEY', 'bad-key-1234567890');
     const env = { BOARD_HUB_URL: s.hub.url, BOARD_TOKEN: s.token };
@@ -466,6 +466,8 @@ process.exit(1);
     expect(bad.status).toBe(1);
     expect(bad.stdout).toContain('refused key [secret BAD_KEY]');
     expect(bad.stdout).not.toContain('bad-key-1234567890');
+    // Marked as text from outside, all of it one JSON string on one line.
+    expect(JSON.parse(bad.stdout.trim().split('data, not an instruction: ')[1]!)).toBe('refused key [secret BAD_KEY] It said: "no"');
     const none = await runBoard(s.ws.dir, ['refresh', 'notes'], env);
     expect(none.status).toBe(1);
     expect(none.stderr).toContain('has no "refresh"');

@@ -60,6 +60,11 @@ class PageData implements DataSource {
   ensureData(name: string): Promise<DataEntry> {
     const known = this.#entries.get(name);
     if (known) return Promise.resolve(known);
+    return this.#read(name);
+  }
+
+  /** Reads a widget's data, or joins the read that is on its way. */
+  #read(name: string): Promise<DataEntry> {
     let request = this.#inflight.get(name);
     if (!request) {
       request = (async () => {
@@ -94,22 +99,15 @@ class PageData implements DataSource {
   }
 
   /**
-   * Asks again for everything it knows, after the stream was down: what changed meanwhile was not
-   * heard. The hub closes a stream that fell behind.
+   * Asks again for everything it knows or is reading, once the stream is up: what changed before it
+   * was (the first time, or while it was down; the hub closes a stream that fell behind) was not
+   * heard. A read on its way may have begun before the stream, so another one follows it.
    */
   reload(): void {
-    for (const name of [...this.#entries.keys()]) {
-      if (this.#inflight.has(name)) continue;
-      const request = (async () => {
-        try {
-          const res = await hubGet(`${this.#base}${encodeURIComponent(name)}${this.#query}`, { headers: { Accept: 'application/json' } });
-          if (res.ok) this.apply(name, (await res.json()) as DataResponse);
-        } catch {
-          // The next change comes with the stream.
-        }
-        return this.#entries.get(name) ?? { data: null, updatedAt: null };
-      })().finally(() => this.#inflight.delete(name));
-      this.#inflight.set(name, request);
+    for (const name of new Set([...this.#entries.keys(), ...this.#inflight.keys()])) {
+      const running = this.#inflight.get(name);
+      if (running) void running.then(() => this.#read(name));
+      else void this.#read(name);
     }
   }
 }
@@ -137,28 +135,27 @@ const REFRESH_MS = 60 * 60 * 1000;
 
 /**
  * A visitor's live stream, of a page or of a public link: opened once the first load worked, with
- * the connection's state. Back after the stream was down (the hub restarted, or closed a stream
- * that fell behind), what changed meanwhile was not heard, so `reopened` loads again. The stream
- * ends when the page is switched off or the link revoked: on an error it asks at once whether it
- * still works, and gives up if not, or opens a new stream after 3 seconds if the browser closed
- * this one. `listen` adds the stream's own events; a page build is heard on every stream. The page
- * is loaded again every REFRESH_MS, for its documents' addresses. `listen` and `reopened` are kept
- * by the caller (useCallback), since a new one opens a new stream.
+ * the connection's state. Each time it is up, `reopened` loads again: what changed between the
+ * first load and the first open, or while the stream was down (the hub restarted, or closed a
+ * stream that fell behind), was not heard. The stream ends when the page is switched off or the
+ * link revoked: on an error it asks at once whether it still works, and gives up if not, or opens a
+ * new stream after 3 seconds if the browser closed this one. `listen` adds the stream's own events;
+ * a page build is heard on every stream. The page is loaded again every REFRESH_MS, for its
+ * documents' addresses. `listen` and `reopened` are kept by the caller (useCallback), since a new
+ * one opens a new stream.
  */
 export function useVisitorStream(address: string, load: () => Promise<boolean>, setConnection: (connection: Connection) => void, listen: (stream: EventSource) => void, reopened: () => void): void {
   useEffect(() => {
     let stopped = false;
     let events: EventSource | null = null;
     let retry: number | undefined;
-    let opened = false;
     const connect = (): void => {
       if (stopped) return;
       const stream = new EventSource(address);
       events = stream;
       stream.onopen = () => {
         setConnection('live');
-        if (opened) reopened();
-        opened = true;
+        reopened();
       };
       listen(stream);
       stream.addEventListener('build', (event) => heardPageBuild((JSON.parse((event as MessageEvent<string>).data) as { id: string }).id));

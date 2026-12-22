@@ -178,7 +178,7 @@ interface VisitorCardProps {
   full: boolean;
 }
 
-function VisitorCard({ entry, tokens, live, observe, onStale, appName, full }: VisitorCardProps) {
+export function VisitorCard({ entry, tokens, live, observe, onStale, appName, full }: VisitorCardProps) {
   const titleId = useId();
   return (
     <article className="gallery-card" aria-labelledby={titleId} data-entry={entry.id} data-starter={entry.starter ? '' : undefined} data-gallery={entry.gallery ? entry.gallery.id : undefined}>

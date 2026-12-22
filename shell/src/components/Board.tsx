@@ -56,6 +56,7 @@ import { DissolveFolderDialog, PutIntoFolderDialog, RenameFolderDialog } from '.
 import { TileSheet } from './TileSheet.tsx';
 import { AlertIcon, ArrangeIcon, BackIcon, BoardMark, CloseIcon, EyeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, MoveDownIcon, MoveUpIcon, PencilIcon, RemoveIcon, ShareIcon, SpinnerIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
+import { wall } from '../wall.ts';
 
 interface BoardProps {
   board: BoardResponse;
@@ -230,13 +231,13 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   // the first time this browser shows the account's board; later the tiles come first.
   useEffect(() => {
     const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches;
-    if (board.mode === 'server' && client.takeFirstChat(narrow)) showChat();
+    if (!wall && board.mode === 'server' && client.takeFirstChat(narrow)) showChat();
   }, [client, board.mode, showChat]);
   // Text for the builder from the gallery or an offer card: the chat opens
   // on the builder with it in the input.
   const draft = state.chatDraft;
   useEffect(() => {
-    if (draft && board.mode === 'server') showChat();
+    if (!wall && draft && board.mode === 'server') showChat();
   }, [draft, board.mode, showChat]);
   // Adding a sign-in or confirming through another service that failed there, once.
   const [signinFailure, dismissSigninFailure] = useSigninFailure();
@@ -285,7 +286,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const narrow = useNarrow();
   // An edit of the layout wakes a sleeping workspace, or runs directly on the hub.
   const online = canReach(board.workspace) || state.workspaceMode === 'hub';
-  const canArrange = server && !published;
+  const canArrange = server && !published && !wall;
   const [arranging, setArranging] = useState(queryArrange !== null);
   const [target, setTarget] = useState<ArrangeTarget>(queryArrange ?? 'board');
   const [announcement, setAnnouncement] = useState('');
@@ -343,11 +344,11 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     board,
     state,
     client,
-    eligible: server && !published && state.actor === null && !arranging && !openedFolder,
+    eligible: !wall && server && !published && state.actor === null && !arranging && !openedFolder,
     onAsked: uncoverFirstSteps,
   });
   // Said in one place: the card, a board without tiles, or the bar.
-  const waitShown = notReady && !arranging && (madeFailure !== null || (empty && !firstSteps.shown));
+  const waitShown = !wall && notReady && !arranging && (madeFailure !== null || (empty && !firstSteps.shown));
   const switchTarget = (next: ArrangeTarget) => {
     staged.flush();
     setTarget(next);
@@ -466,13 +467,15 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const sheetTitleId = useId();
 
   return (
-    <div className="page board-page" data-chat-open={chat.open ? '' : undefined} data-has-dock={server ? '' : undefined}>
+    <div className="page board-page" data-chat-open={chat.open ? '' : undefined} data-has-dock={server && !wall ? '' : undefined} data-wall={wall ? '' : undefined}>
+      {/* On a wall (wall.ts) the tiles have the screen: no chat or foot, hardly a notice, and no bar but a folder's name and the way back. */}
       <TopBar
         bar={bar}
         board={board}
         state={state}
         client={client}
         place="board"
+        folder={openedFolder !== null}
         heading={
           openedFolder ? (
             // The folder's page: the way back to the board, by its name, and the folder's name.
@@ -523,12 +526,17 @@ export function Board({ board, tokens, client, state }: BoardProps) {
         onFirstSteps={state.actor === null && !published ? () => client.showFirstSteps() : undefined}
       />
 
+      {/* Also on a wall: nobody should use another person's account without seeing it. */}
       {server && <ActingBanner state={state} client={client} />}
-      {published && <PublishedBanner onBack={() => client.setView('draft')} />}
-      {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
-      {server && signinFailure && <EditNotice message={() => signinFailureText(signinFailure, state.mailOptions?.registration ?? null)} onDismiss={dismissSigninFailure} />}
-      {/* What the user's tiles marked in their name, said outside the tiles. */}
-      {server && <MarkNotice notice={state.markNotice} client={client} settingsHref={settingsPath('people')} />}
+      {!wall && (
+        <>
+          {published && <PublishedBanner onBack={() => client.setView('draft')} />}
+          {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
+          {server && signinFailure && <EditNotice message={() => signinFailureText(signinFailure, state.mailOptions?.registration ?? null)} onDismiss={dismissSigninFailure} />}
+          {/* What the user's tiles marked in their name, said outside the tiles. */}
+          {server && <MarkNotice notice={state.markNotice} client={client} settingsHref={settingsPath('people')} />}
+        </>
+      )}
 
       {arranging && (
         <ArrangeBar
@@ -615,7 +623,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
         ) : (
           <>
             {/* Today: on the board itself, never while arranging nor in the published view. */}
-            {!arranging && !published && (
+            {!arranging && !published && !wall && (
               <TodayPart
                 entries={now}
                 board={board}
@@ -623,7 +631,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 client={client}
               />
             )}
-            {todayOrder && <ArrangedLine arranged={todayOrder} onOwn={() => void client.dropArranged().catch(() => {})} />}
+            {!wall && todayOrder && <ArrangedLine arranged={todayOrder} onOwn={() => void client.dropArranged().catch(() => {})} />}
             {(layout.length > 0 || arranging) && (
               <PinnedGrid
                 entries={layout}
@@ -645,19 +653,25 @@ export function Board({ board, tokens, client, state }: BoardProps) {
               />
             )}
             {/* On an empty board the First steps card stands in place of the text; once its first step was skipped, the text stays below it, for the way back to that step. */}
-            {empty && !arranging && (!firstSteps.shown || (firstSteps.skipped && firstSteps.focus?.part !== 'tiles')) && (
+            {wall && empty && (
+              <div className="empty">
+                <p className="empty-title">{t('Nothing here yet.')}</p>
+                <p className="empty-text">{t('Leave the wall mode to put tiles on this board: press the screen, then the button in the corner.')}</p>
+              </div>
+            )}
+            {!wall && empty && !arranging && (!firstSteps.shown || (firstSteps.skipped && firstSteps.focus?.part !== 'tiles')) && (
               <EmptyBoard server={server} noWorkspace={noWorkspace} noBuilder={state.noBuilder} withCard={firstSteps.shown} onFirstSteps={showFirstSteps} onSuggest={state.actor === null && !published ? () => client.showFirstSteps('tiles') : undefined} />
             )}
           </>
         )}
       </main>
-      {!sheet && chat.dock}
-      <ToTop bar={bar} />
+      {!wall && !sheet && chat.dock}
+      {!wall && <ToTop bar={bar} />}
       {/*
         The board's foot, after the tiles and above the dock (the page's end has room for it). A local
         hub has no settings and none of the operator's texts: its language switch is here, kept in this browser.
       */}
-      <PageFoot language={!server} options={server ? state.mailOptions : null} />
+      {!wall && <PageFoot language={!server} options={server ? state.mailOptions : null} />}
       {sharing.dialog}
       {/* What a folder's command did, said where arranging does not say it. */}
       {!arranging && (
@@ -716,7 +730,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
           onClose={() => setFolderAsk(null)}
         />
       )}
-      {!sheet && chat.panel}
+      {!wall && !sheet && chat.panel}
       {sheet && (
         // The opened tile, over the board, which stays as it is behind it. The chat goes with the sheet:
         // outside it the page cannot be used while it is open. Its key is the page's own among its
@@ -740,8 +754,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             // Arranging from an opened tile arranges the page behind it, with the tile closed.
             places={arrangeEntries.map((entry) => ({ ...entry, run: () => (closeTile(), entry.run()) }))}
           />
-          {chat.dock}
-          {chat.panel}
+          {!wall && chat.dock}
+          {!wall && chat.panel}
         </TileSheet>
       )}
       {settings && (
@@ -757,7 +771,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
         />
       )}
       {/* After a sign-in with the password, the passkeys that no longer sign in here. */}
-      {server && state.passkeyNotice && !settings && (
+      {!wall && server && state.passkeyNotice && !settings && (
         <PasskeyNotice
           passkeys={state.passkeyNotice}
           address={state.passkeys?.address ?? ''}
