@@ -91,13 +91,48 @@ describe('what a run that only looks through the notes changes', () => {
     expect(fs.existsSync(s.at('board/emil.md'))).toBe(false);
   });
 
-  it('comes back beside what took its name, and a file of the runner\'s that is none is let be', async () => {
+  it('comes back beside what took its name', async () => {
     const s = setup(FILES);
     await s.look().keep();
     fs.rmSync(s.at('board/people/nora.md'));
     write(s.at('board'), 'people/nora.md/x.md', 'a folder by its name');
     expect(await s.look().putBack()).toEqual(['memory/board/']);
     expect([s.read('board/nora-put-back.md'), s.read('board/people/nora.md/x.md')]).toEqual(['Nora', 'a folder by its name']);
+  });
+
+  it('comes back under a name that is free: two pages of one name, a page that has the name already, a name as long as one may be', async () => {
+    const long = 'ä'.repeat(126);
+    const s = setup({ 'board/a/index.md': 'A', 'board/b/index.md': 'B', 'board/c.md': 'C', 'board/c-put-back.md': 'Mine', [`board/${long}.md`]: 'Long', 'board/d.txt': 'D' });
+    await s.look().keep();
+    for (const folder of ['a', 'b']) {
+      fs.rmSync(s.at(`board/${folder}`), { recursive: true });
+      fs.writeFileSync(s.at(`board/${folder}`), 'a file by its name');
+    }
+    for (const name of ['c.md', `${long}.md`, 'd.txt']) {
+      fs.rmSync(s.at(`board/${name}`));
+      fs.mkdirSync(s.at(`board/${name}`));
+    }
+    fs.mkdirSync(s.at('board/d-put-back.txt'));
+    expect(await s.look().putBack()).toEqual(['memory/board/']);
+    const back = Object.fromEntries(fs.readdirSync(s.at('board')).filter((name) => name.includes('-put-back') && fs.statSync(s.at(`board/${name}`)).isFile()).map((name) => [name, s.read(`board/${name}`)]));
+    expect(back).toEqual({ 'index-put-back.md': 'A', 'index-put-back-2.md': 'B', 'c-put-back.md': 'Mine', 'c-put-back-2.md': 'C', 'd-put-back-2.txt': 'D', [`${'ä'.repeat(121)}-put-back.md`]: 'Long' });
+    // The state is gone, so that the next run starts; and what was put back once is not put back again.
+    expect(fs.existsSync(s.stateFile)).toBe(false);
+  });
+
+  it('is not put back twice by a runner that stopped before it had them all; a file of the runner\'s that is none is let be', async () => {
+    const s = setup({ 'board/a/index.md': 'A', 'board/b/index.md': 'B' });
+    await s.look().keep();
+    const state = fs.readFileSync(s.stateFile);
+    for (const folder of ['a', 'b']) {
+      fs.rmSync(s.at(`board/${folder}`), { recursive: true });
+      fs.writeFileSync(s.at(`board/${folder}`), 'a file by its name');
+    }
+    for (let i = 0; i < 2; i += 1) {
+      fs.writeFileSync(s.stateFile, state);
+      await s.look().putBack();
+      expect(fs.readdirSync(s.at('board')).sort()).toEqual(['a', 'b', 'index-put-back-2.md', 'index-put-back.md']);
+    }
     fs.writeFileSync(s.stateFile, '{"memory');
     expect(await s.look().putBack()).toEqual([]);
     // No notes yet.

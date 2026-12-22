@@ -8,13 +8,26 @@
 //   too, when the runner starts again.
 // - Nothing is deleted here: a page that such a run made stays, for its owner to look at.
 // - Kept is what their owner sees as a page (notes.ts). A name taken by something else meanwhile, or a
-//   folder that was closed, is no reason to lose one: it comes back beside it, as `<name>-put-back.md`.
+//   folder that was closed, is no reason to lose one: it comes back at the top of its set, as
+//   `<name>-put-back.md` or with a number where there is one already, and nothing is written over.
 
 import fs from 'node:fs';
 import { WIDGET_NAME_PATTERN } from '@tilee/rules/board-rules';
 import { NOTE_LIMITS } from '@tilee/rules/note-pages';
 import { moveAside, writeFileAtomic } from './atomic.ts';
 import { notesFolder, type RepoFiles } from './repo-files.ts';
+
+/** Bytes a file's name may have. */
+const NAME_MAX = 255;
+
+/** The n-th name for a page whose own is taken: `emil-put-back.md`, `emil-put-back-2.md`; a long one is cut to fit. */
+function besideName(page: string, n: number): string {
+  const [, stem, ending] = /^(.*?)(\.[a-z]+)?$/s.exec(page.split('/').at(-1)!)!;
+  const end = `-put-back${n === 1 ? '' : `-${n}`}${ending ?? ''}`;
+  let start = [...stem!];
+  while (Buffer.byteLength(start.join('') + end) > NAME_MAX) start = start.slice(0, -1);
+  return start.join('') + end;
+}
 
 /** The pages of each set, by the set's folder and the page's path in it, as base64. */
 type Kept = Record<string, Record<string, string>>;
@@ -59,13 +72,32 @@ export class NotesLook {
     return changed;
   }
 
+  /** Writes a page back, `now` being the pages the set has; one whose place is taken gets a name that is free. */
   private async write(folder: string, page: string, data: Buffer, now: Record<string, string>): Promise<void> {
+    const text = data.toString('base64');
+    const at = async (name: string) => {
+      await this.files.write(`${folder}/${name}`, data, 0o664, 0o2770);
+      now[name] = text;
+    };
     try {
-      await this.files.write(`${folder}/${page}`, data, 0o664, 0o2770);
+      return await at(page);
     } catch {
-      const beside = page.split('/').at(-1)!.replace(/(\.[a-z]+)$/, '-put-back$1');
-      if (now[beside] !== data.toString('base64')) await this.files.write(`${folder}/${beside}`, data, 0o664, 0o2770);
+      // Below.
     }
+    const taken = new Set(await this.names(folder));
+    for (let n = 1; ; n += 1) {
+      const name = besideName(page, n);
+      // Put back already, by a runner that stopped before it had them all.
+      if (now[name] === text) return;
+      if (!taken.has(name)) return at(name);
+    }
+  }
+
+  /** Everything at the top of the folder by its name, whatever it is. */
+  private async names(folder: string): Promise<string[]> {
+    const [list] = await this.files.batch([{ op: 'list', path: folder }]);
+    if (!list?.ok && list?.code !== 'ENOENT') throw Object.assign(new Error('the notes cannot be listed'), { code: list?.code });
+    return ((list.entries ?? []) as { name: string }[]).map((entry) => entry.name);
   }
 
   private async pages(folders: readonly string[]): Promise<Kept> {
