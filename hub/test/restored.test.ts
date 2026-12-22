@@ -1,8 +1,8 @@
 // A restored version in the page's words (shell/src/restored.ts): the message the workspace or the
 // hub saved it under, read back, with its time in the person's own zone and their language.
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { setLanguage } from '../../shell/src/i18n/index.ts';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
 import { restoredOf, versionLines } from '../../shell/src/restored.ts';
 
 const NOW = Date.parse('2026-12-22T08:00:00Z');
@@ -10,6 +10,9 @@ const old = { sha: '614f532aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', message: 'Change 
 const version = (message: string) => ({ sha: 'b'.repeat(40), message, at: '2026-12-22T07:00:00.000Z', author: 'runner' });
 /** The narrow space some browsers put before "PM". */
 const plain = (lines: { subject: string; author: string }) => ({ ...lines, subject: lines.subject.replace(/\s/g, ' ') });
+
+// The German catalog loads on demand; from here on a switch to it is immediate.
+beforeAll(loadGerman);
 
 describe('a restored version', () => {
   const zone = process.env.TZ;
