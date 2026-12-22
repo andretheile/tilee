@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   folderOf,
   hasPinnedWidget,
@@ -45,7 +45,7 @@ import {
 import { JobStrip, JobsWindow, useHasJobs, useJobRunning } from './Jobs.tsx';
 import { EmbedBody, EmbedConsentDialog, EmbedNote } from './Embed.tsx';
 import { SiteBody, siteProblems } from './Site.tsx';
-import { PushAddressDialog, TileMenu, type TileMenuEntry, type TilePhone } from './PushAddress.tsx';
+import { PushAddressDialog, TileMenu, type TileMenuEntry, type TilePhone, type TileSwitch } from './PushAddress.tsx';
 import { chatAboutRun } from './Chat.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
@@ -55,12 +55,14 @@ import { waitingWord } from './Waking.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
 import { PeopleStep } from './People.tsx';
 import { TileAsks } from './AskOthers.tsx';
+import { newsSwitch, tellsNews, TileNewsLine } from './TileNews.tsx';
 import { useAsks, useFrameAsks, waitsForMe, type AskStart } from '../asks.ts';
 import { hasSettings } from './ProjectSettings.tsx';
 import { TileSetupCard, useProject, useTileSetup } from './TileSetup.tsx';
 import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from './TileRun.tsx';
 import { settingsPlace } from '../settings-place.ts';
 import { openTile } from '../sheet.ts';
+import { useLooked } from '../looked.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
 import { useFit } from '../fit.ts';
 import { endedSentence, endedText, endedTitle, shownConnect, shownTitle } from '../tile-names.ts';
@@ -182,6 +184,8 @@ export interface FolderCoverOf {
   name: string;
   open: () => void;
   foot: React.ReactNode;
+  /** Which of its tiles others changed, in place of the cover tile's own line. */
+  news: React.ReactNode;
   wrong?: boolean;
 }
 
@@ -355,6 +359,7 @@ export function Tile(props: TileProps) {
       folderCover={folderCover}
       places={places}
       phone={phoneSwitch(board, name, client, info.embed !== undefined || info.site !== undefined)}
+      news={newsSwitch(board, name, client)}
       onFull={fuller}
       full={full}
       collapse={collapse}
@@ -479,6 +484,8 @@ function OwnTile({
   const bodyFit: BodyFit =
     !info ? 'card' : info.embed || info.manifest.kind === 'site' ? (board.mode === 'server' ? 'full' : 'card') : framed || (page && setup !== null && !setup.known) ? 'frame' : 'card';
   const fit = useFit(board.user ?? '', name, zone === 'pinned' && bodyFit === 'frame');
+  const article = useRef<HTMLElement>(null);
+  useLooked(client, name, article, { shown: framed && !collapsed && tellsNews(board, name), opened: zone === 'full' });
 
   if (!info) {
     const problems = problemsFor(board.problems, name);
@@ -503,6 +510,7 @@ function OwnTile({
           folder={folderCover !== undefined}
           collapse={collapse}
         />
+        {folderCover?.news}
         <div className="tile-body" data-fit={zone === 'pinned' ? 'card' : undefined} inert={collapsed}>
             <TileError
               heading={t("This tile can't be shown")}
@@ -564,6 +572,7 @@ function OwnTile({
 
   return (
     <article
+      ref={article}
       className="tile"
       data-widget={name}
       data-zone={zone}
@@ -614,6 +623,7 @@ function OwnTile({
               onShare={onShare ? () => onShare(name) : undefined}
               onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined}
               phone={phoneSwitch(board, name, client, embed !== undefined || site !== undefined)}
+              news={newsSwitch(board, name, client)}
               onJobs={jobs && hasJobs ? setJobsFrom : undefined}
               connect={connect ? { label: shownConnect(info.manifest) ?? connect.title, disabled: !reachable, title: reachable ? undefined : t('Your workspace is offline'), run: () => void client.startConnect(name) } : undefined}
               // While a step is open, the set-up card can be brought back.
@@ -650,6 +660,7 @@ function OwnTile({
       {job && <JobStrip widget={name} client={client} />}
       {changesWait && <ChangesWait />}
       {server && !wall && <TileAsks client={client} dataKey={name} title={title} asking={asking} onAsking={setAsking} />}
+      {folderCover ? folderCover.news : zone === 'pinned' && <TileNewsLine client={client} dataKey={name} title={title} onOpen={opener} />}
       {routineProblem && (
         <div className="tile-refresh-error" role="alert">
           <p>{routineProblem}</p>
@@ -821,6 +832,8 @@ interface SharedTileProps {
   places?: readonly TileMenuEntry[];
   /** The person's switch that sends its lines in Today to their phone too. */
   phone?: TilePhone;
+  /** The person's switch for the line that says what others changed. */
+  news?: TileSwitch;
   /** At rest: opens it as large as the window. */
   onFull?: () => void;
   /** In its sheet: its size, as large as the window or not. */
@@ -860,6 +873,7 @@ export function SharedTile({
   folderCover,
   places = [],
   phone,
+  news,
   onFull,
   full,
   people,
@@ -887,12 +901,15 @@ export function SharedTile({
   // In the phone's column (OwnTile says how).
   const bodyFit: BodyFit = embed || site ? 'full' : framed ? 'frame' : 'card';
   const fit = useFit(viewer ?? '', dataKey, zone === 'pinned' && bodyFit === 'frame');
+  const article = useRef<HTMLElement>(null);
+  useLooked(client, dataKey, article, { shown: framed && !collapsed && zone !== 'shared' && tellsNews(client.getState().board, dataKey), opened: zone === 'full' });
   // Of the person's theme only what the hub put into its document (themeForAnotherAccount), also
   // when the look changes: the rest would tell its owner who looks.
   const frameTokens = useMemo(() => tokensForAnotherAccount(tokens), [tokens]);
 
   return (
     <article
+      ref={article}
       className="tile tile-shared"
       data-widget={dataKey}
       data-zone={zone}
@@ -922,13 +939,14 @@ export function SharedTile({
         full={full}
         collapse={collapse}
         quiet={quiet}
-        menu={<TileMenu title={folderCover?.name ?? title} site={site?.public ?? undefined} onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined} phone={phone} places={places} />}
+        menu={<TileMenu title={folderCover?.name ?? title} site={site?.public ?? undefined} onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined} phone={phone} news={news} places={places} />}
       >
         {embed && <EmbedNote embed={embed} />}
         {place}
       </TileBar>
       {changesWait && <ChangesWait />}
       {!wall && <TileAsks client={client} dataKey={dataKey} title={title} asking={asking} onAsking={setAsking} />}
+      {folderCover ? folderCover.news : zone === 'pinned' && <TileNewsLine client={client} dataKey={dataKey} title={title} onOpen={onOpen} />}
       <div className="tile-body" ref={fit.ref} data-fit={zone === 'pinned' ? bodyFit : undefined} inert={collapsed}>
           {embed ? (
             <EmbedBody key={`${dataKey}:${revision}`} embed={embed} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })} owner={false} />
@@ -1030,6 +1048,7 @@ function NotSharedTile({
         collapse={collapse}
         menu={<TileMenu title={title} places={places} />}
       />
+      {folderCover?.news}
       <div className="tile-body" data-fit={zone === 'pinned' ? 'card' : undefined} inert={collapsed}>
           <div className="tile-notice" role="status">
             <span className="tile-notice-icon">

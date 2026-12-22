@@ -125,8 +125,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 70', async () => {
-    expect(SCHEMA_VERSION).toBe(70);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 71', async () => {
+    expect(SCHEMA_VERSION).toBe(71);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -916,7 +916,7 @@ describe('step 67: apps with access', () => {
   });
 });
 
-describe('step 70: what must fit', () => {
+describe('step 71: what must fit', () => {
   it('a database at the step before gets the table empty; a rule goes with its account; as a new one is made', async () => {
     const dataDir = await tempDir('hub-step-fits-');
     const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));

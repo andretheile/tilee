@@ -52,6 +52,7 @@ import { isEmptyAudience } from './sharing.ts';
 import { registerSharingRoutes } from './sharing-api.ts';
 import { registerPeopleRoutes } from './people-api.ts';
 import { registerAskRoutes } from './asks-api.ts';
+import { byThemself, lookedToo, registerTileNewsRoutes } from './tile-news-api.ts';
 import { sendPageBuild } from './page-build.ts';
 import { madeForPeople, peopleInfo, whosePage } from './people.ts';
 import { sessionStream } from './session-streams.ts';
@@ -193,6 +194,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerPeopleRoutes(app, ctx);
   // Questions to the people who have a tile.
   registerAskRoutes(app, ctx);
+  // What others changed in a tile since the person last looked.
+  registerTileNewsRoutes(app, ctx);
   registerPublicRoutes(app, ctx);
   registerPageRoutes(app, ctx);
   registerAgentRoutes(app, ctx);
@@ -291,6 +294,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     // Widgets other users share, referenced as @owner/name.
     const references = await resolveReferences(ctx, user, board);
     Object.assign(widgets, references.widgets);
+    // What others changed in a tile, for the person themself; `?visit=1`: the page begins a visit.
+    if (ctx.server && view === 'draft' && byThemself(c)) ctx.server.tileNews.addTo(user, widgets, c.req.query('visit') === '1');
     const body: BoardResponse = {
       appName: config.appName,
       mode: config.mode,
@@ -410,6 +415,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     const by = c.get('auth') === 'session' ? user : null;
     const written = await writeData(ctx, c, { owner: user, widget: name, by, writer: writerOfRequest(c), base, named: true, right: () => ownRight(c, name), full: ownerFull });
     if (written instanceof Response) return written;
+    lookedToo(ctx, c, name, written.updatedAt);
     // A script that changed rows says so by writing the widget's data, and the
     // widget, hearing board.onData, asks again. A write from the workspace (a script's or an agent's
     // token) therefore forgets the answers the hub keeps in memory for 10 seconds, so that the

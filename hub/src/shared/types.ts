@@ -1578,6 +1578,29 @@ export interface WidgetInfo {
    * Left out otherwise, and never on a board anybody else is shown.
    */
   playbook?: 'on' | 'off';
+  /**
+   * Server mode, the person's own working board: a tile that somebody else may change too, their own or
+   * one shared with them. Whether they want to be told what others changed, and, where the page asked
+   * for it (`?visit=1`), what others changed since they last looked. Left out for every other tile, and
+   * while somebody acts for a page account.
+   */
+  news?: { on: boolean; line?: TileNews };
+}
+
+/**
+ * What other people changed in a tile since the person last looked at it (hub/src/tile-news.ts): who and
+ * how many things, never which. With nobody in `by` and `others` false the hub does not have it all any
+ * more: something changed, and that is all there is to say.
+ */
+export interface TileNews {
+  /** The first of them by name, as far as this person may be told. */
+  by: string[];
+  /** Others too, or somebody who may not be named; alone it is "Someone". */
+  others: boolean;
+  /** What all of them did, or `changed` when it was of more than one kind. */
+  did: 'added' | 'removed' | 'ticked' | 'unticked' | 'changed';
+  /** To how many things; null when that cannot be told. */
+  n: number | null;
 }
 
 /**

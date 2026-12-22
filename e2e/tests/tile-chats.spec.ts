@@ -273,6 +273,8 @@ for (const language of ['en', 'de'] as const) {
     const back = panel.locator('.chat-back');
     /** Everything of the head in the screen, in one row, nothing over another, the ways on 44 pixels tall. */
     const headFits = async () => {
+      // Once the panel has slid in: on its way, 44 pixels are measured as 43.999996 now and then.
+      await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
       const head = await panel.locator('.chat-head').evaluate((el) =>
         [...el.querySelectorAll<HTMLElement>('.chat-back, .chat-title, .chat-agent, .chat-head-actions')].map((e) => {
           const { left, right, height } = e.getBoundingClientRect();
