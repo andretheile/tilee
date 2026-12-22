@@ -10597,7 +10597,8 @@ pre.routine-change-before {
     margin: -6px 0 -8px;
   }
 
-  .notice .link-button.notice-action {
+  .notice .link-button.notice-action,
+  .notice .ask-answers + .notice-actions {
     margin: 0;
   }
 }

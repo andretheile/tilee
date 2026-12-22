@@ -1,11 +1,14 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { outcomeText } from '../../shell/src/ask-words.ts';
-import { setLanguage } from '../../shell/src/i18n/index.ts';
+import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
 import { askOutcome } from '../src/ask-words.ts';
 import { ASK_NEED_ALL, type Ask, type AskEntered, type AskEnding } from '../src/shared/types.ts';
 
 // What came of a question is said twice: by the hub in the one message to the asker's phone, and by the
 // page in the bell. Both say the same, in both languages.
+
+// The German catalog loads on demand; from here on a switch to it is immediate.
+beforeAll(loadGerman);
 
 const NAMES = ['Theo', 'Mira', 'Noor', 'Ben'];
 
