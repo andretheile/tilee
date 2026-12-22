@@ -35,8 +35,9 @@ import {
   type NotesOutline,
   type PageKind,
 } from '@tilee/hub/shared';
-import { errorSentence, HubError, type BoardClient, type ClientState, type NotesNews } from '../client.ts';
+import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
+import type { NotesNews } from '../notes-reader.ts';
 import { shownTitle } from '../tile-names.ts';
 import { BackIcon, ChatIcon, CloseIcon, PencilIcon, SearchIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { PlaybookBody, usePlaybooks } from './Playbooks.tsx';

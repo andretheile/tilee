@@ -209,6 +209,7 @@ import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack 
 import { shownConnect, shownTitle } from './tile-names.ts';
 import { wall } from './wall.ts';
 import { rememberDevice, setIconBadge, thisDevice, unsubscribeHere } from './device-push.ts';
+import type { NotesNews } from './notes-reader.ts';
 
 export { UnreachableError };
 
@@ -340,13 +341,6 @@ export interface TileTrouble {
   stopped: boolean;
   message: string;
 }
-
-/** What may have changed the assistants' notes. */
-export type NotesNews =
-  /** Any page of these notes: a tile's or a folder's by its key, the board's for null, anybody's for undefined. */
-  | { set: string | null | undefined; page?: undefined }
-  /** One page, by the person, and what it is now. */
-  | { set: string | null; page: { path: string; now: NotePageResponse } };
 
 export interface ClientState {
   board: BoardResponse | null;
