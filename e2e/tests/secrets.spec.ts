@@ -356,9 +356,8 @@ test.describe('push addresses', () => {
     await page.goto('/');
     const tile = page.locator(pinned('weather'));
     await tile.hover();
-    await tile.getByRole('button', { name: 'More for Weather' }).click();
     // In the tile's history, at its foot.
-    await page.getByRole('menuitem', { name: 'History' }).click();
+    await (await tileMenuEntry(tile, 'History')).click();
     await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
     const dialog = page.getByRole('dialog', { name: 'Push address of “Weather”' });
     await expect(dialog.getByText('This tile has no push address.')).toBeVisible();
@@ -378,9 +377,8 @@ test.describe('push addresses', () => {
     await expect(frame(page, 'weather').locator('#temp')).toHaveText('21');
     await dialog.getByRole('button', { name: 'Done' }).click();
     await tile.hover();
-    await tile.getByRole('button', { name: 'More for Weather' }).click();
     // In the tile's history, at its foot.
-    await page.getByRole('menuitem', { name: 'History' }).click();
+    await (await tileMenuEntry(tile, 'History')).click();
     await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
     await expect(dialog.getByTestId('push-used')).toHaveText(/^Last used just now\. Made just now\.$/);
 
@@ -397,9 +395,8 @@ test.describe('push addresses', () => {
     await page.goto('/');
     const tile = page.locator(pinned('fresh'));
     await tile.hover();
-    await tile.getByRole('button', { name: 'More for Fresh' }).click();
     // In the tile's history, at its foot.
-    await page.getByRole('menuitem', { name: 'History' }).click();
+    await (await tileMenuEntry(tile, 'History')).click();
     await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
     const dialog = page.getByRole('dialog', { name: 'Push address of “Fresh”' });
     await dialog.getByRole('button', { name: 'Make a push address' }).click();

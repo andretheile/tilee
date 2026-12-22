@@ -234,7 +234,7 @@ test('on a phone: Arrange shows the person’s own order; finishing without a ch
   await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
   await expect(page.locator('.arrange-lead')).toHaveText('Arranging.');
   await expect(page.locator('.arrange-how p')).toHaveText(
-    'The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is. The minus takes a tile off the board. You are changing your own order; today’s order ends.',
+    'The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is. You are changing your own order; today’s order ends.',
   );
   await expect.poll(() => column(page)).toEqual(['echo', 'version', 'weather', 'linker']);
   await expect(line).toHaveCount(0);

@@ -21,7 +21,7 @@ import type { Page } from '@playwright/test';
 import { readZip } from '../../hub/src/zip.ts';
 import { ROOT, type ServerHub } from '../support/hub.ts';
 import { apiCall, createAccount, expect, signIn, test, uniqueHandle } from '../support/server.ts';
-import { boardHistory, openSetting, workspaceOffline } from '../support/menu.ts';
+import { boardHistory, openSetting, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 
 const RUNNER = path.join(ROOT, 'runner', 'dist', 'main.js');
 const FAKE_CLI = path.join(ROOT, 'runner', 'test', 'fixtures', 'fake-cli');
@@ -210,8 +210,7 @@ test('the real runner: a widget\'s history from git, the restore of one widget, 
     await expect.poll(async () => (await versions(page, 'todo')).map((c) => c.message), { timeout: 30_000 }).toEqual(['Change the to-do list', ADDED]);
 
     // From the tile's menu: the older version, restored after asking.
-    await page.locator(`[data-zone="pinned"][data-widget="todo"]`).getByRole('button', { name: 'More for Todo' }).click();
-    await page.getByRole('menuitem', { name: 'History' }).click();
+    await (await tileMenuEntry(page.locator(`[data-zone="pinned"][data-widget="todo"]`), 'History')).click();
     const dialog = page.getByRole('dialog', { name: 'History of “Todo”' });
     await expect(dialog.locator('.commit-message')).toHaveText(['Change the to-do list', ADDED]);
     const oldest = dialog.locator(`[data-sha="${initial}"]`);

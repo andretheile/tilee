@@ -1,6 +1,5 @@
-// The bar's menu and the settings window. The menu holds the page's entries, the places (Gallery,
-// Shared with me, Help, First steps) and the person's: "Settings", the way back when acting for a
-// page account, "Sign out". "Settings" opens one window with
+// The bar's menu and the settings window. The menu holds the page's entries, Help and First steps, and
+// the person's: "Settings", the way back when acting for a page account, "Sign out". "Settings" opens one window with
 // a list of every entry on the left, under the headings Board, Agent, Data, Sharing and Account, and
 // the chosen entry on the right. What the list holds for an ordinary person, an administrator, a
 // person acting for a page account and a board without pages; the search; the keys of the menu and
@@ -82,7 +81,7 @@ test('an ordinary person: a short menu, and a window with every entry under its 
   const { page } = await world.user('menu-plain', { name: 'Ada Example' });
   await page.goto('/');
   await page.getByRole('button', { name: 'Account: Ada Example' }).click();
-  expect(await menuNames(page)).toEqual(['Arrange', 'Gallery', 'Shared with me', 'Help', 'First steps', 'Settings', 'Sign out']);
+  expect(await menuNames(page)).toEqual(['Arrange', 'Help', 'First steps', 'Settings', 'Sign out']);
   expect(await structure(page)).toEqual(PERSON);
   const dialog = settingsWindow(page);
   await expect(page).toHaveURL(/\/settings$/);
@@ -123,17 +122,17 @@ test('the menu\'s keys: the first entry has the focus, arrows go round, Home and
   // Arrange waits for the workspace, disabled with its reason: the keys pass over it.
   await expect(item('Arrange')).toBeDisabled();
   await expect(item('Arrange')).toHaveAttribute('title', 'Your workspace is offline, so the board cannot be rearranged now');
-  await expect(item('Gallery')).toBeFocused();
+  await expect(item('Help')).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(item('Shared with me')).toBeFocused();
+  await expect(item('First steps')).toBeFocused();
   await page.keyboard.press('End');
   await expect(item('Sign out')).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(item('Gallery')).toBeFocused();
+  await expect(item('Help')).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(item('Sign out')).toBeFocused();
   await page.keyboard.press('Home');
-  await expect(item('Gallery')).toBeFocused();
+  await expect(item('Help')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(account).toBeFocused();
@@ -421,7 +420,7 @@ test('acting for a page account: "Back to your own board" before "Sign out" and 
     expect((await page.request.post('/api/session/act-as', { headers, data: { handle } })).status()).toBe(200);
     await page.goto('/');
     await page.getByRole('button', { name: /Account: Chess Club, a page account/ }).click();
-    expect(await menuNames(page)).toEqual(['Arrange', 'Gallery', 'Shared with me', 'Help', 'Settings', 'Back to your own board', 'Sign out']);
+    expect(await menuNames(page)).toEqual(['Arrange', 'Help', 'Settings', 'Back to your own board', 'Sign out']);
     expect(await structure(page)).toEqual({
       ...PERSON,
       // A connector is a person's own: none while acting for a page account.
@@ -509,7 +508,7 @@ test('in German: the menu, the headings and the entries in the account\'s langua
   expect((await page.request.put('/api/me', { headers: { origin: server.url, 'content-type': 'application/json' }, data: { language: 'de' } })).status()).toBe(200);
   await page.goto('/');
   await page.getByRole('button', { name: de['Account: {name}'].replace('{name}', 'Greta Beispiel') }).click();
-  expect(await menuNames(page)).toEqual([de.Arrange, de.Gallery, de['Shared with me'], de.Help, de['First steps'], de.Settings, de['Sign out']]);
+  expect(await menuNames(page)).toEqual([de.Arrange, de.Help, de['First steps'], de.Settings, de['Sign out']]);
   const held = await structure(page);
   expect(Object.keys(held)).toEqual(['Board', 'Agent', 'Daten', 'Teilen', 'Konto']);
   expect(held.Agent).toEqual(['Deine KI', 'Modelle und Internet', 'Routinen', 'Was passen muss', 'Benachrichtigungen', 'Anweisungen für den Assistenten']);

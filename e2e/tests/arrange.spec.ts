@@ -1,11 +1,12 @@
 // Arrange mode and edits from the page, end to end: by pointer and by keyboard,
-// the layout reaching the fake runner, which writes and commits it like the real one; taking a tile
-// off and putting it back from the tray; and an edit that fails going back.
+// the layout reaching the fake runner, which writes and commits it like the real one; nothing on the
+// board is taken off here (add-tile.spec.ts), while the page's own arrangement takes its tiles off and
+// puts them back from its tray; and an edit that fails going back.
 
 import type { Page } from '@playwright/test';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { expect, test, type UserOptions, type World } from '../support/server.ts';
-import { chooseInMenu, menuEntry } from '../support/menu.ts';
+import { chooseInMenu, menuEntry, takeOff } from '../support/menu.ts';
 
 type Rect = { x: number; y: number; w: number; h: number };
 
@@ -85,7 +86,7 @@ test('a corner dragged resizes a tile, at least 2 by 1', async ({ world }) => {
   await expect.poll(() => pinnedOf(runner).find((e) => e.widget === 'weather')).toEqual({ widget: 'weather', x: 8, y: 0, w: 2, h: 1 });
 });
 
-test('with the keyboard: arrows move, Shift and arrows resize, Delete takes off, the tray puts back', async ({ world }) => {
+test('with the keyboard: arrows move, Shift and arrows resize, and Delete takes nothing off the board', async ({ world }) => {
   const { page, runner } = await arranging(world, 'key');
   await layer(page, 'weather').focus();
   await page.keyboard.press('ArrowDown');
@@ -96,22 +97,22 @@ test('with the keyboard: arrows move, Shift and arrows resize, Delete takes off,
 
   await layer(page, 'linker').focus();
   await page.keyboard.press('Delete');
-  await expect(page.locator('.cell:has(> article[data-widget="linker"])')).toHaveCount(0);
-  const tray = page.getByLabel('Tiles not on the board');
-  await tray.getByRole('button', { name: 'Put Linker on the board' }).click();
-  await expect(tray.getByText('Every tile is on the board.')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  // Arrange moves and sizes: no button that removes, no list of the tiles that are off.
+  await expect(page.locator('.arrange-remove, .arrange-tray')).toHaveCount(0);
+  await expect(page.locator('.arrange-bar')).not.toContainText('Delete');
 
   const expected = [
     { widget: 'echo', x: 0, y: 0, w: 4, h: 2 },
     { widget: 'version', x: 4, y: 0, w: 4, h: 2 },
     { widget: 'weather', x: 8, y: 1, w: 3, h: 2 },
-    { widget: 'linker', x: 0, y: 2, w: 4, h: 2 },
+    { widget: 'linker', x: 0, y: 3, w: 6, h: 2 },
   ];
   await expect.poll(() => pinnedOf(runner)).toEqual(expected);
   // Escape leaves arrange mode.
   await page.keyboard.press('Escape');
   await expect(page.getByRole('region', { name: 'Arranging the board' })).toHaveCount(0);
-  expect(await placeOf(page, 'linker')).toEqual({ x: 0, y: 2, w: 4, h: 2 });
+  expect(await placeOf(page, 'linker')).toEqual({ x: 0, y: 3, w: 6, h: 2 });
 });
 
 test('an edit the workspace does not make goes back, and the board says so', async ({ world }) => {
@@ -147,12 +148,16 @@ test('close gaps: after the top tiles are taken off, the tiles below move up, in
   await expect(closeGaps(page)).toBeDisabled();
   await expect(closeGaps(page)).toHaveAttribute('title', 'There is no gap to close');
 
-  await layer(page, 'echo').focus();
-  await page.keyboard.press('Delete');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await takeOff(page.locator('.tile[data-widget="echo"]'));
+  await chooseInMenu(page, 'Arrange');
   // Linker still sits below Version.
   await expect(closeGaps(page)).toBeDisabled();
-  await layer(page, 'version').focus();
-  await page.keyboard.press('Delete');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await takeOff(page.locator('.tile[data-widget="version"]'));
+  // Off the board, and nothing else has moved by itself.
+  expect(await placeOf(page, 'linker')).toEqual({ x: 0, y: 2, w: 6, h: 2 });
+  await chooseInMenu(page, 'Arrange');
   await expect(closeGaps(page)).toBeEnabled();
   await expect(closeGaps(page)).toHaveAttribute('title', 'Moves every tile up as far as it goes; columns and sizes stay as they are');
 
@@ -173,7 +178,7 @@ test('close gaps: after the top tiles are taken off, the tiles below move up, in
   expect(await placeOf(page, 'linker')).toEqual({ x: 0, y: 0, w: 6, h: 2 });
 });
 
-test("close gaps on the page's own arrangement: the page's tiles move up, the board stays", async ({ world, server }) => {
+test("the page's own arrangement: Delete takes its tiles off and the tray puts one back, close gaps moves them up, the board stays", async ({ world, server }) => {
   const { page, runner } = await world.user('gappage');
   await runner.connect();
   const put = async (path: string, data: unknown) => {
@@ -190,6 +195,15 @@ test("close gaps on the page's own arrangement: the page's tiles move up, the bo
     await layer(page, widget).focus();
     await page.keyboard.press('Delete');
   }
+  await expect(page.locator('.arrange-layer')).toHaveCount(1);
+  // The focus stays near: on the tile that is left, and in the tray on the next one to put back.
+  await expect(layer(page, 'linker')).toBeFocused();
+  const tray = page.getByLabel('Tiles not on the page');
+  await tray.getByRole('button', { name: 'Put Echo on the page' }).press('Enter');
+  await expect(tray.getByRole('button', { name: 'Put Version on the page' })).toBeFocused();
+  await expect(page.locator('.arrange-layer')).toHaveCount(2);
+  await layer(page, 'echo').focus();
+  await page.keyboard.press('Delete');
   await closeGaps(page).click();
   expect(await placeOf(page, 'linker')).toEqual({ x: 0, y: 0, w: 6, h: 2 });
   await page.getByRole('button', { name: 'Done' }).click();
@@ -211,10 +225,9 @@ test('close gaps in German, on a laptop: the button and Done both fit the head o
   await expect(page.getByRole('region', { name: 'Board anordnen' })).toBeVisible();
   const button = closeGaps(page, 'Lücken schließen');
   await expect(button).toHaveAttribute('title', 'Es gibt keine Lücke zu schließen');
-  for (const widget of ['echo', 'version']) {
-    await layer(page, widget).focus();
-    await page.keyboard.press('Delete');
-  }
+  await page.getByRole('button', { name: 'Fertig' }).click();
+  for (const widget of ['echo', 'version']) await takeOff(page.locator(`.tile[data-widget="${widget}"]`));
+  await chooseInMenu(page, 'Anordnen');
   await expect(button).toHaveAttribute('title', 'Schiebt jede Kachel so weit nach oben, wie es geht; Spalten und Größen bleiben, wie sie sind');
   for (const name of ['Lücken schließen', 'Fertig']) {
     const box = (await page.locator('.arrange-head').getByRole('button', { name, exact: true }).boundingBox())!;

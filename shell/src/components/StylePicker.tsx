@@ -4,7 +4,7 @@
 // change the board at every step and drop an accent or a font chosen before, choose nothing.
 
 import { useEffect, useState } from 'react';
-import { STYLE_LOOKS, THEME_STYLES, themeCssVariables, themeScheme, type ThemeFile, type ThemeStyle } from '@tilee/hub/shared';
+import { lookTones, STYLE_LOOKS, THEME_STYLES, themeCssVariables, themeScheme, type ThemeFile, type ThemeStyle } from '@tilee/hub/shared';
 import { prefersDark } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { drawnTheme } from '../lite.ts';
@@ -20,6 +20,11 @@ interface StyleText {
 
 export const STYLE_TEXT: Record<ThemeStyle, StyleText> = {
   day: { name: () => t('Calm'), text: () => t('Your day first, quiet lines') },
+  glaze: {
+    name: () => t('Glazed tiles'),
+    text: () => t('Square tiles, a pattern from your board’s name'),
+    brings: () => t('Glazed tiles brings its own font, corners, spacing and background. The accent is the glaze.'),
+  },
   terminal: {
     name: () => t('Terminal'),
     text: () => t('Line frames, block figures, Chat as a prompt'),
@@ -78,7 +83,7 @@ function StyleSample({ style, theme }: { style: ThemeStyle; theme: ThemeFile }) 
   const look = drawnTheme(sample, themeScheme(sample, prefersDark()) === 'dark');
   useEffect(() => void lookFonts(style), [style]);
   return (
-    <span className="style-sample" data-sample={style} style={themeCssVariables(look) as React.CSSProperties} aria-hidden="true">
+    <span className="style-sample" data-sample={style} style={{ ...themeCssVariables(look), ...lookTones(look) } as React.CSSProperties} aria-hidden="true">
       <span className="style-day">{formatDate(Date.now(), { weekday: 'long' })}</span>
       <span className="style-tile">
         <span className="style-figure">{formatDate(Date.now(), { day: 'numeric' })}</span>

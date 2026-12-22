@@ -2,7 +2,7 @@
 // 2 by 1. A tile that is placed onto others pushes them down, as far as needed and no further.
 // On a phone, the order of the one column instead (`phone`, phoneOrder): the grid's places stay.
 
-import { GRID_COLUMNS, overlaps, phoneOrder, type PinnedEntry } from '@tilee/hub/shared';
+import { GRID_COLUMNS, overlaps, phoneOrder, type PinnedEntry, type StackedPlace } from '@tilee/hub/shared';
 import { t } from './i18n/index.ts';
 
 const MIN_W = 2;
@@ -54,6 +54,48 @@ export function place(layout: readonly PinnedEntry[], index: number, rect: Rect)
   return result;
 }
 
+/**
+ * The entries beside and below `day`, the rectangle the day takes at the top left in a look that has
+ * it there: what it covers moves down until it is free, as under a tile put there by hand (place).
+ * Only for showing.
+ */
+export function besideDay(layout: readonly PinnedEntry[], day: Rect): PinnedEntry[] {
+  return place([{ widget: '', ...day }, ...layout], 0, day).slice(1);
+}
+
+/** The rows an entry's place asks for when a collapsed tile takes one whole row: a grid without half rows. */
+export function wholeRows({ top }: StackedPlace): number {
+  return Math.max(...top.map(({ rows, bars }) => rows + bars));
+}
+
+/**
+ * The free places between the entries of a grid and beside its last ones, as rectangles: from the top,
+ * row by row, each as wide as the row leaves and as high as it is free over its whole width and closed
+ * at both sides. They cover every free cell above the grid's end once.
+ */
+export function openPlaces(entries: readonly Rect[]): Rect[] {
+  const rows = Math.max(0, ...entries.map((e) => e.y + e.h));
+  const taken = Array.from({ length: rows }, () => new Array<boolean>(GRID_COLUMNS).fill(false));
+  const take = (r: Rect) => {
+    for (let y = r.y; y < r.y + r.h; y++) taken[y]!.fill(true, r.x, Math.min(r.x + r.w, GRID_COLUMNS));
+  };
+  entries.forEach(take);
+  const open: Rect[] = [];
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < GRID_COLUMNS; x++) {
+      if (taken[y]![x]) continue;
+      let w = 1;
+      while (x + w < GRID_COLUMNS && !taken[y]![x + w]) w++;
+      const free = (row: readonly boolean[]) => !row.slice(x, x + w).includes(true) && (x === 0 || row[x - 1]!) && (x + w === GRID_COLUMNS || row[x + w]!);
+      let h = 1;
+      while (y + h < rows && free(taken[y + h]!)) h++;
+      open.push({ x, y, w, h });
+      take({ x, y, w, h });
+    }
+  }
+  return open;
+}
+
 /** The first free place, row by row from the top, for a tile of this size. */
 export function firstFree(layout: readonly PinnedEntry[], size: { w: number; h: number }): Rect {
   const w = clamp(size.w, MIN_W, GRID_COLUMNS);
@@ -87,11 +129,4 @@ export function movedOnPhone<T extends { x: number; y: number; phone?: number }>
   if (at < 0 || to < 0 || to >= column.length) return null;
   [column[at], column[to]] = [column[to]!, column[at]!];
   return numbered(layout, column);
-}
-
-/** The entries with the one at `index` (just put there) last in the column on a phone, the others in their order. */
-export function lastOnPhone<T extends { x: number; y: number; phone?: number }>(layout: readonly T[], index: number): T[] {
-  const entry = layout[index];
-  if (!entry) return [...layout];
-  return numbered(layout, [...phoneOrder(layout.filter((_, i) => i !== index)), entry]);
 }

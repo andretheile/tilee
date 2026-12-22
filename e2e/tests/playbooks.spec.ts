@@ -9,7 +9,7 @@
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { boardFiles, expect, pinned, test } from '../support/server.ts';
-import { openSetting, tileMenu, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
+import { openSetting, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
 
@@ -44,8 +44,7 @@ test('a tile’s instructions for the assistant: its menu shows them as written,
   await workspaceOffline(page, false);
 
   // Only the tile with instructions has the entry.
-  const versionMenu = await tileMenu(page.locator(pinned('version')));
-  await expect(versionMenu.getByRole('menuitem', { name: 'Instructions for the assistant' })).toHaveCount(0);
+  await expect(await tileMenuEntry(page.locator(pinned('version')), 'Instructions for the assistant')).toHaveCount(0);
   await page.keyboard.press('Escape');
   const entry = await tileMenuEntry(page.locator(pinned('echo')), 'Instructions for the assistant');
   await expect(entry).toBeVisible();

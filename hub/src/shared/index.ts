@@ -1,6 +1,7 @@
 export * from './types.ts';
 export * from './theme.ts';
 export * from './looks.ts';
+export * from './looks/tones.ts';
 export * from './names.ts';
 export * from '@tilee/rules/model-names';
 export * from './setup.ts';

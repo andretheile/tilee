@@ -325,8 +325,7 @@ test('a widget’s restore in German: why it was refused, and a widget brought b
   await speak(page, 'de');
 
   // The tile's History: a restore the runner refused, with its reason in German.
-  await page.locator(pinned('version')).getByRole('button', { name: 'Mehr zu Version' }).click();
-  await page.getByRole('menuitem', { name: G('History') }).click();
+  await (await tileMenuEntry(page.locator(pinned('version')), G('History'))).click();
   const dialog = page.getByRole('dialog', { name: G('History of “{title}”', { title: 'Version' }) });
   const oldest = dialog.locator(`[data-sha="${first.sha}"]`);
   await oldest.hover();

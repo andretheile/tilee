@@ -77,6 +77,9 @@ const LOOK_FONTS = (LOOK ? (STYLE_LOOKS[LOOK].fonts ?? []) : []).map(({ family, 
   bytes: readFileSync(new URL(`../../shell/src/looks/fonts/${file}`, import.meta.url)).toString('base64'),
 }));
 
+/** The size of a tile's text: the SDK's base, or the look's own step. */
+export const BASE_SIZE = (LOOK && /--t-m: (\d+px)/.exec(STYLE_LOOKS[LOOK].tile ?? '')?.[1]) || '13px';
+
 export function themeSet(mode, theme = {}) {
   // The theme's fields over what its style, or the standard look, gives (as validateTheme lays them).
   return themeTokenSet({ ...themeBase(theme.style ?? LOOK), ...theme, mode });

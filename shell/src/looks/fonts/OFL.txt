@@ -4,10 +4,14 @@ page loads them from here and from no other site.
 - iosevka-tilee-400.woff2 and iosevka-tilee-700.woff2: Iosevka Tilee, a changed copy of Iosevka from
   the npm package @fontsource/iosevka, version 5.3.1 (https://fontsource.org), with fewer signs and
   drawn larger. iosevka_tilee.py beside them makes them. The licence below is theirs.
+- familjen-grotesk.woff2 and familjen-grotesk-ext.woff2: Familjen Grotesk, unchanged files of the npm
+  package @fontsource-variable/familjen-grotesk, version 5.3.1 (https://fontsource.org). The licence
+  below is theirs too.
 - tilee-blocks.woff2: Tilee Blocks, drawn by tilee_blocks.py beside it. It is part of Tilee and under
   Tilee's own licence (LICENSE), not under the one below.
 
-Copyright (c) 2015-2023, Renzhi Li (aka. Belleve Invis, belleve@typeof.net)
+Iosevka: Copyright (c) 2015-2023, Renzhi Li (aka. Belleve Invis, belleve@typeof.net)
+Familjen Grotesk: Copyright 2021 The Familjen Grotesk Project Authors (https://github.com/Familjen-Sthlm/Familjen-Grotesk)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

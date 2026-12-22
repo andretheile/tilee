@@ -436,10 +436,12 @@ export function dayOrder<T extends PinnedEntry>(entries: readonly T[], order: re
  * for drawing: the result is in the entries' own order with the places drawn, the entries are not
  * changed, and an entry drawn where it is at its size is the same object. A collapsed tile (`collapsed`
  * says which) is packed one row high and comes back with `h` 1, so that no room stays free for its
- * page; stackedPlaces then draws it at its bar's height and pulls up what stands below it.
+ * page; stackedPlaces then draws it at its bar's height and pulls up what stands below it. `taken` is
+ * a rectangle at the top that something else has (a look's `dayColumns`).
  */
-export function dayPlaces<T extends PinnedEntry>(entries: readonly T[], order: readonly string[], collapsed: (entry: T) => boolean): T[] {
+export function dayPlaces<T extends PinnedEntry>(entries: readonly T[], order: readonly string[], collapsed: (entry: T) => boolean, taken: { x: number; y: number; w: number; h: number } | null = null): T[] {
   const { highest, put } = stackFromTop();
+  if (taken) put(taken.x, taken.w, taken.h, taken.y);
   const drawn = new Map<T, { x: number; y: number; h: number }>();
   for (const entry of dayOrder(entries, order)) {
     const w = Math.min(Math.max(entry.w, 1), GRID_COLUMNS);
@@ -740,7 +742,7 @@ export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded';
 export type ThemeDensity = 'comfortable' | 'compact';
 
 /** Style presets, in the order the Look settings offer them, every one of them. */
-export const THEME_STYLES = ['day', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
+export const THEME_STYLES = ['day', 'glaze', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
 export type ThemeStyle = (typeof THEME_STYLES)[number];
 /** Colour plates: a fixed list of palettes for light and dark, never free colours. */
 export const THEME_PALETTES = ['travertine', 'alabaster', 'linen', 'sage', 'slate', 'clay'] as const;

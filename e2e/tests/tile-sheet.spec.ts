@@ -8,7 +8,7 @@
 // on its button or field does not, and only a person's press under the pointer does.
 
 import type { Page } from '@playwright/test';
-import { tileMenuEntry } from '../support/menu.ts';
+import { tileMenuEntry, tileMenuWindows } from '../support/menu.ts';
 import { apiCall, expect, pinned, test, type World } from '../support/server.ts';
 
 const STYLE = '<style>html,body{margin:0}body{padding:8px;font:14px/1.4 var(--board-font);color:var(--board-fg)}</style>';
@@ -613,18 +613,14 @@ test("every window of the sheet's More menu opens alone over the sheet, and clos
   await titleButton(page).click();
   await expect(sheet(page)).toBeVisible();
   await openDialogs(page, 1);
-  const more = sheet(page).getByRole('button', { name: 'More for Note' });
-  await more.click();
   // Its head holds the menu, full screen and close; Share is in the menu with the other windows.
-  const entries = await page.getByRole('menu', { name: 'More for Note' }).locator('[role="menuitem"][aria-haspopup="dialog"]').allTextContents();
-  await more.click();
+  const entries = await tileMenuWindows(sheet(page));
   expect(entries).toContain('Share');
   const actions: { name: string; open: () => Promise<void> }[] = [
     ...entries.map((entry) => ({
       name: entry,
       open: async () => {
-        await more.click();
-        await page.getByRole('menu', { name: 'More for Note' }).getByRole('menuitem', { name: entry }).click();
+        await (await tileMenuEntry(sheet(page), entry, { exact: true })).click();
       },
     })),
   ];

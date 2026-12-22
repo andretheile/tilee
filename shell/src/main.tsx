@@ -10,6 +10,7 @@ import './fonts.css';
 import './styles.css';
 import './atelier.css';
 import './looks/day.css';
+import './looks/glaze.css';
 import './looks/terminal.css';
 import './lite.css';
 

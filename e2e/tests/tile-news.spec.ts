@@ -6,7 +6,7 @@
 // changed, and who is named, is in hub/test/tile-news.test.ts.
 
 import type { Page } from '@playwright/test';
-import { accountMenu, tileMenu } from '../support/menu.ts';
+import { accountMenu, tileMenuEntry } from '../support/menu.ts';
 import { apiCall, boardFiles, expect, pinned, test, type World } from '../support/server.ts';
 
 type Server = Parameters<typeof apiCall>[1];
@@ -268,7 +268,7 @@ test('the switch in the tile’s menu is each person’s own; a tile nobody else
   const { page } = ivy;
   await open(page, at);
   await expect(line(page, `${at}shopping`)).toHaveCount(1);
-  const entry = async () => (await tileMenu(page.locator(pinned(`${at}shopping`)))).getByRole('menuitemcheckbox', { name: 'Say what others changed' });
+  const entry = () => tileMenuEntry(page.locator(pinned(`${at}shopping`)), 'Say what others changed', { role: 'menuitemcheckbox' });
   await expect(await entry()).toHaveAttribute('aria-checked', 'true');
   await (await entry()).click();
   await expect(line(page, `${at}shopping`)).toHaveCount(0);
@@ -282,7 +282,7 @@ test('the switch in the tile’s menu is each person’s own; a tile nobody else
   // Theo may no longer change the chores: nobody but Mira does, so there is nothing to tell her.
   expect(await apiCall(mira.page, server, 'PUT', `/api/shares/chores/people/${theo.handle}`, { access: 'view' })).toBe(200);
   await open(mira.page);
-  await expect((await tileMenu(mira.page.locator(pinned('chores')))).getByText('Say what others changed')).toHaveCount(0);
+  await expect(await tileMenuEntry(mira.page.locator(pinned('chores')), 'Say what others changed', { role: 'menuitemcheckbox' })).toHaveCount(0);
 });
 
 test('a wall says nothing of it, and what stands on it counts as looked at by nobody', async ({ world, server }) => {
