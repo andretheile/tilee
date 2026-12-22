@@ -70,6 +70,15 @@ let scrolledAt = -Infinity;
 let frame = 0;
 let timer: number | undefined;
 let listening = false;
+let heldBy = 0;
+
+/**
+ * How far this page has moved itself so far to hold the eye's place while tiles above it changed their
+ * height: what asks which way the person scrolls takes it off (Chat.tsx, the dock that steps aside).
+ */
+export function movedByItself(): number {
+  return heldBy;
+}
 
 function show(body: HTMLElement, extent: Extent | null): void {
   if (extent) {
@@ -147,7 +156,11 @@ function flush(): void {
     }
     if (place) {
       const moved = place.cell.getBoundingClientRect().top - place.top;
-      if (Math.abs(moved) >= 0.5) window.scrollBy(0, moved);
+      if (Math.abs(moved) >= 0.5) {
+        const from = window.scrollY;
+        window.scrollBy(0, moved);
+        heldBy += window.scrollY - from;
+      }
     }
   }
   if (again !== Infinity) timer = window.setTimeout(schedule, Math.max(16, again));

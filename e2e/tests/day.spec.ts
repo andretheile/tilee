@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { DEFAULT_THEME } from '../../hub/src/shared/theme.ts';
 import { openChat } from '../support/page.ts';
-import { apiCall, boardFiles, claudeReady, expect, test, type World } from '../support/server.ts';
+import { apiCall, boardFiles, claudeReady, expect, pinned, test, type World } from '../support/server.ts';
 
 const HOUR = 3_600_000;
 const until = (hours: number) => new Date(Date.now() + hours * HOUR).toISOString();
@@ -146,6 +146,37 @@ test('on a phone the chat steps aside while the page moves down, and is back wit
   await by(100_000);
   await expect.poll(faded).toBe(false);
   await openChat(page);
+});
+
+test('on a phone a tile above that finds its height only now moves the page, and that is no scroll up: the chat stays aside', async ({ world }) => {
+  const files = () => ({ ...boardFiles(1), 'theme.json': JSON.stringify(DEFAULT_THEME) });
+  const { page, runner } = await world.user('daygrow', { name: 'Ada Example', viewport: PHONE, touch: true, files });
+  await runner.connect();
+  // The first tile's page is held back: until it says how high it is, the tile has its full height.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/w\/[^/]+\/echo\//, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/', { waitUntil: 'commit' });
+  const wrap = page.locator('.board-dock-wrap');
+  await wrap.waitFor();
+  const height = () => page.locator(pinned('echo')).evaluate((tile) => Math.round(tile.getBoundingClientRect().height));
+  const full = await height();
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>('.page')!.style.minHeight = '3000px';
+    window.scrollBy(0, 500);
+  });
+  await expect(wrap).toHaveAttribute('data-aside', '');
+  release();
+  await expect.poll(height).toBeLessThan(full);
+  // What is on the screen stays where it is: the page has moved up by what the tile lost.
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(500 - (full - (await height())));
+  await expect(wrap).toHaveAttribute('data-aside', '');
+  // The person's own scroll up brings it, as ever.
+  await page.evaluate(() => window.scrollBy(0, -60));
+  await expect(wrap).not.toHaveAttribute('data-aside');
 });
 
 test('on a phone the day is only read at rest: what puts a line away comes with "Show all", as large as a finger', async ({ world, server }) => {

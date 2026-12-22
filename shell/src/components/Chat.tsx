@@ -43,6 +43,7 @@ import {
 import { makePreview, MAX_FILE_BYTES, MAX_FILES, sizeText, unavailableText, uploadErrorText, uploadFile, type PendingFile } from '../attachments.ts';
 import { atText, availability, canRun, deadlines, untilText } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, SUGGESTION_PREFIX, UnreachableError, type BoardClient, type ChatView, type ClientState } from '../client.ts';
+import { movedByItself } from '../fit.ts';
 import { fullTime, linkTo, navigate, pushedEntry, useNow, useNowUntil } from '../hooks.ts';
 import { MoreMenu, openSettingsFrom } from './Chrome.tsx';
 import { noBuilderSentence } from '../i18n/errors.ts';
@@ -251,17 +252,19 @@ const ASIDE_AFTER = 8;
  * In a look that has the chat in the bar, the dock of a phone steps aside while the page scrolls down
  * (`data-aside` on its wrap) and comes back with the first scroll up, at the page's end, where the
  * last row has room above it, and when it has something new to say. It keeps its place for the
- * keyboard, which brings it back too (day.css).
+ * keyboard, which brings it back too (day.css). What the page moves by itself while tiles above find
+ * their height (fit.ts) is no scroll of the person's.
  */
 function useDockStepsAside(el: HTMLDivElement | null, news: ChatNews): void {
   useEffect(() => {
     if (!el || el.closest('.tile-sheet')) return;
     delete el.dataset.aside;
-    let at = window.scrollY;
+    let from = window.scrollY - movedByItself();
     const look = () => {
-      const by = window.scrollY - at;
+      const by = window.scrollY - movedByItself() - from;
       if (Math.abs(by) < ASIDE_AFTER) return;
-      at = window.scrollY;
+      from += by;
+      const at = window.scrollY;
       const end = document.documentElement.scrollHeight - window.innerHeight;
       if (by > 0 && at > 0 && at < end - ASIDE_AFTER) el.dataset.aside = '';
       else delete el.dataset.aside;
