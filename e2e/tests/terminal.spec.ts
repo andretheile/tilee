@@ -180,6 +180,11 @@ test('on a small phone with the largest text the status line holds the date and 
   await page.goto('/folder/plan');
   await expect(page.locator('.board-bar .board-title')).toHaveText('Familie');
   expect(await cut('.board-title')).toBeLessThanOrEqual(0);
+  for (const part of ['.folder-back', '.tile-menu-button']) {
+    const own = await box(page, `.board-bar ${part}`);
+    expect(Math.min(own.width, own.height), part).toBeGreaterThanOrEqual(43.9);
+    expect(own.y + own.height, part).toBeLessThanOrEqual(bar.y + bar.height + 1);
+  }
   await expect(await tileMenu(page.locator('.board-bar'))).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Escape');
   await page.locator('.board-bar .folder-back').tap();
