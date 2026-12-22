@@ -210,11 +210,12 @@ a {
   height: var(--bar-control);
 }
 
-.notices {
+.notices,
+.add-tile {
   position: relative;
 }
 
-.board-bar :is(.account-more, .notices-button) {
+.board-bar :is(.account-more, .notices-button, .add-tile-button) {
   position: relative;
   width: var(--bar-control);
   padding: 0;
@@ -4225,7 +4226,6 @@ button.tile-news-text {
  */
 .tile-owner-handle,
 .row-handle,
-.arrange-tray-handle,
 .page-handle,
 .acting-handle,
 .chip-handle,
@@ -4258,7 +4258,6 @@ button.tile-news-text {
 }
 
 .row-owner,
-.arrange-tray-name,
 .chip-name {
   min-width: 0;
   overflow: hidden;
@@ -8585,26 +8584,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   list-style: none;
 }
 
-/* Removing a widget from a board that lives on the hub, asked first. */
-.arrange-tray-list > li {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-
-.arrange-remove-confirm {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.85em;
-}
-
-.arrange-remove-error {
-  color: var(--board-danger);
-}
-
 .grid[data-arranging] {
   /* Room to drop a tile below the last row. */
   padding-bottom: calc(var(--row) + var(--grid-gap));
@@ -8742,10 +8721,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   outline-offset: 2px;
 }
 
-.arrange-phone-off {
-  color: var(--board-danger);
-}
-
 /* No room below the column to drop a tile into: nothing is dragged there. */
 .grid[data-arranging][data-narrow] {
   padding-bottom: 0;
@@ -8770,9 +8745,9 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 .grid[data-arranging][data-narrow] > .cell > .tile > .tile-bar {
-  /* The buttons' row: 44 pixels and 4 above and below; at its end room for three of them. */
+  /* The buttons' row: 44 pixels and 4 above and below; at its end room for two of them. */
   height: 52px;
-  padding-right: calc(3 * 44px + 2 * 6px + 4px + 8px);
+  padding-right: calc(2 * 44px + 6px + 4px + 8px);
 }
 
 /* How to arrange with a finger, shown on touch screens only (below). */
@@ -8794,9 +8769,11 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 :root[data-font-size]:not([data-font-size='medium'])
   :is(
     .topbar-heading,
-    .topbar-actions > :not(.account),
+    .topbar-actions > :not(.account, .add-tile),
     .account-button,
+    .add-tile-button,
     .menu,
+    .taken-off-notice,
     .notices-panel,
     .today-name,
     .today-headline,
@@ -9389,8 +9366,22 @@ pre.routine-change-before {
     margin-left: 0;
   }
 
-  .board-bar .topbar-actions > .notices {
+  .board-bar .topbar-actions > .notices,
+  .board-bar .topbar-actions > .add-tile {
     margin-left: auto;
+  }
+
+  .board-bar .topbar-actions > .add-tile + .notices {
+    margin-left: 0;
+  }
+
+  /* The menu of the "+", which is not the row's last button, ends where the row does: all of it is on the screen. */
+  .board-bar .topbar-actions {
+    position: relative;
+  }
+
+  .add-tile {
+    position: static;
   }
 
   .board-bar .topbar-heading {
@@ -10060,17 +10051,10 @@ pre.routine-change-before {
   justify-self: start;
 }
 
-/* ---------------------------------------------------------------- arranging the page; the shared tray */
+/* ---------------------------------------------------------------- arranging the page */
 
 .arrange-switch {
   flex: none;
-}
-
-.arrange-tray-handle {
-  color: var(--board-muted);
-  font-weight: var(--fw-regular);
-  text-transform: none;
-  letter-spacing: 0;
 }
 
 /* ---------------------------------------------------------------- explore */
@@ -10688,7 +10672,9 @@ pre.routine-change-before {
 .menu.tile-menu-popover {
   position: fixed;
   z-index: 40;
+  width: max-content;
   min-width: 190px;
+  max-width: calc((100vw - 16px) / var(--fs, 1));
 }
 
 .push-used {
@@ -11102,9 +11088,8 @@ pre.routine-change-before {
 }
 
 /* The tile's list of jobs. */
-.jobs-popover {
-  position: fixed;
-  width: min(340px, calc(100vw - 16px));
+.menu.jobs-popover {
+  width: min(340px, calc((100vw - 16px) / var(--fs, 1)));
   padding: 10px;
 }
 
@@ -11890,7 +11875,14 @@ pre.routine-change-before {
     padding: 12px 0;
   }
 
-  .page-switch {
+  .taken-off-dialog .share-hint a {
+    display: inline-block;
+    margin: -14px 0;
+    padding: 14px 0;
+  }
+
+  .page-switch,
+  .taken-off-notice > .button {
     min-height: 44px;
   }
 
@@ -14863,6 +14855,105 @@ summary.code-file-name {
 .cell[data-drop='refuses'] > .tile {
   outline-style: dashed;
   outline-color: var(--board-danger);
+}
+
+/*
+ * A tile that has just come onto the board, or the cover of the folder it is in, for some seconds
+ * (show-new-tiles.ts). Also while it has the focus the page gave it, which shows no ring of its own.
+ */
+:root .zone-pinned .cell[data-new] > .tile {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 3px;
+}
+
+/*
+ * What stands for some seconds after a tile was taken off, with its way back: in the middle at the
+ * foot of the screen, above the chat's dock where there is one, and left of the open chat.
+ */
+.taken-off-notice {
+  position: fixed;
+  right: 0;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 0;
+  z-index: 17;
+  display: none;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  max-width: min(520px, calc((100vw - 24px) / var(--fs, 1)));
+  margin: 0 auto;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid color-mix(in srgb, var(--board-fg) 16%, var(--board-border));
+  border-radius: var(--radius-xl);
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+}
+
+.taken-off-notice[data-shown] {
+  display: flex;
+}
+
+.taken-off-notice > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.taken-off-notice > .button {
+  flex: none;
+}
+
+.page[data-has-dock] .taken-off-notice {
+  bottom: calc(84px + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 721px) {
+  .page[data-chat-open] .taken-off-notice {
+    right: 444px;
+    max-width: min(520px, calc((100vw - 468px) / var(--fs, 1)));
+  }
+}
+
+/* The list of the "+": the person's tiles that are not on the board, a row for each. */
+@media (min-width: 721px) {
+  .dialog.taken-off-dialog {
+    width: min(480px, calc(100vw - 24px));
+  }
+}
+
+.taken-off-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taken-off-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.taken-off-title {
+  flex: 1 1 120px;
+  min-width: 0;
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.taken-off-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.taken-off-list .secret-confirm {
+  flex: 1 1 100%;
 }
 
 /* "Put into folder…", a folder's new name, and the question before it is dissolved. */

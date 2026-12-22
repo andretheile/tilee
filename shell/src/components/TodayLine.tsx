@@ -167,7 +167,7 @@ function LineMenu({ name, entries }: { name: string; entries: readonly TileMenuE
       </button>
       {at &&
         createPortal(
-          <TileMenuPopover ref={menu} at={at} title={name} onClose={close} onEscape={escape} button={`#${CSS.escape(id)}`} notes={[tomorrowHint()]} published={null} entries={entries} />,
+          <TileMenuPopover ref={menu} at={at} title={name} onClose={close} onEscape={escape} button={`#${CSS.escape(id)}`} notes={[tomorrowHint()]} published={null} groups={[entries]} />,
           document.body,
         )}
     </>

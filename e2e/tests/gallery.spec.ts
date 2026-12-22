@@ -14,7 +14,7 @@ import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from '../../hub/src/shar
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
-import { chooseInMenu, moreWays, noticeOf, openNotices } from '../support/menu.ts';
+import { chooseToAdd, moreWays, noticeOf, openNotices } from '../support/menu.ts';
 import { api } from '../support/page.ts';
 
 type Lang = 'en' | 'de';
@@ -111,8 +111,8 @@ for (const lang of ['en', 'de'] as const) {
     const viewer = await person(world, 'gallery-viewer-', lang, { name: 'Vera Viewer' });
     const page = viewer.page;
     await page.goto('/');
-    // Reached from the account's menu.
-    await chooseInMenu(page, say(lang, 'Gallery'));
+    // Reached from the "+" beside the bell.
+    await chooseToAdd(page, 'gallery');
     await expect(page).toHaveURL(/\/gallery$/);
     await expect(page.getByRole('heading', { level: 1, name: say(lang, 'Gallery') })).toBeVisible();
     await expect(page).toHaveTitle(new RegExp(`^${say(lang, 'Gallery')} · `));
@@ -275,6 +275,9 @@ test('Add to my board takes it into the first free name and says "Added. Open my
   await expect(page).toHaveURL(/\/$/);
   // The board has the widget called weather already: the copy is weather-2, on the board without data.
   await expect(page.locator(pinned('weather-2'))).toBeVisible();
+  // Gone to and marked, below the tiles that were there.
+  await expect(page.locator(pinned('weather-2'))).toBeInViewport();
+  await expect(page.locator(`.cell[data-new]:has(> ${pinned('weather-2')})`)).toHaveCount(1);
 
   // Start from this: taken, then the builder's chat with "Change <name>: ", the name the take gave
   // the copy (weather and weather-2 are taken), never the entry's title; nothing sent.
@@ -888,6 +891,10 @@ test('with the keyboard alone: choose a filter, search, add a starter, take anot
   await tabTo(card(page, tally).getByRole('link', { name: 'Open my board' }), 10);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/$/);
+  // The board goes to the tile and gives it the focus; at rest, the keyboard goes on from there.
+  await expect(page.locator(pinned('tally'))).toBeFocused();
+  await expect(page.locator(pinned('tally'))).toBeInViewport();
+  await page.waitForTimeout(600);
 
   // Offer from a tile's Share dialog, with keys.
   expect(await viewer.runner.prepareOffer('echo', { 'index.html': '<!doctype html><p>echo</p>', 'widget.json': JSON.stringify({ version: 1, title: 'Echo', size: { w: 4, h: 2 } }), 'example.json': '{}' })).toBe(200);
@@ -896,7 +903,7 @@ test('with the keyboard alone: choose a filter, search, add a starter, take anot
   await page.keyboard.press('Enter');
   // The menu's first entry has the focus.
   await expect(page.getByRole('menu', { name: 'More for Echo' }).getByRole('menuitem').first()).toBeFocused();
-  await tabTo(page.getByRole('menuitem', { name: 'Share' }), 4);
+  await tabTo(page.getByRole('menuitem', { name: 'Share' }), 6);
   await page.keyboard.press('Enter');
   const offer = page.getByRole('dialog', { name: 'Share “Echo”' });
   await expect(offer).toBeVisible();

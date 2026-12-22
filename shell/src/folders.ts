@@ -40,6 +40,35 @@ export function withoutTile(layout: readonly PinnedEntry[], widget: string): Pin
   });
 }
 
+/**
+ * The board with the tile of `widget`, taken off it since `before`, back where it stood there: at its
+ * old place and size, in its folder when it was in one, with the cover it was. Whatever came to stand
+ * there meanwhile moves down. A folder that went with its last tile comes back with it; one that was
+ * dissolved meanwhile does not, and the tile goes to the first free place of the board. Null when
+ * `before` has no such tile, or it is on the board again.
+ */
+export function putBackAt(layout: readonly PinnedEntry[], before: readonly PinnedEntry[], widget: string): PinnedEntry[] | null {
+  const tile = tileOf(before, widget);
+  if (!tile || tileOf(layout, widget)) return null;
+  /** `entry` in the list again, at the turn and the place it had. */
+  const back = (entries: readonly PinnedEntry[], entry: PinnedEntry, turn: number) => {
+    const next = [...entries];
+    next.splice(Math.min(turn, next.length), 0, entry);
+    return place(next, next.indexOf(entry), entry);
+  };
+  const was = before.find((entry) => isFolder(entry) && entry.subTiles.includes(tile));
+  if (!was || !isFolder(was)) return back(layout, tile, before.indexOf(tile));
+  const now = folderByKey(layout, was.folder);
+  if (!now) {
+    if (was.subTiles.length === 1) return back(layout, was, before.indexOf(was));
+    return [...layout, { ...tile, ...firstFree(layout, tile) }];
+  }
+  const inside = withFolderTiles(layout, was.folder, back(now.subTiles, tile, was.subTiles.indexOf(tile)));
+  if (was.cover !== widget || now.cover !== undefined) return inside;
+  // Its cover again, and only named after it when it had no name of its own.
+  return withFolder(inside, was.folder, ({ groupTitle, ...folder }) => ({ ...folder, cover: widget, ...(was.groupTitle ? { groupTitle: groupTitle ?? was.groupTitle } : {}) }));
+}
+
 /** The tile of `widget` where it is now, on the board or in a folder: its size is what it keeps. */
 function tileOf(layout: readonly PinnedEntry[], widget: string): PinnedTile | null {
   for (const entry of layout) {

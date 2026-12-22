@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import type { FakeRunner } from '../support/fake-runner.ts';
+import { tileMenu, tileMenuEntry } from '../support/menu.ts';
 import { apiCall, boardFiles, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
 import { G } from '../support/german.ts';
 
@@ -112,8 +113,7 @@ test('two steps: data that is not as described is nothing done; the first done t
   await expect(frame(page, 'sync').locator('#page')).toHaveText('Nothing imported yet.');
   await page.reload();
   await expect(frame(page, 'sync').locator('#page')).toHaveText('Nothing imported yet.');
-  await tile(page).getByRole('button', { name: 'More for Example Sync' }).click();
-  await page.getByRole('menuitem', { name: 'Set-up' }).click();
+  await (await tileMenuEntry(tile(page), 'Set-up')).click();
   await expect(card(page)).toBeVisible();
   await expect(card(page).getByRole('heading', { name: /^Set-up/ })).toBeFocused();
 
@@ -131,9 +131,10 @@ test('two steps: data that is not as described is nothing done; the first done t
   await runner.putData('sync', { setup: { signin: true, import: true }, days: [1, 2, 3] });
   await expect(card(page)).toHaveCount(0);
   await expect(frame(page, 'sync').locator('#page')).toHaveText('3 days');
-  await tile(page).getByRole('button', { name: 'More for Example Sync' }).click();
-  await expect(page.getByRole('menuitem', { name: 'History' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Set-up' })).toHaveCount(0);
+  const menu = await tileMenu(tile(page));
+  await expect(menu.locator('[data-entry="share"]')).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Set-up' })).toHaveCount(0);
+  await expect(await tileMenuEntry(tile(page), 'History')).toBeVisible();
   // Exactly the two starts the clicks made.
   expect(started(runner).map((t) => t.type)).toEqual(['connect-start', 'job-start']);
 });

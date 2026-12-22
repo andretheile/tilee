@@ -125,7 +125,7 @@
   margin-left: auto;
 }
 
-:root[data-style='terminal'] .board-bar :is(.notices-button, .account-more, .account-button) {
+:root[data-style='terminal'] .board-bar :is(.add-tile-button, .notices-button, .account-more, .account-button, .tile-menu-button) {
   min-width: 44px;
   height: var(--bar-control);
   border: 0;
@@ -134,7 +134,7 @@
   color: var(--reverse-fg);
 }
 
-:root[data-style='terminal'] .board-bar :is(.notices-button, .account-more, .account-button, .folder-back, .back-link):is(:hover, [aria-expanded='true']) {
+:root[data-style='terminal'] .board-bar :is(.add-tile-button, .notices-button, .account-more, .account-button, .tile-menu-button, .folder-back, .back-link):is(:hover, [aria-expanded='true']) {
   background: var(--reverse-hover);
   color: var(--reverse-fg);
 }
@@ -149,7 +149,7 @@
   font: var(--fw-bold) var(--fs-l) / 1 var(--board-font);
 }
 
-:root[data-style='terminal'] .board-bar :is(.notices-button, .account-more, .account-button, .folder-back, .back-link, .ws-offline):focus-visible {
+:root[data-style='terminal'] .board-bar :is(.add-tile-button, .notices-button, .account-more, .account-button, .tile-menu-button, .folder-back, .back-link, .ws-offline):focus-visible {
   outline: 2px solid var(--reverse-fg);
   outline-offset: -4px;
 }
@@ -203,6 +203,7 @@
   :root[data-style='terminal'] .board-bar,
   :root[data-style='terminal'] .board-bar[data-scrolled] {
     --bar-control: 48px;
+    gap: 0;
     height: 48px;
   }
 
@@ -224,13 +225,39 @@
     max-width: 100%;
   }
 
+  /* As large as its longest day (25 signs) has room beside the three buttons, so that large text cuts none off:
+     25 times the 0.6 em of the device's own monospace font, which stands in until the look's has come. */
   :root[data-style='terminal'] .board-bar .board-date {
-    font-size: var(--fs-m);
+    max-width: 100%;
+    overflow: hidden;
+    font-size: clamp(12px / var(--fs), (100vw - 2 * var(--pad) - 3 * 48px) / var(--fs) / 15.2, var(--fs-m));
+    text-overflow: ellipsis;
   }
 
+  /* On a folder's page the way back is its arrow alone: the line is for the folder's name and its menu. */
   :root[data-style='terminal'] .board-bar .topbar-heading:has(.folder-back) {
     flex-wrap: nowrap;
+    gap: 0;
     align-items: center;
+  }
+
+  :root[data-style='terminal'] .board-bar .folder-back > span {
+    display: none;
+  }
+
+  /* As wide as a finger with every size of text, and no wider: the page makes them larger with it. */
+  :root[data-style='terminal'] .board-bar .topbar-heading :is(.folder-back, .tile-menu-button) {
+    flex: none;
+    width: calc(44px / var(--fs));
+    min-width: 0;
+    height: calc(44px / var(--fs));
+    min-height: 0;
+    padding: 0;
+  }
+
+  :root[data-style='terminal'] .board-bar .topbar-actions :is(.add-tile-button, .notices-button, .account-button) {
+    --bar-control: calc(48px / var(--fs));
+    min-width: 0;
   }
 
   :root[data-style='terminal'] .board-bar .topbar-actions {
@@ -271,6 +298,29 @@
 :root[data-style='terminal'] .cell > .tile[data-collapsed]::before {
   bottom: auto;
   border-width: 1px 0 0;
+}
+
+/* A tile that has just come onto the board, for some seconds: a bold frame, its title in reverse. */
+:root[data-style='terminal'] .zone-pinned .cell[data-new] > .tile {
+  outline: none;
+}
+
+:root[data-style='terminal'] .cell[data-new] > .tile::before {
+  border-color: var(--board-fg);
+}
+
+:root[data-style='terminal'] .cell[data-new]:not([data-folder]) > .tile::before {
+  border-width: 3px;
+}
+
+:root[data-style='terminal'] .cell[data-new]:not([data-folder]) > .tile[data-collapsed]::before {
+  border-width: 3px 0 0;
+}
+
+:root[data-style='terminal'] .cell[data-new] > .tile > .tile-bar > .tile-title {
+  margin-right: 1ch;
+  background-image: linear-gradient(var(--board-fg) 0 0);
+  color: var(--board-surface);
 }
 
 /* While the board is arranged, every tile has the line of its handles around it. */
@@ -775,7 +825,7 @@
   opacity: 1;
 }
 
-:root[data-style='terminal'] .page[data-has-dock] .mark-notice {
+:root[data-style='terminal'] .page[data-has-dock] :is(.mark-notice, .taken-off-notice) {
   bottom: calc(env(safe-area-inset-bottom) + var(--prompt) + 12px);
 }
 
@@ -788,6 +838,13 @@
 
 :root[data-style='terminal'] .page[data-has-dock] .to-top {
   bottom: calc(env(safe-area-inset-bottom) + var(--prompt) + 12px);
+}
+
+/* On a phone the line about a tile that was taken off takes the whole width, that button's place too. */
+@media (max-width: 720px) {
+  :root[data-style='terminal'] .page:has(.taken-off-notice[data-shown]) .to-top {
+    visibility: hidden;
+  }
 }
 
 /* A window this low has no room for a line that stays (a phone's keyboard, a page zoomed to four times):
@@ -881,7 +938,7 @@
   border-color: var(--line-control);
 }
 
-:root[data-style='terminal'] .button:not(.button-primary, .button-danger, .chat-button, .notices-button, .account-more):hover:not(:disabled) {
+:root[data-style='terminal'] .button:not(.button-primary, .button-danger, .chat-button, .add-tile-button, .notices-button, .account-more):hover:not(:disabled) {
   border-color: var(--board-fg);
 }
 

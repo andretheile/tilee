@@ -191,20 +191,16 @@ test('hiding lines of Today by the keyboard: the focus goes to the next line, th
   await expect(line('Zebra')).toBeFocused();
 });
 
-test('tiles taken off and put back while arranging, and the settings closed: the focus stays near', async ({ world }) => {
+test('a tile taken off and brought back by the keyboard, and the settings closed: the focus stays near', async ({ world }) => {
   const { page } = await board(world, 'fnear');
-  await chooseInMenu(page, 'Arrange');
-  const layer = (widget: string) => page.locator(`.arrange-layer[data-widget="${widget}"]`);
-  await layer('mango').focus();
-  await page.keyboard.press('Delete');
-  await expect(layer('keys')).toBeFocused();
-  await layer('apple').focus();
-  await page.keyboard.press('Delete');
-  await expect(layer('keys')).toBeFocused();
-  const tray = page.getByLabel('Tiles not on the board');
-  await tray.getByRole('button', { name: 'Put Apple on the board' }).press('Enter');
-  await expect(tray.getByRole('button', { name: 'Put Mango on the board' })).toBeFocused();
-  await page.getByRole('button', { name: 'Done' }).press('Enter');
+  const dots = (widget: string) => page.locator(`${pinned(widget)} .tile-menu-button`);
+  await dots('mango').press('Enter');
+  await page.locator('.tile-menu-popover [data-entry="take-off"]').press('Enter');
+  // Off the board: on the way back, and from there on the tile again.
+  const undo = page.getByTestId('taken-off-notice').getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator(pinned('mango'))).toBeFocused();
 
   await openSetting(page, 'Look');
   await page.keyboard.press('Escape');

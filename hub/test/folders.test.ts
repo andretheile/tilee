@@ -5,7 +5,7 @@
 // order, a folder's chat, and the shared rules on a board that lives on the hub.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { addToFolder, dissolved, folderKeyFor, moveIntoFolder, newFolderWith, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../../shell/src/folders.ts';
+import { addToFolder, dissolved, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../../shell/src/folders.ts';
 import { boardCameToHub, foldersOnHub, takeIntoHubBoard } from '../src/hub-board.ts';
 import * as rules from '@tilee/rules/board-rules';
 import {
@@ -544,6 +544,35 @@ describe('arranging a board with folders (shell/src/folders.ts)', () => {
     // A folder named by its cover tile that leaves keeps that tile's title as its name.
     const left = takeOutOfFolder(nameless, 'b')!;
     expect((withNames(nameless, left, (w) => ({ b: 'Bills' })[w])[1] as PinnedFolder).groupTitle).toBe('Bills');
+  });
+});
+
+describe('a tile taken off, put back where it was (shell/src/folders.ts)', () => {
+  const board: PinnedEntry[] = [tile('a', 0, 0), folder('f', 4, 0, [tile('b', 0, 0), tile('c', 4, 0)], { groupTitle: 'F', cover: 'b' }), tile('d', 0, 3)];
+
+  it('on the board and in a folder: the same place, turn and cover', () => {
+    expect(putBackAt(withoutTile(board, 'a'), board, 'a')).toEqual(board);
+    expect(putBackAt(withoutTile(board, 'c'), board, 'c')).toEqual(board);
+    expect(putBackAt(withoutTile(board, 'b'), board, 'b')).toEqual(board);
+    // On the board again by another way, or never there: nothing to put back.
+    expect(putBackAt(board, board, 'a')).toBeNull();
+    expect(putBackAt(board, board, 'z')).toBeNull();
+  });
+
+  it('what stands there meanwhile moves down', () => {
+    const now = withoutTile(board, 'a').map((entry) => ('widget' in entry && entry.widget === 'd' ? { ...entry, x: 0, y: 0 } : entry));
+    const back = putBackAt(now, board, 'a')!;
+    expect(back.find((entry) => 'widget' in entry && entry.widget === 'a')).toEqual(tile('a', 0, 0));
+    expect(back.find((entry) => 'widget' in entry && entry.widget === 'd')).toMatchObject({ x: 0, y: board[0]!.h });
+  });
+
+  it('a folder that went with its last tile comes back with it; one that was dissolved does not, and the tile takes a free place', () => {
+    const one = withoutTile(board, 'b');
+    expect(putBackAt(withoutTile(one, 'c'), one, 'c')).toEqual(one);
+    const apart = dissolved(withoutTile(board, 'c'), 'f')!;
+    const back = putBackAt(apart, board, 'c')!;
+    expect(back.some((entry) => 'folder' in entry)).toBe(false);
+    expect(allPinnedWidgets(back).sort()).toEqual(['a', 'b', 'c', 'd']);
   });
 });
 

@@ -8,6 +8,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { AgentState, FakeRunner, FakeRunnerOptions, Trigger } from '../support/fake-runner.ts';
 import { G } from '../support/german.ts';
+import { tileMenuEntry } from '../support/menu.ts';
 import { api, fitsWidth, openChat } from '../support/page.ts';
 import { boardFiles, expect, frame, pinned, test, type World } from '../support/server.ts';
 
@@ -141,8 +142,7 @@ test('Contents in a tile’s history puts back and deletes, without a workspace,
   await runner.disconnect();
   await page.goto('/');
   await expect(list).toHaveText(['Milk']);
-  await page.locator(pinned('echo')).getByRole('button', { name: 'More for Shopping list' }).click();
-  await page.getByRole('menuitem', { name: 'History' }).click();
+  await (await tileMenuEntry(page.locator(pinned('echo')), 'History')).click();
   const dialog = page.getByRole('dialog', { name: 'History of “Shopping list”' });
   const contents = dialog.getByRole('region', { name: 'Contents' });
   // What was there first, and then how it is built, which waits for the workspace.
@@ -165,8 +165,7 @@ test('Contents in a tile’s history puts back and deletes, without a workspace,
   await runner.commit('Read the list in another form', files(2));
   await expect.poll(async () => (await call('GET', '/api/widgets/echo/contents')).body.dataVersion).toBe(2);
   await page.keyboard.press('Escape');
-  await page.locator(pinned('echo')).getByRole('button', { name: 'More for Shopping list' }).click();
-  await page.getByRole('menuitem', { name: 'History' }).click();
+  await (await tileMenuEntry(page.locator(pinned('echo')), 'History')).click();
   await back.first().click();
   const question = contents.getByRole('group', { name: 'Put this back' });
   await expect(question).toContainText('What was there before has another form than the tile reads now. It may not show it correctly.');
@@ -232,8 +231,7 @@ test('on a phone, in German: the line and the history fit, and their buttons tak
   await expect(line.getByRole('status')).toHaveText('Zurückgeholt');
   await page.reload();
   await expect(list).toHaveText(['Flour', 'Eggs']);
-  await page.locator(pinned('echo')).getByRole('button', { name: 'Mehr zu Shopping list' }).tap();
-  await page.getByRole('menuitem', { name: G('History') }).tap();
+  await (await tileMenuEntry(page.locator(pinned('echo')), G('History'))).tap();
   const contents = page.getByRole('dialog').getByRole('region', { name: 'Inhalt' });
   await expect(contents.locator('.commit')).toHaveCount(3);
   await expect(contents.locator('.commit-message').nth(1)).toHaveText('Milk hinzugefügt, Flour entfernt');

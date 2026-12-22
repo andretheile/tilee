@@ -3,14 +3,14 @@
 // it, revokes it, and says when it was last used. Anyone who has the address can replace the
 // widget's data, also what the people it is shared with see; the dialog says so before it makes one.
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { PublishedFrom } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { updateLabel } from './TileUpdate.tsx';
-import { ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HelpIcon, HistoryIcon, JobIcon, MoreIcon, PaperclipIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, SettingsIcon, ShareIcon, SpinnerIcon, TermsIcon, UsersIcon, WrenchIcon } from './icons.tsx';
+import { BackIcon, ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HelpIcon, HistoryIcon, JobIcon, MoreIcon, PaperclipIcon, PencilIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, SettingsIcon, ShareIcon, SpinnerIcon, TermsIcon, UsersIcon, WrenchIcon } from './icons.tsx';
 
 /**
  * The "…" button of a tile and its menu, which holds everything there is to do with the tile; its bar
@@ -18,10 +18,10 @@ import { ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, H
  * clips what is outside it; it closes on a scroll or a resize, which would move the button.
  *
  * `notes`: how current the tile is and who sees it, as lines; `site`: a site's public address, opened
- * as a page; `onRefresh`: runs its script or routine now; `onChat`: opens the chat about the tile (a
- * folder's cover: about the folder), where it can have one; `onFile`: chooses a file whose contents the
- * assistant reads for the tile; `onAsk`: the window that asks the people who have the tile, for whoever
- * may; `onJobs`: its list of jobs, under this
+ * as a page; `onRefresh`: runs its script or routine now; `onChat`: opens the chat about the tile (or
+ * the folder, in a folder's menu), where it can have one; `onFile`: chooses a file whose contents the
+ * assistant reads for the tile; `onChange`: the builder's chat with a request for this tile begun;
+ * `onAsk`: the window that asks the people who have the tile, for whoever may; `onJobs`: its list of jobs, under this
  * button; `connect`: its connect script; `onSetup`: brings the tile's set-up card back, while one of
  * its steps is open; `onProjectSettings`: the settings of the project the tile names, at its card
  * under Settings, Projects, where its package declares some; `onHome`: what of a tile runs at the person's connector, and their yes to it;
@@ -29,9 +29,12 @@ import { ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, H
  * the tile's instructions for the assistant, where it has some or had them switched off; `onHistory`: the
  * widget's own history, where its push address is too; `phone`: the person's switch that sends the
  * tile's lines in Today to their phone too, while Telegram is paired; `news`: their switch for the line
- * that says what others changed, where others may change the tile; `places`: where the tile stands, its folder's
- * commands ("Put into folder…", "Take out of …", "Show on the cover"), wherever the board can be
- * arranged; `arrange`: arranging the page the tile is on, as the board's own menu has it.
+ * that says what others changed, where others may change the tile; `places`: where the tile stands (its
+ * folder's commands, arranging the page it is on, off the board), wherever the board can be arranged.
+ *
+ * The entries stand in groups: what is in the tile, who has it, where it stands. A menu of more than
+ * MENU_MOST entries keeps the ones seldom needed (`rare`) behind "More…", in place of the others, so
+ * that on a phone each of its two halves can be read at once.
  */
 export function TileMenu({
   title,
@@ -41,6 +44,7 @@ export function TileMenu({
   onRefresh,
   onChat,
   onFile,
+  onChange,
   onShare,
   onAsk,
   phone,
@@ -54,7 +58,7 @@ export function TileMenu({
   onPlaybook,
   onHistory,
   places = [],
-  arrange,
+  inHead = false,
 }: {
   title: string;
   notes?: readonly string[];
@@ -63,6 +67,7 @@ export function TileMenu({
   onRefresh?: TileRefresh;
   onChat?: () => void;
   onFile?: () => void;
+  onChange?: () => void;
   onShare?: () => void;
   onAsk?: () => void;
   phone?: TilePhone;
@@ -77,7 +82,8 @@ export function TileMenu({
   onPlaybook?: () => void;
   onHistory?: () => void;
   places?: readonly TileMenuEntry[];
-  arrange?: TileMenuEntry;
+  /** Beside a folder's name in the page's head, not in a tile's bar: a button that always shows. */
+  inHead?: boolean;
 }) {
   const [at, setAt] = useState<{ top: number; above: number; right: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -91,12 +97,24 @@ export function TileMenu({
   // What opens a dialog or changes the board gives the focus back to this button first: the dialog
   // gives it back to what had it, which is this button, not the menu that is gone.
   const back = (run: () => void) => () => (button.current?.focus(), run());
-  const entries: TileMenuEntry[] = [
+  const inside: TileMenuEntry[] = [
     ...(site ? [{ key: 'site', label: t('Open as a page'), icon: <ExternalIcon size={14} />, href: site, title: site.replace(/^https?:\/\//, ''), run: () => {} }] : []),
     ...(onRefresh ? [{ key: 'refresh', label: onRefresh.label, icon: <RefreshIcon size={14} />, disabled: onRefresh.disabled, title: onRefresh.title, run: onRefresh.run }] : []),
+    // Both only while there is something to do: a newer version, a step of the set-up.
+    ...(onUpdate ? [{ key: 'update', label: updateLabel(onUpdate.to), icon: <DownloadIcon size={14} />, dialog: true, run: back(onUpdate.open) }] : []),
+    ...(onSetup ? [{ key: 'setup', label: t('Set-up'), icon: <WrenchIcon size={14} />, run: onSetup }] : []),
     ...(onChat ? [{ key: 'chat', label: t('Chat about {title}', { title }), icon: <ChatIcon size={14} />, run: back(onChat) }] : []),
     // The device's own window for files, none of the page's.
     ...(onFile ? [{ key: 'file', label: t('Add from a file…'), icon: <PaperclipIcon size={14} />, run: back(onFile) }] : []),
+    ...(onChange ? [{ key: 'change', label: t('Change this tile…'), icon: <PencilIcon size={14} />, title: t('Tell the builder in the chat what should be different'), run: back(onChange) }] : []),
+    ...(onJobs ? [{ key: 'jobs', label: t('Jobs'), icon: <JobIcon size={14} />, dialog: true, rare: true, run: () => button.current && onJobs(button.current) }] : []),
+    ...(connect ? [{ key: 'connect', label: connect.label, icon: <PlugIcon size={14} />, dialog: true, rare: true, disabled: connect.disabled, title: connect.title, run: back(connect.run) }] : []),
+    ...(onProjectSettings ? [{ key: 'project-settings', label: t('Settings of the project'), icon: <SettingsIcon size={14} />, dialog: true, rare: true, run: back(onProjectSettings) }] : []),
+    ...(onHome ? [{ key: 'home', label: t('At home'), icon: <PlugIcon size={14} />, dialog: true, rare: true, run: back(onHome) }] : []),
+    ...(onPlaybook ? [{ key: 'playbook', label: t('Instructions for the assistant'), icon: <TermsIcon size={14} />, dialog: true, rare: true, run: back(onPlaybook) }] : []),
+    ...(onHistory ? [{ key: 'history', label: t('History'), icon: <HistoryIcon size={14} />, dialog: true, rare: true, run: back(onHistory) }] : []),
+  ];
+  const people: TileMenuEntry[] = [
     ...(onShare ? [{ key: 'share', label: t('Share'), icon: <ShareIcon size={14} />, dialog: true, run: back(onShare) }] : []),
     ...(onAsk ? [{ key: 'ask', label: t('Ask the others…'), icon: <HelpIcon size={14} />, dialog: true, run: back(onAsk) }] : []),
     // Beside Share: who else gets what the tile says. A switch, which the menu shows on or off.
@@ -107,6 +125,7 @@ export function TileMenu({
             label: t('Also send its Today lines to my phone'),
             icon: <PhoneIcon size={14} />,
             checked: phone.on,
+            rare: true,
             title: t('Each line this tile says in Today comes to your phone when its time begins: to your Telegram chat and as a notification on your devices, wherever you set them up.'),
             run: phone.toggle,
           },
@@ -119,38 +138,30 @@ export function TileMenu({
             label: t('Say what others changed'),
             icon: <UsersIcon size={14} />,
             checked: news.on,
+            rare: true,
             title: t('A line under the title says how many things others changed since you last looked. Only you see it.'),
             run: news.toggle,
           },
         ]
       : []),
-    ...(onJobs ? [{ key: 'jobs', label: t('Jobs'), icon: <JobIcon size={14} />, dialog: true, run: () => button.current && onJobs(button.current) }] : []),
-    ...(connect ? [{ key: 'connect', label: connect.label, icon: <PlugIcon size={14} />, dialog: true, disabled: connect.disabled, title: connect.title, run: back(connect.run) }] : []),
-    ...(onSetup ? [{ key: 'setup', label: t('Set-up'), icon: <WrenchIcon size={14} />, run: onSetup }] : []),
-    ...(onProjectSettings ? [{ key: 'project-settings', label: t('Settings of the project'), icon: <SettingsIcon size={14} />, dialog: true, run: back(onProjectSettings) }] : []),
-    ...(onHome ? [{ key: 'home', label: t('At home'), icon: <PlugIcon size={14} />, dialog: true, run: back(onHome) }] : []),
-    ...(onUpdate ? [{ key: 'update', label: updateLabel(onUpdate.to), icon: <DownloadIcon size={14} />, dialog: true, run: back(onUpdate.open) }] : []),
-    ...(onPlaybook ? [{ key: 'playbook', label: t('Instructions for the assistant'), icon: <TermsIcon size={14} />, dialog: true, run: back(onPlaybook) }] : []),
-    ...(onHistory ? [{ key: 'history', label: t('History'), icon: <HistoryIcon size={14} />, dialog: true, run: back(onHistory) }] : []),
-    ...places.map((entry) => ({ ...entry, run: back(entry.run) })),
-    ...(arrange ? [{ ...arrange, run: back(arrange.run) }] : []),
   ];
+  const groups = [inside, people, places.map((entry) => ({ ...entry, run: back(entry.run) }))].filter((group) => group.length > 0);
   // A day's limit held a line of it back: said under its notes.
   const lines = phone?.on && phone.held ? [...notes, t('Phone: today’s limit is reached. Its further lines today stay on the board.')] : notes;
-  if (entries.length === 0 && lines.length === 0 && !published) return null;
+  if (groups.length === 0 && lines.length === 0 && !published) return null;
   return (
     <div className="tile-menu" data-open={at ? '' : undefined}>
       <button
         ref={button}
         type="button"
-        className="tile-action tile-menu-button"
+        className={inHead ? 'icon-button tile-menu-button' : 'tile-action tile-menu-button'}
         aria-haspopup="menu"
         aria-expanded={at !== null}
         aria-label={t('More for {title}', { title })}
         title={t('More')}
         onClick={toggle}
       >
-        <MoreIcon size={14} />
+        <MoreIcon size={inHead ? 16 : 14} />
       </button>
       {at &&
         createPortal(
@@ -162,7 +173,7 @@ export function TileMenu({
             onEscape={() => (close(), button.current?.focus())}
             notes={lines}
             published={published ?? null}
-            entries={entries}
+            groups={groups}
           />,
           // Over the page, or, in an opened tile's sheet, in the sheet, outside which the page is inert.
           button.current?.closest('dialog') ?? document.body,
@@ -183,6 +194,8 @@ export interface TileMenuEntry {
   /** It cannot be used now; `title` says why. */
   disabled?: boolean;
   title?: string;
+  /** Seldom needed: in a long menu it is behind "More…". */
+  rare?: boolean;
   /** A link, opened in a new tab. */
   href?: string;
   run: () => void;
@@ -218,70 +231,128 @@ interface PopoverProps {
   notes: readonly string[];
   /** The source that published this widget or site, and its word. */
   published: PublishedFrom | null;
-  entries: readonly TileMenuEntry[];
+  /** Its entries, in groups with a hairline between them; none is empty. */
+  groups: readonly (readonly TileMenuEntry[])[];
   /** The menu's button, as a selector: a press on it is its own to close the menu. */
   button?: string;
 }
 
-export function TileMenuPopover({ ref, at, title, onClose, onEscape, notes, published, entries, button = '.tile-menu-button' }: PopoverProps) {
+/** A menu of more entries than this has the seldom needed ones behind "More…": nine of a finger's height are what a phone shows at once. */
+const MENU_MOST = 9;
+
+/** The groups with only the entries `keep` says; a group left empty goes. */
+const only = (groups: PopoverProps['groups'], keep: (entry: TileMenuEntry) => boolean) => groups.map((group) => group.filter(keep)).filter((group) => group.length > 0);
+
+export function TileMenuPopover({ ref, at, title, onClose, onEscape, notes, published, groups, button = '.tile-menu-button' }: PopoverProps) {
+  const count = groups.flat().length;
+  const folded = count > MENU_MOST && only(groups, (entry) => entry.rare === true).flat().length > 1;
+  /** "More…" was pressed: the seldom needed entries stand in place of the others. */
+  const [more, setMore] = useState(false);
+  const shown = !folded ? groups : only(groups, (entry) => (entry.rare === true) === more);
+  // Its height changes with what it shows, and so does where it finds room.
+  const placed = useMemo(() => ({ ...at }), [at, more]);
   useDismiss(ref, onClose, button, onEscape);
-  useOnScreen(ref, at);
-  useEffect(() => ref.current?.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')?.focus(), [ref]);
+  useOnScreen(ref, placed);
+  const turned = useRef(false);
   useEffect(() => {
-    window.addEventListener('scroll', onClose, true);
+    const entries = [...(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? [])];
+    // Back from "More…", the focus is on it again; there, it is on the first entry after "Back".
+    (turned.current ? (more ? (entries[1] ?? entries[0]) : entries.at(-1)) : entries[0])?.focus();
+  }, [ref, more]);
+  const turn = (to: boolean) => {
+    turned.current = true;
+    setMore(to);
+  };
+  useEffect(() => {
+    // The page scrolling under the menu closes it; a menu higher than a low screen scrolls inside. On a
+    // phone the page also scrolls by itself, to hold its place while a tile further up changes its
+    // height (fit.ts): then the menu's button stands where it stood, and the menu stays.
+    const onScroll = (event: Event) => {
+      if (event.target instanceof Node && ref.current?.contains(event.target)) return;
+      const opener = document.querySelector(`${button}[aria-expanded="true"]`);
+      if (opener && Math.abs(opener.getBoundingClientRect().top - at.above) < 2) return;
+      onClose();
+    };
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onClose);
     return () => {
-      window.removeEventListener('scroll', onClose, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onClose);
     };
-  }, [onClose]);
+  }, [ref, onClose, button, at]);
   return (
-    <div className="menu tile-menu-popover" role="menu" aria-label={t('More for {title}', { title })} ref={ref} style={{ top: at.top, right: at.right }}>
+    <div className="menu tile-menu-popover" role="menu" aria-label={t('More for {title}', { title })} ref={ref} style={{ top: at.top, right: at.right }} data-more={more ? '' : undefined}>
+      {more && (
+        <button type="button" role="menuitem" className="menu-item" data-entry="back" onClick={() => turn(false)}>
+          <BackIcon size={14} />
+          {t('Back')}
+        </button>
+      )}
       {/* Lines, not items: how current the tile is and who sees it. */}
-      {notes.map((note) => (
-        <p key={note} className="menu-note" role="none" data-testid="tile-note">
-          {note}
-        </p>
-      ))}
-      {published && (
+      {!more &&
+        notes.map((note) => (
+          <p key={note} className="menu-note" role="none" data-testid="tile-note">
+            {note}
+          </p>
+        ))}
+      {!more && published && (
         // A line, not an item: it says where this comes from, and the history holds each publish.
         <p className="menu-note" role="none" data-testid="tile-published">
           {t('Published by {source}, {version}', { source: published.source, version: published.version })}
         </p>
       )}
-      {entries.map((entry) =>
-        entry.href ? (
-          <a key={entry.key} role="menuitem" className="menu-item" data-entry={entry.key} href={entry.href} target="_blank" rel="noopener noreferrer" title={entry.title} onClick={onClose}>
-            {entry.icon}
-            {entry.label}
-          </a>
-        ) : (
-          <button
-            key={entry.key}
-            type="button"
-            role={entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
-            aria-checked={entry.checked}
-            className="menu-item"
-            data-entry={entry.key}
-            aria-haspopup={entry.dialog ? 'dialog' : undefined}
-            disabled={entry.disabled}
-            title={entry.title}
-            onClick={() => {
-              onClose();
-              entry.run();
-            }}
-          >
-            {entry.icon}
-            {entry.label}
-            {entry.checked && (
-              <span className="menu-item-check">
-                <CheckIcon size={14} />
-              </span>
-            )}
+      {shown.map((group, index) => (
+        <Fragment key={group[0]!.key}>
+          {(index > 0 || more) && <hr className="menu-divider" role="separator" />}
+          {group.map((entry) => (
+            <TileMenuItem key={entry.key} entry={entry} onClose={onClose} />
+          ))}
+        </Fragment>
+      ))}
+      {folded && !more && (
+        <>
+          <hr className="menu-divider" role="separator" />
+          <button type="button" role="menuitem" className="menu-item" data-entry="more" onClick={() => turn(true)}>
+            <MoreIcon size={14} />
+            {t('More…')}
           </button>
-        ),
+        </>
       )}
     </div>
+  );
+}
+
+function TileMenuItem({ entry, onClose }: { entry: TileMenuEntry; onClose: () => void }) {
+  if (entry.href)
+    return (
+      <a role="menuitem" className="menu-item" data-entry={entry.key} href={entry.href} target="_blank" rel="noopener noreferrer" title={entry.title} onClick={onClose}>
+        {entry.icon}
+        {entry.label}
+      </a>
+    );
+  return (
+    <button
+      type="button"
+      role={entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+      aria-checked={entry.checked}
+      className="menu-item"
+      data-entry={entry.key}
+      aria-haspopup={entry.dialog ? 'dialog' : undefined}
+      disabled={entry.disabled}
+      title={entry.title}
+      onClick={() => {
+        onClose();
+        entry.run();
+      }}
+    >
+      {entry.icon}
+      {entry.label}
+      {entry.checked && (
+        <span className="menu-item-check">
+          <CheckIcon size={14} />
+        </span>
+      )}
+    </button>
   );
 }
 

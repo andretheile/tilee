@@ -147,8 +147,7 @@ test('the yes card: its files to read, the place’s field, an address outside t
   await page.keyboard.press('Escape');
 
   // The tile's menu shows what runs, with the address of the yes; the yes can be taken back.
-  await tile(page).getByRole('button', { name: 'More for Smart plug' }).click();
-  await page.getByRole('menuitem', { name: 'At home' }).click();
+  await (await tileMenuEntry(tile(page), 'At home')).click();
   const shown = page.getByTestId('tile-run-dialog');
   await expect(shown).toBeVisible();
   await expect(shown.getByLabel('The plug’s address')).toHaveValue('192.168.1.20');

@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 import type { Files } from '../support/fake-runner.ts';
 import { boardFiles, expect, frame, pinned, test } from '../support/server.ts';
-import { boardHistory, workspaceOffline } from '../support/menu.ts';
+import { boardHistory, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 
 const hour = 3600_000;
@@ -29,9 +29,8 @@ async function history(runner: import('../support/fake-runner.ts').FakeRunner) {
   return { first, echo, second, third };
 }
 
-async function openWidgetHistory(page: Page, title: string, more = `More for ${title}`, item = 'History') {
-  await page.locator(pinned(title.toLowerCase())).getByRole('button', { name: more }).click();
-  await page.getByRole('menuitem', { name: item }).click();
+async function openWidgetHistory(page: Page, title: string, item = 'History') {
+  await (await tileMenuEntry(page.locator(pinned(title.toLowerCase())), item)).click();
 }
 
 test('a tile\'s History lists that widget\'s versions, and restores one after asking: only its folder changes', async ({ world }) => {
@@ -203,7 +202,7 @@ test('in German: the tile\'s History, the question with the data version, and Re
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
 
-  await openWidgetHistory(page, 'Version', 'Mehr zu Version', G('History'));
+  await openWidgetHistory(page, 'Version', G('History'));
   const dialog = page.getByRole('dialog', { name: G('History of “{title}”', { title: 'Version' }) });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('[data-current] .badge')).toHaveText(G('Current#version'));
@@ -233,8 +232,7 @@ test('at phone width the History is a sheet on the screen, nothing scrolls sidew
   await runner.connect();
   await page.goto('/');
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 3');
-  await page.locator(pinned('version')).getByRole('button', { name: 'More for Version' }).tap();
-  await page.getByRole('menuitem', { name: 'History' }).tap();
+  await (await tileMenuEntry(page.locator(pinned('version')), 'History')).tap();
   const dialog = page.getByRole('dialog', { name: 'History of “Version”' });
   await expect(dialog).toBeVisible();
   // Once its opening has ended: a dialog opens from scale(0.99) (styles.css, dialog-in), so a box

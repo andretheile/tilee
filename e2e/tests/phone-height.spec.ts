@@ -270,3 +270,21 @@ test('the column does not jump: a band that changes above the viewport keeps wha
   await expect(tileOf(other, 'short')).toBeVisible();
   expect(await heightOf(bodyOf(other, 'short'))).toBe(FULL_3);
 });
+
+test('a tile\'s menu stays open while the page holds its place for a tile further up, and closes when the person scrolls', async ({ world }) => {
+  const { page: p, runner } = await open(world, 'phmenu');
+  await scrollThrough(p);
+  const strip = tileOf(p, 'strip');
+  await strip.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 200));
+  await p.waitForTimeout(400);
+  await strip.locator('.tile-menu-button').tap();
+  const menu = p.locator('.tile-menu-popover');
+  await expect(menu).toBeVisible();
+  const before = await p.evaluate(() => window.scrollY);
+  await runner.putData('grow', { lines: Array.from({ length: 8 }, (_, i) => `line ${i}`) });
+  await expect.poll(() => p.evaluate(() => window.scrollY)).toBeGreaterThan(before + 50);
+  await p.waitForTimeout(300);
+  await expect(menu).toBeVisible();
+  await p.evaluate(() => window.scrollBy(0, 40));
+  await expect(menu).toHaveCount(0);
+});

@@ -294,14 +294,18 @@ export function useReveal(ref: React.RefObject<HTMLElement | null>, active: bool
  * bottom of the screen, as from a tile low on a phone, it opens above the button (`at.above` is the
  * button's top) or as high as the screen lets it, so that all of it can be reached.
  */
-export function useOnScreen(ref: React.RefObject<HTMLElement | null>, at: { top: number; above: number }): void {
+export function useOnScreen(ref: React.RefObject<HTMLElement | null>, at: { top: number; above: number; right?: number }): void {
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const height = element.getBoundingClientRect().height;
+    const { height, width } = element.getBoundingClientRect();
+    // With larger text the popover is zoomed, and its own pixels with it.
+    const zoom = Number(getComputedStyle(element).zoom) || 1;
     const bottom = window.innerHeight - 8;
     const top = at.top + height <= bottom ? at.top : Math.max(8, Math.min(at.above - 6 - height, bottom - height));
-    element.style.top = `${top}px`;
+    element.style.top = `${top / zoom}px`;
+    // Its right edge is the button's: from a button near the screen's start it moves in from the left edge.
+    if (at.right !== undefined) element.style.right = `${Math.max(8, Math.min(at.right, window.innerWidth - 8 - width)) / zoom}px`;
   }, [ref, at]);
 }
 
