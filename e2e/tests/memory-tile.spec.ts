@@ -191,6 +191,61 @@ test('a note is corrected, deleted and put back there, and so is a page', async 
   await expect(linked(page)).toHaveCount(6);
 });
 
+// The hub answers 120 of these questions a minute, for a person who tidies up too.
+test('with a dozen assistants, tidying up asks for the notes that were changed and for no others', async ({ world }) => {
+  const dozen = Array.from({ length: 12 }, (_, n) => (n === 0 ? 'coach' : `other-${n}`));
+  const tips = Array.from({ length: 9 }, (_, n) => ({ text: `Tip ${n + 1} for the garden.`, ago: n }));
+  const { runner, page } = await board(world, 'memory-tidy', {
+    notes: {
+      'memory/board/garden.md': notedPage('gard00', 'Garden', 'topic', 'What grows there.', tips),
+      ...Object.fromEntries(dozen.map((name, n) => [`memory/tiles/${name}/aim.md`, notedPage(`aim${String(n).padStart(3, '0')}`, `Aim ${n + 1}`, 'plan', 'Made up.', [{ text: 'By the summer.', ago: 30 + n }])])),
+    },
+  });
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    const what = /\/api\/notes\/(\w+)$/.exec(request.url())?.[1];
+    if (what) asked.push(`${what} ${(request.postDataJSON() as { set: string | null }).set ?? 'board'}`);
+  });
+  await page.reload();
+  const line = tile(page).locator('.memory-line');
+  await expect(line).toHaveText('Tip 1 for the garden.');
+  await openTile(page);
+  const facts = opened(page).locator('.knows-fact');
+  await expect(facts).toHaveCount(9);
+  // Each assistant's once for both tiles, and the page twice: for the line, and opened.
+  expect(asked.filter((one) => one.startsWith('list')).sort()).toEqual(['board', ...dozen].map((set) => `list ${set}`).sort());
+  expect(asked.filter((one) => one.startsWith('page'))).toEqual(['page board', 'page board']);
+
+  const done = opened(page).getByTestId('knows-done');
+  for (let left = 8; left > 2; left--) {
+    asked.length = 0;
+    await facts.first().getByRole('button', { name: /^Delete/ }).click();
+    await expect(facts).toHaveCount(left);
+    // The tile on the board says the next one at once.
+    await expect(line).toHaveText(`Tip ${10 - left} for the garden.`);
+    expect(asked).toEqual(['change board', 'list board']);
+  }
+  asked.length = 0;
+  await done.getByRole('button', { name: 'Undo' }).click();
+  await expect(facts).toHaveCount(4);
+  await expect(line).toHaveText('Tip 6 for the garden.');
+  expect(asked).toEqual(['change board', 'list board']);
+
+  // What a tile's assistant wrote down is in its own notes.
+  const post = (url: string, data: object, method = 'POST') => page.request.fetch(url, { method, headers: { origin: new URL(page.url()).origin }, data });
+  await runner.reportAgents({ claude: { installed: true, version: null, signedIn: true, method: 'subscription', expiresAt: null, detail: '' } });
+  expect((await post('/api/agents/active', { agent: 'claude' }, 'PUT')).status()).toBe(200);
+  expect((await post('/api/chat/tiles', { widget: 'coach', title: 'Coach' })).status()).toBe(201);
+  asked.length = 0;
+  expect((await post('/api/chat/messages', { conversation: 'assistant:coach', text: 'Note that the aim is May.' })).status()).toBe(202);
+  const run = await runner.waitForTrigger('agent-run');
+  runner.notes.files.set('memory/tiles/coach/may.md', notedPage('may000', 'May', 'plan', 'The new aim.', [{ text: 'Is the aim now.', ago: 0 }]));
+  await runner.runEvents(run.run!, [{ type: 'end', ok: true, text: 'Noted.', error: null, commit: null }]);
+  await opened(page).getByLabel('Find a person, a place or a plan').fill('May');
+  await expect(opened(page).locator('.memory-found .knows-entry')).toHaveCount(1);
+  expect(asked.filter((one) => one.startsWith('list'))).toEqual(['list coach']);
+});
+
 test('at rest nothing is said about anybody’s health, nor what somebody else wrote', async ({ world }) => {
   const { page } = await board(world, 'memory-quiet', {
     notes: {

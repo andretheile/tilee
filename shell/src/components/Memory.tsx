@@ -329,7 +329,7 @@ export function MemoryOpen({ client, board, state }: MemoryProps) {
                 title: centre.title,
                 kind: centre.kind,
                 whose: sets.length > 1 ? nameOfAssistant(state, centre.set) : null,
-                fresh: state.notesStamp,
+                news: state.notesNews,
                 links: <Links pages={pages} page={centre} onGo={go} />,
               }}
               onOpen={(path) => {

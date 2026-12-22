@@ -35,7 +35,7 @@ import {
   type NotesOutline,
   type PageKind,
 } from '@tilee/hub/shared';
-import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
+import { errorSentence, HubError, type BoardClient, type ClientState, type NotesNews } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { shownTitle } from '../tile-names.ts';
 import { BackIcon, ChatIcon, CloseIcon, PencilIcon, SearchIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
@@ -611,8 +611,8 @@ export interface Beside {
   kind: PageKind;
   /** Whose notes these are, where there are several assistants'. */
   whose: string | null;
-  /** Changes when the notes may have: the page is read again, unless the person is writing in it. */
-  fresh: number;
+  /** What may have changed the notes: the page is read again when it was these, unless the person is writing in it. */
+  news: NotesNews | null;
   /** What the page is linked with, both ways, in place of what each note says of it. */
   links: ReactNode;
 }
@@ -656,18 +656,20 @@ export function NotePage({
   useEffect(() => void load(), [load]);
   const writing = useRef(false);
   writing.current = editing !== null || busy;
-  const read = useRef(beside?.fresh);
-  const fresh = beside?.fresh;
+  const heard = useRef(beside?.news);
+  const news = beside?.news;
   useEffect(() => {
-    if (read.current === fresh) return;
-    read.current = fresh;
-    if (writing.current) return;
+    if (!news || heard.current === news) return;
+    heard.current = news;
+    if (writing.current || (news.set !== undefined && news.set !== set)) return;
+    // The person's own change of this page brought it along.
+    if (news.page?.path === path) return void (news.page.now.page && setShown(news.page.now));
     // What stands here stays when it cannot be read again now.
     client.loadNotePage(set, path).then(
       (now) => !writing.current && now.page && setShown(now),
       () => {},
     );
-  }, [client, set, path, fresh]);
+  }, [client, set, path, news]);
 
   const page = shown?.page ?? null;
   /** Does `change` to the page as it stands here, and offers what was there back. */
