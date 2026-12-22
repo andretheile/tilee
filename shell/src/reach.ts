@@ -38,6 +38,24 @@ export function subscribeReach(listener: () => void): () => void {
 
 const PROBE_FIRST_MS = 750;
 const PROBE_MAX_MS = 8000;
+/** How long `/api/health` may take. A phone in a dead spot often gets no error at all: nothing comes back. */
+const PROBE_TIMEOUT_MS = 6000;
+/** A write without an answer for this long has `/api/health` asked beside it, whether the hub is there at all. */
+const WATCH_MS = 8000;
+
+/** Asks the hub whether it is there: it answers itself, within a few seconds. */
+async function answers(): Promise<boolean> {
+  const late = new AbortController();
+  const timer = window.setTimeout(() => late.abort(), PROBE_TIMEOUT_MS);
+  try {
+    const res = await fetch('/api/health', { cache: 'no-store', headers: { Accept: 'application/json' }, signal: late.signal });
+    return res.ok && isJson(res) && ((await res.json()) as { ok?: unknown }).ok === true;
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
 
 /** Marks the hub as unreachable and starts asking `/api/health` until it answers. */
 function markDown(): void {
@@ -49,14 +67,7 @@ function markDown(): void {
   probing = true;
   let pause = PROBE_FIRST_MS;
   const probe = async (): Promise<void> => {
-    let back = false;
-    try {
-      const res = await fetch('/api/health', { cache: 'no-store', headers: { Accept: 'application/json' } });
-      back = res.ok && isJson(res) && ((await res.json()) as { ok?: unknown }).ok === true;
-    } catch {
-      back = false;
-    }
-    if (back) {
+    if (await answers()) {
       probing = false;
       markUp();
       return;
@@ -118,5 +129,30 @@ export async function hubGet(input: string, init?: RequestInit): Promise<Respons
       if (!(error instanceof UnreachableError)) throw error;
       await whenBack();
     }
+  }
+}
+
+/**
+ * hubFetch for a write that may be sent again: while no answer comes, the hub is asked whether it is
+ * there. One that is only slow is waited for; one that is not reachable ends the request as a network
+ * failure does, so that the write waits for the hub instead of for an answer that never comes.
+ */
+export async function hubFetchWatched(input: string, init: RequestInit): Promise<Response> {
+  const gone = new AbortController();
+  let answered = false;
+  const timer = window.setInterval(() => {
+    void answers().then((there) => {
+      if (!there && !answered) gone.abort();
+    });
+  }, WATCH_MS);
+  try {
+    return await hubFetch(input, { ...init, signal: gone.signal });
+  } catch (error) {
+    if (!gone.signal.aborted) throw error;
+    markDown();
+    throw new UnreachableError();
+  } finally {
+    answered = true;
+    window.clearInterval(timer);
   }
 }

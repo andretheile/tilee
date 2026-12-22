@@ -21,8 +21,20 @@ function titleOf(name: string): HTMLElement | null {
 /** Where the sheet is the whole screen anyway (styles.css): a phone. */
 const WHOLE_SCREEN = '(max-width: 720px)';
 
+/**
+ * The tile whose sheet is in the page: the one `sheet` opens, and after it was closed the same one
+ * while a change made in it waits for the hub (`waiting`). Its frame alone can make that change again
+ * when somebody else changed the tile meanwhile, so it stays, closed and out of sight, until then.
+ */
+export function useHeldSheet(sheet: string | null, waiting: readonly string[]): string | null {
+  const last = useRef<string | null>(null);
+  if (sheet !== null || (last.current !== null && !waiting.includes(last.current))) last.current = sheet;
+  return last.current;
+}
+
 export function TileSheet({
   name,
+  open = true,
   labelledBy,
   full = false,
   onLeaveFull,
@@ -30,6 +42,8 @@ export function TileSheet({
   children,
 }: {
   name: string;
+  /** False for one that is closed and only kept (useHeldSheet). */
+  open?: boolean;
   labelledBy: string;
   /** As large as the window. */
   full?: boolean;
@@ -43,6 +57,7 @@ export function TileSheet({
   const close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {
+    if (!open) return;
     const active = document.activeElement;
     const opener = active instanceof HTMLElement && active !== document.body ? active : null;
     const dialog = ref.current;
@@ -56,7 +71,7 @@ export function TileSheet({
       const back = opener?.isConnected && !(opener instanceof HTMLIFrameElement) ? opener : titleOf(name);
       if (back) focusByPage(back);
     };
-  }, [name]);
+  }, [name, open]);
   return (
     <dialog
       ref={ref}

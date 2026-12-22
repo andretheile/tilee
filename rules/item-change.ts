@@ -61,7 +61,7 @@ function keyError(name: string, which: string): string | null {
   return name in Object.prototype || name === 'prototype' ? `${which} may not be "${name}"` : null;
 }
 
-function valuesOf(value: unknown, which: string, words: readonly ItemWord[]): PlainValues | { error: string } {
+function valuesOf(value: unknown, which: string, words: readonly ItemWord[]): { values: PlainValues } | { error: string } {
   if (!isObject(value)) return { error: `${which} must be an object of plain values, such as { "done": true }` };
   const entries = Object.entries(value);
   if (entries.length === 0 || entries.length > ITEM_VALUES_MAX) return { error: `${which} must have 1 to ${ITEM_VALUES_MAX} values` };
@@ -79,10 +79,8 @@ function valuesOf(value: unknown, which: string, words: readonly ItemWord[]): Pl
     }
     out[key] = one;
   }
-  return out;
+  return { values: out };
 }
-
-const failed = (value: object): value is { error: string } => 'error' in value && typeof value.error === 'string' && Object.keys(value).length === 1;
 
 /**
  * A change as somebody describes it, checked and in one form; or why it is refused, for the tile's
@@ -104,8 +102,9 @@ export function itemChangeOf(value: unknown, words: readonly ItemWord[] = []): {
   if ((set === undefined) === (add === undefined)) return { error: 'needs either "set" or "add"' };
   if (set !== undefined) {
     if (once !== undefined) return { error: '"once" belongs to "add"' };
-    const values = valuesOf(set, 'set', words);
-    if (failed(values)) return values;
+    const checked = valuesOf(set, 'set', words);
+    if ('error' in checked) return checked;
+    const { values } = checked;
     // Which item it is never changes.
     if (Object.hasOwn(values, 'id')) return { error: 'set may not change the "id" of an item' };
     return { change: { list, id: itemId, set: values } };
@@ -116,8 +115,9 @@ export function itemChangeOf(value: unknown, words: readonly ItemWord[] = []): {
   const wrongKey = keyError(key, 'the list in add');
   if (wrongKey) return { error: wrongKey };
   if (key === 'id') return { error: 'the list in add may not be "id"' };
-  const entry = valuesOf(raw, `add.${key}`, words);
-  if (failed(entry)) return entry;
+  const checked = valuesOf(raw, `add.${key}`, words);
+  if ('error' in checked) return checked;
+  const entry = checked.values;
   if (once !== undefined && (typeof once !== 'string' || !Object.hasOwn(entry, once) || isWord(entry[once]))) {
     return { error: `"once" must name a value of add.${key} that is not filled in later` };
   }

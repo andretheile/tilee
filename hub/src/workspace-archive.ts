@@ -34,7 +34,7 @@ import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { transaction } from './accounts.ts';
-import { ANSWER_MAX, answerPartsJson, answerPartsOf, attachmentsOf, MESSAGES_KEPT, saidsOf, suggestionOf, suggestionsOf } from './chat.ts';
+import { ANSWER_MAX, attachmentsOf, MESSAGES_KEPT, saidsOf, suggestionOf, suggestionsOf, withoutContents } from './chat.ts';
 import { cleanTileChatTitle, removedTopicName } from './tile-chats.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import { ModelSettings } from './models.ts';
@@ -560,7 +560,8 @@ export function exportAccountArchive(
         attachments: m.attachments,
         suggestions: m.suggestions,
         said: m.said,
-        offers: m.offers,
+        // Without what a run changed in tiles: names of things somebody removed.
+        offers: m.role === 'agent' ? withoutContents(m.offers) : null,
         channel: isChannelName(m.channel) ? m.channel : null,
       })),
       sessions: sessions.filter((s) => isConversation(s.conversation) && openConversation(s.conversation)).map((s) => ({ conversation: s.conversation, session: s.session, fresh: s.fresh === 1 })),
@@ -1005,13 +1006,12 @@ function storedChat(m: HubAccountArchive['chat']['messages'][number]) {
       return preview !== undefined && validPreview(preview) && a.type.startsWith('image/') ? { ...rest, preview } : rest;
     });
   const said = saidsOf(m.said);
-  const parts = m.role === 'agent' ? answerPartsOf(m.offers) : {};
   const suggestions = m.role === 'notice' ? suggestionsOf(m.suggestions) : undefined;
   const suggestion = suggestionOf(m.suggestion);
   return {
     attachments: attachments && attachments.length > 0 ? JSON.stringify(attachments) : null,
     said: said.text || said.suggestions ? JSON.stringify(said) : null,
-    offers: answerPartsJson(parts),
+    offers: m.role === 'agent' ? withoutContents(m.offers) : null,
     suggestions: suggestions ? JSON.stringify(suggestions) : null,
     suggestion: suggestion ? JSON.stringify(suggestion) : null,
   };

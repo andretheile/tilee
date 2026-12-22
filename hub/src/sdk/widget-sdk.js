@@ -199,8 +199,26 @@
   var marking = new Map();
   /** @type {Array<(theme: BoardThemeTokens) => void>} */
   var themeListeners = [];
-  /** @type {Map<number, { resolve: (value?: unknown) => void, reject: (error: Error) => void, timer: number }>} */
+  /** @type {Map<number, { resolve: (value?: unknown) => void, reject: (error: Error) => void, timer: number, wait: (waiting: boolean) => void }>} */
   var pending = new Map();
+  /**
+   * The board.update calls without an outcome, oldest first; `made`: the value the next write takes
+   * holds the change already.
+   * @type {Array<{ fn: (data: unknown) => unknown, tries: number, made: boolean, resolve: (value: unknown) => void, reject: (error: unknown) => void }>}
+   */
+  var updates = [];
+  /**
+   * Their writes on the way, oldest first. Each holds what the ones before it hold, and more.
+   * @type {Array<{ id: number, data: unknown, holds: typeof updates }>}
+   */
+  var sent = [];
+  /** What the next write is made of: the value, and the stored version it all began with. @type {{ data: unknown, base: string | null } | null} */
+  var top = null;
+  /** What was stored when a write was refused, for the next try. @type {{ data: unknown, updatedAt: string | null } | null} */
+  var newest = null;
+  var making = false;
+  /** A write was refused for newer data: nothing is made until every write on its way was answered, and a moment passed. */
+  var halted = false;
   /** @type {Map<number, { resolve: (value: BoardQueryAnswer) => void, reject: (error: Error) => void, timer: number }>} */
   var queries = new Map();
   /** @type {Array<(value?: unknown) => void>} */
@@ -558,21 +576,33 @@
    * Sends one write to the shell. With `base` (an updatedAt, or null for "nothing stored"), the
    * board stores it only when that is still the stored version; otherwise it rejects with
    * `changed` set and the current data.
+   * `after`: the write whose data this one was made of, while its answer is not there: the board
+   * stores this one on top of it, or in its place. While the board says that a write waits for the
+   * hub, no time runs out.
    * @param {string} who
+   * @param {number} id
    * @param {unknown} data
    * @param {string | null} [base]
+   * @param {number} [after]
    */
-  function send(who, data, base) {
+  function send(who, id, data, base, after) {
     return new Promise(function (resolve, reject) {
-      var id = nextId++;
-      var timer = window.setTimeout(function () {
-        pending.delete(id);
-        reject(new Error(who + ': the board did not answer'));
-      }, SET_DATA_TIMEOUT_MS);
-      pending.set(id, { resolve: resolve, reject: reject, timer: timer });
+      /** @param {boolean} waiting */
+      function wait(waiting) {
+        window.clearTimeout(request.timer);
+        if (waiting) return;
+        request.timer = window.setTimeout(function () {
+          pending.delete(id);
+          reject(new Error(who + ': the board did not answer'));
+        }, SET_DATA_TIMEOUT_MS);
+      }
+      var request = { resolve: resolve, reject: reject, timer: 0, wait: wait };
+      wait(false);
+      pending.set(id, request);
       /** @type {Record<string, unknown>} */
       var message = { type: 'board:set-data', id: id, data: data };
       if (base !== undefined) message.base = base;
+      if (after !== undefined) message.after = after;
       post(message);
     });
   }
@@ -584,7 +614,7 @@
     if ('error' in checked) return Promise.reject(checked.error);
     var data = checked.data;
     return written(function () {
-      return send('board.setData', data);
+      return send('board.setData', nextId++, data);
     }).then(function () {});
   }
 
@@ -593,49 +623,157 @@
    * calls `fn` again with the newer data and tries again, UPDATE_TRIES times in all.
    * `fn` gets a copy, so a careless `fn` cannot change board.data. Resolves with the
    * stored value.
+   *
+   * Changes made while an earlier one is on its way are made of its value and sent at once, so that
+   * they keep their order, never compete with each other, and none is lost while the hub cannot be
+   * reached: the board keeps the newest, which holds them all.
    * @param {(data: unknown) => unknown} fn
    */
   function update(fn) {
     if (typeof fn !== 'function') return Promise.reject(new TypeError('board.update expects a function'));
     if (state.readOnly) return Promise.reject(new Error('board.update: this widget is read-only here'));
-    var tries = 0;
-    /**
-     * @param {unknown} data
-     * @param {string | null} base
-     * @returns {Promise<unknown>}
-     */
-    function attempt(data, base) {
-      tries++;
-      return Promise.resolve()
-        .then(function () {
-          return fn(data === null || data === undefined ? null : JSON.parse(JSON.stringify(data)));
-        })
-        .then(function (next) {
-          var checked = jsonValue('board.update', next);
-          if ('error' in checked) throw checked.error;
-          var stored = checked.data;
-          return send('board.update', stored, base).then(function () {
-            return stored;
-          });
-        })
-        .catch(function (error) {
-          var changed = error && error.changed;
-          if (!changed) throw error;
-          if (tries >= UPDATE_TRIES) {
-            throw new Error('board.update: the data kept changing while this change was saved; it was tried ' + UPDATE_TRIES + ' times');
-          }
-          return new Promise(function (resolve) {
-            window.setTimeout(resolve, Math.random() * UPDATE_BACKOFF_MS * tries);
-          }).then(function () {
-            return attempt(changed.data, changed.updatedAt);
-          });
-        });
-    }
     return written(function () {
-      return whenInitialized().then(function () {
-        if (state.readOnly) throw new Error('board.update: this widget is read-only here');
-        return attempt(state.data, state.updatedAt);
+      return new Promise(function (resolve, reject) {
+        updates.push({ fn: fn, tries: 1, made: false, resolve: resolve, reject: reject });
+        whenInitialized().then(make);
       });
+    });
+  }
+
+  /** Makes the value of every change that no write holds yet, one after the other, and sends it. */
+  function make() {
+    if (making || halted) return;
+    var next = updates.find(function (one) {
+      return !one.made;
+    });
+    if (!next) return;
+    if (state.readOnly) return drop(updates, new Error('board.update: this widget is read-only here'));
+    var one = next;
+    if (!top) {
+      var from = newest || state;
+      top = { data: from.data, base: from.updatedAt };
+      newest = null;
+    }
+    var on = top;
+    making = true;
+    Promise.resolve()
+      .then(function () {
+        return one.fn(on.data === null || on.data === undefined ? null : JSON.parse(JSON.stringify(on.data)));
+      })
+      .then(function (value) {
+        var checked = jsonValue('board.update', value);
+        if ('error' in checked) throw checked.error;
+        // A write was refused meanwhile: every change is made again, of the newer data.
+        if (top !== on) return;
+        on.data = checked.data;
+        one.made = true;
+        if (updates.every(function (u) { return u.made; })) sendMade(on);
+      })
+      .catch(function (error) {
+        if (top !== on) return;
+        drop([one], error);
+        // The ones before it are made, and maybe still to be sent.
+        if (updates.every(function (u) { return u.made; })) sendMade(on);
+      })
+      .then(function () {
+        making = false;
+        make();
+      });
+  }
+
+  /**
+   * One write of every change without an outcome.
+   * @param {{ data: unknown, base: string | null }} on
+   */
+  function sendMade(on) {
+    var last = sent[sent.length - 1];
+    var holds = last ? last.holds : [];
+    if (updates.every(function (one) { return holds.indexOf(one) >= 0; })) return;
+    var write = { id: nextId++, data: on.data, holds: updates.slice() };
+    sent.push(write);
+    send('board.update', write.id, write.data, on.base, last && last.id).then(
+      function (updatedAt) {
+        var at = sent.indexOf(write);
+        if (at < 0) return;
+        // What it holds is stored, also what an earlier write would have.
+        sent = sent.slice(at + 1);
+        updates = updates.filter(function (one) {
+          return write.holds.indexOf(one) < 0;
+        });
+        write.holds.forEach(function (one) {
+          one.resolve(write.data);
+        });
+        newest = null;
+        if (top && typeof updatedAt === 'string') top.base = updatedAt;
+        if (!updates.length) top = null;
+        if (halted) answered();
+      },
+      function (error) {
+        var at = sent.indexOf(write);
+        if (at < 0) return;
+        sent.splice(at, 1);
+        if (error.changed) {
+          newest = error.changed;
+          halted = true;
+          top = null;
+          return answered();
+        }
+        // Only what no other write on its way holds is lost with it.
+        drop(
+          write.holds.filter(function (one) {
+            return !sent.some(function (other) {
+              return other.holds.indexOf(one) >= 0;
+            });
+          }),
+          error,
+        );
+        if (halted) return answered();
+        var before = sent[sent.length - 1];
+        // The newest one failed: the next is made of the one before it, or of what is stored.
+        if (at === sent.length) again(before ? { data: before.data, base: on.base } : null, before ? before.holds : []);
+      },
+    );
+  }
+
+  /** After a write refused for newer data: once no other is on its way, the changes left are tried again. */
+  function answered() {
+    if (sent.length) return;
+    var tries = 0;
+    updates.forEach(function (one) {
+      if (one.tries >= UPDATE_TRIES) {
+        drop([one], new Error('board.update: the data kept changing while this change was saved; it was tried ' + UPDATE_TRIES + ' times'));
+      } else tries = Math.max(tries, one.tries++);
+    });
+    window.setTimeout(function () {
+      halted = false;
+      again(null, []);
+    }, Math.random() * UPDATE_BACKOFF_MS * tries);
+  }
+
+  /**
+   * Goes on from `value`, which holds the changes in `holds`; null is what is stored now.
+   * @param {typeof top} value
+   * @param {typeof updates} holds
+   */
+  function again(value, holds) {
+    top = value;
+    updates.forEach(function (one) {
+      one.made = holds.indexOf(one) >= 0;
+    });
+    make();
+  }
+
+  /**
+   * Ends changes that are not stored.
+   * @param {typeof updates} list
+   * @param {unknown} error
+   */
+  function drop(list, error) {
+    updates = updates.filter(function (one) {
+      return list.indexOf(one) < 0;
+    });
+    list.forEach(function (one) {
+      one.reject(error);
     });
   }
 
@@ -744,6 +882,7 @@
       var copy = { text: line.text, until: timeText(line.until) };
       if (line.from !== undefined && line.from !== null) copy.from = timeText(line.from);
       if (line.due !== undefined && line.due !== null) copy.due = dayText(line.due);
+      if (line.done !== undefined && line.done !== null) copy.done = line.done;
       return copy;
     });
     return tellBoard('board.setNow', { type: 'board:now', lines: sent });
@@ -1012,13 +1151,18 @@
         asked.reject(refused);
         break;
       }
+      case 'board:set-data-waits': {
+        var held = pending.get(message.id);
+        if (held) held.wait(message.waiting === true);
+        break;
+      }
       case 'board:set-data-result': {
         var request = pending.get(message.id);
         if (!request) return;
         pending.delete(message.id);
         window.clearTimeout(request.timer);
         if (message.ok) {
-          request.resolve();
+          request.resolve(message.updatedAt);
           break;
         }
         var failure = /** @type {Error & { changed?: { data: unknown, updatedAt: string | null } }} */ (

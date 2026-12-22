@@ -58,10 +58,22 @@ board.setNow([
 
 - At most 3 lines, each one line of plain text of at most 80 characters (no markup, no link); `from` and `until` are a `Date` or an ISO time, `from` left out is "from now on", and `until` is at most 30 days ahead. Cut a long name to fit.
 - A line about something with a deadline says its day in `due`: `'2026-12-24'`, or a `Date` for the viewer's day, such as `{ text: 'Pay the rent', from, until, due: '2026-12-01' }`. Today shows what is overdue first, then what is due today, then the rest. `due` only orders the lines: nothing shows it, and the board never guesses it from the words, so the text still says "due today" or "overdue". Set it to the real deadline, or to the day by which to begin; leave it out where nothing is due (a birthday, an appointment, a forecast), and never set it to be higher up.
+- A line about something the person ticks off in the tile says in `done` how it is ticked off: which item of which list in the tile's data, and the values it gets. The line then has a round tick in Today, and a press changes the tile without opening it:
+
+  ```js
+  // The tile's data: { "items": [ { "id": "t4", "text": "Pay the rent", "done": false, "due": "2026-12-01" } ] }
+  { text: 'Due today: Pay the rent', from, until, due: '2026-12-01', done: { list: 'items', id: 't4', set: { done: true } } }
+  ```
+
+  - `list` is a list at the top of the data, `id` the item's own `id` in it (an item without one gets no tick), `set` one to five plain values: texts, numbers, `true`, `false` or `null`, never a list or an object.
+  - Where an item keeps a list of when it was done, `add` enters it there instead of `set`: `add: { done: { period: '2026-12-21', by: 'alex', at: '$today' } }, once: 'period'`. `once` names the value that no other entry has, so nothing is entered twice; `'$today'` is the day of whoever presses.
+  - Write exactly what the tile's own button writes. The tile gets the change through `board.onData` like any other, and the board takes the line away once the data holds it, whoever ticked it off and wherever.
+  - It is no code, and it reaches only this tile's data. Who may only look at a shared tile sees no tick.
+  - Leave it out where one press does not finish the matter: a birthday, an appointment, a paper that needs a new date.
 - The board shows a line while its window is open, also on days nobody opens the tile. So give each line the window in which its text is true: "tomorrow" on the day before, "today" on the day. A line from outside data (a forecast, a price) gets a short window, to the end of the day at most: if the next refresh fails, the line is not left standing.
 - Call it where the cover is drawn, once the data is known, with all of the tile's lines: a call replaces the earlier ones, and `[]` clears them. The board sends only what changed.
 - It rejects lines that break these rules, with the reason. Where the board takes no lines (a page, a public link) it resolves and nothing happens.
-- The person can hide a line; it stays away until the tile says a line with another text.
+- The person can hide a line; it stays away until the tile says a line with another text. They can also put it off until tomorrow, where its window goes on past midnight or another line of the tile about the same matter begins then; nothing changes in the tile.
 - At rest Today shows one line per tile, the one overdue or due today, else the one that ends soonest; the others show on a press.
 - The person can have a tile's lines sent to their phone as well, each when its window begins, also with the board closed.
 - So a line meant to be useful on a phone keeps a fixed text with its time ("Fold at 15:49", not a countdown such as "in 12 minutes") and a `from` at the moment it should arrive.
@@ -77,7 +89,7 @@ const lines = rain ? [{ text: `Rain from ${rain.from}`, until: rain.end }] : [];
 execFileSync(process.execPath, [BOARD_CLI, 'now', 'say', WIDGET, '-'], { input: JSON.stringify(lines) });
 ```
 
-- `bin/board now say <widget> <file|->` takes the same list as `board.setNow` (times as ISO with a time zone, `due` as a day such as `2026-12-24`) and replaces what the script said before; `[]` clears it. Not saying anything leaves the old lines standing until their `until`.
+- `bin/board now say <widget> <file|->` takes the same list as `board.setNow` (times as ISO with a time zone, `due` as a day such as `2026-12-24`, `done` as above) and replaces what the script said before; `[]` clears it. Not saying anything leaves the old lines standing until their `until`.
 - A script says only its own tile's lines, and the whole workspace at most 30 times a minute: once a run is plenty. A run of the assistant or the builder cannot; to try it, `bin/board refresh <widget>`.
 - These lines are the tile's: its owner and everyone it is shared with see them. Say nothing in them that is one person's. The page's lines and the script's are kept apart, each call replaces only its own, and a text both say shows once.
 - Outside data gets the short window, to the end of the day at most. When the refresh fails, the board takes the script's lines away by itself.

@@ -44,10 +44,11 @@ function tokens(text: string, comments: Array<[number, number]> = []): string[] 
 }
 
 /**
- * The bound on the inlined SDK's size: a little over its 44,734 bytes of 2026-12-22, when a tile could open a
- * question to the people who have it and read its open ones (1.6 KB; see the test below).
+ * The bound on the inlined SDK's size: a little over its 47,815 bytes since board.update keeps several
+ * changes in order while the hub cannot be reached, and a tile can open a question to the people who
+ * have it and read its open ones (see the test below).
  */
-const SDK_MAX_BYTES = 44_900;
+const SDK_MAX_BYTES = 48_000;
 
 describe('widget SDK source', () => {
   it('is inlined without its comment lines, and every other token is as in the file', () => {
@@ -275,7 +276,10 @@ function fakePage() {
   };
   const writes = () => posted.filter((m) => m.type === 'board:set-data');
   const flush = () => new Promise((r) => setTimeout(r, 5));
-  return { board, posted, deliver, writes, flush };
+  /** The answer timeouts that run now. */
+  const waited = () => timers.size;
+  const runOut = () => [...timers].forEach(([id, fn]) => (timers.delete(id), fn()));
+  return { board, posted, deliver, writes, flush, waited, runOut };
 }
 
 describe('board.update, board.by and board.byMe', () => {
@@ -352,6 +356,98 @@ describe('board.update, board.by and board.byMe', () => {
     expect(page.writes().at(-1)).toMatchObject({ data: { n: 1 }, base: null });
     page.deliver({ type: 'board:set-data-result', id: page.writes().at(-1)!.id, ok: true, updatedAt: 'x' });
     await expect(again).resolves.toEqual({ n: 1 });
+  });
+
+  it('makes a change of the one before it that is still on its way, and settles each with the write that stored it', async () => {
+    const page = fakePage();
+    init(page);
+    const add = (text: string) => page.board.update((data) => ({ items: [...(data.items ?? []), text] }));
+    const answer = (at: number, fields: Record<string, unknown>) => page.deliver({ type: 'board:set-data-result', id: page.writes()[at]!.id, ...fields });
+    const first = add('a');
+    await page.flush();
+    const second = add('b');
+    await page.flush();
+    const third = add('c');
+    await page.flush();
+    const [a, b, c] = page.writes();
+    expect(a).toEqual({ type: 'board:set-data', id: a!.id, data: { items: ['a'] }, base: 't1' });
+    expect(b).toEqual({ type: 'board:set-data', id: b!.id, data: { items: ['a', 'b'] }, base: 't1', after: a!.id });
+    expect(c).toEqual({ type: 'board:set-data', id: c!.id, data: { items: ['a', 'b', 'c'] }, base: 't1', after: b!.id });
+    // The first is stored; the second gave its place to the third, which holds it.
+    answer(0, { ok: true, updatedAt: 't2' });
+    await expect(first).resolves.toEqual({ items: ['a'] });
+    answer(1, { ok: false, error: 'replaced' });
+    // The third meets somebody else's change: what is not stored yet is made again, in its order.
+    answer(2, { ok: false, code: 'changed', data: { items: ['a', 'x'] }, updatedAt: 't3' });
+    await page.flush();
+    expect(page.writes()).toHaveLength(4);
+    expect(page.writes()[3]).toMatchObject({ data: { items: ['a', 'x', 'b', 'c'] }, base: 't3' });
+    expect(page.writes()[3]).not.toHaveProperty('after');
+    answer(3, { ok: true, updatedAt: 't4' });
+    await expect(second).resolves.toEqual({ items: ['a', 'x', 'b', 'c'] });
+    await expect(third).resolves.toEqual({ items: ['a', 'x', 'b', 'c'] });
+  });
+
+  it('loses only the change that was refused, not the one before it or the one after it', async () => {
+    const page = fakePage();
+    init(page);
+    const add = (n: number) => page.board.update((data) => ({ n: data.n + n }));
+    const first = add(1);
+    await page.flush();
+    const second = add(10);
+    const throws = page.board.update(() => {
+      throw new Error('no');
+    });
+    void second.catch(() => {});
+    await expect(throws).rejects.toThrow('no');
+    await page.flush();
+    expect(page.writes().map((w) => w.data)).toEqual([{ n: 2 }, { n: 12 }]);
+    page.deliver({ type: 'board:set-data-result', id: page.writes()[1]!.id, ok: false, error: 'no press', code: 'no_gesture' });
+    await expect(second).rejects.toThrow('no press');
+    const third = add(100);
+    await page.flush();
+    expect(page.writes()[2]).toMatchObject({ data: { n: 102 }, after: page.writes()[0]!.id });
+    page.deliver({ type: 'board:set-data-result', id: page.writes()[0]!.id, ok: true, updatedAt: 't2' });
+    page.deliver({ type: 'board:set-data-result', id: page.writes()[2]!.id, ok: true, updatedAt: 't3' });
+    await expect(first).resolves.toEqual({ n: 2 });
+    await expect(third).resolves.toEqual({ n: 102 });
+  });
+
+  it('keeps every change on a board that knows nothing of `after`', async () => {
+    const page = fakePage();
+    init(page);
+    const first = page.board.update((data) => ({ n: data.n + 1 }));
+    await page.flush();
+    const second = page.board.update((data) => ({ n: data.n + 1 }));
+    await page.flush();
+    page.deliver({ type: 'board:data', data: { n: 2 }, updatedAt: 't2', by: null, byMe: false });
+    page.deliver({ type: 'board:set-data-result', id: page.writes()[0]!.id, ok: true, updatedAt: 't2' });
+    page.deliver({ type: 'board:set-data-result', id: page.writes()[1]!.id, ok: false, code: 'changed', data: { n: 2 }, updatedAt: 't2' });
+    await first;
+    await page.flush();
+    expect(page.writes()[2]).toMatchObject({ data: { n: 3 }, base: 't2' });
+    page.deliver({ type: 'board:set-data-result', id: page.writes()[2]!.id, ok: true, updatedAt: 't3' });
+    await expect(second).resolves.toEqual({ n: 3 });
+  });
+
+  it('gives up on an answer after its time, but never while the board says the write waits for the hub', async () => {
+    const page = fakePage();
+    init(page);
+    const done = page.board.update(() => ({ n: 2 }));
+    void done.catch(() => {});
+    await page.flush();
+    const { id } = page.writes()[0]!;
+    expect(page.waited()).toBe(1);
+    page.deliver({ type: 'board:set-data-waits', id, waiting: true });
+    expect(page.waited()).toBe(0);
+    page.deliver({ type: 'board:set-data-waits', id, waiting: false });
+    expect(page.waited()).toBe(1);
+    page.runOut();
+    await expect(done).rejects.toThrow('board.update: the board did not answer');
+    // The next change is made of what is stored.
+    void page.board.update((data) => ({ n: data.n + 5 }));
+    await page.flush();
+    expect(page.writes()[1]).toEqual({ type: 'board:set-data', id: expect.any(Number), data: { n: 6 }, base: 't1' });
   });
 
   it('rejects at once when read-only, or when the error is not about a change; waits for the first data', async () => {
@@ -433,7 +529,7 @@ describe('board.setNow', () => {
 
   it('sends the lines once the board is there, with Dates as ISO times, and resolves on the answer', async () => {
     const page = fakePage();
-    const done = setNow(page, [{ text: 'Maya turns 30 tomorrow', from: new Date('2026-12-15T23:00:00Z'), until: new Date('2026-12-16T23:00:00Z') }, { text: 'Bin day', until: '2026-12-16T07:00:00Z', due: '2026-12-16' }, { text: 'Tax', until: '2026-12-16T07:00:00Z', due: new Date(2026, 0, 5, 23, 30) }]);
+    const done = setNow(page, [{ text: 'Maya turns 30 tomorrow', from: new Date('2026-12-15T23:00:00Z'), until: new Date('2026-12-16T23:00:00Z') }, { text: 'Bin day', until: '2026-12-16T07:00:00Z', due: '2026-12-16' }, { text: 'Tax', until: '2026-12-16T07:00:00Z', due: new Date(2026, 0, 5, 23, 30), done: { list: 'items', id: 7, set: { done: true } } }]);
     await page.flush();
     expect(said(page)).toEqual([]);
     init(page);
@@ -446,7 +542,7 @@ describe('board.setNow', () => {
         { text: 'Maya turns 30 tomorrow', from: '2026-12-15T23:00:00.000Z', until: '2026-12-16T23:00:00.000Z' },
         { text: 'Bin day', until: '2026-12-16T07:00:00Z', due: '2026-12-16' },
         // The day as the person looking has it.
-        { text: 'Tax', until: '2026-12-16T07:00:00Z', due: '2026-01-05' },
+        { text: 'Tax', until: '2026-12-16T07:00:00Z', due: '2026-01-05', done: { list: 'items', id: 7, set: { done: true } } },
       ],
     });
     page.deliver({ type: 'board:now-result', id: message!.id, ok: true });

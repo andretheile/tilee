@@ -188,6 +188,8 @@
   // person looking (board.me) is told "Your turn: Bathroom" for a turn of their name, nothing for a
   // turn of a name tied to someone else, and the line above for a turn of an untied name. Where the
   // tile does not know its people, or the person looking is unnamed, every turn says the line above.
+  // Each line says which turn it is about (`done`): a press on the board's tick for it enters the turn
+  // as "Done" here does, once, whoever presses.
   const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const KEEP_DONE = 24;
   const $ = (id) => document.getElementById(id);
@@ -318,22 +320,15 @@
 
   // A tap shows at once and is stored with board.update, which runs the change again on newer
   // data when someone else ticked meanwhile; a failure goes back to what is stored and says so.
-  // This frame's own changes go out one after another, so that they never compete with each other
-  // for the same version (and keep their order); a change someone else made meanwhile is still
-  // taken in by board.update.
-  let queue = Promise.resolve();
-  const inTurn = (send) => {
-    const sent = queue.then(send, send);
-    queue = sent.catch(() => {});
-    return sent;
-  };
+  // Several changes at once keep their order in board.update, also while the network is away; a change
+  // someone else made meanwhile is still taken in by it.
   function change(fn) {
     if (board.readOnly) return Promise.resolve();
     const next = (data) => ({ ...asObject(data), ...fn(parts(data)) });
     const own = { fn, seen: [], stored: false };
     pending.push(own);
     show();
-    return inTurn(() => board.update(next))
+    return board.update(next)
       .then((value) => {
         own.stored = true;
         if (!own.seen.includes(JSON.stringify(value))) return;
@@ -494,7 +489,7 @@
     const tieOf = (id) => tiedTo(view.people.find((p) => p.id === id)) ?? boardPerson(id)?.id ?? null;
     const lines = open
       .filter((r) => r.s.who && !(me && tieOf(r.s.who) && tieOf(r.s.who) !== me))
-      .map((r) => ({ text: plainLine(me && tieOf(r.s.who) === me ? fill(T.nowYours, { chore: r.c.name }) : fill(T.nowTurn, { chore: r.c.name, name: name(r.s.who) })), from: localDay(r.s.period), until: localDay(r.s.ends, 1), due: r.s.ends }))
+      .map((r) => ({ text: plainLine(me && tieOf(r.s.who) === me ? fill(T.nowYours, { chore: r.c.name }) : fill(T.nowTurn, { chore: r.c.name, name: name(r.s.who) })), from: localDay(r.s.period), until: localDay(r.s.ends, 1), due: r.s.ends, done: { list: 'chores', id: r.c.id, add: { done: { period: r.s.period, by: r.s.who, at: '$today' } }, once: 'period' } }))
       .map((line) => ({ ...line, until: line.until > latest ? latest : line.until }))
       .sort((a, b) => a.until - b.until)
       .slice(0, LINES);

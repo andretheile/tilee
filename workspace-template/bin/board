@@ -44,6 +44,8 @@ const USAGE = `Usage: bin/board <command>
   data get <widget>            Print the widget's data as JSON
                                <widget> may be @owner/name, a widget someone shares with the user:
                                the assistant in a chat reads it, and changes it when shared to edit
+  data undo <widget>           In an assistant's chat run, when the user asks to undo it: puts back what the
+                               widget held before its last change, if the assistant or a routine made that
   widgets                      List the widgets: title, whether they are on the board and in which
                                folder, who sees them
   now                          List the Now zone, and the lines the tiles on the board say in Today:
@@ -58,8 +60,8 @@ const USAGE = `Usage: bin/board <command>
                                characters that belongs to no tile; it replaces the one before
   now remove-note              Take the assistant's note out of Today
   now say <widget> <file|->    Inside the widget's refresh or connect script or its job: its lines in
-                               Today, a JSON list of up to 3 { "text", "from", "until", "due" } from
-                               a file or stdin, replacing the ones it said before; [] clears them
+                               Today, a JSON list of up to 3 { "text", "from", "until", "due", "done" }
+                               from a file or stdin, replacing the ones it said before; [] clears them
   routine list                 List the routines (hosted boards)
   routine add --title "<title>" --daily HH:MM[,HH:MM...] [--days mon,tue,...] --prompt "<text>" [--not-quiet]
   routine add --title "<title>" --every <minutes> --prompt "<text>" [--not-quiet]
@@ -492,6 +494,31 @@ async function dataGet(name, extra) {
   const data = res && 'data' in res ? res.data : null;
   process.stdout.write(JSON.stringify(data, null, 2) + '\n');
   if (data === null && process.stderr.isTTY) console.error(`(no data stored for "${name}" yet)`);
+}
+
+/** "Undo that", said to the assistant: the hub puts back what the widget held before the assistant's last change of it. */
+async function dataUndo(name, extra) {
+  const { shared } = dataRoute(name);
+  if (extra.length) throw usageError(`Unexpected argument "${extra[0]}".`);
+  const run = process.env.BOARD_RUN;
+  const only = 'data undo works only in a chat with the assistant, when the user asks to undo a change.';
+  if (process.env.BOARD_RUN_MODE === 'builder') throw new CliError(`This is a builder run: ${only} The user finds what a tile held before in its menu, under History.`);
+  if (!run || !/^[A-Za-z0-9_.:-]{1,128}$/.test(run)) throw new CliError(`${only} (BOARD_RUN is not set.)`);
+  let res;
+  try {
+    res = await hostedApi('POST', `/api/workspace/runs/${encodeURIComponent(run)}/undo`, JSON.stringify({ widget: name }));
+  } catch (err) {
+    const where = shared ? 'Its owner can look in its history on their board.' : "Tell the user: what the tile held before is in its menu on the board, under History, with \"Put this back\".";
+    if (err.status === 403 && err.code === 'token_not_allowed') throw new CliError(`This is a routine's run: ${only}`);
+    if (err.code === 'not_last' || err.code === 'changed') throw new CliError(`Nothing was undone: "${name}" was changed since by someone or something else, or its last change was not the assistant's. ${where}`);
+    if (err.code === 'not_kept') throw new CliError(`Nothing was undone: what "${name}" held before is no longer kept.`);
+    if (err.code === 'other_version') throw new CliError(`Nothing was undone: "${name}" held its data in another form then. ${where}`);
+    throw shared ? await sharedDataRefusal(err, name, true) : notFoundHint(err, name);
+  }
+  if (!res) throw new CliError('This board is local: it has no chat, so there is nothing to undo here. Write the data as it was with bin/board data set.');
+  console.log(`Undone: "${name}" holds again what it held before the assistant's last change. bin/board data get ${name} shows it.\n` +
+    'Say so in one sentence. The user can undo this too, under your answer.');
+  return 0;
 }
 
 function formatBytes(n) { return n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`; }
@@ -2164,16 +2191,17 @@ const MAX_TILE_LINES = 3;
 
 /**
  * `now say <widget> <file|->`: the lines a tile says in Today from its script or job, a JSON list
- * of up to three { text, from, until, due } that replaces what it said before. The hub checks them as
+ * of up to three { text, from, until, due, done } that replaces what it said before. The hub checks them as
  * it checks a page's (board.setNow): one line of plain text of at most 80 characters, until at most 30
- * days ahead, due (left out for a line without one) a day such as 2026-12-24.
+ * days ahead, due (left out for a line without one) a day such as 2026-12-24, done how the person
+ * finishes it in Today: one item of the tile's data and the values it gets (manual/cover.md).
  */
 async function nowSay(args) {
   const [name, source, ...extra] = args;
   if (!name) throw usageError('now say needs the widget whose lines these are.');
   if (name.startsWith('@')) throw new CliError(`A script says only its own tile's lines; "${name}" is someone else's.`, 2);
   requireName(name);
-  if (!source) throw usageError('now say needs a JSON file, or - to read from stdin: a list of up to 3 { "text", "from", "until", "due" }, or [] to clear.');
+  if (!source) throw usageError('now say needs a JSON file, or - to read from stdin: a list of up to 3 { "text", "from", "until", "due", "done" }, or [] to clear.');
   if (extra.length) throw usageError(`Unexpected argument "${extra[0]}". Pipe the list in with -.`);
   let text;
   if (source === '-') {
@@ -2187,7 +2215,7 @@ async function nowSay(args) {
   const label = source === '-' ? 'stdin' : source;
   let lines;
   try { lines = JSON.parse(text); } catch (err) { throw new CliError(`${label} is not valid JSON: ${err.message}`, 2); }
-  if (!Array.isArray(lines)) throw new CliError(`${label} is not a list. Send a list of up to ${MAX_TILE_LINES} { "text", "from", "until", "due" }, or [] to clear.`, 2);
+  if (!Array.isArray(lines)) throw new CliError(`${label} is not a list. Send a list of up to ${MAX_TILE_LINES} { "text", "from", "until", "due", "done" }, or [] to clear.`, 2);
   if (lines.length > MAX_TILE_LINES) throw new CliError(`A tile says at most ${MAX_TILE_LINES} lines in Today; ${label} has ${lines.length}.`, 2);
   let res;
   try {
@@ -4677,7 +4705,8 @@ async function main(argv) {
       const [sub, name, ...more] = rest;
       if (sub === 'set') return dataSet(name, more[0], more.slice(1));
       if (sub === 'get') return dataGet(name, more);
-      throw usageError(sub ? `Unknown data command "${sub}".` : 'data needs "set" or "get".');
+      if (sub === 'undo') return dataUndo(name, more);
+      throw usageError(sub ? `Unknown data command "${sub}".` : 'data needs "set", "get" or "undo".');
     }
     case 'check': return check(rest);
     case 'widgets': return widgets(rest);

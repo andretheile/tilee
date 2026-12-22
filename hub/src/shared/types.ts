@@ -3,6 +3,7 @@
 import type { ThemeTokens } from './theme.ts';
 import type { WidgetSetupStep } from './setup.ts';
 import type { DataChanges } from '@tilee/rules/data-changes';
+import { canBeSeen, itemChangeOf, type ItemChange } from '@tilee/rules/item-change';
 import type { JobAsk } from '@tilee/rules/job-ask';
 import type { RefreshWindow } from '@tilee/rules/refresh-window';
 import type { DeclaredSetting, SettingWords } from '@tilee/rules/project-settings';
@@ -201,12 +202,25 @@ const NOW_LINE_AHEAD_MS = NOW_LINE_AHEAD_DAYS * 86_400_000;
  * One line as a tile says it: `from` left out is "from now on". `due` is the day the line's matter is
  * due, for a line that has one: a day and no time, as the person's calendar has it, so that the page
  * tells by the person's own clock whether it is today or past (dueRank). It orders Today and shows nowhere.
+ * `done` is the one small change to the tile's own data that finishes the line's matter
+ * (rules/item-change.ts): with it, the line gets a tick in Today, and goes once the data says it is made.
  */
 export interface NowLineInput {
   text: string;
   from?: string;
   until: string;
   due?: string;
+  done?: ItemChange;
+}
+
+/** What the hub fills in for a line's `done`: the day of whoever presses. */
+export const NOW_LINE_WORDS = ['$today'] as const;
+
+/** A line's `done` checked and in one form; or why it is refused. */
+export function lineDoneOf(value: unknown): { change: ItemChange } | { error: string } {
+  const checked = itemChangeOf(value, NOW_LINE_WORDS);
+  if ('error' in checked || canBeSeen(checked.change)) return checked;
+  return { error: 'needs a value besides "$today", so that the board can tell when it is done' };
 }
 
 /**
@@ -221,6 +235,22 @@ export interface NowLine extends NowLineInput {
   dismissed?: true;
   /** Said by the tile's script or job, not by its page. */
   script?: true;
+  /**
+   * For a line with `done`: `open`, the person may finish it from Today; `made`, the tile's data says it
+   * is done, and it is not shown. Left out where there is nothing to press: the tile is only to look at,
+   * or the thing is not in its data (any more).
+   */
+  tick?: 'open' | 'made';
+  /** The person put it off: it is not shown before this time. */
+  later?: string;
+  /** It can be put off until this time, the person's next midnight: something of it is left to show then. */
+  tomorrow?: string;
+}
+
+/** The answer to `POST /api/now-lines/done`. */
+export interface NowDoneResponse {
+  /** What `POST /api/now-lines/undo` takes, for some minutes; null when somebody else had just done it. */
+  undo: string | null;
 }
 
 /** `GET /api/now`: the placed entries, and the lines of the tiles on the board as the person sees them in Today. */
@@ -262,7 +292,7 @@ export function nowLinesOf(value: unknown, now: number, graceMs = 0): { lines: N
   for (const [index, line] of value.entries()) {
     const which = `line ${index + 1}`;
     if (typeof line !== 'object' || line === null || Array.isArray(line)) return { error: `${which} is not { text, from, until }` };
-    const { text, from, until, due } = line as Record<string, unknown>;
+    const { text, from, until, due, done } = line as Record<string, unknown>;
     if (typeof text !== 'string' || text.trim() === '') return { error: `${which}: text is required` };
     const trimmed = text.trim();
     if (Array.from(trimmed).length > NOW_LINE_TEXT_MAX) return { error: `${which}: text may have at most ${NOW_LINE_TEXT_MAX} characters` };
@@ -275,8 +305,16 @@ export function nowLinesOf(value: unknown, now: number, graceMs = 0): { lines: N
     if (start !== null && start >= end) return { error: `${which}: from must be before until` };
     if (end > latest) return { error: `${which}: until may be at most ${NOW_LINE_AHEAD_DAYS} days ahead; the tile says the line again when it is shown later` };
     if (due !== undefined && !isDueDay(due)) return { error: `${which}: due must be a day such as 2026-12-24, or left out` };
+    const finish = done === undefined ? null : lineDoneOf(done);
+    if (finish && 'error' in finish) return { error: `${which}: done ${finish.error}` };
     if (end <= now) continue;
-    lines.push({ text: trimmed, ...(start === null ? {} : { from: new Date(start).toISOString() }), until: new Date(end).toISOString(), ...(due === undefined ? {} : { due }) });
+    lines.push({
+      text: trimmed,
+      ...(start === null ? {} : { from: new Date(start).toISOString() }),
+      until: new Date(end).toISOString(),
+      ...(due === undefined ? {} : { due }),
+      ...(finish === null ? {} : { done: finish.change }),
+    });
   }
   return { lines };
 }
@@ -1608,7 +1646,8 @@ export interface BoardResponse {
   ended?: Record<string, EndedShare>;
   /**
    * The lines the tiles on the board said (`board.setNow`) for this person, their own and shared
-   * ones, those whose time is not over, the dismissed ones marked; the page shows those whose window is open, after `board.now`.
+   * ones, those whose time is not over, the dismissed, finished and put off ones marked; the page shows
+   * those whose window is open, after `board.now`.
    */
   nowLines: NowLine[];
   /** The assistant's note at the top of Today, until its end, or null. */
@@ -2829,8 +2868,27 @@ export interface EarlierContentsResponse {
   updatedAt: string | null;
   /** The tile's `dataVersion` now. */
   dataVersion: number | null;
+  /** Who wrote what is there now, and which of `earlier` it replaced (null: none that is kept); null when that is not known. */
+  present: { writer: ContentsWriter; replaced: number | null } | null;
   /** The newest first. */
   earlier: EarlierContents[];
+}
+
+/**
+ * A tile whose contents a run changed, under the run's answer: the page says what, and offers to undo
+ * it (`POST /api/widgets/:widget/contents/undo`, or under /api/shared for somebody else's tile).
+ */
+export interface RunContents {
+  /** The tile's name, or `@owner/name` for one somebody shares with the person. */
+  tile: string;
+  /** What the run changed, with fewer names than the tile's history has; null when it cannot be told. */
+  changes: DataChanges | null;
+  /**
+   * How it stands as GET /api/chat answers, never stored: `back` while what was there before is there
+   * again, `gone` when that is no longer kept or no longer the person's to put back. Left out: it can
+   * be undone, as far as the hub knows before it is asked to.
+   */
+  stands?: 'back' | 'gone';
 }
 
 export interface RuntimeError {
@@ -3931,6 +3989,8 @@ export interface ChatMessage {
    * to read them (GET /api/playbooks).
    */
   playbooks?: string[];
+  /** On an agent's answer, a routine's report included: the tiles whose contents its run changed, at most three. */
+  contents?: RunContents[];
   /**
    * On an answer of a chat run that ended well: what the agent suggests the person would likely say
    * next (`bin/board suggest`), at most three, each one line of at most 80 characters. The page
@@ -4655,11 +4715,12 @@ export type HubEvent =
 /**
  * Messages from a widget frame to the shell. `base` is the
  * `updatedAt` a write of `board.update` was based on, null for "nothing stored"; `board.setData`
- * sends none and replaces whatever is there.
+ * sends none and replaces whatever is there. `after` names the write (its `id`) whose data this one
+ * was made of while that had no answer yet: this one goes on top of it, or in its place while it waits.
  */
 export type WidgetToShellMessage =
   | { type: 'board:ready' }
-  | { type: 'board:set-data'; id: number | string; data: unknown; base?: string | null }
+  | { type: 'board:set-data'; id: number | string; data: unknown; base?: string | null; after?: number | string }
   | { type: 'board:error'; message: string; stack?: string }
   | { type: 'board:open-link'; url: string }
   /** A press on a free spot of the tile's cover: the board opens the tile, when a person pressed it. */
@@ -4730,6 +4791,11 @@ export type ShellToWidgetMessage =
   | { type: 'board:theme'; theme: ThemeTokens }
   // `no_gesture`: the write came while the user had not just acted in the widget's frame.
   | ({ type: 'board:set-data-result'; id: number | string; ok: boolean; error?: string; code?: 'changed' | 'no_gesture' } & Partial<WidgetDataState>)
+  /**
+   * The write `id` waits because the hub cannot be reached (`waiting`), or is sent again now: the SDK
+   * gives up on an answer only while it does not wait. A hub that is only slow is never "waiting".
+   */
+  | { type: 'board:set-data-waits'; id: number | string; waiting: boolean }
   /** The answer to board:query, or why there is none. */
   | { type: 'board:query-result'; id: number | string; ok: true; result: QueryAnswer }
   | { type: 'board:query-result'; id: number | string; ok: false; error: string; code: string }

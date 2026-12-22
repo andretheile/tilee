@@ -187,7 +187,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   };
   registerSharingRoutes(app, ctx, workspaceWriteRate);
   // What a tile's data was before, for its owner, and putting it back.
-  registerContentsRoutes(app, ctx);
+  registerContentsRoutes(app, ctx, workspaceWriteRate);
   // A tile that knows its people.
   registerPeopleRoutes(app, ctx);
   // Questions to the people who have a tile.
@@ -297,7 +297,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       board,
       theme: snapshot.theme,
       widgets,
-      nowLines: boardNowLines(ctx, user, board.pinned, widgets, view === 'draft'),
+      nowLines: boardNowLines(ctx, user, board.pinned, (widget) => (Object.hasOwn(widgets, widget) ? (widgets[widget]!.shared?.access ?? 'edit') : null), view === 'draft'),
       nowNote: ctx.nowZone.note(user),
       problems: [
         ...snapshot.problems,

@@ -45,7 +45,7 @@ The board puts `window.board` into the page before any of its scripts run:
 | `board.onData(fn)` | Calls `fn(data)` once the data is known, and again after every change. `data` is `null` until something is stored. Render from here |
 | `board.data` | The data as last delivered (`undefined` before the first delivery) |
 | `board.setData(value)` | Replaces the whole data; returns a promise that rejects on failure and while `board.readOnly` is true |
-| `board.update(fn)` | Stores what `fn(data)` returns for the current data; if someone changed it meanwhile, calls `fn` again with the newer data. Use it for every change that depends on the current data |
+| `board.update(fn)` | Stores what `fn(data)` returns for the current data; if someone changed it meanwhile, calls `fn` again with the newer data. Use it for every change that depends on the current data, and call it at once: several changes keep their order, and while the network is away their promises stay open until they are stored |
 | `board.readOnly` | True where the viewer may not change the data (a shared view, a public page): hide or disable editing then |
 | `board.theme`, `board.onTheme(fn)` | The theme's values; rarely needed, as the CSS variables follow the theme by themselves. A widget shared with someone else gets their light or dark, style and text size, and the style's own accent, radius, font and colours |
 | `board.lang`, `board.locale` | The language of the page the widget is on (`"en"` or `"de"`) and its locale, such as `"de-AT"`: write numbers and dates with `Intl.*(board.locale)`. Fixed while the widget is shown; the page loads its widgets again when the person switches |

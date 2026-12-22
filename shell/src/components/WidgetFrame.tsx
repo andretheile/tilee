@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { MARK_FRAME_BURST, MARK_FRAME_GAP_MS, MARK_FRAME_WINDOW_MS, nowLinesOf, type FrameAsks, type PeopleState, type QueryAnswer, type ShellToWidgetMessage, type ThemeTokens, type TileAskRequest, type WidgetDataState } from '@tilee/hub/shared';
-import { ChangedError, HubError, type DataEntry, type DataSource } from '../client.ts';
+import { ChangedError, HubError, type DataEntry, type DataSource, type WriteHow } from '../client.ts';
 import { cameInByItself, guardFrame, ownWidgetVerdict, pressedToUse, takeKeyboard, type Evidence, type Verdict } from '../focus-guard.ts';
 import { useLabelClear } from '../float-clear.ts';
 import { frameAddress } from '../frame-address.ts';
@@ -26,10 +26,11 @@ interface FrameProps {
   tokens: ThemeTokens;
   source: DataSource;
   /**
-   * Stores new data, on top of `base` when board.update sent one. Null when
-   * the widget is read-only here.
+   * Stores new data, on top of `base` when board.update sent one; `how` says which earlier write of
+   * this frame it holds too, and hears whether it waits for the hub. Null when the widget is
+   * read-only here.
    */
-  write: ((data: unknown, base?: string | null) => Promise<unknown>) | null;
+  write: ((data: unknown, base?: string | null, how?: WriteHow) => Promise<string>) | null;
   /**
    * Who is looking, to tell the widget whether the last change was theirs (`byMe`). The widget is
    * never told who it is, unless the tile knows its people (`people`). Null for
@@ -272,6 +273,8 @@ function WidgetDocument({
   const initialized = useRef(false);
   /** The version a refused board.update may try again on without a new gesture, and since when. */
   const retryOn = useRef<{ base: string | null; at: number } | null>(null);
+  /** The frame's last write, for the next one that was made of it (`after`). */
+  const lastWrite = useRef<{ id: number | string; done: Promise<string> } | null>(null);
   /** board:init is sent once per frame instance; later board:ready messages are ignored. */
   const answeredReady = useRef(false);
   const loads = useRef(0);
@@ -470,10 +473,20 @@ function WidgetDocument({
             );
             break;
           }
-          const written = 'base' in message ? store(message.data, message.base ?? null) : store(message.data);
+          // A press lets through the writes made with it and no other: each is taken here at once, with
+          // its data, also when it then waits for the hub.
+          const { id } = message;
+          const last = lastWrite.current;
+          const written = store(message.data, 'base' in message ? (message.base ?? null) : undefined, {
+            ...(last && message.after === last.id ? { after: last.done } : {}),
+            waits: (waiting) => post({ type: 'board:set-data-waits', id, waiting }),
+          });
+          lastWrite.current = { id, done: written };
           written.then(
-            (updatedAt) => post({ type: 'board:set-data-result', id: message.id, ok: true, ...(typeof updatedAt === 'string' ? { updatedAt } : {}) }),
+            (updatedAt) => post({ type: 'board:set-data-result', id: message.id, ok: true, updatedAt }),
             (error: unknown) => {
+              // Nobody is there any more to try again, or to say it.
+              if (!active) source.changeLost?.(dataKey, error);
               // Someone else changed it meanwhile: board.update tries again on what is stored now.
               if (error instanceof ChangedError) retryOn.current = { base: error.current.updatedAt, at: Date.now() };
               post({

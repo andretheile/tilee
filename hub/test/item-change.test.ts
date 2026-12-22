@@ -71,6 +71,12 @@ describe('the form of a change', () => {
     expect(({} as Record<string, unknown>).done).toBeUndefined();
   });
 
+  it('takes a value named "error" like any other', () => {
+    const set = { list: 'devices', id: 'a', set: { error: 'none' } };
+    const add = { list: 'devices', id: 'a', add: { log: { error: 'none' } } };
+    expect([itemChangeOf(set), itemChangeOf(add)]).toEqual([{ change: set }, { change: add }]);
+  });
+
   it('takes a number as an id, words of any script as names, and only the words allowed', () => {
     expect(change({ list: 'aufgaben', id: 7, set: { erledigt: true, fällig: null, preis: 2.5, wort: '$5' } })).toEqual({ list: 'aufgaben', id: '7', set: { erledigt: true, fällig: null, preis: 2.5, wort: '$5' } });
     expect(itemChangeOf({ list: 'a', id: 'b', set: { on: '$today' } }, [])).toHaveProperty('error');

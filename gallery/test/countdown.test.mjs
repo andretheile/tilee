@@ -6,9 +6,12 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { renderStarter, starterExample } from '../render.mjs';
 import { nowLinesOf } from '../../hub/src/shared/types.ts';
-import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
+import { closeBrowser, NOW, openBoard, pressed, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
+
+/** How a line of Today says that its milestone is done. */
+const ticked = (id) => ({ list: 'milestones', id, set: { done: true } });
 
 const view = (board) =>
   board.frame('w').evaluate(() => ({
@@ -71,9 +74,9 @@ describe('the countdown starter on a board', () => {
       // The passports were due on 24 November: overdue from the day after, for 30 days from today at
       // most. Travel insurance is due on 11 December. Midnight in Berlin is 23:00 UTC the day before.
       assert.deepEqual(lines, [
-        { text: 'Overdue: Check passports are still valid', from: '2026-11-24T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z', due: '2026-11-24' },
-        { text: 'Due today: Travel insurance', from: '2026-12-10T23:00:00.000Z', until: '2026-12-11T23:00:00.000Z', due: '2026-12-11' },
-        { text: 'Overdue: Travel insurance', from: '2026-12-11T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z', due: '2026-12-11' },
+        { text: 'Overdue: Check passports are still valid', from: '2026-11-24T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z', due: '2026-11-24', done: ticked('m3') },
+        { text: 'Due today: Travel insurance', from: '2026-12-10T23:00:00.000Z', until: '2026-12-11T23:00:00.000Z', due: '2026-12-11', done: ticked('m4') },
+        { text: 'Overdue: Travel insurance', from: '2026-12-11T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z', due: '2026-12-11', done: ticked('m4') },
       ]);
       assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
       // Ticked: its line goes at once.
@@ -84,6 +87,23 @@ describe('the countdown starter on a board', () => {
       await board.frame('w').evaluate(() => board.setData({ title: 'Trip', date: '2027-03-01', milestones: [{ id: 'a', text: 'Visa', date: '2027-01-15', done: false }, { id: 'b', text: 'Pack', done: false }] }));
       await until(async () => JSON.stringify(await lastSaid()) === '[]', { message: 'no lines' });
       assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('takes a press on the board\'s tick for a line as its own tick', async (t) => {
+    const data = starterExample('countdown', 'en', { today: TODAY, now: NOW });
+    const board = await openBoard({ w: { html: renderStarter('countdown', 'en'), data, view: 'cover', width: 270, height: 254 } });
+    if (!board) return t.skip('no Chromium');
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      const [line] = (await board.log()).now.at(-1).lines;
+      const after = pressed(data, line.done);
+      assert.deepEqual(after, { ...data, milestones: data.milestones.map((m) => (m.id === 'm3' ? { ...m, done: true } : m)) });
+      await board.frame('w').evaluate((next) => board.setData(next), after);
+      await until(async () => (await board.log()).now.at(-1).lines.every((one) => one.text !== line.text), { message: 'its line gone' });
+      assert.equal(await board.frame('w').evaluate(() => document.querySelector('#list .check[data-id="m3"]').getAttribute('aria-checked')), 'true');
     } finally {
       await board.close();
     }
@@ -230,10 +250,10 @@ describe('the countdown starter on a board', () => {
       await board.shell(() => window.fakeShell.hold(true));
       await board.locator('w').getByRole('checkbox', { name: 'Book the flights' }).click();
       await board.locator('w').getByRole('checkbox', { name: 'Book a hotel' }).click();
-      // Both show at once; one write is on its way, the other waits in the frame behind it.
+      // Both show at once, and both are with the board, the second made of the first.
       assert.equal(await ticked('Book the flights'), 'true');
       assert.equal(await ticked('Book a hotel'), 'true');
-      await until(async () => (await board.shell(() => window.fakeShell.queued())) === 1, { message: 'one write on its way' });
+      await until(async () => (await board.shell(() => window.fakeShell.queued())) === 2, { message: 'both writes on their way' });
       await board.shell(() => window.fakeShell.release());
       await until(async () => (await board.stored()).milestones.every((m) => m.done), { message: 'both ticks stored' });
       assert.equal((await board.log()).refused, 0, 'neither competed with the other for the same version');

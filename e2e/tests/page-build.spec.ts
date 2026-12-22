@@ -2,7 +2,7 @@
 // build of the page (a copy of the built page whose index.html differs); the open page hears the new
 // build's id when its event stream connects again, shows a notice that asks for a reload, at its foot
 // and in an open dialog, and "Reload" loads the new page. When its tab comes back into view it
-// reloads by itself, unless a dialog is open or something typed waits unsent.
+// reloads by itself, unless a dialog is open, something typed waits unsent, or a tile's change waits.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -12,7 +12,7 @@ import { expect, test } from '../support/browser.ts';
 import { FakeRunner } from '../support/fake-runner.ts';
 import { ROOT, startRestartableHub } from '../support/hub.ts';
 import { openSetting } from '../support/menu.ts';
-import { boardFiles, isSamePage, markPage, PASSWORD, skipFirstVisit } from '../support/server.ts';
+import { boardFiles, isSamePage, markPage, PASSWORD, pinned, skipFirstVisit, WRITER_HTML } from '../support/server.ts';
 
 const agent = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription' as const, expiresAt: null, detail: '' };
 const NOTICE = 'Tilee was updated. Reload this page to go on with the new version.';
@@ -49,7 +49,7 @@ async function hideAndShow(page: Page): Promise<void> {
 }
 
 /** A hub with one account, its board, a workspace with a signed-in agent, and a page open on the board. */
-async function openBoard(browser: import('@playwright/test').Browser) {
+async function openBoard(browser: import('@playwright/test').Browser, files = boardFiles(1)) {
   const hub = await startRestartableHub();
   const code = hub.admin('invite').split('/').at(-1);
   const accept = await fetch(`${hub.url}/api/invites/${code}/accept`, {
@@ -60,7 +60,7 @@ async function openBoard(browser: import('@playwright/test').Browser) {
   expect(accept.status).toBe(201);
   skipFirstVisit(hub, 'vera');
   const runner = new FakeRunner(hub.direct, hub.admin('workspace-token', 'vera'));
-  await runner.commit('Initial board', boardFiles(1));
+  await runner.commit('Initial board', files);
   await runner.connect();
   await runner.reportAgents({ claude: agent });
   /** The workspace connects again, as its runner does after the hub's restart. */
@@ -162,6 +162,37 @@ test('a page that is old reloads by itself when its tab comes back into view, un
     await expect.poll(() => isSamePage(page).catch(() => false)).toBe(false);
     await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
     await expect(page.getByTestId('page-outdated')).toHaveCount(0);
+  } finally {
+    await close();
+  }
+});
+
+test('a page that is old does not reload by itself while a change of a tile waits for the hub', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { hub, page, close } = await openBoard(browser, {
+    ...boardFiles(1),
+    'board.json': JSON.stringify({ version: 1, title: 'Snapshot board 1', pinned: [{ widget: 'writer', x: 0, y: 0, w: 4, h: 3 }] }),
+    'widgets/writer/index.html': WRITER_HTML,
+    'widgets/writer/widget.json': JSON.stringify({ version: 1, title: 'Writer', size: { w: 4, h: 3 } }),
+  });
+  try {
+    await markPage(page);
+    await update(hub, page, anotherBuild('build-four'));
+    await expect(page.locator('.outdated-banner')).toContainText(NOTICE);
+    await page.route('**/api/data/**', (route) => route.abort());
+    const tile = page.locator(pinned('writer'));
+    await tile.locator('iframe').contentFrame().getByRole('button', { name: 'Write' }).click();
+    await expect(tile.getByTestId('tile-changes-wait')).toBeVisible();
+    await hideAndShow(page);
+    await page.waitForTimeout(500);
+    expect(await isSamePage(page)).toBe(true);
+
+    // Once it is stored, the page may.
+    await page.unrouteAll();
+    await expect(tile.locator('iframe').contentFrame().locator('#value')).toHaveText('43', { timeout: 20_000 });
+    await expect(tile.getByTestId('tile-changes-wait')).toHaveCount(0);
+    await hideAndShow(page);
+    await expect.poll(() => isSamePage(page).catch(() => false)).toBe(false);
   } finally {
     await close();
   }

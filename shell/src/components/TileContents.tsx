@@ -1,0 +1,292 @@
+// "Contents" in a tile's history: what was in it before its last changes, newest first, each with when,
+// who and what changed, and "Put this back". The hub keeps it (hub/src/earlier-data.ts), so it is there
+// without a workspace and while one sleeps. The page never gets the contents themselves, only what
+// changed; and nobody but the tile's owner gets even that.
+//
+// A line stands for what the tile held from then on; the first is what it holds now. Putting one back
+// is a change as any other and has a line of its own, so it asks nothing first, except for contents of
+// another form than the tile reads now.
+
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { EARLIER_CONTENTS_DAYS, EARLIER_CONTENTS_PER_TILE, type ContentsWriter, type EarlierContents, type EarlierContentsResponse } from '@tilee/hub/shared';
+import { errorSentence, HubError, type BoardClient } from '../client.ts';
+import { changeLine, writerWords } from '../contents-words.ts';
+import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { formatNumber, t } from '../i18n/index.ts';
+import { savedAt } from '../restored.ts';
+import { AlertIcon, SpinnerIcon } from './icons.tsx';
+
+/** This many lines show at first; the rest on a press, so that how the tile is built is not far below. */
+const SHOWN = 5;
+
+/** What a tile held from `at` on. `made`: the change that made it so, where that is known. */
+interface Held {
+  /** Its id, to put it back; null for what the tile holds now. */
+  id: number | null;
+  at: string;
+  writer: ContentsWriter | null;
+  made: EarlierContents['change'] | null;
+  otherVersion: boolean;
+}
+
+const sameWriter = (a: ContentsWriter, b: ContentsWriter): boolean => a.kind === b.kind && a.own === b.own && a.by?.id === b.by?.id;
+
+/** Whether `change` is what made contents that `writer` stored at `at`: a script's data may have come again since, which the hub does not keep. */
+function madeBy(change: EarlierContents['change'] | undefined, at: string, writer: ContentsWriter): boolean {
+  if (!change || !sameWriter(change.writer, writer)) return false;
+  return (writer.kind !== 'script' && writer.kind !== 'push') || Math.abs(Date.parse(at) - Date.parse(change.until)) < 1000;
+}
+
+function heldOf({ updatedAt, present, earlier }: EarlierContentsResponse): Held[] {
+  const now: Held[] =
+    updatedAt === null
+      ? []
+      : [{ id: null, at: updatedAt, writer: present?.writer ?? null, made: earlier.find((e) => e.id === present?.replaced)?.change ?? null, otherVersion: false }];
+  return [
+    ...now,
+    ...earlier.map((e, i): Held => {
+      const change = earlier[i + 1]?.change;
+      return { id: e.id, at: e.storedAt, writer: e.writer, made: change && madeBy(change, e.storedAt, e.writer) ? change : null, otherVersion: e.otherVersion };
+    }),
+  ];
+}
+
+export function TileContents({ name, title, client }: { name: string; title: string; client: BoardClient }) {
+  const state = useSyncExternalStore(client.subscribe, client.getState);
+  const now = useNow();
+  const section = useRef<HTMLElement>(null);
+  const [all, setAll] = useState(false);
+  const [sending, setSending] = useState<number | null>(null);
+  /** The contents of another form that wait for a second yes. */
+  const [asking, setAsking] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState<'asks' | 'sends' | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  /** Where the focus goes back to when a question is cancelled. */
+  const [refocus, setRefocus] = useState<string | null>(null);
+
+  useEffect(() => {
+    void client.openWidgetContents(name);
+    return () => client.closeWidgetContents(name);
+  }, [client, name]);
+
+  useEffect(() => {
+    if (!refocus) return;
+    section.current?.querySelector<HTMLElement>(refocus)?.focus();
+    setRefocus(null);
+  }, [refocus]);
+
+  const view = state.widgetContents?.name === name ? state.widgetContents : null;
+  const data = view?.data ?? null;
+  const held = data ? heldOf(data) : [];
+  const shown = all ? held : held.slice(0, SHOWN);
+
+  const putBack = async (one: Held, otherVersion: boolean) => {
+    if (one.id === null || !data?.updatedAt) return;
+    setSending(one.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await client.putBackContents(name, one.id, data.updatedAt, otherVersion);
+      setAsking(null);
+      setNotice(t('Put back what was there on {time}.', { time: savedAt(Date.parse(one.at), now) }));
+    } catch (failure) {
+      const code = failure instanceof HubError ? failure.code : '';
+      if (code === 'other_version') setAsking(one.id);
+      else {
+        setAsking(null);
+        setError(
+          code === 'changed'
+            ? t('The tile changed just now, so nothing was put back. The list below is up to date again.')
+            : code === 'not_kept'
+              ? t('What was there before is no longer kept.')
+              : errorSentence(failure),
+        );
+      }
+    } finally {
+      await client.loadWidgetContents();
+      setSending(null);
+    }
+  };
+
+  const deleteAll = async () => {
+    setDeleting('sends');
+    setError(null);
+    setNotice(null);
+    try {
+      await client.deleteWidgetContents(name);
+      setNotice(t('The earlier contents are deleted.'));
+    } catch (failure) {
+      setError(errorSentence(failure));
+    } finally {
+      setDeleting(null);
+    }
+  };
+
+  return (
+    <section className="widget-history-part tile-contents" ref={section} aria-labelledby="widget-history-contents" data-testid="history-contents">
+      <div>
+        <h3 className="settings-heading" id="widget-history-contents">
+          {t('Contents')}
+        </h3>
+        <p className="dialog-lead">{t('What was in this tile before. Putting something back is a change of its own, which you can undo here too.')}</p>
+      </div>
+      {notice && (
+        <p className="panel-notice" data-tone="muted" role="status">
+          {notice}
+        </p>
+      )}
+      {(error ?? (data ? view?.error : null)) && (
+        <p className="panel-notice" data-tone="danger" role="alert">
+          {error ?? view?.error}
+        </p>
+      )}
+      {!data ? (
+        <p className="panel-empty" role={view?.error ? 'alert' : undefined}>
+          {view?.error ?? t('Loading the history…')}
+        </p>
+      ) : data.earlier.length === 0 ? (
+        <p className="panel-empty">{t('Nothing earlier is kept. Once something in this tile changes, what was there before is here.')}</p>
+      ) : (
+        <ol className="commits" aria-label={t('Contents of “{title}”', { title })}>
+          {shown.map((one) => (
+            <HeldLine
+              key={one.id ?? 'now'}
+              one={one}
+              now={now}
+              acting={state.actor !== null}
+              sending={sending}
+              asking={asking !== null && asking === one.id}
+              onPutBack={(yes) => (one.otherVersion && !yes ? setAsking(one.id) : void putBack(one, yes))}
+              onCancel={() => {
+                setAsking(null);
+                setRefocus(`[data-contents="${one.id}"] .commit-restore`);
+              }}
+            />
+          ))}
+        </ol>
+      )}
+      {held.length > SHOWN && !all && (
+        <div>
+          <button type="button" className="button button-small" onClick={() => setAll(true)}>
+            {t('Show {n} more|Show {n} more', { n: held.length - SHOWN })}
+          </button>
+        </div>
+      )}
+      <p className="dialog-lead">
+        {t('Kept for {days} days, at most {n} changes. What is in your workspace’s database is not part of this.', {
+          days: formatNumber(EARLIER_CONTENTS_DAYS),
+          n: EARLIER_CONTENTS_PER_TILE,
+        })}
+      </p>
+      {deleting !== null ? (
+        <div className="commit-confirm" role="group" aria-label={t('Delete earlier contents')}>
+          <p>{t('Delete all earlier contents of “{title}”? What is in the tile now stays. This cannot be undone.', { title })}</p>
+          <div className="commit-confirm-actions">
+            <button type="button" className="button button-danger" disabled={deleting === 'sends'} onClick={() => void deleteAll()}>
+              {t('Delete earlier contents')}
+            </button>
+            <button
+              type="button"
+              className="button"
+              // The question takes the focus that its button had, on the answer that deletes nothing.
+              autoFocus
+              onClick={() => {
+                setDeleting(null);
+                setRefocus('.history-delete');
+              }}
+            >
+              {t('Cancel')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        data &&
+        data.earlier.length > 0 && (
+          <div>
+            <button type="button" className="button button-small history-delete" onClick={() => setDeleting('asks')}>
+              {t('Delete earlier contents')}
+            </button>
+          </div>
+        )
+      )}
+    </section>
+  );
+}
+
+interface LineProps {
+  one: Held;
+  now: number;
+  /** Several people manage this account: who of them changed it is not told. */
+  acting: boolean;
+  sending: number | null;
+  asking: boolean;
+  onPutBack: (yes: boolean) => void;
+  onCancel: () => void;
+}
+
+function HeldLine({ one, now, acting, sending, asking, onPutBack, onCancel }: LineProps) {
+  const { id, at, writer, made } = one;
+  const who = writer && !(acting && writer.own && writer.kind === 'person') ? writerWords(writer) : '';
+  const what = made?.putBack
+    ? t('Back to what was there on {time}', { time: savedAt(Date.parse(made.putBack), now) })
+    : made
+      ? changeLine(made.changes)
+      : id === null
+        ? t('What is in it now')
+        : t('Earlier contents');
+  return (
+    <li className="commit" data-current={id === null || undefined} data-contents={id ?? 'now'}>
+      <span className="commit-rail" aria-hidden="true" />
+      <div className="commit-body">
+        <p className="commit-message">{what}</p>
+        <p className="commit-meta">
+          <time dateTime={at} title={fullTime(at)}>
+            {relativeTime(at, now)}
+          </time>
+          {who && (
+            <>
+              <span aria-hidden="true"> · </span>
+              <span>{who}</span>
+            </>
+          )}
+        </p>
+        {asking && (
+          <div className="commit-confirm" role="group" aria-label={t('Put this back')}>
+            <p className="commit-data-note">
+              <AlertIcon size={13} />
+              <span>{t('What was there before has another form than the tile reads now. It may not show it correctly.')}</span>
+            </p>
+            <div className="commit-confirm-actions">
+              <button type="button" className="button" autoFocus disabled={sending !== null} onClick={() => onPutBack(true)}>
+                {sending === id && <SpinnerIcon size={13} />}
+                {t('Put it back all the same')}
+              </button>
+              <button type="button" className="button" onClick={onCancel}>
+                {t('Cancel')}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="commit-side">
+        {id === null ? (
+          <span className="badge">{t('Now#contents')}</span>
+        ) : (
+          !asking && (
+            <button
+              type="button"
+              className="button button-small commit-restore"
+              disabled={sending !== null}
+              aria-label={t('Put this back: {time}', { time: fullTime(at) })}
+              onClick={() => onPutBack(false)}
+            >
+              {sending === id && <SpinnerIcon size={13} />}
+              {t('Put this back')}
+            </button>
+          )
+        )}
+      </div>
+    </li>
+  );
+}

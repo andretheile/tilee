@@ -19,7 +19,7 @@ import {
   type TilePeople,
   type WidgetRoutine,
 } from '@tilee/hub/shared';
-import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState } from '../client.ts';
+import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState, type WriteHow } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { initials } from './people.ts';
@@ -347,7 +347,8 @@ export function Tile(props: TileProps) {
       site={info.site}
       access={info.shared.access}
       viewer={board.user}
-      write={info.shared.access === 'edit' ? (data, base) => client.putData(name, data, base) : undefined}
+      changesWait={client.getState().waitingTiles.includes(name)}
+      write={info.shared.access === 'edit' ? (data, base, how) => client.putData(name, data, base, how) : undefined}
       people={info.people}
       onPeopleAnswer={(answer) => client.answerPeople(name, answer)}
       myName={client.getState().me?.name ?? null}
@@ -462,7 +463,8 @@ function OwnTile({
   const trigger = lastRefresh(triggers, name);
   const strips = info ? tileStrips({ info, board, onHub: onHub === true, runsAt, jobRunning, routineError, trigger }) : null;
   // A tile with a strip under its bar has something to tell the person: never collapsed by itself.
-  const telling = strips !== null && stripShown(strips);
+  const changesWait = client.getState().waitingTiles.includes(name);
+  const telling = changesWait || (strips !== null && stripShown(strips));
   // The owner asks the people it is shared with by name. Never for a page account the person acts for,
   // and not on a wall (wall.ts), where whoever stands in front of it would ask or answer for its account.
   const named = Boolean(audience && (audience.persons?.length || audience.lists.length > 0));
@@ -646,6 +648,7 @@ function OwnTile({
         </p>
       )}
       {job && <JobStrip widget={name} client={client} />}
+      {changesWait && <ChangesWait />}
       {server && !wall && <TileAsks client={client} dataKey={name} title={title} asking={asking} onAsking={setAsking} />}
       {routineProblem && (
         <div className="tile-refresh-error" role="alert">
@@ -696,7 +699,7 @@ function OwnTile({
               title={title}
               tokens={tokens}
               source={client}
-              write={(data, base) => client.putData(name, data, base)}
+              write={(data, base, how) => client.putData(name, data, base, how)}
               viewer={board.mode === 'server' ? board.user : null}
               people={info.people !== undefined}
               asks={server ? frameAsks : undefined}
@@ -722,7 +725,7 @@ function OwnTile({
       )}
       {pushOpen && <PushAddressDialog name={name} title={title} client={client} onClose={() => setPushOpen(false)} />}
       {historyOpen && (
-        <WidgetHistoryDialog name={name} title={title} client={client} online={reachable} onClose={() => setHistoryOpen(false)} onPush={embed || site ? undefined : () => setPushOpen(true)} />
+        <WidgetHistoryDialog name={name} title={title} client={client} online={reachable} onClose={() => setHistoryOpen(false)} onPush={embed || site ? undefined : () => setPushOpen(true)} contents={!embed && !site} />
       )}
       {jobsFrom && <JobsWindow anchor={jobsFrom} widget={name} title={title} client={client} online={reachable} onClose={() => setJobsFrom(null)} />}
       {playbookOpen && <PlaybookDialog widget={name} title={title} client={client} onClose={() => setPlaybookOpen(false)} />}
@@ -763,6 +766,15 @@ export function TileLine({ name, board, tokens, client }: { name: string; board:
   );
 }
 
+/** Under a tile's bar while a change made in it waits, because the hub cannot be reached. */
+function ChangesWait() {
+  return (
+    <p className="tile-needs-workspace" role="status" data-testid="tile-changes-wait">
+      {t('Your changes are waiting for the network. Keep this page open.')}
+    </p>
+  );
+}
+
 interface SharedTileProps {
   /** The person's own board, where questions about the tile reach them and an editor may ask one. */
   client: BoardClient;
@@ -791,7 +803,9 @@ interface SharedTileProps {
   /** What the user may do with its data; view when left out. */
   access?: ShareAccess;
   /** Stores data for an editor; left out, the widget is read-only. */
-  write?: (data: unknown, base?: string | null) => Promise<unknown>;
+  write?: (data: unknown, base?: string | null, how?: WriteHow) => Promise<string>;
+  /** A change made in it waits, because the hub cannot be reached. */
+  changesWait?: boolean;
   /** The user looking, so that the widget can be told whether a change was theirs. */
   viewer?: string | null;
   /** The tile knows its people and the user is one of them; until they answered, the step that asks them. */
@@ -841,6 +855,7 @@ export function SharedTile({
   place,
   access = 'view',
   write,
+  changesWait = false,
   viewer = null,
   folderCover,
   places = [],
@@ -866,7 +881,8 @@ export function SharedTile({
   const [asking, setAsking] = useState<AskStart | null>(null);
   const asks = useAsks(client, dataKey);
   const frameAsks = useFrameAsks(asks, mayAsk);
-  const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed && (wall || !asks.some(waitsForMe)));
+  // While its changes or a question wait it says so under its bar: not collapsed by itself (as in OwnTile).
+  const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed && !changesWait && (wall || !asks.some(waitsForMe)));
   const collapsed = collapse?.collapsed === true;
   // In the phone's column (OwnTile says how).
   const bodyFit: BodyFit = embed || site ? 'full' : framed ? 'frame' : 'card';
@@ -911,6 +927,7 @@ export function SharedTile({
         {embed && <EmbedNote embed={embed} />}
         {place}
       </TileBar>
+      {changesWait && <ChangesWait />}
       {!wall && <TileAsks client={client} dataKey={dataKey} title={title} asking={asking} onAsking={setAsking} />}
       <div className="tile-body" ref={fit.ref} data-fit={zone === 'pinned' ? bodyFit : undefined} inert={collapsed}>
           {embed ? (

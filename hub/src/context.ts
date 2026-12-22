@@ -22,6 +22,7 @@ import type { ConnectHub } from './connects.ts';
 import type { LoginHub } from './logins.ts';
 import type { ModelSettings } from './models.ts';
 import type { NowLines, NowZone, TileLines } from './now.ts';
+import type { FinishedLines } from './now-done.ts';
 import type { InvitationHub } from './invitations.ts';
 import type { OnboardingHub } from './onboarding.ts';
 import type { OperatorTexts } from './operator-texts.ts';
@@ -276,6 +277,8 @@ export interface HubContext {
   nowLines: NowLines;
   /** The lines a person's own tiles say for Now from a script or a job: the tile's. */
   tileLines: TileLines;
+  /** What people finished from Today a moment ago, so that they can undo it; in memory. */
+  finishedLines: FinishedLines;
   /** Null in local mode. */
   server: ServerParts | null;
   /** The worker threads of the hub's heavy work beside its main loop. */

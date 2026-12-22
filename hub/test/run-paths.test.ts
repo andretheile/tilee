@@ -57,6 +57,10 @@ describe('the paths a run\'s token may use', () => {
   it('a run may still use what bin/board asks for its kind', () => {
     expect(runTokenMay('assistant', 'PUT', '/api/data/todo')).toBe(true);
     expect(runTokenMay('assistant', 'POST', '/api/workspace/runs/run_1/suggestion')).toBe(true);
+    // "Undo that" is for a chat with the assistant; a routine's and a builder's run undo nothing.
+    expect(MODES.map((mode) => runTokenMay(mode, 'POST', '/api/workspace/runs/run_1/undo'))).toEqual([false, true, false]);
+    expect(runTokenMay('assistant', 'GET', '/api/workspace/runs/run_1/undo')).toBe(false);
+    for (const mode of MODES) for (const path of ['/api/widgets/todo/contents', '/api/widgets/todo/contents/undo', '/api/shared/ann/todo/contents/undo']) expect(runTokenMay(mode, 'POST', path)).toBe(false);
     expect(runTokenMay('assistant', 'POST', '/api/workspace/refresh/todo')).toBe(false);
     expect(runTokenMay('builder', 'POST', '/api/workspace/refresh/todo')).toBe(true);
     expect(runTokenMay('builder', 'GET', '/api/workspace/secrets')).toBe(true);

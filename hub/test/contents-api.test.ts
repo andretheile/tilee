@@ -7,7 +7,8 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { actEnv } from '../src/mcp-act.ts';
 import { createHub } from '../src/hub.ts';
-import type { EarlierContentsResponse, HubEvent, PostMessageResponse, PutDataResponse, Routine } from '../src/shared/types.ts';
+import type { ChatMessage, ChatResponse, EarlierContentsResponse, HubEvent, PostMessageResponse, PutDataResponse, Routine } from '../src/shared/types.ts';
+import { exportAccountArchive } from '../src/workspace-archive.ts';
 import { boardFiles, copyFixture, removeTempDirs, tempDir, testConfig, type EventStream } from './helpers.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
@@ -357,6 +358,192 @@ describe('undoing what a run changed', () => {
   });
 });
 
+/** The last answer in `as`' chat, as the page gets it. */
+const answered = async (as = 'alice', conversation = 'assistant'): Promise<ChatMessage> => {
+  const res = await world.api<ChatResponse>('GET', `/api/chat?conversation=${conversation}`, { as });
+  return res.body.messages.filter((m) => m.role === 'agent').at(-1)!;
+};
+const changed = (added: string[], removed: string[]) => ({
+  lists: [{ list: 'items', ...(added.length ? { added: { count: added.length, names: added } } : {}), ...(removed.length ? { removed: { count: removed.length, names: removed } } : {}) }],
+  other: false,
+});
+
+describe('what an answer says its run changed', () => {
+  it('a tile and what changed, that it was put back, and that nothing is kept any more', async () => {
+    await put({ as: 'alice' }, items('Flour'));
+    const { run, token } = await chatRun();
+    await put(bearer(token), items('Milk'));
+    await put(bearer(token), items('Milk'));
+    await end(run);
+    expect((await answered()).contents).toEqual([{ tile: 'todo', changes: changed(['Milk'], ['Flour']) }]);
+    expect((await undo(run)).status).toBe(200);
+    expect((await answered()).contents).toMatchObject([{ tile: 'todo', stands: 'back' }]);
+    // Changed since: it was not put back any more, and the press says why it cannot be.
+    await put({ as: 'alice' }, items('Bread'));
+    expect((await answered()).contents![0]!.stands).toBeUndefined();
+    expect((await world.api('DELETE', '/api/widgets/todo/contents', { as: 'alice' })).status).toBe(200);
+    expect((await answered()).contents).toMatchObject([{ tile: 'todo', stands: 'gone' }]);
+  });
+
+  it('nothing where nothing changed in the end, nor for a tile that was empty', async () => {
+    const first = await chatRun();
+    await put(bearer(first.token), items('Milk'));
+    await end(first.run);
+    expect(await answered()).not.toHaveProperty('contents');
+    const second = await chatRun();
+    await put(bearer(second.token), items('Bread'));
+    await put(bearer(second.token), items('Milk'));
+    await end(second.run);
+    expect(await answered()).not.toHaveProperty('contents');
+  });
+
+  it('three tiles at most, with three names of each kind of change', async () => {
+    const names = ['one', 'two', 'three', 'four'];
+    await upload('alice', boardFiles(Object.fromEntries(names.flatMap((n) => [[`widgets/${n}/index.html`, '<p></p>'], [`widgets/${n}/widget.json`, JSON.stringify({ version: 1, title: n })]]))));
+    for (const n of names) await put({ as: 'alice' }, items(), `/api/data/${n}`);
+    const { run, token } = await chatRun();
+    for (const n of names) await put(bearer(token), items('a', 'b', 'c', 'd', 'e'), `/api/data/${n}`);
+    await end(run);
+    const { contents } = await answered();
+    expect(contents!.map((c) => c.tile)).toEqual(['one', 'two', 'three']);
+    expect(contents![0]!.changes).toEqual({ lists: [{ list: 'items', added: { count: 5, names: ['a', 'b', 'c'] } }], other: false });
+  });
+
+  it('also when the run failed without a word, when its report is a routine’s, and in the builder’s chat', async () => {
+    await put({ as: 'alice' }, items('Flour'));
+    const failed = await chatRun();
+    await put(bearer(failed.token), items('Milk'));
+    await world.api('POST', `/api/workspace/runs/${failed.run}/events`, { token: 'alice', body: { events: [{ type: 'end', ok: false, text: '', error: { kind: 'crash', message: 'It broke.' }, commit: null }] } });
+    expect(await answered()).toMatchObject({ text: 'I changed what is in a tile.', textSaid: { code: 'chat.contents_only' }, contents: [{ tile: 'todo' }] });
+    const routine = await routineRun();
+    await put(bearer(routine.token), items('Bread'));
+    await end(routine.run);
+    expect(await answered()).toMatchObject({ run: routine.run, routine: { title: 'Lists' }, contents: [{ tile: 'todo', changes: changed(['Bread'], ['Milk']) }] });
+    const builder = await chatRun('alice', 'builder');
+    await put(bearer(builder.token), items('Eggs'));
+    await end(builder.run);
+    expect((await answered('alice', 'builder')).contents).toMatchObject([{ tile: 'todo' }]);
+  });
+
+  it('of a tile shared with the person: to them alone, and no longer theirs to undo once they may not edit', async () => {
+    await share('edit');
+    await put({ as: 'alice' }, items('Flour'));
+    const { run, token } = await chatRun('bob');
+    await put(bearer(token), items('Milk'), SHARED);
+    await end(run, 'bob');
+    expect((await answered('bob')).contents).toEqual([{ tile: '@alice/todo', changes: changed(['Milk'], ['Flour']) }]);
+    expect((await world.api('GET', '/api/chat', { as: 'alice' })).text).not.toContain('Flour');
+    await share('view');
+    expect((await answered('bob')).contents).toMatchObject([{ stands: 'gone' }]);
+    await share('edit');
+    expect((await undoShared(run)).status).toBe(200);
+    expect((await answered('bob')).contents).toMatchObject([{ stands: 'back' }]);
+  });
+
+  it('is in no archive of the account', async () => {
+    await put({ as: 'alice' }, items('marmalade'));
+    const { run, token } = await chatRun();
+    await put(bearer(token), items('Milk'));
+    await end(run);
+    expect(JSON.stringify(await answered())).toContain('marmalade');
+    const { archive } = exportAccountArchive(world.hub.context.server!.db, world.hub.context.store, world.dataDir, 'alice', { withTokens: true, withLogins: true });
+    expect(JSON.stringify(archive)).toContain('Done.');
+    expect(JSON.stringify(archive)).not.toContain('marmalade');
+  });
+});
+
+describe('"undo that", said to the assistant', () => {
+  const ask = (at: { run: string; token: string }, widget = 'todo', run = at.run) => world.api('POST', `/api/workspace/runs/${run}/undo`, { ...bearer(at.token), body: { widget } });
+
+  it('puts back what the assistant changed last, in an earlier run or a routine, and tells nothing of it', async () => {
+    await put({ as: 'alice' }, items('Flour'));
+    const first = await chatRun();
+    await put(bearer(first.token), items('Milk'));
+    await end(first.run);
+    const second = await chatRun();
+    const res = await ask(second);
+    expect(res.status, res.text).toBe(200);
+    expect(res.body).toEqual({ updatedAt: expect.any(String), by: null });
+    expect((await now()).data).toEqual(items('Flour'));
+    // Said once more, it undoes the undoing; the answer has its own "Undo".
+    expect((await ask(second)).status).toBe(200);
+    expect((await now()).data).toEqual(items('Milk'));
+    await end(second.run);
+    const routine = await routineRun();
+    await put(bearer(routine.token), items('Bread'));
+    await end(routine.run);
+    const third = await chatRun();
+    expect((await ask(third)).status).toBe(200);
+    expect((await now()).data).toEqual(items('Milk'));
+    await end(third.run);
+    expect((await answered()).contents).toEqual([{ tile: 'todo', changes: changed(['Milk'], ['Bread']) }]);
+  });
+
+  it('only from a chat with the assistant: no routine, no builder, no other run’s token, no script, no page and no app', async () => {
+    await put({ as: 'alice' }, items('Flour'));
+    const first = await chatRun();
+    await put(bearer(first.token), items('Milk'));
+    await end(first.run);
+    for (const at of [await routineRun(), await chatRun('alice', 'builder')]) {
+      const res = await ask(at);
+      expect(res.status).toBe(403);
+      expect(code(res)).toBe('token_not_allowed');
+      await end(at.run);
+    }
+    const mine = await chatRun();
+    const bobs = await chatRun('bob');
+    expect((await ask(mine, 'todo', bobs.run)).status).toBe(404);
+    expect((await ask(first)).status).toBe(401);
+    const at = `/api/workspace/runs/${mine.run}/undo`;
+    expect((await world.api('POST', at, { token: 'alice', body: { widget: 'todo' } })).status).toBe(403);
+    expect((await world.api('POST', at, { as: 'alice', body: { widget: 'todo' } })).status).toBe(403);
+    const app = actEnv({ user: 'alice', grant: 'g', client: 'c', scopes: ['board:read', 'board:write'], still: () => true });
+    expect((await world.hub.shellApp.request(`${BASE}${at}`, { method: 'POST', body: '{"widget":"todo"}' }, app)).status).toBe(403);
+    expect((await now()).data).toEqual(items('Milk'));
+  });
+
+  it('not what a person, the builder or somebody else’s assistant changed, nor contents of another form', async () => {
+    await share('edit');
+    await put({ as: 'alice' }, items('Flour'));
+    const first = await chatRun();
+    await put(bearer(first.token), items('Milk'));
+    await end(first.run);
+    await put({ as: 'alice' }, items('Milk', 'Eggs'));
+    const mine = await chatRun();
+    expect(code(await ask(mine))).toBe('not_last');
+    const bobs = await chatRun('bob');
+    await put(bearer(bobs.token), items('Rum'), SHARED);
+    expect(code(await ask(mine))).toBe('not_last');
+    const builder = await chatRun('alice', 'builder');
+    await put(bearer(builder.token), items('Tea'));
+    expect(code(await ask(mine))).toBe('not_last');
+    // Written in an older form than the tile reads by now.
+    await put(bearer(mine.token), items('Rice'));
+    await upload('alice', boardFiles({ 'widgets/todo/widget.json': JSON.stringify({ version: 1, title: 'Todo', dataVersion: 2 }) }));
+    expect(code(await ask(mine))).toBe('other_version');
+    expect((await now()).data).toEqual(items('Rice'));
+    expect(code(await ask(mine, 'nothing'))).toBe('unknown_widget');
+    expect(code(await ask(mine, '../x'))).toBe('invalid_widget_name');
+  });
+
+  it('in a tile shared with the person, only what their own assistant did, and only while they may edit', async () => {
+    await share('edit');
+    await put({ as: 'alice' }, { n: 0 });
+    const bobs = await chatRun('bob');
+    expect(code(await ask(bobs, '@alice/todo'))).toBe('not_last');
+    const alices = await chatRun();
+    await put(bearer(alices.token), { n: 1 });
+    expect(code(await ask(bobs, '@alice/todo'))).toBe('not_last');
+    await put(bearer(bobs.token), { n: 2 }, SHARED);
+    await share('view');
+    expect(code(await ask(bobs, '@alice/todo'))).toBe('read_only');
+    await share('edit');
+    expect((await ask(bobs, '@alice/todo')).status).toBe(200);
+    expect((await now()).data).toEqual({ n: 1 });
+    expect((await ask(bobs, '@carol/todo')).status).toBe(404);
+  });
+});
+
 describe('a tile that knows its people', () => {
   const CHORES = '/api/shared/alice/chores/data';
   const answer = (as: string, value: 'yes' | 'no') => world.api('PUT', '/api/people/alice/chores/answer', { as, body: { answer: value } });
@@ -379,12 +566,16 @@ describe('a tile that knows its people', () => {
     expect((await answer('bob', 'yes')).status).toBe(200);
     const bobs = await chatRun('bob');
     await put(bearer(bobs.token), { n: 2 }, CHORES);
+    await end(bobs.run, 'bob');
+    expect((await answered('bob')).contents).toMatchObject([{ tile: '@alice/chores' }]);
     const named = (await list('chores')).earlier[0]!.change.writer;
     expect(named).toEqual({ kind: 'assistant', own: false, by: { id: expect.stringMatching(/^pp_/), name: 'Bob Example' } });
     expect(bytes()).toContain(bobs.run);
     expect((await answer('bob', 'no')).status).toBe(200);
     expect((await list('chores')).earlier.map((e) => e.change.writer.by)).toEqual([null, null]);
     for (const text of ['bob', bobs.run]) expect(bytes(), text).not.toContain(text);
+    // The answer no longer offers what the owner's side has forgotten.
+    expect((await answered('bob')).contents).toMatchObject([{ tile: '@alice/chores', stands: 'gone' }]);
     // A later yes does not bring it back.
     expect((await answer('bob', 'yes')).status).toBe(200);
     expect((await list('chores')).earlier.map((e) => e.change.writer.by)).toEqual([null, null]);

@@ -195,10 +195,12 @@ interface PopoverProps {
   /** The source that published this widget or site, and its word. */
   published: PublishedFrom | null;
   entries: readonly TileMenuEntry[];
+  /** The menu's button, as a selector: a press on it is its own to close the menu. */
+  button?: string;
 }
 
-function TileMenuPopover({ ref, at, title, onClose, onEscape, notes, published, entries }: PopoverProps) {
-  useDismiss(ref, onClose, '.tile-menu-button', onEscape);
+export function TileMenuPopover({ ref, at, title, onClose, onEscape, notes, published, entries, button = '.tile-menu-button' }: PopoverProps) {
+  useDismiss(ref, onClose, button, onEscape);
   useOnScreen(ref, at);
   useEffect(() => ref.current?.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')?.focus(), [ref]);
   useEffect(() => {

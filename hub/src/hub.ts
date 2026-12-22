@@ -57,6 +57,7 @@ import { LoginHub } from './logins.ts';
 import { ModelSettings } from './models.ts';
 import { LineTells } from './line-tells.ts';
 import { NowLines, NowZone, TileLines } from './now.ts';
+import { FinishedLines } from './now-done.ts';
 import { ADMIN_STREAM, InvitationHub } from './invitations.ts';
 import { addressKey } from './addresses.ts';
 import { CodeHub } from './codes.ts';
@@ -442,6 +443,12 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       parts.mcpWaits?.ended(user, run.id);
     },
     proposals: (user, run) => parts.routines.proposedBy(user, run).length,
+    // An answer says what its run changed in tiles, those shared with the person included.
+    contentsChanged: (user, tile, run) => {
+      const ref = parseWidgetRef(tile);
+      if (!ref) return store.changesOfRun(user, tile, run, null);
+      return accounts.user(ref.owner) ? store.changesOfRun(ref.owner, ref.name, run, user) : null;
+    },
     // A builder's answer says when it changed a tile that is in this server's gallery.
     offered: (user, widget) => {
       const entry = parts.library.entryOf(user, widget);
@@ -1094,6 +1101,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
     nowZone: new NowZone(store, options.now),
     nowLines: new NowLines(store, options.now),
     tileLines: new TileLines(store, options.now),
+    finishedLines: new FinishedLines(options.now),
     bus,
     runtimeErrors: new RuntimeErrorLog(),
     openStreams: new Set(),
