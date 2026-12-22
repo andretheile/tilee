@@ -125,6 +125,8 @@ export function registerPeopleRoutes(app: Hono<Env>, ctx: HubContext): void {
     const before = yesFingerprint(ctx, owner, widget);
     if (!server.people.setAnswer(owner, widget, person, body.answer)) return notFound(c);
     notifyPeople(ctx, owner, widget, yesFingerprint(ctx, owner, widget) === before ? [person] : people);
+    // Whom an editor asked by the name the tile gave them is taken off the question with a no.
+    server.asks.settle(owner);
     return c.json({ answer: body.answer });
   });
 

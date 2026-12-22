@@ -174,7 +174,7 @@ describe('what is kept', () => {
     }
     expect(bodies.stats()).toMatchObject({ onLoop: 1, hits: 2, entries: 1 });
     const first = bodies.stats().bytes;
-    // Longer, and with the tile base (some 42 KB) still under what the loop compresses itself.
+    // Longer, and with the tile base (some 44 KB) still under what the loop compresses itself.
     const next = await upload(`<!doctype html><p>${'the second version, longer. '.repeat(100)}</p>`);
     const res = await hub!.widgetApp.request(next, { headers: { 'accept-encoding': 'br' } });
     expect(decode(new Uint8Array(await res.arrayBuffer()), res.headers.get('content-encoding'))).toContain('the second version');
