@@ -25,7 +25,7 @@
   .tiny:is(.urgent, .expired)::before { background: var(--board-danger); }
   .add {
     flex: none; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; cursor: pointer;
-    border: 1px solid var(--board-border); border-radius: 50%; background: var(--board-surface);
+    border: 1px solid var(--board-border); border-radius: var(--t-pill, 50%); background: var(--board-surface);
   }
   .add:hover { border-color: var(--board-accent); }
   .add svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }

@@ -8798,6 +8798,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
     .account-button,
     .menu,
     .notices-panel,
+    .today-name,
     .today-headline,
     .today-lines,
     .today-more,

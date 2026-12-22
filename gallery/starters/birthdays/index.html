@@ -22,7 +22,7 @@
   .cake { width: 20px; height: 20px; vertical-align: -3px; margin-right: 6px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .add {
     position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; cursor: pointer;
-    border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 50%; background: none;
+    border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: var(--t-pill, 50%); background: none;
   }
   .add svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
   .tiny { display: none; align-items: baseline; gap: 6px; min-width: 0; margin: 0; font-weight: 650; font-size: var(--t-l); }
@@ -43,7 +43,7 @@
   /* A calendar leaf: the month small on top, the day large. */
   .leaf {
     display: grid; justify-items: center; line-height: 1; padding: 3px 0 4px; overflow: hidden;
-    border: 1px solid var(--board-border); border-radius: 7px;
+    border: 1px solid var(--board-border); border-radius: min(7px, var(--t-radius));
   }
   .leaf .month { font-size: 9.5px; font-weight: 600; text-transform: uppercase; color: var(--board-muted); }
   .leaf .day { font-size: 16px; font-weight: 650; margin-top: 2px; }

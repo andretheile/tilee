@@ -13,7 +13,7 @@
 
   /* A person: their first letters in a round mark. Dashed is a suggestion nobody agreed to yet. */
   .avatar {
-    flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+    flex: none; width: 28px; height: 28px; border-radius: var(--t-pill, 50%); display: grid; place-items: center;
     font-size: var(--t-xs); font-weight: 700; color: var(--board-fg); border: 1.5px solid transparent;
     background: color-mix(in srgb, var(--board-accent) 24%, var(--board-surface));
   }
