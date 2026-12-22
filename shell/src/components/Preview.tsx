@@ -9,6 +9,9 @@
 // visible part; one at a time in the page. `inert` keeps the person's own pointer and Tab out of a
 // preview not tried; what keeps the preview itself from taking the keyboard is the page's watch
 // (focus-guard.ts): it takes the keyboard back at once, and a preview that took it is stopped.
+//
+// A tile the person has already, drawn with contents that are only proposed (Proposed.tsx, `live`), takes
+// input at once and shows its open view, as it does opened on the board: it is no stranger's code there.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -88,6 +91,8 @@ interface Props {
    * the cover is what is tried.
    */
   opens?: boolean;
+  /** A tile the person has already: open and to be used at once, without "Try it". What it is told and may ask stays a preview's. */
+  live?: boolean;
 }
 
 /** The one preview of the page that is being tried, by the key of its frame. */
@@ -110,11 +115,11 @@ export function PreviewFrame(props: Props) {
   return <PreviewDocument key={useLanguage()} {...props} />;
 }
 
-function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, small = false, opens = false }: Props) {
+function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, small = false, opens = false, live = false }: Props) {
   const ref = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const key = useId();
-  const trying = useSyncExternalStore(subscribeTried, () => tried === key);
+  const trying = useSyncExternalStore(subscribeTried, () => tried === key) || live;
   const tryingRef = useRef(trying);
   tryingRef.current = trying;
   // Fixed for the frame's life: a new address is a new frame (the caller keys it). A preview shows the
@@ -122,7 +127,7 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
   // the open view is a document of its own).
   const [cover] = useState(() => frameAddress(url, 'cover'));
   const [whole] = useState(() => frameAddress(url, 'open'));
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(live);
   /** Dropped: it navigated away (a second load), or it took the keyboard by itself. */
   const [stopped, setStopped] = useState<'navigated' | 'keyboard' | null>(null);
   const [shown, setShown] = useState(0);
@@ -169,13 +174,13 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
   // frame, and with the frame scrolled out of sight (under the pinned bar or above the window) the watch
   // below would end the try the moment it began.
   useLayoutEffect(() => {
-    if (trying) box.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [trying]);
+    if (trying && !live) box.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [trying, live]);
 
   // While tried: a press or the focus anywhere else, or the card out of sight, ends it.
   useEffect(() => {
     const frame = ref.current;
-    if (!trying || !frame) return;
+    if (!trying || live || !frame) return;
     // The frame's own box and its "Try it" button are inside; everything else is not.
     const outside = (target: EventTarget | null) => !(target instanceof Node && (box.current?.contains(target) || tryIn?.contains(target)));
     const onPress = (event: Event) => outside(event.target) && setTried(null);
@@ -190,7 +195,7 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
       seen?.disconnect();
       takeKeyboard(frame);
     };
-  }, [trying, tryIn]);
+  }, [trying, live, tryIn]);
 
   // Gone from the page while tried: nothing is tried any more.
   useEffect(() => () => (tried === key ? setTried(null) : undefined), [key]);
@@ -240,7 +245,7 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
     </button>
   );
   return (
-    <div ref={box} className="preview" data-trying={trying ? '' : undefined} data-open={open ? '' : undefined}>
+    <div ref={box} className="preview" data-trying={trying && !live ? '' : undefined} data-open={open ? '' : undefined}>
       {tryIn && createPortal(tryButton, tryIn)}
       <iframe
         key={`${shown}:${open}`}

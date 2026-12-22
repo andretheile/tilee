@@ -720,6 +720,20 @@ a {
   line-clamp: 2;
 }
 
+/* What somebody says yes to right here is never cut (Proposed.tsx). */
+.notice-sentence.notice-whole {
+  display: block;
+  overflow: visible;
+}
+
+.notice-proposed {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: var(--fs-s);
+  line-height: 1.4;
+}
+
 .notice-actions {
   display: flex;
   flex-wrap: wrap;
@@ -5289,6 +5303,14 @@ a.menu-item {
   font-size: var(--fs-l);
   font-weight: var(--fw-strong);
   pointer-events: none;
+}
+
+/* Over a tile the field is all of it: what is dropped on it must land here, not in the tile's own frame. */
+.tile > .chat-drop {
+  inset: 0;
+  border-radius: inherit;
+  text-align: center;
+  pointer-events: auto;
 }
 
 /* The files attached to the message being written: they wrap, and scroll inside their own room so

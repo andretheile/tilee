@@ -10,7 +10,7 @@ import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { updateLabel } from './TileUpdate.tsx';
-import { ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HistoryIcon, JobIcon, MoreIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, SettingsIcon, ShareIcon, SpinnerIcon, TermsIcon, WrenchIcon } from './icons.tsx';
+import { ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HistoryIcon, JobIcon, MoreIcon, PaperclipIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, SettingsIcon, ShareIcon, SpinnerIcon, TermsIcon, WrenchIcon } from './icons.tsx';
 
 /**
  * The "…" button of a tile and its menu, which holds everything there is to do with the tile; its bar
@@ -19,7 +19,8 @@ import { ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, H
  *
  * `notes`: how current the tile is and who sees it, as lines; `site`: a site's public address, opened
  * as a page; `onRefresh`: runs its script or routine now; `onChat`: opens the chat about the tile (a
- * folder's cover: about the folder), where it can have one; `onJobs`: its list of jobs, under this
+ * folder's cover: about the folder), where it can have one; `onFile`: chooses a file whose contents the
+ * assistant reads for the tile; `onJobs`: its list of jobs, under this
  * button; `connect`: its connect script; `onSetup`: brings the tile's set-up card back, while one of
  * its steps is open; `onProjectSettings`: the settings of the project the tile names, at its card
  * under Settings, Projects, where its package declares some; `onHome`: what of a tile runs at the person's connector, and their yes to it;
@@ -37,6 +38,7 @@ export function TileMenu({
   site,
   onRefresh,
   onChat,
+  onFile,
   onShare,
   phone,
   onJobs,
@@ -56,6 +58,7 @@ export function TileMenu({
   site?: string;
   onRefresh?: TileRefresh;
   onChat?: () => void;
+  onFile?: () => void;
   onShare?: () => void;
   phone?: TilePhone;
   onJobs?: (button: HTMLElement) => void;
@@ -86,6 +89,7 @@ export function TileMenu({
     ...(site ? [{ key: 'site', label: t('Open as a page'), icon: <ExternalIcon size={14} />, href: site, title: site.replace(/^https?:\/\//, ''), run: () => {} }] : []),
     ...(onRefresh ? [{ key: 'refresh', label: onRefresh.label, icon: <RefreshIcon size={14} />, disabled: onRefresh.disabled, title: onRefresh.title, run: onRefresh.run }] : []),
     ...(onChat ? [{ key: 'chat', label: t('Chat about {title}', { title }), icon: <ChatIcon size={14} />, run: back(onChat) }] : []),
+    ...(onFile ? [{ key: 'file', label: t('Add from a file…'), icon: <PaperclipIcon size={14} />, dialog: true, run: back(onFile) }] : []),
     ...(onShare ? [{ key: 'share', label: t('Share'), icon: <ShareIcon size={14} />, dialog: true, run: back(onShare) }] : []),
     // Beside Share: who else gets what the tile says. A switch, which the menu shows on or off.
     ...(phone

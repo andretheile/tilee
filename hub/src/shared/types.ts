@@ -4605,6 +4605,8 @@ export type WidgetToShellMessage =
   | { type: 'board:open-link'; url: string }
   /** A press on a free spot of the tile's cover: the board opens the tile, when a person pressed it. */
   | { type: 'board:open' }
+  /** A file is dragged over the tile, which takes none itself: the board lays its own drop field over the tile. */
+  | { type: 'board:file-drag' }
   /**
    * Whether the tile's page says it has nothing to show (`is-empty` on its body): once after its first
    * data was handled, then at every change. The board shows such a tile collapsed, unless the person chose.
