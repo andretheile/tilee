@@ -1247,6 +1247,11 @@ export class MockHub {
   /** The answer to `bin/board data propose`: kept, with nothing it can tell of, unless a test says otherwise. */
   proposeAnswer: ((widget: string) => { status: number; body: unknown }) | null = null;
 
+  /** What the runner said of files that a tile's own reader read: for the page by the reading's id, for a run by the run's. */
+  readonly intakes: Array<{ id: string | null; run: string | null; body: Record<string, unknown> }> = [];
+  /** The answer to one: taken, or for a run kept as a proposal, unless a test says otherwise. */
+  intakeAnswer: ((body: Record<string, unknown>) => { status: number; body: unknown } | null) | null = null;
+
   private async handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://hub');
     const authorization = req.headers.authorization ?? '';
@@ -3174,6 +3179,17 @@ export class MockHub {
       const { widget, base, from, data } = (await this.body(req, 2 * 1024 * 1024)) as { widget?: unknown; base?: unknown; from?: unknown; data?: unknown };
       this.proposed.push({ run: run.id, widget, base, from, data });
       const answer = this.proposeAnswer?.(String(widget)) ?? { status: 201, body: { id: this.proposed.length, changes: null, replaced: 0, channel: null } };
+      this.json(res, answer.status, answer.body);
+      return true;
+    }
+
+    // ---- what a tile's own reader read (the runner's word, with the workspace token): for the page, or for a run
+    if ((m = /^\/api\/workspace\/(?:intakes\/([^/]+)|runs\/([^/]+)\/intake)$/.exec(path)) && method === 'POST') {
+      if (who.via !== 'token') throw new ApiError(403, 'token_not_allowed', 'Only the runner says what a tile read in a file');
+      const body = (await this.body(req, 2 * 1024 * 1024)) as Record<string, unknown>;
+      const [id, of] = [m[1] === undefined ? null : decodeURIComponent(m[1]), m[2] === undefined ? null : decodeURIComponent(m[2])];
+      this.intakes.push({ id, run: of, body });
+      const answer = this.intakeAnswer?.(body) ?? (of === null ? { status: 200, body: { ok: true } } : { status: 201, body: { id: this.intakes.length, changes: null, replaced: 0, channel: null } });
       this.json(res, answer.status, answer.body);
       return true;
     }

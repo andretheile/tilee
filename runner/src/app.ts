@@ -116,6 +116,7 @@ export async function runApp(opts: AppOptions = {}): Promise<number> {
         log.error('exec.project-service-gone', { user, message, effect: 'the project fails until its service is back; the runner goes on' });
         projectGone(slot, user);
       },
+      onIntakeGone: (message) => log.error('exec.intake-service-gone', { message, effect: 'no tile reads a file by itself until its service is back; the runner goes on' }),
       // Nothing in the container can start any other service again: the container restarts instead.
       onUnreachable: (user, message) => {
         log.error('exec.service-gone', { user, message, effect: 'the runner stops, and the container restarts' });
