@@ -7,11 +7,10 @@
   html, body { margin: 0; height: 100%; }
   body {
     position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
-    padding: var(--board-gap, 16px);
+    padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px);
   }
 
   /* What to do, in one line, and what was spent. */
-  .head { font-size: clamp(15px, 5vmin, 19px); font-weight: 650; line-height: 1.25; }
   .sub { color: var(--board-muted); margin-top: 2px; }
   .tiny { display: none; flex: none; margin: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -54,9 +53,8 @@
   .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .paid { grid-column: 1 / -1; color: var(--board-muted); font-size: var(--t-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  /* The cover: who pays whom to settle up, the first three, each with its button to say it was paid;
+  /* The cover: who pays whom to settle up, as many as fit, each with its button to say it was paid;
      opened, also the balances, the expenses and the buttons to add. */
-  :root[data-view='cover'] #transfers li:nth-child(n + 4) { display: none; }
   .more { margin: 4px 0 0; font-size: var(--t-s); }
 
   .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -104,7 +102,7 @@
 </head>
 <body>
 <div class="top">
-  <div class="head" id="head"></div>
+  <div class="head t-lead" id="head"></div>
   <div class="sub" id="sub"></div>
 </div>
 <p class="tiny" id="tiny"></p>
@@ -167,7 +165,7 @@
   // much as fits, and repeats: never more payments than people minus one.
   const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const $ = (id) => document.getElementById(id);
-  const FIRST = 3;   // payments the cover shows; the opened tile shows them all
+  const COVER = document.documentElement.dataset.view === 'cover';
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
@@ -329,9 +327,15 @@
     $('sub').textContent = expenses.length ? `${fill(T.spent, { amount: money(spent) })} · ${plural(T.expenseCount, expenses.length)}` : T.noExpenses;
     $('tiny').textContent = transfers.length ? `${name(transfers[0].from)} → ${name(transfers[0].to)} · ${money(transfers[0].amount)}` : T.allSquare;
 
-    $('more').hidden = transfers.length <= FIRST;
-    $('more').textContent = fill(T.more, { n: transfers.length - FIRST });
-    $('transfers').replaceChildren(...(transfers.length ? transfers.map((t) => transferRow(t, name)) : [el('li', 'square', T.nothingToSettle)]));
+    if (COVER && transfers.length) {
+      board.fitRows($('transfers'), transfers, (t) => transferRow(t, name), (n) => {
+        $('more').hidden = n === 0;
+        $('more').textContent = fill(T.more, { n });
+      });
+    } else {
+      board.fitRows($('transfers'), [], transferRow, () => { $('more').hidden = true; });
+      $('transfers').append(...(transfers.length ? transfers.map((t) => transferRow(t, name)) : [el('li', 'square', T.nothingToSettle)]));
+    }
     const most = Math.max(1, ...[...balance.values()].map(Math.abs));
     $('balances').replaceChildren(...people.map((p) => balanceRow(p, balance.get(p.id), most)));
     const recent = [...expenses].map((e, i) => ({ e, i })).sort((a, b) => String(b.e.date ?? '').localeCompare(String(a.e.date ?? '')) || b.i - a.i).map((x) => x.e);

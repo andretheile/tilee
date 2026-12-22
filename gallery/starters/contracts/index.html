@@ -7,12 +7,11 @@
   html, body { margin: 0; height: 100%; }
   body {
     position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
-    padding: var(--board-gap, 16px);
+    padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px);
   }
 
   /* The monthly total, large, and one line under it. */
   .total { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-  .amount { font-size: var(--t-2xl); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
   .per { color: var(--board-muted); white-space: nowrap; }
   .summary { color: var(--board-muted); margin-top: 2px; }
   .summary b { color: var(--board-fg); font-weight: 600; }
@@ -35,15 +34,13 @@
   .price { text-align: right; white-space: nowrap; }
   .when { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--board-muted); }
   .when .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chip { flex: none; margin-left: auto; font-size: var(--t-xs); }
+  .chip { flex: none; margin-left: auto; }
   /* Marked: a cancel-by date in the next 30 days, and stronger in the next 7 (mark). */
-  .soon .chip { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
-  .urgent .chip { background: var(--board-danger); color: var(--board-surface); }
   li.soon .when, li.urgent .when { color: var(--board-fg); }
   li.quiet .name, li.quiet .price { color: var(--board-muted); }
   li.ended .price { text-decoration: line-through; }
 
-  /* The cover: the total and the next three contracts by their deadline, to read; opened, every
+  /* The cover: the total and the next contracts by their deadline, as many as fit, to read; opened, every
      contract, each a button to change it, and the button to add one. */
   #first { flex: none; overflow: visible; }
   #first .price, #first .when .text { display: none; }
@@ -173,9 +170,9 @@
   const SOON_DAYS = 30;
   const URGENT_DAYS = 7;
   const mark = (days) => (days <= URGENT_DAYS ? 'urgent' : days <= SOON_DAYS ? 'soon' : '');
+  const chipClass = (days) => `chip t-chip ${{ urgent: 't-urgent', soon: 't-warn' }[mark(days)] ?? ''}`;
   const RENEW_CHOICES = [{ n: 1, unit: 'months' }, { n: 12, unit: 'months' }, { n: 24, unit: 'months' }];
   const $ = (id) => document.getElementById(id);
-  const FIRST = 3;   // contracts the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   // "one|other" strings: the form for n, by the language's plural rules.
   const plural = (text, n) => {
@@ -320,7 +317,7 @@
     when.append(text);
     if (chip) {
       const span = document.createElement('span');
-      span.className = 'chip t-chip';
+      span.className = chipClass(days);
       span.textContent = chip;
       when.append(span);
     }
@@ -358,7 +355,7 @@
       const days = toDays(first.s.cancelBy) - toDays(day);
       $('next').className = `next ${mark(days)}`;
       const chip = document.createElement('span');
-      chip.className = 'chip t-chip';
+      chip.className = chipClass(days);
       chip.textContent = relative(days);
       const what = document.createElement('span');
       what.className = 'what';
@@ -367,10 +364,11 @@
       $('next').title = fill(T.next, { name: first.c.name, date: shortDate(first.s.cancelBy), when: relative(days) });
     }
     const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : undefined;
-    $('first').replaceChildren(...rows.slice(0, FIRST).map((r) => rowFor(r.c, r.s, day, true)));
     $('first').hidden = rows.length === 0;
-    $('more').hidden = rows.length <= FIRST;
-    $('more').textContent = fill(T.more, { n: rows.length - FIRST });
+    board.fitRows($('first'), rows, (r) => rowFor(r.c, r.s, day, true), (n) => {
+      $('more').hidden = n === 0;
+      $('more').textContent = fill(T.more, { n });
+    });
     $('list').replaceChildren(...rows.map((r) => rowFor(r.c, r.s, day)));
     focusRow(focusNext ?? focused);   // keep the focus on its row, or move it to the one just saved
     $('list').hidden = rows.length === 0;

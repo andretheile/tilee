@@ -168,7 +168,7 @@ for (const name of listStarters()) {
 }
 
 // The marks of a starter where the viewer may only look: a tick or a dot, no box and no circle that asks for a press.
-const MARKS = { todo: '.check', countdown: '.check', 'who-does-what': '.check', shopping: '.box', habits: '#list .day', chores: '.done' };
+const MARKS = { todo: '.check', countdown: '.check', 'who-does-what': '.check', shopping: '.t-check', habits: '#list .day', chores: '.done' };
 
 describe('a starter shared only to look at draws its marks flat', () => {
   for (const [name, selector] of Object.entries(MARKS)) {

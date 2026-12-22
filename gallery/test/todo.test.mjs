@@ -123,7 +123,7 @@ describe('the to-do starter: a day for a task', () => {
       ]);
       assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
       assert.deepEqual(await saidBy('plain'), []);
-      assert.deepEqual(await due(board, 'w', 'first'), [['Water the plants', null, false], ['Pay the rent', 'due today', false], ['Return the parcel', 'overdue · Wed 25 Nov', true]]);
+      assert.deepEqual(await due(board, 'w', 'first'), [['Water the plants', null, false], ['Pay the rent', 'due today', false], ['Return the parcel', 'overdue · Wed 25 Nov', true], ['Tax return', 'due Sun 31 Jan', false]]);
       // A press on the board's tick: the task is done here too, and nothing else changed.
       const after = pressed({ items }, lines[0].done);
       assert.deepEqual(after, { items: items.map((i) => (i.id === 'c' ? { ...i, done: true } : i)) });

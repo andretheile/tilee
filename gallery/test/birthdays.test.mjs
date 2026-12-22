@@ -63,7 +63,7 @@ describe('the birthdays starter on a board', () => {
     if (!board) return t.skip('no Chromium');
     try {
       const view = await board.frame('w').evaluate(() => ({
-        today: document.getElementById('hero').classList.contains('today'),
+        today: document.getElementById('hero').classList.contains('t-now'),
         hero: [document.getElementById('hero-name').textContent, document.getElementById('hero-when').textContent, document.getElementById('hero-more').textContent],
         week: [...document.querySelectorAll('#week li')].map((li) => [li.querySelector('.leaf').textContent, li.querySelector('.who').textContent, li.querySelector('.rel').textContent]),
         later: [...document.querySelectorAll('#later li .who .name')].map((e) => e.textContent),
