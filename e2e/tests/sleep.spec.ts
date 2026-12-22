@@ -491,13 +491,15 @@ test('a restore, a secret and a connection started while the workspace wakes say
   await expect(settings).toHaveCount(0);
 
   // The connection, with the keyboard: its dialog says that it waits.
-  // Tab to the tile's three dots, Enter, then Tab to its Connect entry.
+  // Tab to the tile's three dots, Enter, then Tab to "More…", Enter, and Tab to its Connect entry.
   await tabTo(page, page.locator(pinned('strava')).getByRole('button', { name: 'More for Strava' }));
   await page.keyboard.press('Enter');
-  const connect = page.getByRole('menuitem', { name: 'Connect Strava' });
-  for (let i = 0; i < 12 && !(await connect.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
-  await expect(connect).toBeFocused();
-  await page.keyboard.press('Enter');
+  for (const name of ['More…', 'Connect Strava']) {
+    const entry = page.getByRole('menuitem', { name });
+    for (let i = 0; i < 12 && !(await entry.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    await expect(entry).toBeFocused();
+    await page.keyboard.press('Enter');
+  }
   const dialog = page.getByRole('dialog', { name: 'Connect Strava' });
   await expect(dialog.locator('.signin-waiting')).toHaveText('Waiting for your workspace…');
   // Nothing reached the workspace yet.
