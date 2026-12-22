@@ -165,7 +165,16 @@
     "codesOf": "The entries of the shift plan and what they mean.",
     "codesNone": "Read a shift plan after saving; it asks what each entry means.",
     "wayToWork": "Minutes between nursery and work",
-    "sportOnTheWay": "Likes sport on the way to or from nursery"
+    "sportOnTheWay": "Likes sport on the way to or from nursery",
+    "askBring": "Who can bring on {day} at {time}?",
+    "askCollect": "Who can collect on {day} at {time}?",
+    "askWhoBrings": "Ask who can bring",
+    "askWhoCollects": "Ask who can collect",
+    "askedBring": "Asked who can bring: {n} of {of} answered",
+    "askedCollect": "Asked who can collect: {n} of {of} answered",
+    "askNoPress": "Press the button once more.",
+    "askFailed": "Nobody can be asked from here right now.",
+    "someone": "Someone"
   },
   "de": {
     "today": "Heute",
@@ -333,6 +342,15 @@
     "codesOf": "Die Einträge im Dienstplan und was sie bedeuten.",
     "codesNone": "Lies nach dem Speichern einen Dienstplan ein; dabei wird nach jedem Eintrag gefragt.",
     "wayToWork": "Minuten zwischen Kita und Arbeit",
-    "sportOnTheWay": "Macht gern Sport auf dem Weg zur oder von der Kita"
+    "sportOnTheWay": "Macht gern Sport auf dem Weg zur oder von der Kita",
+    "askBring": "Wer kann am {day} um {time} bringen?",
+    "askCollect": "Wer kann am {day} um {time} abholen?",
+    "askWhoBrings": "Fragen, wer bringen kann",
+    "askWhoCollects": "Fragen, wer abholen kann",
+    "askedBring": "Gefragt, wer bringen kann: {n} von {of} haben geantwortet",
+    "askedCollect": "Gefragt, wer abholen kann: {n} von {of} haben geantwortet",
+    "askNoPress": "Drück noch einmal auf den Knopf.",
+    "askFailed": "Von hier kann gerade niemand gefragt werden.",
+    "someone": "Jemand"
   }
 }

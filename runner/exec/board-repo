@@ -1,17 +1,18 @@
 #!/usr/bin/python3 -IB
 # The repo's helper. Whatever the runner changes in the repo, and whatever it reads there apart from
-# the snapshot, goes through this program, which the work service starts as work (inside memory/,
-# which work cannot enter, the quiet service as quiet), so that the runner never acts on the repo
-# with its own rights. It opens every part of every path without following a symbolic link (a
+# the snapshot, goes through this program, which the work service starts as work, so that the runner
+# never acts on the repo with its own rights; but inside memory/, which work cannot enter and whose
+# folders are the runner's, it runs as the runner. It opens every part of every path without following a symbolic link (a
 # directory descriptor per part, O_NOFOLLOW), writes a file under a random name first and then
 # renames it, and makes the folder for an assistant run's stray files itself, new, so that nothing
 # of it can have been prepared by the run.
 #
 # work owns the repo, so it can rename memory/ and make a folder of its own by that name. In the
 # image's repo (/workspace) nothing below memory/ is read or written unless the folder, as opened,
-# is the runner's: quiet then never writes the notes into a folder work put there, not even between
-# two looks of the runner's. The runner itself runs the op `memory` (as the runner, before each
-# assistant or routine run) to put memory/ right again (board_fs.keep_memory). A workspace's
+# is the runner's: nothing of the notes is ever written into a folder work put there, not even between
+# two looks of the runner's. The runner itself runs the op `memory` (as the runner, before and after
+# each assistant or routine run) to put memory/ right again (board_fs.keep_memory) and to open the
+# notes of that run and close all others (board_fs.settle_notes). A workspace's
 # container made by scripts/add-workspace or compose.workspace.yaml mounts memory/ on its own, so
 # that nobody in it can rename it at all: there the op finds the runner's folder, sets at most its
 # group and mode, and never renames the mount point; the rest is for a container made before that.
@@ -34,9 +35,11 @@
 #                                  relative path; returns {folder}; empty folders left behind are removed
 #   copyin  {from, to, skipTop, groupWritable}   copies the folder `from` (outside the repo, trusted)
 #                                  into `to`, never following a link in either
-#   memory  {group}                makes memory/ a folder of this user and `group`, mode 2770, moving
-#                                  anything else by that name aside (board_fs.keep_memory); returns
-#                                  {aside, restored, made, mode, others}
+#   memory  {group, notes}         makes memory/ a folder of this user and `group`, mode 2750, moving
+#                                  anything else by that name aside (board_fs.keep_memory), then opens
+#                                  the sets of notes that `notes` names and closes every other one
+#                                  (board_fs.settle_notes: {own, read}, or "closed"); returns
+#                                  {aside, restored, made, mode, others, moved, stuck}
 #
 # A request may name `memoryOwner`, the uid memory/ must have, for a root other than /workspace (tests).
 
@@ -49,7 +52,7 @@ import stat
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from board_fs import DIR_FLAGS, MEMORY, Refused, keep_memory, lstat_at, remove_tree  # noqa: E402
+from board_fs import DIR_FLAGS, MEMORY, Refused, keep_memory, lstat_at, remove_tree, settle_notes  # noqa: E402
 
 # What copyin takes at most: folders deep, and entries in all.
 MAX_DEPTH = 256
@@ -423,7 +426,18 @@ def op_memory(root, op):
     group = op['group']
     if type(group) is not int or group < 0:
         raise Refused('EINVAL', 'memory needs the group\'s id')
-    return keep_memory(root, os.geteuid(), group)
+    if op.get('notes') is None:
+        raise Refused('EINVAL', 'memory needs the notes to open, or "closed"')
+    me = os.geteuid()
+    done = keep_memory(root, me, group)
+    fd = os.open(MEMORY, DIR_FLAGS, dir_fd=root)
+    try:
+        # work, who owns the repo, may have put another folder there again meanwhile.
+        if os.fstat(fd).st_uid != me:
+            raise Refused('EAGAIN', 'memory/ changed while the notes were being put in order')
+        return {**done, **settle_notes(fd, me, group, op['notes'])}
+    finally:
+        os.close(fd)
 
 
 def memory_owner(root_path, given):

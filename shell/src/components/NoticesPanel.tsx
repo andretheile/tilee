@@ -12,7 +12,8 @@
 // hub keeps what was put away, the page's own problems too, so that it holds on every device.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { AGENT_LABELS, failureWords, folderOf, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type BoardResponse, type Notice, type NoticeGroup, type ProposedContents } from '@tilee/hub/shared';
+import { AGENT_LABELS, failureWords, folderOf, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type Ask, type BoardResponse, type Notice, type NoticeGroup, type ProposedContents } from '@tilee/hub/shared';
+import { outcomeText } from '../ask-words.ts';
 import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, navigate, relativeTime, replaceSearch, SETTINGS_ENTRY, useNow, useSearch } from '../hooks.ts';
 import { formatDate, formatNumber, language, t } from '../i18n/index.ts';
@@ -21,6 +22,7 @@ import { settingsPath, settingsPlace, type ShownEntry } from '../settings-place.
 import { boardPathOf, openOnBoard } from '../sheet.ts';
 import { showWhenThere } from '../show-place.ts';
 import { endedSentence, shownTitle, tileNameOutside } from '../tile-names.ts';
+import { AskAnswers, askedNote, AsksDialog, StopAsksDialog } from './AskOthers.tsx';
 import { BackIcon, BellIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { SharedFolderDialog } from './FolderShare.tsx';
 import { jobErrorText } from './Jobs.tsx';
@@ -56,6 +58,8 @@ interface Entry {
   action: Action | null;
   /** A change of a tile that the assistant proposes: what it does and its answers stand right here. */
   proposed?: { made: ProposedContents; title: string; onLook: () => void };
+  /** A question about a tile: its answers stand right here, each one press. */
+  ask?: Ask;
   /** A second way beside `action`: a failing tile's repair, where something else is likelier to help. */
   also: Action | null;
   /** How it is put away (`name`: the button's name, with the entry's title); null where it stays until the thing is resolved. */
@@ -72,6 +76,8 @@ type PanelDialog =
   | { kind: 'history'; widget: string; title: string }
   | { kind: 'terms' }
   | { kind: 'proposed'; id: number }
+  | { kind: 'asks'; widget: string; title: string }
+  | { kind: 'stop-asks'; ask: Ask }
   | { kind: 'shared-folder'; owner: string; tiles: { ref: string; title: string }[]; name: string };
 
 /** What the words and buttons of the entries need. */
@@ -204,7 +210,7 @@ function describeFailing(notice: RefreshFailed, ctx: Context): Pick<Entry, 'sent
 }
 
 /** The words and the buttons of one of the hub's entries. */
-function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence' | 'action' | 'proposed'> & { quote?: string | null; also?: Action | null; dismiss?: Entry['dismiss']; quiet?: boolean } {
+function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence' | 'action' | 'ask' | 'proposed'> & { quote?: string | null; also?: Action | null; dismiss?: Entry['dismiss']; quiet?: boolean } {
   const { board, state, client, now } = ctx;
   switch (notice.kind) {
     case 'routine-proposed': {
@@ -414,6 +420,21 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
           label: t('Put them into a folder'),
           run: () => ctx.openDialog({ kind: 'shared-folder', owner: notice.owner.name, tiles: notice.tiles, name: notice.folder ?? t('From {name}', { name: notice.owner.name }) }),
         },
+      };
+    case 'ask': {
+      const { ask } = notice;
+      return {
+        title: t('{name} asks: {text}', { name: ask.asker, text: ask.text }),
+        sentence: `${t('On the tile “{tile}”.', { tile: tileTitle(board, notice.tile) })} ${askedNote(ask)}`,
+        action: { label: t('No more questions…'), run: () => ctx.openDialog({ kind: 'stop-asks', ask }) },
+        ask,
+      };
+    }
+    case 'ask-ended':
+      return {
+        title: outcomeText(notice.ask),
+        sentence: t('On the tile “{tile}”.', { tile: tileTitle(board, notice.tile) }),
+        action: { label: t('See the answers'), run: () => ctx.openDialog({ kind: 'asks', widget: notice.ask.ref, title: tileTitle(board, notice.tile) }) },
       };
     case 'proposal':
       return {
@@ -685,6 +706,7 @@ function entriesOf(ctx: Context): Entry[] {
       action: words.action,
       also: words.also ?? null,
       quiet: words.quiet === true,
+      ask: words.ask,
       proposed: words.proposed,
       dismiss:
         words.dismiss ??
@@ -808,6 +830,8 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
       )}
       {dialog?.kind === 'update' && <TileUpdateDialog client={client} widget={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'playbook' && <PlaybookDialog widget={dialog.widget} title={dialog.title} client={client} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'asks' && <AsksDialog client={client} dataKey={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'stop-asks' && <StopAsksDialog client={client} ask={dialog.ask} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'history' && (
         <WidgetHistoryDialog
           name={dialog.widget}
@@ -956,10 +980,10 @@ function useSeen(panel: React.RefObject<HTMLElement | null>, client: BoardClient
 }
 
 function NoticeItem({ entry, now, client, observe, onLeave }: { entry: Entry; now: number; client: BoardClient; observe: (element: HTMLElement | null) => void; onLeave: () => void }) {
-  const [busy, setBusy] = useState<'action' | 'dismiss' | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const titleId = useId();
-  const act = async (which: 'action' | 'dismiss', run: () => void | Promise<void>) => {
+  const act = async (which: string, run: () => void | Promise<void>) => {
     setBusy(which);
     setError(null);
     try {
@@ -1002,6 +1026,7 @@ function NoticeItem({ entry, now, client, observe, onLeave }: { entry: Entry; no
             />
           </div>
         )}
+        {entry.ask && <AskAnswers ask={entry.ask} disabled={busy !== null} busy={busy} onAnswer={(answer) => void act(`answer:${answer}`, () => client.answerAsk(entry.ask!.id, answer))} />}
         {(entry.action || entry.also) && (
           <div className="notice-actions">
             {[entry.action, entry.also].map(
@@ -1010,7 +1035,7 @@ function NoticeItem({ entry, now, client, observe, onLeave }: { entry: Entry; no
                   <button
                     key={i}
                     type="button"
-                    className={entry.group === 'waiting' ? 'button button-small button-primary notice-action' : 'button button-small notice-action'}
+                    className={entry.ask ? 'link-button notice-action' : entry.group === 'waiting' ? 'button button-small button-primary notice-action' : 'button button-small notice-action'}
                     disabled={busy !== null || action.disabled}
                     onClick={() => {
                       if (action.stays) void act('action', action.run);

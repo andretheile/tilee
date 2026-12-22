@@ -87,6 +87,8 @@ describe('two conversations', () => {
       origin: 'chat',
       model: 'opus',
       effort: null,
+      // Whose notes it uses: the board's; a builder run, above, is told of none.
+      notes: { own: null, read: 'all', make: ['todo'] },
       // An assistant run carries its level of internet, the default `search`
       // here; the builder's run above carries none.
       internet: 'search',

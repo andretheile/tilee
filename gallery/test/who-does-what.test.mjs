@@ -134,6 +134,59 @@ describe('the "Shared to-dos" starter', () => {
   });
 });
 
+describe('"Who can do this?" at a to-do for anyone', () => {
+  const list = [ANN, BOB];
+  const question = (change, counts) => ({ id: 'ask_1', text: 'Who can do this? Water the plants', answers: ['Yes', 'No'], need: 1, until: '2026-12-11T09:00:00.000Z', asked: 2, counts, named: [], change });
+  const asks = (board) => board.log().then((log) => log.asks);
+
+  it('one press hands the question to the board, whose first yes is entered as whom it is for; asked, the to-do says so', async (t) => {
+    const html = renderStarter('who-does-what', 'en');
+    const board = await openBoard({ ann: { html, data: DATA, user: { id: 'ann', name: 'Ann' }, people: { list, me: ANN.id, owner: true }, asks: { asks: [], can: true }, width: 420, height: 420 } });
+    if (!board) return t.skip('no Chromium');
+    try {
+      const ann = board.locator('ann');
+      // Only the to-do for anyone can be put to the others.
+      assert.deepEqual(await ann.getByRole('button', { name: /^Ask who/ }).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label'))), ['Ask who can do it: Water the plants']);
+      await ann.getByRole('button', { name: 'Ask who can do it: Water the plants' }).click();
+      await until(async () => (await asks(board)).length === 1, { message: 'the board is asked for its window' });
+      assert.deepEqual(await asks(board), [{ frame: 'ann', request: { text: 'Who can do this? Water the plants', change: { list: 'items', id: 'w2', set: { for: '$person' } } }, refused: null }]);
+      assert.deepEqual((await board.log()).writes, [], 'and nothing is written for it');
+      await board.shell((asked) => window.fakeShell.asks('ann', [asked]), question({ list: 'items', id: 'w2' }, [0, 1]));
+      await until(async () => (await meta(board, 'ann'))[1] === 'Water the plants|asked, 1 of 2 answered', { message: 'asked' });
+      assert.equal(await ann.getByRole('button', { name: /^Ask who/ }).count(), 0);
+      // Settled: the first yes is in the data, and the question is no longer open.
+      await board.shell(([data, bob]) => { window.fakeShell.change('starter', { items: data.items.map((i) => (i.id === 'w2' ? { ...i, for: bob } : i)) }, null); window.fakeShell.asks('ann', []); }, [DATA, BOB.id]);
+      await until(async () => (await meta(board, 'ann'))[1] === 'Water the plants|for Bob', { message: 'for Bob' });
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('without its people it asks and enters nothing; who may only look, a page and the cover offer nothing', async (t) => {
+    const html = renderStarter('who-does-what', 'de');
+    const long = { items: [{ id: 'w1', text: 'x'.repeat(200), for: null, done: false }, { id: 'w2', text: 'Fenster putzen', for: null, done: true }] };
+    const board = await openBoard({
+      ann: { html, data: long, user: { id: 'ann', name: 'Ann' }, asks: { asks: [], can: true }, width: 420, height: 420 },
+      cover: { html, user: { id: 'ann', name: 'Ann' }, asks: { asks: [], can: true }, view: 'cover', width: 300, height: 300 },
+      looking: { html, user: { id: 'bob', name: 'Bob' }, asks: { asks: [], can: false }, readOnly: true, width: 420, height: 420 },
+      page: { html, readOnly: true, width: 420, height: 420 },
+    }, { locale: 'de-DE' });
+    if (!board) return t.skip('no Chromium');
+    try {
+      for (const name of ['cover', 'looking', 'page']) assert.equal(await board.locator(name).getByRole('button', { name: /^Fragen/ }).filter({ visible: true }).count(), 0, name);
+      await board.locator('ann').getByRole('button', { name: /^Fragen, wer das machen kann/ }).click();
+      await until(async () => (await asks(board)).length === 1, { message: 'handed over' });
+      const [{ request }] = await asks(board);
+      assert.deepEqual(Object.keys(request), ['text']);
+      assert.equal(request.text, `Wer kann das machen? ${'x'.repeat(138)}…`);
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+});
+
 describe('the who-does-what starter fresh and emptied', () => {
   it('fresh it invites on its cover and stays open; used and emptied it says "Nothing to do" and is empty (both languages)', async (t) => {
     for (const [lang, locale, words] of [

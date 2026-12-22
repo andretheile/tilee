@@ -346,7 +346,9 @@ test('on a phone the chat opened over a tile is the whole screen, and its back a
   await sheet(page).getByRole('button', { name: 'Chat', exact: true }).tap();
   await expect.poll(async () => (await chatPanel(page).boundingBox())!).toEqual({ x: 0, y: 0, width: 390, height: 844 });
   const back = chatPanel(page).getByRole('button', { name: 'Back to Note' });
-  await expect(back).toHaveText('Note');
+  // The heading beside it is the tile's name already: the arrow stands alone.
+  await expect(chatPanel(page).getByRole('heading', { level: 2 })).toHaveText('Note');
+  await expect(back).toHaveText('');
   await back.tap();
   await expect(chatPanel(page)).toHaveCount(0);
   await expect(sheet(page)).toBeVisible();

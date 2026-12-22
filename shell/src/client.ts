@@ -19,6 +19,12 @@ import {
   type AgentName,
   type AgentsResponse,
   type AppGrantsResponse,
+  type Ask,
+  type AskPeopleResponse,
+  type AskRequest,
+  type AsksResponse,
+  type AskStop,
+  type AskStopsResponse,
   type AuthorizationAnswer,
   type AuthorizationDecision,
   type AuthorizationView,
@@ -341,6 +347,10 @@ export interface ClientState {
   lists: ListsResponse | null;
   /** Server mode: what others share with the user; loaded with the "Shared with me" view. */
   shared: SharedResponse | null;
+  /** Server mode: the questions about tiles that the user asked, is asked, or that others ask about their tiles. */
+  asks: AsksResponse | null;
+  /** What the user wants no more questions from, loaded with the settings. */
+  askStops: AskStop[] | null;
   /** The user's answers to tiles that know their people, loaded with the settings. */
   peopleAnswers: PeopleAnswersResponse['answers'] | null;
   /** Server mode: the changes of tiles the assistant proposed, as each stands. */
@@ -1238,6 +1248,8 @@ const LOADS = {
   shared: { path: '/api/shared', error: 'sharedError', resync: 'loaded' },
   // Changes of tiles proposed, taken over or answered, here or in another tab; a tile that changed since moves them too (#proposedMoved).
   proposed: { path: '/api/proposed', event: 'proposed', on: 'always', resync: 'server' },
+  // Questions about tiles: one asked, answered, settled or gone, here or by anyone they concern.
+  asks: { path: '/api/asks', event: 'asks', on: 'always', resync: 'server' },
   // A tile chat opened or removed, here or in another tab.
   tileChats: { load: 'loadTileChats', event: 'tile-chats', on: 'loaded', resync: 'loaded' },
   history: { load: 'loadHistory', event: 'history', on: 'loaded', resync: 'loaded' },
@@ -1285,6 +1297,8 @@ function firstState(): ClientState {
     shares: null,
     lists: null,
     shared: null,
+    asks: null,
+    askStops: null,
     peopleAnswers: null,
     proposed: null,
     markNotice: null,
@@ -1803,6 +1817,7 @@ export class BoardClient implements DataSource {
         if (firstLoad || !this.#state.onboarding) void this.loadOnboarding();
         if (firstLoad) void this.loadNotices();
         if (firstLoad || !this.#state.proposed) void this.#load('proposed');
+        if (firstLoad || !this.#state.asks) void this.#load('asks');
         window.clearTimeout(this.#urlTimer);
         this.#urlTimer = window.setTimeout(() => void this.refreshBoard(), URL_REFRESH_MS);
       }
@@ -5403,6 +5418,76 @@ export class BoardClient implements DataSource {
     } catch {
       // Not reachable: the settings say so by showing nothing new.
     }
+  }
+
+  // --- questions about a tile ------------------------------------------------------------
+
+  /** Whom the user may ask about a tile (their own by its name, someone else's by `@owner/name`). */
+  async askPeople(key: string): Promise<AskPeopleResponse> {
+    const { owner, widget } = this.#askedTile(key);
+    return this.#call<AskPeopleResponse>('GET', `/api/asks/${encodeURIComponent(owner)}/${encodeURIComponent(widget)}/people`);
+  }
+
+  #askedTile(key: string): { owner: string; widget: string } {
+    const ref = parseWidgetRef(key);
+    return ref ? { owner: ref.owner, widget: ref.name } : { owner: this.#state.board?.user ?? '', widget: key };
+  }
+
+  /** Sends a question; only the button of the page's own window calls this (AskOthers.tsx). */
+  async sendAsk(key: string, ask: Omit<AskRequest, 'owner' | 'widget'>): Promise<void> {
+    this.#applyAsk(await this.#call<Ask>('POST', '/api/asks', { ...this.#askedTile(key), ...ask } satisfies AskRequest));
+  }
+
+  /** The user's answer by its number, from 0; it can be changed until the question is settled. */
+  async answerAsk(id: string, answer: number): Promise<void> {
+    await this.#askAct(async () => this.#applyAsk(await this.#call<Ask>('PUT', `/api/asks/${encodeURIComponent(id)}/answer`, { answer })));
+  }
+
+  async askAgain(id: string): Promise<void> {
+    await this.#askAct(async () => this.#applyAsk(await this.#call<Ask>('POST', `/api/asks/${encodeURIComponent(id)}/again`)));
+  }
+
+  async closeAsk(id: string): Promise<void> {
+    await this.#askAct(async () => this.#applyAsk(await this.#call<Ask>('POST', `/api/asks/${encodeURIComponent(id)}/close`)));
+  }
+
+  async deleteAsk(id: string): Promise<void> {
+    await this.#askAct(async () => void (await this.#call('DELETE', `/api/asks/${encodeURIComponent(id)}`)));
+  }
+
+  /** No more questions from the tile the question is about, or from whoever asks it. */
+  async stopAsks(id: string, from: 'tile' | 'person'): Promise<void> {
+    await this.#askAct(async () => void (await this.#call('POST', `/api/asks/${encodeURIComponent(id)}/stop`, { from })));
+    if (this.#state.askStops) await this.loadAskStops();
+  }
+
+  /** What was done to a question, then the questions and the notices as they are now, also when it was refused: it may have ended meanwhile. */
+  async #askAct(act: () => Promise<void>): Promise<void> {
+    try {
+      await act();
+    } finally {
+      await Promise.all([this.#load('asks'), this.loadNotices()]);
+    }
+  }
+
+  /** The question as the hub answered it, in its place, until the list comes again. */
+  #applyAsk(ask: Ask): void {
+    const asks = this.#state.asks?.asks ?? [];
+    this.#set({ asks: { asks: asks.some((one) => one.id === ask.id) ? asks.map((one) => (one.id === ask.id ? ask : one)) : [ask, ...asks] } });
+  }
+
+  async loadAskStops(): Promise<void> {
+    if (!this.#server) return;
+    try {
+      this.#set({ askStops: (await this.#call<AskStopsResponse>('GET', '/api/me/ask-stops')).stops });
+    } catch {
+      // Not reachable: the settings say so by showing nothing new.
+    }
+  }
+
+  /** The user may be asked again. */
+  async unstopAsks(id: string): Promise<void> {
+    this.#set({ askStops: (await this.#call<AskStopsResponse>('DELETE', `/api/me/ask-stops/${encodeURIComponent(id)}`)).stops });
   }
 
   // --- runtime errors --------------------------------------------------------------------

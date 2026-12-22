@@ -200,7 +200,10 @@ export class Connector {
     await fs.mkdir(path.join(this.opts.workspaceDir, 'widgets'), { recursive: true });
     await this.installBoardCli();
     await this.store.load();
-    this.store.onChange(() => void this.secretsUpload.request());
+    this.store.onChange((names) => {
+      this.scheduler.secretsChanged(names);
+      void this.secretsUpload.request();
+    });
     this.store.onEntered((name) => this.scheduler.secretEntered(name));
     await this.socket.start();
     this.stream.start();

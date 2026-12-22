@@ -88,7 +88,7 @@ export async function seed(dir, count, tiles, runners, log) {
 async function starts(hub, times) {
   const out = [];
   for (let i = 0; i < times; i++) {
-    out.push(Math.round(await hub.start()));
+    out.push(Math.round(await hub.start({ newPorts: true })));
     if (i < times - 1) await hub.stop();
   }
   return out;

@@ -5,7 +5,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ASSISTANT_PREAMBLE, PROMPT_PREFIX, languageLine } from '../src/chat.ts';
+import { ASSISTANT_PREAMBLE, PROMPT_PREFIX, languageLine, notesLine } from '../src/chat.ts';
+import { BOARD_NOTES } from '../src/repo-files.ts';
 import { agentWorkspace, call, signIn, startAgentRunner } from './agents-helpers.ts';
 import { cleanupTmp, until } from './helpers.ts';
 import { MockHub } from './mock-hub.ts';
@@ -94,10 +95,10 @@ describe('the person’s language', () => {
       await run(s, 'assistant', 'Ask without a language');
       const prompts = allPrompts(s);
       expect(prompts).toContain(`${PROMPT_PREFIX}\n${line}\n\nBuild a clock`);
-      expect(prompts).toContain(`${ASSISTANT_PREAMBLE}\n${line}\n\nWhat is on my list?`);
-      expect(prompts).toContain(`${ASSISTANT_PREAMBLE}\n${line}\n\nThis is the routine named below.\n\nLook.`);
+      expect(prompts).toContain(`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n${line}\n\nWhat is on my list?`);
+      expect(prompts).toContain(`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n${line}\n\nThis is the routine named below.\n\nLook.`);
       expect(prompts).toContain(`${PROMPT_PREFIX}\n\nBuild without a language`);
-      expect(prompts).toContain(`${ASSISTANT_PREAMBLE}\n\nAsk without a language`);
+      expect(prompts).toContain(`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\nAsk without a language`);
       expect(prompts.filter((p) => p.includes("The user's language is"))).toHaveLength(3);
     }, 120_000);
   }

@@ -2,7 +2,9 @@
 // a folder of its own by that name. The repo's helper (runner/exec/board-repo) reads and writes
 // nothing below a memory/ that is not the runner's, and its op `memory`, which the runner runs as
 // itself before each assistant or routine run (board_fs.keep_memory), moves such a folder aside and
-// gives the runner's own its name back. Run on temporary folders as this user: a folder "of work"
+// gives the runner's own its name back. Then it opens the notes of that run and closes every other
+// set, and moves what lies in memory/ from before there were sets into the board's
+// (board_fs.settle_notes). Run on temporary folders as this user: a folder "of work"
 // is one that os.stat, os.lstat and os.fstat are made to say belongs to another uid, since a test
 // without root cannot make one. The real users are in containers.test.ts.
 
@@ -105,15 +107,15 @@ describe('board-repo: nothing below a memory/ that is not the runner\'s', () => 
 });
 
 describe('board-repo memory (board_fs.keep_memory), as the runner', () => {
-  const keep = (root: string, opts: { foreign?: string[]; before?: string } = {}) => helper(root, [{ op: 'memory', group: MY_GROUP }], opts)[0]!;
+  const keep = (root: string, opts: { foreign?: string[]; before?: string } = {}) => helper(root, [{ op: 'memory', group: MY_GROUP, notes: 'closed' }], opts)[0]!;
 
   it('keeps the runner\'s memory/ and gives it its mode', () => {
     const root = tmpDir('repo-');
     write(root, 'memory/notes.md', 'mine');
     fs.chmodSync(path.join(root, 'memory'), 0o755);
-    expect(keep(root)).toEqual({ ok: true, aside: null, restored: null, made: false, mode: true, others: [] });
-    expect(mode(path.join(root, 'memory'))).toBe('2770');
-    expect(keep(root)).toEqual({ ok: true, aside: null, restored: null, made: false, mode: false, others: [] });
+    expect(keep(root)).toEqual({ ok: true, aside: null, restored: null, made: false, mode: true, others: [], moved: 1, stuck: [] });
+    expect(mode(path.join(root, 'memory'))).toBe('2750');
+    expect(keep(root)).toEqual({ ok: true, aside: null, restored: null, made: false, mode: false, others: [], moved: 0, stuck: [] });
     expect(fs.readdirSync(root)).toEqual(['memory']);
   });
 
@@ -127,8 +129,9 @@ describe('board-repo memory (board_fs.keep_memory), as the runner', () => {
     const r = keep(root, { foreign: [path.join(root, 'memory')] });
     expect(r).toMatchObject({ ok: true, restored: '.memory-away', made: false, others: [] });
     expect(r.aside).toMatch(/^memory\.not-the-runners-\d+$/);
-    expect(fs.readdirSync(path.join(root, 'memory'))).toEqual(['notes.md']);
-    expect(mode(path.join(root, 'memory'))).toBe('2770');
+    expect(fs.readdirSync(path.join(root, 'memory'))).toEqual(['board', 'tiles']);
+    expect(fs.readdirSync(path.join(root, 'memory/board'))).toEqual(['notes.md']);
+    expect(mode(path.join(root, 'memory'))).toBe('2750');
     // What work put there stays as it was, aside.
     expect(fs.readdirSync(path.join(root, r.aside as string))).toEqual(['planted.md']);
     expect(mode(path.join(root, r.aside as string))).toBe('2777');
@@ -145,8 +148,8 @@ describe('board-repo memory (board_fs.keep_memory), as the runner', () => {
     expect(r).toMatchObject({ ok: true, restored: null, made: true, others: [] });
     expect(r.aside).toMatch(/^memory\.not-a-folder-\d+$/);
     expect(fs.lstatSync(path.join(root, r.aside as string)).isSymbolicLink()).toBe(true);
-    expect(fs.readdirSync(path.join(root, 'memory'))).toEqual([]);
-    expect(mode(path.join(root, 'memory'))).toBe('2770');
+    expect(fs.readdirSync(path.join(root, 'memory'))).toEqual(['board', 'tiles']);
+    expect(mode(path.join(root, 'memory'))).toBe('2750');
     expect(mode(outside)).toBe('700');
 
     const several = tmpDir('repo-');
@@ -154,7 +157,9 @@ describe('board-repo memory (board_fs.keep_memory), as the runner', () => {
     fs.mkdirSync(path.join(several, 'memory'));
     const s = keep(several, { foreign: [path.join(several, 'memory')] });
     expect(s).toMatchObject({ ok: true, restored: null, made: true, others: ['.a', '.b'] });
-    expect(fs.readdirSync(path.join(several, 'memory'))).toEqual([]);
+    expect(fs.readdirSync(path.join(several, 'memory'))).toEqual(['board', 'tiles']);
+    // The others stay where they are, closed to every run: nobody knows whose notes they are.
+    expect(['.a', '.b'].map((name) => mode(path.join(several, name)))).toEqual(['2700', '2700']);
   });
 
   it('refuses, and moves nothing, when every name for the folder moved aside is taken', () => {
@@ -192,6 +197,160 @@ describe('board-repo memory (board_fs.keep_memory), as the runner', () => {
   });
 });
 
+describe('board-repo memory: the sets of notes (board_fs.settle_notes)', () => {
+  const settle = (root: string, notes: unknown, opts: { foreign?: string[]; before?: string } = {}) => helper(root, [{ op: 'memory', group: MY_GROUP, notes }], opts)[0]!;
+  const BOARD = { own: null, read: 'all' };
+  /** Every file below `dir`, by its path, with its content; a link with where it leads. */
+  const contents = (dir: string): Record<string, string> => Object.fromEntries((fs.readdirSync(dir, { recursive: true }) as string[]).sort().flatMap((rel) => {
+    const st = fs.lstatSync(path.join(dir, rel));
+    return st.isDirectory() ? [] : [[rel, st.isSymbolicLink() ? `-> ${fs.readlinkSync(path.join(dir, rel))}` : fs.readFileSync(path.join(dir, rel), 'utf8')]];
+  }));
+  const modes = (root: string, ...sets: string[]) => Object.fromEntries(sets.map((s) => [s, mode(path.join(root, 'memory', s))]));
+
+  /** A repo with a coach's, a savings tile's and the board's notes, every set closed. */
+  function three(): string {
+    const root = tmpDir('repo-');
+    fs.mkdirSync(path.join(root, 'memory'));
+    for (const own of ['coach', 'savings']) expect(settle(root, { own, read: [] })).toMatchObject({ ok: true });
+    write(root, 'memory/tiles/coach/knee.md', 'the knee hurts');
+    write(root, 'memory/tiles/savings/goal.md', 'a boat');
+    write(root, 'memory/board/people.md', 'Ann');
+    expect(settle(root, 'closed')).toMatchObject({ ok: true, moved: 0, stuck: [] });
+    return root;
+  }
+
+  it('opens a run its own set, made when it is missing, and those it may read; every other one is closed, and nobody but the runner makes anything beside them', () => {
+    const root = three();
+    const all = ['board', 'tiles', 'tiles/coach', 'tiles/savings'];
+    expect(modes(root, '.', ...all)).toEqual({ '.': '2750', board: '2700', tiles: '2750', 'tiles/coach': '2700', 'tiles/savings': '2700' });
+    // A tile's chat: its own alone, not the board's.
+    settle(root, { own: 'coach', read: [] });
+    expect(modes(root, ...all)).toEqual({ board: '2700', tiles: '2750', 'tiles/coach': '2770', 'tiles/savings': '2700' });
+    // The next run finds the one before closed.
+    settle(root, { own: 'savings', read: [] });
+    expect(modes(root, ...all)).toEqual({ board: '2700', tiles: '2750', 'tiles/coach': '2700', 'tiles/savings': '2770' });
+    // A folder's chat, its set new: also the tiles in it, one of which has no notes yet, and none is made for it.
+    settle(root, { own: 'health', read: ['coach', 'sleep'] });
+    expect(modes(root, ...all, 'tiles/health')).toEqual({ board: '2700', tiles: '2750', 'tiles/coach': '2770', 'tiles/savings': '2700', 'tiles/health': '2770' });
+    expect(fs.readdirSync(path.join(root, 'memory/tiles'))).toEqual(['coach', 'health', 'savings']);
+    // The board's: every one, and one is made for a tile that had none, so that it can pass something on.
+    settle(root, { ...BOARD, make: ['coach', 'sleep'] });
+    expect(modes(root, ...all, 'tiles/health', 'tiles/sleep')).toEqual({ board: '2770', tiles: '2750', 'tiles/coach': '2770', 'tiles/savings': '2770', 'tiles/health': '2770', 'tiles/sleep': '2770' });
+    settle(root, 'closed');
+    expect(modes(root, ...all, 'tiles/health')).toEqual({ board: '2700', tiles: '2750', 'tiles/coach': '2700', 'tiles/savings': '2700', 'tiles/health': '2700' });
+    expect(contents(path.join(root, 'memory'))).toEqual({ 'board/people.md': 'Ann', 'tiles/coach/knee.md': 'the knee hurts', 'tiles/savings/goal.md': 'a boat' });
+  });
+
+  it('refuses what is no key, before anything is opened', () => {
+    const root = three();
+    for (const notes of [
+      { own: '../board', read: [] }, { own: 'coach/..', read: [] }, { own: 'coach', read: ['..'] }, { own: 'coach', read: ['/etc'] }, { own: 'Coach', read: [] }, { own: '', read: [] },
+      { own: 'coach\n', read: [] }, { own: 7, read: [] }, { own: 'a'.repeat(41), read: [] }, { own: 'coach' }, { own: 'coach', read: 'every' }, { ...BOARD, make: ['..'] }, { ...BOARD, make: 'coach' }, 'open', undefined, null, 7,
+    ]) {
+      expect(settle(root, notes), JSON.stringify(notes)).toMatchObject({ ok: false, code: 'EINVAL' });
+    }
+    expect(modes(root, 'board', 'tiles/coach', 'tiles/savings')).toEqual({ board: '2700', 'tiles/coach': '2700', 'tiles/savings': '2700' });
+    expect(fs.readdirSync(path.join(root, 'memory/tiles'))).toEqual(['coach', 'savings']);
+  });
+
+  it('moves the notes from before there were sets whole into the board\'s, whatever they are, and does it once', () => {
+    const root = tmpDir('repo-');
+    const outside = tmpDir('outside-');
+    write(outside, 'keep.txt', 'keep');
+    write(root, 'memory/people.md', 'Ann');
+    write(root, 'memory/.hidden', 'dot');
+    write(root, 'memory/training/plan.md', 'three times a week');
+    write(root, 'memory/training/2026/december.md', 'knee');
+    write(root, 'memory/name with space ü.md', 'umlaut');
+    fs.symlinkSync('people.md', path.join(root, 'memory/link.md'));
+    fs.symlinkSync(outside, path.join(root, 'memory/away'));
+    fs.chmodSync(path.join(root, 'memory'), 0o2770);
+    const before = contents(path.join(root, 'memory'));
+    expect(settle(root, { own: 'coach', read: [] })).toMatchObject({ ok: true, moved: 6, stuck: [] });
+    expect(contents(path.join(root, 'memory/board'))).toEqual(before);
+    expect(fs.readdirSync(path.join(root, 'memory'))).toEqual(['board', 'tiles']);
+    expect(modes(root, 'board', 'tiles/coach')).toEqual({ board: '2700', 'tiles/coach': '2770' });
+    expect(fs.readdirSync(path.join(root, 'memory/tiles/coach'))).toEqual([]);
+    expect(fs.readdirSync(outside)).toEqual(['keep.txt']);
+    expect(settle(root, BOARD)).toMatchObject({ ok: true, moved: 0, stuck: [] });
+    expect(contents(path.join(root, 'memory/board'))).toEqual(before);
+  });
+
+  it('a name that is taken gets a number; a folder an agent had made by the name of the sets is no set, and moves too', () => {
+    const root = tmpDir('repo-');
+    write(root, 'memory/people.md', 'old');
+    write(root, 'memory/board/people.md', 'an agent\'s folder named board');
+    write(root, 'memory/tiles/coach/notes.md', 'an agent\'s folder named tiles');
+    const foreign = ['memory/board', 'memory/tiles'].map((p) => path.join(root, p));
+    expect(settle(root, { own: 'coach', read: [] }, { foreign })).toMatchObject({ ok: true, moved: 3, stuck: [] });
+    expect(contents(path.join(root, 'memory'))).toEqual({
+      'board/people.md': 'old', 'board/board-2/people.md': 'an agent\'s folder named board', 'board/tiles-2/coach/notes.md': 'an agent\'s folder named tiles',
+    });
+    // An older runner went once more in between, and an agent wrote where it always had, one name taken by now, and beside the tiles' sets.
+    write(root, 'memory/people.md', 'newer');
+    write(root, 'memory/tiles/stray.md', 'beside the sets');
+    write(root, 'memory/tiles/loose/x.md', 'a folder of an agent\'s');
+    expect(settle(root, 'closed', { foreign: [path.join(root, 'memory/tiles/loose')] })).toMatchObject({ ok: true, moved: 3 });
+    expect(contents(path.join(root, 'memory'))).toEqual({
+      'board/people.md': 'old', 'board/people.md-2': 'newer', 'board/stray.md': 'beside the sets', 'board/loose/x.md': 'a folder of an agent\'s',
+      'board/board-2/people.md': 'an agent\'s folder named board', 'board/tiles-2/coach/notes.md': 'an agent\'s folder named tiles',
+    });
+  });
+
+  it('stopped half-way, the rest moves the next time, and until then the run does not start', () => {
+    const root = tmpDir('repo-');
+    for (const n of [1, 2, 3, 4, 5]) write(root, `memory/note-${n}.md`, `note ${n}`);
+    const before = contents(path.join(root, 'memory'));
+    const breaks = [
+      'real_rename, count = os.rename, 0',
+      'def breaking(*a, **k):',
+      '    global count',
+      '    count += 1',
+      '    if count > 2: raise OSError(5, "the disk went away")',
+      '    return real_rename(*a, **k)',
+      'os.rename = breaking',
+    ].join('\n');
+    expect(settle(root, { own: 'coach', read: [] }, { before: breaks })).toMatchObject({ ok: false, code: 'EIO' });
+    expect(fs.readdirSync(path.join(root, 'memory/board'))).toEqual(['note-1.md', 'note-2.md']);
+    expect(modes(root, 'board', 'tiles/coach')).toEqual({ board: '2700', 'tiles/coach': '2700' });
+    expect(settle(root, { own: 'coach', read: [] })).toMatchObject({ ok: true, moved: 3 });
+    expect(contents(path.join(root, 'memory/board'))).toEqual(before);
+  });
+
+  it('what cannot be moved stays, named, and keeps every run but the board\'s from starting', () => {
+    const root = tmpDir('repo-');
+    write(root, 'memory/closed/x.md', 'x');
+    write(root, 'memory/a.md', 'a');
+    // As the kernel answers for a folder of another user that its group may not write.
+    const denied = [
+      'real_rename = os.rename',
+      'def denying(src, dst, **k):',
+      '    if src == "closed": raise PermissionError(13, "Permission denied")',
+      '    return real_rename(src, dst, **k)',
+      'os.rename = denying',
+    ].join('\n');
+    const refused = settle(root, { own: 'coach', read: [] }, { before: denied });
+    expect(refused).toMatchObject({ ok: false, code: 'EACCES' });
+    expect(refused.message).toContain('closed in memory/ could not be moved to memory/board/');
+    expect(modes(root, 'board', 'tiles/coach')).toEqual({ board: '2700', 'tiles/coach': '2700' });
+    expect(settle(root, 'closed', { before: denied })).toMatchObject({ ok: true, stuck: ['closed'] });
+    expect(settle(root, BOARD, { before: denied })).toMatchObject({ ok: true, stuck: ['closed'] });
+    expect(contents(path.join(root, 'memory'))).toEqual({ 'board/a.md': 'a', 'closed/x.md': 'x' });
+  });
+
+  it('a link in place of a set is never followed: it moves like anything else, and the set is made', () => {
+    const root = three();
+    const outside = tmpDir('outside-');
+    fs.chmodSync(outside, 0o700);
+    fs.renameSync(path.join(root, 'memory/tiles/coach'), path.join(root, 'memory/tiles/coach-away'));
+    fs.symlinkSync(outside, path.join(root, 'memory/tiles/coach'));
+    expect(settle(root, { own: 'coach', read: [] })).toMatchObject({ ok: true, moved: 1 });
+    expect(fs.lstatSync(path.join(root, 'memory/tiles/coach')).isDirectory()).toBe(true);
+    expect(fs.readlinkSync(path.join(root, 'memory/board/coach-2'))).toBe(outside);
+    expect([mode(outside), mode(path.join(root, 'memory/tiles/coach-away'))]).toEqual(['700', '2700']);
+  });
+});
+
 describe('board-prep: memory/ when the volumes are prepared', () => {
   /** repo_groups() on `repo`, its users and groups this test's own, with the paths in `foreign` another user's; prints its notes. */
   const prepare = (repo: string, foreign: string[]) => spawnSync('python3', ['-I', '-B', '-c', [
@@ -217,10 +376,34 @@ describe('board-prep: memory/ when the volumes are prepared', () => {
     expect(r.stdout).toContain(`note: ${repo}/memory was not the runner's folder; moved it to ${repo}/${aside}`);
     expect(r.stdout).toContain(`note: ${repo}/.memory-away is the runner's memory/; gave it its name back`);
     expect(fs.readdirSync(repo).sort()).toEqual(['board.json', 'memory', aside]);
-    expect(fs.readdirSync(path.join(repo, 'memory'))).toEqual(['notes.md']);
-    expect(mode(path.join(repo, 'memory'))).toBe('2770');
+    expect(r.stdout).toContain(`note: moved what lay in ${repo}/memory (1) into ${repo}/memory/board, the notes of the board's chat`);
+    expect(fs.readdirSync(path.join(repo, 'memory/board'))).toEqual(['notes.md']);
+    expect(['memory', 'memory/board', 'memory/tiles'].map((p) => mode(path.join(repo, p)))).toEqual(['2750', '2700', '2750']);
     // The folder work made is now just another of the repo's: never the group memory's.
     expect(fs.readdirSync(path.join(repo, aside))).toEqual(['planted.md']);
+  });
+
+  it('moves the notes from before there were sets, makes them writable for the group, and opens no set; one that a run has open stays open', () => {
+    const repo = tmpDir('prep-repo-');
+    write(repo, 'board.json', '{}', 0o644);
+    write(repo, 'memory/people.md', 'Ann', 0o644);
+    write(repo, 'memory/training/plan.md', 'plan', 0o600);
+    fs.chmodSync(path.join(repo, 'memory/training'), 0o755);
+    fs.chmodSync(path.join(repo, 'memory'), 0o2770);
+    const first = prepare(repo, []);
+    expect(first.status, first.stderr).toBe(0);
+    const at = (...paths: string[]) => paths.map((p) => mode(path.join(repo, 'memory', p)));
+    expect(at('.', 'board', 'tiles', 'board/people.md', 'board/training', 'board/training/plan.md')).toEqual(['2750', '2700', '2750', '664', '2775', '660']);
+    expect(fs.readdirSync(path.join(repo, 'memory'))).toEqual(['board', 'tiles']);
+    // Prepared again beside a running workspace, whose coach's run is going.
+    for (const [name, m] of [['coach', 0o2770], ['savings', 0o2700]] as const) {
+      write(repo, `memory/tiles/${name}/note.md`, name, 0o644);
+      fs.chmodSync(path.join(repo, 'memory/tiles', name), m);
+    }
+    const again = prepare(repo, []);
+    expect(again.status, again.stderr).toBe(0);
+    expect(again.stdout).not.toContain('moved');
+    expect(at('.', 'board', 'tiles', 'tiles/coach', 'tiles/savings', 'tiles/savings/note.md')).toEqual(['2750', '2700', '2750', '2770', '2700', '664']);
   });
 
   it('kept/ of the file space that is not the runner\'s: moved aside under a free name, and refused when none is free', () => {
@@ -266,6 +449,6 @@ describe('board-prep: memory/ when the volumes are prepared', () => {
     const r = prepare(repo, []);
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toContain('note: several folders of the runner\'s notes (.a, .b); made a new memory/ and left them closed');
-    expect([mode(path.join(repo, 'memory')), mode(path.join(repo, '.a')), mode(path.join(repo, '.b')), mode(path.join(repo, '.a/notes.md'))]).toEqual(['2770', '2770', '2770', '664']);
+    expect([mode(path.join(repo, 'memory')), mode(path.join(repo, '.a')), mode(path.join(repo, '.b')), mode(path.join(repo, '.a/notes.md'))]).toEqual(['2750', '2700', '2700', '664']);
   });
 });

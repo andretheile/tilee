@@ -56,6 +56,7 @@ export const WAIT_WORDS = {
     termsChanged: 'The terms of use of this server have changed',
     termsNew: 'This server has terms of use',
     address: 'Add an e-mail address',
+    ask: '{name} asks: {text}',
     several: '{n} things wait for you',
   },
   de: {
@@ -75,6 +76,7 @@ export const WAIT_WORDS = {
     termsChanged: 'Die Nutzungsbedingungen dieses Servers haben sich geändert',
     termsNew: 'Dieser Server hat Nutzungsbedingungen',
     address: 'E-Mail-Adresse hinzufügen',
+    ask: '{name} fragt: {text}',
     several: '{n} Dinge warten auf dich',
   },
 } as const satisfies Record<Language, Record<string, string>>;
@@ -114,6 +116,9 @@ export function waitingNotice(notice: WaitingNotice, language: Language): { titl
       return about(notice.state === 'changed' ? w.termsChanged! : w.termsNew!, '/');
     case 'address':
       return about(w.address!, '/settings/e-mail-address');
+    case 'ask':
+      // The tile opens with the question at its top.
+      return about(fill(w.ask!, { name: notice.ask.asker, text: notice.ask.text }), tilePath(notice.tile.widget));
     default: {
       // A kind added to the group Waiting fails here until it has its words and its place.
       const unknown: never = notice;

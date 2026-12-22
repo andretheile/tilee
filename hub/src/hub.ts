@@ -77,6 +77,7 @@ import { QueryHub } from './queries.ts';
 import { UsageStore } from './usage.ts';
 import { RoutineHub } from './routines.ts';
 import { ArrangedBoards } from './arranged.ts';
+import { AskHub } from './asks.ts';
 import { RuntimeErrorLog } from './runtime-errors.ts';
 import { SecretReports } from './secret-reports.ts';
 import { MailboxStore } from './mailboxes.ts';
@@ -85,7 +86,7 @@ import { sdkSource } from './sdk.ts';
 import { loadOrCreateSecret, Sealer, UrlSigner } from './secrets.ts';
 import { PeopleStore } from './people.ts';
 import { SharingStore } from './sharing.ts';
-import { folderByKey, folderOf, hasPinnedWidget, parseWidgetRef, tileConversation, type BoardView, type PublicEvent } from './shared/types.ts';
+import { folderByKey, isFolder, folderOf, hasPinnedWidget, parseWidgetRef, tileConversation, type BoardView, type PublicEvent } from './shared/types.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { DataStore } from './store.ts';
 import { TriggerHub } from './triggers.ts';
@@ -160,6 +161,8 @@ export interface HubOptions {
   routineTickMs?: number;
   /** How often the hub looks for a tile's lines due on the phone; 0 starts no timer (tests call tick()). */
   lineTellTickMs?: number;
+  /** How often the hub looks for questions whose time is up; 0 starts no timer (tests call tick()). */
+  askTickMs?: number;
   /** How often the devices' outbox is looked at besides when something is queued; 0 starts no timer (tests call pump()). */
   deviceTickMs?: number;
   /**
@@ -479,6 +482,20 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       if (folder && tileChats.get(user, folder)) return folder;
       return tileChats.get(user, widget) ? widget : null;
     },
+    // A tile's chat has its own notes, a folder's its own and those of the tiles in it now, the board's
+    // every one, and it can pass something on to each that is or could be opened. A routine uses those of the chat it answers in; one of a tile that answers in the
+    // board's chat, since the tile has none, the tile's or its folder's all the same.
+    notesFor: (user, chat, routine) => {
+      const pinned = pinnedOf(user);
+      const widget = !chat && routine ? (parts.routines.get(user, routine)?.widget ?? null) : null;
+      const key = chat ?? (widget && !parseWidgetRef(widget) ? (folderOf(pinned, widget)?.folder ?? widget) : null);
+      if (!key) {
+        const chats = [...tileChats.list(user).map((t) => t.widget), ...pinned.map((entry) => (isFolder(entry) ? entry.folder : entry.widget))];
+        return { own: null, read: 'all', make: [...new Set(chats)].filter((w) => !parseWidgetRef(w)) };
+      }
+      const tiles = folderByKey(pinned, key)?.subTiles.map((sub) => sub.widget) ?? [];
+      return { own: key, read: tiles.filter((w) => w !== key && !parseWidgetRef(w)) };
+    },
     // A tile chat's key is a tile's name or a folder's key: a folder's chat is about the folder's own tiles.
     tileChatContext: (user, key) => {
       const row = tileChats.get(user, key);
@@ -626,6 +643,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     arranged: new ArrangedBoards({ store, timezone: (user) => accounts.timezone(user) ?? 'UTC', now: options.now }),
     // Made with the context, below.
     lineTells: null as unknown as LineTells,
+    asks: null as unknown as AskHub,
     // Made with the context below, where the server has notifications on devices on.
     devices: null,
     deviceWaits: null,
@@ -1160,6 +1178,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
     });
   }
   if (server) server.lineTells = new LineTells({ db: server.db, context, now: options.now, tickMs: options.lineTellTickMs, log: options.log ?? ((line) => console.error(line)) });
+  if (server) server.asks = new AskHub({ db: server.db, context, now: options.now, tickMs: options.askTickMs, log: options.log ?? ((line) => console.error(line)) });
   if (server) server.deletions = new AccountDeletions(context, { log: options.log ?? ((line) => console.error(line)), now: options.now, times: options.deletionTimes, afterStep: options.deletionAfterStep });
   // Every write into an account's folders asks whether it still stands.
   const unregisterAccountCheck = server ? registerAccountCheck(config.dataDir, (user) => server.accounts.stands(user)) : () => {};
@@ -1398,6 +1417,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       context.server?.chat.close();
       context.server?.routines.close();
       context.server?.lineTells.close();
+      context.server?.asks.close();
       context.server?.devices?.close();
       context.server?.deviceWaits?.close();
       context.server?.queries.close();
