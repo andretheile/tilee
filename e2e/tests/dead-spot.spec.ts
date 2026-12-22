@@ -246,8 +246,11 @@ test('a hub that is only slow is not "waiting"; a network that swallows everythi
     await expect(page.locator(pinned('todo')).getByTestId('tile-changes-wait')).toHaveText(WAITING, { timeout: 300 });
   }).toPass();
   await todo.getByRole('checkbox', { name: 'Bread' }).click();
-  await page.clock.fastForward(40_000);
-  await expect(todo.locator('#error')).toBeHidden();
+  // In steps, as time goes by: the page's word that the write waits is there long before the half minute is over.
+  for (let i = 0; i < 5; i++) {
+    await page.clock.fastForward(8000);
+    await expect(todo.locator('#error')).toBeHidden();
+  }
   await page.unrouteAll();
   await online(page);
   await expect.poll(() => ticked(page, 'todo')).toEqual(['x Milk', 'x Bread', '- Apples']);
