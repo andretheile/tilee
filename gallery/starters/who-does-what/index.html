@@ -5,12 +5,11 @@
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body { display: flex; flex-direction: column; gap: 8px; overflow: hidden; padding: var(--board-gap, 16px); }
+  body { display: flex; flex-direction: column; gap: 8px; overflow: hidden; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
   .bar { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-  .count { font-size: var(--t-s); }
-  /* The cover: how many are open, the first three, each ticked off with a press, and how many more;
+  .count.t-muted { font-size: var(--t-s); }
+  /* The cover: how many are open, as many of them as fit, each ticked off with a press, and how many more;
      opened, every to-do with its delete button, the field to add one and "Clear done". */
-  :root[data-view='cover'] .count { font-size: var(--t-l); font-weight: 650; color: var(--board-fg); }
   #first { flex: none; overflow: visible; }
   /* "Add one below" is for the opened tile, where the field is; the cover of a fresh list says to open it. */
   :root[data-view='cover'] #empty-hint { display: none; }
@@ -22,16 +21,7 @@
   .hint { margin: 0; font-size: var(--t-s); }
   ul { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
   li { align-items: flex-start; }
-  .check {
-    flex: none; width: 18px; height: 18px; margin-top: 1px; padding: 0;
-    display: grid; place-items: center; cursor: pointer;
-    border: 1.5px solid var(--board-muted); border-radius: 50%; background: none;
-    color: var(--board-accent-fg);
-  }
-  .check svg { width: 11px; height: 11px; visibility: hidden; }
-  .check[aria-checked="true"] { background: var(--board-accent); border-color: var(--board-accent); }
-  .check[aria-checked="true"] svg { visibility: visible; }
-  .check:disabled { cursor: default; opacity: 0.6; }
+  .check { margin-top: 1px; }
   .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
   .text { overflow-wrap: anywhere; }
   li.done .text { color: var(--board-muted); text-decoration: line-through; }
@@ -50,9 +40,6 @@
   select { flex: 0 1 9em; width: auto; }
   .error { font-size: var(--t-s); color: var(--board-danger); }
   body.read-only .add, body.read-only .delete { display: none; }
-  /* Only to look at (a person this list knows by name still ticks for themself): a dot for what is open, a tick for what is done, and no circle that asks for a press. */
-  body.read-only .check:disabled { border-color: transparent; background: radial-gradient(circle, var(--board-muted) 2.5px, transparent 3px); color: var(--board-accent); opacity: 1; }
-  body.read-only .check[aria-checked="true"]:disabled { background: none; }
   @media (max-height: 170px) { .bar, .hint, .meta, .more { display: none; } li { padding: 4px 0; } }
   @media (max-height: 120px) { .add, #empty-hint, #empty-invite { display: none; } }
   @media (max-height: 100px) {
@@ -65,8 +52,8 @@
      take 44 px around them, and "Clear done" is 44 px high. */
   @media (pointer: coarse) {
     li { min-height: 44px; padding-top: 0; padding-bottom: 0; align-items: center; }
-    .check, .delete { position: relative; }
-    .check::after, .delete::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
+    .delete { position: relative; }
+    .delete::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
     .link { min-height: 44px; }
     /* The delete button's 44 px begin beside it. */
     .ask { min-width: 44px; margin-right: 12px; }
@@ -110,9 +97,8 @@
   const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const $ = (id) => document.getElementById(id);
+  if (document.documentElement.dataset.view === 'cover') $('count').className = 'count t-lead';
   const ASK_MAX = 160;   // characters of a question
-  const FIRST = 3;   // open to-dos the cover shows; the opened tile shows them all
-  const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   let stored = [];   // the list as the board last delivered it
   let items = [];    // what the view shows: stored, plus own changes still on their way
@@ -186,11 +172,10 @@
     li.className = isDone(item) ? 't-row done' : 't-row';
     const check = document.createElement('button');
     check.type = 'button';
-    check.className = 'check';
+    check.className = 'check t-check';
     check.setAttribute('role', 'checkbox');
     check.setAttribute('aria-checked', String(ticked(item)));
     check.setAttribute('aria-label', fill(knows() ? T.tick : T.tickPlain, { text: item.text }));
-    check.innerHTML = CHECK;
     // With its people: only a person with a name ticks, and only for themself; an item without an id
     // waits for its id. Without: whoever may edit.
     check.disabled = knows() ? !me() || !item.id : board.readOnly;
@@ -262,9 +247,10 @@
     $('list').replaceChildren(...items.map((item) => row(item)));
     const done = items.filter(isDone).length;
     const todo = items.filter((i) => !isDone(i));
-    $('first').replaceChildren(...todo.slice(0, FIRST).map((item) => row(item, false)));
-    $('more').hidden = todo.length <= FIRST;
-    $('more').textContent = fill(T.more, { n: todo.length - FIRST });
+    board.fitRows($('first'), todo, (item) => row(item, false), (n) => {
+      $('more').hidden = n === 0;
+      $('more').textContent = fill(T.more, { n });
+    });
     if (focused && focusedIn) [...$(focusedIn).querySelectorAll('.check')].find((b) => b.getAttribute('aria-label') === focused)?.focus();
     // Nothing ever stored: the list is fresh, stays open and invites; used and emptied, the board shows its bar.
     const fresh = board.data === null;

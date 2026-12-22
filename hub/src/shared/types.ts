@@ -739,7 +739,7 @@ export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded';
 export type ThemeDensity = 'comfortable' | 'compact';
 
 /** Style presets, in the order the Look settings offer them, every one of them. */
-export const THEME_STYLES = ['calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
+export const THEME_STYLES = ['day', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
 export type ThemeStyle = (typeof THEME_STYLES)[number];
 /** Colour plates: a fixed list of palettes for light and dark, never free colours. */
 export const THEME_PALETTES = ['travertine', 'alabaster', 'linen', 'sage', 'slate', 'clay'] as const;
@@ -4844,11 +4844,6 @@ export interface WidgetDataState {
   byMe: boolean;
 }
 
-/**
- * Messages from the shell to a widget frame. A write refused because the data
- * changed meanwhile comes back with `code: 'changed'` and the current data, for `board.update` to
- * try again on.
- */
 /** One font file of a look, on its way to a frame. */
 export interface FrameFont {
   family: string;
@@ -4856,6 +4851,11 @@ export interface FrameFont {
   data: ArrayBuffer;
 }
 
+/**
+ * Messages from the shell to a widget frame. A write refused because the data
+ * changed meanwhile comes back with `code: 'changed'` and the current data, for `board.update` to
+ * try again on.
+ */
 export type ShellToWidgetMessage =
   /**
    * `people` only where the tile knows its people and the person
