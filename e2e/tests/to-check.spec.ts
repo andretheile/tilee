@@ -193,7 +193,7 @@ test('two pages about the same thing: the assistant is asked in the chat to put 
   await openChecks(page);
   await row(page, 'same').getByRole('button', { name: 'Put them together' }).click();
   const panel = page.getByRole('complementary', { name: 'Chat' });
-  await expect(panel.locator('.chat-msg[data-role="user"]')).toContainText('Please put your pages “School” and “Kindergarten” together');
+  await expect(panel.locator('.chat-msg[data-role="user"]')).toContainText('Please put your pages “school” and “kindergarten” together');
   await expect(done(page)).toHaveText('Your assistant is at it. You can see in the chat what it does.');
   await expect(panel.locator('.chat-msg[data-role="agent"]')).toContainText('They are one page now.');
   expect(prompts[0]).toContain('then delete the empty page');

@@ -36,6 +36,9 @@ interface Question extends NoteQuestion {
 /** One question by what it is about: the same note with other words is another question. */
 const questionKey = (set: SetKey, check: NoteQuestion): string => [set ?? '', check.why, ...check.notes.flatMap((note) => [note.path, note.sha])].join('\n');
 
+/** A page by its lasting name, for a message in the person's words: a title is the assistant's text, and could say more than a name. */
+const pageName = ({ path }: CheckedNote): string => path.replace(/\.[a-z]+$/, '').replace(/[^\p{L}\p{N}._-]+/gu, ' ').trim().slice(0, 60);
+
 export const checksCount = (sets: readonly ChecksOfSet[]): number => sets.reduce((sum, { checks }) => sum + checks.items.length + checks.more, 0);
 
 interface ToCheckProps {
@@ -118,7 +121,7 @@ export function ToCheck({ sets, several, state, client, onOpen, onChanged, onCha
     void answer(question, async () => {
       const { set, notes } = question;
       const chat = set === null ? ('assistant' as const) : (await client.openTileChat(set, nameOfSet(state, set))).conversation;
-      await client.sendMessage(t('Please put your pages “{one}” and “{two}” together: move the notes of one to the other with their links, correct the pages that lead to it, and then delete the empty page.', { one: notes[0]!.title, two: notes[1]!.title }), chat);
+      await client.sendMessage(t('Please put your pages “{one}” and “{two}” together: move the notes of one to the other with their links, correct the pages that lead to it, and then delete the empty page.', { one: pageName(notes[0]!), two: pageName(notes[1]!) }), chat);
       client.showConversation(chat);
       onChat?.();
       return { what: 'asked', undo: null };
