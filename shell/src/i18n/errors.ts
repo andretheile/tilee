@@ -7,7 +7,21 @@
 // sentence with its first letter capitalised and a full stop at the end. Where it names values (a
 // handle, a limit, a widget), the page says it without them.
 
-import { DISPLAY_NAME_MAX, NOTE_MAX, SECRET_NAME_PATTERN, SECRET_RESERVED_NAMES, SECRET_RESERVED_PREFIXES } from '@tilee/hub/shared';
+import {
+  ASK_ANSWERS_MAX,
+  ASK_ANSWERS_MIN,
+  ASK_DAYS_MAX,
+  ASK_OPEN_MAX,
+  ASK_PEOPLE_MAX,
+  ASK_TEXT_MAX,
+  ASKS_PER_DAY,
+  ASKS_PER_DAY_TO_ONE,
+  DISPLAY_NAME_MAX,
+  NOTE_MAX,
+  SECRET_NAME_PATTERN,
+  SECRET_RESERVED_NAMES,
+  SECRET_RESERVED_PREFIXES,
+} from '@tilee/hub/shared';
 import { t } from './index.ts';
 import { settingsPlace } from '../settings-place.ts';
 
@@ -72,6 +86,23 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   identity_expired: () => t('The sign-in with the other service is over: it waited more than 15 minutes, or it was not started here. Start again.'),
   identity_taken: () => t('Another board uses this sign-in already. Sign in with it instead.'),
   identity_mismatch: () => t('This sign-in was started for another invitation or sign-up. Start again.'),
+  // Asking the people who have a tile.
+  may_not_ask: () => t('Only the tile’s owner and people who may change it can ask the others.'),
+  ask_text: () => t('A question has at most {max} characters.', { max: ASK_TEXT_MAX }),
+  ask_answers: () => t('A question has {min} to {max} answers, each different from the others.', { min: ASK_ANSWERS_MIN, max: ASK_ANSWERS_MAX }),
+  ask_link: () => t('A question and its answers may not hold a web or mail address, a @name or a /command.'),
+  ask_until: () => t('Choose a time that lies ahead, within the next {n} days.', { n: ASK_DAYS_MAX }),
+  ask_need: () => t('So many yes cannot come from the people you ask.'),
+  nobody_asked: () => t('Choose whom you want to ask.'),
+  too_many_asked: () => t('One question goes to at most {max} people.', { max: ASK_PEOPLE_MAX }),
+  cannot_ask: () => t('One of them cannot be asked any more. Close this window and open it again to see whom you can ask.'),
+  asked_enough: () => t('You asked one of them {n} times today. Ask again tomorrow, or leave that person out.', { n: ASKS_PER_DAY_TO_ONE }),
+  too_many_open: () => t('This tile has {n} open questions already. Close one first.', { n: ASK_OPEN_MAX }),
+  too_many_asks: () => t('You sent {n} questions today. Ask again tomorrow.', { n: ASKS_PER_DAY }),
+  ask_change: () => t('What the first yes should enter is no change this tile can take.'),
+  ask_place: () => t('The place in the tile where the first yes would be entered is gone, or filled already.'),
+  ask_ended: () => t('This question is settled already.'),
+  nobody_left: () => t('Nobody is left whom you can ask again now.'),
   // Administrators, page accounts, the first visit.
   not_admin: () => t('Only the administrators of this server may do this.'),
   invitation_ended: () => t('This invitation was used, withdrawn or ran out already.'),

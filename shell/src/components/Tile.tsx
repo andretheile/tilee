@@ -54,6 +54,8 @@ import { PlaybookDialog } from './Playbooks.tsx';
 import { waitingWord } from './Waking.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
 import { PeopleStep } from './People.tsx';
+import { TileAsks } from './AskOthers.tsx';
+import { useAsks, useFrameAsks, waitsForMe, type AskStart } from '../asks.ts';
 import { hasSettings } from './ProjectSettings.tsx';
 import { TileSetupCard, useProject, useTileSetup } from './TileSetup.tsx';
 import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from './TileRun.tsx';
@@ -327,6 +329,7 @@ export function Tile(props: TileProps) {
   }
   return (
     <SharedTile
+      client={client}
       dataKey={name}
       name={ref.name}
       title={shownTitle(info.manifest)}
@@ -459,7 +462,13 @@ function OwnTile({
   const strips = info ? tileStrips({ info, board, onHub: onHub === true, runsAt, jobRunning, routineError, trigger }) : null;
   // A tile with a strip under its bar has something to tell the person: never collapsed by itself.
   const telling = strips !== null && stripShown(strips);
-  const { quiet, onEmpty } = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling);
+  // The owner asks the people it is shared with by name. Never for a page account the person acts for.
+  const named = Boolean(audience && (audience.persons?.length || audience.lists.length > 0));
+  const mayAsk = board.mode === 'server' && named && client.getState().actor === null;
+  const [asking, setAsking] = useState<AskStart | null>(null);
+  const asks = useAsks(board.mode === 'server' ? client : undefined, name);
+  const frameAsks = useFrameAsks(asks, mayAsk);
+  const { quiet, onEmpty } = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling && !asks.some(waitsForMe));
   const collapsed = collapse?.collapsed === true;
   // In the phone's column: the frame's drawn band, a card as high as it is, or an embed's or a site's
   // full height. While the set-up is not known yet the frame is about to show: its band from last time.
@@ -599,6 +608,7 @@ function OwnTile({
               }
               onChat={chatAbout(board, client, name, folderCover !== undefined, displayTitle)}
               onShare={onShare ? () => onShare(name) : undefined}
+              onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined}
               phone={phoneSwitch(board, name, client, embed !== undefined || site !== undefined)}
               onJobs={jobs && hasJobs ? setJobsFrom : undefined}
               connect={connect ? { label: shownConnect(info.manifest) ?? connect.title, disabled: !reachable, title: reachable ? undefined : t('Your workspace is offline'), run: () => void client.startConnect(name) } : undefined}
@@ -634,6 +644,7 @@ function OwnTile({
         </p>
       )}
       {job && <JobStrip widget={name} client={client} />}
+      {server && <TileAsks client={client} dataKey={name} title={title} asking={asking} onAsking={setAsking} />}
       {routineProblem && (
         <div className="tile-refresh-error" role="alert">
           <p>{routineProblem}</p>
@@ -686,6 +697,8 @@ function OwnTile({
               write={(data, base) => client.putData(name, data, base)}
               viewer={board.mode === 'server' ? board.user : null}
               people={info.people !== undefined}
+              asks={server ? frameAsks : undefined}
+              onAsk={mayAsk ? (request) => setAsking({ from: 'tile', request }) : undefined}
               // The owner's own widget: its writes need no gesture.
               writesNeedGesture={false}
               onOpen={opener}
@@ -749,6 +762,8 @@ export function TileLine({ name, board, tokens, client }: { name: string; board:
 }
 
 interface SharedTileProps {
+  /** The person's own board, where questions about the tile reach them and an editor may ask one. */
+  client: BoardClient;
   /** `@owner/name`: the board entry and the data key. */
   dataKey: string;
   name: string;
@@ -806,6 +821,7 @@ interface SharedTileProps {
  * open frame never keeps a right that has ended (the hub refuses its writes anyway).
  */
 export function SharedTile({
+  client,
   dataKey,
   name,
   title,
@@ -843,7 +859,12 @@ export function SharedTile({
   const currentError = runtimeError?.revision === revision ? runtimeError.message : null;
   // Its page is shown, with no step in its place that asks the person.
   const framed = !embed && !site && currentFault === null && !(people && people.answer === null && onPeopleAnswer);
-  const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed);
+  // Somebody who may change it asks its owner, and those the tile names to them.
+  const mayAsk = access === 'edit' && client.getState().actor === null;
+  const [asking, setAsking] = useState<AskStart | null>(null);
+  const asks = useAsks(client, dataKey);
+  const frameAsks = useFrameAsks(asks, mayAsk);
+  const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed && !asks.some(waitsForMe));
   const collapsed = collapse?.collapsed === true;
   // In the phone's column (OwnTile says how).
   const bodyFit: BodyFit = embed || site ? 'full' : framed ? 'frame' : 'card';
@@ -883,11 +904,12 @@ export function SharedTile({
         full={full}
         collapse={collapse}
         quiet={quiet}
-        menu={<TileMenu title={folderCover?.name ?? title} site={site?.public ?? undefined} phone={phone} places={places} />}
+        menu={<TileMenu title={folderCover?.name ?? title} site={site?.public ?? undefined} onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined} phone={phone} places={places} />}
       >
         {embed && <EmbedNote embed={embed} />}
         {place}
       </TileBar>
+      <TileAsks client={client} dataKey={dataKey} title={title} asking={asking} onAsking={setAsking} />
       <div className="tile-body" ref={fit.ref} data-fit={zone === 'pinned' ? bodyFit : undefined} inert={collapsed}>
           {embed ? (
             <EmbedBody key={`${dataKey}:${revision}`} embed={embed} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })} owner={false} />
@@ -921,6 +943,8 @@ export function SharedTile({
               write={editable ? write : null}
               viewer={viewer}
               people={people !== undefined && onPeopleAnswer !== undefined}
+              asks={frameAsks}
+              onAsk={mayAsk ? (request) => setAsking({ from: 'tile', request }) : undefined}
               // Someone else's widget that the person may edit.
               writesNeedGesture
               onOpen={onOpen}

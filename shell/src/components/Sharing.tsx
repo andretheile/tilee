@@ -151,6 +151,7 @@ export function SharedView({ board, tokens, state, client, sheet }: SharedProps 
           >
             {opened ? (
               <SharedTile
+                client={client}
                 dataKey={opened.ref}
                 name={opened.name}
                 title={shownTitle(opened.manifest)}
@@ -220,6 +221,7 @@ export function SharedView({ board, tokens, state, client, sheet }: SharedProps 
                 return (
                   <div key={widget.ref} className="shared-item" style={style}>
                     <SharedTile
+                      client={client}
                       dataKey={widget.ref}
                       name={widget.name}
                       title={shownTitle(widget.manifest)}
