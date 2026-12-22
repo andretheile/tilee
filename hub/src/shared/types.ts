@@ -12,6 +12,7 @@ import { PROJECT_NAME_PATTERN, projectNameReserved } from '@tilee/rules/project-
 
 export type { RefreshWindow } from '@tilee/rules/refresh-window';
 export type { ChangedThings, DataChanges, ListChanges } from '@tilee/rules/data-changes';
+export { FIT_LIST_MAX, type FitEach, type FitEntries, type FitRule } from '@tilee/rules/fits';
 
 // The board's model has its home in rules/board-rules.ts, which the runner applies too.
 import {

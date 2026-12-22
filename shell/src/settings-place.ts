@@ -12,6 +12,7 @@ export type SettingsEntry =
   | 'agents'
   | 'agent'
   | 'routines'
+  | 'fits'
   | 'channels'
   | 'playbooks'
   | 'secrets'
@@ -64,6 +65,7 @@ const NAMES: Record<SettingsEntry, (state: NameState | null) => string> = {
   agents: () => t('Your AI'),
   agent: () => t('Models and internet'),
   routines: () => t('Routines'),
+  fits: () => t('What must fit'),
   channels: () => t('Notifications'),
   playbooks: () => t('Instructions for the assistant'),
   secrets: () => t('Secrets'),
@@ -99,6 +101,7 @@ const SLUGS: Record<ShownEntry, string> = {
   agents: 'agent-sign-in',
   agent: 'models-and-internet',
   routines: 'routines',
+  fits: 'what-must-fit',
   channels: 'messages',
   playbooks: 'instructions-for-the-assistant',
   secrets: 'secrets',

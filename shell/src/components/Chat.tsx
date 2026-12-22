@@ -31,6 +31,7 @@ import {
   type ChatMessage,
   type ChatMode,
   type Conversation,
+  type FitRuleInfo,
   type JobRequest,
   type ProjectSettingProposal,
   type Routine,
@@ -49,6 +50,7 @@ import { Markdown } from './Markdown.tsx';
 import { settingsOfPath } from '../settings-place.ts';
 import { underSheet } from '../sheet.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
+import { FitProposal } from './Fits.tsx';
 import { RoutineProposal } from './Routines.tsx';
 import { JobRequestCard } from './Jobs.tsx';
 import { SettingProposalCard } from './ProjectSettings.tsx';
@@ -524,13 +526,13 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
     builder: state.outbox.builder?.text ?? client.keptChatText('builder') ?? '',
   }));
   useEffect(() => client.keepChatText(drafts), [client, drafts]);
-  // Text for the builder from the gallery or an offer card:
+  // Text for the builder from the gallery or an offer card, or for the assistant from a notice:
   // into its input, as it is; nothing is sent by itself.
   const draft = state.chatDraft;
   const [draftKey, setDraftKey] = useState(0);
   useEffect(() => {
     if (!draft) return;
-    setDrafts((d) => ({ ...d, builder: draft.text }));
+    setDrafts((d) => ({ ...d, [draft.to]: draft.text }));
     setDraftKey(draft.n);
     client.takeChatDraft(draft.n);
   }, [draft, client]);
@@ -600,12 +602,13 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
   const now = Math.max(useNow(30_000), useNowUntil(deadlines(activeAgent)));
   const ready = activeAgent?.signedIn !== false && canRun(availability(activeAgent, now));
 
-  // When the panel opens: the conversations, the agents as they are now, and the routines, for
-  // the cards under the runs that proposed one (kept current from then on).
+  // When the panel opens: the conversations, the agents as they are now, and the routines and the
+  // rules, for the cards under the runs that proposed one (kept current from then on).
   useEffect(() => {
     void client.loadChats();
     void client.loadAgents();
     void client.loadRoutines();
+    void client.loadFits();
   }, [client]);
 
   // Escape closes the chat when nothing lies over the page, and whenever the keyboard is in the chat,
@@ -1185,6 +1188,11 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   for (const routine of state.routines?.routines ?? []) {
     if (routine.proposedRun) proposals.set(routine.proposedRun, [...(proposals.get(routine.proposedRun) ?? []), routine]);
   }
+  // The rules a run proposed, in the same way.
+  const fitProposals = new Map<string, FitRuleInfo[]>();
+  for (const rule of state.fits?.rules ?? []) {
+    if (rule.proposedRun) fitProposals.set(rule.proposedRun, [...(fitProposals.get(rule.proposedRun) ?? []), rule]);
+  }
   // The last notice of a run the agent could not do carries what to do, as long as that still applies.
   const lastUnavailable = chat?.messages.filter((m) => m.notice === 'unavailable').at(-1)?.id ?? null;
   // A run that did not start because its agent cannot be as strict as the level of internet asked:
@@ -1411,6 +1419,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
             chat.messages.map((message) => {
               const last = message.run !== null && lastOfRun.get(message.run) === message.id;
               const proposed = last && message.run ? proposals.get(message.run) : undefined;
+              const fits = last && message.run ? fitProposals.get(message.run) : undefined;
               const asked = last && message.run ? requests.get(message.run) : undefined;
               const suggested = last && message.run ? settingProposals.get(message.run) : undefined;
               return (
@@ -1438,6 +1447,13 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     <div className="chat-proposals" data-run={message.run}>
                       {proposed.map((routine) => (
                         <RoutineProposal key={routine.id} routine={routine} client={client} titleOf={titleOf} place="chat" />
+                      ))}
+                    </div>
+                  )}
+                  {fits && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      {fits.map((info) => (
+                        <FitProposal key={info.id} info={info} state={state} client={client} />
                       ))}
                     </div>
                   )}

@@ -17,6 +17,7 @@
 //   board            Board (das Board)
 //   tile             Kachel (die Kachel, die Kacheln; intern teils noch widget)
 //   routine          Routine
+//   rule             Regel (was passen muss: „What must fit“)
 //   builder          Builder (der Builder; die Unterhaltung, die Kacheln baut)
 //   assistant        Assistent
 //   agent            Agent (der Agent, die Agenten)
@@ -184,6 +185,7 @@ export const de = {
   'Models and internet': 'Modelle und Internet',
   Notifications: 'Benachrichtigungen',
   'Instructions for the assistant': 'Anweisungen für den Assistenten',
+  'What must fit': 'Was passen muss',
   'Download and delete': 'Herunterladen und löschen',
   'The time zone your routines run in': 'Die Zeitzone, in der deine Routinen laufen',
   'Time zone': 'Zeitzone',
@@ -1471,6 +1473,7 @@ export const de = {
   'AI agent login sign in connect disconnect account subscription plan usage limit Claude Anthropic ChatGPT OpenAI Codex Gemini Google Antigravity GitHub Copilot Grok OpenCode pause sleep workspace#search': 'KI Agent Login anmelden Anmeldung verbinden trennen Konto Abo Tarif Nutzung Limit Claude Anthropic ChatGPT OpenAI Codex Gemini Google Antigravity GitHub Copilot Grok OpenCode Pause schlafen Arbeitsbereich',
   'AI model thinking level effort speed faster smarter cost price usage tokens web sites online#search': 'KI Modell Denken Denkstufe Geschwindigkeit schneller klüger Kosten Preis Verbrauch Tokens Web Websites online',
   'schedule daily every day repeat automatic prompt reminder remind alarm#search': 'Zeitplan täglich jeden Tag regelmäßig wiederholen automatisch Auftrag Erinnerung erinnern Wecker',
+  'rule rules check watch warn conflict missing clash plan plans#search': 'Regel Regeln prüfen aufpassen warnen Konflikt fehlt Überschneidung Plan Pläne',
   'Telegram mail email messages push alerts reminder remind phone device#search': 'Telegram E-Mail Nachrichten Mitteilungen Meldung Push Hinweis Alarm Erinnerung erinnern Handy Gerät',
   'playbook instructions rules follow switch off#search': 'Playbook Anweisungen Regeln befolgen ausschalten abschalten',
   'token key password API credentials#search': 'Token Secret Secrets Geheimnis Passwort Kennwort API Zugangsdaten',
@@ -2997,6 +3000,10 @@ export const de = {
     'Dein Arbeitsbereich ist über seinem Kontingent für Dateien und Datenbank; schaff zuerst Platz.',
   'You have as many routines as you can have.': 'Du hast schon so viele Routinen, wie möglich sind.',
   'There is no such routine.': 'Diese Routine gibt es nicht.',
+  'There is no such rule any more.': 'Diese Regel gibt es nicht mehr.',
+  'You have as many rules as you can have. Delete one you no longer need first.': 'Du hast schon so viele Regeln, wie möglich sind. Lösch zuerst eine, die du nicht mehr brauchst.',
+  'This rule is watched already.': 'Auf diese Regel wird schon geachtet.',
+  'This rule cannot be checked as your tiles are now.': 'So, wie deine Kacheln jetzt sind, lässt sich diese Regel nicht prüfen.',
   'A routine run is still going; wait until it ends.': 'Ein Lauf einer Routine ist noch im Gang; warte, bis er endet.',
   'Your routines ran as often as they may today; they wait for tomorrow.':
     'Deine Routinen sind heute so oft gelaufen, wie sie dürfen; sie warten bis morgen.',
@@ -5159,4 +5166,65 @@ export const de = {
     'Dieser Server konnte nicht lesen, was die App unter ihrer Adresse über sich sagt. Versuch es in einer Weile noch einmal; wenn es so bleibt, muss die App das beheben.',
   'This app wants to send you back to an address this server does not allow, so it gets no access. Nothing was sent to it.':
     'Diese App will dich zu einer Adresse zurückschicken, die dieser Server nicht erlaubt, deshalb bekommt sie keinen Zugriff. Ihr wurde nichts geschickt.',
+
+  // --- What must fit (Fits.tsx): Regeln, die der Server selbst prüft --------------------------------
+  'Rules you told your assistant, such as “every match has four cars”. {app} checks them by itself, without AI, and says in Today when something does not fit.':
+    'Regeln, die du deinem Assistenten gesagt hast, etwa „Jedes Spiel hat vier Autos“. {app} prüft sie selbst, ohne KI, und sagt in „Heute“, wenn etwas nicht passt.',
+  '“{name}”': '„{name}“',
+  '“{tile}” of {owner}': '„{tile}“ von {owner}',
+  'yes#value': 'ja',
+  'no#value': 'nein',
+  'empty#value': 'leer',
+  'only where “{field}” is {value}': 'nur wo „{field}“ {value} ist',
+  '“{list}” in {tile}': '„{list}“ in {tile}',
+  'today only': 'nur heute',
+  'from today to {n} day ahead|from today to {n} days ahead': 'heute und den {n} Tag danach|heute und die {n} Tage danach',
+  'from “{day}” to “{until}”': 'von „{day}“ bis „{until}“',
+  'from “{day}” until before “{before}”': 'von „{day}“ bis vor „{before}“',
+  'by “{day}”': 'nach „{day}“',
+  'something in {fields}': 'etwas in {fields}',
+  'at least {n} in “{field}”': 'mindestens {n} in „{field}“',
+  '“{date}” not after “{other}”': '„{date}“ nicht nach „{other}“',
+  'nothing in “{list}” in {tile}': 'nichts in „{list}“ in {tile}',
+  'something in “{list}” in {tile}': 'etwas in „{list}“ in {tile}',
+  'where “{theirs}” there is the same as “{mine}” here': 'wo „{theirs}“ dort dasselbe ist wie „{mine}“ hier',
+  'at the same time, {days}': 'zur selben Zeit, {days}',
+  'The tile “{tile}” is not on your board any more, or no longer shared with you.': 'Die Kachel „{tile}“ ist nicht mehr auf deinem Board oder nicht mehr mit dir geteilt.',
+  'The tile “{tile}” keeps its data in another form now than when you said yes to the rule.': 'Die Kachel „{tile}“ hält ihre Daten jetzt in einer anderen Form als zu der Zeit, als du der Regel zugestimmt hast.',
+  'The tile “{tile}” has no list “{name}” any more.': 'Die Kachel „{tile}“ hat keine Liste „{name}“ mehr.',
+  'A list the rule reads is not in the tile “{tile}” any more.': 'Eine Liste, die die Regel liest, ist nicht mehr in der Kachel „{tile}“.',
+  'No entry in the tile “{tile}” has “{name}” any more.': 'Kein Eintrag in der Kachel „{tile}“ hat noch „{name}“.',
+  'A field the rule reads is in no entry of the tile “{tile}” any more.': 'Ein Feld, das die Regel liest, ist in keinem Eintrag der Kachel „{tile}“ mehr.',
+  '“{name}” in the tile “{tile}” holds no date that can be read.': 'In der Kachel „{tile}“ steht in „{name}“ kein Datum, das sich lesen lässt.',
+  'The tile “{tile}” holds no date that can be read any more.': 'In der Kachel „{tile}“ steht kein Datum mehr, das sich lesen lässt.',
+  'A list in the tile “{tile}” is too long to be checked: more than {n} entries.': 'Eine Liste in der Kachel „{tile}“ ist zu lang zum Prüfen: mehr als {n} Einträge.',
+  'There is no entry to look at yet.': 'Es gibt noch keinen Eintrag zum Prüfen.',
+  'There is no entry to look at in this time.': 'In dieser Zeit gibt es keinen Eintrag zum Prüfen.',
+  '{n} entry, and it fits.|{n} entries, and all fit.': '{n} Eintrag, und er passt.|{n} Einträge, und alle passen.',
+  '{n} of {all} does not fit|{n} of {all} do not fit': '{n} von {all} passt nicht|{n} von {all} passen nicht',
+  '{text}: {which}': '{text}: {which}',
+  '{n} entry could not be read and is left out.|{n} entries could not be read and are left out.': '{n} Eintrag ließ sich nicht lesen und fehlt hier.|{n} Einträge ließen sich nicht lesen und fehlen hier.',
+  '“{theirs}” and “{mine}” never hold the same. If one holds names and the other something else, this rule notices nothing.': 'In „{theirs}“ und „{mine}“ steht nirgends dasselbe. Wenn in einem Namen stehen und im anderen etwas anderes, bemerkt diese Regel nichts.',
+  'Looks at': 'Sieht an',
+  'Asks for': 'Verlangt',
+  'Now#rule': 'Jetzt',
+  '{app} watches this: {rule}. You find it in {place}.': '{app} achtet darauf: {rule}. Du findest es unter {place}.',
+  'You switched this off: {rule}. You find it in {place}.': 'Du hast das ausgeschaltet: {rule}. Du findest es unter {place}.',
+  'Rule “{rule}”: waiting for you': 'Regel „{rule}“: wartet auf dich',
+  '{app} can check this by itself, without AI, in place of your rule “{rule}”.': '{app} kann das selbst prüfen, ohne KI, anstelle deiner Regel „{rule}“.',
+  '{app} can check this by itself, without AI, and say in Today when something does not fit.': '{app} kann das selbst prüfen, ohne KI, und in „Heute“ sagen, wenn etwas nicht passt.',
+  'Watch this': 'Darauf achten',
+  'No#rule': 'Nein',
+  'My rule “{rule}” ({id}) can no longer be checked. Look at the tile as it is now and propose the rule again so that it can. bin/board rule list shows what is missing.':
+    'Meine Regel „{rule}“ ({id}) lässt sich nicht mehr prüfen. Sieh dir die Kachel an, wie sie jetzt ist, und schlag die Regel neu vor, so dass es wieder geht. bin/board rule list zeigt, was fehlt.',
+  'No rules yet': 'Noch keine Regeln',
+  'Tell your assistant in the chat what must fit, for example: every match has four cars. Its answer shows what the rule reads and what it finds today, and “Watch this” there switches it on.':
+    'Sag deinem Assistenten im Chat, was passen muss, zum Beispiel: Jedes Spiel hat vier Autos. Seine Antwort zeigt, was die Regel liest und was sie heute findet, und „Darauf achten“ schaltet sie dort ein.',
+  'Your rules': 'Deine Regeln',
+  'Switched off: it is not checked.': 'Ausgeschaltet: Sie wird nicht geprüft.',
+  'It has not been checked yet.': 'Sie wurde noch nicht geprüft.',
+  'On: it is checked whenever something changes': 'An: Sie wird geprüft, sobald sich etwas ändert',
+  'Off: it is not checked': 'Aus: Sie wird nicht geprüft',
+  'Watch “{rule}”': 'Auf „{rule}“ achten',
+  '{app} can no longer check “{rule}”': '{app} kann „{rule}“ nicht mehr prüfen',
 } as const satisfies Record<string, string>;
