@@ -139,6 +139,11 @@ const BAD_ASK = 'board.ask takes { text, answers, need, until, change }: a text,
  * the change the person made, so it needs no new gesture for this long.
  */
 const RETRY_GRACE_MS = 10_000;
+/**
+ * How often in a row it may: board.update gives up after five tries (UPDATE_TRIES, widget-sdk.js),
+ * the first of them the person's own. Their next action in the tile starts anew.
+ */
+const RETRY_MOST = 4;
 
 /**
  * A frame whose last answer to a query was `stale: true`, where the page
@@ -283,6 +288,8 @@ function WidgetDocument({
   const initialized = useRef(false);
   /** The version a refused board.update may try again on without a new gesture, and since when. */
   const retryOn = useRef<{ base: string | null; at: number } | null>(null);
+  /** How many writes in a row were let through as such a new try. */
+  const retries = useRef(0);
   /** The frame's last write, for the next one that was made of it (`after`). */
   const lastWrite = useRef<{ id: number | string; done: Promise<string> } | null>(null);
   /** board:init is sent once per frame instance; later board:ready messages are ignored. */
@@ -469,11 +476,13 @@ function WidgetDocument({
           // Someone else's widget writes only while the person has just acted in this very frame
           // (frames.ts), so that it cannot write by itself, or at their next press anywhere on the
           // board, to learn from `by` who is looking and when. A board.update trying again on the
-          // version it was refused with is still that action. The owner's own widgets need none.
+          // version it was refused with is still that action, a few times. The owner's own widgets
+          // need none.
+          const acted = !needsGesture || actedIn(ref.current);
           const retry = retryOn.current;
-          const again = 'base' in message && retry !== null && retry.base === (message.base ?? null) && Date.now() - retry.at < RETRY_GRACE_MS;
+          const again = !acted && 'base' in message && retry !== null && retry.base === (message.base ?? null) && Date.now() - retry.at < RETRY_GRACE_MS;
           retryOn.current = null;
-          if (needsGesture && !again && !actedIn(ref.current)) {
+          if (!acted && !again) {
             post({ type: 'board:set-data-result', id: message.id, ok: false, error: NO_GESTURE, code: 'no_gesture' });
             // Also among the widget's runtime errors, where its author (the agent) finds it, even
             // when the widget swallows the refusal.
@@ -485,6 +494,7 @@ function WidgetDocument({
             );
             break;
           }
+          retries.current = again ? retries.current + 1 : 0;
           // A press lets through the writes made with it and no other: each is taken here at once, with
           // its data, also when it then waits for the hub.
           const { id } = message;
@@ -500,7 +510,7 @@ function WidgetDocument({
               // Nobody is there any more to try again, or to say it.
               if (!active) source.changeLost?.(dataKey, error);
               // Someone else changed it meanwhile: board.update tries again on what is stored now.
-              if (error instanceof ChangedError) retryOn.current = { base: error.current.updatedAt, at: Date.now() };
+              if (error instanceof ChangedError && retries.current < RETRY_MOST) retryOn.current = { base: error.current.updatedAt, at: Date.now() };
               post({
                 type: 'board:set-data-result',
                 id: message.id,

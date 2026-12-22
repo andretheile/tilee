@@ -9,7 +9,7 @@
   /** A query's answer comes within its 5 seconds and the hub's 5 more; past this the board did not answer. */
   var QUERY_TIMEOUT_MS = 20000;
   var MAX_DATA_BYTES = 1024 * 1024;
-  /** board.update tries this often in all before it gives up. */
+  /** board.update tries this often in all before it gives up; the page lets no more through (RETRY_MOST, WidgetFrame.tsx). */
   var UPDATE_TRIES = 5;
   /**
    * Before each new try, board.update waits a moment, at random and a little longer each time, so
