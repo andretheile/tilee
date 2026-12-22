@@ -1,9 +1,10 @@
 // A list of steps, each with its number or a check, its title, its state in words and what it needs:
 // the First steps card's (FirstSteps.tsx) and a tile's set-up card's (TileSetup.tsx). The list is an
 // ordered list of the class first-steps-list; the next step stands out and is the list's current one.
+// And the First steps card's button that goes on, which has to look like none of a step's answers.
 
 import { t } from '../i18n/index.ts';
-import { CheckIcon } from './icons.tsx';
+import { ArrowIcon, CheckIcon, SpinnerIcon } from './icons.tsx';
 
 /** `open`: to do; `going`: on its way; `blocked`: waits for something else. */
 export type StepState = 'done' | 'open' | 'going' | 'blocked';
@@ -48,5 +49,20 @@ export function Step({ n, state, next, title, reason, headingRef, level = 3, chi
         {reason && <p className="first-step-reason">{reason}</p>}
       </div>
     </li>
+  );
+}
+
+interface OnwardProps extends Omit<React.ComponentPropsWithoutRef<'button'>, 'className'> {
+  /** What was pressed is on its way. */
+  busy?: boolean;
+}
+
+/** The way on from what the First steps card shows: one per view, larger than any answer, with an arrow. */
+export function Onward({ busy = false, type = 'button', children, ...button }: OnwardProps) {
+  return (
+    <button type={type} className="button button-primary" {...button}>
+      {children}
+      {busy ? <SpinnerIcon size={16} /> : <ArrowIcon size={16} />}
+    </button>
   );
 }

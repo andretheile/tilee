@@ -252,14 +252,14 @@ test('start', async ({ world, server, browser }) => {
     await film.show(1200);
     await film.press(card.locator('label', { hasText: 'Me and my family' }), { hold: 300 });
     await film.press(card.getByRole('button', { name: 'Everyday and shopping' }), { hold: 300 });
-    await film.press(card.getByRole('button', { name: 'Show suggestions' }), { hold: 1000 });
-    await film.press(card.getByRole('button', { name: /^Add \d tiles to my board$/ }), { hold: 0 });
+    await film.press(card.getByRole('button', { name: 'Continue to the suggestions' }), { hold: 1000 });
+    await film.press(card.getByRole('button', { name: /^Continue with \d tiles$/ }), { hold: 0 });
     await rest(page);
     await film.show(900);
     film.say('Choose how your board looks.');
     await film.press(card.getByRole('radio', { name: /^Tear-off calendar/ }), { hold: 900 });
     await film.press(card.getByRole('radio', { name: /^Calm/ }), { hold: 500 });
-    await film.press(card.getByRole('button', { name: 'Use this look' }), { hold: 800 });
+    await film.press(card.getByRole('button', { name: 'Continue with this look' }), { hold: 800 });
     film.say('Want tiles made just for you? Connect the AI you already use.');
     await film.press(card.getByRole('radiogroup').getByText('Claude', { exact: true }), { hold: 500 });
     await film.press(card.getByRole('button', { name: 'Continue with Claude' }), { hold: 0 });

@@ -16,7 +16,8 @@ import { t } from '../i18n/index.ts';
 import { still } from '../lite.ts';
 import { settingsPlace } from '../settings-place.ts';
 import type { WorkspaceStep } from './FirstSteps.tsx';
-import { SpinnerIcon } from './icons.tsx';
+import { ArrowIcon } from './icons.tsx';
+import { Onward } from './Steps.tsx';
 import { AgentChoices, WorkspaceStrip } from './Welcome.tsx';
 
 interface Props {
@@ -79,8 +80,9 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
       {body}
     </section>
   );
-  const notNow = (
-    <button type="button" className="button button-small" onClick={onNotNow}>
+  // Beside a way on it is a quiet link, alone a button.
+  const notNow = (alone = false) => (
+    <button type="button" className={alone ? 'button' : 'link-button'} onClick={onNotNow}>
       {t('Not now')}
     </button>
   );
@@ -93,10 +95,8 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
         <p>{t('Nothing on your board can change until the workspace on your own computer has connected.')}</p>
         <p>{t('Start it there with the command {place} showed you with its token; if you no longer have it, Replace token there shows a new one.', { place: settingsPlace('workspace') })}</p>
         <div className="first-step-actions">
-          <button type="button" className="button button-small button-primary" onClick={() => onWorkspaceSettings()}>
-            {t('Open the workspace settings')}
-          </button>
-          <button type="button" className="button button-small" onClick={() => onWorkspaceSettings(true)}>
+          <Onward onClick={() => onWorkspaceSettings()}>{t('Open the workspace settings')}</Onward>
+          <button type="button" className="button" onClick={() => onWorkspaceSettings(true)}>
             {t('Keep my board here')}
           </button>
         </div>
@@ -115,9 +115,7 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
             : t('The builder builds what you describe in your own words and puts it on your board.')}
         </p>
         <div className="first-step-actions">
-          <button type="button" className="button button-small button-primary" onClick={onWrite}>
-            {state.noBuilder ? t('Write to the assistant') : t('Write to the builder')}
-          </button>
+          <Onward onClick={onWrite}>{state.noBuilder ? t('Write to the assistant') : t('Write to the builder')}</Onward>
         </div>
       </>,
     );
@@ -138,9 +136,7 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
         <>
           <p role="status">{t('Everything is ready for your sign-in.')}</p>
           <div className="first-step-actions">
-            <button type="button" className="button button-small button-primary" onClick={() => client.signInFromCard(chosen)}>
-              {t('Sign in to {agent}', { agent: AGENT_SERVICES[chosen] })}
-            </button>
+            <Onward onClick={() => client.signInFromCard(chosen)}>{t('Sign in to {agent}', { agent: AGENT_SERVICES[chosen] })}</Onward>
           </div>
         </>
       ),
@@ -163,10 +159,11 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
         <>
           <p>{t('{app} has no place left for your own AI right now. Ready-made tiles work without one.', { app })}</p>
           <div className="first-step-actions">
-            <a className="button button-small button-primary" href="/gallery" onClick={linkTo('/gallery')}>
+            <a className="button button-primary" href="/gallery" onClick={linkTo('/gallery')}>
               {t('Open the gallery')}
+              <ArrowIcon size={16} />
             </a>
-            {notNow}
+            {notNow()}
             {ownComputer}
           </div>
         </>,
@@ -178,10 +175,8 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
           <p>{lead}</p>
           <p>{t('On {app}, your AI works on your own computer, which needs Docker there. Ready-made tiles work without one.', { app })}</p>
           <div className="first-step-actions">
-            <button type="button" className="button button-small button-primary" onClick={() => onWorkspaceSettings()}>
-              {t('Show me the steps')}
-            </button>
-            {notNow}
+            <Onward onClick={() => onWorkspaceSettings()}>{t('Show me the steps')}</Onward>
+            {notNow()}
           </div>
         </>,
       );
@@ -190,7 +185,7 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
         title,
         <>
           <p>{t('{app} offers no place for your own AI to this account at the moment. Ask the person who runs it. Ready-made tiles work without one.', { app })}</p>
-          <div className="first-step-actions">{notNow}</div>
+          <div className="first-step-actions">{notNow(true)}</div>
         </>,
       );
     case 'loading':
@@ -203,7 +198,7 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
           <>
             <p>{lead}</p>
             <p>{t('Your workspace is offline. Signing in and out needs it running.')}</p>
-            <div className="first-step-actions">{notNow}</div>
+            <div className="first-step-actions">{notNow(true)}</div>
           </>,
         );
       }
@@ -236,11 +231,10 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
         </p>
       )}
       <div className="first-step-actions" ref={actionsRef}>
-        <button type="submit" className="button button-small button-primary" disabled={!picked || busy}>
-          {busy && <SpinnerIcon size={12} />}
+        <Onward type="submit" busy={busy} disabled={!picked || busy}>
           {picked ? t('Continue with {agent}', { agent: AGENT_SERVICES[picked] }) : t('Continue')}
-        </button>
-        {notNow}
+        </Onward>
+        {notNow()}
         {workspace.kind === 'ask' && ownComputer}
       </div>
     </form>,

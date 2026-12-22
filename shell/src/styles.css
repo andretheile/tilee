@@ -13001,6 +13001,42 @@ pre.routine-change-before {
 }
 
 /*
+ * What goes on from the First steps card's step stands apart from the step's answers, which look like
+ * buttons too: below a line, larger than any of them, with an arrow (Onward in Steps.tsx), and on a
+ * narrow card as wide as the step. What leaves the step is a quiet link beside or below it.
+ */
+.first-steps .first-step-actions:has(> .button) {
+  gap: 12px 18px;
+  margin-top: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--board-border);
+}
+
+.first-steps .first-step-actions > .button {
+  gap: 10px;
+  height: auto;
+  min-height: 42px;
+  padding: 6px 20px;
+  font-size: var(--fs-l);
+}
+
+@media (pointer: coarse) {
+  .first-steps .first-step-actions > .button {
+    min-height: 48px;
+  }
+}
+
+@container first-steps (max-width: 559px) {
+  .first-steps .first-step-actions > .button {
+    flex: 1 0 100%;
+  }
+
+  .first-steps .first-step-actions {
+    justify-content: center;
+  }
+}
+
+/*
  * Step 1's two questions (SuggestTiles.tsx): who, one of them, and what for, any of them, both as the
  * same outlined pills that stay pressed. Then the suggestions, one ticked row each, its description in two lines.
  */
