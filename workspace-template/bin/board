@@ -5592,7 +5592,12 @@ function readNotes(folder) {
   let bytes = 0;
   const walk = (dir, rel, depth) => {
     let entries;
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (err) { throw notesRefusal(err, folder); }
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (err) {
+      // Only the set's own folder says that the set is closed: one inside it that does not open is left out.
+      if (depth === 0) throw notesRefusal(err, folder);
+      left.push(`${rel}/`);
+      return;
+    }
     for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
       const at = path.join(dir, entry.name);
       const name = rel ? `${rel}/${entry.name}` : entry.name;

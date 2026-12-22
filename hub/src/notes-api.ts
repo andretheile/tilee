@@ -136,6 +136,7 @@ const REFUSED = {
   gone: [404, 'notes_gone', 'this note is no longer there'],
   invalid: [400, 'notes_invalid', 'this cannot be written into the notes'],
   limit: [413, 'notes_full', 'this is more than the notes can hold'],
+  kept: [409, 'notes_kept', 'some of it could not be deleted'],
   unavailable: [502, 'notes_unavailable', 'the notes cannot be read now'],
 } as const satisfies Record<(typeof NOTE_REFUSALS)[number], readonly [number, string, string]>;
 

@@ -515,10 +515,14 @@ function Noted({
                     disabled={busy}
                     onClick={() =>
                       void act(async () => {
-                        await client.changeNotes(set, { do: 'clear' });
                         setAsking(false);
-                        onDone({ what: 'deleted', undo: null });
-                        await load();
+                        // Also when some of it stayed: what is left is shown.
+                        try {
+                          await client.changeNotes(set, { do: 'clear' });
+                          onDone({ what: 'deleted', undo: null });
+                        } finally {
+                          await load();
+                        }
                       })
                     }
                   >

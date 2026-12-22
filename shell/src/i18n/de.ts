@@ -5587,6 +5587,7 @@ export const de = {
   'This is no longer in the notes.': 'Das steht nicht mehr in den Notizen.',
   'This cannot be written into the notes.': 'Das lässt sich nicht in die Notizen schreiben.',
   'This is more than the notes can hold. Make it shorter, or delete something first.': 'Das ist mehr, als in die Notizen passt. Kürze es, oder lösche zuerst etwas.',
+  'Some of it could not be deleted: your workspace cannot open it. Your assistant can delete it when you ask it to.': 'Einiges ließ sich nicht löschen: Dein Arbeitsbereich kann es nicht öffnen. Dein Assistent kann es löschen, wenn du ihn darum bittest.',
   'Your workspace cannot read the notes now. Try again in a moment.': 'Dein Arbeitsbereich kann die Notizen gerade nicht lesen. Versuch es gleich noch einmal.',
   'As many assistants as can have words of their own have them. Empty those of one you no longer need.':
     'Mehr Assistenten können keine eigenen Worte von dir haben. Leere sie bei einem, den du nicht mehr brauchst.',

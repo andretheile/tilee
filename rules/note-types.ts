@@ -135,6 +135,6 @@ export type NoteChange =
   | { do: 'delete'; path: string; sha: string | null }
   | { do: 'clear' };
 
-/** Why a question or a change got nothing: an assistant is working, it is another one now, not there, not valid, past a limit, not to be read. */
-export const NOTE_REFUSALS = ['working', 'changed', 'gone', 'invalid', 'limit', 'unavailable'] as const;
+/** Why a question or a change got nothing: an assistant is working, it is another one now, not there, not valid, past a limit, some of it not to be deleted, not to be read. */
+export const NOTE_REFUSALS = ['working', 'changed', 'gone', 'invalid', 'limit', 'kept', 'unavailable'] as const;
 export type NoteRefusal = (typeof NOTE_REFUSALS)[number];

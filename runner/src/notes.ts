@@ -196,7 +196,7 @@ export class Notes {
       if (change.do === 'delete') {
         if (!file && !notes.left.some((left) => left.path === change.path)) throw new Refusal('gone', 'it is no longer there');
         if (file && noteHash(file.text) !== change.sha) return this.changed(notes, file);
-        await this.opts.files.remove(this.at(set, change.path), { recursive: true });
+        await this.remove([this.at(set, change.path)]);
         return { page: null };
       }
       if (change.do === 'text') {
@@ -250,9 +250,15 @@ export class Notes {
       if (list?.code === 'ENOENT') return;
       throw Object.assign(new Error('not listed'), { code: list?.code });
     }
-    const removed = await this.opts.files.batch((list.entries as { name: string }[]).map(({ name }) => ({ op: 'remove', path: `${folder}/${name}`, recursive: true })));
-    const failed = removed.find((r) => !r.ok);
-    if (failed) throw Object.assign(new Error('not removed'), { code: failed.code });
+    await this.remove((list.entries as { name: string }[]).map(({ name }) => `${folder}/${name}`));
+  }
+
+  /** Deletes each of them as far as it goes. A folder that an assistant's command closed to everybody else keeps what is in it, and that is said. */
+  private async remove(paths: readonly string[]): Promise<void> {
+    const failed = (await this.opts.files.batch(paths.map((path) => ({ op: 'remove', path, recursive: true })))).find((r) => !r.ok);
+    if (!failed) return;
+    if (failed.code === 'EACCES' || failed.code === 'EPERM') throw new Refusal('kept', 'some of it cannot be deleted');
+    throw Object.assign(new Error('not removed'), { code: failed.code });
   }
 }
 

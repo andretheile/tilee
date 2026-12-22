@@ -160,6 +160,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   notes_gone: () => t('This is no longer in the notes.'),
   notes_invalid: () => t('This cannot be written into the notes.'),
   notes_full: () => t('This is more than the notes can hold. Make it shorter, or delete something first.'),
+  notes_kept: () => t('Some of it could not be deleted: your workspace cannot open it. Your assistant can delete it when you ask it to.'),
   notes_unavailable: () => t('Your workspace cannot read the notes now. Try again in a moment.'),
   no_notes: () => t('This board has no assistant.'),
   too_many_wishes: () => t('As many assistants as can have words of their own have them. Empty those of one you no longer need.'),
