@@ -59,6 +59,7 @@ import { isPageRoute, MANIFEST_PATH, serveManifest, serveShell } from './static.
 import {
   allPinnedWidgets,
   BOARD_VIEWS,
+  cleanEventNote,
   WIDGET_NAME_PATTERN,
   type BoardResponse,
   type BoardView,
@@ -564,13 +565,15 @@ async function libraryProblems(ctx: HubContext, user: string, view: BoardView, s
 /**
  * A refresh script of the draft that failed at its last run, wherever it ran (the workspace or a
  * connector), as a warning of its widget with the end of what it said: the builder reads it with
- * bin/board check, also of a script it cannot run itself.
+ * bin/board check, also of a script it cannot run itself. What a script prints often quotes the
+ * service it asked, so it stands there marked as text from outside, in one line and quoted as JSON,
+ * so that nothing in it can end the quotation or start a line of its own.
  */
 function refreshProblems(statuses: Readonly<Record<string, RefreshStatus>>, draft: WorkspaceSnapshot): Problem[] {
   const problems: Problem[] = [];
   for (const [name, status] of Object.entries(statuses)) {
     if (status.ok !== false || !draft.widgets[name]?.manifest.refresh) continue;
-    problems.push(problemOf('warning', `widgets/${name}/widget.json`, say('problem.refresh_failed', { message: status.message.slice(-500) })));
+    problems.push(problemOf('warning', `widgets/${name}/widget.json`, say('problem.refresh_failed', { message: JSON.stringify(cleanEventNote(status.message.slice(-500)) ?? '') })));
   }
   return problems;
 }

@@ -104,3 +104,5 @@ An assistant run goes the same way with these differences: its commands run as `
 ### A refresh script
 
 The runner starts a tile's `refresh.mjs` on the schedule in its `widget.json` (`runner/src/scheduler.ts`), as the user `script`, with only the secrets that tile declares. The script fetches what it needs and writes the tile's data through `bin/board`, which talks to the runner's socket (`runner/src/board-socket.ts`); the runner passes the write on to the hub with the workspace token, which never leaves it, and the hub sends the new data to every page that may see the tile. No AI model is involved.
+
+The runner also counts how often in a row a script failed and since when (`failing` in the status it sends to the hub), and takes the count back from the hub when it starts. From that and the script's error the notices say what is probably the matter and what helps first (`hub/src/shared/refresh-trouble.ts`), and after a few failures offer a request to the builder, which only the person sends.

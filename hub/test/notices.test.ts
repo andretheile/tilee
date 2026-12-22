@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { LIBRARY_CONSENT_VERSION, NOTICE_PAGE_KEEP, type Notice, type NoticesResponse } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, tempDir, waitFor } from './helpers.ts';
@@ -221,6 +221,47 @@ describe('the list', () => {
     expect(await byKind('refresh-failed')).toMatchObject([{ key: 'refresh:todo:secrets:WEATHER_KEY', group: 'problems', dismissable: true, tile: { widget: 'todo', title: 'Todo' }, failed: false, missingSecrets: ['WEATHER_KEY'] }]);
     run("UPDATE refresh_status SET status = ? WHERE widget = 'todo'", status(true));
     expect(await byKind('refresh-failed')).toEqual([]);
+  });
+
+  it('a refresh that fails run after run is one entry for the outage, and says whether it began with a change of the tile, from one reading of the history and only once a repair is offered', async () => {
+    const files = boardFiles();
+    await upload('bob', files);
+    const every = (JSON.parse(files['widgets/todo/widget.json']!) as { refresh: { every: string } }).refresh.every;
+    expect(every).toMatch(/m$/);
+    const good = iso(-5 * 3600_000);
+    const since = iso(-4 * 3600_000);
+    const commit = (sha: string, at: string) => ({ sha, message: 'A change', at, author: 'agent', dataVersion: 1 });
+    const history = async (...times: string[]) =>
+      expect((await world.api('PUT', '/api/workspace/history', { token: 'bob', body: { head: 'abc1', commits: [], widgets: { todo: times.map((at, i) => commit(`abc${i + 1}`, at)) } } })).status).toBe(200);
+    const report = async (times: number | null, lastRun: string) => {
+      const failing = times === null ? {} : { failing: { times, since } };
+      const res = await world.api('PUT', '/api/workspace/refresh-status', { token: 'bob', body: { widgets: { todo: { ok: false, lastRun, lastSuccess: good, message: 'no', ...failing } } } });
+      expect(res.status, res.text).toBe(200);
+    };
+    const reads = vi.spyOn(world.hub.context.server!.records, 'historyBytes');
+    // The builder committed ten minutes after the first failure what it had changed before it.
+    await history(iso(-4 * 3600_000 + 10 * 60_000), iso(-30 * DAY));
+    reads.mockClear();
+    await report(2, iso(-3600_000));
+    const [two] = await byKind('refresh-failed');
+    expect(two).not.toHaveProperty('changed');
+    expect(reads).not.toHaveBeenCalled();
+    await report(3, iso(-60_000));
+    const [three] = await byKind('refresh-failed');
+    expect(three).toMatchObject({ key: two!.key, changed: true });
+    expect(reads).toHaveBeenCalledTimes(1);
+    // What waits for the person is counted without it.
+    await world.hub.context.server!.notices.waiting(world.hub.context, 'bob', false);
+    expect(reads).toHaveBeenCalledTimes(1);
+    // An older runner sends no count: the entry as it was.
+    await report(null, iso());
+    expect((await byKind('refresh-failed'))[0]).toEqual({ ...two, at: expect.any(String) });
+    // A change before the last success, one long after the failing began, and a tile's only version are none.
+    await report(9, iso());
+    for (const times of [[iso(-6 * 3600_000), iso(-30 * DAY)], [iso(-3600_000), iso(-30 * DAY)], [since]]) {
+      await history(...times);
+      expect((await byKind('refresh-failed'))[0], times.join()).not.toHaveProperty('changed');
+    }
   });
 
   it('the agent sign-in waits from three days before it ends; an offline workspace and one over its allowance are problems, the offline one saying who made the workspace', async () => {

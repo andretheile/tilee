@@ -234,7 +234,7 @@ export class DeviceWaits {
     const ctx = this.#options.context();
     const server = ctx.server as ServerParts;
     this.checks += 1;
-    const entries = await server.notices.entries(ctx, { account: user, person: user, admin: server.invitations.isAdmin(user) });
+    const entries = await server.notices.entries(ctx, { account: user, person: user, admin: server.invitations.isAdmin(user), waitingOnly: true });
     if (this.#closed) return;
     const waiting = server.notices.shown(user, entries).notices.filter(isWaitingNotice);
     const now = this.#now();
