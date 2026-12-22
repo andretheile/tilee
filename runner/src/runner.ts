@@ -35,6 +35,7 @@ import { AgentChecks, type CheckTimings } from './check.ts';
 import { ConnectSession, DEFAULT_CONNECT_TIMINGS, type ConnectTimings } from './connect.ts';
 import { NO_DATABASE, type Database } from './db.ts';
 import { Jobs, type JobTimings, type ProjectPlace } from './jobs.ts';
+import { NotesLook } from './notes-look.ts';
 import { Notes } from './notes.ts';
 import { TablesAndKept } from './tables-and-kept.ts';
 import { buildExport, exportBody, exportFailedBody } from './export.ts';
@@ -398,8 +399,9 @@ export class Runner {
         })
       : null;
     this.tablesAndKept = new TablesAndKept({ database, allowance: this.allowance, exec: this.exec, filesDir: opts.allowance?.filesDir ?? null, workspaceDir: this.dir, hub: this.hub, log: this.log });
+    const notesFiles = this.exec.memoryFiles(this.dir);
     this.notes = new Notes({
-      files: this.exec.memoryFiles(this.dir),
+      files: notesFiles,
       betweenRuns: (write) => (this.chat ? this.chat.betweenRuns(write) : write()),
       today: () => localDate(Date.now(), this.scheduler.timeZone),
       hub: this.hub,
@@ -531,6 +533,7 @@ export class Runner {
           redact: store ? (text) => store.redact(text) : undefined,
           startAtEnd: store ? (text) => store.startAtEnd(text) : undefined,
           uploads: this.uploadsFor(opts),
+          notesLook: new NotesLook({ files: notesFiles, stateFile: `${this.agents.stateDir}/notes-look.json` }),
         })
       : null;
     const chat = this.chat;

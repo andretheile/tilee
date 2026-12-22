@@ -209,6 +209,7 @@ import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack 
 import { shownConnect, shownTitle } from './tile-names.ts';
 import { wall } from './wall.ts';
 import { rememberDevice, setIconBadge, thisDevice, unsubscribeHere } from './device-push.ts';
+import type { NotesNews } from './notes-reader.ts';
 
 export { UnreachableError };
 
@@ -340,13 +341,6 @@ export interface TileTrouble {
   stopped: boolean;
   message: string;
 }
-
-/** What may have changed the assistants' notes. */
-export type NotesNews =
-  /** Any page of these notes: a tile's or a folder's by its key, the board's for null, anybody's for undefined. */
-  | { set: string | null | undefined; page?: undefined }
-  /** One page, by the person, and what it is now. */
-  | { set: string | null; page: { path: string; now: NotePageResponse } };
 
 export interface ClientState {
   board: BoardResponse | null;
@@ -4217,8 +4211,8 @@ export class BoardClient implements DataSource {
 
   async updateRoutine(id: string, patch: Partial<RoutineInput>): Promise<Routine> {
     const routine = await this.#call<Routine>('PATCH', `/api/routines/${encodeURIComponent(id)}`, patch);
-    // Marking one that arranges the board takes the mark from the others: the whole list again.
-    if (patch.arranges !== undefined) {
+    // Marking one that arranges the board, or goes through the notes, takes the mark from the others: the whole list again.
+    if (patch.arranges !== undefined || patch.tidies !== undefined) {
       await this.loadRoutines();
       return routine;
     }
@@ -4351,7 +4345,7 @@ export class BoardClient implements DataSource {
   /** Changes a page; refused with `notes_changed` when it is another one now, which the error's details then hold. */
   async changeNotes(set: string | null, change: NoteChange): Promise<NotePageResponse> {
     const changed = await this.#call<NotePageResponse>('POST', '/api/notes/change', { set, change });
-    this.#set({ notesNews: change.do === 'clear' ? { set } : { set, page: { path: change.path, now: changed } } });
+    this.#set({ notesNews: 'path' in change ? { set, page: { path: change.path, now: changed } } : { set } });
     return changed;
   }
 

@@ -186,12 +186,14 @@ export class RepoFiles {
  * Whose notes an assistant or routine run uses: `own` is the key of the tile or folder whose chat it
  * is (null: the board's), `read` the keys of those it may read besides, or all of them, and `make`
  * the keys whose folder is made when it is missing, for the board's chat to pass something on: only
- * the runner can make one.
+ * the runner can make one. With `look` it goes through them, suggests what to tidy and changes none
+ * (notes-look.ts).
  */
 export interface RunNotes {
   own: string | null;
   read: 'all' | readonly string[];
   make?: readonly string[];
+  look?: boolean;
 }
 
 /** The notes of the board's chat, which may read all others: also those of a run no one names notes for. */

@@ -9,6 +9,7 @@
 //   the chat while it is there. A note is changed by the hash of its line, a page by that of its file:
 //   when it is another one by now, the page shows it and what the person typed stays in the field.
 // - What an assistant noted is text and shown as text, never as markup.
+// - What it noted and only the person can decide stands above the pages, "To check" (ToCheck.tsx).
 // - A correction reaches the notes, not what a conversation has read before: the window says so, and
 //   offers a new conversation beside it.
 // The tile that shows it all as a picture (Memory.tsx) has the same page of notes beside its picture.
@@ -35,15 +36,15 @@ import {
   type NotesOutline,
   type PageKind,
 } from '@tilee/hub/shared';
-import { errorSentence, HubError, type BoardClient, type ClientState, type NotesNews } from '../client.ts';
+import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
+import type { NotesNews } from '../notes-reader.ts';
 import { shownTitle } from '../tile-names.ts';
 import { BackIcon, ChatIcon, CloseIcon, PencilIcon, SearchIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { changePage, conversationOf, dayText, DoneNotice, Loading, nameOfSet, pageKind, sourceText, type Done, type SetKey } from './NoteParts.tsx';
 import { PlaybookBody, usePlaybooks } from './Playbooks.tsx';
+import { checksCount, offersTidying, TidyOffer, ToCheck } from './ToCheck.tsx';
 import { useWaking, WaitingForWorkspace } from './Waking.tsx';
-
-/** Whose notes: the key of a tile or a folder, or null for the board's assistant. */
-type SetKey = string | null;
 
 /** Pages shown before "Show all", and from how many on they can be searched. */
 const PAGES_FIRST = 12;
@@ -64,26 +65,6 @@ export function hasAssistantHere(board: BoardResponse, state: ClientState): bool
   return board.mode === 'server' && (board.view ?? 'draft') === 'draft' && state.workspaceMode !== 'hub';
 }
 
-/** What the page calls a set: its tile's or folder's name, else its chat's, else its key. */
-export function nameOfSet(state: ClientState, set: string): string {
-  const board = state.board;
-  const titleOf = (tile: string) => shownTitle(board?.widgets[tile]?.manifest);
-  const folder = board ? folderByKey(board.board.pinned, set) : null;
-  if (folder) return folderName(folder, titleOf);
-  return titleOf(set) ?? state.tileChats?.find((c) => c.widget === set)?.title ?? set;
-}
-
-/** What a page is about, in a word. */
-export const pageKind = (kind: PageKind): string => KINDS[kind]();
-
-const KINDS: Record<PageKind, () => string> = {
-  person: () => t('Person#note'),
-  place: () => t('Place#note'),
-  plan: () => t('Plan#note'),
-  habit: () => t('Habit#note'),
-  topic: () => t('Topic#note'),
-};
-
 /** Why a file of the notes cannot be shown. */
 const LEFT: Record<NoteLeft['why'], () => string> = {
   link: () => t('It is a link to somewhere else.'),
@@ -94,40 +75,6 @@ const LEFT: Record<NoteLeft['why'], () => string> = {
   text: () => t('It holds no text.'),
   closed: () => t('Your workspace cannot open it.'),
 };
-
-/** A note's day, which is a date without a time: the same day wherever the page is. */
-function dayText(day: string): string {
-  const thisYear = day.startsWith(String(new Date().getFullYear()));
-  return formatDate(`${day}T00:00:00Z`, { day: 'numeric', month: 'short', ...(thisYear ? {} : { year: 'numeric' }), timeZone: 'UTC' });
-}
-
-/** Where a note comes from, as its assistant wrote it down; null when it does not say. */
-function sourceText(fact: NoteFactShown, run: NoteRun | undefined, state: ClientState): string | null {
-  const { source } = fact;
-  if (source === null) return null;
-  if (source === 'you') return run ? t('You said so in “{chat}”', { chat: chatName(run.conversation, state) }) : t('You said so');
-  if (source === 'corrected') return t('You corrected it');
-  if (source === 'mail') return t('From a mail');
-  if (source === 'calendar') return t('From your calendar');
-  if (source === 'web') return t('From a web page');
-  const at = source.indexOf(':');
-  const [kind, name] = [source.slice(0, at), source.slice(at + 1)];
-  if (kind === 'service') return t('From {name}', { name });
-  if (kind === 'table') return t('From the table “{name}”', { name });
-  if (kind === 'file') return t('From the file “{name}”', { name });
-  const ref = parseWidgetRef(name);
-  return ref ? t('From the tile “{title}” of {owner}', { title: state.shared?.widgets.find((w) => w.ref === name)?.manifest.title ?? ref.name, owner: `@${ref.owner}` }) : t('From the tile “{title}”', { title: nameOfSet(state, name) });
-}
-
-function chatName(conversation: Conversation, state: ClientState): string {
-  return state.tileChats?.find((c) => c.conversation === conversation)?.title ?? t('Board');
-}
-
-/** What was done to the notes last, and how it is undone. */
-export interface Done {
-  what: 'changed' | 'deleted';
-  undo: (() => Promise<void>) | null;
-}
 
 export function KnowsDialog({ set: first, client, onClose }: { set: SetKey; client: BoardClient; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -171,7 +118,6 @@ export function KnowsDialog({ set: first, client, onClose }: { set: SetKey; clie
     ref.current?.scrollTo({ top: 0 });
     window.requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
   };
-  const conversation: Conversation | null = set === null ? 'assistant' : (state.tileChats?.find((c) => c.widget === set)?.conversation ?? null);
   const title = set === null ? t('What your assistant knows') : t('What “{title}” knows', { title: nameOfSet(state, set) });
   const close = () => ref.current?.close();
 
@@ -204,7 +150,7 @@ export function KnowsDialog({ set: first, client, onClose }: { set: SetKey; clie
             <CloseIcon size={14} />
           </button>
         </header>
-        {done && <DoneNotice done={done} conversation={conversation} client={client} onDone={() => setDone(null)} />}
+        {done && <DoneNotice done={done} conversation={conversationOf(state, set)} client={client} onDone={() => setDone(null)} />}
         {/* What belongs to one assistant starts anew with another. */}
         {path === null ? (
           <div className="knows-parts" key={set ?? ''}>
@@ -242,53 +188,6 @@ export function KnowsDialog({ set: first, client, onClose }: { set: SetKey; clie
         )}
       </div>
     </dialog>
-  );
-}
-
-export function Loading() {
-  return (
-    <p className="field-hint" role="status">
-      <SpinnerIcon size={13} /> {t('Loading…')}
-    </p>
-  );
-}
-
-/** After a change: what it means for the conversation that goes on, a new one, and the way back. */
-export function DoneNotice({ done, conversation, client, onDone }: { done: Done; conversation: Conversation | null; client: BoardClient; onDone: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => setError(null), [done]);
-  const act = (work: () => Promise<void>) => {
-    setBusy(true);
-    setError(null);
-    work()
-      .then(onDone, (failure: unknown) => setError(errorSentence(failure)))
-      .finally(() => setBusy(false));
-  };
-  const said = done.what === 'deleted' ? t('It no longer finds this in its notes.') : t('That is what its notes say now.');
-  return (
-    <div className="dialog-notice dialog-notice-action knows-done" role="status" data-testid="knows-done">
-      <p>
-        {said} {conversation !== null && (done.what === 'deleted' ? t('This conversation may still remember it.') : t('This conversation may still remember what was there.'))}
-      </p>
-      <span className="knows-done-actions">
-        {done.undo && (
-          <button type="button" className="button button-small" disabled={busy} onClick={() => act(done.undo!)}>
-            {t('Undo')}
-          </button>
-        )}
-        {conversation !== null && (
-          <button type="button" className="button button-small" disabled={busy} onClick={() => act(() => client.newConversation(conversation))}>
-            {t('New conversation')}
-          </button>
-        )}
-      </span>
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
   );
 }
 
@@ -380,16 +279,29 @@ function Noted({
   const [asking, setAsking] = useState(false);
   const [all, setAll] = useState(false);
   const [query, setQuery] = useState('');
+  // The person answered a question here: its part stays, with the way back, when that was the last one.
+  const [checking, setChecking] = useState(false);
   const waking = useWaking(client);
   const headingId = useId();
+  // Read again after every change: one question at a time, and once more when something changed meanwhile.
+  const reading = useRef<{ again: boolean } | null>(null);
   const load = useCallback(async () => {
+    if (reading.current) {
+      reading.current.again = true;
+      return;
+    }
     setError(null);
     try {
-      const loaded = await client.loadNotes(set);
-      read.set(set, loaded);
-      setOutline(loaded);
+      do {
+        reading.current = { again: false };
+        const loaded = await client.loadNotes(set);
+        read.set(set, loaded);
+        if (!reading.current.again) setOutline(loaded);
+      } while (reading.current.again);
     } catch (failure) {
       setError(errorSentence(failure));
+    } finally {
+      reading.current = null;
     }
   }, [client, set, read]);
   useEffect(() => void load(), [load]);
@@ -413,9 +325,31 @@ function Noted({
   const shown = all || wanted ? found : found.slice(0, PAGES_FIRST);
   const others = set === null ? otherSets(state, outline, wishes) : [];
   const nothing = entries.length === 0 && outline?.left.length === 0 && outline.more === 0;
+  const checks = outline?.check ? [{ set, checks: outline.check }] : [];
+  const toCheck = checksCount(checks);
 
   return (
     <>
+      {(toCheck > 0 || checking) && (
+        <section className="share-section" aria-labelledby={`${headingId}-check`} data-testid="knows-check">
+          <h3 className="share-heading" id={`${headingId}-check`}>
+            {t('To check')} {toCheck > 0 && <span className="to-check-count">{toCheck}</span>}
+          </h3>
+          <ToCheck
+            sets={checks}
+            several={false}
+            state={state}
+            client={client}
+            onOpen={(_, path) => onOpen(path)}
+            onChanged={() => {
+              setChecking(true);
+              void load();
+            }}
+            onChat={onChat}
+          />
+        </section>
+      )}
+      {set === null && <TidyOffer offer={outline !== null && offersTidying(new Map([[null, outline]]))} state={state} client={client} />}
       <section className="share-section" aria-labelledby={headingId} data-testid="knows-noted">
         <h3 className="share-heading" id={headingId}>
           {t('What it noted')}
@@ -580,7 +514,7 @@ function Entries({ entries, onOpen }: { entries: readonly NoteEntry[]; onOpen: (
   return (
     <ul className="knows-list">
       {entries.map((entry) => {
-        const meta = [entry.page ? KINDS[entry.kind]() : null, entry.facts > 0 ? t('{n} note|{n} notes', { n: entry.facts }) : null, entry.newest ? dayText(entry.newest) : null];
+        const meta = [entry.page ? pageKind(entry.kind) : null, entry.facts > 0 ? t('{n} note|{n} notes', { n: entry.facts }) : null, entry.newest ? dayText(entry.newest) : null];
         return (
           <li key={entry.path}>
             <button type="button" className="knows-entry" data-path={entry.path} onClick={() => onOpen(entry.path)}>
@@ -673,19 +607,18 @@ export function NotePage({
 
   const page = shown?.page ?? null;
   /** Does `change` to the page as it stands here, and offers what was there back. */
-  const act = async (change: NoteChange, what: Done['what'], before: NotePageShown) => {
+  const act = async (change: Parameters<typeof changePage>[2], what: Done['what']) => {
     setBusy(true);
     setError(null);
     setMet(false);
     try {
-      const after = await client.changeNotes(set, change);
+      const { after, back } = await changePage(client, set, change);
       setEditing(null);
-      const back = async () => {
-        const put = await client.changeNotes(set, { do: 'text', path, sha: after.page?.sha ?? null, text: before.text });
-        setShown(put);
+      const undo = async () => {
+        setShown(await back!());
         onOpen(path);
       };
-      onDone({ what, undo: back });
+      onDone({ what, undo: back && undo });
       if (after.page) setShown(after);
       else onOpen(null);
     } catch (failure) {
@@ -759,7 +692,7 @@ export function NotePage({
           busy={busy}
           onText={(text) => setEditing({ of: 'text', text })}
           onCancel={() => setEditing(null)}
-          onSave={() => void act({ do: 'text', path, sha: page.sha, text: editing.text }, 'changed', page)}
+          onSave={() => void act({ do: 'text', path, sha: page.sha, text: editing.text }, 'changed')}
         />
       ) : (
         <>
@@ -777,7 +710,7 @@ export function NotePage({
                       busy={busy}
                       onText={(text) => setEditing({ ...editing, text })}
                       onCancel={() => setEditing(null)}
-                      onSave={() => void act({ do: 'change', path, fact: { id: part.fact.id, sha: part.fact.sha }, text: editing.text }, 'changed', page)}
+                      onSave={() => void act({ do: 'change', path, fact: { id: part.fact.id, sha: part.fact.sha }, text: editing.text }, 'changed')}
                     />
                   ) : (
                     <Fact
@@ -792,7 +725,7 @@ export function NotePage({
                         setMet(false);
                         setEditing({ of: 'fact', key: keyOf(part.fact), text: part.fact.text });
                       }}
-                      onDrop={() => void act({ do: 'drop', path, fact: { id: part.fact.id, sha: part.fact.sha } }, 'deleted', page)}
+                      onDrop={() => void act({ do: 'drop', path, fact: { id: part.fact.id, sha: part.fact.sha } }, 'deleted')}
                     />
                   )}
                 </li>
@@ -822,7 +755,7 @@ export function NotePage({
             <button type="button" className="button button-small" disabled={busy} onClick={() => setEditing({ of: 'text', text: page.text })}>
               <PencilIcon size={12} /> {t('Edit as text')}
             </button>
-            <button type="button" className="button button-small button-danger" disabled={busy} onClick={() => void act({ do: 'delete', path, sha: page.sha }, 'deleted', page)}>
+            <button type="button" className="button button-small button-danger" disabled={busy} onClick={() => void act({ do: 'delete', path, sha: page.sha }, 'deleted')}>
               <TrashIcon size={12} /> {page.page ? t('Delete this page') : t('Delete this file')}
             </button>
           </div>

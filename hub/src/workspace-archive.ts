@@ -151,6 +151,8 @@ const routineSchema = z.strictObject({
   recentRuns: jsonOf(z.array(z.unknown()).max(100), JSON_COLUMN_MAX),
   tell: jsonOf(routineSchemas.channels, 1024),
   wantsTell: jsonOf(routineSchemas.channels, 1024),
+  // Only the one that goes through the notes has it: without it, that routine's runs could change them.
+  tidies: z.literal(true).optional(),
 });
 
 // A rule the account watches (fits.ts), held to the form the API takes; `tiles` names each tile it reads, once.
@@ -472,7 +474,7 @@ export function exportAccountArchive(
   const routines = db
     .prepare(
       `SELECT id, title, prompt, schedule, enabled, quiet, next_run, last_run, created_at, widget, writes, wants_writes, orphaned,
-              approved, allowed, internet, on_event, wants_on_event, max_event_runs, recent_runs, tell, wants_tell
+              approved, allowed, internet, on_event, wants_on_event, max_event_runs, recent_runs, tell, wants_tell, tidies
          FROM routines WHERE user_id = ? ORDER BY rowid`,
     )
     .all(account) as Record<string, string | number | null>[];
@@ -582,6 +584,7 @@ export function exportAccountArchive(
       recentRuns: String(r.recent_runs ?? '[]'),
       tell: String(r.tell ?? '[]'),
       wantsTell: String(r.wants_tell ?? '[]'),
+      ...(r.tidies === 1 ? { tidies: true as const } : {}),
     })),
     rules: rules.map((r) => ({ rule: JSON.parse(r.rule) as unknown, tiles: JSON.parse(r.tiles) as { tile: string; title: string; owner?: string; version: number }[], enabled: r.enabled === 1, createdAt: r.created_at })),
     chat: {
@@ -1150,9 +1153,10 @@ export function importAccountArchive(
     const routineIds = new Map<string, string>();
     const insertRoutine = db.prepare(
       `INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, next_run, last_run, created_at, widget, writes, wants_writes, orphaned,
-         approved, proposed_run, allowed, internet, on_event, wants_on_event, max_event_runs, recent_runs, waiting_since, tell, wants_tell)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+         approved, proposed_run, allowed, internet, on_event, wants_on_event, max_event_runs, recent_runs, waiting_since, tell, wants_tell, tidies)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
     );
+    const tidying = a.routines.find((r) => r.tidies && r.widget === null);
     for (const r of a.routines) {
       const id = newId('r_', 9);
       routineIds.set(r.id, id);
@@ -1163,12 +1167,12 @@ export function importAccountArchive(
         insertRoutine.run(id, account, r.title, r.prompt, schedule, Number(r.enabled), Number(r.quiet), r.nextRun, r.lastRun, r.createdAt, r.widget,
           JSON.stringify(writes), JSON.stringify(unique(r.wantsWrites).filter((w) => !writes.includes(w))), Number(r.orphaned), Number(r.approved),
           r.allowed, r.internet, Number(r.onEvent && r.widget !== null), Number(r.wantsOnEvent && !r.onEvent && r.widget !== null), r.maxEventRuns,
-          JSON.stringify(r.recentRuns), JSON.stringify(tell), JSON.stringify(unique(r.wantsTell).filter((c) => !tell.includes(c))));
+          JSON.stringify(r.recentRuns), JSON.stringify(tell), JSON.stringify(unique(r.wantsTell).filter((c) => !tell.includes(c))), Number(r === tidying));
       } else {
         insertRoutine.run(id, account, r.title, r.prompt, schedule, Number(r.enabled), Number(r.quiet), r.nextRun, r.lastRun, r.createdAt, r.widget,
           '[]', JSON.stringify(unique([...r.writes, ...r.wantsWrites])), Number(r.orphaned), 0,
           null, null, 0, Number((r.onEvent || r.wantsOnEvent) && r.widget !== null), r.maxEventRuns,
-          JSON.stringify(r.recentRuns), '[]', JSON.stringify(unique([...r.tell, ...r.wantsTell])));
+          JSON.stringify(r.recentRuns), '[]', JSON.stringify(unique([...r.tell, ...r.wantsTell])), Number(r === tidying));
       }
     }
 

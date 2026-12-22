@@ -334,6 +334,26 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
     expect(() => validateAccountArchive({ ...archive, routines: [{ ...archive.routines[0], internet: 'everything' }] })).toThrow(/internet/);
   });
 
+  it('the routine that goes through the notes keeps its mark, so that its runs still only look at them; an archive without one has no word of it', async () => {
+    const { dir } = await aliceOnA();
+    const without = admin(dir, ['export-account', 'alice']).out;
+    expect(without).not.toContain('tidies');
+    const archive = JSON.parse(without) as HubAccountArchive & { routines: Record<string, unknown>[] };
+    const routine = { ...archive.routines[0], id: 'r_tidy', title: 'Tidy notes', widget: null, onEvent: false, schedule: JSON.stringify({ kind: 'monthly', day: 22, time: '10:00' }), tidies: true };
+    const json = JSON.stringify({ ...archive, routines: [archive.routines[0], routine, { ...routine, id: 'r_two', title: 'Another' }] });
+    const done = admin(dir, ['import-account', 'alice', '--replace', '--framed'], framed(json, dir));
+    expect(done.code, done.err).toBe(0);
+    const db = openHubDb(dir);
+    try {
+      expect(db.prepare("SELECT title, tidies FROM routines WHERE user_id = 'alice' ORDER BY rowid").all()).toEqual([{ title: 'Morning briefing', tidies: 0 }, { title: 'Tidy notes', tidies: 1 }, { title: 'Another', tidies: 0 }]);
+    } finally {
+      db.close();
+    }
+    const again = admin(dir, ['export-account', 'alice']);
+    expect(again.code, again.err).toBe(0);
+    expect((JSON.parse(again.out) as HubAccountArchive).routines.map((r) => r.tidies)).toEqual([undefined, true, undefined]);
+  });
+
   it('an archive from before a daily routine had a list of times comes back with one, in its schedule and in what it was allowed', async () => {
     const { dir } = await aliceOnA();
     const archive = JSON.parse(admin(dir, ['export-account', 'alice']).out) as HubAccountArchive & { routines: Record<string, unknown>[] };

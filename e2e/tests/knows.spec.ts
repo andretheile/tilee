@@ -165,7 +165,7 @@ test('while an assistant works nothing is written, and a note that is another on
   await runner.connect();
   await workspaceOffline(page, false);
   const dialog = await openCoach(page);
-  await dialog.getByRole('button', { name: /Left knee/ }).click();
+  await dialog.getByTestId('knows-noted').getByRole('button', { name: /Left knee/ }).click();
   const facts = dialog.getByTestId('knows-fact');
   await facts.nth(0).getByRole('button', { name: /^Change: / }).click();
   const field = dialog.getByLabel('Change this note');
@@ -184,8 +184,19 @@ test('while an assistant works nothing is written, and a note that is another on
   await expect(dialog.locator('.knows-now')).toContainText('Hurts from about 5 km on.');
   await expect(field).toHaveValue('Fine again.');
   await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(field).toHaveCount(0);
   await expect(facts.nth(0)).toContainText('Fine again.');
   expect(runner.notes.files.get(file)).toContain('Fine again.');
+
+  // What it noted since the page was shown stays, also when the person takes their own change back.
+  const noted = runner.notes.files.get(file)!.replace(/\n$/, '\n- 2026-12-20: Ice helps. <!-- f-knee0003 you - -->\n');
+  runner.notes.files.set(file, noted);
+  await facts.nth(1).getByRole('button', { name: /^Delete No jumping/ }).click();
+  await expect(facts.last()).toContainText('Ice helps.');
+  expect(runner.notes.files.get(file)).not.toContain('No jumping');
+  await dialog.getByTestId('knows-done').getByRole('button', { name: 'Undo' }).click();
+  await expect(facts).toHaveCount(3);
+  expect(runner.notes.files.get(file)).toBe(noted);
 
   // As text, whole.
   await dialog.getByRole('button', { name: 'Edit as text' }).click();
@@ -231,7 +242,7 @@ test('how it should be reaches that chat’s runs; a note opens the answer that 
   await panel.getByRole('button', { name: 'What “Coach” knows' }).click();
   const dialog = page.getByRole('dialog', { name: 'What “Coach” knows' });
   await expect(dialog.getByTestId('knows-wish')).toHaveValue('Be stricter with me.');
-  await dialog.getByRole('button', { name: /Left knee/ }).click();
+  await dialog.getByTestId('knows-noted').getByRole('button', { name: /Left knee/ }).click();
   await dialog.getByRole('button', { name: 'You said so in “Coach”, Dec 18' }).click();
   await expect(dialog).toHaveCount(0);
   const answer = panel.locator('.chat-msg[data-role="agent"]').first();
@@ -240,7 +251,7 @@ test('how it should be reaches that chat’s runs; a note opens the answer that 
 
   // A deletion says what the conversation may still remember, and offers a new one.
   await panel.getByRole('button', { name: 'What “Coach” knows' }).click();
-  await dialog.getByRole('button', { name: /Left knee/ }).click();
+  await dialog.getByTestId('knows-noted').getByRole('button', { name: /Left knee/ }).click();
   await dialog.getByRole('button', { name: /^Delete Hurts/ }).click();
   const done = dialog.getByTestId('knows-done');
   await expect(done).toContainText('It no longer finds this in its notes. This conversation may still remember it.');
@@ -279,7 +290,7 @@ for (const [width, look] of [[390, { mode: 'light' }], [360, { mode: 'dark' }]] 
     expect((await page.request.put('/api/me', { headers: { origin: new URL(page.url()).origin, 'content-type': 'application/json' }, data: { language: 'de' } })).status()).toBe(200);
     await page.reload();
     const dialog = await openCoach(page, 'Was „Coach“ weiß');
-    await expect(dialog.getByRole('button', { name: /Left knee/ })).toBeVisible();
+    await expect(dialog.getByTestId('knows-noted').getByRole('button', { name: /Left knee/ })).toBeVisible();
     expect(await noSideways(dialog)).toBe(true);
     const small = () =>
       dialog.locator('button:visible, textarea:visible').evaluateAll((all) =>
@@ -292,7 +303,7 @@ for (const [width, look] of [[390, { mode: 'light' }], [360, { mode: 'dark' }]] 
     await shot(page, `knows-tile-${width}-${look.mode}-de`);
     await dialog.getByTestId('playbook-text').scrollIntoViewIfNeeded();
     await shot(page, `knows-tile-lower-${width}-${look.mode}-de`);
-    await dialog.getByRole('button', { name: /Left knee/ }).click();
+    await dialog.getByTestId('knows-noted').getByRole('button', { name: /Left knee/ }).click();
     await expect(dialog.getByTestId('knows-fact')).toHaveCount(2);
     expect(await noSideways(dialog)).toBe(true);
     expect(await small()).toEqual([]);
@@ -311,9 +322,9 @@ test('in the dark, on a desk', async ({ world }) => {
   await runner.connect();
   await workspaceOffline(page, false);
   const dialog = await openCoach(page);
-  await expect(dialog.getByRole('button', { name: /Left knee/ })).toBeVisible();
+  await expect(dialog.getByTestId('knows-noted').getByRole('button', { name: /Left knee/ })).toBeVisible();
   await shot(page, 'knows-tile-1440-dark');
-  await dialog.getByRole('button', { name: /Left knee/ }).click();
+  await dialog.getByTestId('knows-noted').getByRole('button', { name: /Left knee/ }).click();
   await expect(dialog.getByTestId('knows-fact')).toHaveCount(2);
   await shot(page, 'knows-page-1440-dark');
 });

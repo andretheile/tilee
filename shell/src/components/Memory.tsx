@@ -20,7 +20,9 @@ import { lite } from '../lite.ts';
 import { around, atRest, byWeight, CENTRE, newestPage, pageKey, sky, smallAround, withoutPage, type Around, type KnownPage, type PageLink, type Pages, type SetKey } from '../memory-map.ts';
 import { pagesOf, useKnown, type Known } from '../memory-notes.ts';
 import { BackIcon, SearchIcon } from './icons.tsx';
-import { DoneNotice, KnowsDialog, Loading, nameOfSet, NotePage, pageKind, type Done } from './Knows.tsx';
+import { KnowsDialog, NotePage } from './Knows.tsx';
+import { conversationOf, DoneNotice, Loading, nameOfAssistant, nameOfSet, pageKind, type Done } from './NoteParts.tsx';
+import { checksCount, offersTidying, TidyOffer, ToCheck, type ChecksOfSet } from './ToCheck.tsx';
 import { useWaking, WaitingForWorkspace } from './Waking.tsx';
 
 /** Neighbours in the picture, and in a narrow one, as on a phone. */
@@ -115,10 +117,12 @@ function dayOf(date: Date): string {
 
 /** "3 new this week, 1 to check"; without anything new how many pages there are. */
 function countText(fresh: number, check: number, pages: number): string {
-  if (fresh === 0) return t('{n} page|{n} pages', { n: pages });
-  const news = t('{n} new this week', { n: fresh });
-  return check > 0 ? `${news}, ${t('{n} to check', { n: check })}` : news;
+  const first = fresh > 0 ? t('{n} new this week', { n: fresh }) : t('{n} page|{n} pages', { n: pages });
+  return check > 0 ? `${first}, ${t('{n} to check', { n: check })}` : first;
 }
+
+/** What the person has to decide, of each assistant's notes that have anything. */
+const checksIn = (known: Known): ChecksOfSet[] => [...(known.outlines ?? [])].flatMap(([set, { check }]) => (check && check.items.length + check.more > 0 ? [{ set, checks: check }] : []));
 
 /** What the tile says at rest: why there is nothing (`quiet`), or its line, its count, and all of it in one line. */
 function useRest({ client, board, state }: MemoryProps, active: boolean) {
@@ -140,7 +144,7 @@ function useRest({ client, board, state }: MemoryProps, active: boolean) {
           ? t('Your workspace is starting.')
           : t('Your workspace is offline.'));
   const short = [rest.fresh > 0 ? t('{n} new', { n: rest.fresh }) : t('{n} page|{n} pages', { n: known.pages.size }), rest.names.slice(0, 3).join(', ')].filter(Boolean).join(' · ');
-  return { quiet, waits: none === null && !known.outlines, line: known.line, pages: rest.pages, count: countText(rest.fresh, rest.check, known.pages.size), short };
+  return { quiet, waits: none === null && !known.outlines, line: known.line, pages: rest.pages, count: countText(rest.fresh, checksCount(checksIn(known)), known.pages.size), short };
 }
 
 /** The tile on the board. A press anywhere on it opens it, as its title does, which the keyboard has. */
@@ -214,7 +218,7 @@ export function MemoryOpen({ client, board, state }: MemoryProps) {
   const [set, setSet] = useState<SetKey | undefined>(undefined);
   const [at, setAt] = useState<string | null>(null);
   const [before, setBefore] = useState<readonly string[]>([]);
-  const [all, setAll] = useState(false);
+  const [view, setView] = useState<'one' | 'all' | 'check'>('one');
   /** The page whose name takes the focus as soon as it is in the middle. */
   const [focus, setFocus] = useState<{ key: string } | null>(null);
   const [done, setDone] = useState<{ at: string; set: SetKey; done: Done } | null>(null);
@@ -238,14 +242,14 @@ export function MemoryOpen({ client, board, state }: MemoryProps) {
     (key: string, { focus = true, back = false }: { focus?: boolean; back?: boolean } = {}) => {
       if (!back && centre && centre.key !== key) setBefore((keys) => [...keys, centre.key].slice(-50));
       setAt(key);
-      setAll(false);
+      setView('one');
       if (centre?.key !== key) setDone((one) => (one?.at === key ? one : null));
       setFocus(focus ? { key } : null);
     },
     [centre],
   );
   // A page put back is in the middle only once the notes were read again.
-  const shownKey = all ? undefined : centre?.key;
+  const shownKey = view === 'one' ? centre?.key : undefined;
   useEffect(() => {
     if (!focus || focus.key !== shownKey) return;
     root.current?.querySelector<HTMLElement>('.knows-page-head h3')?.focus({ preventScroll: true });
@@ -254,6 +258,8 @@ export function MemoryOpen({ client, board, state }: MemoryProps) {
   const back = [...before].reverse().find((key) => pages.has(key) && key !== centre?.key);
 
   const sets = [...(known.outlines?.entries() ?? [])].filter(([, outline]) => outline.entries.some((entry) => entry.page)).map(([key]) => key);
+  const checks = checksIn(known).filter((one) => set === undefined || one.set === set);
+  const toCheck = checksCount(checks);
   const olderSets = [...(known.outlines?.entries() ?? [])].filter(([key, outline]) => (set === undefined || set === key) && (outline.entries.some((entry) => !entry.page) || outline.left.length > 0));
   if (none !== null) return <div className="memory"><p className="memory-empty">{none}</p></div>;
   if (known.outlines === null || (pages.size === 0 && sets.length === 0)) {
@@ -287,7 +293,7 @@ export function MemoryOpen({ client, board, state }: MemoryProps) {
     );
   }
   return (
-    <div className="memory" ref={root} data-testid="memory" data-view={all ? 'all' : 'one'}>
+    <div className="memory" ref={root} data-testid="memory" data-view={view}>
       <div className="memory-tools">
         <Find pages={pages} state={state} several={set === undefined && sets.length > 1} onGo={go} />
         {sets.length > 1 && (
@@ -301,18 +307,41 @@ export function MemoryOpen({ client, board, state }: MemoryProps) {
             }}
           />
         )}
-        <button type="button" className="button memory-all" onClick={() => setAll(!all)}>
-          {all ? t('One page at a time') : t('Everything at once')}
-        </button>
+        <span className="memory-views">
+          {(toCheck > 0 || view === 'check') && (
+            <button type="button" className="button" aria-pressed={view === 'check'} data-testid="memory-check" onClick={() => setView(view === 'check' ? 'one' : 'check')}>
+              {t('To check')} {toCheck > 0 && <span className="to-check-count">{toCheck}</span>}
+            </button>
+          )}
+          <button type="button" className="button" onClick={() => setView(view === 'one' ? 'all' : 'one')}>
+            {view === 'one' ? t('Everything at once') : t('One page at a time')}
+          </button>
+        </span>
       </div>
       {known.error && (
         <p className="form-error memory-trouble" role="alert">
           {known.error}
         </p>
       )}
-      {pages.size === 0 || !centre ? (
+      <TidyOffer offer={offersTidying(known.outlines)} state={state} client={client} />
+      {view === 'check' ? (
+        <section className="memory-checks" aria-label={t('To check')}>
+          <ToCheck
+            key={set === undefined ? '*' : (set ?? '')}
+            sets={checks}
+            several={set === undefined && sets.length > 1}
+            state={state}
+            client={client}
+            onOpen={(of, path) => {
+              const key = pageKey(of, path);
+              if (pages.has(key)) go(key);
+              else setOlder({ set: of });
+            }}
+          />
+        </section>
+      ) : pages.size === 0 || !centre ? (
         <p className="memory-empty">{t('It fills as you talk with your assistant.')}</p>
-      ) : all ? (
+      ) : view === 'all' ? (
         <Everything pages={pages} onGo={(key) => go(key)} />
       ) : (
         <div className="memory-parts">
@@ -353,9 +382,6 @@ export function MemoryOpen({ client, board, state }: MemoryProps) {
     </div>
   );
 }
-
-const nameOfAssistant = (state: ClientState, set: SetKey): string => (set === null ? t('Board') : nameOfSet(state, set));
-const conversationOf = (state: ClientState, set: SetKey): Conversation | null => (set === null ? 'assistant' : (state.tileChats?.find((chat) => chat.widget === set)?.conversation ?? null));
 
 /** Whose notes the picture shows. */
 function Whose({ sets, chosen, state, onChoose }: { sets: readonly SetKey[]; chosen: SetKey | undefined; state: ClientState; onChoose: (set: SetKey | undefined) => void }) {
