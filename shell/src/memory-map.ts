@@ -286,6 +286,8 @@ interface Ring {
   gap: { at: number; half: number } | null;
 }
 const ALONE: Ring = { at: CENTRE, reach: REACH, gap: null };
+/** Somebody else's page: whose it is stands in the frame's first line, and under that the name of the uppermost page has its two lines. */
+const ALONE_FRAMED = { ring: { at: { x: 50, y: 52 }, reach: { x: 33, y: 28 }, gap: null } as Ring, frame: { left: 1, top: 1, width: 98, height: 97 } } as const;
 
 /** The place at `degrees` (0: to the right, clockwise) on the ring, `out` times as far out as a neighbour. */
 function onRing({ at, reach }: Ring, degrees: number, out = 1): Spot {
@@ -308,11 +310,12 @@ export function ring(count: number, gap: Ring['gap'] = null): number[] {
 
 /**
  * Where another graph stands beside the page's own: to the right of it, or in a narrow picture under it.
- * One of them has room for several pages, two share it, and a third is not in the picture.
+ * One of them has room for several pages, two share it, and a third is not in the picture. `framed`: the
+ * ring where the page is somebody else's, with room for a line above it.
  */
 const BESIDE = {
-  wide: { ring: { at: { x: 32, y: 49 }, reach: { x: 22.5, y: 33 }, gap: { at: 0, half: 34 } }, frame: { left: 1, top: 2, width: 62, height: 95 }, field: { left: 66, top: 2, width: 32.5, height: 95 }, most: [4, 2] },
-  narrow: { ring: { at: { x: 50, y: 32.5 }, reach: { x: 33, y: 21.5 }, gap: { at: 90, half: 30 } }, frame: { left: 2, top: 0, width: 96, height: 66 }, field: { left: 2, top: 68.5, width: 96, height: 30 }, most: [3, 1] },
+  wide: { ring: { at: { x: 32, y: 49 }, reach: { x: 22.5, y: 33 }, gap: { at: 0, half: 34 } }, framed: { at: { x: 32, y: 51 }, reach: { x: 22.5, y: 31 }, gap: { at: 0, half: 34 } }, frame: { left: 1, top: 2, width: 62, height: 95 }, field: { left: 66, top: 2, width: 32.5, height: 95 }, most: [4, 2] },
+  narrow: { ring: { at: { x: 50, y: 32.5 }, reach: { x: 33, y: 21.5 }, gap: { at: 90, half: 30 } }, framed: { at: { x: 50, y: 37 }, reach: { x: 33, y: 20 }, gap: { at: 90, half: 30 } }, frame: { left: 2, top: 0, width: 96, height: 66 }, field: { left: 2, top: 68.5, width: 96, height: 30 }, most: [3, 1] },
 } as const;
 /** Between two fields. */
 const APART = 2.5;
@@ -350,11 +353,15 @@ function fieldsOf(pages: Pages, centre: KnownPage, graphs: readonly LinksInto[],
   });
 }
 
+/** How far a place is from the line through two others, in hundredths. */
+const besideLine = (at: Spot, from: Spot, to: Spot): number => Math.abs((to.x - from.x) * (from.y - at.y) - (from.x - at.x) * (to.y - from.y)) / Math.hypot(to.x - from.x, to.y - from.y);
+
 /** A page and what it is linked with. `shape`: the picture has room for other graphs beside the page's own, and in which form; left out where it has none to show. */
 export function around(pages: Pages, centre: KnownPage, most: number, shape: 'wide' | 'narrow' | null = null): Around {
   const graphs = linksByGraph(pages, centre);
   const fields = shape ? fieldsOf(pages, centre, graphs, shape) : [];
-  const place: Ring = shape && fields.length > 0 ? BESIDE[shape].ring : ALONE;
+  const room = shape && fields.length > 0 ? BESIDE[shape] : null;
+  const place: Ring = centre.of ? (room?.framed ?? ALONE_FRAMED.ring) : (room?.ring ?? ALONE);
   const own = graphs[0]!.links;
   const shown = own.slice(0, most);
   const inside = new Set([centre.key, ...shown.map((link) => link.to), ...fields.flatMap((field) => field.neighbours.map(({ page }) => page.key))]);
@@ -371,7 +378,10 @@ export function around(pages: Pages, centre: KnownPage, most: number, shape: 'wi
   const sides: Around['sides'] = [];
   all.forEach((one, index) => {
     for (const other of all.slice(index + 1)) {
-      if (one.page.links.some((link) => link.to === other.page.key)) sides.push({ from: { x: one.x, y: one.y }, to: { x: other.x, y: other.y }, far: one.page.of?.id !== other.page.of?.id });
+      if (!one.page.links.some((link) => link.to === other.page.key)) continue;
+      const far = one.page.of?.id !== other.page.of?.id;
+      // To another graph through the page in the middle: it would lie on that page's own line there, and read as one of its.
+      if (!far || besideLine(place.at, one, other) > 6) sides.push({ from: { x: one.x, y: one.y }, to: { x: other.x, y: other.y }, far });
     }
   });
   const list = graphs.flatMap((graph) => graph.links);
@@ -381,7 +391,7 @@ export function around(pages: Pages, centre: KnownPage, most: number, shape: 'wi
     ...place.at,
     neighbours,
     fields,
-    frame: !centre.of ? null : shape && fields.length > 0 ? BESIDE[shape].frame : { left: 1, top: 1, width: 98, height: 97 },
+    frame: centre.of ? (room ?? ALONE_FRAMED).frame : null,
     sides,
     more: list.filter((link) => !inside.has(link.to)).length,
     next: next === -1 ? list.length : next,

@@ -242,6 +242,34 @@ describe('the pages that others show', () => {
     });
   }
 
+  /** Pixels: the frame's line that says whose it is, half a mark, a name's two lines with what is between them and the mark. */
+  const [LINE, HALF, NAME] = [26, 20, 35];
+  for (const [shape, width, height, linked] of [['wide', 620, 480, true], ['narrow', 344, 516, true], ['wide', 620, 480, false], ['narrow', 344, 366, false]] as const) {
+    it(`round a page of theirs no name lies over whose it is, or leaves the frame: ${shape}, ${linked ? 'with a page of the person’s' : 'alone'}`, () => {
+      for (let count = 1; count <= 7; count++) {
+        const pages = Array.from({ length: count }, (_, i) => page(`p-page${i}`));
+        const all = withOthers(board(entry('home', linked ? [['@jonas/p-trip']] : [])), jonas(page('p-trip', pages.map((one) => one.id)), ...pages));
+        const shown = around(all, all.get(their('p-trip'))!, 6, shape);
+        expect([shown.fields.length, shown.neighbours.length]).toEqual([linked ? 1 : 0, Math.min(count, 6)]);
+        const [y, frame] = [(at: number) => (at * height) / 100, shown.frame!];
+        for (const one of shown.neighbours) {
+          if (one.above) expect(y(one.y) - HALF - NAME, `${count}`).toBeGreaterThanOrEqual(y(frame.top) + LINE);
+          else expect(y(one.y) + HALF + NAME, `${count}`).toBeLessThanOrEqual(y(frame.top + frame.height));
+        }
+        const dots = [shown, ...shown.neighbours, ...shown.fields.flatMap((field) => field.neighbours)];
+        for (const [i, one] of dots.entries()) for (const other of dots.slice(i + 1)) expect(Math.hypot(((one.x - other.x) * width) / 100, y(one.y - other.y)), `${count}`).toBeGreaterThan(58);
+      }
+    });
+  }
+
+  it('no line from one graph to another runs through the page in the middle, where it would read as that page\'s', () => {
+    const [top, side] = ['p-pagea', 'p-pageb'].map((id) => `@jonas/${id}`);
+    const all = withOthers(board(entry('home', [['@jonas/p-trip'], [top!], [side!]])), jonas(page('p-trip', ['p-pagea', 'p-pageb', 'p-pagec']), page('p-pagea'), page('p-pageb'), page('p-pagec')));
+    const { neighbours, sides, x } = around(all, all.get(their('p-trip'))!, 6, 'narrow');
+    expect(neighbours[0]).toMatchObject({ x, page: { path: 'p-pagea' } });
+    expect(sides.map((one) => [one.from.x, one.far])).toEqual([[neighbours[1]!.x, true]]);
+  });
+
   it('the list has the same order as the picture, and "more" leads to the first that is not in it', () => {
     const all = beside(8, 5);
     const home = all.get(key('home'))!;
