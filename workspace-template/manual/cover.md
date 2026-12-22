@@ -94,6 +94,14 @@ execFileSync(process.execPath, [BOARD_CLI, 'now', 'say', WIDGET, '-'], { input: 
 - These lines are the tile's: its owner and everyone it is shared with see them. Say nothing in them that is one person's. The page's lines and the script's are kept apart, each call replaces only its own, and a text both say shows once.
 - Outside data gets the short window, to the end of the day at most. When the refresh fails, the board takes the script's lines away by itself.
 
+## What the assistant can fill in
+
+When a photo, a letter or a table could fill the tile, say so in `widget.json`, in one line of at most 160 characters in the user's language:
+
+    "takes": "A photo of a meter, or the reading as a number"
+
+The assistant finds the tile by it (`bin/board widgets`), reads the file, and proposes the new contents; the user sees them in the tile and takes them over. So keep the comment that says what the data means exact: the shape, the units, what may be left out. Leave `takes` out where only the tile itself knows what belongs in it.
+
 ## Closing
 
 The board closes the sheet with its close button, Escape and the browser's Back. Escape does so also while the keyboard is in the tile, unless the page used the key itself: it closed or changed something at once in its `keydown` listener, or called `event.preventDefault()`. A listener that answers later, after an `await` or a timer, calls `event.preventDefault()`, or the whole tile closes with it. Never rely on Escape to close anything of the page's own (a form, a menu, a confirmation) that the person cannot also close by a button: a phone has no Escape key. Every action must work with the keyboard, and nothing may need hover.
