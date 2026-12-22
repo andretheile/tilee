@@ -70,7 +70,7 @@ describe('what a line may say about how it is done', () => {
   it('and a line without it looks and works as before', async () => {
     await say([{ text: 'Rain from 15:00', until: at(START + 5 * HOUR) }]);
     expect(await lines()).toEqual([{ widget: 'todo', text: 'Rain from 15:00', until: at(START + 5 * HOUR) }]);
-    expect(code(await done('alice', 'todo', 'Rain from 15:00'))).toBe('not_in_now');
+    expect(code(await done('alice', 'todo', 'Rain from 15:00'))).toBe('line_changed');
   });
 });
 
@@ -87,21 +87,21 @@ describe('done', () => {
     // It is the person's change, kept as any.
     const kept = (await world.api('GET', '/api/widgets/todo/contents', { as: 'alice' })).body.earlier[0].change;
     expect(kept.changes.lists).toEqual([{ list: 'items', ticked: { count: 1, names: ['Pay the rent'] } }]);
-    expect(code(await done())).toBe('not_in_now');
+    expect(code(await done())).toBe('line_changed');
   });
 
   it('is undone by exactly the values it changed; not twice, not by somebody else, not after its time, nor once others changed them', async () => {
     await share('edit');
     await say([RENT]);
     const { undo: id } = (await done()).body;
-    expect(code(await undo(id, 'bob'))).toBe('not_kept');
+    expect(code(await undo(id, 'bob'))).toBe('line_not_kept');
     // Meanwhile Bob renames it and adds another.
     const now = await data();
     expect((await world.api('PUT', '/api/shared/alice/todo/data', { as: 'bob', body: { items: [{ ...now.items[0], text: 'Rent, by transfer' }, now.items[1], { id: 'new', text: 'Bread' }] } })).status).toBe(200);
     expect((await undo(id)).status).toBe(200);
     expect((await data()).items).toEqual([{ id: 'rent', text: 'Rent, by transfer', done: false }, { id: 'ben', text: 'Ring Ben', done: false }, { id: 'new', text: 'Bread' }]);
     expect(await line()).toMatchObject({ tick: 'open' });
-    expect(code(await undo(id))).toBe('not_kept');
+    expect(code(await undo(id))).toBe('line_not_kept');
 
     const again = (await done()).body.undo;
     await store({ items: [{ id: 'rent', text: 'Pay the rent', done: 'by Sam' }] });
@@ -109,7 +109,7 @@ describe('done', () => {
     await store({ items: [{ id: 'rent', text: 'Pay the rent', done: false }] });
     const last = (await done()).body.undo;
     clock += 11 * 60_000;
-    expect(code(await undo(last))).toBe('not_kept');
+    expect(code(await undo(last))).toBe('line_not_kept');
     expect((await data()).items[0]).toMatchObject({ done: true });
   });
 
@@ -165,8 +165,8 @@ describe('a tile of somebody else', () => {
     expect((await data()).items[0]).toMatchObject({ done: true });
     expect((await data('bob')).items[0]).toMatchObject({ text: 'Bob’s own', done: false });
     // A line of the same words at another tile is another line.
-    expect(code(await done('bob', 'todo'))).toBe('not_in_now');
-    expect(code(await done('carol', '@alice/todo'))).toBe('not_in_now');
+    expect(code(await done('bob', 'todo'))).toBe('line_changed');
+    expect(code(await done('carol', '@alice/todo'))).toBe('line_changed');
   });
 
   it('gives no tick to somebody who may only look, and refuses the press; what is done is gone for them too', async () => {
@@ -185,7 +185,7 @@ describe('a tile of somebody else', () => {
     expect(code(await undo(id, 'bob'))).toBe('read_only');
     await share(false);
     expect(code(await undo(id, 'bob'))).toBe('not_found');
-    expect(code(await done('bob', '@alice/todo'))).toBe('not_in_now');
+    expect(code(await done('bob', '@alice/todo'))).toBe('line_changed');
     expect((await data()).items[0]).toMatchObject({ done: true });
   });
 
@@ -287,8 +287,8 @@ describe('tomorrow', () => {
     const coming = { text: 'Coming', from: at(START + HOUR), until: at(START + 60 * HOUR) };
     await say([rain, coming]);
     expect((await later('alice', 'todo', rain.text)).status).toBe(200);
-    expect(code(await later('alice', 'todo', coming.text))).toBe('not_in_now');
-    expect(code(await later('alice', 'todo', 'nothing'))).toBe('not_in_now');
-    expect(code(await later('bob', '@alice/todo', rain.text))).toBe('not_in_now');
+    expect(code(await later('alice', 'todo', coming.text))).toBe('line_changed');
+    expect(code(await later('alice', 'todo', 'nothing'))).toBe('line_changed');
+    expect(code(await later('bob', '@alice/todo', rain.text))).toBe('line_changed');
   });
 });

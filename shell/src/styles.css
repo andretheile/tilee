@@ -779,8 +779,9 @@ a {
  * Today: the board's first row, a part in a tile's card (the classes tile, tile-bar and tile-title
  * give it the tile's look in every style), as wide as the board. Its lines stand side by side in
  * columns on a desk, one under the other on a phone: the tile's name small over its text. With
- * nothing to say it is the bar alone. Its dismiss shows under the pointer and the keyboard's focus,
- * and always where there is no hover.
+ * nothing to say it is the bar alone. What puts a line away stands on the row of its name, under the
+ * pointer and the keyboard's focus, so that no text moves for it; where there is no hover it is
+ * always there, beside the text. A line that can be done has a round tick before it.
  */
 .tile.today {
   height: auto;
@@ -900,13 +901,83 @@ a {
   overflow-wrap: anywhere;
 }
 
-.today-line-dismiss {
-  display: none;
+.today-tick {
+  display: grid;
   place-items: center;
   flex: none;
-  width: 26px;
-  height: 26px;
-  margin-top: 4px;
+  width: 28px;
+  height: 28px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: color-mix(in srgb, var(--board-accent) 75%, var(--board-fg));
+  cursor: pointer;
+}
+
+.today-tick-ring {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--board-muted);
+  border-radius: 50%;
+}
+
+.today-tick:hover .today-tick-ring,
+.today-tick[aria-checked='true'] .today-tick-ring {
+  border-color: currentcolor;
+}
+
+/* Finished here a moment ago: it keeps its place and its height while it can be undone. */
+.today-line[data-finished] .today-line-text {
+  color: var(--board-muted);
+  text-decoration: line-through;
+}
+
+.today-line-away,
+.today-line-undo {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  height: 24px;
+}
+
+.today-line-away {
+  display: none;
+  align-items: center;
+}
+
+.today-line:hover .today-line-away,
+.today-line:focus-within .today-line-away {
+  display: flex;
+}
+
+/* The name ends before what stands on its row. */
+.today-line:hover .today-line-name,
+.today-line:focus-within .today-line-name {
+  padding-right: 22px;
+}
+
+.today-line[data-finished] .today-line-name,
+.today-line:hover:has(.today-line-later) .today-line-name,
+.today-line:focus-within:has(.today-line-later) .today-line-name {
+  padding-right: calc(22px + 6em);
+}
+
+.link-button.today-line-later,
+.link-button.today-line-undo {
+  padding: 0 6px;
+  font-size: var(--fs-xs);
+}
+
+.today-line-dismiss {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -918,11 +989,6 @@ a {
 .today-line-dismiss:hover {
   background: var(--hover);
   color: var(--board-fg);
-}
-
-.today-line:hover .today-line-dismiss,
-.today-line:focus-within .today-line-dismiss {
-  display: grid;
 }
 
 /* "Show all (n)": under the lines, where they start, as small as the names. */
@@ -960,15 +1026,50 @@ a {
 }
 
 @media (hover: none) {
+  .today-tick,
   .today-line-dismiss {
-    display: grid;
     width: 44px;
     height: 44px;
-    margin: 0;
+  }
+
+  /* The ring stands under the heading's first letter; the press reaches 6 px further on both sides. */
+  .today-tick {
+    position: relative;
+    margin: 0 -6px;
+  }
+
+  .today-line-away {
+    position: static;
+    display: flex;
+    height: auto;
+  }
+
+  .today-line .today-line-name {
+    padding-right: 0;
   }
 
   .today-line-open {
     min-height: 44px;
+  }
+
+  /* "Undo" stands at the end of the name's row; the text keeps its width, and the press its 44 px. */
+  .today-line[data-finished] {
+    padding-right: 44px;
+  }
+
+  .today-line[data-finished] .today-line-name {
+    padding-right: 3em;
+  }
+
+  .link-button.today-line-undo {
+    top: 0;
+    right: 0;
+    display: flex;
+    justify-content: flex-end;
+    min-width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 5px 6px 0;
   }
 }
 

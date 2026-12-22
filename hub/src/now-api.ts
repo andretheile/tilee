@@ -10,6 +10,7 @@ import { authEnded, writerOfRequest, type Env } from './auth.ts';
 import type { HubContext } from './context.ts';
 import { connectorMayData } from './connectors-api.ts';
 import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
+import { ownerFull } from './data-write.ts';
 import { apiError, readBody, bodyMax } from './http.ts';
 import type { ItemWriter, NotChanged } from './item-write.ts';
 import { RateLimiter } from './limiter.ts';
@@ -306,24 +307,26 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
   const lineField = z.object({ widget: widgetField, text: z.string({ error: 'text is the line' }).max(NOW_LINE_TEXT_MAX * 4) });
   const pressed = async <T>(c: Context<Env>, schema: z.ZodType<T>): Promise<T | Response> => notFromPage(c) ?? (await readBody(c, schema));
   const presser = (c: Context<Env>): ItemWriter => ({ person: c.get('user'), writer: writerOfRequest(c), signedIn: () => c.get('stillAuthorized')() });
-  const notChanged = (c: Context<Env>, reason: NotChanged | 'no_line' | 'not_kept'): Response => {
+  const notChanged = (c: Context<Env>, reason: NotChanged | 'no_line' | 'not_kept' | 'owner_full'): Response => {
     switch (reason) {
       case 'ended':
         return authEnded(ctx, c);
       case 'no_line':
-        return apiError(c, 404, 'not_in_now', 'there is no such line in Today that can be done from there');
+        return apiError(c, 409, 'line_changed', 'Today holds no such line any more; open the tile');
       case 'not_kept':
-        return apiError(c, 404, 'not_kept', 'this can no longer be undone from Today');
+        return apiError(c, 404, 'line_not_kept', 'this can no longer be undone from Today');
       case 'not_shared':
         return apiError(c, 404, 'not_found', 'this widget is not shared with you');
       case 'read_only':
         return apiError(c, 403, 'read_only', 'this widget is shared with you to view, not to change');
       case 'full':
-        return apiError(c, 413, 'storage_full', 'the widgets of whoever this one belongs to have reached what this server keeps for them, so this was not saved');
+        return apiError(c, 413, 'storage_full', ownerFull(ctx.store.usage(c.get('user'))));
+      case 'owner_full':
+        return apiError(c, 413, 'owner_full', "the widgets of this one's owner have reached what this server keeps for them, so this was not saved; the owner has to make room first");
       case 'too_large':
         return apiError(c, 413, 'payload_too_large', 'data must be at most 1 MB of JSON');
       case 'busy':
-        return apiError(c, 409, 'busy', 'others are changing this tile right now; try again in a moment');
+        return apiError(c, 409, 'tile_busy', 'others are changing this tile right now; try again in a moment');
       case 'gone':
       case 'made':
       case 'changed':

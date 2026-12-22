@@ -83,7 +83,10 @@ async function linesOf(ctx: HubContext, user: string, widget: string): Promise<N
   return boardNowLines(ctx, user, [{ widget } as PinnedEntry], () => access, false).filter((line) => isShown(line, now));
 }
 
-export type FinishOutcome = { ok: true; undo: string | null } | { ok: false; reason: NotChanged | 'no_line' };
+/** Why not, for whoever pressed: whose storage is full makes a difference to them. */
+const told = (reason: NotChanged, person: string, tile: ItemTile): NotChanged | 'owner_full' => (reason === 'full' && tile.owner !== person ? 'owner_full' : reason);
+
+export type FinishOutcome = { ok: true; undo: string | null } | { ok: false; reason: NotChanged | 'owner_full' | 'no_line' };
 
 /** The person finishes the line of `widget` that reads `text`. */
 export async function finishLine(ctx: HubContext, who: ItemWriter, widget: string, text: string): Promise<FinishOutcome> {
@@ -94,16 +97,16 @@ export async function finishLine(ctx: HubContext, who: ItemWriter, widget: strin
   const tile = tileOf(who.person, widget);
   const written = await changeItem(ctx, who, tile, line.done, { words: { $today: localDate(ctx.nowLines.time(), timeZoneOf(ctx, who.person)) } });
   // Somebody else pressed at the same moment: it is done, and theirs to undo.
-  if (!written.ok) return written.reason === 'made' ? { ok: true, undo: null } : written;
+  if (!written.ok) return written.reason === 'made' ? { ok: true, undo: null } : { ok: false, reason: told(written.reason, who.person, tile) };
   return { ok: true, undo: ctx.finishedLines.keep(who.person, tile, written.made) };
 }
 
 /** Takes back what the person finished under `id`: only the values it changed. */
-export async function unfinishLine(ctx: HubContext, who: ItemWriter, id: string): Promise<{ ok: true } | { ok: false; reason: NotChanged | 'not_kept' }> {
+export async function unfinishLine(ctx: HubContext, who: ItemWriter, id: string): Promise<{ ok: true } | { ok: false; reason: NotChanged | 'owner_full' | 'not_kept' }> {
   const kept = ctx.finishedLines.get(who.person, id);
   if (!kept) return { ok: false, reason: 'not_kept' };
   const written = await takeBackItem(ctx, who, kept.tile, kept.made);
-  if (!written.ok) return written;
+  if (!written.ok) return { ok: false, reason: told(written.reason, who.person, kept.tile) };
   ctx.finishedLines.drop(id);
   return { ok: true };
 }
