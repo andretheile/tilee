@@ -4,9 +4,9 @@
 
 import type { Page } from '@playwright/test';
 import { themeBase } from '../../hub/src/shared/theme.ts';
-import { openSetting } from '../support/menu.ts';
+import { openSetting, takeOff, tileMenu } from '../support/menu.ts';
 import { openChat } from '../support/page.ts';
-import { apiCall, boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';
+import { apiCall, boardFiles, claudeReady, expect, frame, pinned, test, type World } from '../support/server.ts';
 
 const DESK = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -140,4 +140,48 @@ test('on a phone the board\'s name, the date, the notices and the account share 
   expect((await box(page, '.board-dock .chat-button')).y).toBeCloseTo(line.y, 0);
   await prompt(page).tap();
   await expect(page.getByRole('complementary', { name: 'Chat' })).toBeVisible();
+});
+
+test('on a small phone with the largest text the status line holds the date and a folder\'s name whole, and the line with "Undo" stands above the prompt', async ({ world, server }) => {
+  const files = () => ({
+    ...boardFiles(1),
+    'board.json': JSON.stringify({
+      version: 1,
+      title: 'Zuhause',
+      pinned: [
+        { widget: 'echo', x: 0, y: 0, w: 4, h: 2 },
+        { folder: 'plan', groupTitle: 'Familie', x: 4, y: 0, w: 4, h: 2, subTiles: [{ widget: 'version', x: 0, y: 0, w: 4, h: 2 }] },
+        { widget: 'weather', x: 0, y: 2, w: 4, h: 2 },
+      ],
+    }),
+    'theme.json': JSON.stringify({ ...themeBase('terminal'), fontSize: 'xlarge' }),
+  });
+  const { page } = await claudeReady(world, 'termsmall', { viewport: { width: 360, height: 640 }, touch: true, files });
+  expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
+  // The longest day there is.
+  await page.clock.setFixedTime(new Date('2026-09-24T10:00:00'));
+  await page.goto('/');
+  const cut = (part: string) => page.locator(`.board-bar ${part}`).evaluate((el) => el.scrollWidth - el.clientWidth);
+  await expect(page.locator('.board-date')).toHaveText('Donnerstag, 24. September');
+  expect(await cut('.board-date')).toBeLessThanOrEqual(0);
+  const bar = await box(page, '.board-bar');
+  for (const part of ['.add-tile-button', '.notices-button', '.account-button']) {
+    const own = await box(page, `.board-bar ${part}`);
+    expect(Math.min(own.width, own.height), part).toBeGreaterThanOrEqual(44);
+    expect(own.y + own.height, part).toBeLessThanOrEqual(bar.y + bar.height + 1);
+  }
+
+  await takeOff(page.locator(pinned('echo')));
+  const notice = await box(page, '.taken-off-notice');
+  expect(notice.y + notice.height).toBeLessThan((await box(page, '.board-dock .chat-button')).y);
+  await page.locator('.taken-off-notice').getByRole('button').tap();
+  await expect(page.locator(pinned('echo'))).toBeVisible();
+
+  await page.goto('/folder/plan');
+  await expect(page.locator('.board-bar .board-title')).toHaveText('Familie');
+  expect(await cut('.board-title')).toBeLessThanOrEqual(0);
+  await expect(await tileMenu(page.locator('.board-bar'))).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await page.locator('.board-bar .folder-back').tap();
+  await expect(page).toHaveURL(/\/$/);
 });
