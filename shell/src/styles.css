@@ -2337,6 +2337,44 @@ a.menu-item {
   align-self: end;
 }
 
+/* With tiles to try under the form (StartersToTry.tsx): the first screen is the page as it is
+   without them, its foot with the language switch included, and ends with their heading, so that a person
+   sees there is more below while the tiles themselves, which load only in sight, are out of it. */
+.auth-page:has(> .auth-more) {
+  grid-template-rows: auto auto 1fr;
+}
+
+.auth-page:has(> .auth-more) > .auth-column {
+  min-height: calc(100vh - 148px);
+  min-height: calc(100svh - 148px);
+  align-content: center;
+}
+
+.auth-more {
+  align-self: start;
+  width: min(1040px, 100%);
+}
+
+.auth-more-title {
+  margin-top: 20px;
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.01em;
+}
+
+.auth-more-text {
+  max-width: 640px;
+  margin-top: 4px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  text-wrap: pretty;
+}
+
+.auth-more > .gallery-grid {
+  min-height: 420px;
+  margin: 16px 0;
+}
+
 /* The board's foot stands at the page's end, also when there are few tiles or none: the tiles take
    the room between the bar and the foot, and the page's padding keeps the foot above the dock. */
 .board-page {
@@ -12510,6 +12548,20 @@ button.ws-offline:hover {
   box-shadow: none;
 }
 
+/* Opened by "Try it" (Preview.tsx): as high as its fields and its list need, and still whole on a phone. */
+.tile.gallery-preview:has(> .preview[data-open]) {
+  height: clamp(280px, 70vh, 460px);
+}
+
+.tile.gallery-preview:has(> .preview[data-open])::after {
+  content: none;
+}
+
+/* The cards beside it are stretched to its height: their words and buttons stay together under their tiles. */
+.gallery-grid:has(.preview[data-open]) > .gallery-card[data-entry] {
+  align-content: flex-start;
+}
+
 /* Soft bottom fade prevents clipped preview content from slicing text lines harshly at the edge. */
 .tile.gallery-preview::after {
   content: '';
@@ -13443,6 +13495,7 @@ summary.code-file-name {
 .preview {
   position: absolute;
   inset: 0;
+  scroll-margin-top: 12px;
 }
 
 /*

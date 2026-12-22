@@ -5008,6 +5008,12 @@ export const de = {
   'Sign up to take it': 'Registrieren, um sie zu nehmen',
   'Ready-made tiles you can take onto your board once you have one. Each one shows made-up data, never anybody’s own.':
     'Fertige Kacheln, die du auf dein Board nehmen kannst, sobald du eins hast. Jede zeigt ausgedachte Daten, nie die von jemandem.',
+  // Die drei Kacheln unter dem Formular der Anmeldeseite (StartersToTry.tsx).
+  'Try a few tiles': 'Probier ein paar Kacheln aus',
+  'This is only for trying out: the data is made up, and nothing is saved.': 'Das ist nur zum Ausprobieren: Die Daten sind ausgedacht, und nichts wird gespeichert.',
+  'Using tiles needs no AI. To build your own, you need your own AI and a workspace for it to work in; a new board here starts without one.':
+    'Zum Benutzen brauchst du keine KI. Um eigene Kacheln zu bauen, brauchst du eine eigene KI und einen Arbeitsbereich, in dem sie arbeitet; ein neues Board startet hier ohne einen.',
+  'See the whole gallery': 'Zur ganzen Galerie',
   'You chose this tile before you signed up. Add it to your board when you like.': 'Du hast diese Kachel vor deiner Registrierung gewählt. Leg sie auf dein Board, wann du magst.',
   // Apps mit Zugriff (MCP): die Seite, auf der man eine KI-App aufs Board lässt (Authorize.tsx), der
   // Eintrag in den Einstellungen (Apps.tsx), eine Nachricht aus einer App im Chat, eine von einer App
