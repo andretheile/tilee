@@ -19,7 +19,7 @@ import type { HubContext } from './context.ts';
 import { changeItem, takeBackItem, type ItemTile, type ItemWriter, type NotChanged } from './item-write.ts';
 import { boardNowLines, isShown, timeZoneOf } from './now.ts';
 import { sharedWidget } from './shares.ts';
-import { parseWidgetRef, type NowLine, type PinnedEntry, type ShareAccess } from './shared/types.ts';
+import { parseWidgetRef, type NowLine, type NowLineInput, type PinnedEntry, type ShareAccess } from './shared/types.ts';
 
 /** How long a line finished from Today can be taken back: longer than the page offers it. */
 const UNDO_MS = 10 * 60_000;
@@ -31,6 +31,8 @@ interface Finished {
   person: string;
   tile: ItemTile;
   made: MadeChange;
+  /** What the tile's page said for the person, by the tile's name on their board, and its place there; null for a script's line. */
+  said: { widget: string; line: NowLineInput; at: number } | null;
   until: number;
 }
 
@@ -43,7 +45,7 @@ export class FinishedLines {
     this.#now = now;
   }
 
-  keep(person: string, tile: ItemTile, made: MadeChange): string {
+  keep(person: string, tile: ItemTile, made: MadeChange, said: Finished['said']): string {
     const now = this.#now();
     for (const [id, one] of this.#kept) if (one.until <= now) this.#kept.delete(id);
     const own = [...this.#kept].filter(([, one]) => one.person === person);
@@ -53,7 +55,7 @@ export class FinishedLines {
       this.#kept.delete(id);
     }
     const id = randomBytes(12).toString('base64url');
-    this.#kept.set(id, { person, tile, made, until: now + UNDO_MS });
+    this.#kept.set(id, { person, tile, made, said, until: now + UNDO_MS });
     return id;
   }
 
@@ -72,6 +74,9 @@ const tileOf = (user: string, widget: string): ItemTile => {
   const ref = parseWidgetRef(widget);
   return ref ? { owner: ref.owner, widget: ref.name } : { owner: user, widget };
 };
+
+/** A line as its tile said it, without what the board knows of it. */
+const inputOf = ({ text, from, until, due, done }: NowLine): NowLineInput => ({ text, until, ...(from ? { from } : {}), ...(due ? { due } : {}), ...(done ? { done } : {}) });
 
 /** The lines of one tile as its person sees them in Today; none when the tile is not theirs to see. */
 async function linesOf(ctx: HubContext, user: string, widget: string): Promise<NowLine[]> {
@@ -95,10 +100,14 @@ export async function finishLine(ctx: HubContext, who: ItemWriter, widget: strin
   const line = lines.find((one) => one.tick === 'open') ?? lines.find((one) => one.done);
   if (!line?.done) return { ok: false, reason: 'no_line' };
   const tile = tileOf(who.person, widget);
+  // As it stands before the change: the tile's page takes the line away as soon as it hears of it.
+  const own = ctx.nowLines.list(who.person, [widget], false);
+  const at = own.findIndex((one) => one.text === text);
+  const said = at === -1 ? null : { widget, line: inputOf(own[at]!), at };
   const written = await changeItem(ctx, who, tile, line.done, { words: { $today: localDate(ctx.nowLines.time(), timeZoneOf(ctx, who.person)) } });
   // Somebody else pressed at the same moment: it is done, and theirs to undo.
   if (!written.ok) return written.reason === 'made' ? { ok: true, undo: null } : { ok: false, reason: told(written.reason, who.person, tile) };
-  return { ok: true, undo: ctx.finishedLines.keep(who.person, tile, written.made) };
+  return { ok: true, undo: ctx.finishedLines.keep(who.person, tile, written.made, said) };
 }
 
 /** Takes back what the person finished under `id`: only the values it changed. */
@@ -108,6 +117,8 @@ export async function unfinishLine(ctx: HubContext, who: ItemWriter, id: string)
   const written = await takeBackItem(ctx, who, kept.tile, kept.made);
   if (!written.ok) return { ok: false, reason: told(written.reason, who.person, kept.tile) };
   ctx.finishedLines.drop(id);
+  // Its page took the line away when it was done, and says it again when it hears of this: here it is back at once.
+  if (kept.said) ctx.nowLines.putBack(who.person, kept.said.widget, kept.said.line, kept.said.at);
   return { ok: true };
 }
 

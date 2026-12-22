@@ -270,6 +270,17 @@ export class NowLines {
     return true;
   }
 
+  /**
+   * A line the tile's page took away when the person finished it, once they took that back: at its place
+   * again, so that it can be pressed at once and not only when the page says it anew.
+   */
+  putBack(user: string, widget: string, line: NowLineInput, at: number): void {
+    const raw = this.#store.getNowLines(user).get(widget);
+    const lines = raw === undefined ? [] : this.#parse(raw);
+    if (Date.parse(line.until) <= this.#now() || lines.some((one) => one.text === line.text)) return;
+    this.#store.setNowLines(user, widget, JSON.stringify(lines.toSpliced(at, 0, line).slice(0, NOW_LINES_MAX)));
+  }
+
   /** The time by the hub's clock. */
   time(): number {
     return this.#now();

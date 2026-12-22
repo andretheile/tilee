@@ -113,6 +113,27 @@ describe('done', () => {
     expect((await data()).items[0]).toMatchObject({ done: true });
   });
 
+  it('has its line back at once when it is undone, at its place, though the tile’s page took it away meanwhile', async () => {
+    const bread = { text: 'Bread', until: at(START + 5 * HOUR) };
+    const [a, b, c] = ['A', 'B', 'C'].map((text) => ({ text, until: at(START + 6 * HOUR) }));
+    const texts = async () => (await lines()).map((one) => one.text);
+    await say([bread, RENT]);
+    const first = (await done()).body.undo;
+    // The page hears of the change, and says what is left.
+    await say([bread]);
+    expect((await undo(first)).status).toBe(200);
+    expect(await texts()).toEqual(['Bread', RENT.text]);
+    expect(await line()).toMatchObject({ tick: 'open', done: RENT.done });
+    // It can be pressed again at once; never more lines than a tile may say; one still said is not doubled.
+    const second = (await done()).body.undo;
+    await say([a, b, c]);
+    expect((await undo(second)).status).toBe(200);
+    expect(await texts()).toEqual(['A', RENT.text, 'B']);
+    const third = (await done()).body.undo;
+    expect((await undo(third)).status).toBe(200);
+    expect(await texts()).toEqual(['A', RENT.text, 'B']);
+  });
+
   it('says so when the thing is gone, and shows no tick from then on', async () => {
     await say([RENT]);
     await store({ items: [{ id: 'ben', text: 'Ring Ben', done: false }] });

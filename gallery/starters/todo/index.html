@@ -71,6 +71,7 @@
      each take 44 px, and "Clear done" is 44 px high. */
   @media (pointer: coarse) {
     li { min-height: 44px; padding-top: 0; padding-bottom: 0; align-items: center; }
+    .text { padding: 4px 0; }
     .check { position: relative; }
     .check::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
     .delete, .day { width: 44px; height: 44px; padding: 0; }
