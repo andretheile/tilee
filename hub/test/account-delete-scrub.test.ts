@@ -49,7 +49,8 @@ describe('the scrub writes only a small file anew, and a write meanwhile waits l
 
   it(`a write during the scrub of a file at the bound (${SCRUB_VACUUM_MAX_BYTES / 1024 / 1024} MB) waits less than 250 ms`, async () => {
     const dir = await tempDir('third-scrub-bound-');
-    const store = new DataStore(dir, { limitBytes: 500 * 1024 * 1024 });
+    // No earlier contents: their copies would make the file larger than the size this test is about.
+    const store = new DataStore(dir, { limitBytes: 500 * 1024 * 1024, earlierBudgetBytes: 0 });
     try {
       const running = new Set<Worker>();
       const waits: number[] = [];

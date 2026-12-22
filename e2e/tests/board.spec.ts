@@ -322,7 +322,8 @@ test("the assistant's note stands first in Today, across the row, with nothing t
     await expect(shown.getByRole('button')).toHaveCount(1);
     await shown.getByRole('button', { name: "Hide the assistant's note" }).click();
     await expect(shown).toHaveCount(0);
-    expect(removed).toBe(1);
+    // Told to the hub once "Undo" is over.
+    await expect.poll(() => removed, { timeout: 12_000 }).toBe(1);
     await expect(today.locator('.today-line-text')).toHaveText(['Placed by hand']);
     await page.reload();
     await expect(today.locator('.today-line-text')).toHaveText(['Placed by hand']);

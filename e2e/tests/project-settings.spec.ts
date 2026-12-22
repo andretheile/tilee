@@ -142,7 +142,7 @@ test('Settings, Projects: before the reading, then every kind of field set and s
   await expect(row(form, 'COACH_TZ').getByTestId('project-setting-account')).toContainText('Your account’s: Europe/Berlin');
   await expect(row(form, 'COACH_TZ').locator('input, select')).toHaveCount(0);
   await expect(row(form, 'COACH_LANGUAGE').getByTestId('project-setting-account')).toContainText('Your account’s: English');
-  await expect(row(form, 'COACH_LANGUAGE').getByRole('link', { name: 'Change it in Settings, Look' })).toBeVisible();
+  await expect(row(form, 'COACH_LANGUAGE').getByRole('link', { name: 'Change it in Settings, Language' })).toBeVisible();
   // The defaults; the required one not set yet.
   await expect(form.getByLabel("Coach's name")).toHaveValue('Ondrix');
   await expect(form.getByLabel('Where you usually train')).toHaveValue('');

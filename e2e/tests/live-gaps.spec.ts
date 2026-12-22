@@ -151,14 +151,15 @@ test('a steady stream of events does not make a steady stream of board requests'
   });
   await runner.edit({ ...boardFiles(2) });
   await expect.poll(() => starts.length).toBeGreaterThan(0);
-  // A new status every 300 ms for about four seconds (the hub takes 30 uploads a minute, and tells
-  // the page only what changed): each answer has an event behind it.
-  for (let i = 0; i < 12; i++) {
-    await runner.uploadRefreshStatus(failed(`The service answered 50${i}.`));
+  // One tile written again every 300 ms for about four seconds, as by an agent at work: the hub tells
+  // the page only the tile's new version, and each answer has such an event behind it.
+  for (let i = 3; i < 15; i++) {
+    await runner.edit({ ...boardFiles(2), 'widgets/version/index.html': boardFiles(i)['widgets/version/index.html']! });
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
   await expect(page).toHaveTitle(/Snapshot board 2/);
-  await expect(strip(page)).toHaveCount(1);
+  // An answer that was made before the last version does not bring back the one before it.
+  await expect(frame(page, 'version').locator('body')).toContainText('14');
   expect(starts.length).toBeGreaterThan(1);
 
   // The first request came from the draft's event, the first follow-up went out at once, and each one

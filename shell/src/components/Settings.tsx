@@ -45,9 +45,7 @@ import { formatNumber, t, tx } from '../i18n/index.ts';
 import { chooseLite, drawnTheme, lite } from '../lite.ts';
 import { cannotText, levelName, levelText } from '../internet.ts';
 import { GRADIENTS } from './Backdrop.tsx';
-import { BoardHistory } from './History.tsx';
 import { CheckIcon, ExternalIcon, ImageIcon, PlugIcon, PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
-import { LanguageChoice } from './LanguageSwitch.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
 
 /** The look is sent this long after the last change. */
@@ -107,18 +105,16 @@ function percent(share: number): string {
 }
 
 /**
- * The settings' Look. The language and the drawing are not part of the look, which the workspace
- * keeps: they are first here, outside the look's fields, and work while the workspace is offline. The board's history is
- * last: its saved versions are the board's as it looked and was arranged. Whether the workspace may
- * sleep stands with the workspace, in the Agents view.
+ * The settings' Look. The drawing is not part of the look, which the workspace keeps: it is first
+ * here, outside the look's fields, and works while the workspace is offline. The language and the
+ * board's history are entries of their own. Whether the workspace may sleep stands with the
+ * workspace, in the Agents view.
  */
 export function LookEntry({ state, client }: { state: ClientState; client: BoardClient }) {
   return (
     <div className="settings-body">
-      <LanguageChoice client={client} />
       <DrawingChoice />
       <LookSettings state={state} client={client} />
-      <BoardHistory state={state} client={client} />
     </div>
   );
 }

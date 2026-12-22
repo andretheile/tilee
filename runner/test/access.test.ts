@@ -184,7 +184,7 @@ describe('the end of an agent\'s time, on the runner\'s clock', () => {
     expect(h.forgotten).toContain('claude');
     expect(h.reports).toEqual(['sign-out']);
     expect(h.access.view('claude')).toMatchObject({ signedOutFor: new Date(end).toISOString(), problem: null });
-    expect(h.access.refusal('claude')).toBe(`The time Claude Code stays signed in ended at ${new Date(end).toISOString()}, so the run was not started. Sign in again in Settings, Agent sign-in.`);
+    expect(h.access.refusal('claude')).toBe(`The time Claude Code stays signed in ended at ${new Date(end).toISOString()}, so the run was not started. Sign in again in Settings, Your AI.`);
     // The others are untouched, and nothing is done twice.
     expect(h.logins.codex).toBe(true);
     h.clock.advance(10 * MINUTE);
@@ -676,7 +676,7 @@ describe('the choice on the wire', () => {
     await h.signedOut('claude');
     expect(h.access.view('claude')).toMatchObject({ staySignedIn: 4, signedInUntil: null, signedOutFor: new Date(end).toISOString() });
     expect(JSON.parse(fs.readFileSync(h.file, 'utf8')).agents.claude).toMatchObject({ staySignedIn: 4, signedInUntil: null, signedOutFor: new Date(end).toISOString() });
-    const refused = `The time Claude Code stays signed in ended at ${new Date(end).toISOString()}, so the run was not started. Sign in again in Settings, Agent sign-in.`;
+    const refused = `The time Claude Code stays signed in ended at ${new Date(end).toISOString()}, so the run was not started. Sign in again in Settings, Your AI.`;
     expect(h.access.refusal('claude')).toBe(refused);
     // The hub learns of the sign-out and says that nothing is counted: still the time that was up.
     await h.setStay('claude', 4, null);
