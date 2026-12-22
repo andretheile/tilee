@@ -223,7 +223,8 @@ test('with a dozen assistants, tidying up asks for the notes that were changed a
     await expect(facts).toHaveCount(left);
     // The tile on the board says the next one at once.
     await expect(line).toHaveText(`Tip ${10 - left} for the garden.`);
-    expect(asked).toEqual(['change board', 'list board']);
+    // The page as it is right before the change, for "Undo".
+    expect(asked).toEqual(['page board', 'change board', 'list board']);
   }
   asked.length = 0;
   await done.getByRole('button', { name: 'Undo' }).click();

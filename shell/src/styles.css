@@ -15934,8 +15934,127 @@ button.knows-link:hover {
   overflow: auto;
 }
 
+/* What is to be checked (ToCheck.tsx): a card for each question. */
+.to-check {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.to-check-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-self: stretch;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:is(.to-check-list, .to-check-row, .tidy-offer):focus {
+  outline: none;
+}
+
+.to-check-ask {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+}
+
+.to-check-ask > :is(.field-hint, .form-error) {
+  margin: 0;
+}
+
+.to-check-ask > .knows-entry-meta {
+  margin-top: -5px;
+}
+
+.to-check-question {
+  margin: 0;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+}
+
+.to-check-both {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+}
+
+.to-check-choice {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  background: var(--board-surface);
+  color: var(--board-fg);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.to-check-choice:hover {
+  border-color: var(--board-accent);
+  background: var(--hover);
+}
+
+.to-check-choice:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 1px;
+}
+
+.to-check-choice > .knows-entry-meta {
+  align-self: start;
+}
+
+.to-check-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.to-check-foot > .knows-links {
+  align-items: center;
+}
+
+.to-check-answers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* The offer of the routine that makes the suggestions. */
+.tidy-offer {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-l);
+  background: var(--subtle);
+}
+
+.tidy-offer > * {
+  margin: 0;
+}
+
+.tidy-offer > h4 {
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+}
+
 @media (pointer: coarse), (max-width: 720px) {
   .knows-dialog .button,
+  :is(.to-check, .tidy-offer) .button,
   .knows-back,
   .knows-link {
     min-height: 44px;
@@ -16288,8 +16407,35 @@ button.memory-dot:focus-visible {
   border-radius: var(--radius-l);
 }
 
-.memory-all {
+.memory-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-left: auto;
+}
+
+:root .memory .memory-views > .button[aria-pressed='true'] {
+  border-color: var(--board-accent);
+  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
+  color: var(--board-fg);
+}
+
+.to-check-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The questions in the opened tile, in the width of the window that has them too. */
+.memory-checks {
+  flex: none;
+  width: min(640px, 100%);
+  margin-inline: auto;
+  padding: 4px 16px 24px;
+}
+
+.memory > .tidy-offer {
+  flex: none;
+  width: min(608px, 100% - 32px);
+  margin: 0 auto 12px;
 }
 
 .memory-trouble {
@@ -16497,7 +16643,7 @@ button.memory-dot:focus-visible {
     max-width: none;
   }
 
-  .memory-all {
+  .memory-views {
     margin-left: 0;
   }
 }

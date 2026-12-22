@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { localDate, offsetAt, zonedTime } from '@tilee/rules/wall-clock';
-import { canonicalTimeZone, nextDaily } from '../src/timezones.ts';
+import { canonicalTimeZone, nextDaily, nextMonthly } from '../src/timezones.ts';
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const utc = (s: string) => Date.parse(s);
@@ -59,6 +59,16 @@ describe('time zones', () => {
     expect(iso(nextDaily(first + 3600_000, '02:30', undefined, berlin))).toBe('2027-11-01T01:30:00.000Z');
     // Midnight, and a zone east of UTC whose day starts on the previous UTC day.
     expect(iso(nextDaily(utc('2026-11-25T12:00:00Z'), '00:00', undefined, 'Pacific/Auckland'))).toBe('2026-11-26T11:00:00.000Z');
+  });
+
+  it('finds the next monthly run, also over the end of a year, and only a day that every month has', () => {
+    const next = (after: string, day: number, time: string, zone = 'Europe/Berlin') => new Date(nextMonthly(Date.parse(after), day, time, zone)).toISOString();
+    expect(next('2026-12-22T08:59:59Z', 22, '10:00')).toBe('2026-12-22T09:00:00.000Z');
+    expect(next('2026-12-22T09:00:00Z', 22, '10:00')).toBe('2027-01-22T09:00:00.000Z');
+    expect(next('2027-02-28T22:59:00Z', 28, '02:30')).toBe('2027-03-28T01:30:00.000Z'); // the clocks jump from 02:00 to 03:00
+    // Already the next day, and the next month, where the person is.
+    expect(next('2026-12-31T16:00:00Z', 1, '09:00', 'Pacific/Auckland')).toBe('2026-12-31T20:00:00.000Z');
+    for (const [day, time] of [[0, '10:00'], [29, '10:00'], [1.5, '10:00'], [1, '24:00']] as const) expect(() => next('2026-12-22T08:00:00Z', day, time)).toThrow();
   });
 
   it('knows the local date', () => {

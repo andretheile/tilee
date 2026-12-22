@@ -43,6 +43,8 @@ const FILES: string[] = [
   '- no words but a link [[a]]\n- [[a|b]] [[a|c]], needs [[@nora/p-12345678|her shifts]];\n- [[]] [[|x]] [[a|b|c]] [[a\n- needs [[ spaced name | why ]] and more <!-- f-1234 file:/files/a%20b.pdf ab_-CD12 -->\n',
   '- 2026-13-45: no day <!-- f-abcd1234 nonsense x -->\n- 2026-02-30 text\n- 2026-02-28 text\n- 2026-02-28\n',
   `- ${'long '.repeat(400)}<!-- f-abcd1234 service:notes - -->\n- turns \u202e text\u0007 around\n`,
+  // Confirmed by the person: these words, other words, and in a mark that says nothing else.
+  `- 2026-12-20: Closed on the 24th. [[a]] <!-- f-abcd1234 mail Ab3dEf90 ok:${createHash('sha256').update('Closed on the 24th.').digest('hex').slice(0, 8)} -->\n- Closed on the 25th. <!-- f-abcd1235 mail - ok:${createHash('sha256').update('Closed on the 24th.').digest('hex').slice(0, 8)} -->\n- x <!-- f-abcd1236 ok:12 -->\n`,
   `- many ${Array.from({ length: 20 }, (_, i) => `[[p${i}|w${i}]]`).join(' ')}\n`,
 ];
 
@@ -68,7 +70,7 @@ const LONG: string[] = (() => {
 const repeated = (() => {
   const board = fs.readFileSync(path.join(TEMPLATE_DIR, 'bin', 'board'), 'utf8');
   const block = /\n\/\/ --- rules\/note-pages\.ts ---\n([\s\S]*?)\n\/\/ --- end of rules\/note-pages\.ts ---\n/.exec(board)![1]!;
-  const names = ['NOTE_LIMITS', 'PAGE_KINDS', 'PAGE_NAME', 'isSource', 'fromOthers', 'newNoteId', 'noteLine', 'parsePage', 'factsOf', 'aboutOf', 'titleOf', 'factLine', 'pageText', 'repaired', 'withFact', 'withChange', 'withoutFact', 'isFar', 'pageFinder'] as const;
+  const names = ['NOTE_LIMITS', 'PAGE_KINDS', 'PAGE_NAME', 'isSource', 'fromOthers', 'newNoteId', 'noteLine', 'parsePage', 'factsOf', 'aboutOf', 'titleOf', 'factLine', 'pageText', 'repaired', 'withFact', 'withChange', 'withoutFact', 'isFar', 'pageFinder', 'MARKS_FILE', 'parseMarks', 'marksText', 'sameMark'] as const;
   return new Function('noteCrypto', `${block}\nreturn { ${names.join(', ')} };`)({ randomBytes, createHash }) as Pick<typeof rules, (typeof names)[number]>;
 })();
 
@@ -117,7 +119,47 @@ describe('bin/board notes and rules/note-pages.ts', () => {
         if (!('fact' in part)) return;
         both((r) => r.pageText(r.withChange(page, at, { text: 'Other words', source: 'corrected' })));
         both((r) => r.pageText(r.withoutFact(page, at)));
+        // Each fact has its id here, so that both write the same.
+        const same = (make: (r: Pick<typeof rules, 'pageText' | 'withChange'>) => string) => {
+          expect(make(repeated)).toBe(make(rules));
+          return make(rules);
+        };
+        const confirmed = same((r) => r.pageText(r.withChange(once, at, { other: true, confirmed: true })));
+        // It holds for these words and through a change of its links, and for no others.
+        const now = rules.parsePage(confirmed);
+        const it = (page: rules.NotePage) => (page.parts[at] as { fact: rules.NoteFact }).fact;
+        expect(it(now)).toMatchObject({ other: true, confirmed: true });
+        expect(rules.isUnconfirmed(it(now))).toBe(false);
+        expect(it(rules.parsePage(rules.pageText(rules.withChange(now, at, { links: [] })))).confirmed).toBe(true);
+        expect(it(rules.parsePage(same((r) => r.pageText(r.withChange(now, at, { text: 'Other words' }))))).confirmed).toBeUndefined();
       });
+    }
+  });
+
+  it('read and write suggestions alike, and leave out what is none', () => {
+    const sha = 'a'.repeat(64);
+    const good = [
+      { id: 'c-aaaa0001', why: 'clash', of: [{ fact: 'f-aaaa', sha }, { fact: 'f-bbbb', sha }], says: 'Two days', kept: false },
+      { id: 'c-aaaa0002', why: 'over', of: [{ page: 'half', sha }], says: 'In April', kept: true },
+      { id: 'c-aaaa0003', why: 'same', of: [{ page: 'lindau', sha: null }, { page: 'at-the-lake', sha: null }], says: '', kept: false },
+    ];
+    const bad = [null, 1, { ...good[0], id: '../x' }, { ...good[0], id: 'c-bbbb', why: 'delete' }, { ...good[0], id: 'c-cccc', of: [{ fact: 'f-aaaa', sha }] }, { ...good[1], id: 'c-dddd', of: [{ page: 'half', sha: 'no' }] }, { ...good[0], says: 'twice' }];
+    for (const file of ['', '{', '[]', '7', 'null', JSON.stringify({ marks: [...good, ...bad] }), JSON.stringify({ marks: good, noOffer: true }), JSON.stringify({ marks: {}, noOffer: 'yes' })]) {
+      expect(repeated.parseMarks(file)).toEqual(rules.parseMarks(file));
+      expect(repeated.marksText(rules.parseMarks(file))).toBe(rules.marksText(rules.parseMarks(file)));
+    }
+    expect(rules.parseMarks(JSON.stringify({ marks: [...good, ...bad] }))).toEqual({ marks: good, noOffer: false });
+    expect(rules.parseMarks(rules.marksText({ marks: good as rules.NoteMark[], noOffer: true }))).toEqual({ marks: good, noOffer: true });
+    expect(repeated.MARKS_FILE).toBe(rules.MARKS_FILE);
+    // Past the limit those go first that the person did not follow, the oldest before the others.
+    const many = Array.from({ length: rules.NOTE_LIMITS.marks + 5 }, (_, i) => ({ ...good[0], id: `c-many${String(i).padStart(4, '0')}`, says: String(i), kept: i % 100 === 1 })) as rules.NoteMark[];
+    expect(repeated.marksText({ marks: many, noOffer: false })).toBe(rules.marksText({ marks: many, noOffer: false }));
+    expect((JSON.parse(rules.marksText({ marks: many, noOffer: false })) as rules.NoteMarks).marks.map((mark) => mark.says)).toEqual(many.map((mark) => mark.says).filter((says) => !['0', '1', '101', '201', '301'].includes(says)));
+    const [clash, over] = good as [rules.NoteMark, rules.NoteMark];
+    for (const r of [rules, repeated]) {
+      expect(r.sameMark(clash, { why: 'clash', of: [...clash.of].reverse() })).toBe(true);
+      expect(r.sameMark(clash, { why: 'clash', of: [clash.of[0]!, { fact: 'f-bbbb', sha: 'b'.repeat(64) }] })).toBe(false);
+      expect(r.sameMark(clash, over)).toBe(false);
     }
   });
 
@@ -308,6 +350,82 @@ describe('bin/board notes, in a run', () => {
       await good(...args);
       expect(performance.now() - start, args.join(' ')).toBeLessThan(10_000);
     }
+  });
+
+  it('suggests what the user decides, and changes no page', { timeout: MANY_PROCESSES_MS }, async () => {
+    const HALF = '---\nid: p-half0001\ntitle: Half marathon in April\nkind: plan\n---\n\n- 2025-02-01: On 13 April 2025. <!-- f-half0001 you -->\n';
+    const EMILS = EMIL.replace('-->\n', '-->\n- 2026-12-21: Swims on Fridays. <!-- f-frid0001 mail -->\n');
+    write(dir, 'memory/tiles/coach/emil.md', EMILS);
+    write(dir, 'memory/tiles/coach/half.md', HALF);
+    write(dir, 'memory/tiles/coach/half-marathon.md', '---\nid: p-half0002\ntitle: Half marathon\nkind: plan\n---\nWith [[emil]].\n');
+    const look = await good('check');
+    expect(look).toContain('3 pages in memory/tiles/coach/; 0 suggestions the user has not gone through yet.');
+    expect(look).toContain('Plans, the oldest first. Is the day of one over?\n  half-marathon: With [[emil]].\n  half: Half marathon in April (last noted 2025-02-01)\n');
+    expect(look).toContain('Facts older than a year. Do they still hold?\n  f-half0001  half, 2025-02-01: On 13 April 2025.\n');
+    expect(look).toContain('Pages that nothing links to, and that link to nothing.\n  emil\n  half-marathon\n  half\n');
+    expect(look).toContain('Names that are alike. The same thing twice?\n  half-marathon and half\n');
+    // What tiles' chats noted is named only to the board's.
+    expect(look).not.toContain('notes of their own');
+
+    expect(await good('clash', 'f-3c8q1dzt', 'f-frid0001', 'Two days for the same course')).toContain('Suggested: f-3c8q1dzt on emil and f-frid0001 on emil. The note stays as it is');
+    expect(await good('clash', 'f-frid0001', 'f-3c8q1dzt')).toContain('The user is asked about f-frid0001 on emil and f-3c8q1dzt on emil already.');
+    await good('over', 'half', 'It was in April 2025');
+    await good('over', 'f-half0001', 'The day has passed');
+    await good('same', 'half', 'half-marathon');
+    expect(await good('check')).toContain('4 suggestions the user has not gone through yet.');
+    expect([file('tiles/coach/emil.md'), file('tiles/coach/half.md')]).toEqual([EMILS, HALF]);
+    const saved = rules.parseMarks(file('tiles/coach/.check.json'));
+    expect(saved.marks.map((mark) => [mark.why, mark.of.map((ref) => ('fact' in ref ? ref.fact : ref.page)), mark.says])).toEqual([
+      ['clash', ['f-3c8q1dzt', 'f-frid0001'], 'Two days for the same course'], ['over', ['half'], 'It was in April 2025'], ['over', ['f-half0001'], 'The day has passed'], ['same', ['half', 'half-marathon'], ''],
+    ]);
+    expect(fs.statSync(path.join(dir, 'memory/tiles/coach/.check.json')).mode & 0o060).toBe(0o060);
+    // No page, and in nobody's list.
+    expect(await good('list')).toContain('3 pages');
+
+    // Many that were not followed take no place from a new one, and its words go with the note.
+    const kept = Array.from({ length: rules.NOTE_LIMITS.marks }, (_, i) => ({ ...saved.marks[1]!, id: `c-kept${String(i).padStart(4, '0')}`, says: `Kept ${i}`, kept: true }));
+    write(dir, 'memory/tiles/coach/.check.json', rules.marksText({ ...saved, marks: [saved.marks[0]!, ...kept.slice(1)] }));
+    expect(await good('over', 'f-half0001', 'It rained')).toContain('Suggested: f-half0001 on half.');
+    const full = rules.parseMarks(file('tiles/coach/.check.json')).marks;
+    expect([full.length, full[0]!.why, full[1]!.id, full.at(-1)!.says]).toEqual([rules.NOTE_LIMITS.marks, 'clash', 'c-kept0002', 'It rained']);
+    write(dir, 'memory/tiles/coach/.check.json', rules.marksText({ ...saved, marks: kept.map((mark) => ({ ...mark, kept: false })) }));
+    expect((await notes('over', 'f-half0001', 'It rained')).stderr).toContain('300 suggestions are more than anybody goes through');
+    write(dir, 'memory/tiles/coach/.check.json', rules.marksText(saved));
+    await good('drop', 'f-frid0001');
+    expect(rules.parseMarks(file('tiles/coach/.check.json')).marks.map((mark) => mark.why)).toEqual(['over', 'over', 'same']);
+    expect(file('tiles/coach/.check.json')).not.toContain('Two days for the same course');
+    write(dir, 'memory/tiles/coach/emil.md', EMILS);
+
+    // What the person left as it is is not asked again; once the note is another one, it may be.
+    write(dir, 'memory/tiles/coach/.check.json', rules.marksText({ ...saved, marks: saved.marks.map((mark) => ({ ...mark, kept: true })) }));
+    expect(await good('over', 'half', 'Again')).toContain('The user looked at the page half already and left it as it is. Nothing suggested.');
+    await good('change', 'f-half0001', 'On 13 April 2025, in the rain.');
+    expect(await good('over', 'half', 'Again')).toContain('Suggested: the page half.');
+    expect(rules.parseMarks(file('tiles/coach/.check.json')).marks.map((mark) => [mark.why, mark.kept])).toEqual([['clash', true], ['same', true], ['over', false]]);
+
+    for (const [args, says] of [
+      [['clash', 'f-3c8q1dzt'], 'takes two names'], [['clash', 'emil', 'half'], 'takes the ids of two facts'], [['clash', 'f-3c8q1dzt', 'f-3c8q1dzt'], 'two different ones'],
+      [['clash', 'f-3c8q1dzt', 'f-gone0000'], 'There is no fact f-gone0000'], [['over', 'emil'], 'a name and one text'], [['same', 'emil', 'nobody'], 'There is no page "nobody"'], [['over', 'f-3c8q1dzt', 'x', '--from', 'you'], 'Unknown option --from'],
+    ] as const) {
+      const r = await notes(...args);
+      expect(r.status, args.join(' ')).not.toBe(0);
+      expect(r.out).toContain(says);
+    }
+  });
+
+  it('in a run that only looks through the notes it suggests, and refuses every change; the board\'s learns whose else there are', { timeout: MANY_PROCESSES_MS }, async () => {
+    write(dir, 'memory/board/emil.md', EMIL);
+    write(dir, 'memory/tiles/coach/run.md', '---\ntitle: Run\n---\n- 2026-12-01: On Sundays <!-- f-runs0001 you -->\n');
+    const look = (...args: string[]) => runBoard(dir, ['notes', ...args], env({ BOARD_NOTES: path.join(dir, 'memory/board'), BOARD_NOTES_LOOK: '1' }));
+    for (const args of [['new', 'x', '--title', 'X', '--kind', 'topic'], ['add', 'emil', 'Likes tea.', '--from', 'you'], ['change', 'f-3c8q1dzt', 'No.'], ['drop', 'f-3c8q1dzt'], ['edit', 'emil', '--title', 'E'], ['remove', 'emil'], ['drop', 'f-runs0001', '--of', 'coach']]) {
+      const r = await look(...args);
+      expect(r.status, args.join(' ')).toBe(1);
+      expect(r.stderr).toContain('This run only looks through the notes and changes none');
+    }
+    expect((await look('check')).stdout).toContain('The chats of tiles have notes of their own: coach. The same for one: bin/board notes check --of <tile>');
+    expect((await look('over', 'f-runs0001', 'No longer', '--of', 'coach')).status).toBe(0);
+    expect(rules.parseMarks(file('tiles/coach/.check.json')).marks).toHaveLength(1);
+    expect(file('board/emil.md')).toBe(EMIL);
   });
 
   it('writes into another set only when told to, and says that a closed one is closed', { timeout: MANY_PROCESSES_MS }, async () => {
