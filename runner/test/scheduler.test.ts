@@ -614,6 +614,53 @@ describe('a secret the person entered (fake time)', () => {
     expect(fake.runs).toHaveLength(2);
   });
 
+  it('a refresh asked for after a secret changed does not join the run from before: it gets the answer of the next one', async () => {
+    const values: Record<string, string> = {};
+    const { fake, sched } = withStore(values);
+    sched.sync(entries(steps(), spec('weather', HOUR)));
+    sched.start();
+    await settle();
+    // Asked for before the change: it is answered by the run that is going, as one of a tile without the secret.
+    const early = sched.runNow('steps');
+    values.WATCH_TOKEN = 'one';
+    // Stored by a connect script, which starts no run by itself.
+    sched.secretsChanged(['WATCH_TOKEN']);
+    const late = [sched.runNow('steps'), sched.runNow('steps')];
+    const other = sched.runNow('weather');
+    await settle();
+    expect(fake.runs).toHaveLength(2);
+    fake.of('steps')[0]!.finish({ code: 1, stderr: 'not connected yet' });
+    fake.of('weather')[0]!.finish();
+    await expect(early).resolves.toEqual({ ok: false, message: 'not connected yet' });
+    await expect(other).resolves.toEqual({ ok: true, message: '' });
+    await settle();
+    expect(fake.of('steps')).toHaveLength(2);
+    expect(fake.of('steps')[1]!.env.WATCH_TOKEN).toBe('one');
+    // That one has the new value, so it is joined again.
+    late.push(sched.runNow('steps'));
+    fake.of('steps')[1]!.finish();
+    for (const answer of late) await expect(answer).resolves.toEqual({ ok: true, message: '' });
+    await vi.advanceTimersByTimeAsync(HOUR - 1);
+    expect(fake.of('steps')).toHaveLength(2);
+    expect(fake.of('weather')).toHaveLength(1);
+  });
+
+  it('who waits for the next run hears it when the tile goes or the runner stops meanwhile', async () => {
+    for (const end of ['gone', 'stopped'] as const) {
+      const { fake, sched } = withStore({});
+      sched.sync(entries(steps()));
+      sched.start();
+      await settle();
+      sched.secretsChanged(['WATCH_TOKEN']);
+      const late = sched.runNow('steps');
+      if (end === 'gone') sched.sync(entries());
+      else void sched.stop();
+      fake.runs[0]!.finish();
+      await expect(late, end).resolves.toMatchObject({ ok: false });
+      expect(fake.runs, end).toHaveLength(1);
+    }
+  });
+
   it('keeps the limit of two at a time, and starts nothing while the runner is about to sleep', async () => {
     const values: Record<string, string> = {};
     const { fake, sched } = withStore(values);
