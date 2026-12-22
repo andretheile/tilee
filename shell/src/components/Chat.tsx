@@ -2,7 +2,7 @@
 // user's data and never changes widgets; the builder changes the board. Under the assistant's tab, a
 // row of chips: the board's own assistant chat and the chats of tiles, each with its own history and
 // agent session (one queue for all of them); a tile chat is opened from a list of the board's tiles
-// and removed after one question. A drawer over the board on wide screens, a sheet from the bottom
+// and removed after one question. The heading says whose chat is shown. A drawer over the board on wide screens, a sheet from the bottom
 // on phones. Each conversation has its own running state and input, and a dot when something
 // happened in it while another one was shown. An assistant's answer can carry a
 // suggestion for the builder, with a button that passes it on. The panel shows the answer as it is
@@ -626,6 +626,11 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  // The heading says whose chat this is. On a phone the way back stands beside it, and shows only its
+  // arrow where its words would be the heading once more; its name says where it leads all the same.
+  const heading = tileChat?.title ?? (mode === 'builder' ? t('Builder') : t('Board'));
+  const backTo = under ?? t('Board');
+
   const choose = (next: ChatMode, focus = false) => {
     const remembered = lastAssistant.current;
     client.setChatTab(next === 'assistant' && tileChats.some((c) => c.conversation === remembered) ? remembered : next);
@@ -643,9 +648,11 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
           {/* On a phone the chat is the whole screen: the way back, to what lies under it, is at its start. */}
           <button type="button" className="chat-back" aria-label={under ? t('Back to {board}', { board: under }) : t('Back to the board')} onClick={onClose}>
             <BackIcon size={16} />
-            <span>{under ?? t('Board')}</span>
+            {backTo !== heading && <span>{backTo}</span>}
           </button>
-          <h2 className="chat-title">{t('Chat')}</h2>
+          <h2 className="chat-title" title={heading}>
+            {heading}
+          </h2>
           <button type="button" className="chat-agent" onClick={onAgents} title={t('Agents: connect, sign out, or choose who answers')}>
             <span className="chat-agent-dot" data-ok={active && ready ? '' : undefined} aria-hidden="true" />
             <span>{active ? AGENT_LABELS[active] : t('No agent connected')}</span>
@@ -725,6 +732,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
         key={tab}
         conversation={tab}
         tileTitle={tileChat?.title ?? null}
+        ofFolder={tileChat !== null && folderByKey(board.board.pinned, tileChat.widget) !== null}
         chat={chat}
         builder={state.chats.builder}
         board={board}
@@ -864,7 +872,10 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
           <p>
             {tileChat.telegramLink
               ? t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end; its Telegram topic stays, marked as removed, for you to delete there if you like.', { title: tileChat.title })
-              : t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end.', { title: tileChat.title })}
+              : t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end.', { title: tileChat.title })}{' '}
+            {folderByKey(board.board.pinned, tileChat.widget)
+              ? t('What it noted about you stays, and a new chat of this folder finds it.')
+              : t('What it noted about you stays, and a new chat of this tile finds it.')}
           </p>
           <button type="button" className="button button-danger" disabled={busy} onClick={() => act(() => client.removeTileChat(tileChat.widget))}>
             {t('Remove')}
@@ -887,6 +898,8 @@ interface ConversationProps {
   conversation: Conversation;
   /** The tile's title when this is the chat of a tile. */
   tileTitle: string | null;
+  /** That chat is a folder's: its words say so. */
+  ofFolder: boolean;
   chat: ChatView | null;
   /** The builder's conversation, to see which suggestions were passed on already. */
   builder: ChatView | null;
@@ -909,7 +922,7 @@ interface ConversationProps {
   draftKey: number;
 }
 
-function ConversationView({ conversation, tileTitle, chat, builder, board, state, client, text, setText, files, onAttach, onRemoveFile, onSentFiles, onAgents, onInternet, onFirstSteps, tokens, draftKey }: ConversationProps) {
+function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, board, state, client, text, setText, files, onAttach, onRemoveFile, onSentFiles, onAgents, onInternet, onFirstSteps, tokens, draftKey }: ConversationProps) {
   const mode = conversationMode(conversation);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -1354,7 +1367,11 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                   <SparkIcon size={18} />
                 </span>
                 <p className="chat-empty-title">{t('Ask about {title}', { title: tileTitle })}</p>
-                <p>{t('This chat has its own history and keeps to this tile; the tile’s routines answer here. Like the assistant, it can update your data but never changes your tiles.')}</p>
+                <p>
+                  {ofFolder
+                    ? t('This chat has its own history and its own notes, and keeps to this folder; the routines of its tiles answer here. Like the assistant, it can update your data but never changes your tiles.')
+                    : t('This chat has its own history and its own notes, and keeps to this tile; the tile’s routines answer here. Like the assistant, it can update your data but never changes your tiles.')}
+                </p>
               </div>
             ) : mode === 'assistant' ? (
               <div className="chat-empty">

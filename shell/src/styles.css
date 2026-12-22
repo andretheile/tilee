@@ -5022,22 +5022,29 @@ a.menu-item {
 
 .chat-head-text {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 10px;
   min-width: 0;
 }
 
+/* A long name gives way, on one line, to the agent's name beside it. */
 .chat-title {
+  min-width: 0;
+  overflow: hidden;
   font-size: var(--fs-xl);
   font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* The way back to the board, on a phone only (below). */
+/* The way back to the board, on a phone only (below). Its words give way before the heading does. */
 .chat-back {
   display: none;
-  flex: none;
+  flex: 0 9999 auto;
   align-items: center;
   gap: 2px;
+  min-width: 44px;
   min-height: 44px;
   margin-left: -8px;
   padding: 0 10px 0 4px;
@@ -5051,15 +5058,32 @@ a.menu-item {
   cursor: pointer;
 }
 
+.chat-back svg {
+  flex: none;
+}
+
+/* Only its arrow: the heading follows closer. */
+.chat-back:not(:has(span)) {
+  margin-right: -8px;
+}
+
+.chat-back span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chat-back:hover {
   background: var(--hover);
 }
 
 .chat-agent {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 7px;
   min-width: 0;
+  max-width: 60%;
   height: 26px;
   padding: 0 10px;
   border: 1px solid var(--board-border);
@@ -10269,6 +10293,11 @@ pre.routine-change-before {
 .secret-confirm p {
   flex: 1 1 220px;
   margin: 0;
+}
+
+/* Two sentences: its two buttons stand together under them. */
+.chat-tile-confirm p {
+  flex-basis: 100%;
 }
 
 .secret-add {

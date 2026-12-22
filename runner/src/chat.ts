@@ -3,7 +3,7 @@
 //
 // Two kinds of run, one of each at a time: a builder run may change everything and is committed
 // afterwards; an assistant run may change only data, the Now zone, routines and its notes in
-// memory/, is never committed, and whatever else it changed in the repository is put back
+// memory/ (each tile's chat its own, which the hub names: every other set is closed to it), is never committed, and whatever else it changed in the repository is put back
 // afterwards (new files are moved to .board/stray-<run id>/, guard.ts), unless a builder run or a
 // restore changed the repository at the same time, when the two cannot be told apart.
 //
@@ -37,9 +37,10 @@ import type { HubClient, RunEvent, TriggerResult } from './hub.ts';
 import type { Logger } from './log.ts';
 import { modelNameProblem, modelNameText } from '@tilee/rules/model-names';
 import { errorText } from './log.ts';
-import { HUB_ID, WIDGET_NAME } from './limits.ts';
+import { HUB_ID, MAX_WIDGETS, WIDGET_NAME } from './limits.ts';
 import { playbookOf } from '@tilee/rules/snapshot';
 import { Outbox } from './outbox.ts';
+import { BOARD_NOTES, notesFolder, type MemoryKept, type RunNotes } from './repo-files.ts';
 import { failure, redactSaid, say, type Said, type Sentence } from './said.ts';
 import type { SessionStore } from './sessions.ts';
 import { attachmentLines, attachmentsOf, type Attachment, type Uploads } from './uploads.ts';
@@ -78,6 +79,42 @@ export const ASSISTANT_PREAMBLE =
   // said-ignore
   "Answer briefly, in the user's language: the user sees only your final answer.";
 
+/** At most this many keys in each list of a run's notes: more than a board can have tiles and folders. */
+const NOTES_KEYS_MAX = 2 * MAX_WIDGETS;
+
+/**
+ * Whose notes a trigger gives the run: `notes`, {own, read, make}, each key checked before it is ever part
+ * of a path. Null when it carries none (a hub from before the notes were separate), an error's text
+ * when it is anything else.
+ */
+export function notesOfTrigger(value: unknown): RunNotes | string | null {
+  if (value === undefined) return null;
+  const { own, read, make } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const key = (v: unknown): v is string => typeof v === 'string' && WIDGET_NAME.test(v);
+  if (own !== null && !key(own)) return `"notes" names no tile or folder: ${JSON.stringify(own)?.slice(0, 80)}`;
+  const keys = (v: unknown): v is string[] => Array.isArray(v) && v.length <= NOTES_KEYS_MAX && v.every(key);
+  if (read !== 'all' && !keys(read)) return '"notes" needs "read": "all" or the names of tiles';
+  if (make !== undefined && !keys(make)) return '"notes" has a "make" that is no list of tiles and folders';
+  return { own, read, ...(make ? { make } : {}) };
+}
+
+/**
+ * The line that tells an assistant or routine run where its notes are. It is enough by itself: a
+ * person may have changed their ASSISTANT.md, and the runner then keeps theirs.
+ */
+export function notesLine({ own, read }: RunNotes): string {
+  // said-ignore: the lines for the agent
+  const mine = `Your notes for this conversation are in ${notesFolder(own)}/ and nowhere else.`;
+  if (read === 'all') {
+    // said-ignore
+    return `${mine} You may read the notes of the tiles' chats too, each in ${notesFolder('<tile>')}/ by its name; write there only when the user asks you to.`;
+  }
+  const others = read.filter((key) => key !== own).map((key) => `${notesFolder(key)}/`);
+  // said-ignore
+  const also = others.length ? ` You may read the notes of this folder's tiles too, where there are any: ${others.join(', ')}.` : '';
+  // said-ignore
+  return `${mine}${also} Other notes are closed to you. When the user misses something you should know, say that they can ask the board's chat to pass it on.`;
+}
 
 /**
  * What an assistant run must not change, relative to the workspace (folders end in "/"). Adapters
@@ -299,6 +336,10 @@ interface Current {
   userPrompt: string;
   /** The line that tells the agent the person's language, or null. */
   language: string | null;
+  /** Whose notes an assistant or routine run uses; null for a builder run. */
+  notes: RunNotes | null;
+  /** They were opened for this run, and are not closed again yet. */
+  notesOpen?: boolean;
   /** Assistant runs: the check after the run, while it records the state before the run. */
   check: AssistantCheck | null;
   process: AgentRun | null;
@@ -371,6 +412,8 @@ export class Chat {
   private readonly waiting: Record<RunMode, string | null> = { assistant: null, builder: null };
   private readonly recent: string[] = [];
   private stopped = false;
+  /** The log was told that this hub names no notes. */
+  private notesUnnamed = false;
   /** Builder runs and restores going on now. */
   private writers = 0;
   /** Changes with every start and end of a builder run or restore. */
@@ -516,10 +559,17 @@ export class Chat {
     const routine = typeof r === 'string' && HUB_ID.test(r) ? r : null;
     const attachments = attachmentsOf(trigger);
     if ('error' in attachments) return { ok: false, message: `agent-run: ${attachments.error}` };
+    const notes = mode === 'assistant' ? notesOfTrigger(trigger.notes) : null;
+    if (typeof notes === 'string') return { ok: false, message: `agent-run: ${notes}` };
+    if (mode === 'assistant' && !notes && !this.notesUnnamed) {
+      this.notesUnnamed = true;
+      this.opts.log.warn('run.notes-unnamed', { run, effect: 'the hub does not say whose notes a run uses: every chat uses the board\'s until the hub is updated' });
+    }
     const current: Current = {
       run, agent, mode, origin, runToken, cliPids: [], routine,
       model: model as string | null, effort: effort as string | null, raw, userPrompt: prompt, check: null, process: null, cancelled: false, stopError: null, dropSession: false, attachments,
       language: languageLine(trigger.language),
+      notes: mode === 'assistant' ? (notes ?? BOARD_NOTES) : null,
       ownMcp: ownMcpOf(trigger.ownMcp),
       // No level, or one the runner does not know, is off; a builder run has none.
       internet: mode === 'assistant' ? internetOfTrigger(trigger) : null,
@@ -537,6 +587,7 @@ export class Chat {
       .catch((error: unknown) => {
         this.opts.log.error('run.failed-internally', { run, error: errorText(error) });
       })
+      .then(() => (current.notesOpen ? this.closeNotes(current) : undefined))
       .finally(() => {
         if (this.slots[mode] === current) this.slots[mode] = null;
         if (!this.busy) for (const resolve of this.idleWaiters.splice(0)) resolve();
@@ -645,7 +696,7 @@ export class Chat {
 
   /**
    * The preamble, then the text. A routine's prompt arrives with its fixed line already in front
-   * (the hub puts it there), so the assistant preamble is all the runner adds. A raw
+   * (the hub puts it there), so the assistant preamble and the lines after it are all the runner adds. A raw
    * message (a command such as `/review`) goes to the CLI exactly as the user wrote it,
    * so that its own commands and the user's skills work; everything else about the run stays.
    */
@@ -653,19 +704,24 @@ export class Chat {
     if (current.raw) return text;
     // The person's language, as one line after the preamble, when they chose one.
     const preamble = current.mode === 'builder' ? PROMPT_PREFIX : ASSISTANT_PREAMBLE;
-    return `${current.language ? `${preamble}\n${current.language}` : preamble}\n\n${text}`;
+    const lines = [preamble, current.notes ? notesLine(current.notes) : null, current.language];
+    return `${lines.filter(Boolean).join('\n')}\n\n${text}`;
   }
 
   /**
    * The agent's environment: no token at all, and no hub address; bin/board reaches the
    * hub through the runner's socket, which knows the run by its processes. Both kinds learn their
    * run id and kind, which `bin/board suggest-build` needs, and in a container the kind's temporary
-   * folder, which the CLI and its command user share, and the account's time zone.
+   * folder, which the CLI and its command user share, and the account's time zone. An assistant or
+   * routine run finds the folder of its notes in BOARD_NOTES, also where no line of its prompt says it
+   * (a raw message).
    */
   private envFor(current: Current, given: { level: string; sites: readonly string[] } | null = null): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = { ...this.opts.env, BOARD_RUN: current.run, BOARD_RUN_MODE: current.mode };
     const zone = this.opts.timeZone?.();
     if (zone) env.BOARD_TIME_ZONE = zone;
+    delete env.BOARD_NOTES;
+    if (current.notes) env.BOARD_NOTES = path.join(this.opts.dir, notesFolder(current.notes.own));
     const workspaceToken = this.opts.env.BOARD_TOKEN;
     if (workspaceToken) for (const [key, value] of Object.entries(env)) if (value === workspaceToken) delete env[key];
     delete env.BOARD_TOKEN;
@@ -798,7 +854,8 @@ export class Chat {
   /**
    * When a run ends, every process of its command user ends too (work for a builder run,
    * quiet for an assistant or routine run), also one that detached itself. The runner's own git
-   * calls, which run as work, wait meanwhile, so that none of them is cut off.
+   * calls, which run as work, wait meanwhile, so that none of them is cut off. Then the notes that
+   * an assistant or routine run had open are closed again.
    */
   private async endCommands(current: Current): Promise<void> {
     const user = current.mode === 'builder' ? 'work' : 'quiet';
@@ -809,6 +866,7 @@ export class Chat {
     } catch (error) {
       this.opts.log.error('run.commands-not-ended', { run: current.run, user, error: errorText(error) });
     }
+    if (current.notesOpen) await this.closeNotes(current);
   }
 
   /**
@@ -854,22 +912,48 @@ export class Chat {
    * reads, in its place. Once nothing of quiet is left from before, the runner puts it right (what
    * work put there is moved aside, the runner's own folder gets its name back) or the run does not
    * start. While a builder run is going, work can do it again during this run.
+   *
+   * With that, the run's own notes are opened, and those it may read, and every other set is closed:
+   * the kernel then refuses it to the run's commands and to its CLI's file tools alike, whatever path
+   * they were told. Only one assistant or routine run goes at a time, so none has another's open.
    */
   private async keepMemory(current: Current): Promise<Sentence | null> {
-    if (current.mode !== 'assistant') return null;
+    if (!current.notes) return null;
     try {
-      const kept = await this.exec.keepMemory(this.opts.dir);
-      if (kept && (kept.aside || kept.restored || kept.made || kept.mode)) {
-        this.opts.log.warn('run.memory-put-right', {
-          run: current.run, aside: kept.aside ?? undefined, restored: kept.restored ?? undefined, made: kept.made || undefined, mode: kept.mode || undefined,
-          others: kept.others.join(',') || undefined, builderGoing: this.slots.builder !== null || undefined,
-        });
-      }
+      // Also when it fails: a part of them may be open then.
+      current.notesOpen = true;
+      this.logKept(await this.exec.keepMemory(this.opts.dir, current.notes), current.run);
       return null;
     } catch (error) {
       this.opts.log.error('run.memory-not-kept', { run: current.run, error: errorText(error) });
       return say('run.memory_not_kept', { error: errorText(error) });
     }
+  }
+
+  /**
+   * Closes every set of notes: when the run that had some open has ended, however it ended, and when
+   * the runner starts. The next run closes what this could not, or does not start.
+   */
+  async closeNotes(current?: { run: string; notesOpen?: boolean }): Promise<void> {
+    if (current) current.notesOpen = false;
+    try {
+      this.logKept(await this.exec.keepMemory(this.opts.dir, 'closed'), current?.run);
+    } catch (error) {
+      this.opts.log.error('run.notes-not-closed', { run: current?.run, error: errorText(error) });
+    }
+  }
+
+  /** What putting memory/ and the notes in it right did, where it did anything. */
+  private logKept(kept: MemoryKept | null, run: string | undefined): void {
+    if (!kept) return;
+    if (kept.aside || kept.restored || kept.made || kept.mode) {
+      this.opts.log.warn('run.memory-put-right', {
+        run, aside: kept.aside ?? undefined, restored: kept.restored ?? undefined, made: kept.made || undefined, mode: kept.mode || undefined,
+        others: kept.others.join(',') || undefined, builderGoing: this.slots.builder !== null || undefined,
+      });
+    }
+    if (kept.moved) this.opts.log.info('run.notes-moved', { run, entries: kept.moved, to: notesFolder(null) });
+    if (kept.stuck.length) this.opts.log.warn('run.notes-not-moved', { run, names: kept.stuck.slice(0, 20).join(','), effect: 'tile chats do not run until the workspace\'s container is made again, which moves them' });
   }
 
   private async carryOut(current: Current, text: string, conversation: string, fresh: boolean): Promise<void> {
@@ -1193,7 +1277,7 @@ export class Chat {
     let resolveFinished!: () => void;
     const current: Current = {
       run, agent: spec.agent, mode, origin: 'chat', runToken: spec.runToken, cliPids: [], routine: null,
-      model: null, effort: null, raw: true, userPrompt: '', check: null, process: null, cancelled: false, stopError: null, dropSession: true, attachments: [], language: null, ownMcp: null,
+      model: null, effort: null, raw: true, userPrompt: '', check: null, process: null, cancelled: false, stopError: null, dropSession: true, attachments: [], language: null, ownMcp: null, notes: mode === 'assistant' ? BOARD_NOTES : null,
       internet: mode === 'assistant' ? (spec.internet ?? { level: 'off', sites: [] }) : null,
       ...(spec.standIn ? { standIn: spec.standIn } : {}),
       finished: new Promise<void>((resolve) => (resolveFinished = resolve)),
@@ -1244,6 +1328,7 @@ export class Chat {
         this.writers -= 1;
         this.epoch += 1;
       }
+      if (current.notesOpen) await this.closeNotes(current);
       if (this.slots[mode] === current) this.slots[mode] = null;
       resolveFinished();
       if (!this.busy) for (const resolve of this.idleWaiters.splice(0)) resolve();

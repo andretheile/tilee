@@ -763,8 +763,8 @@ test('the real hub and a real workspace container, started as on the server, dri
       expect(after.assistant.slice(chatBefore.assistant.length).map((m) => `${m.role}: ${m.text}`)).toEqual(['user: Are you there? [fake:say Yes, after the check.]', 'agent: Yes, after the check.']);
       expect(JSON.stringify(after)).not.toMatch(/self-check|self-test|check-ck_|\.check-/);
       expect(await commits(page)).toEqual(historyBefore);
-      // The check leaves neither memory/board-check-<id> nor board-check-<id> at the top of the repo.
-      expect(must(['exec', '--user', 'runner', W.container, 'ls', '-a', '/workspace/memory', '/workspace/.board', '/workspace']).split('\n').filter((l) => l.includes('check-'))).toEqual([]);
+      // The check leaves neither memory/board/board-check-<id> nor board-check-<id> at the top of the repo.
+      expect(must(['exec', '--user', 'runner', W.container, 'ls', '-a', '/workspace/memory', '/workspace/memory/board', '/workspace/.board', '/workspace']).split('\n').filter((l) => l.includes('check-'))).toEqual([]);
 
       // Broken on purpose: the image's managed settings for Claude Code name nothing, so its file
       // tools read what they like. Check says so for that point only.

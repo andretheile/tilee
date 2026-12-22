@@ -82,7 +82,7 @@ describe('first start', () => {
   it('in a container with users, says when memory/ is not the mount of its own that the workspace\'s container gets', async () => {
     const dir = tmpDir();
     fs.mkdirSync(path.join(dir, 'memory'));
-    fs.chmodSync(path.join(dir, 'memory'), 0o2770);
+    fs.chmodSync(path.join(dir, 'memory'), 0o2750);
     const env = gitEnv(tmpDir('home-'));
     const own = fs.statSync(path.join(dir, 'memory'));
     const groups = { repo: own.gid, memory: own.gid, runner: own.uid };

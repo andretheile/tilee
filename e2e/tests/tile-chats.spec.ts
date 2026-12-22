@@ -43,6 +43,9 @@ test('a tile chat: opened from the list, its own history, marks while another ch
   const chips = panel.getByRole('group', { name: 'Assistant chats' });
   const boardChip = chips.getByRole('button', { name: 'Board' });
   await expect(boardChip).toHaveAttribute('aria-pressed', 'true');
+  // The heading says whose chat it is.
+  const heading = panel.getByRole('heading', { level: 2 });
+  await expect(heading).toHaveText('Board');
 
   // The board's assistant first, so that its history is there to tell apart.
   await page.getByLabel('Message to the assistant').fill('Plan my day');
@@ -56,6 +59,8 @@ test('a tile chat: opened from the list, its own history, marks while another ch
   const weatherChip = chips.getByRole('button', { name: 'Weather' });
   await expect(weatherChip).toHaveAttribute('aria-pressed', 'true');
   await expect(panel.getByText('Ask about Weather').first()).toBeVisible();
+  await expect(heading).toHaveText('Weather');
+  await expect(panel.getByText('This chat has its own history and its own notes, and keeps to this tile;')).toBeVisible();
   await expect(panel.locator('.chat-msg')).toHaveCount(0);
   await expect(add.locator('option')).toHaveText(['+ Tile chat…', 'Echo', 'Version', 'Linker']);
 
@@ -81,15 +86,15 @@ test('a tile chat: opened from the list, its own history, marks while another ch
   await expect(weatherChip.getByLabel('new')).toHaveCount(0);
   await expect(panel.locator('.chat-msg[data-role="agent"]')).toHaveText(/Answer 2/);
 
-  // Removing is in the menu beside the chips, not a row of its own; it asks first, in one sentence,
-  // with the focus on Keep, and Keep keeps it and gives the focus back to the menu's button.
+  // Removing is in the menu beside the chips, not a row of its own; it asks first, and says that the
+  // notes stay, with the focus on Keep, and Keep keeps it and gives the focus back to the menu's button.
   await expect(panel.getByRole('button', { name: 'Remove this tile chat' })).toHaveCount(0);
   const more = panel.getByRole('button', { name: 'More for the chat of Weather' });
   await more.click();
   await expect(page.getByRole('menu', { name: 'More for the chat of Weather' }).getByRole('menuitem')).toHaveText(['Remove this tile chat']);
   await page.getByRole('menuitem', { name: 'Remove this tile chat' }).click();
   const question = panel.getByRole('group', { name: 'Remove this tile chat?' });
-  await expect(question).toContainText('Remove the chat of Weather? Its messages here, its waiting and running answers and its agent session end.');
+  await expect(question).toContainText('Remove the chat of Weather? Its messages here, its waiting and running answers and its agent session end. What it noted about you stays, and a new chat of this tile finds it.');
   await expect(question.getByRole('button', { name: 'Keep' })).toBeFocused();
   await question.getByRole('button', { name: 'Keep' }).click();
   await expect(question).toHaveCount(0);
@@ -147,6 +152,7 @@ test('an opened tile\'s sheet has the dock, and its chat is the tile\'s own, sta
   await expect(chips.getByRole('button', { name: 'Version' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('Message in the chat of Version')).toBeVisible();
   await panel.getByRole('tab', { name: 'Builder' }).click();
+  await expect(panel.getByRole('heading', { level: 2 })).toHaveText('Builder');
   await page.getByRole('button', { name: 'Close the chat' }).click();
   await dock.getByRole('button', { name: 'Chat' }).click();
   await expect(panel.getByRole('tab', { name: 'Assistant' })).toHaveAttribute('aria-selected', 'true');
@@ -222,6 +228,8 @@ for (const size of [
     await press((await menuOf('echo', 'Plan')).getByRole('menuitem', { name: 'Chat about Plan' }));
     await expect(chips.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByLabel('Message in the chat of Plan')).toBeVisible();
+    await expect(panel.getByRole('heading', { level: 2 })).toHaveText('Plan');
+    await expect(panel.getByText('This chat has its own history and its own notes, and keeps to this folder; the routines of its tiles answer here.')).toBeVisible();
     await close();
 
     // On the folder's page its tiles have none of their own; the page's menu has the folder's.
@@ -234,5 +242,79 @@ for (const size of [
     await expect(chips.getByRole('button', { name: 'Plan' })).toHaveCount(1);
     await close();
     await expect(panel).toHaveCount(0);
+  });
+}
+
+for (const language of ['en', 'de'] as const) {
+  test(`${language}: on a phone 360 pixels wide a long name stays on one line beside the agent's, and the way back keeps only its arrow where its words would be the heading again`, async ({ world }) => {
+    const long = 'Sparziele der Familie Kastanienallee';
+    const { page, runner } = await world.user(`chathead${language}`, {
+      name: 'Ada Example',
+      viewport: { width: 360, height: 740 },
+      touch: true,
+      files: () => {
+        const files = boardFiles(1);
+        const manifest = JSON.parse(files['widgets/weather/widget.json']!) as object;
+        return { ...files, 'widgets/weather/widget.json': JSON.stringify({ ...manifest, title: long }) };
+      },
+    });
+    await runner.connect();
+    await runner.reportAgents({ claude: agent });
+    await page.goto('/');
+    const chatButton = page.getByRole('button', { name: 'Chat', exact: true });
+    await chatButton.waitFor();
+    const origin = new URL(page.url()).origin;
+    expect((await page.request.fetch('/api/me', { method: 'PUT', headers: { origin }, data: { language } })).status()).toBe(200);
+    expect((await page.request.fetch('/api/agents/active', { method: 'PUT', headers: { origin }, data: { agent: 'claude' } })).status()).toBe(200);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    const panel = page.getByRole('complementary', { name: 'Chat' });
+    const heading = panel.getByRole('heading', { level: 2 });
+    const back = panel.locator('.chat-back');
+    /** Everything of the head in the screen, in one row, nothing over another, the ways on 44 pixels tall. */
+    const headFits = async () => {
+      const head = await panel.locator('.chat-head').evaluate((el) =>
+        [...el.querySelectorAll<HTMLElement>('.chat-back, .chat-title, .chat-agent, .chat-head-actions')].map((e) => {
+          const { left, right, height } = e.getBoundingClientRect();
+          return { left, right, height };
+        }),
+      );
+      expect(head).toHaveLength(4);
+      head.forEach((part, i) => {
+        expect(part.left).toBeGreaterThanOrEqual(i ? head[i - 1]!.right : 0);
+        expect(part.right).toBeLessThanOrEqual(360);
+      });
+      expect(head[0]!.height).toBeGreaterThanOrEqual(44);
+      expect(head[0]!.right - head[0]!.left).toBeGreaterThanOrEqual(44);
+      expect(head[1]!.height).toBeLessThan(40);
+    };
+
+    await chatButton.tap();
+    await expect(heading).toHaveText('Board');
+    await expect(back).toHaveText('');
+    await expect(back).toHaveAccessibleName(language === 'de' ? 'Zurück zum Board' : 'Back to the board');
+    await headFits();
+    await panel.getByRole('tab', { name: 'Builder' }).tap();
+    await expect(heading).toHaveText('Builder');
+    await expect(back).toHaveText('Board');
+    await headFits();
+    await back.tap();
+
+    // Over the opened tile: its chat has the tile's name, all of it for who listens or points.
+    await page.goto('/widget/weather');
+    await chatButton.tap();
+    await expect(heading).toHaveText(long);
+    await expect(heading).toHaveAttribute('title', long);
+    await expect(back).toHaveText('');
+    await expect(back).toHaveAccessibleName(new RegExp(long));
+    await headFits();
+    expect((await heading.boundingBox())!.width).toBeGreaterThan(60);
+    // The builder over it: the way back has the tile's name.
+    await panel.getByRole('tab', { name: 'Builder' }).tap();
+    await expect(heading).toHaveText('Builder');
+    await expect(back).toHaveText(long);
+    await headFits();
+    expect(await heading.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   });
 }
