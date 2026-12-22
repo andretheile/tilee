@@ -99,7 +99,7 @@ sequenceDiagram
     Hub-->>Viewer: event: the shared tile changed (only now, and only if shared)
 ```
 
-An assistant run goes the same way with these differences: its commands run as `quiet`, without network, and a command of a project runs as that project's fenced command user (`projcmd<n>`, through `runner/exec/board-command`), never as `quiet`; it may change only the tiles' data, the Now zone, routines and its notes, those of its own chat, which the runner opens for it ([the assistant's notes](operator-guide.md#the-assistants-notes)); and the runner puts back any other file it changed (`runner/src/guard.ts`). A routine is an assistant run that the hub's scheduler starts (`hub/src/routines.ts`).
+An assistant run goes the same way with these differences: its commands run as `quiet`, without network, and a command of a project runs as that project's fenced command user (`projcmd<n>`, through `runner/exec/board-command`), never as `quiet`; it may change only the tiles' data, the Now zone, routines and its notes, those of its own chat, which the runner opens for it ([the assistant's notes](operator-guide.md#the-assistants-notes)); and the runner puts back any other file it changed (`runner/src/guard.ts`). A routine is an assistant run that the hub's scheduler starts (`hub/src/routines.ts`), in a fresh agent session every time. So that the person can answer a routine, a chat run is told what routines wrote in its conversation since its agent last answered, and a routine's run its own last report and what was written there since; the texts are quoted as a record, never as instructions (`hub/src/chat-context.ts`).
 
 ### A refresh script
 

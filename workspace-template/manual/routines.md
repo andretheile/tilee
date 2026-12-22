@@ -22,7 +22,7 @@ The pattern this is for: a tile has one routine (one per widget). When something
        bin/board routine add --title "Run coach" --daily 07:00 --widget runs --on-event --prompt "..."
 
    The user answers on the board page (routines panel): first whether the routine may run at all, then whether its widget may start it. Until they agree, every request is refused. Tell the user in your answer that they have to agree to both.
-2. Write the prompt for both kinds of run. A run that the script asked for gets one more line after the prompt, written by the hub: that the widget's refresh script or job asked for it, when, and its note in quotation marks. The prompt says what to do then, for example "When a run was asked for by the widget's script, look at the newest activity in the database and tell me in two sentences how it went."
+2. Write the prompt for both kinds of run. Each run starts fresh: after the prompt it is told only its own last report and what was said in its chat since, so that it knows the user's answer to what it asked. A run that the script asked for gets one more line after the prompt, written by the hub: that the widget's refresh script or job asked for it, when, and its note in quotation marks. The prompt says what to do then, for example "When a run was asked for by the widget's script, look at the newest activity in the database and tell me in two sentences how it went."
 3. In the script or job, after the data is stored:
 
        bin/board routine run --key <id of the thing> --note "<one line>"

@@ -86,8 +86,8 @@ const USAGE = `Usage: bin/board <command>
                                "every" holds until tomorrow's (manual/routines.md)
   suggest-build "<request>"    In an assistant run: propose a change for the builder
   suggest "<text>" ["<text>" ...]
-                               In a chat run: up to three next steps the user would likely say,
-                               shown as buttons under your answer; a press sends that text
+                               In a run: up to three next steps the user would likely say, shown as
+                               buttons under your answer or report; a press sends that text
   arrange                      In a run of the routine that arranges the board: the board's entries
                                in the user's own order, with their keys and what the hub knows of each
   arrange --order <key>,<key>,...
@@ -2629,11 +2629,12 @@ async function suggestNext(args) {
   if (new Set(texts).size !== texts.length) throw new CliError('Each suggestion once.', 2);
   const run = process.env.BOARD_RUN;
   if (!run || !/^[A-Za-z0-9_.:-]{1,128}$/.test(run)) {
-    throw new CliError('suggest works only in a run started by the board\'s chat (BOARD_RUN is not set). Say the next steps in your answer instead.');
+    throw new CliError('suggest works only in a run started by the board\'s chat or a routine (BOARD_RUN is not set). Say the next steps in your answer instead.');
   }
   const res = await hostedApi('POST', `/api/workspace/runs/${encodeURIComponent(run)}/next`, JSON.stringify({ texts }));
   if (!res) { console.log('This board is local: it has no chat to show buttons in. Say the next steps in your answer instead.'); return 0; }
   if (res.shown === false) {
+    // A hub from before the chat was told what a routine asked shows none under a routine's answer.
     console.log(res.reason === 'routine'
       ? 'Not shown: nobody can press a button under a routine\'s answer. Let your answer stand without them.'
       : 'Not shown: this answer goes to the user by their channel (Telegram or mail), where there are no buttons. Let your answer stand without them.');
@@ -2641,6 +2642,8 @@ async function suggestNext(args) {
   }
   console.log(`Shown under your answer as ${texts.length === 1 ? 'a button' : `${texts.length} buttons`}; a press sends that text as the user's message.\n` +
     'Do not repeat them in your answer. A second suggest in this run replaces these.');
+  const also = (Array.isArray(res.also) ? res.also : []).map((c) => (c === 'telegram' ? 'Telegram' : c === 'mail' ? 'mail' : c === 'device' ? 'a notification' : null)).filter(Boolean);
+  if (also.length > 0) console.log(`This routine's answer also goes to the user by ${also.join(' and ')}, without the buttons: it must read as a question by itself.`);
   return 0;
 }
 

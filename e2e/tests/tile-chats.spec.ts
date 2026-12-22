@@ -229,7 +229,7 @@ for (const size of [
     await expect(chips.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByLabel('Message in the chat of Plan')).toBeVisible();
     await expect(panel.getByRole('heading', { level: 2 })).toHaveText('Plan');
-    await expect(panel.getByText('This chat has its own history and its own notes, and keeps to this folder; the routines of its tiles answer here.')).toBeVisible();
+    await expect(panel.getByText('This chat has its own history and its own notes, and keeps to this folder; the routines of its tiles answer here and read what you write back.')).toBeVisible();
     await close();
 
     // On the folder's page its tiles have none of their own; the page's menu has the folder's.

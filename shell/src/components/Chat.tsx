@@ -1384,8 +1384,8 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
                 <p className="chat-empty-title">{t('Ask about {title}', { title: tileTitle })}</p>
                 <p>
                   {ofFolder
-                    ? t('This chat has its own history and its own notes, and keeps to this folder; the routines of its tiles answer here. Like the assistant, it can update your data but never changes your tiles.')
-                    : t('This chat has its own history and its own notes, and keeps to this tile; the tile’s routines answer here. Like the assistant, it can update your data but never changes your tiles.')}
+                    ? t('This chat has its own history and its own notes, and keeps to this folder; the routines of its tiles answer here and read what you write back. Like the assistant, it can update your data but never changes your tiles.')
+                    : t('This chat has its own history and its own notes, and keeps to this tile; the tile’s routines answer here and read what you write back. Like the assistant, it can update your data but never changes your tiles.')}
                 </p>
               </div>
             ) : mode === 'assistant' ? (

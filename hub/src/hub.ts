@@ -511,6 +511,12 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       // A tile no longer on the board is not named to the agent.
       return { title: row.title, folder: false, widgets: hasPinnedWidget(pinned, key) ? [key] : null, playbooks: playbooks([key]), introduced: row.introducedSession };
     },
+    // Without a topic of its own in Telegram, a tile chat's reports arrive where the board's assistant answers.
+    phoneChats: (user) =>
+      tileChats
+        .list(user)
+        .filter((chat) => chat.threadId === null || !parts.channels.topicsOn())
+        .map((chat) => ({ conversation: tileConversation(chat.widget), key: chat.widget, title: chat.title })),
     tileChatIntroduced: (user, widget, session) => tileChats.introduced(user, widget, session),
     tileChatGone: (user, files) => {
       for (const id of files) parts.uploads.delete(user, id);

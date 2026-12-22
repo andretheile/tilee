@@ -344,7 +344,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
   });
 
-  // --- the next steps under an answer (`bin/board suggest`), any chat run's ---------------
+  // --- the next steps under an answer (`bin/board suggest`), any run's --------------------
 
   app.post('/api/workspace/runs/:run/next', bodyMax(4 * 1024), async (c) => {
     const run = c.get('run');
@@ -362,9 +362,10 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (answer.result === 'not_found') return unknownRun(c);
     if (answer.result === 'ended') return ended(c);
     // Nobody can press a button there: said, and nothing is kept.
-    if (answer.result === 'routine') return c.json({ shown: false, reason: 'routine' });
     if (answer.result === 'channel') return c.json({ shown: false, reason: 'channel', channel: answer.channel });
-    return c.json({ shown: true });
+    // A routine's report may also go where there are none.
+    const also = run.routine ? (server.routines.get(c.get('user'), run.routine)?.tell ?? []) : [];
+    return c.json({ shown: true, ...(also.length > 0 ? { also } : {}) });
   });
 
   // --- the assistant's side ------------------------------------------

@@ -10,7 +10,8 @@
 // chat of the account starts nothing; suspended accounts never hold up the topics of others;
 // unpairing forgets the topics; topics switched off send into the chat again. Without topics: a tile
 // chat's routine result and tell arrive in the chat with its title in front, never read as Markdown;
-// a notice that a message could not be sent is in the tile chat it came from.
+// a notice that a message could not be sent is in the tile chat it came from. What the tiles' chats
+// reported in the last 24 hours goes with a message to the board's assistant, but for those with a topic.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -91,6 +92,25 @@ async function answerRun(trigger: Record<string, any>, text: string): Promise<vo
   expect(res.status).toBe(200);
 }
 const board = async (conversation: string) => (await world.api<ChatResponse>('GET', `/api/chat?conversation=${encodeURIComponent(conversation)}`, { as: 'alice' })).body.messages as ChatMessage[];
+/** A routine of a tile that sends its result to Telegram; one run of it with that report. */
+async function report(id: string, text: string): Promise<Record<string, any>> {
+  const count = agentRuns().length + 1;
+  expect((await world.api('POST', `/api/routines/${id}/run`, { as: 'alice' })).status).toBeLessThan(300);
+  const trigger = await nextRun(count);
+  await answerRun(trigger, text);
+  return trigger;
+}
+const routineOf = async (title: string, widget: string) =>
+  (await world.api<{ id: string }>('POST', '/api/routines', { as: 'alice', body: { title, prompt: 'Ask.', schedule: { kind: 'daily', times: ['07:00'] }, tell: ['telegram'], widget } })).body.id;
+/** What the board's assistant is told with a message from the phone, or from the page. */
+async function asked(chat: number | null, text: string): Promise<string> {
+  const count = agentRuns().length + 1;
+  if (chat !== null) telegram.text(chat, text);
+  else await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text, conversation: 'assistant' } });
+  const trigger = await nextRun(count);
+  await answerRun(trigger, 'Noted.');
+  return trigger.prompt as string;
+}
 /** A tile chat with its topic made. */
 async function withTopic(widget: string, title: string): Promise<number> {
   await open(widget, title);
@@ -149,6 +169,22 @@ describe('with the bot’s topics on', () => {
     expect((await waitText(90003, 'Buy milk')).body.message_thread_id).toBe(thread);
     expect((await board('assistant:todo')).some((m) => m.notice === 'told' && m.text === 'Buy milk')).toBe(true);
     expect((await board('assistant')).some((m) => m.notice === 'told')).toBe(false);
+  });
+
+  it('a message in General is not told what a tile chat reported into its topic; one in the topic is; a tile chat without a topic yet counts as without', async () => {
+    await paired(90031);
+    const thread = await withTopic('todo', 'Coach');
+    const coach = await routineOf('Coach', 'todo');
+    await report(coach, 'How is your knee?');
+    expect(await asked(90031, 'Fine again')).toBe('Fine again');
+    telegram.topicText(90031, thread, 'Fine again');
+    const inTopic = await nextRun(3);
+    expect(inTopic.prompt).toContain('the routine "Coach" wrote: "How is your knee?"');
+    expect(inTopic.prompt).not.toContain('memory/tiles/');
+    await answerRun(inTopic, 'Good.');
+    await report(coach, 'And your foot?');
+    server().db.prepare("UPDATE tile_chats SET telegram_thread_id = NULL, topic_after = 9e15 WHERE user_id = 'alice'").run();
+    expect(await asked(90031, 'Fine too')).toContain('And your foot?');
   });
 
   it('entities refused in a topic: the plain text once more, into the same topic', async () => {
@@ -363,6 +399,37 @@ describe('without topics', () => {
     const run = await nextRun(2);
     await answerRun(run, 'Hi.');
     expect((await board('assistant')).map((m) => m.text)).toContain('hello');
+  });
+
+  it('a message to the board’s assistant is told what the tiles’ chats reported in the last 24 hours, each with its tile and where its notes are, once; one from the page is not', async () => {
+    await paired(92011);
+    await open('todo', 'My "coach"');
+    await open('notes', 'Savings');
+    const [coach, savings] = [await routineOf('Coach', 'todo'), await routineOf('Savings', 'notes')];
+    await report(coach, 'An old question?');
+    server().db.prepare("UPDATE chat_messages SET at = ? WHERE user_id = 'alice' AND text = 'An old question?'").run(new Date(Date.now() - 25 * 60 * 60_000).toISOString());
+    await report(coach, 'How is your knee?');
+    await report(savings, 'Move 50 to the holiday?');
+    // On the page each chat is by itself.
+    expect(await asked(null, 'Hello')).toBe('Hello');
+    // A new conversation of the board's chat ends nothing in the tiles'.
+    await world.api('POST', '/api/chat/new', { as: 'alice', body: { conversation: 'assistant' } });
+    const prompt = await asked(92011, 'Fine again');
+    expect(prompt).toContain('in the chat of "My \\"coach\\"", whose notes are in memory/tiles/todo/, wrote: "How is your knee?"');
+    expect(prompt).toContain('in the chat of "Savings", whose notes are in memory/tiles/notes/, wrote: "Move 50 to the holiday?"');
+    expect(prompt).toContain('write that answer, with its date, into the notes named there');
+    expect(prompt).not.toContain('An old question?');
+    expect(prompt).toMatch(/\n\nThe user's message:\nFine again$/);
+    // Once; then only what is new.
+    expect(await asked(92011, 'And the holiday: yes')).toBe('And the holiday: yes');
+    await report(coach, 'And your foot?');
+    const next = await asked(92011, 'Fine too');
+    expect(next).toContain('And your foot?');
+    expect(next).not.toContain('knee');
+    // A new conversation in the tile's chat ends what was asked there.
+    await report(coach, 'And your back?');
+    await world.api('POST', '/api/chat/new', { as: 'alice', body: { conversation: 'assistant:todo' } });
+    expect(await asked(92011, 'Hm')).toBe('Hm');
   });
 
   it('a notice that a message could not be sent stands in the tile chat it came from, and an agent that took over says so there too', async () => {
