@@ -229,7 +229,8 @@ describe('chat runs', () => {
   it('a run can be cancelled from the page: SIGINT first, and SIGTERM and SIGKILL for an agent that ignores them', async () => {
     const s = await setup('claude', { timings: { run: { limitMs: 60_000, exitWaitMs: 500, graceMs: 300 } } });
     const run = await send(s, 'Take your time [fake:hang]');
-    await s.hub.waitFor(() => eventsOf(s, run).some((e) => e.type === 'text'), 10_000, 'first text');
+    // The words come in pieces, and the end holds those that came: all of them, before it is stopped.
+    await s.hub.waitFor(() => eventsOf(s, run).map((e) => (e.type === 'text' ? e.text : '')).join('') === 'Working on it', 10_000, 'its words');
     const pid = readPid(s.ws.home, 'run.pid')!;
     expect((await call(s.hub, s.cookie, 'POST', `/api/chat/runs/${run.id}/cancel`)).status).toBe(202);
     await ended(s, run);
