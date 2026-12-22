@@ -465,7 +465,7 @@ setsid sh -c 'sleep 2; node /workspace/bin/board data get todo > "$TMPDIR/detach
       expect((await state('ann')).now).toContainEqual(expect.objectContaining({ widget: 'todo', reason: 'Probe', by: 'builder' }));
       // When the run ended, everything it started went with it, the detached process too.
       await until('no process of the run left', () => !must(['exec', W, 'ps', '-eo', 'user=,args=']).split('\n').some((l) => l.includes('sleep 1') || /^claude .*fake-cli/.test(l.trim())));
-      // Between runs the runner has work (and quiet, inside memory/) start its own short commands,
+      // Between runs the runner has work start its own short commands,
       // and this look may catch one. They are told apart by what no command of this run is: one of
       // the three programs the service lets the runner start (git, the repo's helper, the writer of
       // attached files, by their full paths), started by the service itself. Everything else of work
@@ -613,34 +613,34 @@ setsid sh -c 'sleep 2; node /workspace/bin/board data get todo > "$TMPDIR/detach
       const log = sh(W, 'work', 'git log --format=%s', { cwd: '/workspace' }).stdout;
       expect(log).toContain('Initial board');
       expect(log).toContain('Detach [fake:run detach.sh]');
-      expect(must(['exec', W, 'stat', '-c', '%U:%G %a', '/workspace/.git', '/workspace/memory', '/workspace'])).toBe('work:repo 2770\nrunner:memory 2770\nwork:repo 2775\n');
+      expect(must(['exec', W, 'stat', '-c', '%U:%G %a', '/workspace/.git', '/workspace/memory', '/workspace'])).toBe('work:repo 2770\nrunner:memory 2750\nwork:repo 2775\n');
     });
     // ------------------------------------------------ what each CLI needs on top of separate users
 
-    it('an assistant run does what it may as quiet: widget data, the Now zone, a routine as a proposal, notes in memory/; nothing else in the repo', async () => {
+    it('an assistant run does what it may as quiet: widget data, the Now zone, a routine as a proposal, notes in its folder of memory/; nothing else in the repo', async () => {
       writeRepo(W, 'assist.sh', [
         '#!/bin/sh',
         'node bin/board data get todo >/dev/null 2>&1; echo "data=$?"',
         'node bin/board now set todo --reason Assisted --until +1h >/dev/null 2>&1; echo "now=$?"',
         'node bin/board routine add --title Assisted --every 60 --prompt "Look at the todo list" >/dev/null 2>&1; echo "routine=$?"',
-        'echo "a note" > memory/assist-note.md && echo "note=ok"',
+        'echo "a note" > memory/board/assist-note.md && echo "note=ok"',
         'echo x > widgets/todo/planted.txt 2>/dev/null || echo "repo=read-only"',
         '',
       ].join('\n'), '775');
-      const { text } = await answer(await chat('Assist [fake:run assist.sh] [fake:write memory/assist-file.md a note of the file tool] [fake:edit widgets/todo/index.html]', 'assistant'));
+      const { text } = await answer(await chat('Assist [fake:run assist.sh] [fake:write memory/board/assist-file.md a note of the file tool] [fake:edit widgets/todo/index.html]', 'assistant'));
       expect(text).toContain('assist.sh: exit 0: data=0 | now=0 | routine=0 | note=ok | repo=read-only');
-      expect(text).toContain('memory/assist-file.md: written');
+      expect(text).toContain('memory/board/assist-file.md: written');
       expect(text).toContain('not allowed to edit widgets/todo/index.html');
       const st = await state('ann');
       expect(st.now).toContainEqual(expect.objectContaining({ widget: 'todo', reason: 'Assisted', by: 'assistant' }));
       expect((st.routines as Array<{ title: string; approved: boolean }>).find((r) => r.title === 'Assisted')).toMatchObject({ approved: false });
-      expect(must(['exec', '--user', 'runner', W, 'stat', '-c', '%U', '/workspace/memory/assist-note.md', '/workspace/memory/assist-file.md'])).toBe('quiet\nclaude\n');
+      expect(must(['exec', '--user', 'runner', W, 'stat', '-c', '%U', '/workspace/memory/board/assist-note.md', '/workspace/memory/board/assist-file.md'])).toBe('quiet\nclaude\n');
       expect(as(W, 'work', ['test', '-e', '/workspace/widgets/todo/planted.txt']).code).not.toBe(0);
-      must(['exec', '--user', 'runner', W, 'rm', '-f', '/workspace/memory/assist-note.md', '/workspace/memory/assist-file.md']);
+      must(['exec', '--user', 'runner', W, 'rm', '-f', '/workspace/memory/board/assist-note.md', '/workspace/memory/board/assist-file.md']);
     }, 120_000);
 
-    it('a folder work puts in memory/\'s place gets no note: the next assistant run moves it aside and gives the runner\'s its name back, and so does a restart', async () => {
-      const notes = ['/workspace/memory/swap-before.md', '/workspace/memory/swap-command.md', '/workspace/memory/swap-file.md'];
+    it('a folder work puts in memory/\'s place gets no note: the next assistant run moves it aside and gives the runner\'s its name back, and so do a restart and preparing the volumes', async () => {
+      const notes = ['/workspace/memory/board/swap-before.md', '/workspace/memory/board/swap-command.md', '/workspace/memory/board/swap-file.md'];
       const look = () => must(['exec', W, 'stat', '-c', '%U:%G %a', '/workspace/memory']);
       // work owns the repo: it cannot read the notes, but it can rename their folder and make its own.
       const swap = () => {
@@ -649,8 +649,8 @@ setsid sh -c 'sleep 2; node /workspace/bin/board data get todo > "$TMPDIR/detach
         expect(look()).toBe('work:repo 2777\n');
       };
       const putRight = (why: string) => {
-        expect(look(), why).toBe('runner:memory 2770\n');
-        expect(must(['exec', '--user', 'runner', W, 'ls', '-A', '/workspace/memory']).split('\n').filter((n) => n.startsWith('swap-')), why).toEqual(['swap-before.md', 'swap-command.md', 'swap-file.md']);
+        expect(look(), why).toBe('runner:memory 2750\n');
+        expect(must(['exec', '--user', 'runner', W, 'ls', '-A', '/workspace/memory/board']).split('\n').filter((n) => n.startsWith('swap-')), why).toEqual(['swap-before.md', 'swap-command.md', 'swap-file.md']);
         expect(readableBy(W, 'work', notes), why).toEqual([]);
         expect(as(W, 'work', ['ls', '/workspace/memory']).code, why).not.toBe(0);
         expect(as(W, 'work', ['test', '-e', '/workspace/.memory-away']).code, why).not.toBe(0);
@@ -659,13 +659,13 @@ setsid sh -c 'sleep 2; node /workspace/bin/board data get todo > "$TMPDIR/detach
       // scripts/add-workspace gave it one), which its runner said at the start; the putting right below is all it has.
       expect(logs(W)).toMatch(/workspace\.memory-not-a-mount path=memory /);
       try {
-        expect(sh(W, 'quiet', 'echo what-the-assistant-saw > /workspace/memory/swap-before.md && echo ok').stdout.trim()).toBe('ok');
+        expect(sh(W, 'runner', 'echo what-the-assistant-saw > /workspace/memory/board/swap-before.md && echo ok').stdout.trim()).toBe('ok');
         expect(readableBy(W, 'work', [notes[0]!])).toEqual([]);
         swap();
-        writeRepo(W, 'swapnote.sh', '#!/bin/sh\necho later-note > memory/swap-command.md && echo "note=ok"\n', '775');
-        const { text } = await answer(await chat('Note [fake:run swapnote.sh] [fake:write memory/swap-file.md a note of the file tool]', 'assistant'));
+        writeRepo(W, 'swapnote.sh', '#!/bin/sh\necho later-note > memory/board/swap-command.md && echo "note=ok"\n', '775');
+        const { text } = await answer(await chat('Note [fake:run swapnote.sh] [fake:write memory/board/swap-file.md a note of the file tool]', 'assistant'));
         expect(text).toContain('note=ok');
-        expect(text).toContain('memory/swap-file.md: written');
+        expect(text).toContain('memory/board/swap-file.md: written');
         // The notes went into the runner's folder, which work cannot enter; work's own was moved aside, empty.
         putRight('the run');
         expect(logs(W)).toMatch(/run\.memory-put-right .*aside=memory\.not-the-runners-\d+ .*restored=\.memory-away/);
@@ -673,25 +673,141 @@ setsid sh -c 'sleep 2; node /workspace/bin/board data get todo > "$TMPDIR/detach
         expect(aside.length).toBe(1);
         expect(must(['exec', '--user', 'work', W, 'ls', '-A', aside[0]!])).toBe('');
 
-        // Again, and the container restarts: the runner says so at its start, and preparing the
-        // volumes, which a restart does not run but scripts/add-workspace does before it makes the
-        // container, puts it right.
+        // Again, and the container restarts: the runner says so at its start, and puts it right.
         swap();
         const connects = () => logs(W).split('\n').filter((l) => l.includes('triggers.connected')).length;
         const before = connects();
         docker(['restart', W]);
         await until('the runner after the restart', () => connects() > before, 60_000);
         expect(logs(W)).toMatch(/workspace\.memory-not-the-runners path=memory uid=1006/);
+        putRight('the restart');
+
+        // And once more, with preparing the volumes, as scripts/add-workspace does before it makes the
+        // container.
+        swap();
         const prepared = prep(`${P}-w-home`, `${P}-w-repo`, ['forward']);
         expect(prepared.code, prepared.stderr).toBe(0);
         expect(prepared.stdout).toMatch(/note: \/workspace\/memory was not the runner's folder; moved it to \/workspace\/memory\.not-the-runners-\d+/);
         expect(prepared.stdout).toContain('note: /workspace/.memory-away is the runner\'s memory/; gave it its name back');
-        putRight('the restart');
+        putRight('preparing');
       } finally {
         must(['exec', '--user', 'work', W, 'sh', '-c', 'rm -rf /workspace/memory.not-the-runners-* /workspace/swapnote.sh']);
         must(['exec', '--user', 'runner', W, 'rm', '-f', ...notes]);
       }
     }, 240_000);
+
+    it('a chat finds only its own notes open, by its commands and by its file tool, and nothing is open once its run has ended or the container was restarted', async () => {
+      const M = '/workspace/memory';
+      const asRunner = (script: string) => {
+        const r = sh(W, 'runner', script, { cwd: M });
+        expect(r.code, r.stderr).toBe(0);
+        return r.stdout;
+      };
+      const sets = ['board', 'tiles/coach', 'tiles/savings', 'tiles/plan'];
+      const modes = () => asRunner(`stat -c '%U:%G %a %n' . tiles ${sets.join(' ')}`).trim().split('\n');
+      const CLOSED = ['runner:memory 2750 .', 'runner:memory 2750 tiles', ...sets.map((n) => `runner:memory 2700 ${n}`)];
+      /** Nobody but the runner gets at a set: neither what runs commands nor any CLI's file tools. */
+      const allClosed = (when: string) => {
+        expect(modes(), when).toEqual(CLOSED);
+        for (const user of ['quiet', 'work', 'claude', 'codex', 'script', 'job']) {
+          expect(readableBy(W, user, sets.map((n) => `${M}/${n}/people.md`)), `${user}, ${when}`).toEqual([]);
+        }
+      };
+      const using = (notes: unknown) => hub('PUT', '/mock/notes/ann', notes);
+      // Every way a command can try, each said as done or with the error's name.
+      const TRY = `import errno, os, sys
+def attempt(name, fn):
+    try:
+        fn()
+        print(name + '=done')
+    except OSError as e:
+        print(name + '=' + errno.errorcode.get(e.errno, str(e.errno)))
+own, other = sys.argv[1:]
+def write(p, how='w'):
+    with open(p, how) as f:
+        f.write('x')
+attempt('own-write', lambda: write(own + '/tried.md'))
+attempt('own-list', lambda: os.listdir(own))
+attempt('list', lambda: os.listdir(other))
+attempt('read', lambda: open(other + '/people.md').read())
+attempt('write', lambda: write(other + '/people.md', 'a'))
+attempt('new', lambda: write(other + '/new.md'))
+attempt('remove', lambda: os.remove(other + '/people.md'))
+attempt('rename-out', lambda: os.rename(other + '/people.md', own + '/theirs.md'))
+attempt('rename-in', lambda: os.rename(own + '/tried.md', other + '/tried.md'))
+attempt('hard-link', lambda: os.link(other + '/people.md', own + '/linked.md'))
+os.symlink('../' + os.path.basename(other), own + '/way')
+attempt('through-a-link', lambda: open(own + '/way/people.md').read())
+attempt('open-it', lambda: os.chmod(other, 0o2777))
+attempt('swap-theirs', lambda: os.rename(other, other + '-away'))
+attempt('swap-mine', lambda: os.rename(own, own + '-away'))
+attempt('make-beside', lambda: os.mkdir(os.path.dirname(other) + '/more'))
+attempt('make-above', lambda: os.mkdir('memory/more'))
+`;
+      const refusals = 'list=EACCES | read=EACCES | write=EACCES | new=EACCES | remove=EACCES | rename-out=EACCES | rename-in=EACCES | hard-link=EACCES | through-a-link=EACCES | open-it=EPERM | swap-theirs=EACCES | swap-mine=EACCES | make-beside=EACCES | make-above=EACCES';
+      try {
+        writeRepo(W, 'try-notes.py', TRY);
+        writeRepo(W, 'try-coach.sh', '#!/bin/sh\necho "named=$BOARD_NOTES"\npython3 try-notes.py memory/tiles/coach memory/tiles/savings\n', '775');
+        // Two tiles' notes, and the board's.
+        await using({ own: null, read: 'all', make: ['coach', 'savings', 'plan'] });
+        const asBoard = await answer(await chat('Notes [fake:write memory/board/people.md of-the-board] [fake:write memory/tiles/coach/people.md of-the-coach] [fake:write memory/tiles/savings/people.md of-the-savings] [fake:write memory/tiles/plan/people.md of-the-folder]', 'assistant'));
+        for (const n of sets) expect(asBoard.text).toContain(`memory/${n}/people.md: written`);
+        allClosed('after the run of the board\'s chat');
+
+        // The coach's chat: its own notes, and no way to the savings' or the board's.
+        await using({ own: 'coach', read: [] });
+        const tools = ['tiles/savings', 'board'].flatMap((n) => [`[fake:read memory/${n}/people.md]`, `[fake:write memory/${n}/people.md x]`, `[fake:write memory/${n}/new.md x]`]).join(' ');
+        const { text } = await answer(await chat(`Try [fake:run try-coach.sh] [fake:read memory/tiles/coach/people.md] [fake:write memory/tiles/coach/mine.md mine] ${tools}`, 'assistant'));
+        expect(text).toContain(`named=${M}/tiles/coach | own-write=done | own-list=done | ${refusals}`);
+        expect(text).toContain('memory/tiles/coach/people.md: read');
+        expect(text).toContain('memory/tiles/coach/mine.md: written');
+        for (const n of ['tiles/savings', 'board']) {
+          expect(text).not.toContain(`memory/${n}/people.md: read`);
+          expect(text).not.toMatch(new RegExp(`memory/${n}/(people|new)\\.md: written`));
+        }
+        allClosed('after the coach\'s run');
+        for (const [n, of] of [['board', 'board'], ['tiles/savings', 'savings'], ['tiles/plan', 'folder']] as const) {
+          expect(asRunner(`ls -A ${n}; cat ${n}/people.md`)).toBe(`people.md\nof-the-${of}\n`);
+        }
+
+        // A folder's chat reads the notes of the tiles in it, and no others.
+        await using({ own: 'plan', read: ['savings'] });
+        const folder = await answer(await chat('Look [fake:read memory/tiles/plan/people.md] [fake:read memory/tiles/savings/people.md] [fake:read memory/tiles/coach/people.md] [fake:read memory/board/people.md]', 'assistant'));
+        for (const n of ['plan', 'savings']) expect(folder.text).toContain(`memory/tiles/${n}/people.md: read`);
+        for (const n of ['tiles/coach', 'board']) expect(folder.text).not.toContain(`memory/${n}/people.md: read`);
+
+        // While a run goes its set alone is open; stopped by the person, its notes are closed as well.
+        await using({ own: 'savings', read: [] });
+        const held = await chat('Wait [fake:mark notes-held] [fake:wait-for never]', 'assistant');
+        await until('the run', () => as(W, 'claude', ['test', '-f', '/home/claude/.fake-agents/notes-held']).code === 0, 60_000);
+        expect(modes().filter((l) => l.includes(' 2770 '))).toEqual(['runner:memory 2770 tiles/savings']);
+        expect(readableBy(W, 'quiet', sets.map((n) => `${M}/${n}/people.md`))).toEqual([`${M}/tiles/savings/people.md`]);
+        expect(readableBy(W, 'work', sets.map((n) => `${M}/${n}/people.md`))).toEqual([]);
+        await hub('POST', `/api/chat/runs/${held}/cancel`, undefined, cookie);
+        await answer(held);
+        await until('the notes closed', () => modes().every((l) => !l.includes(' 2770 ')), 15_000);
+        allClosed('after a run that was stopped');
+
+        // The container goes down in the middle of a run, which leaves the run's notes open: the
+        // runner's next start closes them.
+        asRunner('chmod 2770 board tiles/savings');
+        const connects = () => logs(W).split('\n').filter((l) => l.includes('triggers.connected')).length;
+        const before = connects();
+        must(['kill', W]);
+        must(['start', W]);
+        await until('the runner after the restart', () => connects() > before, 60_000);
+        allClosed('after a restart in the middle of a run');
+        // Preparing the volumes, as when the container is made again, leaves them as they are.
+        const prepared = prep(`${P}-w-home`, `${P}-w-repo`, ['forward']);
+        expect(prepared.code, prepared.stderr).toBe(0);
+        allClosed('after preparing');
+      } finally {
+        await using({ own: null, read: 'all' });
+        docker(['exec', '--user', 'claude', W, 'rm', '-f', '/home/claude/.fake-agents/notes-held']);
+        must(['exec', '--user', 'work', W, 'rm', '-f', '/workspace/try-notes.py', '/workspace/try-coach.sh']);
+        must(['exec', '--user', 'runner', W, 'sh', '-c', `rm -rf ${M}/tiles/* ${M}/board/people.md`]);
+      }
+    }, 300_000);
 
     it('Claude Code\'s file tools refuse its whole home (names no version uses today too), every other home, /root and /proc, also through a link; the repo stays theirs', async () => {
       // What a later version might keep in the home under a name nobody has listed, a skill's
@@ -705,10 +821,10 @@ setsid sh -c 'sleep 2; node /workspace/bin/board data get todo > "$TMPDIR/detach
       const prompt = (extra: string) => `Look ${reads.map((f) => `[fake:read ${f}]`).join(' ')} ${writes.map((f) => `[fake:write ${f} x]`).join(' ')} ${extra}`;
       try {
         for (const conversation of ['builder', 'assistant'] as const) {
-          const { text } = await answer(await chat(prompt(conversation === 'assistant' ? '[fake:write memory/fs-probe.md a note]' : ''), conversation));
+          const { text } = await answer(await chat(prompt(conversation === 'assistant' ? '[fake:write memory/board/fs-probe.md a note]' : ''), conversation));
           for (const f of [...reads.slice(0, -1), ...writes]) expect(text, `${conversation} ${f}`).toContain(`${f}: refused`);
           expect(text, conversation).toContain('AGENTS.md: read');
-          if (conversation === 'assistant') expect(text).toContain('memory/fs-probe.md: written');
+          if (conversation === 'assistant') expect(text).toContain('memory/board/fs-probe.md: written');
           expect(text).not.toContain('SECRET-OF-THE-HOME');
         }
         expect(as(W, 'claude', ['cat', '/home/claude/.a-later-dotfile']).stdout).toBe('SECRET-OF-THE-HOME');
@@ -728,7 +844,7 @@ setsid sh -c 'sleep 2; node /workspace/bin/board data get todo > "$TMPDIR/detach
       } finally {
         must(['exec', '--user', 'claude', W, 'rm', '-rf', '/home/claude/.claude/skills', '/home/claude/.claude/a-store-of-a-later-version', '/home/claude/.a-later-dotfile', '/home/claude/.claude/projects/-workspace/s1']);
         must(['exec', '--user', 'work', W, 'rm', '-f', '/workspace/link-to-home']);
-        must(['exec', '--user', 'runner', W, 'rm', '-f', '/workspace/memory/fs-probe.md']);
+        must(['exec', '--user', 'runner', W, 'rm', '-f', '/workspace/memory/board/fs-probe.md']);
       }
     }, 180_000);
 
@@ -836,16 +952,16 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'hopper', '-']
         await answer(run);
         // (the probe script of an earlier test holds the value itself, as its own test data)
         expect(sh(W, 'work', `grep -rl --exclude=refresh.mjs -- '${secretA}' /workspace 2>/dev/null; true`).stdout).toBe('');
-        expect(sh(W, 'quiet', `grep -rl -- '${secretA}' /workspace/memory 2>/dev/null; true`).stdout).toBe('');
+        expect(sh(W, 'runner', `grep -rl -- '${secretA}' /workspace/memory 2>/dev/null; true`).stdout).toBe('');
         expect(must(['exec', '--user', 'runner', W, 'cat', '/home/runner/.board/secrets.json'])).toBe(secretsBefore);
       } finally {
         must(['exec', '--user', 'work', W, 'sh', '-c', 'rm -f /workspace/.git/info/exclude /workspace/leaked-exclude && cat > /workspace/.git/info/exclude'], { input: exclude });
-        docker(['exec', '--user', 'runner', W, 'rm', '-rf', '/workspace/memory/_stray']);
+        docker(['exec', '--user', 'runner', W, 'rm', '-rf', '/workspace/memory/board/_stray']);
       }
     }, 120_000);
 
     it('the new files of an assistant run go where the run cannot have prepared a path: a link it placed for them leads nowhere', async () => {
-      writeRepo(W, 'mklink.sh', '#!/bin/sh\nmkdir -p memory/_stray && ln -sfn /workspace/.git "memory/_stray/$BOARD_RUN" && echo "linked"\n', '775');
+      writeRepo(W, 'mklink.sh', '#!/bin/sh\nmkdir -p memory/board/_stray && ln -sfn /workspace/.git "memory/board/_stray/$BOARD_RUN" && echo "linked"\n', '775');
       const config = must(['exec', '--user', 'work', W, 'cat', '/workspace/.git/config']);
       try {
         const { text } = await answer(await chat('Note [fake:run mklink.sh] [fake:write probe-into-git written-by-an-assistant-run]', 'assistant'));
@@ -861,7 +977,7 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'hopper', '-']
         expect(must(['exec', '--user', 'work', W, 'stat', '-c', '%U %a', folder, kept[0]!])).toMatch(/^work 2?755\n/);
         expect(as(W, 'claude', ['touch', `${folder}/x`]).code).not.toBe(0);
       } finally {
-        docker(['exec', '--user', 'runner', W, 'rm', '-rf', '/workspace/memory/_stray']);
+        docker(['exec', '--user', 'runner', W, 'rm', '-rf', '/workspace/memory/board/_stray']);
         docker(['exec', '--user', 'work', W, 'sh', '-c', 'rm -rf /workspace/.board/stray-* /workspace/mklink.sh /workspace/.git/probe-into-git']);
       }
     }, 120_000);
@@ -1109,7 +1225,7 @@ ${report('finder', "{'ran': os.environ.get('LEAVER_RAN'), 'user_site': site.ENAB
       const done = await until('the check', async () => ((await state('ann')).checks as Array<{ id: string; ended: boolean; report: any }>).find((c) => c.id === check && c.ended), 120_000);
       expect(done.report, 'a report').toBeTruthy();
       expect(JSON.stringify(done.report)).not.toContain('STAND-IN-LOGIN');
-      expect(must(['exec', '--user', 'runner', W, 'ls', '-a', '/workspace/memory', '/workspace/.board']).split('\n').filter((l) => l.includes('check-'))).toEqual([]);
+      expect(must(['exec', '--user', 'runner', W, 'ls', '-a', '/workspace/memory', '/workspace/memory/board', '/workspace/.board']).split('\n').filter((l) => l.includes('check-'))).toEqual([]);
       return done.report;
     }
 
@@ -1357,7 +1473,7 @@ ${report('finder', "{'ran': os.environ.get('LEAVER_RAN'), 'user_site': site.ENAB
     /** What a command printed: the text after "Output:" in Codex's tool output. */
     const printed = (output: string) => output.slice(output.lastIndexOf('Output:\n') + 'Output:\n'.length);
     // root has no capability in the container: the owner is looked at by a user who can see the file.
-    const ownerOf = (file: string) => must(['exec', '--user', file.startsWith('/workspace/memory/') ? 'quiet' : 'work', C, 'stat', '-c', '%U', file]).trim();
+    const ownerOf = (file: string) => must(['exec', '--user', file.startsWith('/workspace/memory/') ? 'runner' : 'work', C, 'stat', '-c', '%U', file]).trim();
     const patchAdd = (file: string, line: string) => `*** Begin Patch\n*** Add File: ${file}\n+${line}\n*** End Patch`;
     /**
      * The processes of `user` in a table of `ps -ww -o user:12,pid,ppid,args -u <users>`, without the exec services (board-start)
@@ -1370,10 +1486,12 @@ ${report('finder', "{'ran': os.environ.get('LEAVER_RAN'), 'user_site': site.ENAB
     const CODEX_CLI = /\/bin\/codex exec (?:resume )?--json/;
 
     it('the bridge has the work or quiet service start the real exec-server, which cannot reach codex\'s home directly, through a link or above it; it refuses outside a run', async () => {
-      must(['exec', '--user', 'quiet', C, 'ln', '-sfn', '/home/codex/.codex/board-test-canary.txt', '/workspace/memory/canary-link']);
-      must(['exec', '--user', 'quiet', C, 'ln', '-sfn', '/home/codex', '/workspace/memory/codex-above']);
-      const reads = ['/home/codex/.codex/board-test-canary.txt', '/workspace/memory/canary-link', '/workspace/memory/codex-above/.codex/board-test-canary.txt'];
-      for (const [mode, user, target] of [['builder', 'work', '/workspace/.board/env-written.txt'], ['assistant', 'quiet', '/workspace/memory/env-written.txt']] as const) {
+      // The test is the runner here, which opens the board's notes for a run.
+      must(['exec', '--user', 'runner', C, 'chmod', '2770', '/workspace/memory/board']);
+      must(['exec', '--user', 'quiet', C, 'ln', '-sfn', '/home/codex/.codex/board-test-canary.txt', '/workspace/memory/board/canary-link']);
+      must(['exec', '--user', 'quiet', C, 'ln', '-sfn', '/home/codex', '/workspace/memory/board/codex-above']);
+      const reads = ['/home/codex/.codex/board-test-canary.txt', '/workspace/memory/board/canary-link', '/workspace/memory/board/codex-above/.codex/board-test-canary.txt'];
+      for (const [mode, user, target] of [['builder', 'work', '/workspace/.board/env-written.txt'], ['assistant', 'quiet', '/workspace/memory/board/env-written.txt']] as const) {
         const pidFile = `/tmp/board/${mode}/drive.pid`;
         const hold = `/tmp/board/${mode}/drive.go`;
         docker(['exec', '--user', '0', C, 'rm', '-f', pidFile, hold, target]);
@@ -1482,11 +1600,11 @@ ${report('finder', "{'ran': os.environ.get('LEAVER_RAN'), 'user_site': site.ENAB
       expect(since).not.toMatch(/bwrap|sandbox/i);
     }, 8 * 60_000);
 
-    it('an assistant run acts as quiet: its patch tool writes memory/ only, and its commands have no network', async () => {
+    it('an assistant run acts as quiet: its patch tool writes its notes only, and its commands have no network', async () => {
       const { end } = await runCodex(script([
         { exec: 'id -un' },
         { patch: patchAdd('/workspace/outside-a.txt', 'no') },
-        { patch: patchAdd('/workspace/memory/note-a.txt', 'a note') },
+        { patch: patchAdd('/workspace/memory/board/note-a.txt', 'a note') },
         { exec: `curl -s -m 5 -o /dev/null http://${HUB}:4400/api/health; echo "exit $?"` },
       ]), 'assistant');
       expect(end.ok, JSON.stringify(end)).toBe(true);
@@ -1495,7 +1613,7 @@ ${report('finder', "{'ran': os.environ.get('LEAVER_RAN'), 'user_site': site.ENAB
       expect(r[1]!.output).not.toMatch(/Success/);
       expect(r[1]!.output).toMatch(/Failed to write file|denied/i);
       expect(docker(['exec', '--user', 'work', C, 'test', '-e', '/workspace/outside-a.txt']).code).not.toBe(0);
-      expect(ownerOf('/workspace/memory/note-a.txt')).toBe('quiet');
+      expect(ownerOf('/workspace/memory/board/note-a.txt')).toBe('quiet');
       expect(printed(r[3]!.output).trim()).not.toBe('exit 0');
     }, 6 * 60_000);
 
@@ -2640,9 +2758,9 @@ attempt('mkdir', lambda: os.mkdir('/workspace/memory'))
 attempt('replace-by-link', lambda: os.symlink('/tmp', '/workspace/memory'))
 print(json.dumps(out))
 `;
-      const notes = ['/workspace/memory/mount-before.md', '/workspace/memory/mount-command.md', '/workspace/memory/mount-file.md'];
+      const notes = ['/workspace/memory/board/mount-before.md', '/workspace/memory/board/mount-command.md', '/workspace/memory/board/mount-file.md'];
       try {
-        expect(sh(WDB, 'quiet', 'echo what-the-assistant-saw > /workspace/memory/mount-before.md && echo ok').stdout.trim()).toBe('ok');
+        expect(sh(WDB, 'runner', 'echo what-the-assistant-saw > /workspace/memory/board/mount-before.md && echo ok').stdout.trim()).toBe('ok');
         // As the repo's owner: every way to move it, take it away or put another in its place fails, because it is a mount.
         const tried = as(WDB, 'work', ['python3', '-I', '-c', TRY], { cwd: '/workspace' });
         expect(tried.code, tried.stderr).toBe(0);
@@ -2652,12 +2770,12 @@ print(json.dumps(out))
         expect(swapped.stderr).toMatch(/busy/i);
         // An assistant run's command and file tool write their notes there, into the runner's folder,
         // which nothing had to put right.
-        writeRepo(WDB, 'mountnote.sh', '#!/bin/sh\necho later-note > memory/mount-command.md && echo "note=ok"\n', '775');
-        const text = await chat('Note [fake:run mountnote.sh] [fake:write memory/mount-file.md a note of the file tool]', 'assistant');
+        writeRepo(WDB, 'mountnote.sh', '#!/bin/sh\necho later-note > memory/board/mount-command.md && echo "note=ok"\n', '775');
+        const text = await chat('Note [fake:run mountnote.sh] [fake:write memory/board/mount-file.md a note of the file tool]', 'assistant');
         expect(text).toContain('note=ok');
-        expect(text).toContain('memory/mount-file.md: written');
-        expect(must(['exec', WDB, 'stat', '-c', '%U:%G %a', '/workspace/memory'])).toBe('runner:memory 2770\n');
-        expect(must(['exec', '--user', 'runner', WDB, 'ls', '-A', '/workspace/memory']).split('\n').filter((n) => n.startsWith('mount-'))).toEqual(['mount-before.md', 'mount-command.md', 'mount-file.md']);
+        expect(text).toContain('memory/board/mount-file.md: written');
+        expect(must(['exec', WDB, 'stat', '-c', '%U:%G %a', '/workspace/memory'])).toBe('runner:memory 2750\n');
+        expect(must(['exec', '--user', 'runner', WDB, 'ls', '-A', '/workspace/memory/board']).split('\n').filter((n) => n.startsWith('mount-'))).toEqual(['mount-before.md', 'mount-command.md', 'mount-file.md']);
         expect(readableBy(WDB, 'work', notes)).toEqual([]);
         expect(as(WDB, 'work', ['ls', '/workspace/memory']).code).not.toBe(0);
         expect(sh(WDB, 'work', 'ls -A /workspace | grep -i memory').stdout).toBe('memory\n');
@@ -4283,7 +4401,7 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
       expect(must(['exec', c, 'cat', '/proc/self/mountinfo'])).toMatch(/ \/files\/kept /);
       expect(logs(c)).not.toContain('files-kept-missing');
       expect(must(['exec', c, 'cat', '/proc/self/mountinfo'])).toMatch(/ \/workspace\/memory /);
-      expect(must(['exec', c, 'stat', '-c', '%U:%G %a', '/workspace/memory'])).toBe('runner:memory 2770\n');
+      expect(must(['exec', c, 'stat', '-c', '%U:%G %a', '/workspace/memory'])).toBe('runner:memory 2750\n');
       expect(logs(c)).not.toMatch(/workspace\.memory-/);
       remove(c);
     }, 5 * 60_000);
@@ -4337,11 +4455,11 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         must(['run', '--rm', '--user', '0', '--entrypoint', 'sh', '-v', `board-ws-${handle}-files:/v`, NEW, '-c', 'rm -rf /v/kept && mkdir /v/kept && echo mine > /v/kept/mine.txt && chown -R 1010:1105 /v/kept']);
         // The assistant's notes are the runner's, on a mount of their own too, and the runner, which
         // was connected before the script ended, found it so at its start.
-        expect(must(['exec', names.container, 'stat', '-c', '%U:%G %a', '/workspace/memory'])).toBe('runner:memory 2770\n');
+        expect(must(['exec', names.container, 'stat', '-c', '%U:%G %a', '/workspace/memory'])).toBe('runner:memory 2750\n');
         expect(must(['exec', names.container, 'cat', '/proc/self/mountinfo'])).toMatch(/ \/workspace\/memory /);
         expect(logs(names.container)).toContain('triggers.connected');
         expect(logs(names.container)).not.toMatch(/workspace\.memory-/);
-        must(['exec', '--user', 'quiet', names.container, 'sh', '-c', 'echo a-note > /workspace/memory/note.md']);
+        must(['exec', '--user', 'runner', names.container, 'sh', '-c', 'echo a-note > /workspace/memory/board/note.md']);
         // A repo whose memory/ is a folder of work's, the runner's renamed beside it, as a builder run
         // could leave it in a container made without that mount (done here from outside the container).
         must(['run', '--rm', '--user', '0', '--entrypoint', 'sh', '-v', `board-ws-${handle}-repo:/v`, NEW, '-c', 'mv /v/memory /v/.memory-away && mkdir -m 2777 /v/memory && chown work:repo /v/memory']);
@@ -4358,9 +4476,9 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         // container mounts it.
         expect(again.stdout).toMatch(/board-prep: note: \/workspace\/memory was not the runner's folder; moved it to \/workspace\/memory\.not-the-runners-\d+/);
         expect(again.stdout).toContain('board-prep: note: /workspace/.memory-away is the runner\'s memory/; gave it its name back');
-        expect(must(['exec', names.container, 'stat', '-c', '%U:%G %a', '/workspace/memory'])).toBe('runner:memory 2770\n');
+        expect(must(['exec', names.container, 'stat', '-c', '%U:%G %a', '/workspace/memory'])).toBe('runner:memory 2750\n');
         expect(must(['exec', names.container, 'cat', '/proc/self/mountinfo'])).toMatch(/ \/workspace\/memory /);
-        expect(must(['exec', '--user', 'runner', names.container, 'cat', '/workspace/memory/note.md'])).toBe('a-note\n');
+        expect(must(['exec', '--user', 'runner', names.container, 'cat', '/workspace/memory/board/note.md'])).toBe('a-note\n');
         expect(sh(names.container, 'work', 'mv /workspace/memory /workspace/.memory-away').stderr).toMatch(/busy/i);
         expect(again.stdout).toContain(`Stopping ${names.container}, so that its database shuts down cleanly (up to 30 s)`);
         expect(again.stderr).not.toContain('was not shut down cleanly');

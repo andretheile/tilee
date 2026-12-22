@@ -452,16 +452,17 @@ describe('the check\'s runs and the services, on one machine', () => {
   it('memory/ is put right and the notes of the run opened before every assistant run, and closed after it; not for a builder run; an assistant run whose memory/ cannot be put right does not start', async () => {
     let answer: 'kept' | 'moved' | 'fails' = 'kept';
     const asked: Array<RunNotes | 'closed'> = [];
+    const repos = new Set<string>();
     const exec: Exec = {
       ...plainExec(tmpDir('home-')),
       keepMemory: async (repo, notes) => {
-        expect(repo).toBe(s.ws.dir);
+        repos.add(repo);
         asked.push(notes);
         if (answer === 'fails') throw new Error('memory/ changed while it was being put right');
         return answer === 'moved' ? { aside: 'memory.not-the-runners-1700000000', restored: '.memory-away', made: false, mode: false, others: [], moved: 0, stuck: [] } : { aside: null, restored: null, made: false, mode: false, others: [], moved: 0, stuck: [] };
       },
     };
-    const s: Awaited<ReturnType<typeof setup>> = await setup({ exec });
+    const s = await setup({ exec });
     // The runner's start closes every set, one that a run had open when the runner was stopped too.
     expect(asked.splice(0)).toEqual(['closed']);
     expect((await send(s, 'Build [fake:say built]', 'builder')).status).toBe('done');
@@ -484,6 +485,7 @@ describe('the check\'s runs and the services, on one machine', () => {
     // What was opened before it failed is closed too, and the log says when that cannot be done.
     expect(asked).toEqual([BOARD_NOTES, 'closed', BOARD_NOTES, 'closed', BOARD_NOTES, 'closed']);
     expect(s.log.has('run.notes-not-closed')).toBe(true);
+    expect([...repos]).toEqual([s.ws.dir]);
   }, 60_000);
 
   it('a client sends nothing to a listener that the start program did not set up', () => {
