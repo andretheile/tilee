@@ -9,7 +9,7 @@
 // when something was looked at.
 
 import { Fragment, useEffect, useState } from 'react';
-import { FIT_LIST_MAX, type FitEach, type FitEntries, type FitResult, type FitRule, type FitRuleInfo, type FitTile } from '@tilee/hub/shared';
+import { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitResult, type FitRule, type FitRuleInfo, type FitTile, type FitWeekday } from '@tilee/hub/shared';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { navigate } from '../hooks.ts';
 import { formatDate, formatNumber, t, tx } from '../i18n/index.ts';
@@ -46,9 +46,21 @@ function whereText({ where }: FitEntries): string[] {
   return Object.entries(where ?? {}).map(([field, value]) => t('only where “{field}” is {value}', { field, value: valueText(value) }));
 }
 
+/** The weekdays a rule asks for: "each day", "each day from Monday to Friday", "each Saturday and Sunday". */
+function everyText(every: readonly FitWeekday[]): string {
+  if (every.length === FIT_WEEK.length) return t('each day');
+  // 1 January 2024 was a Monday.
+  const names = every.map((day) => formatDate(Date.UTC(2024, 0, 1 + FIT_WEEK.indexOf(day), 12), { weekday: 'long', timeZone: 'UTC' }));
+  const last = names.at(-1)!;
+  const inARow = FIT_WEEK.indexOf(every.at(-1)!) - FIT_WEEK.indexOf(every[0]!) === every.length - 1;
+  if (inARow && every.length > 2) return t('each day from {first} to {last}', { first: names[0]!, last });
+  return t('each {days}', { days: names.length === 1 ? last : t('{list} and {last}', { list: names.slice(0, -1).join(', '), last }) });
+}
+
 /** Which entries a rule looks at: "“matches” in “Football”, from today to 14 days ahead, by “date”". */
 function looksAtText(each: FitEach, tiles: readonly FitTile[]): string {
   const parts = [t('“{list}” in {tile}', { list: each.list, tile: tileName(tiles, each.tile) })];
+  if (each.every) parts.push(everyText(each.every));
   if (each.day !== undefined) {
     const n = each.within ?? 0;
     parts.push(n === 0 ? t('today only') : t('from today to {n} day ahead|from today to {n} days ahead', { n }));
@@ -64,8 +76,18 @@ function daysText({ day, until, before }: FitEntries): string {
   return t('by “{day}”', { day: day! });
 }
 
-/** What a rule asks of each entry: "at least 4 in “drivers”". */
-function asksForText({ must }: FitRule, tiles: readonly FitTile[]): string {
+/** The days a rule leaves out: "days with an entry in “closed” in “Kita”, by “date”". */
+function leavesOutText(except: FitEntries, tiles: readonly FitTile[]): string {
+  return [t('days with an entry in “{list}” in {tile}', { list: except.list, tile: tileName(tiles, except.tile) }), daysText(except), ...whereText(except)].join(', ');
+}
+
+/** What a rule asks for: "at least 4 in “drivers”", with `every` also that there is an entry. */
+function asksForText(rule: FitRule, tiles: readonly FitTile[]): string {
+  const what = mustText(rule, tiles);
+  return rule.each.every ? t('an entry on each of these days, and {what}', { what }) : what;
+}
+
+function mustText({ must }: FitRule, tiles: readonly FitTile[]): string {
   if ('filled' in must) return t('something in {fields}', { fields: quotedList(must.filled) });
   if ('atLeast' in must) return t('at least {n} in “{field}”', { n: must.atLeast, field: must.in });
   if ('date' in must) return t('“{date}” not after “{other}”', { date: must.date, other: must.notAfter });
@@ -95,15 +117,44 @@ export function uncheckedText({ why, tile, name }: { why: (FitResult & { can: fa
   }
 }
 
-/** What the last check found, in one sentence. */
-function resultText(result: FitResult, rule: FitRule, tiles: readonly FitTile[]): string {
-  if (!result.can) return uncheckedText({ why: result.why, tile: tiles.find((one) => one.tile === result.tile)?.title ?? result.tile, name: result.name });
-  const { looked, count, gaps } = result;
-  if (looked === 0) return rule.each.day === undefined ? t('There is no entry to look at yet.') : t('There is no entry to look at in this time.');
-  if (count === 0) return t('{n} entry, and it fits.|{n} entries, and all fit.', { n: looked });
+/** What the last check found: one sentence, or with `every` one for the days without an entry, the entries and the days left out. */
+function resultTexts(result: FitResult, rule: FitRule, tiles: readonly FitTile[]): string[] {
+  if (!result.can) return [uncheckedText({ why: result.why, tile: tiles.find((one) => one.tile === result.tile)?.title ?? result.tile, name: result.name })];
+  const { looked, count, gaps, days: asked } = result;
+  if (asked) {
+    const { missing, left } = asked;
+    const parts: string[] = [];
+    if (missing > 0) parts.push(namedText(t('{n} day has no entry|{n} days have no entry', { n: missing }), gaps.filter((gap) => gap.missing)));
+    if (count > missing) parts.push(namedText(t('{n} of {all} entries does not fit|{n} of {all} entries do not fit', { n: count - missing, all: looked - missing }), gaps.filter((gap) => !gap.missing)));
+    if (asked.asked === 0) parts.push(t('None of these days is in this time.'));
+    else if (count === 0) parts.push(t('{n} day with an entry, and it fits.|{n} days, each with an entry, and all fit.', { n: asked.asked }));
+    if (left > 0) parts.push(t('{n} day is left out.|{n} days are left out.', { n: left }));
+    return parts;
+  }
+  if (looked === 0) return [rule.each.day === undefined ? t('There is no entry to look at yet.') : t('There is no entry to look at in this time.')];
+  if (count === 0) return [t('{n} entry, and it fits.|{n} entries, and all fit.', { n: looked })];
+  return [namedText(t('{n} of {all} does not fit|{n} of {all} do not fit', { n: count, all: looked }), gaps)];
+}
+
+/** Each on its own line. */
+function Lines({ texts }: { texts: readonly string[] }) {
+  return texts.map((text, i) => (
+    <Fragment key={text}>
+      {i > 0 && (
+        <>
+          {' '}
+          <br />
+        </>
+      )}
+      {text}
+    </Fragment>
+  ));
+}
+
+/** How many do not fit, and the first of them by their day, or by their name where they have none. */
+function namedText(text: string, gaps: (FitResult & { can: true })['gaps']): string {
   const days = [...new Set(gaps.flatMap((gap) => (gap.day === null ? [] : [gap.day])))].map((day) => formatDate(Date.parse(`${day}T12:00:00Z`), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
   const which = days.length > 0 ? days : gaps.map((gap) => gap.name).filter(Boolean);
-  const text = t('{n} of {all} does not fit|{n} of {all} do not fit', { n: count, all: looked });
   if (which.length === 0) return `${text}.`;
   return t('{text}: {which}', { text, which: `${which.slice(0, DAYS_NAMED).join(', ')}${which.length > DAYS_NAMED ? ' …' : ''}` });
 }
@@ -125,13 +176,19 @@ function Reading({ info: { rule, tiles, result } }: { info: FitRuleInfo }) {
     <dl className="routine-proposal-what" data-testid="rule-reading">
       <dt>{t('Looks at')}</dt>
       <dd>{looksAtText(rule.each, tiles)}</dd>
+      {rule.each.except && (
+        <>
+          <dt>{t('Leaves out')}</dt>
+          <dd>{leavesOutText(rule.each.except, tiles)}</dd>
+        </>
+      )}
       <dt>{t('Asks for')}</dt>
       <dd>{asksForText(rule, tiles)}</dd>
       {result && (
         <>
           <dt>{t('Now#rule')}</dt>
           <dd data-testid="rule-result" data-can={result.can} data-count={result.can ? result.count : undefined}>
-            {resultText(result, rule, tiles)}
+            <Lines texts={resultTexts(result, rule, tiles)} />
           </dd>
         </>
       )}
@@ -288,7 +345,9 @@ export function FitsPanel({ state, client }: { state: ClientState; client: Board
                       <Reading info={{ ...info, result: null }} />
                       <p className="routine-given" data-testid="rule-result" data-state={last} data-more={last === 'failed' || last === 'skipped' ? '' : undefined}>
                         {last === 'ok' ? <CheckIcon size={11} /> : last === 'none' ? null : <AlertIcon size={11} />}
-                        <span>{!on ? t('Switched off: it is not checked.') : result ? resultText(result, rule, tiles) : t('It has not been checked yet.')}</span>
+                        <span>
+                          <Lines texts={!on ? [t('Switched off: it is not checked.')] : result ? resultTexts(result, rule, tiles) : [t('It has not been checked yet.')]} />
+                        </span>
                       </p>
                       <Doubts info={info} />
                       {errors[id] && (

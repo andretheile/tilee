@@ -133,3 +133,41 @@ test('a proposal can be turned down, a rule switched off and deleted, and hostil
   await row.getByRole('button', { name: 'Delete Every match has a title' }).click();
   await expect(settings.locator('.chat-empty-title')).toHaveText('No rules yet');
 });
+
+test('a rule that asks for each day finds the day nobody has entered, until somebody does', async ({ world, server }) => {
+  const rule = {
+    say: 'Every day somebody collects',
+    each: { tile: 'football', list: 'days', day: 'date', within: 4, every: 'day', except: { list: 'closed', day: 'date' } },
+    must: { filled: 'collect' },
+    gap: 'Nobody collects',
+  };
+  const { page } = await claudeReady(world, 'fit', {
+    files: () => footballBoard(1),
+    onRun: async (run: Trigger & { run: string }, r: FakeRunner) => {
+      await r.asAgent(run, 'POST', '/api/rules', { rule });
+      await r.runEvents(run.run, [{ type: 'end', ok: true, text: 'Shall Tilee watch this?', error: null, commit: null }]);
+    },
+  });
+  const days = (...entries: [number, string][]) => entries.map(([ahead, collect]) => ({ date: inDays(ahead), collect }));
+  const store = (entered: object[]) => apiCall(page, server, 'PUT', '/api/data/football', { days: entered, closed: [{ date: inDays(3) }] });
+  // Tomorrow is empty, the day after has no entry, the one after that is closed.
+  expect(await store(days([0, 'Kim'], [1, ''], [4, 'Alex']))).toBe(200);
+  expect(await apiCall(page, server, 'POST', '/api/chat/messages', { text: 'Somebody has to collect every day', conversation: 'assistant' })).toBe(202);
+  await page.locator('.chat-button').click();
+  const card = page.getByRole('group', { name: 'Rule “Every day somebody collects”: waiting for you' });
+  const reading = card.getByTestId('rule-reading');
+  await expect(reading).toContainText('“days” in “Football”, each day, from today to 4 days ahead, by “date”');
+  await expect(reading).toContainText('days with an entry in “closed” in “Football”, by “date”');
+  await expect(reading).toContainText('an entry on each of these days, and something in “collect”');
+  await expect(card.getByTestId('rule-result')).toHaveText(/^1 day has no entry: .+ 1 of 3 entries does not fit: .+ 1 day is left out\.$/);
+  await card.getByRole('button', { name: 'Watch this' }).click();
+  await expect(card).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  const line = page.locator('.today-line', { hasText: 'Nobody collects' });
+  await expect(line).toHaveCount(1);
+
+  expect(await store(days([0, 'Kim'], [1, 'Kim'], [2, 'Alex'], [4, 'Alex']))).toBe(200);
+  await expect(line).toHaveCount(0, { timeout: 15_000 });
+  const settings = await openSetting(page, 'What must fit');
+  await expect(settings.locator('.routine-row').getByTestId('rule-result')).toHaveText('4 days, each with an entry, and all fit. 1 day is left out.');
+});
