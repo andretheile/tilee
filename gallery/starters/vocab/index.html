@@ -197,7 +197,8 @@
         own.stored = true;
         own.json = JSON.stringify(value);
         if (!own.seen.includes(own.json)) return;
-        pending = pending.filter((p) => p !== own);
+        // The ones before it are stored with it: left on top, the first answer to a card would undo the second.
+        pending = pending.slice(pending.indexOf(own) + 1);
         render();
       })
       .catch((err) => {

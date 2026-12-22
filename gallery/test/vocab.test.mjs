@@ -169,6 +169,34 @@ describe('the vocabulary starter on a board', () => {
     }
   });
 
+  it('keeps the last answer to a card answered twice, also when all of them come back at once', async (t) => {
+    const card = (id, box, due) => ({ id, front: id, back: id, box, due });
+    const data = { cards: [card('a', 1, '2026-11-25'), card('b', 2, '2026-11-27'), card('c', 3, '2026-11-28')] };
+    const board = await openBoard({ w: { html: renderStarter('vocab', 'en'), data, width: 277, height: 398 } });
+    if (!board) return t.skip('no Chromium');
+    const view = () => board.frame('w').evaluate(() => [document.getElementById('due').textContent, document.getElementById('deck').textContent]);
+    try {
+      // Held and let go together: the board tells the tile only of the last version, which holds every answer.
+      await board.shell(() => window.fakeShell.hold(true));
+      await board.frame('w').evaluate(async () => {
+        document.getElementById('start').click();
+        for (const said of ['no', 'yes', 'yes']) {
+          document.getElementById('show').click();
+          document.getElementById(said).click();
+          await new Promise((resolve) => setTimeout(resolve, 20));   // each answer a write of its own
+        }
+        document.getElementById('done').click();
+      });
+      assert.deepEqual(await view(), ['0', 'Next: 1 tomorrow · 3 cards']);
+      await until(async () => (await board.writes()).length === 3, { message: 'the answers sent' });
+      await board.shell(() => window.fakeShell.release());
+      assert.equal((await board.stored()).cards[0].due, '2026-11-29');
+      assert.deepEqual(await view(), ['0', 'Next: 1 tomorrow · 3 cards'], 'the first answer does not come back over the second');
+    } finally {
+      await board.close();
+    }
+  });
+
   it('adds a card that is due at once, and fits a long card into its tile and onto a phone', async (t) => {
     const long = 'die Nebenkostenabrechnung für das vergangene Kalenderjahr';
     const data = { cards: [{ id: 'a', front: long, back: 'the annual statement of service charges for last year, with what is still owed', box: 1, due: '2026-11-27' }] };
