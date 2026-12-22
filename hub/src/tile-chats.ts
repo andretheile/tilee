@@ -78,9 +78,9 @@ export class TileChatStore {
     this.#changed = options.changed ?? (() => {});
   }
 
-  /** The account's tile chats, oldest first. */
+  /** The account's tile chats, oldest first; two of the same millisecond in the order they were opened. */
   list(user: string): TileChatRow[] {
-    return (this.#db.prepare(`SELECT ${COLUMNS} FROM tile_chats WHERE user_id = ? ORDER BY created_at, widget`).all(user) as unknown as StoredRow[]).map(rowOf);
+    return (this.#db.prepare(`SELECT ${COLUMNS} FROM tile_chats WHERE user_id = ? ORDER BY created_at, rowid`).all(user) as unknown as StoredRow[]).map(rowOf);
   }
 
   get(user: string, widget: string): TileChatRow | null {
