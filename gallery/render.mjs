@@ -49,6 +49,7 @@ const MAX_STEP_TITLE = 80;
 // Limits of the hub's manifest check (hub/src/validate.ts) and of the gallery.
 const MAX_TITLE = 80;
 const MAX_DESCRIPTION = 500;
+const MAX_TAKES = 160;
 const MAX_COLUMNS = 12;
 const MAX_ROWS = 48;
 const IDEA_LIMITS = { title: 60, text: 120, ask: 300, needs: 120 };
@@ -292,7 +293,7 @@ const isInteger = (value, min, max) => Number.isInteger(value) && value >= min &
 export function checkStarterJson(raw, file = 'starter.json') {
   const bad = (message) => fail('invalid_starter', `${file}: ${message}`, file);
   if (!isObject(raw)) bad('must be an object');
-  const known = new Set(['version', 'size', 'dataVersion', 'tags', 'refresh', 'connect', 'setup', 'people', ...LANGUAGES]);
+  const known = new Set(['version', 'size', 'dataVersion', 'takes', 'tags', 'refresh', 'connect', 'setup', 'people', ...LANGUAGES]);
   for (const key of Object.keys(raw)) if (!known.has(key)) bad(`has an unknown field "${key}"`);
   if (!isInteger(raw.version, 1, 1_000_000)) bad('"version" must be a whole number from 1');
   if (!isObject(raw.size) || !isInteger(raw.size.w, 1, MAX_COLUMNS) || !isInteger(raw.size.h, 1, MAX_ROWS) || Object.keys(raw.size).length !== 2) {
@@ -302,6 +303,8 @@ export function checkStarterJson(raw, file = 'starter.json') {
   if (!Array.isArray(raw.tags) || raw.tags.length < 1 || raw.tags.length > 12 || !raw.tags.every((t) => typeof t === 'string' && /^[a-z0-9][a-z0-9-]{0,29}$/.test(t))) {
     bad('"tags" must be 1 to 12 words of lowercase letters, digits and hyphens');
   }
+  // What the assistant can put into the tile from a file or a picture: a line for the assistant, in English only.
+  if (raw.takes !== undefined && (typeof raw.takes !== 'string' || !raw.takes.trim() || [...raw.takes].length > MAX_TAKES || /[\u0000-\u001f\u007f]/.test(raw.takes))) bad(`"takes" must be one line of 1 to ${MAX_TAKES} characters, or left out`);
   // The word that the starter is made to know its people; it switches nothing on.
   if (raw.people !== undefined && raw.people !== true) bad('"people" must be true or left out');
   const secretsOk = (list) => list === undefined || (Array.isArray(list) && list.length >= 1 && list.length <= 10 && list.every((n) => typeof n === 'string' && SECRET_NAME.test(n)) && new Set(list).size === list.length);
@@ -454,6 +457,7 @@ export function starterWidgetJson(name, { appName = DEFAULT_APP_NAME, ...options
     version: 1,
     title: manifest[first].title,
     description: manifest[first].description,
+    ...(manifest.takes ? { takes: manifest.takes } : {}),
     size: { ...manifest.size },
     dataVersion: manifest.dataVersion,
   };
