@@ -149,6 +149,15 @@ export const de = {
   'Set password and sign in': 'Passwort festlegen und anmelden',
   // The panel beside the card (AuthLayout).
   'Small apps for you and the people around you, built by your own AI.': 'Kleine Apps für dich und die Menschen um dich herum, gebaut von deiner eigenen KI.',
+  'Bins go out tonight, and it’s Grandma’s birthday on Saturday.': 'Heute Abend muss der Müll raus, und am Samstag hat Oma Geburtstag.',
+  'To-do': 'Aufgaben',
+  'Call the landlord': 'Vermieterin anrufen',
+  'Book the train': 'Zug buchen',
+  'Buy a birthday card': 'Geburtstagskarte kaufen',
+  Weather: 'Wetter',
+  Sunny: 'Sonnig',
+  'Trip to Lisbon': 'Reise nach Lissabon',
+  'days to go': 'Tage noch',
   'Source on GitHub': 'Quellcode auf GitHub',
   'Gallery on GitHub': 'Galerie auf GitHub',
 
