@@ -142,7 +142,7 @@ export const helpDe: HelpWriter = (f) => {
       chats: {
         title: 'Die zwei Chats',
         body: p(
-          `${b(t('Chat'))} unten auf deinem Board öffnet den Chat. Er hat zwei Reiter, zwei Unterhaltungen mit deinem Agenten:`,
+          `${b(t('Chat'))} öffnet den Chat. Der Knopf ist oben auf deinem Board, auf dem Handy und bei manchem Aussehen am unteren Rand. Der Chat hat zwei Reiter, zwei Unterhaltungen mit deinem Agenten:`,
           list(
             `${b(t('Assistant'))} antwortet zu deinen Daten und deinem Tag und ändert nie deine Kacheln.`,
             `${b(t('Builder'))} ändert Kacheln, das Layout und das Aussehen und speichert jede Änderung.`,
