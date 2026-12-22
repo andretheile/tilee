@@ -12,10 +12,10 @@
 // hub keeps what was put away, the page's own problems too, so that it holds on every device.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { AGENT_LABELS, failureWords, folderOf, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type Ask, type BoardResponse, type Notice, type NoticeGroup } from '@tilee/hub/shared';
+import { AGENT_LABELS, failureWords, folderOf, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type Ask, type BoardResponse, type Notice, type NoticeGroup, type ProposedContents } from '@tilee/hub/shared';
 import { outcomeText } from '../ask-words.ts';
 import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
-import { fullTime, navigate, relativeTime, SETTINGS_ENTRY, useNow } from '../hooks.ts';
+import { fullTime, navigate, relativeTime, replaceSearch, SETTINGS_ENTRY, useNow, useSearch } from '../hooks.ts';
 import { formatDate, formatNumber, language, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
@@ -28,6 +28,7 @@ import { SharedFolderDialog } from './FolderShare.tsx';
 import { repairRule, uncheckedText } from './Fits.tsx';
 import { jobErrorText } from './Jobs.tsx';
 import { askProposal, failureText } from './Proposals.tsx';
+import { ProposedAnswers, proposedLine, ProposedLook, ProposedThings } from './Proposed.tsx';
 import { TermsDialog } from './Terms.tsx';
 import { joinAnd } from './Tile.tsx';
 import { TileRunDialog } from './TileRun.tsx';
@@ -56,6 +57,8 @@ interface Entry {
   /** A script's own words, under the sentence and in quotation marks. */
   quote: string | null;
   action: Action | null;
+  /** A change of a tile that the assistant proposes: what it does and its answers stand right here. */
+  proposed?: { made: ProposedContents; title: string; onLook: () => void };
   /** A question about a tile: its answers stand right here, each one press. */
   ask?: Ask;
   /** A second way beside `action`: a failing tile's repair, where something else is likelier to help. */
@@ -73,6 +76,7 @@ type PanelDialog =
   | { kind: 'playbook'; widget: string; title: string }
   | { kind: 'history'; widget: string; title: string }
   | { kind: 'terms' }
+  | { kind: 'proposed'; id: number }
   | { kind: 'asks'; widget: string; title: string }
   | { kind: 'stop-asks'; ask: Ask }
   | { kind: 'shared-folder'; owner: string; tiles: { ref: string; title: string }[]; name: string };
@@ -207,7 +211,7 @@ function describeFailing(notice: RefreshFailed, ctx: Context): Pick<Entry, 'sent
 }
 
 /** The words and the buttons of one of the hub's entries. */
-function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence' | 'action' | 'ask'> & { quote?: string | null; also?: Action | null; dismiss?: Entry['dismiss']; quiet?: boolean } {
+function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence' | 'action' | 'ask' | 'proposed'> & { quote?: string | null; also?: Action | null; dismiss?: Entry['dismiss']; quiet?: boolean } {
   const { board, state, client, now } = ctx;
   switch (notice.kind) {
     case 'routine-proposed': {
@@ -278,6 +282,17 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
               ? ctx.openDialog({ kind: 'tile-run', connectorId: runsAt.connectorId, connector: notice.connector, widget: notice.tile.widget, title })
               : openSettings('connectors'),
         },
+      };
+    }
+    case 'proposed-data': {
+      // As it stands by now, where the page has heard since.
+      const made = state.proposed?.proposed.find((one) => one.id === notice.proposed.id) ?? notice.proposed;
+      const title = tileTitle(board, notice.tile);
+      return {
+        title: t('A change of {tile} waits for your yes', { tile: title }),
+        sentence: proposedLine(made),
+        action: null,
+        proposed: { made, title, onLook: () => ctx.openDialog({ kind: 'proposed', id: made.id }) },
       };
     }
     case 'signin': {
@@ -705,6 +720,7 @@ function entriesOf(ctx: Context): Entry[] {
       also: words.also ?? null,
       quiet: words.quiet === true,
       ask: words.ask,
+      proposed: words.proposed,
       dismiss:
         words.dismiss ??
         (notice.dismissable
@@ -752,7 +768,9 @@ const SEEN_AFTER_MS = 1000;
 
 /**
  * The bell, the bar's second button, and the panel it opens. Without accounts it lists only what the
- * page knows: the hub keeps no notices there. A tile's mark opens it too (`noticesAsked`). The dialogs its buttons open stay when it closes.
+ * page knows: the hub keeps no notices there. A tile's mark opens it too (`noticesAsked`), and so does
+ * the address `/?notices`, which a notification on a device leads to (hub/src/device-waits.ts). The
+ * dialogs its buttons open stay when it closes.
  */
 export function NoticesBell({ board, state, client }: { board: BoardResponse; state: ClientState; client: BoardClient }) {
   const [open, setOpen] = useState(false);
@@ -769,6 +787,15 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
     asked.current = state.noticesAsked;
     setOpen(true);
   }, [state.noticesAsked]);
+  const search = useSearch();
+  useEffect(() => {
+    const params = new URLSearchParams(search);
+    if (!params.has('notices')) return;
+    // Opened once: a reload, or Back, does not open it again.
+    params.delete('notices');
+    replaceSearch(params.size > 0 ? `?${params}` : '');
+    setOpen(true);
+  }, [search]);
   useEffect(() => {
     if (open) void client.loadNotices();
   }, [open, client]);
@@ -828,6 +855,7 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
           contents={!['embed', 'site'].includes(board.widgets[dialog.widget]?.manifest.kind ?? '')}
         />
       )}
+      {dialog?.kind === 'proposed' && <ProposedLook id={dialog.id} client={client} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'terms' && <TermsDialog client={client} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shared-folder' && (
         <SharedFolderDialog owner={dialog.owner} tiles={dialog.tiles} name={dialog.name} board={board} state={state} client={client} onClose={() => setDialog(null)} />
@@ -996,8 +1024,21 @@ function NoticeItem({ entry, now, client, observe, onLeave }: { entry: Entry; no
           {entry.unread && <span className="sr-only">{t('Unread:')} </span>}
           {entry.title}
         </p>
-        {entry.sentence && <p className="notice-sentence">{entry.sentence}</p>}
+        {entry.sentence && <p className={entry.proposed ? 'notice-sentence notice-whole' : 'notice-sentence'}>{entry.sentence}</p>}
         {entry.quote && <p className="notice-sentence notice-quote">{entry.quote}</p>}
+        {entry.proposed && (
+          <div className="notice-proposed" data-proposed={entry.proposed.made.id} data-stands={entry.proposed.made.state}>
+            <ProposedThings made={entry.proposed.made} />
+            <ProposedAnswers
+              made={entry.proposed.made}
+              title={entry.proposed.title}
+              client={client}
+              onLook={entry.proposed.onLook}
+              // The chat opens on the request to read it again: on the board, where the chat is.
+              onDone={(what) => what === 'again' && (onLeave(), navigate('/'))}
+            />
+          </div>
+        )}
         {entry.ask && <AskAnswers ask={entry.ask} disabled={busy !== null} busy={busy} onAnswer={(answer) => void act(`answer:${answer}`, () => client.answerAsk(entry.ask!.id, answer))} />}
         {(entry.action || entry.also) && (
           <div className="notice-actions">

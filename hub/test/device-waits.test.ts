@@ -306,6 +306,7 @@ describe('the words are the bell’s', () => {
     tableGrant: 'table-grant',
     tileRunChanged: 'tile-run',
     tileRunWaits: 'tile-run',
+    proposedData: 'proposed-data',
     signinEnded: 'signin',
     signinSoon: 'signin',
     termsChanged: 'terms',

@@ -18,6 +18,7 @@ import { registerPublishIntake, registerSourceRoutes } from './publish-api.ts';
 import { registerChatRoutes } from './chat-api.ts';
 import { registerConnectRoutes } from './connect-api.ts';
 import { registerContentsRoutes } from './contents-api.ts';
+import { registerProposedRoutes } from './proposed-api.ts';
 import { registerQueryRoutes } from './db-api.ts';
 import { registerTablesAndKeptRoutes } from './tables-and-kept.ts';
 import { registerJobRoutes } from './jobs-api.ts';
@@ -190,6 +191,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerSharingRoutes(app, ctx, workspaceWriteRate);
   // What a tile's data was before, for its owner, and putting it back.
   registerContentsRoutes(app, ctx, workspaceWriteRate);
+  // What the assistant proposes to put into a tile, and the person's answer.
+  registerProposedRoutes(app, ctx, workspaceWriteRate);
   // A tile that knows its people.
   registerPeopleRoutes(app, ctx);
   // Questions to the people who have a tile.

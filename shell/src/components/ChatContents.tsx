@@ -8,8 +8,8 @@ import { parseWidgetRef, type RunContents } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { changeWords } from '../contents-words.ts';
 import { t } from '../i18n/index.ts';
-import { shownTitle } from '../tile-names.ts';
 import { HistoryIcon, SpinnerIcon } from './icons.tsx';
+import { contentsTitle } from './Proposed.tsx';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
 
 interface Props {
@@ -23,8 +23,7 @@ interface Props {
 
 export function ContentsChanged({ run, contents, client, state, online }: Props) {
   const [history, setHistory] = useState<string | null>(null);
-  const titleOf = (tile: string): string =>
-    shownTitle(state.board?.widgets[tile]?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === tile)?.manifest) ?? parseWidgetRef(tile)?.name ?? tile;
+  const titleOf = (tile: string): string => contentsTitle(state, tile);
   return (
     <div className="chat-next" role="group" aria-label={t('Changed contents')} data-testid="contents-changed" data-run={run}>
       {contents.map((one) => (

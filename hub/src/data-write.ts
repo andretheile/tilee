@@ -14,9 +14,9 @@
 // - What the data was before, kept so that the change can be undone (earlier-data.ts).
 //
 // writeValue() is the same for a write that has no body: the hub changes the data for somebody who
-// pressed something, such as putting earlier contents back (contents-api.ts). writeWithout() is what
-// both do in the end, and needs no request at all: its refusals are data, for a write that answers
-// none (item-write.ts).
+// pressed something, such as putting earlier contents back (contents-api.ts) or taking proposed ones over
+// (proposed-api.ts). writeWithout() is what both do in the end, and needs no request at all: its
+// refusals are data, for a write that answers none (item-write.ts).
 
 import type { Context } from 'hono';
 import { authEnded, type Env } from './auth.ts';
@@ -35,8 +35,8 @@ export interface ValueWrite<R> {
   widget: string;
   /** Who is recorded as the one who changed it: a person's id, or null for a script, an agent or a push. */
   by: string | null;
-  /** What writes (auth.ts, writerOfRequest), and what it puts back when it does (contents-api.ts). */
-  writer: Pick<DataWriter, 'kind' | 'run'> & { putBack?: { storedAt: string; dataVersion: number | null } };
+  /** What writes (auth.ts, writerOfRequest), and what it puts back when it does (contents-api.ts); `alone` for a write that is a change of its own (proposed-api.ts). */
+  writer: Pick<DataWriter, 'kind' | 'run' | 'alone'> & { putBack?: { storedAt: string; dataVersion: number | null } };
   /** The `updatedAt` the write is based on; undefined replaces whatever is there. */
   base?: string | null;
   /**

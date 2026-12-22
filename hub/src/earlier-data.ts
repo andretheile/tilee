@@ -13,7 +13,8 @@
 // - a script or another system replaces what a script or another system wrote: such data comes again
 //   by itself, and its copies (pictures, say) would fill the store; or
 // - the same person wrote just before (within BURST_GAP_MS, and BURST_MS in all), or the same run did
-//   whenever that was: the first contents stay, and their summary is made anew.
+//   whenever that was: the first contents stay, and their summary is made anew. A write that puts
+//   something back or takes over what was proposed is always a change of its own (`putBack`, `alone`).
 //
 // Limits: EARLIER_CONTENTS_PER_TILE per tile, EARLIER_CONTENTS_DAYS, and a budget per account; the
 // oldest go first. They do not count toward the account's data limit.
@@ -40,6 +41,8 @@ export interface DataWriter {
   dataVersion: number | null;
   /** The write puts earlier contents back: when those were stored. It stands for itself, never joined with another. */
   putBack?: string;
+  /** The write is one change of its own as well: never joined with the one before or after it. */
+  alone?: true;
 }
 
 /** Whoever nothing is known of. */
@@ -183,8 +186,9 @@ export function keepBefore(db: DatabaseSync, write: Replacing): void {
   const known = row !== undefined && previous !== undefined && row.updated_at === previous.updated_at ? row : null;
   const nobody = unnamed.get(widget);
 
+  const alone = writer.putBack !== undefined || writer.alone === true;
   const again = ((): boolean => {
-    if (!known || known.last_at === null || writer.putBack !== undefined || known.writer !== writer.kind) return false;
+    if (!known || known.last_at === null || alone || known.writer !== writer.kind) return false;
     if (writer.run !== null) return run !== null ? known.run === run : nobody?.run === writer.run && nobody.person === writer.person;
     if (writer.kind !== 'person' || writer.person === null) return false;
     if (by !== null ? known.by_id !== by : nobody?.person !== writer.person) return false;
@@ -197,7 +201,7 @@ export function keepBefore(db: DatabaseSync, write: Replacing): void {
       `INSERT INTO data_writers (widget, updated_at, writer, by_id, other, run, data_version, since, last_at, change_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (widget) DO UPDATE SET updated_at = excluded.updated_at, writer = excluded.writer, by_id = excluded.by_id, other = excluded.other, run = excluded.run,
          data_version = excluded.data_version, since = excluded.since, last_at = excluded.last_at, change_id = excluded.change_id`,
-    ).run(widget, updatedAt, writer.kind, by, Number(other), run, writer.dataVersion, since, writer.putBack === undefined ? at : null, change);
+    ).run(widget, updatedAt, writer.kind, by, Number(other), run, writer.dataVersion, since, alone ? null : at, change);
     if (other && by === null && writer.person !== null) unnamed.set(widget, { person: writer.person, run: writer.run });
     else unnamed.delete(widget);
   };
