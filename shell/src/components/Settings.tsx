@@ -50,8 +50,9 @@ import { canStayAwake, chooseWall, keepNight, readNight, type Night } from '../w
 import { screenHint } from './Wall.tsx';
 import { cannotText, levelName, levelText } from '../internet.ts';
 import { GRADIENTS } from './Backdrop.tsx';
+import { boardTitle } from './Chrome.tsx';
 import { CheckIcon, ExternalIcon, ImageIcon, PlugIcon, PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
-import { LookCards, lookText, VariantCards } from './StylePicker.tsx';
+import { LookCards, lookText, PatternCards, VariantCards } from './StylePicker.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
 
 /** The look is sent this long after the last change. */
@@ -365,6 +366,14 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
               </div>
               <p className="field-hint">{t('On a phone it is at the foot of the screen either way.')}</p>
             </div>
+          </section>
+        )}
+
+        {look.mosaic && (
+          <section className="settings-section">
+            <h4 className="settings-heading">{t('Pattern')}</h4>
+            <PatternCards theme={draft} boardName={boardTitle(board?.board.title ?? '')} onPick={(pattern) => set({ pattern })} />
+            <p className="field-hint">{t('It fills the middle of the top bar and the free places between your tiles.')}</p>
           </section>
         )}
 

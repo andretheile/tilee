@@ -1,16 +1,18 @@
-// The looks as cards, each with a small board drawn in the look itself, and the ready-made variants of
-// one look as smaller cards. A set of cards is one radio group. Each is a button of its own, so that the
-// arrow keys, which would change the board at every step and drop an accent or a font chosen before,
-// choose nothing. The question at the start (ChooseLook.tsx) shows the same looks.
+// The looks as cards, each with a small board drawn in the look itself, and as smaller cards the
+// ready-made variants of one look and the patterns of a look that has one. A set of cards is one radio
+// group. Each is a button of its own, so that the arrow keys, which would change the board at every step
+// and drop an accent or a font chosen before, choose nothing. The question at the start
+// (ChooseLook.tsx) shows the same looks.
 
-import { useEffect } from 'react';
-import { lookTones, STYLE_LOOKS, THEME_STYLES, themeCssVariables, themeScheme, variantsOf, type ThemeFile, type ThemeStyle, type ThemeVariant } from '@tilee/hub/shared';
+import { useEffect, type ReactNode } from 'react';
+import { lookTones, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeCssVariables, themeScheme, variantsOf, type ThemeFile, type ThemePattern, type ThemeStyle, type ThemeVariant } from '@tilee/hub/shared';
 import { prefersDark } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { drawnTheme } from '../lite.ts';
 import { lookFonts } from '../looks/fonts.ts';
 import { chosenVariant, lookStyle } from '../theme-file.ts';
 import { CheckIcon } from './icons.tsx';
+import { Ornament } from './Ornament.tsx';
 
 interface LookText {
   name: () => string;
@@ -57,6 +59,14 @@ const VARIANT_NAMES: Record<ThemeVariant, () => string> = {
   blue: () => t('Blue'),
 };
 
+const PATTERN_NAMES: Record<ThemePattern, () => string> = {
+  arches: () => t('Arches'),
+  leaves: () => t('Leaves'),
+  diamonds: () => t('Diamonds'),
+  checks: () => t('Chequered'),
+  none: () => t('No pattern'),
+};
+
 const LOOKS = THEME_STYLES.filter((style): style is Look => !STYLE_LOOKS[style].variantOf);
 
 /** What the settings and the question at the start call the look of a theme. */
@@ -68,7 +78,11 @@ export function LookCards({ theme, label, onPick }: { theme: ThemeFile; label: s
     <div className="style-cards" role="radiogroup" aria-label={label}>
       {LOOKS.map((style) => {
         const { name, text } = LOOK_TEXT[style];
-        return <StyleCard key={style} drawn={{ style }} name={name()} text={text()} selected={lookStyle(theme) === style} theme={theme} onPick={() => onPick(style)} />;
+        return (
+          <StyleCard key={style} name={name()} text={text()} selected={lookStyle(theme) === style} onPick={() => onPick(style)}>
+            <StyleSample drawn={{ style }} theme={theme} />
+          </StyleCard>
+        );
       })}
     </div>
   );
@@ -83,24 +97,37 @@ export function VariantCards({ theme, onPick }: { theme: ThemeFile; onPick: (var
       {[undefined, ...variantsOf(style)].map((variant) => (
         <StyleCard
           key={variant ?? ''}
-          drawn={{ style, variant }}
           name={variant ? VARIANT_NAMES[variant]() : (lookText(theme).own?.() ?? lookText(theme).name())}
           selected={chosen === variant}
-          theme={theme}
           onPick={() => onPick(variant)}
-        />
+        >
+          <StyleSample drawn={{ style, variant }} theme={theme} />
+        </StyleCard>
       ))}
     </div>
   );
 }
 
-type Drawn = Pick<ThemeFile, 'style' | 'variant'>;
+/** The patterns of the look that shows, each a piece in the board's own colours: the one from the board's name first, no pattern last. */
+export function PatternCards({ theme, boardName, onPick }: { theme: ThemeFile; boardName: string; onPick: (pattern: ThemePattern | undefined) => void }) {
+  return (
+    <div className="style-cards style-cards-small" role="radiogroup" aria-label={t('Pattern')}>
+      {[undefined, ...THEME_PATTERNS].map((pattern) => (
+        <StyleCard key={pattern ?? ''} name={pattern ? PATTERN_NAMES[pattern]() : t('From your board’s name')} selected={theme.pattern === pattern} onPick={() => onPick(pattern)}>
+          <span className="style-sample style-pattern" aria-hidden="true">
+            <Ornament mosaic={pattern ?? 'name'} name={boardName} x={3} y={-1} columns={4} rows={2} />
+          </span>
+        </StyleCard>
+      ))}
+    </div>
+  );
+}
 
 /** A press on the one that shows changes nothing: what the person adjusted stays. */
-function StyleCard({ drawn, name, text, selected, theme, onPick }: { drawn: Drawn; name: string; text?: string; selected: boolean; theme: ThemeFile; onPick: () => void }) {
+function StyleCard({ name, text, selected, onPick, children }: { name: string; text?: string; selected: boolean; onPick: () => void; children: ReactNode }) {
   return (
     <button type="button" role="radio" aria-checked={selected} className="style-card" onClick={selected ? undefined : onPick} aria-label={text === undefined ? name : t('{style}: {text}', { style: name, text })}>
-      <StyleSample drawn={drawn} theme={theme} />
+      {children}
       <span className="style-name">
         {selected && <CheckIcon size={11} />}
         {name}
@@ -115,7 +142,7 @@ function StyleCard({ drawn, name, text, selected, theme, onPick }: { drawn: Draw
  * a tile with a figure, one with rows to tick. A look changes the drawing in its own stylesheet
  * (`.style-sample[data-sample='<key>']`).
  */
-function StyleSample({ drawn: { style, variant }, theme }: { drawn: Drawn; theme: ThemeFile }) {
+function StyleSample({ drawn: { style, variant }, theme }: { drawn: Pick<ThemeFile, 'style' | 'variant'>; theme: ThemeFile }) {
   const sample: ThemeFile = { ...theme, style, variant, palette: undefined, accent: undefined, radius: undefined, font: undefined, background: { kind: 'none' }, tileOpacity: 1 };
   const look = drawnTheme(sample, themeScheme(sample, prefersDark()) === 'dark');
   useEffect(() => void lookFonts(style), [style]);

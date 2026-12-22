@@ -12,6 +12,7 @@ Every field is optional. A file that names a `style` keeps that style's look: a 
 | `variant` | A ready-made variant of the look, in other colours: of `day` it is `calm` ("First version"), `atelier`, `clean`, `paper`, `soft` or `neon` (these have their own corners and font too), of `lines` `mint`, `butter`, `sky` or `stone`, of `terminal` `green`, `amber` or `blue`. Leave it out for the look's own; the other looks have none |
 | `today` | `headline` or `card`: Today as the board's headline or on a card above the tiles. Only for `day` |
 | `chat` | `bar` or `float`: the button of the chat at the top or floating at the lower right. Only for `day` and the styles from before; on a phone it is at the foot of the screen either way |
+| `pattern` | `arches`, `leaves`, `diamonds`, `checks` or `none`: another pattern in the top bar and in the free places between the tiles, or none. Only for `glaze`. Leave it out for the one made from the board's name |
 | `palette` | A colour plate: `travertine`, `alabaster`, `linen`, `sage`, `slate` or `clay`. It replaces the style's colours for light and dark with one of this fixed list; there are no other colours. Leave it out for the style's own |
 | `accent` | A hex colour such as `"#c44628"`. Most styles use a shade of it that stays readable, so what shows can be a little darker or lighter |
 | `radius` | Corner radius, 0 to 24 |
@@ -21,7 +22,7 @@ Every field is optional. A file that names a `style` keeps that style's look: a 
 | `background` | `{ "kind": "none" }`, `{ "kind": "gradient", "preset": "travertine" }` (presets: `travertine`, `terracotta`, `moss`, `mist`, `ember`, `meadow`, `dusk`, `aurora`) or `{ "kind": "image" }` (the user's own picture, which the user uploads on the board page). Gradient and image take optional `dim` 0 to 0.7 and `blur` 0 to 24 |
 | `tileOpacity` | 0.6 to 1: how solid tiles are over a background |
 
-On the board page the user picks a look and adjusts it in the section below it. Choosing a look leaves out `variant`, `today`, `chat`, `palette`, `accent`, `radius` and `font`, so that the look's own apply, and choosing a variant leaves out the last four; keep that when the user asks for one.
+On the board page the user picks a look and adjusts it in the section below it. Choosing a look leaves out `variant`, `today`, `chat`, `pattern`, `palette`, `accent`, `radius` and `font`, so that the look's own apply, and choosing a variant leaves out the last four; keep that when the user asks for one.
 
 A look brings some of these fields itself, and what the file holds of them shows again with another look but changes nothing meanwhile:
 

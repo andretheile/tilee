@@ -1362,7 +1362,7 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
   const quiet = useQuiet();
   const collapsing = collapse !== null && !arranging;
   const isCollapsed = (entry: PinnedEntry) => collapsing && !isFolder(entry) && (entry.collapsed ?? quiet(entry.widget));
-  const { mosaic } = STYLE_LOOKS[tokens.style];
+  const { mosaic } = useLook(tokens);
   // The day's rectangle at the top left, where the look has it in the grid.
   const beside = useSyncExternalStore(subscribeBeside, () => window.matchMedia(DAY_BESIDE).matches);
   const [dayRows, setDayRows] = useState(DAY_ROWS_LEAST);
@@ -1488,7 +1488,7 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
         })}
         {open.map(({ x, y, w, h }) =>
           w > 1 ? (
-            <Ornament key={`open:${x}:${y}`} name={boardTitle(board.board.title)} x={x} y={y} columns={w} rows={h} style={{ gridColumn: `${x + 1} / span ${w}`, gridRow: `${y + 1} / span ${h}` }} />
+            <Ornament key={`open:${x}:${y}`} mosaic={mosaic} name={boardTitle(board.board.title)} x={x} y={y} columns={w} rows={h} style={{ gridColumn: `${x + 1} / span ${w}`, gridRow: `${y + 1} / span ${h}` }} />
           ) : (
             <div key={`open:${x}:${y}`} className="open-place" aria-hidden="true" style={{ gridColumn: `${x + 1} / span ${w}`, gridRow: `${y + 1} / span ${h}` }} />
           ),
