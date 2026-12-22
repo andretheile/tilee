@@ -5,7 +5,8 @@
 
 import { describe, expect, it } from 'vitest';
 import type { NoteEntry, NotesOutline } from '../src/shared/types.ts';
-import { aboutHealth, around, atRest, knownPages, lineOf, newestPage, pageKey, ring, showsAtRest, sky, SKY_FEW, SKY_MOST, SKY_NAMED, smallAround } from '../../shell/src/memory-map.ts';
+import { aboutHealth } from '../../shell/src/health-words.ts';
+import { around, atRest, knownPages, lineOf, newestPage, pageKey, ring, showsAtRest, sky, SKY_FEW, SKY_MOST, SKY_NAMED, smallAround } from '../../shell/src/memory-map.ts';
 
 type Link = [to: string, why?: string, needs?: boolean];
 const entry = (path: string, links: Link[] = [], more: Partial<NoteEntry> = {}): NoteEntry => ({
@@ -172,10 +173,25 @@ describe('what stands on the board at rest', () => {
 
   it('knows words of health in both languages, also inside a German one, and lets everyday words pass', () => {
     for (const text of [
-      'Hurts from about 8 km on', 'Takes insulin at night', 'Has been ill since Monday', 'Therapy on Tuesdays', 'Is pregnant', 'Allergic to nuts',
-      'Hat Zahnschmerzen', 'Termin beim Kinderarzt', 'Nimmt Medikamente', 'Ist krankgeschrieben', 'Reha bis März', 'Heuschnupfenallergie', 'Rückenschmerzen seit Mai',
+      'Hurts from about 8 km on', 'Takes insulin at night', 'Has been ill since Monday', 'Therapy on Tuesdays', 'Is pregnant', 'Allergic to nuts', 'In pain at night',
+      'Dentist on Monday', 'Has ADHD', 'Is on the autism spectrum', 'HIV-positive since 2019', 'Epilepsy, no flashing lights', 'Dementia, so call twice', 'Alzheimer’s', 'Parkinson’s', 'Had a stroke in May', 'Had a heart attack',
+      'Spoke of suicide', 'After the miscarriage', 'Has Covid-19 again', 'Rheumatism', 'Arthritis in both hands', 'Eczema on the arms', 'Uses a wheelchair', 'Burn-out last year', 'Counselling on Fridays', 'The gynaecologist',
+      'Oncology, ward 3', 'Cardiologist in March', 'X-ray on Tuesday', 'MRI at nine', 'The second IVF', 'An eating disorder', 'Is bipolar', 'PTSD', 'Sober for two years', 'Out of rehab', 'The midwife comes at ten', 'Menopause',
+      'A cough at night', 'On crutches', 'Slipped disc', 'Dialysis three times a week', 'Broke his left arm', 'Twisted her ankle', 'In a cast until June', 'Lost weight', 'Blood pressure', 'Deaf in one ear', 'A lump',
     ]) expect(aboutHealth(text), text).toBe(true);
-    for (const text of ['Swimming is on Thursdays now', 'Illustrations for the book', 'Wohnt in Lindau', 'Sucht eine Wohnung', 'Fährt mit dem Rad zur Arbeit', 'A flat in Hamburg', 'Kurs am Donnerstag', 'Prefers trains']) expect(aboutHealth(text), text).toBe(false);
+    for (const text of [
+      'Hat Zahnschmerzen', 'Termin beim Kinderarzt', 'Nimmt Medikamente', 'Ist krankgeschrieben', 'Reha bis März', 'Heuschnupfenallergie', 'Rückenschmerzen seit Mai',
+      'Zahnarzt am Montag', 'Hat ADHS', 'Autistisch', 'HIV-positiv', 'Epilepsie', 'Demenz im frühen Stadium', 'Ist dement', 'Alzheimer', 'Hatte einen Schlaganfall', 'Herzinfarkt im Mai', 'Suizid des Bruders', 'Nach der Fehlgeburt',
+      'Hat Corona', 'Rheuma', 'Arthrose im Finger', 'Neurodermitis', 'Sitzt im Rollstuhl', 'Burn-out', 'Gynäkologin', 'Onkologie, Station 3', 'Kardiologe im März', 'Zum Röntgen', 'Wird geröntgt', 'MRT-Termin um neun', 'Kinderwunsch',
+      'Essstörung', 'Magersucht', 'Bipolar', 'PTBS', 'Im Entzug', 'Die Hebamme kommt um zehn', 'In den Wechseljahren', 'Husten in der Nacht', 'Reizhusten', 'Der Gips kommt ab', 'Geht an Krücken', 'Bandscheibe', 'Dialyse',
+      'Knie-OP', 'Dr. Weber um acht', 'Der Rücken tut weh', 'Nimmt Antibiotika', 'Weisheitszähne', 'Reizdarmsyndrom', 'Hausaerztin', 'Roentgen am Dienstag', 'Wiegt 92 Kilo', 'Gehirnerschütterung', 'Gelähmt seit dem Unfall',
+    ]) expect(aboutHealth(text), text).toBe(true);
+    for (const text of [
+      'Swimming is on Thursdays now', 'Illustrations for the book', 'A flat in Hamburg', 'Prefers trains', 'Too cold for the lake', 'Paints on Sundays', 'The nursery closes at four', 'The radiator is loud', 'Moved to Liverpool',
+      'Swim trunks', 'The bees have two hives', 'The coronation on television', 'A chronicle of the family', 'The broken handle of the door', 'Magenta curtains', 'Has two jobs',
+      'Wohnt in Lindau', 'Sucht eine Wohnung', 'Fährt mit dem Rad zur Arbeit', 'Kurs am Donnerstag', 'Übersicht der Termine', 'Besuch in Darmstadt', 'Trinkt gern Schwarztee', 'Das Rezept für den Kuchen', 'Der Inhalt der Kiste',
+      'Füttert die Tauben', 'Ein wunderbarer Tag', 'Dementsprechend früh', 'Die Überweisung für die Miete', 'Geht zum Schuster', 'Kooperation mit dem Chor', 'Mag keine Mandeln', 'Dauert 2 Std.', 'Pilze sammeln', 'Als Lehrerin in Ulm',
+    ]) expect(aboutHealth(text), text).toBe(false);
   });
 
   it('says the newest note that may be said: not somebody else’s, not about health, and none where there is no such one', () => {

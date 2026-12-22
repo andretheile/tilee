@@ -9,6 +9,7 @@
 // It knows nothing of the page, so the hub's tests can ask it.
 
 import type { NoteFactShown, NotePageShown, NotesOutline, PageKind } from '@tilee/hub/shared';
+import { aboutHealth } from './health-words.ts';
 
 /** Whose notes: the key of a tile or a folder, or null for the board's assistant. */
 export type SetKey = string | null;
@@ -284,32 +285,6 @@ function placed(pages: Pages, chosen: readonly KnownPage[], named: readonly Know
 }
 
 // --- at rest ----------------------------------------------------------------------------------
-
-/**
- * Beginnings of words that are about somebody's health, in the languages of the page. It decides only
- * what a tile says at rest, where one word too many costs a line and one too few tells a visitor.
- */
-const HEALTH = [
-  // English
-  'aching', 'addict', 'allerg', 'antibiotic', 'anxi', 'asthma', 'blood', 'burnout', 'cancer', 'chemo', 'clinic', 'depress', 'diabet', 'diagnos', 'disab', 'disease', 'doctor', 'fever',
-  'headache', 'health', 'hospital', 'hurt', 'illness', 'infect', 'injur', 'insulin', 'knee', 'medic', 'migraine', 'nurse', 'operat', 'pain', 'patient', 'physio', 'pregnan', 'prescri',
-  'psych', 'rehab', 'sick', 'surgeon', 'surgery', 'surgical', 'symptom', 'tablet', 'therap', 'treatment', 'tumor', 'tumour', 'vaccin', 'virus', 'vomit', 'wound',
-  // German
-  'arzt', 'ärzt', 'arznei', 'attest', 'behinder', 'beschwerde', 'blut', 'chirurg', 'depri', 'diät', 'entzünd', 'erkält', 'erkrank', 'fieber', 'gebroch', 'geschwollen', 'gesund', 'grippe', 'hausarzt', 'impf', 'infekt',
-  'klinik', 'knie', 'kopfweh', 'krank', 'krebs', 'medikament', 'migräne', 'narkose', 'panik', 'pflege', 'physio', 'praxis', 'psych', 'rezeptpflicht', 'schmerz', 'schwanger', 'spritze', 'suchtb', 'suchtk', 'süchtig', 'symptom', 'tablette',
-  'therap', 'trauma', 'übel', 'unverträg', 'verletz', 'zahnarzt', 'zucker', 'zyklus',
-];
-/** Whole words, which many harmless ones begin with: "ill" and "illustration", "Kur" and "Kurs". */
-const HEALTH_WORDS = new Set(['ache', 'aches', 'diet', 'diets', 'dose', 'doses', 'flu', 'ill', 'kur', 'period', 'periods', 'pill', 'pills', 'reha']);
-/** Parts of a word, wherever they stand in it: "Zahnschmerzen", "Kinderarzt". */
-const HEALTH_PARTS = ['schmerz', 'arzt', 'ärzt', 'krank', 'medikament', 'therap', 'entzünd', 'klinik', 'allerg', 'operation', 'impf', 'unverträg'];
-
-export function aboutHealth(text: string): boolean {
-  for (const word of text.toLowerCase().match(/\p{L}+/gu) ?? []) {
-    if (HEALTH_WORDS.has(word) || HEALTH.some((start) => word.startsWith(start)) || HEALTH_PARTS.some((part) => word.includes(part))) return true;
-  }
-  return false;
-}
 
 /** What may stand on the board at rest: not about health, and not all of it somebody else's words. */
 export const showsAtRest = (page: KnownPage): boolean => !aboutHealth(`${page.title} ${page.about}`) && (page.others === 0 || page.others < page.facts);
