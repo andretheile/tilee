@@ -2,7 +2,8 @@
 // page's quiet link, /gallery with the starters and the followed galleries' ideas, each live with its
 // made-up example, the word search filtered in the page (no request to the hub's search), and "Sign up
 // to take it", which leads through the sign-up to the person's own gallery with that card marked; in
-// German in German. On a hub of invitations /gallery is the sign-in page, without the link.
+// German in German. On a hub of invitations /gallery is the sign-in page, without the link. "Try it"
+// opens a tile whole, with its fields.
 
 import { codeOf, newBrowserContext, nthMail, startMailHub } from '../support/mail.ts';
 import { expect, PASSWORD, test, uniqueHandle } from '../support/server.ts';
@@ -116,4 +117,39 @@ test('on a hub of invitations /gallery is the sign-in page, and the sign-in page
   await expect(page.locator('article.gallery-card')).toHaveCount(0);
   const list = await page.evaluate(async () => (await fetch('/api/visitors/gallery')).status);
   expect(list).toBe(404);
+});
+
+test('"Try it" in the visitor\'s gallery opens the tile whole: milk is added to the shopping list and ticked, and nothing is sent', async ({ browser }) => {
+  const mail = await startMailHub({ env: { REGISTRATION: 'open', WORKSPACE_MODE: 'byo' } });
+  const context = await newBrowserContext(browser, mail.server);
+  try {
+    const page = await context.newPage();
+    await page.goto('/gallery');
+    const shopping = page.locator('article.gallery-card[data-entry="st_shopping"]');
+    await shopping.scrollIntoViewIfNeeded();
+    const tile = shopping.frameLocator('iframe');
+    // At rest its cover, as on a board: no field.
+    await expect(tile.getByRole('checkbox').first()).toBeVisible();
+    await expect(tile.getByRole('textbox', { name: 'New item' })).toBeHidden();
+    const writes: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() !== 'GET') writes.push(request.url());
+    });
+    await shopping.getByRole('button', { name: 'Try it: Shopping list' }).click();
+    await tile.getByRole('textbox', { name: 'New item' }).click();
+    await page.keyboard.type('Milk');
+    await page.keyboard.press('Enter');
+    const milk = tile.getByRole('checkbox', { name: 'Milk', exact: true });
+    await milk.click();
+    await expect(milk).toHaveAttribute('aria-checked', 'true');
+    // Done, it stays open with what was tried in it.
+    await shopping.getByRole('button', { name: 'Done trying: Shopping list' }).click();
+    await expect(shopping.locator('iframe')).toHaveAttribute('inert', '');
+    await expect(milk).toHaveAttribute('aria-checked', 'true');
+    await fitsWidth(page);
+    expect(writes).toEqual([]);
+  } finally {
+    await context.close();
+    await mail.stop();
+  }
 });

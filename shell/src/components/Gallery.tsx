@@ -519,6 +519,7 @@ export function CardFace({ entry, titleId, live, example, tokens, observe, onSta
             onStale={onStale}
             tryIn={trySlot}
           />
+            opens
         ) : (
           <div className="gallery-plain" aria-hidden="true">
             <span>{entry.title}</span>
