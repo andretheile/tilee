@@ -163,7 +163,16 @@ test('on a small phone with the largest text the status line holds the date and 
   await page.goto('/');
   const cut = (part: string) => page.locator(`.board-bar ${part}`).evaluate((el) => el.scrollWidth - el.clientWidth);
   await expect(page.locator('.board-date')).toHaveText('Donnerstag, 24. September');
+  await page.evaluate(() => document.fonts.ready);
   expect(await cut('.board-date')).toBeLessThanOrEqual(0);
+  // Until the look's own font has come, the wider one of the device stands in: whole then too.
+  await page.route('**/*.woff2', (route) => route.abort());
+  await page.reload();
+  await expect(page.locator('.board-date')).toHaveText('Donnerstag, 24. September');
+  expect(await page.evaluate(() => [...document.fonts].some((font) => font.status === 'loaded'))).toBe(false);
+  expect(await cut('.board-date')).toBeLessThanOrEqual(0);
+  await page.unroute('**/*.woff2');
+  await page.reload();
   const bar = await box(page, '.board-bar');
   for (const part of ['.add-tile-button', '.notices-button', '.account-button']) {
     const own = await box(page, `.board-bar ${part}`);

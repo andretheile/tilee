@@ -225,11 +225,12 @@
     max-width: 100%;
   }
 
-  /* As large as its longest day (25 signs) has room beside the three buttons, so that large text cuts none off. */
+  /* As large as its longest day (25 signs) has room beside the three buttons, so that large text cuts none off:
+     25 times the 0.6 em of the device's own monospace font, which stands in until the look's has come. */
   :root[data-style='terminal'] .board-bar .board-date {
     max-width: 100%;
     overflow: hidden;
-    font-size: clamp(12px / var(--fs), (100vw - 2 * var(--pad) - 3 * 48px) / var(--fs) / 14.4, var(--fs-m));
+    font-size: clamp(12px / var(--fs), (100vw - 2 * var(--pad) - 3 * 48px) / var(--fs) / 15.2, var(--fs-m));
     text-overflow: ellipsis;
   }
 
