@@ -461,8 +461,6 @@ interface AccountMenuProps {
   client: BoardClient;
   /** What belongs to the page the bar is on (Arrange, a folder's Rename…), first. */
   page?: readonly MoreEntry[];
-  /** The places besides the help: the gallery, Shared with me. */
-  places?: readonly MoreEntry[];
   /** Opens the settings window. */
   onSettings?: () => void;
   /** Shows the First steps card on the board; only on the person's own board. */
@@ -473,10 +471,10 @@ interface AccountMenuProps {
 
 /**
  * The bar's one menu, behind the person's initials (or, on a board without accounts, a "…"): what
- * belongs to the page, then the places, then the person, in groups with a hairline between them.
+ * belongs to the page, then the help, then the person, in groups with a hairline between them.
  * Arrow up and down, Home and End move through the entries; Escape gives the focus back to the button.
  */
-export function AccountMenu({ user, me, client, page = [], places = [], onSettings, onFirstSteps, actor = null }: AccountMenuProps) {
+export function AccountMenu({ user, me, client, page = [], onSettings, onFirstSteps, actor = null }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -521,7 +519,7 @@ export function AccountMenu({ user, me, client, page = [], places = [], onSettin
             },
           },
         ];
-  const groups = [page, [...places, help, ...steps], person].filter((group) => group.length > 0);
+  const groups = [page, [help, ...steps], person].filter((group) => group.length > 0);
   const label = name === null ? t('More') : actor ? t('Account: {name}, a page account (you are {actor})', { name, actor: actor.name }) : t('Account: {name}', { name });
   return (
     <div className="account">

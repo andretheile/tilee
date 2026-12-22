@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  folderOf,
   hasPinnedWidget,
   isFolder,
   parseWidgetRef,
@@ -20,6 +19,7 @@ import {
   type WidgetRoutine,
 } from '@tilee/hub/shared';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState, type WriteHow } from '../client.ts';
+import { changeRequest } from '../gallery.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { initials } from './people.ts';
@@ -101,8 +101,8 @@ interface TileProps {
   /** The board lives on the hub: a tile that needs a workspace says so. */
   onHub?: boolean;
   /**
-   * The board's commands in its menu: where it stands (into a folder, out of one, its folder's cover),
-   * and arranging the page it is on, wherever the board can be arranged.
+   * The board's commands in its menu: where it stands (into a folder, out of one, its folder's cover,
+   * off the board), and arranging the page it is on, wherever the board can be arranged.
    */
   places?: readonly TileMenuEntry[];
   /** In its sheet: its size, as large as the window or not. */
@@ -186,6 +186,8 @@ export interface FolderCoverOf {
   foot: React.ReactNode;
   /** Which of its tiles others changed, in place of the cover tile's own line. */
   news: React.ReactNode;
+  /** The folder's own menu, in place of the cover tile's, which the tile has in its folder. */
+  menu: React.ReactNode;
   wrong?: boolean;
 }
 
@@ -368,15 +370,22 @@ export function Tile(props: TileProps) {
 }
 
 /**
- * The tile menu's way into the chat about a tile: a tile of the person's standing on the board has one,
- * and a folder's cover opens the folder's; a tile inside a folder talks in the folder's chat, which the
- * folder's page offers.
+ * The tile menu's way into the chat about a tile: a tile of the person's standing on the board has one;
+ * a tile inside a folder talks in the folder's chat, which the folder's own menu offers.
  */
-function chatAbout(board: BoardResponse, client: BoardClient, name: string, cover: boolean, title: string): (() => void) | undefined {
+function chatAbout(board: BoardResponse, client: BoardClient, name: string, title: string): (() => void) | undefined {
   if (board.mode !== 'server') return undefined;
-  const pinned = board.board.pinned;
-  const key = cover ? (folderOf(pinned, name)?.folder ?? null) : pinned.some((entry) => !isFolder(entry) && entry.widget === name) ? name : null;
-  return key ? chatAboutRun(client, key, title) : undefined;
+  return board.board.pinned.some((entry) => !isFolder(entry) && entry.widget === name) ? chatAboutRun(client, name, title) : undefined;
+}
+
+/**
+ * "Change this tile…": the chat at the builder, with the request for this tile begun in its field and
+ * nothing sent. On the owner's draft board, where there is a builder to ask: not on a board that lives
+ * on the hub, nor where an administrator switched it off.
+ */
+function changeTile(board: BoardResponse, client: BoardClient, name: string, onHub: boolean): (() => void) | undefined {
+  if (board.mode !== 'server' || (board.view ?? 'draft') !== 'draft' || onHub || client.getState().noBuilder) return undefined;
+  return () => client.tellBuilder(changeRequest(name));
 }
 
 /**
@@ -509,6 +518,8 @@ function OwnTile({
           titleId={titleId}
           folder={folderCover !== undefined}
           collapse={collapse}
+          // One that cannot be shown can be repaired and taken off all the same.
+          menu={folderCover ? folderCover.menu : <TileMenu title={name} onChange={missing ? undefined : changeTile(board, client, name, onHub === true)} places={places} />}
         />
         {folderCover?.news}
         <div className="tile-body" data-fit={zone === 'pinned' ? 'card' : undefined} inert={collapsed}>
@@ -595,7 +606,9 @@ function OwnTile({
         collapse={collapse}
         quiet={quiet}
         menu={
-          server && (
+          folderCover ? (
+            folderCover.menu
+          ) : server && (
             <TileMenu
               title={displayTitle}
               notes={notes}
@@ -619,7 +632,8 @@ function OwnTile({
                       }
                     : undefined
               }
-              onChat={chatAbout(board, client, name, folderCover !== undefined, displayTitle)}
+              onChat={chatAbout(board, client, name, displayTitle)}
+              onChange={changeTile(board, client, name, onHub === true)}
               onShare={onShare ? () => onShare(name) : undefined}
               onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined}
               phone={phoneSwitch(board, name, client, embed !== undefined || site !== undefined)}
@@ -939,7 +953,7 @@ export function SharedTile({
         full={full}
         collapse={collapse}
         quiet={quiet}
-        menu={<TileMenu title={folderCover?.name ?? title} site={site?.public ?? undefined} onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined} phone={phone} news={news} places={places} />}
+        menu={folderCover ? folderCover.menu : <TileMenu title={title} site={site?.public ?? undefined} onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined} phone={phone} news={news} places={places} />}
       >
         {embed && <EmbedNote embed={embed} />}
         {place}
@@ -1046,7 +1060,7 @@ function NotSharedTile({
         titleId={titleId}
         folder={folderCover !== undefined}
         collapse={collapse}
-        menu={<TileMenu title={title} places={places} />}
+        menu={folderCover ? folderCover.menu : <TileMenu title={title} places={places} />}
       />
       {folderCover?.news}
       <div className="tile-body" data-fit={zone === 'pinned' ? 'card' : undefined} inert={collapsed}>

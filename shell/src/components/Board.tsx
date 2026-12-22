@@ -12,6 +12,7 @@ import {
   folderOf,
   folderTiles,
   GRID_ROW_HEIGHT,
+  hasPinnedWidget,
   isFolder,
   parseWidgetRef,
   phoneOrder,
@@ -30,9 +31,10 @@ import {
   type ThemeTokens,
 } from '@tilee/hub/shared';
 import { cameByKey, focusByPage } from '../focus.ts';
-import { addToFolder, dissolved, withCollapsed, folderKeyFor, moveIntoFolder, newFolderWith, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../folders.ts';
-import { lastOnPhone, movedOnPhone } from '../layout.ts';
+import { addToFolder, dissolved, withCollapsed, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../folders.ts';
+import { movedOnPhone } from '../layout.ts';
 import { useQuiet } from '../collapse.ts';
+import { useNewTiles } from '../show-new-tiles.ts';
 import { canReach, editWaits, errorSentence, type BoardClient, type ClientState, type TodayHidden, type TriggerState } from '../client.ts';
 import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
 import { boardSheetOf, closeFolder, closeSheet, folderOfPath, folderPageOf, isFullSearch, openFolder, openFromToday, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
@@ -42,7 +44,7 @@ import { noBuilderSentence } from '../i18n/errors.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
 import { ArrangeBar, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
-import { chatAboutEntry, useChatDock } from './Chat.tsx';
+import { chatAboutRun, useChatDock } from './Chat.tsx';
 import { TodayLineItem, type TodayLine } from './TodayLine.tsx';
 import { boardTitle, EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
@@ -55,10 +57,11 @@ import { FolderShareDialog, folderAudience, ShareLikeFolderDialog } from './Fold
 import { useSharing } from './ShareDialog.tsx';
 import { Tile, TileLine, tileWrong } from './Tile.tsx';
 import { FolderNewsLine } from './TileNews.tsx';
-import type { TileMenuEntry } from './PushAddress.tsx';
+import { TileMenu, type TileMenuEntry } from './PushAddress.tsx';
+import { TakenOffNotice, type TakenOff } from './TakenOff.tsx';
 import { DissolveFolderDialog, PutIntoFolderDialog, RenameFolderDialog } from './FolderDialogs.tsx';
 import { TileSheet, useHeldSheet } from './TileSheet.tsx';
-import { AlertIcon, ArrangeIcon, BackIcon, BoardMark, CloseIcon, EyeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, MoveDownIcon, MoveUpIcon, PencilIcon, RemoveIcon, ShareIcon, SpinnerIcon } from './icons.tsx';
+import { AlertIcon, ArrangeIcon, BackIcon, BoardMark, CloseIcon, EyeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, MoveDownIcon, MoveUpIcon, PencilIcon, RemoveIcon, SpinnerIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
 import { wall } from '../wall.ts';
 
@@ -287,7 +290,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   };
 
   // Arrange mode: the owner's draft, server mode. On a narrow screen the column's own order, the
-  // phone's, with buttons: up, down, off the board, and the tray to put back.
+  // phone's, with buttons: up and down.
   const narrow = useNarrow();
   // An edit of the layout wakes a sleeping workspace, or runs directly on the hub.
   const online = canReach(board.workspace) || state.workspaceMode === 'hub';
@@ -389,8 +392,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     setAnnouncement(said);
   };
 
-  // The folders' commands: in a tile's menu and the folder's head, wherever the board's arrangement
-  // can be saved (the owner's draft, its workspace reachable), on a phone too, where nothing is dragged.
+  // The commands about where a tile stands: in its menu, a folder's own and the bar's "+", wherever the
+  // board's arrangement can be saved (the owner's draft, its workspace reachable), on a phone too, where nothing is dragged.
   const canPlace = server && !published && !arrangingPage && online;
   const [folderAsk, setFolderAsk] = useState<{ kind: 'put'; widget: string } | { kind: 'rename' | 'dissolve' | 'share'; key: string } | { kind: 'share-like'; widget: string; key: string } | null>(null);
   /** A tile of the person's put into a folder whose other tiles are shared alike: asked once whether it is shared so too. */
@@ -419,6 +422,32 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     const taken = new Set([...Object.keys(board.widgets), ...layout.filter(isFolder).map((f) => f.folder)]);
     place(newFolderWith(layout, widget, folderKeyFor(name, taken, widget), name), t('{title} is in the new folder “{folder}”.', { title: titleOf(widget), folder: name }));
   };
+  // A tile taken off, with the way back to its place while the notice stands (TakenOff.tsx); one that is
+  // on the board again, by Undo or as the change could not be saved, has none.
+  const [taken, setTaken] = useState<TakenOff | null>(null);
+  const endTaken = useCallback(() => setTaken(null), []);
+  const takenNow = taken && !arranging && !hasPinnedWidget(layout, taken.widget) ? taken : null;
+  useEffect(() => {
+    if (taken && !takenNow) setTaken(null);
+  }, [taken, takenNow]);
+  const takeOff = (widget: string) => {
+    place(withoutTile(layout, widget), '');
+    setTaken({ widget, title: titleOf(widget), before: layout });
+  };
+  const undoTakeOff = () => {
+    if (!taken) return;
+    setTaken(null);
+    place(putBackAt(layout, taken.before, taken.widget), '');
+    client.showTile(taken.widget);
+  };
+  /** Back from the list of the "+", at a free place: of the folder that is open, else of the board. */
+  const putBack = (widget: string) => {
+    if (openedFolder) {
+      place(addToFolder(layout, openedFolder.folder, widget, board.widgets[widget]?.manifest.size ?? DEFAULT_SIZE), t('{title} is in the folder “{folder}”.', { title: titleOf(widget), folder: openedName ?? '' }));
+      askShareLike(widget, openedFolder.folder);
+    } else place(withWidget(board, layout, widget), t('{title} is on the board.', { title: titleOf(widget) }));
+    client.showTile(widget);
+  };
   /** What a tile's menu offers about where it stands: into a folder on the board; out of it, and its cover, in its folder. */
   const placesOf = (widget: string, folderKey: string | null): TileMenuEntry[] => {
     if (!canPlace) return [];
@@ -438,26 +467,28 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       },
     ];
     if (folder.cover !== widget) {
-      entries.push({ key: 'cover', label: t('Show on the cover'), icon: <ImageIcon size={14} />, run: () => place(withCover(layout, folder.folder, widget), t('{title} is the cover of “{folder}”.', { title: titleOf(widget), folder: name })) });
+      entries.push({ key: 'cover', rare: true, label: t('Show on the cover'), icon: <ImageIcon size={14} />, run: () => place(withCover(layout, folder.folder, widget), t('{title} is the cover of “{folder}”.', { title: titleOf(widget), folder: name })) });
     } else if (folder.groupTitle) {
-      entries.push({ key: 'page-cover', label: t('Let the page make the cover'), icon: <FrameIcon size={14} />, run: () => place(withCover(layout, folder.folder, null), t('The cover of “{folder}” is made of its tiles.', { folder: name })) });
+      entries.push({ key: 'page-cover', rare: true, label: t('Let the page make the cover'), icon: <FrameIcon size={14} />, run: () => place(withCover(layout, folder.folder, null), t('The cover of “{folder}” is made of its tiles.', { folder: name })) });
     }
     return entries;
   };
 
-  // Arranging, in the board's own menu and in every tile's: the page the tile is on, the board or its folder.
+  // Arranging, in the board's own menu, a folder's and every tile's: the page the tile is on, the board
+  // or its folder. Without a tile there is nothing to move; the page's own arrangement is still there.
   const arrangeEntry: TileMenuEntry | null =
-    canArrange && !arranging
+    canArrange && !arranging && (layout.length > 0 || pagesOn)
       ? {
           key: 'arrange',
           label: t('Arrange'),
           icon: <ArrangeIcon size={14} />,
+          rare: true,
           disabled: !online,
           title: !online
             ? t('Your workspace is offline, so the board cannot be rearranged now')
             : narrow
-              ? t('Move tiles up and down, take them off and put them back')
-              : t('Move, resize, remove and put back tiles'),
+              ? t('Move tiles up and down')
+              : t('Move and resize tiles'),
           run: () => setArranging(true),
         }
       : null;
@@ -468,8 +499,45 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const arrangedLine = !wall && todayOrder ? <ArrangedLine arranged={todayOrder} onOwn={() => void client.dropArranged().catch(() => {})} /> : null;
   /** Today without a card, its note the board's headline (looks.ts). */
   const headline = STYLE_LOOKS[tokens.style].today === 'headline';
-  /** A tile's board commands: where it stands, then arranging its page. */
-  const menuOf = (widget: string, folderKey: string | null): TileMenuEntry[] => [...placesOf(widget, folderKey), ...arrangeEntries];
+  /** Taking a tile off the board; it is not deleted, and "Undo" or the "+" brings it back. */
+  const takeOffEntries = (widget: string): TileMenuEntry[] =>
+    canArrange && !arrangingPage && hasPinnedWidget(layout, widget)
+      ? [
+          {
+            key: 'take-off',
+            label: t('Take off the board'),
+            icon: <RemoveIcon size={14} />,
+            disabled: !online,
+            title: online ? t('Nothing in it is deleted; + brings it back') : t('Your workspace is offline, so your board cannot change now'),
+            run: () => takeOff(widget),
+          },
+        ]
+      : [];
+  /** A tile's board commands: where it stands, arranging its page, and off the board. */
+  const menuOf = (widget: string, folderKey: string | null): TileMenuEntry[] => [...placesOf(widget, folderKey), ...arrangeEntries, ...takeOffEntries(widget)];
+  /** A folder's own menu, on its cover and beside its name on its page: its chat, who sees its tiles, its name, and its end. */
+  const folderMenu = (folder: PinnedFolder, inHead = false): ReactNode => {
+    if (!server || wall) return null;
+    const name = folderName(folder, titleOf);
+    const ask = (kind: 'rename' | 'dissolve' | 'share') => () => setFolderAsk({ kind, key: folder.folder });
+    return (
+      <TileMenu
+        title={name}
+        inHead={inHead}
+        // The folder's chat, as the list in the chat's head opens it.
+        onChat={chatAboutRun(client, folder.folder, name)}
+        // Its own tiles shared with the same people in one go; the folder itself is not shared.
+        onShare={published ? undefined : ask('share')}
+        places={[
+          ...(canPlace ? [{ key: 'rename-folder', label: t('Rename…'), icon: <PencilIcon size={14} />, dialog: true, run: ask('rename') }] : []),
+          ...arrangeEntries,
+          ...(canPlace ? [{ key: 'dissolve-folder', label: t('Dissolve folder'), icon: <RemoveIcon size={14} />, dialog: true, run: ask('dissolve') }] : []),
+        ]}
+      />
+    );
+  };
+
+  const newOf = useNewTiles({ client, state, layout, folder: openedFolder?.folder ?? null, active: server && !published && !wall && !arranging && !sheet && !settings });
 
   const bar = useRef<HTMLElement>(null);
   const sheetTitleId = useId();
@@ -500,6 +568,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 <h1 className="board-title" tabIndex={-1}>
                   {openedName}
                 </h1>
+                {folderMenu(openedFolder, true)}
               </div>
             </>
           ) : (
@@ -517,21 +586,12 @@ export function Board({ board, tokens, client, state }: BoardProps) {
           )
         }
         more={[
-          ...(openedFolder && canPlace
-            ? [
-                { key: 'rename-folder', label: t('Rename…'), icon: <PencilIcon size={14} />, onSelect: () => setFolderAsk({ kind: 'rename', key: openedFolder.folder }) },
-                { key: 'dissolve-folder', label: t('Dissolve folder'), icon: <RemoveIcon size={14} />, onSelect: () => setFolderAsk({ kind: 'dissolve', key: openedFolder.folder }) },
-              ]
-            : []),
-          // The folder's chat, as the list in the chat's head opens it.
-          ...(openedFolder && server ? [chatAboutEntry(client, openedFolder.folder, openedName ?? '')].filter((entry) => entry !== null) : []),
-          // Its own tiles shared with the same people in one go; the folder itself is not shared.
-          ...(openedFolder && server && !published ? [{ key: 'share-folder', label: t('Share'), icon: <ShareIcon size={14} />, onSelect: () => setFolderAsk({ kind: 'share', key: openedFolder.folder }) }] : []),
           ...arrangeEntries.map(({ run, ...entry }) => ({ ...entry, onSelect: run })),
           ...(server && !published && board.hasUnpublishedChanges ? [{ key: 'published', label: t('View published'), icon: <EyeIcon size={14} />, onSelect: () => client.setView('published') }] : []),
         ]}
         onSettings={() => openSettings()}
         makingSaid={firstSteps.shown || waitShown}
+        putBack={{ folder: openedName, run: putBack }}
         onFirstSteps={state.actor === null && !published ? () => client.showFirstSteps() : undefined}
       />
 
@@ -551,33 +611,12 @@ export function Board({ board, tokens, client, state }: BoardProps) {
         <ArrangeBar
           board={board}
           layout={openedFolder ? openedFolder.subTiles : layout}
-          allPinned={arrangingPage ? undefined : layout}
           folderName={openedName}
           online={online}
           waiting={editWaits(state, arrangingPage ? 'page' : 'layout')}
           announcement={announcement}
-          onAdd={(name, size) => {
-            const tileTitle = titleOf(name);
-            // Put on: where the wide grid has a free place; on a narrow screen also last in its column.
-            if (openedFolder) {
-              const added = addToFolder(layout, openedFolder.folder, name, size ?? board.widgets[name]?.manifest.size ?? DEFAULT_SIZE);
-              const tiles = folderByKey(added, openedFolder.folder)?.subTiles ?? [];
-              arrange(
-                narrow ? withFolderTiles(added, openedFolder.folder, lastOnPhone(tiles, tiles.length - 1)) : added,
-                t('{title} is in the folder “{folder}”.', { title: tileTitle, folder: openedName ?? '' }),
-              );
-              askShareLike(name, openedFolder.folder);
-            } else {
-              const added = withWidget(board, layout, name, size);
-              arrange(
-                narrow && !arrangingPage ? lastOnPhone(added, added.length - 1) : added,
-                arrangingPage ? t('{title} is on the page.', { title: tileTitle }) : t('{title} is on the board.', { title: tileTitle }),
-              );
-            }
-          }}
+          onAdd={(name) => arrange(withWidget(board, layout, name), t('{title} is on the page.', { title: titleOf(name) }))}
           onDone={stopArranging}
-          // Only a board that lives on the hub removes a widget from the page.
-          onRemove={state.workspaceMode === 'hub' && !canReach(board.workspace) ? async (name) => void (await client.removeWidget(name)) : undefined}
           target={target}
           onTarget={pagesOn && !narrow ? switchTarget : undefined}
           narrow={narrow}
@@ -593,7 +632,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 }
               : undefined
           }
-          shared={state.shared?.widgets ?? null}
           onCloseGaps={(next, said) => arrange(openedFolder ? withFolderTiles(layout, openedFolder.folder, next) : next, said)}
         />
       )}
@@ -623,6 +661,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             label={openedName ?? ''}
             folder={openedFolder.folder}
             arranging={arranging}
+            removes={false}
+            newOf={newOf}
             narrow={narrow}
             dayKeys={null}
             collapse={collapse}
@@ -650,11 +690,14 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 label={t('Pinned')}
                 folder={null}
                 arranging={arranging}
+                removes={arrangingPage}
+                newOf={newOf}
                 narrow={narrow}
                 dayKeys={todayOrder?.order ?? null}
                 collapse={collapse}
                 onArrange={arrange}
                 placesOf={menuOf}
+                folderMenu={folderMenu}
                 onInto={(index, key) => {
                   const entry = layout[index];
                   if (!entry) return;
@@ -684,6 +727,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       */}
       {!wall && <PageFoot language={!server} options={server ? state.mailOptions : null} />}
       {sharing.dialog}
+      {!wall && <TakenOffNotice taken={takenNow} onUndo={undoTakeOff} onEnd={endTaken} />}
       {/* What a folder's command did, said where arranging does not say it. */}
       {!arranging && (
         <p className="sr-only" aria-live="polite">
@@ -762,8 +806,9 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             onHub={zone.onHub}
             onClose={closeTile}
             titleId={sheetTitleId}
-            // Arranging from an opened tile arranges the page behind it, with the tile closed.
-            places={arrangeEntries.map((entry) => ({ ...entry, run: () => (closeTile(), entry.run()) }))}
+            // Arranging from an opened tile arranges the page behind it, and taking it off leaves nothing
+            // to show: the tile closed first.
+            places={[...arrangeEntries, ...takeOffEntries(sheetTile)].map((entry) => ({ ...entry, run: () => (closeTile(), entry.run()) }))}
           />
           {!wall && sheet && chat.dock}
           {!wall && sheet && chat.panel}
@@ -1080,6 +1125,10 @@ interface PinnedProps extends ZoneProps<PinnedEntry> {
   /** The folder whose page this grid is; null on the board. */
   folder: string | null;
   arranging: boolean;
+  /** Arranging takes tiles off here too: on the page, whose tiles have no menu that does. */
+  removes: boolean;
+  /** Which of an entry's tiles are new on the board: their cell is marked. */
+  newOf: (entry: PinnedEntry) => string | undefined;
   /** A narrow screen: the entries stand in one column, in the phone's order, and arranging is that order's. */
   narrow: boolean;
   /** Today's order of the board's entries: the column's (dayOrder) and the wide grid's places (dayPlaces); null for the person's own. */
@@ -1087,6 +1136,8 @@ interface PinnedProps extends ZoneProps<PinnedEntry> {
   onArrange: (layout: PinnedEntry[], said: string) => void;
   /** A tile's commands about where it stands, by its widget and the folder whose page it is on. */
   placesOf: (widget: string, folder: string | null) => TileMenuEntry[];
+  /** A folder's own menu, for its cover; a folder's page has no folders. */
+  folderMenu?: (folder: PinnedFolder) => ReactNode;
   /** Arranging the board: the entry at `index` was let go over folder `key`'s cover. */
   onInto?: (index: number, key: string) => void;
   /** Where tiles collapse to their bar (the person's own board, not its published view): the control greyed offline, and the person's choice. */
@@ -1094,11 +1145,11 @@ interface PinnedProps extends ZoneProps<PinnedEntry> {
 }
 
 /** The board's tiles and folders at their places, or a folder's tiles on its page. */
-function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf, label, folder, arranging, narrow, dayKeys, onArrange, placesOf, onInto, collapse }: PinnedProps) {
+function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf, label, folder, arranging, removes, newOf, narrow, dayKeys, onArrange, placesOf, folderMenu, onInto, collapse }: PinnedProps) {
   const nameOf = (entry: PinnedEntry) => (isFolder(entry) ? folderName(entry, titleOf) : titleOf(entry.widget));
   // The same grid and cells in arrange mode, so that no widget frame reloads. On a narrow screen
   // nothing is dragged on the grid: the column is ordered with buttons (PhoneMoves).
-  const arrange = useArrangeGrid({ enabled: arranging && !narrow, layout: entries, titleOf: nameOf, onChange: onArrange, onInto });
+  const arrange = useArrangeGrid({ enabled: arranging && !narrow, removes, layout: entries, titleOf: nameOf, onChange: onArrange, onInto });
   const shown = arrange.shown;
   // On narrow screens the entries stand in one column, in the phone's order, or today's while there is one.
   const column = dayKeys && !arranging ? dayOrder(shown, dayKeys) : phoneOrder(shown);
@@ -1137,10 +1188,6 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
     const place = phoneOrder(next).indexOf(next[index]!) + 1;
     onArrange(next, t('{title}: place {n} of {count}.', { title: nameOf(entry), n: place, count: next.length }));
   };
-  const takeOff = (entry: PinnedEntry) => {
-    if (isFolder(entry)) return;
-    onArrange(withoutTile(entries, entry.widget), t('{title} is off the board.', { title: nameOf(entry) }));
-  };
   // By place: down the column, or on the wide grid row by row.
   const entriesKeyed = keyed(shown);
   const byPlace = entriesKeyed
@@ -1169,10 +1216,10 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
               data-folder={isFolder(entry) ? entry.folder : undefined}
               data-collapsed={collapsed ? '' : undefined}
               data-drop={arrange.dropOn(order)}
+              data-new={newOf(entry)}
             >
               {isFolder(entry) ? (
-                // Its cover tile's menu: that tile is in the folder, so of the board's commands only arranging.
-                <FolderCover folder={entry} name={nameOf(entry)} zone={zone} places={entry.cover ? placesOf(entry.cover, folder) : []} />
+                <FolderCover folder={entry} name={nameOf(entry)} zone={zone} menu={folderMenu?.(entry)} />
               ) : (
                 <Tile
                   name={entry.widget}
@@ -1199,7 +1246,6 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
                   first={at === 0}
                   last={at === column.length - 1}
                   onMove={(by) => moveOnPhone(order, key, by)}
-                  onOff={() => takeOff(entry)}
                 />
               )}
             </div>
@@ -1230,11 +1276,10 @@ function ArrangedLine({ arranged, onOwn }: { arranged: ArrangedShown; onOwn: () 
 
 /**
  * Arranging on a phone, over one entry of the column: up and down in the column (the phone's own
- * order; the wide grid stays as it is), and a tile off the board, as the wide form's button. A folder
- * moves, and is taken apart in its own menu, not here. Things to press of 44 px; the first entry has
- * no way up and the last none down. The layer lets a swipe scroll the board.
+ * order; the wide grid stays as it is). Things to press of 44 px; the first entry has no way up and
+ * the last none down. The layer lets a swipe scroll the board.
  */
-function PhoneMoves({ entryKey, title, folder, first, last, onMove, onOff }: { entryKey: string; title: string; folder: boolean; first: boolean; last: boolean; onMove: (by: -1 | 1) => void; onOff: () => void }) {
+function PhoneMoves({ entryKey, title, folder, first, last, onMove }: { entryKey: string; title: string; folder: boolean; first: boolean; last: boolean; onMove: (by: -1 | 1) => void }) {
   return (
     <div className="arrange-phone" role="group" aria-label={folder ? t('Folder {title}', { title }) : title} data-key={entryKey}>
       {!first && (
@@ -1247,11 +1292,6 @@ function PhoneMoves({ entryKey, title, folder, first, last, onMove, onOff }: { e
           <MoveDownIcon size={18} />
         </button>
       )}
-      {!folder && (
-        <button type="button" className="arrange-phone-button arrange-phone-off" aria-label={t('Take {title} off the board', { title })} title={t('Take off the board (the tile stays in your workspace)')} onClick={onOff}>
-          <RemoveIcon size={18} />
-        </button>
-      )}
     </div>
   );
 }
@@ -1261,9 +1301,10 @@ function PhoneMoves({ entryKey, title, folder, first, last, onMove, onOff }: { e
  * and a line at its foot that names the folder's tiles, the cover tile first and in bold. Without one,
  * the page makes the cover: a line per tile (its title, then the tile itself in its form of one line),
  * as many as fit and at most four, and the rest named in one line. A press on the lines opens the
- * folder; the tiles in them take no pointer and no keyboard.
+ * folder; the tiles in them take no pointer and no keyboard. Either way its menu is the folder's: what
+ * there is to do with one of its tiles, the cover tile too, is in the folder.
  */
-function FolderCover({ folder, name, zone, places }: { folder: PinnedFolder; name: string; zone: Omit<ZoneProps<never>, 'entries'>; places: readonly TileMenuEntry[] }) {
+function FolderCover({ folder, name, zone, menu }: { folder: PinnedFolder; name: string; zone: Omit<ZoneProps<never>, 'entries'>; menu: ReactNode }) {
   const { board, tokens, client, titleOf } = zone;
   // On a narrow screen the folder's tiles in its column's order, its cover tile still first.
   const narrow = useNarrow();
@@ -1296,8 +1337,7 @@ function FolderCover({ folder, name, zone, places }: { folder: PinnedFolder; nam
         onSecrets={zone.onSecrets}
         onProjects={zone.onProjects}
         onHub={zone.onHub}
-        folderCover={{ name, open, foot, news, wrong }}
-        places={places}
+        folderCover={{ name, open, foot, news, menu, wrong }}
       />
     );
   }
@@ -1316,6 +1356,7 @@ function FolderCover({ folder, name, zone, places }: { folder: PinnedFolder; nam
             <AlertIcon size={14} />
           </span>
         )}
+        {menu && <span className="tile-actions">{menu}</span>}
       </header>
       {news}
       <div className="folder-lines" onClick={open}>

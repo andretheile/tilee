@@ -649,8 +649,25 @@ export const de = {
   'The last refresh failed.': 'Die letzte Aktualisierung ist fehlgeschlagen.',
   'The refresh script failed without an error message.': 'Das Aktualisierungsskript ist ohne Fehlermeldung fehlgeschlagen.',
 
+  // --- Adding a tile, and tiles off the board (AddTile, TakenOff) ------------------------------------
+  'Add a tile': 'Kachel hinzufügen',
+  'Ready-made': 'Fertige Kacheln',
+  'Describe it': 'Selbst beschreiben',
+  'Tell the builder in the chat what you’d like to see': 'Sag dem Builder im Chat, was du gern sehen würdest',
+  'Tiles that others share with you': 'Kacheln, die andere mit dir teilen',
+  'Taken off the board': 'Vom Board genommen',
+  'Your tiles that are not on the board now': 'Deine Kacheln, die gerade nicht auf dem Board sind',
+  'Your tiles that are not on the board now. What is in them is kept.': 'Deine Kacheln, die gerade nicht auf dem Board sind. Was in ihnen steht, bleibt erhalten.',
+  'Every tile is on the board.': 'Jede Kachel ist auf dem Board.',
+  'Put back#tile': 'Zurücklegen',
+  'Put into this folder': 'In diesen Ordner legen',
+  'A tile that somebody shares with you is under {shared}.': 'Eine Kachel, die jemand mit dir teilt, findest du unter {shared}.',
+  'Take off the board': 'Vom Board nehmen',
+  'Nothing in it is deleted; + brings it back': 'Nichts darin wird gelöscht; über + kommt sie zurück',
+  '“{title}” is off the board. You find it under +.': '„{title}“ ist nicht mehr auf dem Board. Du findest die Kachel unter +.',
+
   // --- Arranging the board and the page (Arrange) --------------------------------------------------
-  'Move, resize, remove and put back tiles': 'Kacheln verschieben, in der Größe ändern, entfernen und zurücklegen',
+  'Move and resize tiles': 'Kacheln verschieben und ihre Größe ändern',
   'Your workspace is offline, so the board cannot be rearranged now':
     'Dein Arbeitsbereich ist offline, deshalb lässt sich das Board jetzt nicht anordnen',
   'Arranging the board': 'Board anordnen',
@@ -661,8 +678,8 @@ export const de = {
   "Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.":
     'Besucher sehen die Kacheln, die sie sehen dürfen, in dieser Reihenfolge; die übrigen fallen weg, und der Rest rückt auf. Wer was sieht, legst du weiter im Teilen-Dialog jeder Kachel fest.',
   'Arranging.': 'Anordnen.',
-  'Drag a tile to move it, its corner to resize it. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it, Delete takes it off.':
-    'Zieh eine Kachel, um sie zu verschieben, und ihre Ecke, um die Größe zu ändern. Mit der Tastatur: Die Pfeiltasten verschieben die ausgewählte Kachel, Umschalt und die Pfeiltasten ändern ihre Größe, Entf nimmt sie weg.',
+  'Drag a tile to move it, its corner to resize it. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it.':
+    'Zieh eine Kachel, um sie zu verschieben, und ihre Ecke, um die Größe zu ändern. Mit der Tastatur: Die Pfeiltasten verschieben die ausgewählte Kachel, Umschalt und die Pfeiltasten ändern ihre Größe.',
   'Hold a tile a moment, then drag it to move it; drag its corner to resize it.':
     'Halte eine Kachel kurz gedrückt und zieh sie dann, um sie zu verschieben; zieh ihre Ecke, um die Größe zu ändern.',
   "The page shows your board's order again": 'Die Seite zeigt wieder die Reihenfolge deines Boards',
@@ -674,28 +691,24 @@ export const de = {
   '{n} tile moved up.|{n} tiles moved up.': '{n} Kachel ist nach oben gerückt.|{n} Kacheln sind nach oben gerückt.',
   'Your workspace is offline: changes wait here and are not saved until it is back.':
     'Dein Arbeitsbereich ist offline: Änderungen warten hier und werden erst gespeichert, wenn er wieder da ist.',
-  'Tiles not on the board': 'Kacheln, die nicht auf dem Board sind',
   'Tiles not on the page': 'Kacheln, die nicht auf der Seite sind',
-  'Not on the board': 'Nicht auf dem Board',
   'Not on the page': 'Nicht auf der Seite',
   'None of your tiles is shared yet.': 'Noch keine deiner Kacheln ist geteilt.',
   'Every shared tile is on the page.': 'Jede geteilte Kachel ist auf der Seite.',
-  'Every tile is on the board.': 'Jede Kachel ist auf dem Board.',
-  'Put {title} on the board': '{title} aufs Board legen',
   'Put {title} on the page': '{title} auf die Seite legen',
-  'Put {title} by {name} on the board': '{title} von {name} aufs Board legen',
   '{title}: {place}.': '{title}: {place}.',
-  '{title} is off the board.': '{title} ist nicht mehr auf dem Board.',
+  '{title} is off the page.': '{title} ist nicht mehr auf der Seite.',
   'movable tile': 'verschiebbare Kachel',
-  '{title}, {place}. Arrow keys move it, Shift and arrow keys resize it, Delete takes it off the board.':
-    '{title}, {place}. Pfeiltasten verschieben sie, Umschalt und Pfeiltasten ändern ihre Größe, Entf nimmt sie vom Board.',
-  'Take {title} off the board': '{title} vom Board nehmen',
-  'Take off the board (the tile stays in your workspace)': 'Vom Board nehmen (die Kachel bleibt in deinem Arbeitsbereich)',
+  '{title}, {place}. Arrow keys move it, Shift and arrow keys resize it.': '{title}, {place}. Pfeiltasten verschieben sie, Umschalt und Pfeiltasten ändern ihre Größe.',
+  '{title}, {place}. Arrow keys move it, Shift and arrow keys resize it, Delete takes it off the page.':
+    '{title}, {place}. Pfeiltasten verschieben sie, Umschalt und Pfeiltasten ändern ihre Größe, Entf nimmt sie von der Seite.',
+  'Take {title} off the page': '{title} von der Seite nehmen',
+  'Take off the page (the tile stays on your board)': 'Von der Seite nehmen (die Kachel bleibt auf deinem Board)',
   'Drag to resize': 'Ziehen, um die Größe zu ändern',
   'column {x}, row {y}, {w} wide and {h} high': 'Spalte {x}, Zeile {y}, {w} breit und {h} hoch',
-  'Move tiles up and down, take them off and put them back': 'Kacheln nach oben und unten verschieben, wegnehmen und zurücklegen',
-  'The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is. The minus takes a tile off the board.':
-    'Die Pfeile schieben eine Kachel nach oben oder unten. Diese Reihenfolge gilt für schmale Bildschirme wie ein Handy; das Board auf einem breiten Bildschirm bleibt, wie es ist. Das Minus nimmt eine Kachel vom Board.',
+  'Move tiles up and down': 'Kacheln nach oben und unten verschieben',
+  'The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is.':
+    'Die Pfeile schieben eine Kachel nach oben oder unten. Diese Reihenfolge gilt für schmale Bildschirme wie ein Handy; das Board auf einem breiten Bildschirm bleibt, wie es ist.',
   'You are changing your own order; today’s order ends.': 'Du änderst deine eigene Anordnung; die Anordnung von heute endet.',
   'Folder {title}': 'Ordner {title}',
   'Move {title} up': '{title} nach oben schieben',
@@ -919,6 +932,9 @@ export const de = {
   'More for {title}': 'Mehr zu {title}',
   'Chat about {title}': 'Chat zu {title}',
   More: 'Mehr',
+  'More…': 'Mehr…',
+  'Change this tile…': 'Diese Kachel ändern…',
+  'Tell the builder in the chat what should be different': 'Sag dem Builder im Chat, was anders werden soll',
   // A cover on a phone whose content runs below its frame: the button at its foot that opens it.
   'More of {title}': 'Mehr von {title}',
   'Push address': 'Push-Adresse',
@@ -1071,7 +1087,6 @@ export const de = {
     'Diese Kachel kommt von {name}. {name} kann vielleicht sehen, was du hineinschreibst. Nimm sie nur, wenn du {name} vertraust.',
   'Read the page’s code': 'Den Code der Seite lesen',
   'Before you put “{title}” on your board': 'Bevor du „{title}“ auf dein Board legst',
-  'Put on the board': 'Aufs Board legen',
   // The offer cards under a builder's answer (OfferCards).
   'What the builder found in the gallery': 'Was der Builder in der Galerie gefunden hat',
   'Build something new anyway': 'Trotzdem etwas Neues bauen',
@@ -2699,7 +2714,7 @@ export const de = {
   Hide: 'Ausblenden',
   'First steps, in the account menu, brings it back.': '„Erste Schritte“ im Kontomenü holt es zurück.',
   'Step {n} of {total}': 'Schritt {n} von {total}',
-  'Everything is set up.': 'Alles ist eingerichtet.',
+  'Everything is set up. Add another tile any time with +.': 'Alles ist eingerichtet. Eine weitere Kachel kommt jederzeit über + dazu.',
   'Done#step': 'Erledigt',
   'Next step': 'Nächster Schritt',
   'To do': 'Offen',
@@ -4124,8 +4139,8 @@ export const de = {
     'ihre Spalten stehen in anderer Reihenfolge',
   'Close {title}': '{title} schließen',
   'Arranging the folder “{folder}”.': 'Der Ordner „{folder}“ wird angeordnet.',
-  'Drag a tile to move it, its corner to resize it, or add a tile from below.':
-    'Ziehe eine Kachel, um sie zu verschieben, ihre Ecke, um ihre Größe zu ändern, oder füge unten eine Kachel hinzu.',
+  'Drag a tile to move it, its corner to resize it.':
+    'Zieh eine Kachel, um sie zu verschieben, und ihre Ecke, um ihre Größe zu ändern.',
   'Folder {title}, {place}. Arrow keys move it, Shift and arrow keys resize it.':
     'Ordner {title}, {place}. Pfeiltasten verschieben ihn, Umschalt und Pfeiltasten ändern seine Größe.',
   '{title} is in the folder “{folder}”.': '{title} ist im Ordner „{folder}“.',

@@ -687,7 +687,16 @@ function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onSta
           <p className="gallery-added" role="status">
             <CheckIcon size={13} />
             <span>{t('Added.')}</span>
-            <a ref={boardLink} className="button button-small" href="/" onClick={linkTo('/')}>
+            <a
+              ref={boardLink}
+              className="button button-small"
+              href="/"
+              onClick={(event) => {
+                linkTo('/')(event);
+                // Opened here and not in a tab of its own: the board goes to the tile.
+                if (event.defaultPrevented) client.showTile(state.widget);
+              }}
+            >
               {t('Open my board')}
             </a>
           </p>

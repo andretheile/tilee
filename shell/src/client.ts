@@ -183,6 +183,7 @@ import { withoutTile } from './folders.ts';
 import { errorText, secretNameText } from './i18n/errors.ts';
 import { languageMeant, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
 import { firstFree } from './layout.ts';
+import { tilesNewOnBoard } from './new-tiles.ts';
 import { sameSaid, withFinished, type TodayDone } from './today.ts';
 import { saidText, toldText, type Told } from './i18n/said.ts';
 import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
@@ -541,6 +542,10 @@ export interface ClientState {
   chatDraft: { text: string; n: number; to: ChatMode } | null;
   /** Counts the asks of a tile's or a folder's menu to show the chat (chatAbout). */
   chatAsked: number;
+  /** The tiles that came onto the board since the page was loaded, until the person has seen them there (show-new-tiles.ts). */
+  newTiles: readonly string[];
+  /** The tile the board scrolls to and marks as soon as it stands there. */
+  tileToShow: string | null;
   /**
    * The First steps card was asked for (the account menu, a sentence for an account without a
    * workspace): the board shows it, at its top or at the workspace's step, with the focus there.
@@ -905,6 +910,8 @@ function dataPath(key: string): string {
 const EMPTY: DataEntry = { data: null, updatedAt: null, by: null };
 /** How long a line hidden from Today, or finished there, can be brought back. */
 const TODAY_UNDO_MS = 8000;
+/** How long the board waits for a tile it is to scroll to. */
+const SHOW_TILE_MS = 10_000;
 /** A tile's lines for Now go to the hub at most this often. */
 const NOW_LINES_GAP_MS = 2000;
 /** A tile's lines as text to compare, without whether the person dismissed one. */
@@ -1379,6 +1386,8 @@ function firstState(): ClientState {
     tablesAndKeptStamp: 0,
     chatDraft: null,
     chatAsked: 0,
+    newTiles: [],
+    tileToShow: null,
     firstStepsAsked: null,
     taking: null,
     notices: null,
@@ -1845,7 +1854,8 @@ export class BoardClient implements DataSource {
       if (request !== this.#boardRequest) return;
       const board = withRefreshes(answer, this.#refreshedSince);
       const firstLoad = this.#state.auth !== 'signed-in';
-      this.#set({ board, loadError: null, auth: 'signed-in', ...(visit && { tileNews: newsOf(board) }) });
+      const newTiles = tilesNewOnBoard(this.#state.board, board, this.#state.newTiles);
+      this.#set({ board, loadError: null, auth: 'signed-in', newTiles, ...(visit && { tileNews: newsOf(board) }) });
       if (visit) this.#visitDue = false;
       // An event that changed the board while this answer was on its way may be missing from it: ask once more.
       if (heard !== this.#boardHeard) this.#askBoardAgain();
@@ -2630,6 +2640,29 @@ export class BoardClient implements DataSource {
     const pinned = boardWithEdits(this.#state)?.board.pinned ?? [];
     return this.saveLayout(withoutTile(pinned, ref));
   }
+
+  /**
+   * Has the board scroll to a tile that has just come onto it and mark it, as soon as it stands there
+   * (show-new-tiles.ts). The page that asks goes to the board itself. A tile that does not come within
+   * SHOW_TILE_MS is let go: the page is not to move long after the press.
+   */
+  showTile(widget: string): void {
+    window.clearTimeout(this.#showTimer);
+    this.#set({ tileToShow: widget, newTiles: [...this.#state.newTiles.filter((name) => name !== widget), widget] });
+    this.#showTimer = window.setTimeout(() => this.tileShown(widget), SHOW_TILE_MS);
+  }
+
+  /** The board has gone to the tile it was to show. */
+  tileShown(widget: string): void {
+    if (this.#state.tileToShow === widget) this.#set({ tileToShow: null });
+  }
+
+  /** The person has seen these tiles on the board: they are no longer marked as new. */
+  tilesSeen(widgets: readonly string[]): void {
+    this.#set({ newTiles: this.#state.newTiles.filter((name) => !widgets.includes(name)) });
+  }
+
+  #showTimer: number | undefined;
 
   dismissEditNotice(): void {
     this.#set({ editNotice: null });
@@ -4913,6 +4946,18 @@ export class BoardClient implements DataSource {
   askBuilder(text: string): void {
     this.setChatTab('builder');
     this.#draft('builder', text);
+  }
+
+  /**
+   * The same from a tile's "Change this tile…" and from "Describe it" (without `request`), which are
+   * one press away on the board: what is typed there and was not sent stays, and `request` goes under
+   * it. A request begun in this way and left as it was makes room for the next, and a message that is on
+   * its way already is no draft.
+   */
+  tellBuilder(request = ''): void {
+    const typed = this.#state.outbox.builder ? '' : (this.keptChatText('builder') ?? '').trimEnd();
+    const kept = request && typed.endsWith(':') ? '' : typed;
+    this.askBuilder(kept && request ? `${kept}\n\n${request}` : kept || request);
   }
 
   /** The same for the assistant, in the board's chat. */

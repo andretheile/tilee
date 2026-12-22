@@ -5,7 +5,7 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { addToFolder, moveIntoFolder, newFolderWith, takeOutOfFolder, withFolderTiles, withoutTile } from '../../shell/src/folders.ts';
-import { lastOnPhone, movedOnPhone } from '../../shell/src/layout.ts';
+import { movedOnPhone } from '../../shell/src/layout.ts';
 import * as rules from '@tilee/rules/board-rules';
 import { normalizePinnedEntry, phoneOrder, type PinnedEntry, type Problem } from '../src/shared/types.ts';
 import { validateBoard } from '../src/validate.ts';
@@ -81,12 +81,6 @@ describe('the order of the column', () => {
     expect(movedOnPhone(up, 1, -1)).toBeNull();
     expect(movedOnPhone(up, 2, 1)).toBeNull();
     expect(names(phoneOrder(movedOnPhone(up, 1, 1)!))).toEqual(['a', 'b', 'c']);
-  });
-
-  it('a tile put back on a phone comes last in the column, wherever the grid has room for it', () => {
-    const put = lastOnPhone([t('a', 0, 2), t('b', 4, 0), t('back', 0, 0)], 2);
-    expect(names(phoneOrder(put))).toEqual(['b', 'a', 'back']);
-    expect(put[2]).toEqual(t('back', 0, 0, 2));
   });
 });
 
