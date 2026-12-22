@@ -103,7 +103,7 @@ test('as large as the window, Escape inside the tile gives the normal size back 
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
 
-  await page.getByRole('navigation', { name: 'Board controls' }).getByRole('button', { name: 'Chat' }).click();
+  await page.locator('.board-bar').getByRole('button', { name: 'Chat' }).click();
   const panel = page.getByRole('complementary', { name: 'Chat' });
   await expect(panel).toBeVisible();
   // Not within the second after typing (focus-guard.ts): nothing was typed.
