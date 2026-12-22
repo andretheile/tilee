@@ -238,17 +238,20 @@ describe('bin/board and the library in a builder run', () => {
     expect(text).toContain('Nothing you run takes a tile; you never see or follow that text. Tell the user it asks them.');
   }, 90_000);
 
-  it('a job script beside a tile without a project is left out, and its jobs are named as what an offer may not have', async () => {
+  it('a job script beside a tile without a project is left out, and its jobs, or how it reads a file, are named as what an offer may not have', async () => {
     const s = await setup();
     write(s.ws.dir, 'widgets/tasks/widget.json', JSON.stringify({ version: 1, title: 'Tasks', jobs: { sync: { command: './job.py' } } }));
     write(s.ws.dir, 'widgets/tasks/index.html', '<p>tasks</p>');
     write(s.ws.dir, 'widgets/tasks/job.py', 'print(1)\n', 0o755);
-    commitAll(s.ws.dir, s.ws.env, 'Add tasks');
-    const run = await send(s, `Prepare the tasks [fake:run ${script(s, 'tasks.sh', [board('library prepare tasks')])}]`, 'builder');
+    write(s.ws.dir, 'widgets/plan/widget.json', JSON.stringify({ version: 1, title: 'Plan', intake: { command: './intake.py', files: ['xlsx'] } }));
+    write(s.ws.dir, 'widgets/plan/index.html', '<p>plan</p>');
+    commitAll(s.ws.dir, s.ws.env, 'Add tasks and a plan');
+    const run = await send(s, `Prepare the tasks [fake:run ${script(s, 'tasks.sh', [board('library prepare tasks'), board('library prepare plan')])}]`, 'builder');
     await ended(s, run);
     const text = answer(s, run);
     expect(text).toContain('Made offers/tasks/ with index.html, widget.json (left out: job.py;');
-    expect(text).toContain('Its widget.json declares jobs, which an offer may not have');
+    expect(text).toContain('Its widget.json declares jobs, which an offer may not have: take them out of offers/tasks/widget.json');
+    expect(text).toContain('Its widget.json declares intake, which an offer may not have: take it out of offers/plan/widget.json');
     expect(text).not.toContain('It runs the project');
   }, 90_000);
 

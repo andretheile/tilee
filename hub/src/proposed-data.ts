@@ -1,5 +1,5 @@
-// New contents for a tile that the assistant made from a file, a picture, a mail or a page, kept until
-// the person takes them over or says no: one table of the data.sqlite of the person who decides, also
+// New contents for a tile that the assistant made from a file, a picture, a mail or a page, or the tile's
+// own reader from a file, kept until the person takes them over or says no: one table of the data.sqlite of the person who decides, also
 // for a tile somebody else shares with them. store.ts calls this module inside its own transactions;
 // nothing else writes the table, and proposed-api.ts is the only way to it.
 //
@@ -16,7 +16,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { CONTROL_OR_INVISIBLE } from '@tilee/rules/text';
 import { dataChanges, type DataChanges } from '@tilee/rules/data-changes';
-import { isConversation, PROPOSED_DAYS, PROPOSED_FROM_MAX, type Conversation, type ProposedState } from './shared/types.ts';
+import { isConversation, PROPOSED_DAYS, PROPOSED_FROM_MAX, type Conversation, type ProposedState, type Unsure } from './shared/types.ts';
 
 /** At most this many proposals wait for one tile. */
 export const PROPOSED_PER_TILE = 3;
@@ -35,8 +35,9 @@ export const PROPOSED_SCHEMA = `
   -- Contents proposed for a tile (proposed-data.ts), for the account whose file this is to decide on.
   -- \`tile\`: its name, or @owner/name; \`base\`: the updated_at of the contents they were made from, NULL
   -- for a tile without any; \`source\`: what they came from, as the assistant said it; \`data_version\`: the
-  -- form they have. \`summary\` (what they change, as JSON; NULL when it cannot be told) stays once they
-  -- are taken over, \`json\` (the contents) goes with the answer. \`taken_at\`: the updated_at of the
+  -- form they have. \`summary\` (what they change, as JSON; NULL when it cannot be told; with the file and what was not
+  -- known in it when the tile's own reader made them) stays once they are taken over, \`json\` (the
+  -- contents) goes with the answer. \`taken_at\`: the updated_at of the
   -- contents that taking them over stored; \`earlier_id\`: the row of earlier_data, in the file of the
   -- tile's owner, with what was there before.
   CREATE TABLE IF NOT EXISTS proposed_data (
@@ -77,10 +78,23 @@ export interface ProposedRecord {
   state: StoredState;
   taken: { at: string; earlier: number | null } | null;
   changes: DataChanges | null;
+  /** One that the tile's own reader made: the file it read, as the workspace has it, and what it did not know in it. */
+  read: { file: string; unsure: Unsure | null } | null;
 }
 
-export interface NewProposal extends Pick<ProposedRecord, 'tile' | 'base' | 'from' | 'run' | 'routine' | 'conversation' | 'dataVersion' | 'changes'> {
+export interface NewProposal extends Pick<ProposedRecord, 'tile' | 'base' | 'from' | 'run' | 'routine' | 'conversation' | 'dataVersion' | 'changes' | 'read'> {
   json: string;
+}
+
+/** The column `summary` of what a tile's own reader made; of what the assistant made it is the changes alone, or NULL. */
+interface ReadSummary extends NonNullable<ProposedRecord['read']> {
+  changes: DataChanges | null;
+}
+
+function readSummary(text: string | null): Pick<ProposedRecord, 'changes' | 'read'> {
+  if (text === null) return { changes: null, read: null };
+  const summary = JSON.parse(text) as DataChanges | ReadSummary;
+  return 'file' in summary ? { changes: summary.changes, read: { file: summary.file, unsure: summary.unsure } } : { changes: summary, read: null };
 }
 
 const INVISIBLE_RUNS = new RegExp(`(?:${CONTROL_OR_INVISIBLE.source}|[\\s\\u061c\\u2066-\\u2069\\ufeff\\p{Cs}])+`, 'gu');
@@ -111,7 +125,7 @@ export function keepProposed(db: DatabaseSync, made: NewProposal, now: number, b
   const { changes: replaced } = db
     .prepare(`${CLOSE} tile = ? AND state = 'open' AND (run = ? OR source = ? OR (routine IS NOT NULL AND routine = ?))`)
     .run('replaced', made.tile, made.run, made.from, made.routine);
-  const summary = made.changes && JSON.stringify(made.changes);
+  const summary = made.read ? JSON.stringify({ changes: made.changes, ...made.read } satisfies ReadSummary) : made.changes && JSON.stringify(made.changes);
   const size = Buffer.byteLength(made.json, 'utf8') + Buffer.byteLength(summary ?? '', 'utf8') + 200;
   const { lastInsertRowid } = db
     .prepare(
@@ -161,7 +175,7 @@ const recordOf = (row: ProposedRow): ProposedRecord => ({
   dataVersion: row.data_version,
   state: row.state,
   taken: row.taken_at === null ? null : { at: row.taken_at, earlier: row.earlier_id },
-  changes: row.summary === null ? null : (JSON.parse(row.summary) as DataChanges),
+  ...readSummary(row.summary),
 });
 
 /** Every proposal that is kept, the newest first, without the contents. */

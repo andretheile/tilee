@@ -136,7 +136,7 @@ When a photo, a letter or a table could fill the tile, say so in `widget.json`, 
 
     "takes": "A photo of a meter, or the reading as a number"
 
-The assistant finds the tile by it (`bin/board widgets`), reads the file, and proposes the new contents; the user sees them in the tile and takes them over. So keep the comment that says what the data means exact: the shape, the units, what may be left out. Leave `takes` out where only the tile itself knows what belongs in it.
+The assistant finds the tile by it (`bin/board widgets`), reads the file, and proposes the new contents; the user sees them in the tile and takes them over. So keep the comment that says what the data means exact: the shape, the units, what may be left out. Leave `takes` out where only the tile itself knows what belongs in it. A kind of file that comes again, such as a roster every month, is read by the tile's own script, without the assistant: `intake` in `manual/spreadsheets.md`.
 
 ## Closing
 

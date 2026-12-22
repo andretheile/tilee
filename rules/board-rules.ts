@@ -538,12 +538,13 @@ function namedScript(command: unknown, kind: 'refresh' | 'connect' | 'job'): str
 }
 
 /**
- * Why a manifest that came from someone else is no tile any board takes, or null: no queries, embed
+ * Why a manifest that came from someone else is no tile any board takes, or null: no queries, reader of files, embed
  * or site; a project only when `project` vouches for it, and jobs only beside such a project.
  */
 function manifestShapeProblem(manifest: unknown, project?: ProjectVouch): string | null {
   if (!isJsonObject(manifest)) return 'widget.json is not a JSON object';
   if (manifest.queries !== undefined) return 'widget.json declares queries, which an entry may not have';
+  if (manifest.intake !== undefined) return 'widget.json declares a script that reads files (intake), which an entry may not have yet';
   if (manifest.kind === 'embed' || manifest.embed !== undefined) return 'widget.json is an embed, which an entry cannot be';
   if (manifest.kind === 'site' || manifest.site !== undefined) return 'widget.json is a site, which an entry cannot be';
   // An entry carries the word that it is made to know its people, never more.

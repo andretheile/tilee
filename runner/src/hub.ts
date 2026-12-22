@@ -221,6 +221,9 @@ export class HubClient {
    */
   handover: string | null = null;
 
+  /** What this runner knows, said when it connects (`X-Board-Knows`): the hub asks nothing else of one that does not say it. */
+  readonly knows = new Set(['folders']);
+
   /**
    * The board the hub holds for this workspace to take over, or null when there is none
    * (`{ "handover": null }`). Throws for everything else (the hub away, an error status, an answer
@@ -516,8 +519,7 @@ export class HubClient {
 
   /** The trigger stream: the workspace's, or with `route` a connector's (/api/connector/triggers). */
   openTriggers(signal: AbortSignal, route = '/api/workspace/triggers'): Promise<Response> {
-    // The runner says what it knows of the board's shape: the hub sends folders only to one that does.
-    return this.send('GET', route, { headers: { ...this.headers(undefined, 'text/event-stream'), 'x-board-knows': 'folders' }, signal });
+    return this.send('GET', route, { headers: { ...this.headers(undefined, 'text/event-stream'), 'x-board-knows': [...this.knows].join(', ') }, signal });
   }
 }
 

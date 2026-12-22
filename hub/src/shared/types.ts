@@ -4,6 +4,7 @@ import type { ThemeTokens } from './theme.ts';
 import type { WidgetSetupStep } from './setup.ts';
 import type { DataChanges } from '@tilee/rules/data-changes';
 import type { FitCannot, FitDays, FitGap, FitRule } from '@tilee/rules/fits';
+import { intakeTakes, type Intake, type IntakeFailure, type Unsure } from '@tilee/rules/intake';
 import { canBeSeen, itemChangeOf, type ItemChange } from '@tilee/rules/item-change';
 import type { JobAsk } from '@tilee/rules/job-ask';
 import type { RefreshWindow } from '@tilee/rules/refresh-window';
@@ -801,6 +802,11 @@ export interface WidgetManifest {
    * prints it for the assistant. Only the tile's owner gets it.
    */
   takes?: string;
+  /**
+   * The tile's own reader of a file, a script in its folder that reads some kinds of file without AI
+   * (rules/intake.ts). Only the owner's own board gets it.
+   */
+  intake?: Intake;
   size: WidgetSize;
   dataVersion: number;
   /** `secrets`: the names the script gets; left out when it declares none. */
@@ -3006,6 +3012,32 @@ export interface ProposedContents {
   changes: DataChanges | null;
   /** It was taken over and what was there before can be put back, as nothing changed the tile since. */
   undo?: true;
+  /** What the tile's own reader did not know in the file: the first UNSURE_SHOWN of them, a stranger's text, and how many in all. */
+  unsure?: Unsure;
+  /** The tile's own reader made it from a file that the workspace keeps, so it can read it again without the assistant. */
+  reader?: true;
+}
+
+/** The card names at most this many things a reader did not know, then says how many more there are. */
+export const UNSURE_SHOWN = 3;
+
+/**
+ * A file that a tile's own reader reads for the page (`POST /api/widgets/:name/intake`), as it stands:
+ * `reading`; `proposed`, and which proposal it became; `same`: the tile holds all of it already;
+ * `refused`: the script says in one sentence that it is no file it knows; `failed`, and why. Kept in the
+ * hub's memory alone, for as long as the page may ask.
+ */
+export interface IntakeReading {
+  id: string;
+  tile: string;
+  /** The file's name, as the person's device named it. */
+  name: string;
+  state: 'reading' | 'proposed' | 'same' | 'refused' | 'failed';
+  proposal?: number;
+  unsure?: Unsure;
+  /** The script's sentence: a stranger's text. */
+  said?: string;
+  why?: IntakeFailure;
 }
 
 /** `GET /api/proposed`: the newest first. One that is not in it is no longer kept. */
@@ -3326,6 +3358,8 @@ export const MARK_CLEAR_KEYS_MAX = 500;
 /** What the window shows of a question is read as the hub reads it (rules/ask.ts, rules/item-change.ts). */
 export { askText, changedItemName, changedValues, isPlainNo, isPlainYes } from '@tilee/rules/ask';
 export { itemChangeOf, type ItemChange } from '@tilee/rules/item-change';
+/** Whether a file is one the tile's own reader knows, by its name, as the runner decides it. */
+export { intakeTakes, type Intake, type IntakeFailure, type Unsure };
 
 /** A question's text and an answer's, in characters. */
 export const ASK_TEXT_MAX = 160;
@@ -4862,6 +4896,8 @@ export type HubEvent =
   | { event: 'secrets'; data: Record<string, never> }
   /** The mailbox the hub keeps changed (connected, tried, refused, forgotten): GET /api/mailbox again. */
   | { event: 'mailbox'; data: Record<string, never> }
+  /** A file a tile's own reader reads for the page went on. */
+  | { event: 'intake'; data: IntakeReading }
   /** A connector was made, removed, connected or went away; its tiles, their yes or its secrets changed. */
   | { event: 'connectors'; data: Record<string, never> }
   /** A step of the user's connection. */

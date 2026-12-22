@@ -10,6 +10,7 @@
 //   POST /mock/users            { "handle" }        -> { "token" } (replaces the user's token)
 //   GET  /mock/state/<user>                         -> what the hub has received, sign-ins and chat included
 //   POST /mock/trigger/<user>   { "type", ... }     -> the runner's answer
+//   GET  /mock/intakes                              -> what the runner said of files a tile's own reader read
 //   POST /mock/session/<user>                       -> a session cookie for the session routes
 //   POST /mock/db-query/<user>  { "sql", "params", "limits" } -> the runner's answer to a widget's query
 //   POST /mock/db-info/<user>                       -> the runner's answer to db-info

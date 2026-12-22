@@ -44,7 +44,7 @@ describe('board-start gives a keeper\'s id to every service but a CLI user\'s an
       '    raise Ended()',
       'os.fork, os._exit, os.chdir = (lambda: 0), leave, (lambda path: None)',
       'out = {}',
-      "for service in ('work', 'quiet', 'script', 'job', 'home1', 'home4', 'project1', 'projcmd2', 'claude', 'grok', 'imap'):",
+      "for service in ('work', 'quiet', 'script', 'job', 'home1', 'home4', 'project1', 'projcmd2', 'intake', 'claude', 'grok', 'imap'):",
       '    calls.clear()',
       '    try:',
       "        m.start_services({service: Sock(), 'runner': Sock()}, (service,), {service: {}})",
@@ -63,15 +63,16 @@ describe('board-start gives a keeper\'s id to every service but a CLI user\'s an
     expect(out.job).toEqual(kept('job', 1344));
     expect(out.home1).toEqual(kept('home1', 1345));
     expect(out.home4).toEqual(kept('home4', 1348));
-    // A project's service and its command user's have a keeper that starts them again.
+    // A project's service, its command user's and that of a tile's reader of a file have a keeper that starts them again.
     expect(out.project1).toEqual([['kept', 'project1', 1301], ['started-again', 'project1']]);
     expect(out.projcmd2).toEqual([['kept', 'projcmd2', 1322], ['started-again', 'projcmd2']]);
+    expect(out.intake).toEqual([['kept', 'intake', 1325], ['started-again', 'intake']]);
     for (const user of ['claude', 'grok', 'imap']) expect(out[user], user).toEqual([['own', user], ['serve', user]]);
     // Every keeper's id is its own: no two services share one, and none is an id of the image's users
-    // (1001 to 1014, 1201 to 1204, 1221 to 1224, 1401 to 1404; the image's build checks the same).
+    // (1001 to 1015, 1201 to 1204, 1221 to 1224, 1401 to 1404; the image's build checks the same).
     const ids = Object.values(out.keepers as Record<string, number>);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ids) expect(id >= 1001 && id <= 1014 || id >= 1201 && id <= 1224 || id >= 1401 && id <= 1404, String(id)).toBe(false);
+    for (const id of ids) expect(id >= 1001 && id <= 1015 || id >= 1201 && id <= 1224 || id >= 1401 && id <= 1404, String(id)).toBe(false);
   });
 });
 

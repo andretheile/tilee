@@ -709,6 +709,13 @@ function tileChatPreamble(title: string, folder: boolean, widgets: readonly stri
 
 type CancelResult = { ok: false; reason: 'not_found' | 'ended' } | { ok: true; run: ChatRun; stopping: boolean };
 
+/** Where the card of what a run proposes will stand, its routine, and the channel its answer goes back to, where nobody can press the card. */
+export interface RunProposer {
+  conversation: Conversation;
+  routine: string | null;
+  channel: ChannelName | null;
+}
+
 export class ChatHub {
   readonly #db: DatabaseSync;
   readonly #options: ChatHubOptions;
@@ -1630,14 +1637,14 @@ export class ChatHub {
 
   /**
    * The run that may propose new contents for a tile (proposed-api.ts): one of the user's assistant,
-   * while it runs. With where its card will stand, its routine, and the channel its answer goes back
-   * to, where nobody can press the card.
+   * while it runs; with `reader` the builder's too, for what the tile's own script read, not an agent
+   * (intakes-api.ts).
    */
-  proposer(user: string, id: string): { conversation: Conversation; routine: string | null; channel: ChannelName | null } | null {
+  proposer(user: string, id: string, reader = false): RunProposer | null {
     const row = this.#run(user, id);
     if (!row || row.status !== 'running') return null;
     const conversation = conversationOf(row.conversation);
-    if (conversationMode(conversation) !== 'assistant') return null;
+    if (!reader && conversationMode(conversation) !== 'assistant') return null;
     return { conversation, routine: row.origin === 'routine' ? (row.routine_id ?? '') : null, channel: this.#via(user, row.message_id) ?? null };
   }
 

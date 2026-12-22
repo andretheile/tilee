@@ -240,7 +240,13 @@ export type DirectTrigger =
    * The board's files at the newest commit, for the person's download;
    * answered with the files on PUT /api/workspace/export/:id. `id` is what the hub waits for.
    */
-  | { type: 'export'; id: string };
+  | { type: 'export'; id: string }
+  /**
+   * A file for a tile's own reader (intakes-api.ts): one the hub holds, which the runner fetches as a
+   * chat's attachment, or one that is in the file space already; answered on POST
+   * /api/workspace/intakes/:id. `name`: what its script is told the file is called.
+   */
+  | ({ type: 'intake'; id: string; widget: string; name: string } & ({ upload: { id: string; name: string; size: number; type: string } } | { file: string }));
 
 /** What the hub keeps of a trigger while it waits for the answer. */
 export interface TriggerRecord {

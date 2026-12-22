@@ -8,7 +8,8 @@
 #   2. sets the rule that rejects everything the user `quiet` sends, in a table of its own, the
 #      one by which a CLI user's own socket answers only that CLI user, in another, the one that
 #      lets the mail helper's user `imap` reach port 993 of public addresses and nothing else, and
-#      the one that rejects everything the projects' command users `projcmd1` to `projcmd4` send;
+#      the one that rejects everything the projects' command users `projcmd1` to `projcmd4` send,
+#      and `intake`, as whom a tile's own reader of a file runs;
 #   3. sets up, while it is root, the listening socket of every exec service and the runner's
 #      socket for bin/board, in folders that belong to root (a user can neither replace nor remove
 #      its service's socket, and a client checks that the listener was set up by root);
@@ -65,6 +66,12 @@ KEEPER_UID_BASE = 1300
 # user does not end the service.
 COMMAND_USERS = ('projcmd1', 'projcmd2', 'projcmd3', 'projcmd4')
 COMMAND_KEEPER_UID_BASE = 1320
+# The fenced user of a tile's own reader of a file (runner/exec/board-intake): in no group but its
+# own, no network, no secrets, no database. Its service keeps a keeper's id as theirs do, the next one.
+INTAKE_USER = 'intake'
+INTAKE_KEEPER_UID = 1325
+# Everything these users send is rejected.
+FENCED_USERS = (*COMMAND_USERS, INTAKE_USER)
 # The services of the users that run a run's commands, the tiles' scripts and the jobs (and, in a
 # connector, of work and of each tile's user, home1 to home4) keep a keeper's id too (1340 + n), so
 # that what such a run, script or job starts can neither stop its service nor trace it, and so
@@ -74,11 +81,12 @@ COMMAND_KEEPER_UID_BASE = 1320
 SERVICE_KEEPER_UID_BASE = 1340
 KEPT_SERVICES = ('work', 'quiet', 'script', 'job', 'home1', 'home2', 'home3', 'home4')
 KEEPERS = {**{u: KEEPER_UID_BASE + i for i, u in enumerate(PROJECT_USERS, 1)}, **{u: COMMAND_KEEPER_UID_BASE + i for i, u in enumerate(COMMAND_USERS, 1)},
+           INTAKE_USER: INTAKE_KEEPER_UID,
            **{u: SERVICE_KEEPER_UID_BASE + i for i, u in enumerate(KEPT_SERVICES, 1)}}
 # The services whose keeper starts them again when they go (keep_project_service).
-RESTARTED = (*PROJECT_USERS, *COMMAND_USERS)
+RESTARTED = (*PROJECT_USERS, *COMMAND_USERS, INTAKE_USER)
 PR_SET_DUMPABLE = 4
-SERVICES = (*CLI_USERS, 'script', 'job', 'work', 'quiet', 'imap', *PROJECT_USERS, *COMMAND_USERS)
+SERVICES = (*CLI_USERS, 'script', 'job', 'work', 'quiet', 'imap', *PROJECT_USERS, *COMMAND_USERS, INTAKE_USER)
 # The mail helper's user reaches TCP port 993 of public addresses and nothing else: every range
 # below is refused (runner/src/project-proxy.ts, CLOSED_RANGES, the runner's own check of the
 # address, which also refuses the container's own networks), and so is every other port, every
@@ -358,8 +366,8 @@ def imap_network():
 
 def command_rules(uids):
     """
-    The projects' command users reach nothing at all: no name lookups, no address, no port of the
-    runner's proxy, IPv4 and IPv6 alike. The database is a Unix socket, which no packet filter sees.
+    The projects' command users and `intake` reach nothing at all: no name lookups, no address, no
+    port of the runner's proxy, IPv4 and IPv6 alike. The database is a Unix socket, which no packet filter sees.
     """
     lines = [
         'add table inet board-commands',
@@ -375,15 +383,15 @@ def command_rules(uids):
 
 
 def command_network():
-    uids = [pwd.getpwnam(name).pw_uid for name in COMMAND_USERS]
+    uids = [pwd.getpwnam(name).pw_uid for name in FENCED_USERS]
     done = subprocess.run([NFT, '-f', '-'], input=command_rules(uids), text=True, capture_output=True)
     if done.returncode != 0:
-        fail(f'could not set the packet filter rule for the projects\' command users ({done.stderr.strip()[:300]}); the container needs NET_ADMIN.')
+        fail(f'could not set the packet filter rule for the projects\' command users and intake ({done.stderr.strip()[:300]}); the container needs NET_ADMIN.')
     listed = subprocess.run([NFT, 'list', 'table', 'inet', 'board-commands'], text=True, capture_output=True).stdout
     mine = [l for l in listed.splitlines() if 'reject' in l]
     missing = [uid for uid in uids if not any(f'meta skuid {uid} ' in l or f'meta skuid {pwd.getpwuid(uid).pw_name} ' in l for l in mine)]
     if missing:
-        fail('the packet filter rule for the projects\' command users is not in place.')
+        fail('the packet filter rule for the projects\' command users and intake is not in place.')
     say('packet-filter', table='inet board-commands', uids=','.join(map(str, uids)))
 
 
@@ -490,6 +498,8 @@ def policy():
     # alone; nothing of it stays after its call.
     for name in COMMAND_USERS:
         rules[name] = {'command': runner, 'end-all': runner, 'idle-end': True}
+    # A tile's own reader of a file: its helper by its full path and nothing else, in the same way.
+    rules[INTAKE_USER] = {'intake': runner, 'end-all': runner, 'idle-end': True}
     return rules
 
 
