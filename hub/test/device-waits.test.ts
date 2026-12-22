@@ -185,6 +185,20 @@ describe('a new waiting entry', () => {
     expect(got(phone)[2]!.notification.body).toBe('2 Dinge warten auf dich');
   });
 
+  it('that somebody wants to show their notes stands in the bell and is told to no device', async () => {
+    await allow('alice', 'w3b');
+    await settled();
+    world.addUser('ben');
+    vi.spyOn(server().entryShares, 'offers').mockReturnValue([{ owner: { id: 'ben', name: 'Ben' }, pages: 2, at: new Date().toISOString() }]);
+    noticesChanged(world.hub.context.bus, 'alice');
+    await settled();
+    await later(WAIT_BOUND_MS);
+    await later(WAIT_BOUND_MS);
+    expect((await world.api<NoticesResponse>('GET', '/api/notices', { as: 'alice' })).body.notices).toContainEqual(expect.objectContaining({ group: 'waiting', kind: 'shown-notes' }));
+    expect(await pushedNow()).toBe(0);
+    expect(server().db.prepare('SELECT key FROM device_waits').all()).toEqual([]);
+  });
+
   it('what already waited when the first device was allowed, or when the switch came on, is old news', async () => {
     propose('rt_before0000000');
     await settled();
@@ -386,9 +400,11 @@ describe('the words are the bell’s', () => {
   });
 
   it('every kind of the group Waiting has words and a place, and the group has no kind the list does not name', () => {
+    // Told to no device, and so without words for one: nobody's phone rings because somebody wants to show them something.
+    const inTheBellOnly = ['shown-notes'];
     // What notices.ts lists in the group Waiting, read from its source.
     const listed = new Set([...source('../src/notices.ts').matchAll(/add\('waiting',[\s\S]*?kind: '([a-z-]+)'/g)].map((m) => m[1]!));
-    expect([...listed].sort()).toEqual([...NOTICE_WAITING_KINDS].sort());
+    expect([...listed].sort()).toEqual([...NOTICE_WAITING_KINDS, ...inTheBellOnly].sort());
     const covered = new Set(Object.values(KIND));
     for (const kind of NOTICE_WAITING_KINDS) expect(covered.has(kind), kind).toBe(true);
   });

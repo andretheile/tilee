@@ -331,7 +331,7 @@ export const helpDe: HelpWriter = (f) => {
           list(
             'Was dein Assistent auf der Seite hinzufügt, bleibt deins, bis du es zeigst. Ein Link zu einer Seite, die die andere Person nicht sieht, fehlt bei ihr, und nichts verrät, dass es ihn gab; zeigst du ihr auch diese Seite, ist der Link mit seinen Worten da.',
             `Was du selbst berichtigst, sieht sie sofort. Was dein Assistent ändert, wartet unter ${b(t('To check'))} auf dein Ja; bis dahin sieht sie die alten Worte.`,
-            `Sie kann nur lesen. Sie wird einmal gefragt, in den ${b(t('Notices'))}, und kann Nein sagen, auch für immer.`,
+            `Sie kann nur lesen. Sie wird einmal gefragt, in den ${b(t('Notices'))} und ohne Mitteilung auf dem Handy, und kann Nein sagen, auch für immer.`,
             'Damit sie auch lesen kann, während dein Arbeitsbereich schläft, behält der Server eine Kopie von dem, was du zeigst, und löscht sie, wenn du es beendest. Was sie oder ihr Assistent sich daraus notiert hat, bleibt bei ihr.',
           ),
           `Was andere dir zeigen, steht in der Kachel ${b(t('Memory'))} in einem Feld mit ihrem Namen, jede Seite mit gestricheltem Rand. Du kannst es mit deinen eigenen Seiten verbinden: Bitte deinen Assistenten darum, oder drück dort auf ${b(t('The same as a page of mine…'))}. So ein Link steht in deinen Notizen, und nur du siehst ihn. ${b(t('Shared with me'))} zeigt, was andere dir zeigen, auch ohne Arbeitsbereich, und was du wem zeigst.`,
