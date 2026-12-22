@@ -209,10 +209,10 @@ describe('the family month starter: reading a shift plan', () => {
   it('knows an entry that says itself what it means, and guesses no other', async (t) => {
     if (!board) return t.skip('no Chromium');
     const guess = (codes) => board.frame('w').evaluate((list) => list.map(guessCode), codes);
-    assert.deepEqual(await guess(['07:00-15:30', '7-15', '21.00 – 7.30 Uhr', '8 bis 16:30', 'T 07:00-19:00']), [
-      { from: '07:00', to: '15:30' }, { from: '07:00', to: '15:00' }, { from: '21:00', to: '07:30' }, { from: '08:00', to: '16:30' }, { from: '07:00', to: '19:00' }]);
-    assert.deepEqual(await guess(['frei', 'Urlaub', '-', 'x', 'FZA']), Array(5).fill({ off: true }));
-    assert.deepEqual(await guess(['F', 'N', 'BD', 'K', '24h', '1', 'Rufdienst']), Array(7).fill(null));
+    assert.deepEqual(await guess(['07:00-15:30', '7-15', '21.00 – 7.30 Uhr', '8 bis 16:30', 'T 07:00-19:00', '13-24', '08:00-08:00']), [
+      { from: '07:00', to: '15:30' }, { from: '07:00', to: '15:00' }, { from: '21:00', to: '07:30' }, { from: '08:00', to: '16:30' }, { from: '07:00', to: '19:00' }, { from: '13:00', to: '00:00' }, { from: '08:00', to: '08:00' }]);
+    assert.deepEqual(await guess(['frei', 'Urlaub', '-', 'FZA']), Array(4).fill({ off: true }));
+    assert.deepEqual(await guess(['F', 'N', 'BD', 'K', '24h', '1', 'Rufdienst', 'x', 'X', '/']), Array(10).fill(null));
   });
 });
 
@@ -401,6 +401,48 @@ describe('the family month starter: on the page', () => {
       await page.locator('#read').click();
       await page.locator('#r-file').setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\0\0') });
       await until(async () => /^This is no table/.test(await page.locator('#read-sheet .error').textContent()), { message: 'what is wrong with the file' });
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('takes a shift of 24 hours and one that ends at midnight, and asks what an "x" means', async (t) => {
+    const data = example();
+    data.codes.push({ who: 'kim', code: 'B', from: '16:00', to: '24:00' });   // as another writer may put midnight
+    const board = await openBoard({ w: { html: EN, data, width: 758, height: 786 } });
+    if (!board) return t.skip('no Chromium');
+    try {
+      const page = board.locator('w');
+      const line = (code) => page.locator('#r-codes .hours').filter({ has: page.locator(`b[title="${code}"]`) });
+      const times = async (code) => [await line(code).locator('.from').inputValue(), await line(code).locator('.to').inputValue()];
+      await page.locator('#read').click();
+      await page.locator('#r-paste').click();
+      await page.locator('#r-text').fill(`Rota December 2026\n\t${Array.from({ length: 31 }, (_, i) => i + 1).join('\t')}\nKim\t08:00-08:00\t\t13-24\tx\tB\t0-24`);
+      await page.locator('#r-take').waitFor();
+      assert.deepEqual(await times('08:00-08:00'), ['08:00', '08:00']);
+      assert.deepEqual(await times('13-24'), ['13:00', '00:00']);
+      assert.deepEqual(await times('0-24'), ['00:00', '00:00']);
+      assert.deepEqual(await times('B'), ['16:00', '00:00']);
+      assert.equal(await line('x').locator('select').inputValue(), '', 'an "x" can be a day of work');
+      await page.locator('#r-take').click();
+      assert.match(await page.locator('#read-sheet .error').textContent(), /^x: /);
+      await line('x').locator('select').selectOption('off');
+      await page.locator('#r-take').click();
+      const { codes } = await board.stored();
+      assert.equal(await page.locator('#read-sheet').isVisible(), false, 'taken over');
+      assert.deepEqual(codes.filter((c) => ['08:00-08:00', '13-24'].includes(c.code)).map((c) => [c.from, c.to]), [['08:00', '08:00'], ['13:00', '00:00']]);
+      // At work from 8 to 8: Kim cannot collect that day, and comes home the next morning.
+      assert.match(await row(page, '2026-12-01').innerText(), /Kim can’t: 08:00–08:00 \(24 h\)/);
+      assert.match(await row(page, '2026-12-03').innerText(), /Kim: 13:00–00:00/);
+      // The hours of one day take the same: twice the same time is 24 hours.
+      await row(page, '2026-12-04').click();
+      await page.locator('#d-hours select').first().selectOption('work');
+      await page.locator('#d-hours .from').first().fill('09:00');
+      await page.locator('#d-hours .to').first().fill('09:00');
+      await page.locator('#d-save').click();
+      assert.deepEqual((await board.stored()).days.find((d) => d.date === '2026-12-04').work, [{ who: 'kim', from: '09:00', to: '09:00' }]);
+      assert.match(await row(page, '2026-12-04').innerText(), /Kim: 09:00–09:00 \(24 h\)/);
       assert.deepEqual(await board.problems(), []);
     } finally {
       await board.close();

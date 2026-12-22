@@ -312,6 +312,8 @@
   }
 
   const two = (n) => String(n).padStart(2, '0');
+  /** A time as a time field shows it, which has no 24:00. */
+  const midnight = (time) => (time === '24:00' ? '00:00' : time);
   const oneLine = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
   /** A spreadsheet's number shown as a date or a time: days since 1899-12-30 (or 1904-01-01). */
   function dated(n, from1904) {
@@ -837,11 +839,11 @@
     return new Map([...entries].map(([date, entry]) => [date, entry.slice(0, 40)]).sort(([a], [b]) => (a < b ? -1 : 1)));
   }
 
-  /** What an entry says of itself: free, its hours, or nothing (then the person says it). */
+  /** What an entry says of itself: free, its hours, or nothing (then the person says it; an "x" can be a day of work). */
   function guessCode(code) {
-    if (/^([-–—x/]+|frei|off|free|day off|u|ur|url|urlaub|fza|fzg|vacation|holiday|leave|rest|ruhe)$/i.test(code)) return { off: true };
+    if (/^([-–—]+|frei|off|free|day off|u|ur|url|urlaub|fza|fzg|vacation|holiday|leave|rest|ruhe)$/i.test(code)) return { off: true };
     const m = /(?<!\d)([01]?\d|2[0-4])(?:[:.]([0-5]\d))?\s*(?:h|uhr)?\s*(?:-|–|—|bis|to)\s*([01]?\d|2[0-4])(?:[:.]([0-5]\d))?(?!\d)/i.exec(code);
-    return m ? { from: `${two(m[1])}:${m[2] ?? '00'}`, to: `${two(m[3])}:${m[4] ?? '00'}` } : null;
+    return m ? { from: midnight(`${two(m[1])}:${m[2] ?? '00'}`), to: midnight(`${two(m[3])}:${m[4] ?? '00'}`) } : null;
   }
 </script>
 <script>
@@ -858,7 +860,8 @@
   //              "way": minutes from home, "days": [weekdays] },   usually collected, closes
   //   "closed": [ { "from": date, "to": date } ],        days the nursery is closed
   //   "codes": [ { "who": person id, "code": string, "from", "to" } | { "who", "code", "off": true } ],
-  //                 a shift of the plan; one that ends at or before its beginning ends the next day
+  //                 a shift of the plan; one that ends at or before its beginning ends the next day, so
+  //                 the same time twice is 24 hours (also in "week" and "work")
   //   "rosters": [ { "who": person id, "from": date, "codes": [string | null] } ],
   //                 the shifts day by day from `from`: a code, "" for a day off, null where no plan is known
   //   "days": [ { "date": date, "bring"?: person id, "collect"?: person id,   what the family agreed on
@@ -1252,11 +1255,13 @@
     node.setAttribute('aria-hidden', 'true');
     return node;
   }
-  /** The hours of a person's day in words: "E 07:00–15:30", "at home 09:00–17:00", "off". */
+  /** The hours of a person's day in words: "E 07:00–15:30", "at home 09:00–17:00", "D 08:00–08:00 (24 h)", "off". */
   function hoursText(work) {
     if (work.off) return work.code ? fill(T.offWith, { code: work.code }) : T.off;
-    const time = span(work.from, work.to);
-    return work.home ? fill(T.atHome, { time }) : work.code ? `${work.code} ${time}` : time;
+    const hours = span(work.from, work.to);
+    const time = work.to - work.from === 1440 ? fill(T.wholeDay, { time: hours }) : hours;
+    // An entry that is its hours is not said twice.
+    return work.home ? fill(T.atHome, { time }) : work.code && !guessCode(work.code)?.from ? `${work.code} ${time}` : time;
   }
   const activityOf = (id) => view.activities.find((a) => a.id === id);
 
@@ -1541,14 +1546,14 @@
   const timeField = (className, label, value) => {
     const input = el('input', `t-field ${className}`);
     input.type = 'time';
-    input.value = value ?? '';
+    input.value = midnight(value ?? '');
     input.setAttribute('aria-label', label);
     return input;
   };
   /**
    * A line of times: what it is about, what kind of day (`kinds`: `[value, text]`, those in `timed`
    * with a beginning and an end), from and to. `read()` gives `{ kind, from, to }`, or null while a
-   * time is missing or nothing is chosen.
+   * time is missing or nothing is chosen. The same time twice is 24 hours, in every form.
    */
   function hoursRow({ label, small, kinds, timed, kind, from, to }) {
     const row = el('div', 'hours');
@@ -1569,7 +1574,7 @@
     row.append(name, select, a, b);
     row.read = () => {
       if (!timed.includes(select.value)) return select.value ? { kind: select.value } : null;
-      return a.value && b.value && a.value !== b.value ? { kind: select.value, from: a.value, to: b.value } : null;
+      return a.value && b.value ? { kind: select.value, from: a.value, to: b.value } : null;
     };
     row.fix = () => (select.value ? (a.value ? b : a) : select);   // the field to go to when read() is null
     return row;
