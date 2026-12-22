@@ -375,6 +375,8 @@ export interface ChangeSince {
  * list is not all of it.
  */
 export function changesSince(db: DatabaseSync, widget: string, since: string, now: number, counts: (writer: EarlierRecord['writer']) => boolean): { changes: ChangeSince[]; gone: boolean } {
+  // Most tiles were not written at all since then, and a board asks for all of its tiles at once.
+  if (!db.prepare('SELECT 1 FROM widget_data WHERE widget = ? AND updated_at > ?').get(widget, since)) return { changes: [], gone: false };
   // Also what came to nothing: it is no news, but it says that nothing before it is missing.
   const rows = db.prepare(`SELECT ${RECORD} FROM earlier_data WHERE widget = ? AND changed_until > ? ORDER BY id`).all(widget, since) as unknown as EarlierRow[];
   const changes = rows
