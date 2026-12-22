@@ -129,7 +129,7 @@ A roster, a menu, an export that comes every month: write the import as the widg
 "intake": { "command": "./intake.py", "files": ["xlsx", "xls"] }
 ```
 
-`files`: the ends of the names of the files it reads, at most 10. `intake.py` is an executable script in the widget's folder (Python with both libraries, or Node). Copy `examples/duty-roster/`: a tile, its script, a made-up roster and its changed second version. The script
+`files`: the ends of the names of the files it reads, at most 10. `intake.py` is an executable script in the widget's folder (Python with both libraries, or Node; it cannot start a shell). Copy `examples/duty-roster/`: a tile, its script, a made-up roster and its changed second version. The script
 
 - gets one JSON object on standard input: `{ "file": path, "name": the file's name, "data": the tile's data now, or null }`, and `BOARD_LANGUAGE` and `BOARD_TIME_ZONE`;
 - prints one JSON object and nothing else: `{ "data": the whole new data, "unsure": ["FB", "K2"] }`, or `{ "refuse": "This is no duty roster: no line has the days of a month." }`, one sentence in the user's language, when this is not its kind of file. It never guesses that a file is its own: it checks for what every such file has;

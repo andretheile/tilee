@@ -232,7 +232,12 @@ def run(widget, script, args, file, given, env, timeout):
             raise OSError(errno.ESTALE, 'the file was replaced')
         fence(version, folders, RUN, again)
 
-    done = run_program(script, [os.path.join(folder, script), *args], env, RUN, timeout, LIMITS, STDOUT_MAX, stdin=stdin, before=before)
+    try:
+        done = run_program(script, [os.path.join(folder, script), *args], env, RUN, timeout, LIMITS, STDOUT_MAX, stdin=stdin, before=before)
+    except Refused as e:
+        # The script's own fault (its first line names a program this user may not start, a shell among them),
+        # and not "not_started", which is the runner's word for a helper that does not run at all.
+        raise Refused('no_program', str(e))
     return {**done, 'stdout': done['stdout'].decode('utf-8', 'replace')}
 
 

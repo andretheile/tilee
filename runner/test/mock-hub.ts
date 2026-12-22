@@ -1429,6 +1429,8 @@ export class MockHub {
       // Every path the hub was asked for, for tests in real containers.
       return this.json(res, 200, { seen: this.seen.filter((r) => !r.path.startsWith('/mock/')) });
     }
+    // What the runner said of files a tile's own reader read, for tests in real containers.
+    if (path === '/mock/intakes' && method === 'GET') return this.json(res, 200, { intakes: this.intakes });
     if ((m = /^\/mock\/internet\/([^/]+)$/.exec(path)) && method === 'PUT') {
       // The user's levels ("assistant", "routine") and sites, as PUT /api/models sets them.
       const body = (await this.body(req)) as { assistant?: string; routine?: string; sites?: string[] };
