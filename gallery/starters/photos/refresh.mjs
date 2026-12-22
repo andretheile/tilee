@@ -17,7 +17,7 @@
 // and says that it could not read the album.
 //
 // Requests go to Apple's hosts only (apiHost and photoHost below; the photos come from
-// https://cvws.icloud-content.com), https only, no redirect followed, each answer bounded in size
+// https://cvws.icloud-content.com and https://cvws-h2.icloud-content.com), https only, no redirect followed, each answer bounded in size
 // and time. The photos pass through this script's memory and its
 // temporary folder, which goes with the run; the hub draws each anew from its pixels, so that place
 // and camera (EXIF) are not kept.
@@ -50,8 +50,8 @@ export const LIMITS = Object.freeze({
   photoPixels: 24_000_000,
   longSide: 1600, // the smallest version at least this long is taken
   requestMs: 12_000,
-  albumMs: 25_000,
-  startMs: 35_000, // no photo is started later than this into a run (a refresh has 60 seconds)
+  albumMs: 32_000, // Apple took three seconds for a page of 60 photos (December 2026), and as long for several at once
+  startMs: 40_000, // no photo is started later than this into a run (a refresh has 60 seconds)
   text: 200,
   title: 80,
   emptyMs: 3 * 3_600_000, // an album that had photos counts as empty only after this long
@@ -253,6 +253,11 @@ const timeOf = (value) => {
 
 const CLOUDKIT = '/database/1/com.apple.photos.cloud/production';
 const PAGE = 200; // records of an answer: a photo is two, its asset and its master
+const PAGES = 10; // answers asked for at the same time
+
+// The fields asked for, and no others: a record also holds where the photo was taken and who is in it.
+const VERSIONS = ['resOriginal', 'resJPEGFull', 'resJPEGLarge', 'resJPEGMed', 'resJPEGThumb'];
+const FIELDS = ['masterRef', 'assetDate', 'addedDate', 'extendedDescEnc', 'itemType', ...VERSIONS.flatMap((v) => ['Res', 'Width', 'Height', 'FileType'].map((part) => v + part))];
 
 async function readCloudKit(token, options) {
   const resolved = await question(`https://ckdatabasews.icloud.com${CLOUDKIT}/public/records/resolve?remapEnums=true`, { shortGUIDs: [{ value: token }] }, options);
@@ -271,37 +276,41 @@ async function readCloudKit(token, options) {
   }
   const address = `https://${host}${CLOUDKIT}/shared/records/query?remapEnums=true&publicAccessAuthToken=${encodeURIComponent(access.token)}`;
 
-  const assets = new Map();
-  const masters = new Map();
-  let marker;
-  while (assets.size < LIMITS.photos) {
-    const page = await question(
+  /** The photos from place `startRank` on, in the order they were taken; `more` when the album goes on after them. */
+  const page = async (startRank) => {
+    const { status, json } = await question(
       address,
       {
         zoneID: found.zoneID,
         resultsLimit: PAGE,
+        desiredKeys: FIELDS,
         query: {
           recordType: 'CPLAssetAndMasterByAssetDateWithoutHiddenOrDeleted',
           filterBy: [
-            { fieldName: 'startRank', comparator: 'EQUALS', fieldValue: { type: 'INT64', value: marker ? 0 : assets.size } },
+            { fieldName: 'startRank', comparator: 'EQUALS', fieldValue: { type: 'INT64', value: startRank } },
             { fieldName: 'direction', comparator: 'EQUALS', fieldValue: { type: 'STRING', value: 'ASCENDING' } },
           ],
         },
-        ...(marker ? { continuationMarker: marker } : {}),
       },
       options,
     );
-    refuse(page.status);
-    if (!Array.isArray(page.json?.records)) throw new Fault('changed');
-    const before = assets.size;
-    for (const record of page.json.records) {
-      if (!isObject(record) || !isObject(record.fields) || typeof record.recordName !== 'string') continue;
-      if (record.recordType === 'CPLAsset') assets.set(record.recordName, record.fields);
-      else if (record.recordType === 'CPLMaster') masters.set(record.recordName, record.fields);
-    }
-    marker = typeof page.json.continuationMarker === 'string' ? page.json.continuationMarker : undefined;
-    // Without a marker the next page starts after the photos read, until one brings nothing new.
-    if (assets.size === before) break;
+    refuse(status);
+    if (!Array.isArray(json?.records)) throw new Fault('changed');
+    return { records: json.records, more: typeof json.continuationMarker === 'string' || json.records.length >= PAGE };
+  };
+  const step = PAGE / 2;
+  const pages = [await page(0)];
+  while (pages.at(-1).more && pages.length * step < LIMITS.photos) {
+    const count = Math.min(PAGES, LIMITS.photos / step - pages.length);
+    pages.push(...(await Promise.all(Array.from({ length: count }, (_, i) => page((pages.length + i) * step)))));
+  }
+
+  const assets = new Map();
+  const masters = new Map();
+  for (const record of pages.flatMap((p) => p.records)) {
+    if (!isObject(record) || !isObject(record.fields) || typeof record.recordName !== 'string') continue;
+    if (record.recordType === 'CPLAsset') assets.set(record.recordName, record.fields);
+    else if (record.recordType === 'CPLMaster') masters.set(record.recordName, record.fields);
   }
 
   const photos = [];
@@ -310,7 +319,7 @@ async function readCloudKit(token, options) {
     // An edited photo has versions of its own; the original's stand for one that was not edited.
     const version = bestVersion(versionsOf(asset)) ?? bestVersion(versionsOf(master));
     if (!version || isVideo(master)) continue;
-    photos.push({ id: idOf(name), taken: timeOf(asset.assetDate?.value), added: timeOf(asset.addedDate?.value), caption: '', url: version.url });
+    photos.push({ id: idOf(name), taken: timeOf(asset.assetDate?.value), added: timeOf(asset.addedDate?.value), caption: cleanText(textOf(asset.extendedDescEnc?.value)), url: version.url });
   }
   return {
     title: cleanText(found.share?.fields?.['cloudkit.title']?.value, LIMITS.title),
@@ -318,6 +327,9 @@ async function readCloudKit(token, options) {
     urls: async (wanted) => new Map(wanted.map((p) => [p.id, p.url])),
   };
 }
+
+/** A text field of a record, which Apple writes in base64 (its type is ENCRYPTED_BYTES, but it is open to whoever has the link). */
+const textOf = (value) => (typeof value === 'string' ? Buffer.from(value, 'base64').toString('utf8') : '');
 
 const isVideo = (master) => /movie|video|mpeg|quicktime/i.test(String(master.itemType?.value ?? ''));
 

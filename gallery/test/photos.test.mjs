@@ -56,6 +56,7 @@ function png(r, g, b, width = 64, height = 48) {
 
 // ---------------------------------------------------------------- a stand-in for Apple's services
 
+const PHOTO_HOST = /^cvws(-h2)?\.icloud-content\.com$/;
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 
 /** An album's photos: `n` of them, one a day from 1 January 2025 on, added in that order. */
@@ -86,21 +87,25 @@ function apple(state) {
     if (url.pathname.endsWith('/records/query')) {
       const from = body.query.filterBy.find((f) => f.fieldName === 'startRank').fieldValue.value;
       const page = state.photos.slice(from, from + body.resultsLimit / 2);
+      const more = from + page.length < state.photos.length;
       const res = (name, width, height, size) => ({
-        [`${name}Res`]: { value: { size, downloadURL: `https://cvws.icloud-content.com/${state.current}/${name}/\${f}?o=x` } },
+        [`${name}Res`]: { value: { size, downloadURL: `https://cvws-h2.icloud-content.com/${state.current}/${name}/\${f}?o=x` } },
         [`${name}Width`]: { value: width },
         [`${name}Height`]: { value: height },
       });
       return json({
+        ...(more ? { continuationMarker: 'more' } : {}),
         records: page.flatMap((p) => {
           state.current = p.name;
           return [
-            { recordName: `asset-${p.name}`, recordType: 'CPLAsset', fields: { masterRef: { value: { recordName: `master-${p.name}` } }, assetDate: { value: p.taken }, addedDate: { value: p.added } } },
+            { recordName: `asset-${p.name}`, recordType: 'CPLAsset', fields: { masterRef: { value: { recordName: `master-${p.name}` } }, assetDate: { value: p.taken }, addedDate: { value: p.added }, ...(p.caption ? { extendedDescEnc: { value: Buffer.from(p.caption).toString('base64'), type: 'ENCRYPTED_BYTES' } } : {}) } },
             {
               recordName: `master-${p.name}`,
               recordType: 'CPLMaster',
               fields: p.video
                 ? { itemType: { value: 'com.apple.quicktime-movie' }, ...res('resJPEGMed', 2048, 1536, 900_000) }
+                : p.small // a small JPEG has no version between its thumbnail and itself
+                ? { itemType: { value: 'public.jpeg' }, ...res('resOriginal', 1770, 1180, 400_000), ...res('resJPEGThumb', 480, 320, 40_000) }
                 : { itemType: { value: 'public.heic' }, ...res('resOriginal', 4032, 3024, 2_000_000), ...res('resJPEGFull', 4032, 3024, 5_000_000), ...res('resJPEGMed', 2048, 1536, 900_000), ...res('resJPEGThumb', 480, 360, 40_000) },
             },
           ];
@@ -124,7 +129,7 @@ function apple(state) {
     if (url.pathname.endsWith('/webasseturls')) {
       return json({ items: Object.fromEntries(body.photoGuids.flatMap((guid) => ['small', 'large'].map((s) => [`${s}-${guid}`, { url_location: 'cvws.icloud-content.com', url_path: `/${guid}/${s}.JPG?o=x` }]))) });
     }
-    if (url.hostname === 'cvws.icloud-content.com') return new Response(png(10, 20, 30));
+    if (PHOTO_HOST.test(url.hostname)) return new Response(png(10, 20, 30));
     return new Response('', { status: 500 });
   };
 }
@@ -175,6 +180,7 @@ describe('the photos script reads an album', () => {
   it('open to anyone with the link: resolved, then page by page, the version for a screen, no video, no original in HEIC', async () => {
     const state = { photos: album(230) };
     state.photos[3].video = true;
+    Object.assign(state.photos[1], { small: true, caption: 'Grandma\u0000 on\nthe‮ böat' });
     const read = await readAlbum(NEW_LINK, { send: apple(state) });
     assert.equal(read.ok, true);
     assert.equal(read.title, 'Summer at the lake');
@@ -182,38 +188,31 @@ describe('the photos script reads an album', () => {
     const [first] = read.photos;
     assert.match(first.id, /^[0-9a-f]{12}$/);
     assert.equal(new Date(first.taken).toISOString(), '2025-01-02T11:00:00.000Z');
-    assert.equal((await read.urls([first])).get(first.id), 'https://cvws.icloud-content.com/PHOTO-1/resJPEGMed/photo.jpg?o=x');
-    // The rest goes to the partition the answer named, with the token it gave, page after page until one is empty.
-    assert.deepEqual(state.calls.map((c) => `${c.host} ${c.path.split('/').slice(-3).join('/')}`), ['ckdatabasews.icloud.com public/records/resolve', ...Array(4).fill('p42-ckdatabasews.icloud.com shared/records/query')]);
+    assert.equal((await read.urls([first])).get(first.id), 'https://cvws-h2.icloud-content.com/PHOTO-1/resJPEGMed/photo.jpg?o=x');
+    // A small JPEG comes as it is; a caption is read, and cleaned.
+    const [, second] = read.photos;
+    assert.equal((await read.urls([second])).get(second.id), 'https://cvws-h2.icloud-content.com/PHOTO-2/resOriginal/photo.jpg?o=x');
+    assert.deepEqual([first.caption, second.caption], ['', 'Grandma on the böat']);
+    // The rest goes to the partition the answer named, with the token it gave: the first page, then ten at once.
+    assert.deepEqual(state.calls.map((c) => `${c.host} ${c.path.split('/').slice(-3).join('/')}`), ['ckdatabasews.icloud.com public/records/resolve', ...Array(11).fill('p42-ckdatabasews.icloud.com shared/records/query')]);
     assert.equal(state.calls[1].query.get('publicAccessAuthToken'), 'anon+token/1=');
     assert.deepEqual(state.calls[1].body.zoneID, { zoneName: 'SharedSync-1', ownerRecordName: '_owner' });
     assert.ok(state.calls.every((c) => c.redirect === 'manual'));
+    // Asked for no more than the tile needs: not where a photo was taken, nor who is in it.
+    for (const c of state.calls.slice(1)) assert.ok(c.body.desiredKeys.includes('resJPEGMedRes') && !c.body.desiredKeys.some((k) => /location|people|faces|keywords/i.test(k)));
   });
 
-  it('page by page by a marker, when the answer has one', async () => {
-    const all = album(150);
-    const state = { photos: all };
-    const send = apple(state);
-    state.answer = async (url, body) => {
-      if (!url.pathname.endsWith('/records/query')) return null;
-      const rank = body.query.filterBy.find((f) => f.fieldName === 'startRank').fieldValue;
-      if (!body.continuationMarker) {
-        rank.value = 0;
-        const page = await (await answered(url, body)).json();
-        return json({ ...page, continuationMarker: 'more' });
-      }
-      assert.equal(rank.value, 0);
-      rank.value = 100;
-      return answered(url, body);
+  it('page after page until the album ends, and no more photos than the tile looks at', async () => {
+    const asked = async (n) => {
+      const state = { photos: album(n) };
+      const read = await readAlbum(NEW_LINK, { send: apple(state) });
+      assert.equal(new Set(read.photos.map((p) => p.id)).size, read.photos.length);
+      return [read.photos.length, state.calls.slice(1).map((c) => c.body.query.filterBy.find((f) => f.fieldName === 'startRank').fieldValue.value)];
     };
-    const answered = (url, body) => {
-      const { answer } = state;
-      state.answer = null;
-      const { calls } = state;
-      return send(url.href, { body: JSON.stringify(body) }).finally(() => Object.assign(state, { answer, calls }));
-    };
-    const read = await readAlbum(NEW_LINK, { send });
-    assert.equal(read.photos?.length, 150, JSON.stringify(read));
+    const ranks = (count) => Array.from({ length: count }, (_, i) => i * 100);
+    assert.deepEqual(await asked(61), [61, [0]]);
+    assert.deepEqual(await asked(1500), [1500, ranks(21)]);
+    assert.deepEqual(await asked(LIMITS.photos + 300), [LIMITS.photos, ranks(LIMITS.photos / 100)]);
   });
 
   it('of the older kind: on the server the answer names, with its captions, addresses asked for only when needed', async () => {
@@ -345,7 +344,7 @@ describe('the photos script keeps the tile in line with its album', () => {
     assert.ok(!(gone in t.data.kept));
     // With new ones in its place: blank first, whatever the new ones do.
     const next = t.data.photos[0].key;
-    await t.sync(NEW_LINK, { photos: [...album(3, 6), ...album(5).slice(3)], answer: (url) => (url.hostname === 'cvws.icloud-content.com' ? new Response('', { status: 500 }) : null) }, T0 + 2 * HOUR);
+    await t.sync(NEW_LINK, { photos: [...album(3, 6), ...album(5).slice(3)], answer: (url) => (PHOTO_HOST.test(url.hostname) ? new Response('', { status: 500 }) : null) }, T0 + 2 * HOUR);
     assert.equal(t.pictures.get(next), null);
     assert.deepEqual(t.photos(), t.shown());
   });
@@ -428,7 +427,7 @@ describe('the photos script keeps the tile in line with its album', () => {
     assert.equal(full.data.album.problem.code, 'no_room');
     assert.equal(full.data.photos.length, 2);
     const none = tile();
-    await none.sync(NEW_LINK, { photos: album(2), answer: (url) => (url.hostname === 'cvws.icloud-content.com' ? new Response('<html>not a picture') : null) });
+    await none.sync(NEW_LINK, { photos: album(2), answer: (url) => (PHOTO_HOST.test(url.hostname) ? new Response('<html>not a picture') : null) });
     assert.equal(none.data.album.problem.code, 'no_photo');
   });
 
