@@ -226,8 +226,9 @@ test('a run the workspace stops because the agent was paused is a calm notice wi
   await expect(notice).toHaveAttribute('data-tone', 'warning');
   await notice.getByRole('button', { name: 'Resume' }).click();
   await runner.waitForTrigger('resume');
-  // Once it is available again, the old notice no longer asks for anything.
-  await expect(notice.getByRole('button')).toHaveCount(0);
+  // Once it is available again, the old notice no longer asks for that; the request can go again.
+  await expect(notice.getByRole('button', { name: 'Resume' })).toHaveCount(0);
+  await expect(notice.getByRole('button')).toHaveText(['Send again']);
   await expect(page.getByLabel('Message to the assistant')).toBeEnabled();
 
   // A sign-out that did not work, as the runner reports it in `detail`, shows plainly with the agent.
