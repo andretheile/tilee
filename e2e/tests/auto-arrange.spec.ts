@@ -308,7 +308,7 @@ test('without an agent the entry says what the routines panel says, and has no s
   await runner.reportAgents({ claude: { ...agent, signedIn: false, method: null } });
   await page.goto('/');
   await openSetting(page, 'Arrange each morning');
-  await expect(entryOf(page)).toContainText('Connect an agent first.');
+  await expect(entryOf(page)).toContainText('Connect your AI first.');
   await expect(entryOf(page).getByRole('switch')).toHaveCount(0);
 });
 

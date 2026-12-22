@@ -209,7 +209,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
     } else navigate('/', { replace: true, scroll: false });
   }, []);
   const openAgents = useCallback(() => openSettings('agents'), [openSettings]);
-  const showFirstSteps = useCallback(() => client.showFirstSteps('workspace'), [client]);
+  const showAiOffer = useCallback(() => client.showFirstSteps('ai'), [client]);
   // The tile opened over the board or a folder, as a sheet, at its own address.
   const sheet = boardSheetOf(path);
   const sheetTile = useHeldSheet(sheet, state.waitingTiles);
@@ -236,7 +236,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
     tokens,
     under,
     onAgents: openAgents,
-    onFirstSteps: showFirstSteps,
+    onFirstSteps: showAiOffer,
     onInternet: () => {
       openSettings('agent');
       setSettingsFocus('internet');
@@ -382,7 +382,9 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
     onAsked: uncoverFirstSteps,
   });
   // Said in one place: the card, a board without tiles, or the bar.
-  const waitShown = !wall && notReady && !arranging && (madeFailure !== null || (empty && !firstSteps.shown));
+  const waitShown = !wall && notReady && !arranging && !firstSteps.shown && (madeFailure !== null || empty);
+  // The card says that the workspace could not be made: no board to show or to fill below it.
+  const failureInCard = !wall && notReady && !arranging && firstSteps.shown && madeFailure !== null;
   const switchTarget = (next: ArrangeTarget) => {
     staged.flush();
     setTarget(next);
@@ -699,8 +701,11 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
             state={state}
             client={client}
             card={firstSteps}
-            onAgents={openAgents}
-            onWorkspaceSettings={() => openSettings('workspace')}
+            covered={settings !== null}
+            onWorkspaceSettings={(leave = false) => {
+              openSettings('workspace');
+              if (leave) setSettingsFocus('leave-workspace');
+            }}
             onBuilder={() => {
               client.setChatTab(state.noBuilder ? 'assistant' : 'builder');
               showChat();
@@ -709,7 +714,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
         )}
         {waitShown ? (
           <WorkspaceWait message={madeFailure} />
-        ) : openedFolder ? (
+        ) : failureInCard ? null : openedFolder ? (
           <PinnedGrid
             key={`folder:${openedFolder.folder}`}
             entries={openedFolder.subTiles}
@@ -766,7 +771,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
               </div>
             )}
             {!wall && empty && !arranging && (!firstSteps.shown || (firstSteps.skipped && firstSteps.focus?.part !== 'tiles')) && (
-              <EmptyBoard server={server} noWorkspace={noWorkspace} noBuilder={state.noBuilder} withCard={firstSteps.shown} onFirstSteps={showFirstSteps} onSuggest={state.actor === null && !published ? () => client.showFirstSteps('tiles') : undefined} />
+              <EmptyBoard server={server} noWorkspace={noWorkspace} noBuilder={state.noBuilder} withCard={firstSteps.shown} onConnectAi={showAiOffer} onSuggest={state.actor === null && !published ? () => client.showFirstSteps('tiles') : undefined} />
             )}
           </>
         )}
@@ -887,7 +892,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
           focus={settingsFocus}
           onChoose={openSettings}
           onClose={closeSettings}
-          onFirstSteps={showFirstSteps}
+          onFirstSteps={showAiOffer}
         />
       )}
       {/* After a sign-in with the password, the passkeys that no longer sign in here. */}
@@ -1661,9 +1666,9 @@ function WorkspaceWait({ message }: { message: { text: string; said?: Said | nul
   );
 }
 
-function EmptyBoard({ server, noWorkspace, noBuilder, withCard, onFirstSteps, onSuggest }: { server: boolean; noWorkspace: boolean; noBuilder: boolean; withCard: boolean; onFirstSteps: () => void; onSuggest: (() => void) | undefined }) {
+function EmptyBoard({ server, noWorkspace, noBuilder, withCard, onConnectAi, onSuggest }: { server: boolean; noWorkspace: boolean; noBuilder: boolean; withCard: boolean; onConnectAi: () => void; onSuggest: (() => void) | undefined }) {
   // An empty board of a person's own suggests tiles (the First steps card's first step, again) and
-  // points to the gallery; then, without a workspace, to the way to one (there is no builder yet); with
+  // points to the gallery; then, without a workspace, to the offer to connect an AI (there is no builder yet); with
   // the builder, to it; without the builder (switched off by an administrator), the one sentence that
   // says so. Where the person cannot be asked (another view of it), only the sentence. Below the First
   // steps card, which shows the next step itself, only the way back to its first.
@@ -1679,10 +1684,10 @@ function EmptyBoard({ server, noWorkspace, noBuilder, withCard, onFirstSteps, on
       </p>
     ) : noWorkspace ? (
       <p className="empty-text">
-        {tx('For tiles of your own you need a workspace: {steps} shows how to get one.', {
-          steps: (
-            <button type="button" className="link-button" onClick={onFirstSteps}>
-              {t('First steps')}
+        {tx('For tiles made just for you, {connect}.', {
+          connect: (
+            <button type="button" className="link-button" onClick={onConnectAi}>
+              {t('connect your AI')}
             </button>
           ),
         })}

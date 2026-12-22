@@ -48,12 +48,12 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   registration_closed: () => t('Invitations are switched off on this server: no new account can be made now.'),
   no_places_left: () => t('This server has no place left for a new workspace.'),
   accounts_full: () => t('This server has reached its maximum number of accounts right now.'),
-  needs_workspace: () => t('This tile includes a script and needs a workspace. First steps shows how to get one.'),
+  needs_workspace: () => t('This tile includes a script and needs a workspace, which {place} sets up.', { place: settingsPlace('workspace') }),
   // A board that lives on the hub.
   entry_refused: () => t('This tile holds something no board can take from the library, so it cannot be taken.'),
   workspace_board: () => t("This board is your workspace's: its builder removes a tile's widget. Take the tile off the board instead."),
   history_unreadable: () => t('That state of the board cannot be read any more.'),
-  managed_unavailable: () => t('This server does not offer managed workspaces. Connect your own workspace instead.'),
+  managed_unavailable: () => t('This server makes no workspaces. You can run one on your own computer instead.'),
   already_has_workspace: () => t('This account already has a workspace connected.'),
   password_required: () => t('Enter your current password to continue.'),
   // A workspace of one's own and its token, and signing up.

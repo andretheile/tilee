@@ -127,6 +127,34 @@ test('a handle that is taken or reserved is said at once; a wrong code says how 
   }
 });
 
+test('a handle is suggested from the name: the first name, the whole name where that is taken; what the person types stays', async ({ browser, mail }) => {
+  const context = await newBrowserContext(browser, mail.server);
+  try {
+    const taken = uniqueHandle('berta');
+    await registered(mail, taken, fresh('taken'));
+    const page = await context.newPage();
+    const address = fresh('berta');
+    await typeAndEnter(page, await invitedWithCode(page, mail, address));
+    const name = page.getByLabel('Your name');
+    const handle = page.getByRole('textbox', { name: /^Your handle/ });
+    await expect(handle).toHaveValue('');
+    await name.fill(`${taken} Müller`);
+    await expect(handle).toHaveValue(`${taken}-mueller`);
+    await expect(page.getByText(`@${taken}-mueller is free`)).toBeVisible();
+    await expect(page.getByText('is taken')).toHaveCount(0);
+    // It follows the name until the person types one of their own, taken or not.
+    await name.fill(`${taken} Meier`);
+    await expect(handle).toHaveValue(`${taken}-meier`);
+    await handle.fill(taken);
+    await expect(page.getByText(`@${taken} is taken. Try another one.`)).toBeVisible();
+    await name.fill('Berta Meier');
+    await page.waitForTimeout(500);
+    await expect(handle).toHaveValue(taken);
+  } finally {
+    await context.close();
+  }
+});
+
 test('an expired code, and a code used already in another tab', async ({ browser, mail }) => {
   const context = await newBrowserContext(browser, mail.server);
   try {

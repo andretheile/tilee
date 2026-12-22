@@ -71,7 +71,7 @@ export class Film {
   /** What the screens show now, for so long. What changed since the last picture comes softly. */
   async show(ms: number, soft = 240): Promise<void> {
     const before = this.#cuts.at(-1);
-    this.#shots = await Promise.all(this.#screens.map((screen) => this.#shoot(screen.page)));
+    this.#shots = await Promise.all(this.#screens.map((screen) => (ms < 200 ? this.#shoot(screen.page) : this.#settled(screen.page))));
     const changed = before && (before.caption !== this.#caption || before.shots.some((shot, n) => shot !== this.#shots[n]));
     let left = ms;
     if (changed && soft > 0) {
@@ -193,7 +193,19 @@ export class Film {
     this.#cuts.push({ shots: this.#shots, caption: this.#caption, pointer: this.#pointer, from });
   }
 
-  /** The page once it is at rest; a picture that is the same as one before is that one. */
+  /** The page once it is at rest: two pictures in a row that are the same. What stands longer is seen well. */
+  async #settled(page: Page): Promise<string> {
+    let last = await this.#shoot(page);
+    for (let n = 0; n < 8; n++) {
+      await page.waitForTimeout(60);
+      const now = await this.#shoot(page);
+      if (now === last) break;
+      last = now;
+    }
+    return last;
+  }
+
+  /** A picture of the page; one that is the same as one before is that one. */
   async #shoot(page: Page): Promise<string> {
     const picture = await page.screenshot({ animations: 'disabled', caret: 'hide' });
     const key = createHash('sha1').update(picture).digest('hex');

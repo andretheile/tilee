@@ -183,8 +183,8 @@ interface TopBarProps {
 export function TopBar({ bar, board, state, client, place, heading, ornament = null, chat = null, folder = false, more = [], onSettings = () => openSettingsFrom(), onFirstSteps, makingSaid = false, putBack }: TopBarProps) {
   const server = board.mode === 'server';
   usePinnedBar(bar);
-  const workspaceSteps = () => {
-    client.showFirstSteps('workspace');
+  const connectAi = () => {
+    client.showFirstSteps('ai');
     // The First steps card is on the board.
     if (place !== 'board') navigate('/');
   };
@@ -195,7 +195,7 @@ export function TopBar({ bar, board, state, client, place, heading, ornament = n
       <div className="topbar-heading">{heading}</div>
       {ornament}
       <div className="topbar-actions">
-        {server && <WorkspaceIndicator workspace={board.workspace} missing={state.workspaceMode === 'hub'} making={workspaceBeingMade(board, state)} makingSaid={makingSaid} onFirstSteps={workspaceSteps} />}
+        {server && <WorkspaceIndicator workspace={board.workspace} missing={state.workspaceMode === 'hub'} making={workspaceBeingMade(board, state)} makingSaid={makingSaid} onFirstSteps={connectAi} />}
         <ConnectionIndicator connection={state.connection} />
         {chat}
         {server && <AddMenu board={board} state={state} client={client} place={place} putBack={putBack} />}
@@ -519,7 +519,7 @@ export function ConnectionIndicator({ connection }: { connection: Connection }) 
 /**
  * Server mode: the workspace in the bar while the server is setting it up (`making`) or it wakes,
  * and before there is one (`missing`, the board is on the hub); `missing` and `making` open the
- * First steps card at the workspace's step. A workspace that is offline, or whose wake failed, is in the notices.
+ * First steps card at its offer to connect an AI. A workspace that is offline, or whose wake failed, is in the notices.
  */
 function WorkspaceIndicator({
   workspace,
@@ -534,12 +534,12 @@ function WorkspaceIndicator({
   makingSaid?: boolean;
   onFirstSteps?: () => void;
 }) {
-  // The board is on the hub: there is no workspace to be offline, and the First steps card shows the way to one.
+  // The board is on the hub: there is no workspace to be offline, and the First steps card offers to connect an AI.
   if (missing && onFirstSteps) {
     return (
-      <button type="button" className="ws-offline" data-missing="" aria-label={t('No workspace yet')} title={t('First steps shows how to get a workspace.')} onClick={onFirstSteps}>
+      <button type="button" className="ws-offline" data-missing="" aria-label={t('No AI yet')} title={t('Connect your AI to have tiles made just for you.')} onClick={onFirstSteps}>
         <PlugIcon size={13} />
-        <span className="ws-offline-label">{t('No workspace yet')}</span>
+        <span className="ws-offline-label">{t('No AI yet')}</span>
       </button>
     );
   }
