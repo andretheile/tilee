@@ -13,7 +13,7 @@
   .bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .tabs { display: flex; gap: 4px; min-width: 0; overflow: hidden; }
   .tab, .icon {
-    flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 3px 10px; border: 1px solid transparent; border-radius: 999px; cursor: pointer;
+    flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 3px 10px; border: 1px solid transparent; border-radius: var(--t-pill, 999px); cursor: pointer;
     background: none; color: var(--board-muted); font-weight: 600; white-space: nowrap;
   }
   .tab[aria-selected="true"] { background: color-mix(in srgb, var(--board-accent) 14%, var(--board-surface)); color: var(--board-fg); }
