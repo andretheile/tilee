@@ -1426,11 +1426,12 @@
   }, true);
 
   // A file dragged over a tile that takes none itself is for the board, which lays its own drop field
-  // over the tile. A tile that handles the drag, or has a field for files, keeps it. Nothing of the
-  // file is told: the board has it once it is dropped there.
+  // over the tile. A tile that handles the drag, or has a field for files, keeps it, and so does a
+  // picture dragged within a page, which comes with its HTML. Nothing of the file is told: the board
+  // has it once it is dropped there.
   window.addEventListener('dragover', function (event) {
     var types = event.dataTransfer ? event.dataTransfer.types : [];
-    if (!event.defaultPrevented && types.indexOf('Files') >= 0 && !document.querySelector('input[type=file]')) post({ type: 'board:file-drag' });
+    if (!event.defaultPrevented && types.indexOf('Files') >= 0 && types.indexOf('text/html') < 0 && !document.querySelector('input[type=file]')) post({ type: 'board:file-drag' });
   });
 
   // A press on a free spot of the tile at rest (its cover view, whether or not the page marks

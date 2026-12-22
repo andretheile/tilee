@@ -44,10 +44,10 @@ function tokens(text: string, comments: Array<[number, number]> = []): string[] 
 }
 
 /**
- * The bound on the inlined SDK's size: a little over its 46,117 bytes since board.update keeps several
- * changes in order while the hub cannot be reached (see the test below).
+ * The bound on the inlined SDK's size: a little over its 46,510 bytes since a file dragged over a tile
+ * is told to the board (see the test below).
  */
-const SDK_MAX_BYTES = 46_300;
+const SDK_MAX_BYTES = 46_700;
 
 describe('widget SDK source', () => {
   it('is inlined without its comment lines, and every other token is as in the file', () => {
@@ -180,6 +180,48 @@ describe('widget SDK source', () => {
     expect(board.theme).toMatchObject({ surface: '#fdfcff', zoom: 1.12, style: 'soft', fontSize: 'large' });
     expect(props.get('--board-shadow')).toMatch(/rgb\(/);
     expect(props.get('--board-glow')).toBe('none');
+  });
+});
+
+describe('a file dragged over the tile', () => {
+  /** Runs the SDK in a page with or without a field for files, and what it posts for a drag of `types`. */
+  function over(types: string[], { field = false, handled = false } = {}): unknown[] {
+    const posted: unknown[] = [];
+    const listeners: Record<string, ((e: unknown) => void)[]> = {};
+    const doc = {
+      readyState: 'complete',
+      documentElement: { getAttribute: () => null, setAttribute: () => {}, style: { setProperty: () => {}, removeProperty: () => {}, colorScheme: '' } },
+      addEventListener: () => {},
+      querySelector: (selector: string) => (selector === 'input[type=file]' && field ? {} : null),
+      createElement: () => ({ setAttribute: () => {}, textContent: '' }),
+      head: { firstChild: null, insertBefore: () => {} },
+    };
+    const win: Record<string, unknown> = {
+      parent: { postMessage: (m: unknown) => posted.push(m) },
+      location: { hash: '' },
+      matchMedia: () => ({ matches: false }),
+      addEventListener: (type: string, fn: (e: unknown) => void) => (listeners[type] ??= []).push(fn),
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+    };
+    const tag = sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet(DEFAULT_THEME) });
+    new Function('window', 'document', 'setTimeout', 'TextEncoder', tag.replace(/^<script data-board-sdk>/, '').replace(/<\/script>$/, ''))(win, doc, () => 0, TextEncoder);
+    posted.length = 0;
+    for (const fn of listeners.dragover ?? []) fn({ dataTransfer: { types }, defaultPrevented: handled });
+    return posted;
+  }
+
+  it('is told to the board, and nothing of the file with it', () => {
+    expect(over(['Files'])).toEqual([{ type: 'board:file-drag' }]);
+    expect(over(['application/x-moz-file', 'Files'])).toEqual([{ type: 'board:file-drag' }]);
+  });
+
+  it("stays the tile's own when it handles the drag or has a field for files, and when it is no file from outside", () => {
+    expect(over(['Files'], { handled: true })).toEqual([]);
+    expect(over(['Files'], { field: true })).toEqual([]);
+    expect(over(['text/plain'])).toEqual([]);
+    // A picture of the page itself.
+    expect(over(['text/uri-list', 'text/html', 'Files'])).toEqual([]);
   });
 });
 

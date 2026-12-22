@@ -27,7 +27,8 @@ interface TileFiles {
   field: React.ReactNode;
 }
 
-const hasFiles = (event: React.DragEvent): boolean => event.dataTransfer.types.includes('Files');
+/** Files from outside the page: a picture dragged within one says that it is a file too, and comes with its HTML. */
+const hasFiles = ({ dataTransfer: { types } }: React.DragEvent): boolean => types.includes('Files') && !types.includes('text/html');
 
 /** Null where the tile takes no file: `can` is the tile's part of it, the rest is the account's. */
 export function useTileFiles(client: BoardClient, board: BoardResponse, name: string, folder: string | null, can: boolean): TileFiles | null {

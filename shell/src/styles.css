@@ -12718,6 +12718,11 @@ button.ws-offline:hover {
   box-shadow: none;
 }
 
+/* In a dialog of its own it has a tile's edge again: that is where the tile begins (Proposed.tsx, "Look"). */
+.proposed-dialog .tile.gallery-preview {
+  border: 1px solid var(--board-border);
+}
+
 /* Opened by "Try it" (Preview.tsx): as high as its fields and its list need, and still whole on a phone. */
 .tile.gallery-preview:has(> .preview[data-open]) {
   height: clamp(280px, 70vh, 460px);
@@ -13203,6 +13208,11 @@ button.ws-offline:hover {
   .dialog.share-dialog-copies {
     width: min(600px, calc(100vw - 24px));
   }
+
+  /* A tile as it would be with a proposed change: as wide as a tile of the gallery is shown. */
+  .dialog.proposed-dialog {
+    width: min(680px, calc(100vw - 24px));
+  }
 }
 
 /* The three stages, as one short path: a done stage is one line, the open one holds what it needs. */
@@ -13425,6 +13435,7 @@ button.ws-offline:hover {
 }
 
 .dialog.place-dialog .dialog-lead,
+.dialog.proposed-dialog .dialog-lead,
 .dialog.take-dialog .dialog-lead {
   color: var(--board-fg);
 }

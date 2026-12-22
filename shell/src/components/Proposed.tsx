@@ -234,7 +234,7 @@ export function ProposedLook({ id, client, onClose }: { id: number; client: Boar
   return (
     <dialog
       ref={ref}
-      className="dialog take-dialog"
+      className="dialog proposed-dialog"
       aria-labelledby={titleId}
       data-testid="proposed-look"
       onClose={onClose}
@@ -263,10 +263,10 @@ export function ProposedLook({ id, client, onClose }: { id: number; client: Boar
           </p>
         ) : (
           <>
+            <p className="field-hint">{t('This is how the tile would look. Nothing you press in it here is kept.')}</p>
             <div className="tile gallery-preview" data-live="">
               <PreviewFrame url={url} name={ref_?.name ?? tile} example={shown.data} title={title} tokens={tokens} tryIn={null} live />
             </div>
-            <p className="field-hint">{t('This is how the tile would look. Nothing you press in it here is kept.')}</p>
           </>
         )}
         {made && waits(made) && (
