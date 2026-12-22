@@ -20,6 +20,7 @@ import { BackToBoard, EditNotice, firstSteps, ToTop, TopBar } from './Chrome.tsx
 import { usePageChat } from './Chat.tsx';
 import { PageFoot } from './Foot.tsx';
 import { CheckIcon, KeyIcon, PlugIcon, SearchIcon, SpinnerIcon, SparkIcon } from './icons.tsx';
+import { BarOrnament } from './Ornament.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { problemPlace, takeBackError } from './ShareCopies.tsx';
 import { useSharing } from './ShareDialog.tsx';
@@ -164,7 +165,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
 
   return (
     <div className="page page-sub gallery-page" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
-      <TopBar bar={bar} board={board} state={state} client={client} place="gallery" heading={<BackToBoard board={board} />} chat={chat.bar} onFirstSteps={firstSteps(state, client)} />
+      <TopBar bar={bar} board={board} state={state} client={client} place="gallery" heading={<BackToBoard board={board} />} ornament={<BarOrnament board={board} tokens={tokens} />} chat={chat.bar} onFirstSteps={firstSteps(state, client)} />
       <ActingBanner state={state} client={client} />
       {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
       <main className="sub-main">

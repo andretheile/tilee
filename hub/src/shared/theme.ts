@@ -326,6 +326,39 @@ export const STYLE_PRESETS: Record<ThemeStyle, StylePreset> = {
     glow: false,
     darkFirst: false,
   },
+  // White tiles with a line of grout between them. The accent is the glaze: the page mixes the day, the
+  // folders and the grout from it (looks/tones.ts), so these greys have hardly a hue of their own.
+  glaze: {
+    light: {
+      bg: '#f3f5f3',
+      surface: '#ffffff',
+      fg: '#131b18',
+      muted: '#3b4743',
+      border: '#c9d1cd',
+      danger: '#8f1028',
+      warning: '#6b3d00',
+      success: '#0c5233',
+      shadow: 'none',
+    },
+    dark: {
+      bg: '#0e1412',
+      surface: '#17201d',
+      fg: '#f1f5f2',
+      muted: '#b8c4be',
+      border: '#37443f',
+      danger: '#ffa8b0',
+      warning: '#f3c468',
+      success: '#8fdcb4',
+      shadow: 'none',
+    },
+    accent: '#0b4f3c',
+    accentDark: '#8fd3b4',
+    radius: 3,
+    font: 'system',
+    minContrast: 7,
+    glow: false,
+    darkFirst: false,
+  },
   // One ink on one paper, black on white or the other way round. Colour says only a state; the accent
   // is the ink itself until the person chooses one, which then shows in links and in what is chosen.
   terminal: {
@@ -616,7 +649,7 @@ export function hexToRgb(hex: string): Rgb {
   return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as Rgb;
 }
 
-function rgbToHex(rgb: Rgb): string {
+export function rgbToHex(rgb: Rgb): string {
   return `#${rgb.map((c) => Math.round(Math.min(1, Math.max(0, c)) * 255).toString(16).padStart(2, '0')).join('')}`;
 }
 
@@ -682,7 +715,7 @@ function fromOklch(L: number, C: number, h: number): string {
  * `color`, or the nearest shade of it (same hue, lighter or darker in OKLCH) that has at least `min`
  * contrast with every colour in `against`. Text colours move darker in light mode, lighter in dark.
  */
-function ensureContrast(color: string, against: readonly string[], min: number, direction: 'darker' | 'lighter'): string {
+export function ensureContrast(color: string, against: readonly string[], min: number, direction: 'darker' | 'lighter'): string {
   const passes = (c: string) => against.every((bg) => contrastRatio(c, bg) >= min);
   if (passes(color)) return color;
   const [L, C, h] = toOklch(color);

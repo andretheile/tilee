@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExte
 import {
   DEFAULT_THEME,
   STYLE_LOOKS,
+  lookTones,
   themeCssVariables,
   TILE_BACKDROP,
   withAlpha,
@@ -41,6 +42,9 @@ export function useThemeTokens(theme: ThemeFile | undefined): ThemeTokens {
 let revealUntil = 0;
 const REVEAL_WITHIN_MS = 1000;
 
+/** The variables a look has set on the root besides the board's own (lookTones), to take away with it. */
+let tonesSet: readonly string[] = [];
+
 export function revealNextLook(): void {
   revealUntil = performance.now() + REVEAL_WITHIN_MS;
 }
@@ -67,6 +71,10 @@ export function useApplyTheme(tokens: ThemeTokens, known = true, standard = fals
     const nextKey = `${tokens.mode}:${tokens.style}:${tokens.bg}`;
     const apply = () => {
       for (const [name, value] of Object.entries(themeCssVariables(tokens))) root.style.setProperty(name, value);
+      const tones = lookTones(tokens);
+      for (const name of tonesSet) if (!(name in tones)) root.style.removeProperty(name);
+      for (const [name, value] of Object.entries(tones)) root.style.setProperty(name, value);
+      tonesSet = Object.keys(tones);
       root.style.colorScheme = tokens.mode;
       root.dataset.mode = tokens.mode;
       root.dataset.density = tokens.density;

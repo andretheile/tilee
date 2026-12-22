@@ -30,6 +30,18 @@ repository others made, under which licence, and what a copy has to carry.
 - **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds this copyright line and the
   licence's whole text.
 
+### Font: Familjen Grotesk
+
+- **Where:** `shell/src/looks/fonts/`, two WOFF2 files (Latin and Latin Extended). A built shell
+  carries them too, under hashed names.
+- **Origin:** unchanged copies of files of the npm package
+  `@fontsource-variable/familjen-grotesk`, version 5.3.1.
+- **Licence:** SIL Open Font License 1.1.
+- **Copyright:** Copyright 2021 The Familjen Grotesk Project Authors
+  (https://github.com/Familjen-Sthlm/Familjen-Grotesk)
+- **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds this copyright line and the
+  licence's whole text.
+
 ### The example of EmbeddingGemma's model card
 
 - **Where:** `embed/reference.json`.
