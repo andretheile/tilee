@@ -158,6 +158,8 @@ interface UseFirstStepsOptions {
 export interface FirstStepsCard {
   steps: Steps;
   shown: boolean;
+  /** The person put the card away in this browser, and has not asked for it again. */
+  putAway: boolean;
   /** What to put the focus on, once the card shows: its heading or the offer's; `tiles` also shows the first step when it is done, `ai` the offer before the steps are. */
   focus: { part: FirstStepsPart; n: number } | null;
   hide: () => void;
@@ -257,7 +259,7 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
     setLook('answered');
   }, [handle]);
 
-  return { steps, shown, focus, hide, skipped, skip, leave, ownTheme, lookAnswered };
+  return { steps, shown, putAway: mark === 'hidden' && !opened, focus, hide, skipped, skip, leave, ownTheme, lookAnswered };
 }
 
 interface FirstStepsProps {

@@ -1,10 +1,11 @@
 // The first visit, end to end: accepting an invitation lands on /welcome; the
 // workspace's strip; the choice of the AI; a guided sign-in as a page that was started before the
-// workspace was there and starts by itself; the greeting with its suggestions on the board, and the
-// chat that gets the agent ready; skipping; closing the tab half way and coming back; an account from
+// workspace was there and starts by itself; the First steps on the board, and behind them the chat
+// with the greeting and its suggestions, which gets the agent ready; skipping; closing the tab half way and coming back; an account from
 // before that never sees /welcome; and the page on a phone, with the keyboard only, and in the dark.
 
 import type { Page } from '@playwright/test';
+import { DEFAULT_THEME } from '../../hub/src/shared/theme.ts';
 import { firstStepsKey } from '../../shell/src/first-steps.ts';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { boardFiles, createAccount, expect, PASSWORD, test, uniqueHandle } from '../support/server.ts';
@@ -23,7 +24,7 @@ const withFirstSteps = (page: Page, handle: string) => page.evaluate((key) => wi
 const GREETING = "Codex is connected and builds your board here. Tell it what you'd like to see, in your own words.";
 const SUGGESTIONS = ['Show the weather where I live', 'A list of things to do this week', 'Make the colours warmer'];
 
-test('an invitation leads to /welcome; a sign-in started before the workspace was there ends well, and the board greets with suggestions', async ({ browser, server, world }) => {
+test('an invitation leads to /welcome; a sign-in started before the workspace was there ends well, and the board begins with the First steps; the chat greets with suggestions', async ({ browser, server, world }) => {
   const handle = uniqueHandle('wanda');
   const link = server.admin('invite');
   const context = await browser.newContext({ baseURL: server.url });
@@ -74,10 +75,17 @@ test('an invitation leads to /welcome; a sign-in started before the workspace wa
     done.open();
     await expect(page.getByRole('heading', { name: 'Codex is connected' })).toBeVisible();
 
-    // The board: the chat is open on the builder, with the greeting and three suggestions.
+    await expect(page.getByText('Your board is ready. Next, you choose your first tiles.')).toBeVisible();
+
+    // The board begins with the First steps, and no chat opens by itself.
     await page.getByRole('button', { name: 'Go to my board' }).click();
     await expect(page).toHaveURL(`${server.url}/`);
     const chat = page.getByRole('complementary', { name: 'Chat' });
+    await expect(page.getByTestId('first-steps').getByRole('heading', { name: 'Choose your first tiles' })).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(chat).toHaveCount(0);
+    // Opened by the person, it is on the builder, with the greeting and three suggestions.
+    await page.getByRole('button', { name: 'Chat', exact: true }).click();
     await expect(chat.getByRole('tab', { name: 'Builder' })).toHaveAttribute('aria-selected', 'true');
     await expect(chat.locator('[data-notice="welcome"]')).toContainText(GREETING);
     const suggestions = chat.getByRole('group', { name: /Suggestions/ }).getByRole('button');
@@ -225,7 +233,7 @@ test('closing the tab half way and coming back: the choice is kept, and a sign-i
   await expect(third.getByRole('complementary', { name: 'Chat' }).locator('[data-notice="welcome"]')).toContainText('Claude Code is connected and builds your board here.');
 });
 
-test('on a phone the first visit opens the chat with the greeting too; later loads there show the tiles first, a wide screen still opens it', async ({ browser, server, world }) => {
+test('after the sign-in the First steps come first, on a phone and on a wide screen, and lead to the chat; put away, a wide screen opens it by itself', async ({ browser, server, world }) => {
   const handle = uniqueHandle('pia');
   await createAccount(server, handle, 'Pia Example', { firstVisit: true });
   const runner = world.runner(handle, {
@@ -234,7 +242,7 @@ test('on a phone the first visit opens the chat with the greeting too; later loa
     },
   });
   await runner.connect();
-  await runner.commit('Initial board', boardFiles(1));
+  await runner.commit('Initial board', { 'board.json': JSON.stringify({ version: 1, title: 'My board', pinned: [] }), 'theme.json': JSON.stringify(DEFAULT_THEME) });
   const { signIn } = await import('../support/server.ts');
   const phone = await browser.newContext({ baseURL: server.url, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const wide = await browser.newContext({ baseURL: server.url, viewport: { width: 1280, height: 800 } });
@@ -246,32 +254,49 @@ test('on a phone the first visit opens the chat with the greeting too; later loa
     await page.getByRole('button', { name: 'Continue with ChatGPT' }).click();
     await page.getByRole('button', { name: 'Start sign-in' }).click();
     await expect(page.getByRole('heading', { name: 'Codex is connected' })).toBeVisible();
+    await runner.setAgent('codex', { signedIn: true, method: 'subscription' });
     await page.getByRole('button', { name: 'Go to my board' }).click();
 
-    // The first visit on the phone: the chat is open on the builder, with the greeting and its suggestions.
+    // The first load on the phone: the first step, and no chat over it.
+    const card = page.getByTestId('first-steps');
     const chat = page.getByRole('complementary', { name: 'Chat' });
+    await expect(card.getByText('Step 1 of 2')).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(chat).toHaveCount(0);
+
+    // At their end the steps lead to the builder, with the greeting and its suggestions.
+    await card.getByRole('button', { name: 'Skip' }).click();
+    await expect(card.getByText('Step 2 of 2')).toBeVisible();
+    await card.getByRole('button', { name: 'Skip' }).click();
+    await expect(card.getByRole('heading', { name: 'Your AI is connected' })).toBeVisible();
+    await expect(chat).toHaveCount(0);
+    await card.getByRole('button', { name: 'Write to the builder' }).click();
     await expect(chat.getByRole('tab', { name: 'Builder' })).toHaveAttribute('aria-selected', 'true');
     await expect(chat.locator('[data-notice="welcome"]')).toContainText(GREETING);
     await expect(chat.getByRole('group', { name: /Suggestions/ }).getByRole('button')).toHaveText(SUGGESTIONS);
     await fitsWidth(page);
 
-    // The browser keeps that it did, as a hash of the account: nothing in its storage names who used it.
-    const stored = await page.evaluate(() => JSON.stringify(Object.entries(window.localStorage)));
-    expect(stored).not.toContain(handle);
-    const marks = JSON.parse((await page.evaluate(() => window.localStorage.getItem('board-first-chat'))) ?? 'null') as string[];
-    expect(marks).toEqual([expect.stringMatching(/^[0-9a-f]{14}$/)]);
-
-    // Nothing was sent, so `first` is still true; a later load on the phone shows the tiles first.
+    // Nothing was sent, so `first` is still true. The card put away, a phone still shows the tiles first.
     expect((await (await page.request.get('/api/onboarding')).json()).first).toBe(true);
     await page.reload();
-    await expect(page.locator('.board-title')).toHaveText('Snapshot board 1');
+    await card.getByRole('button', { name: 'Hide' }).click();
+    await page.reload();
+    await expect(page.locator('.board-title')).toHaveText('My board');
     await page.waitForTimeout(500);
+    await expect(card).toHaveCount(0);
     await expect(chat).toHaveCount(0);
+    // Nothing in the browser's storage names who used it.
+    expect(await page.evaluate(() => JSON.stringify(Object.entries(window.localStorage)))).not.toContain(handle);
 
-    // A wide screen: while `first` is true the chat opens at every load.
+    // A wide screen: the First steps first there too. Put away, the chat opens at the next load while `first` is true.
     await signIn(wide, server, handle);
     const desk = await wide.newPage();
     await desk.goto('/');
+    await expect(desk.getByTestId('first-steps').getByText('Step 1 of 2')).toBeVisible();
+    await desk.getByTestId('first-steps').getByRole('button', { name: 'Hide' }).click();
+    await desk.waitForTimeout(500);
+    await expect(desk.getByRole('complementary', { name: 'Chat' })).toHaveCount(0);
+    await desk.reload();
     await expect(desk.getByRole('complementary', { name: 'Chat' }).locator('[data-notice="welcome"]')).toContainText(GREETING);
   } finally {
     await phone.close();

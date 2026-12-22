@@ -2975,7 +2975,7 @@ export const de = {
   'Skip for now': 'Erst mal überspringen',
   'Choose another': 'Andere wählen',
   '{agent} is connected': '{agent} ist verbunden',
-  "Your board is ready. Ask it for something you'd like to see.": 'Dein Board ist bereit. Wünsch dir etwas, das du sehen möchtest.',
+  'Your board is ready. Next, you choose your first tiles.': 'Dein Board ist bereit. Als Nächstes suchst du dir deine ersten Kacheln aus.',
 
   // --- Times ---------------------------------------------------------------------------------------
   'just now': 'gerade eben',
