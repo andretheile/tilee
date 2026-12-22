@@ -2,10 +2,12 @@
 // the person's own words on how an assistant should be.
 //
 // For the person (a session only, never a token, a run, a connector or an app):
-//   POST /api/notes/list          { set }: the pages of one set of notes and their links; `set` is the
-//                                 key of the tile or folder whose chat it belongs to, null the board's
+//   POST /api/notes/list          { set }: the pages of one set of notes, their links, and what only the
+//                                 person can decide about them; `set` is the key of the tile or folder
+//                                 whose chat it belongs to, null the board's
 //   POST /api/notes/page          { set, path }: one page
-//   POST /api/notes/change        { set, change }: another text, or something deleted
+//   POST /api/notes/change        { set, change }: another text, something deleted, or an answer to a
+//                                 suggestion of the assistant's
 //   POST /api/notes/tile          puts the tile that shows all this on the board; it holds nothing of it
 //   GET  /api/notes/wishes        how each assistant should be, in the person's words
 //   PUT  /api/notes/wish          { set, text }: another one; an empty text takes it away
@@ -36,7 +38,7 @@ import {
 } from './shared/types.ts';
 import { RunnerAnswers } from './runner-answers.ts';
 import type { DirectTrigger } from './triggers.ts';
-import { isNotePath, NOTE_LEFT, NOTE_LIMITS, NOTE_REFUSALS, PAGE_KINDS } from '@tilee/rules/note-pages';
+import { CHECK_REASONS, isNotePath, NOTE_LEFT, NOTE_LIMITS, NOTE_REFUSALS, PAGE_KINDS } from '@tilee/rules/note-pages';
 import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 
 const ANSWER_ID = /^[0-9a-f-]{36}$/;
@@ -72,11 +74,24 @@ const entrySchema = {
   others: count,
   newest: day,
 };
+const checkedSchema = z.strictObject({
+  path: line(600),
+  title: line(600),
+  kind: z.enum(PAGE_KINDS),
+  sha,
+  fact: z.strictObject({ id: line(40).nullable(), text: line(NOTE_LIMITS.fileBytes), date: day, source: line(400).nullable() }).nullable(),
+});
+const checksSchema = z.strictObject({
+  items: z.array(z.strictObject({ why: z.enum(CHECK_REASONS), id: line(40).nullable(), notes: z.array(checkedSchema).min(1).max(2), says: line(NOTE_LIMITS.says) })).max(NOTE_LIMITS.checks),
+  more: count,
+  noOffer: z.boolean(),
+});
 const outlineSchema = z.strictObject({
   entries: z.array(z.strictObject({ ...entrySchema, facts: count, links: z.array(z.strictObject({ fact: line(40).nullable(), ...linkSchema })).max(100) })).max(NOTE_LIMITS.files),
   left: z.array(z.strictObject({ path: line(2000), why: z.enum(NOTE_LEFT) })).max(1000),
   more: count,
   sets: z.array(z.strictObject({ key: z.string().regex(WIDGET_NAME_PATTERN), files: count })).max(1000).nullable(),
+  check: checksSchema.optional(),
 });
 const factSchema = z.strictObject({
   id: line(40).nullable(),
@@ -86,6 +101,7 @@ const factSchema = z.strictObject({
   source: line(400).nullable(),
   run: line(64).nullable(),
   other: z.boolean(),
+  confirmed: z.literal(true).optional(),
   sha,
 });
 const pageSchema = z.strictObject({
@@ -113,6 +129,9 @@ const changeBody = z.strictObject(
       z.strictObject({ do: z.literal('text'), path: pathSchema, sha: sha.nullable(), text: line(NOTE_LIMITS.fileBytes) }),
       z.strictObject({ do: z.literal('delete'), path: z.string().min(1).max(2000), sha: sha.nullable() }),
       z.strictObject({ do: z.literal('clear') }),
+      z.strictObject({ do: z.literal('confirm'), path: pathSchema, fact: factRef }),
+      z.strictObject({ do: z.literal('keep'), id: z.string().regex(/^c-[a-z0-9]{4,32}$/), kept: z.boolean() }),
+      z.strictObject({ do: z.literal('no-offer') }),
     ]),
   },
   { error: 'expected { "set", "change" }' },
@@ -258,7 +277,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, listBody);
     if (body instanceof Response) return body;
     const entry = { owner: c.get('user'), set: body.set };
-    const answer = await ask(entry.owner, (id) => ({ type: 'notes-list', id, set: body.set }));
+    const answer = await ask(entry.owner, (id) => ({ type: 'notes-list', id, set: body.set, check: true, theirs: [...server.sharing.editedByOthers(entry.owner)] }));
     if (isUnanswered(answer)) return unanswered(c, answer);
     const outline = outlineAnswer.safeParse(answer);
     if (!outline.success) return refusal(c, entry, answer);

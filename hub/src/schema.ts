@@ -1901,6 +1901,12 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (user_id, notes_set)
   ) STRICT;
   `,
+  // 74: the routine that goes through its person's assistants' notes and suggests what to tidy
+  // (chat.ts, TIDY_PARAGRAPH). routines.tidies: 1 for that one routine, 0 for every other; only a
+  // session sets it.
+  `
+  ALTER TABLE routines ADD COLUMN tidies INTEGER NOT NULL DEFAULT 0 CHECK (tidies IN (0, 1));
+  `,
 ];
 
 /** The schema version this code works with. */

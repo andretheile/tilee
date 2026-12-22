@@ -26,6 +26,10 @@
 // (chat.ts, routinePrompt); when it loses the mark, is switched off or is removed, the day's order it
 // sent goes at once (`arrangeEnded`, arranged.ts).
 //
+// In the same way at most one goes through the person's assistants' notes (`tidies`): its runs are told
+// how, and may change none of them (chat.ts; the runner's notes-look.ts). It belongs to the board's
+// chat, whose runs may read every set of notes: a routine that keeps a tile current is none.
+//
 // Every method takes the user first, and the caller has it from the session or a token; a routine
 // id from a request only narrows a lookup that is already keyed by that user. The clock is an
 // option, so tests move time instead of waiting.
@@ -45,6 +49,7 @@ import {
   EVENT_KEY_DAYS,
   EVENT_RUNS_DEFAULT,
   RECENT_RUNS_KEPT,
+  ROUTINE_DAY_MAX,
   ROUTINE_WAIT_MINUTES,
   saidOf,
   WEEKDAYS,
@@ -65,7 +70,7 @@ import {
   type Weekday,
 } from './shared/types.ts';
 import { localDate, TIME_PATTERN } from '@tilee/rules/wall-clock';
-import { nextDaily } from './timezones.ts';
+import { nextDaily, nextMonthly } from './timezones.ts';
 import type { TriggerHub } from './triggers.ts';
 
 export const ROUTINES_MAX = 20;
@@ -137,6 +142,7 @@ interface RoutineRow {
   tell: string;
   wants_tell: string;
   arranges: number;
+  tidies: number;
 }
 
 export interface RoutineFields {
@@ -164,6 +170,8 @@ export interface RoutineFields {
   wantsTell?: ChannelName[];
   /** It arranges the board (set by the user, at most one routine); false when left out. */
   arranges?: boolean;
+  /** It goes through the assistants' notes (set by the user, at most one routine, of no tile); false when left out. */
+  tidies?: boolean;
 }
 
 /** A routine's list of channels as stored: known names, each once, in CHANNEL_NAMES' order. */
@@ -304,6 +312,7 @@ interface RoutineHubOptions {
 /** A schedule as stored and answered: times and days without repeats, times in order, days Monday first. */
 export function normalizeSchedule(schedule: RoutineSchedule): RoutineSchedule {
   if (schedule.kind === 'every') return { kind: 'every', minutes: schedule.minutes };
+  if (schedule.kind === 'monthly') return { kind: 'monthly', day: schedule.day, time: schedule.time };
   // HH:MM sorts as text.
   const times = [...new Set(schedule.times)].sort();
   if (!schedule.days) return { kind: 'daily', times };
@@ -314,6 +323,10 @@ function parseSchedule(raw: string): RoutineSchedule | null {
   try {
     const value = JSON.parse(raw) as RoutineSchedule;
     if (value.kind === 'every' && Number.isInteger(value.minutes)) return value;
+    if (value.kind === 'monthly') {
+      const { day, time } = value;
+      return Number.isInteger(day) && day >= 1 && day <= ROUTINE_DAY_MAX && typeof time === 'string' && TIME_PATTERN.test(time) ? { kind: 'monthly', day, time } : null;
+    }
     if (value.kind === 'daily' && Array.isArray(value.times)) {
       const times = value.times.filter((time) => typeof time === 'string' && TIME_PATTERN.test(time));
       if (times.length === 0) return null;
@@ -415,6 +428,7 @@ export class RoutineHub {
       tell: channelsOf(row.tell),
       wantsTell: channelsOf(row.wants_tell).filter((name) => !channelsOf(row.tell).includes(name)),
       arranges: row.arranges === 1,
+      tidies: row.tidies === 1,
     };
   }
 
@@ -495,6 +509,7 @@ export class RoutineHub {
    */
   #next(schedule: RoutineSchedule, timezone: string, after: number, from = after): number {
     if (schedule.kind === 'daily') return Math.min(...schedule.times.map((time) => nextDaily(after, time, schedule.days, timezone)));
+    if (schedule.kind === 'monthly') return nextMonthly(after, schedule.day, schedule.time, timezone);
     const step = schedule.minutes * 60_000;
     let next = from + step;
     if (next <= after) next += Math.ceil((after - next + 1) / step) * step;
@@ -515,8 +530,8 @@ export class RoutineHub {
     this.#db
       .prepare(
         `INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, next_run, last_run, created_at, widget, writes, wants_writes, orphaned,
-           approved, proposed_run, allowed, internet, on_event, wants_on_event, max_event_runs, tell, wants_tell, arranges)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           approved, proposed_run, allowed, internet, on_event, wants_on_event, max_event_runs, tell, wants_tell, arranges, tidies)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -541,8 +556,10 @@ export class RoutineHub {
         JSON.stringify(channelsOf(fields.tell)),
         JSON.stringify(channelsOf(fields.wantsTell).filter((name) => !channelsOf(fields.tell).includes(name))),
         fields.arranges === true ? 1 : 0,
+        fields.tidies === true && fields.widget === null ? 1 : 0,
       );
     if (fields.arranges === true) this.#onlyArranging(user, id);
+    if (fields.tidies === true && fields.widget === null) this.#onlyTidying(user, id);
     this.#options.publish(user);
     return this.get(user, id);
   }
@@ -550,6 +567,11 @@ export class RoutineHub {
   /** `id` is the one routine of the user that arranges the board: the mark goes from every other, and with it the day's order of one that had it. */
   #onlyArranging(user: string, id: string): void {
     if (this.#db.prepare('UPDATE routines SET arranges = 0 WHERE user_id = ? AND id != ? AND arranges = 1').run(user, id).changes > 0) this.#options.arrangeEnded?.(user);
+  }
+
+  /** `id` is the one routine of the user that goes through the notes: the mark goes from every other. */
+  #onlyTidying(user: string, id: string): void {
+    this.#db.prepare('UPDATE routines SET tidies = 0 WHERE user_id = ? AND id != ? AND tidies = 1').run(user, id);
   }
 
   /**
@@ -590,11 +612,12 @@ export class RoutineHub {
     const tell = channelsOf(patch.tell ?? current.tell);
     const wantsTell = channelsOf(patch.wantsTell ?? current.wantsTell).filter((name) => !tell.includes(name));
     const arranges = patch.arranges ?? current.arranges;
+    const tidies = (patch.tidies ?? current.tidies) && widget === null;
     this.#db
       .prepare(
         `UPDATE routines SET title = ?, prompt = ?, schedule = ?, enabled = ?, quiet = ?, next_run = ?, widget = ?, writes = ?,
            wants_writes = ?, orphaned = ?, approved = ?, proposed_run = ?, allowed = ?, internet = ?, on_event = ?, wants_on_event = ?,
-           max_event_runs = ?, waiting_since = ?, tell = ?, wants_tell = ?, arranges = ? WHERE id = ? AND user_id = ?`,
+           max_event_runs = ?, waiting_since = ?, tell = ?, wants_tell = ?, arranges = ?, tidies = ? WHERE id = ? AND user_id = ?`,
       )
       .run(
         title,
@@ -618,10 +641,12 @@ export class RoutineHub {
         JSON.stringify(tell),
         JSON.stringify(wantsTell),
         arranges ? 1 : 0,
+        tidies ? 1 : 0,
         id,
         user,
       );
     if (arranges && !current.arranges) this.#onlyArranging(user, id);
+    if (tidies && !current.tidies) this.#onlyTidying(user, id);
     // It no longer arranges the board, or no longer runs: today's order it sent goes.
     if (current.arranges && !(arranges && enabled)) this.#options.arrangeEnded?.(user);
     this.#options.publish(user);
@@ -637,13 +662,13 @@ export class RoutineHub {
     return deleted;
   }
 
-  /** The user's time zone changed: daily routines run at their time in the new one. */
+  /** The user's time zone changed: daily and monthly routines run at their time in the new one. */
   timezoneChanged(user: string): void {
     const timezone = this.timezone(user);
     const now = this.#now();
     for (const row of this.#rows(user)) {
       const schedule = parseSchedule(row.schedule);
-      if (row.enabled !== 1 || schedule?.kind !== 'daily') continue;
+      if (row.enabled !== 1 || !schedule || schedule.kind === 'every') continue;
       this.#db.prepare('UPDATE routines SET next_run = ? WHERE id = ? AND user_id = ?').run(this.#iso(this.#next(schedule, timezone, now)), row.id, user);
     }
     this.#options.publish(user);
@@ -687,7 +712,7 @@ export class RoutineHub {
       .run(user, today);
     const run = this.#options.chat.startRoutine(
       user,
-      { id: row.id, title: row.title, prompt: row.prompt, quiet: row.quiet === 1, widget: row.widget, arranges: row.arranges === 1, ...(asked ? { asked: { by: asked.by, widget: asked.widget, at, note: asked.note } } : {}) },
+      { id: row.id, title: row.title, prompt: row.prompt, quiet: row.quiet === 1, widget: row.widget, arranges: row.arranges === 1, tidies: row.tidies === 1, ...(asked ? { asked: { by: asked.by, widget: asked.widget, at, note: asked.note } } : {}) },
       agent,
     );
     this.#setLastRun(user, row.id, { at, ok: null, run: run.id });

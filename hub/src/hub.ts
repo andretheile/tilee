@@ -490,9 +490,12 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     // A tile's chat has its own notes, a folder's its own and those of the tiles in it now, the board's
     // every one, and it can pass something on to each that is or could be opened. A routine uses those of the chat it answers in; one of a tile that answers in the
     // board's chat, since the tile has none, the tile's or its folder's all the same.
+    // The one that goes through the notes, to suggest what to tidy, looks at every one and changes none.
     notesFor: (user, chat, routine) => {
       const pinned = pinnedOf(user);
-      const widget = !chat && routine ? (parts.routines.get(user, routine)?.widget ?? null) : null;
+      const its = !chat && routine ? parts.routines.get(user, routine) : null;
+      if (its?.tidies) return { own: null, read: 'all', look: true };
+      const widget = its?.widget ?? null;
       const key = chat ?? (widget && !parseWidgetRef(widget) ? (folderOf(pinned, widget)?.folder ?? widget) : null);
       if (!key) {
         const chats = [...tileChats.list(user).map((t) => t.widget), ...pinned.map((entry) => (isFolder(entry) ? entry.folder : entry.widget))];

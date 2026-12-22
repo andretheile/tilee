@@ -1,8 +1,10 @@
 // An assistant's notes as their owner sees and corrects them on the board: the runner's answers to the
 // hub's questions about one set of notes, the board's chat's or a tile's (repo-files.ts, notesFolder).
 //
-//   notes-list   { id, set, check? }   the outline of the set: its pages, with their links; with `check`
-//                                      what only the person can decide about them
+//   notes-list   { id, set, check?, theirs? }
+//                                      the outline of the set: its pages, with their links; with `check`
+//                                      what only the person can decide about them, where what a tile
+//                                      said that others may change too (`theirs`) counts as somebody else's
 //   notes-page   { id, set, path }     one page
 //   notes-change { id, set, change }   the person changed or deleted something, or answered a suggestion
 //
@@ -104,7 +106,7 @@ export class Notes {
     try {
       const set = trigger.set;
       if (set !== null && (typeof set !== 'string' || !WIDGET_NAME_PATTERN.test(set))) throw new Refusal('invalid', 'not the notes of a tile, a folder or the board');
-      if (trigger.type === 'notes-list') answer = { outline: await this.outline(set, trigger.check === true) };
+      if (trigger.type === 'notes-list') answer = { outline: await this.outline(set, trigger.check === true ? new Set(Array.isArray(trigger.theirs) ? (trigger.theirs as unknown[]).map(String) : []) : null) };
       else if (trigger.type === 'notes-page') answer = { page: this.shown(await this.read(set), trigger.path) };
       else answer = await this.change(set, trigger.change as NoteChange);
     } catch (error) {
@@ -141,7 +143,7 @@ export class Notes {
     };
   }
 
-  private async outline(set: SetKey, check: boolean): Promise<NotesOutline> {
+  private async outline(set: SetKey, theirs: ReadonlySet<string> | null): Promise<NotesOutline> {
     const notes = await this.read(set);
     const files = notes.files.filter((file) => mayRead({ set }, file));
     const linked = pageFinder(files);
@@ -150,12 +152,12 @@ export class Notes {
       left: notes.left,
       more: notes.more,
       sets: set === null ? await this.others() : null,
-      ...(check ? { check: this.checks(files, notes.marks) } : {}),
+      ...(theirs ? { check: this.checks(files, notes.marks, theirs) } : {}),
     };
   }
 
-  private checks(files: readonly NoteFile[], { marks, noOffer }: NoteMarks): NoteChecks {
-    const items = checksOf(files, marks);
+  private checks(files: readonly NoteFile[], { marks, noOffer }: NoteMarks, theirs: ReadonlySet<string>): NoteChecks {
+    const items = checksOf(files, marks, theirs);
     return { items: items.slice(0, NOTE_LIMITS.checks), more: Math.max(0, items.length - NOTE_LIMITS.checks), noOffer };
   }
 

@@ -278,6 +278,11 @@ describe('what the person has to decide', () => {
       why: 'clash', id: 'c-clas0001', says: 'Two times for one train',
       notes: ['f-trai0001', 'f-trai0002'].map((id, i) => ({ path: 'train.md', title: 'Train', kind: 'topic', sha: noteHash(raw(TRAIN, id)), fact: { id, text: ['Leaves at 15:04.', 'Leaves at 15:09.'][i], date: ['2026-12-01', '2026-12-20'][i], source: 'you' } })),
     });
+    // What a tile said that others may change too is theirs as well.
+    write(s.dir, 'memory/tiles/coach/list.md', PAGE('p-list0001', 'List', 'topic', '- Milk. <!-- f-list0001 tile:shopping -->', '- Tea. <!-- f-list0002 tile:mine -->'));
+    expect(short((await s.ask('notes-list', 'coach', { check: true, theirs: ['shopping'] })).outline!.check!)).toEqual([['other', ['Milk.']]]);
+    expect(short(await checks(s, 'coach'))).toEqual([]);
+    fs.rmSync(path.join(s.dir, 'memory/tiles/coach/list.md'));
     // Broken, or only that file: no suggestions, and no assistant with notes.
     fs.writeFileSync(path.join(s.dir, 'memory/board/.check.json'), '{');
     expect(short(await checks(s)).map(([why]) => why)).toEqual(['other', 'other']);

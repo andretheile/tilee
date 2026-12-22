@@ -427,10 +427,11 @@ export function markedNote(files: readonly CheckedFile[], ref: NoteRef): Checked
 }
 
 /** Whether somebody else wrote it, and the person has not said that it is right. */
-export const isUnconfirmed = (fact: NoteFact): boolean => (fact.other || fromOthers(fact.source)) && fact.confirmed !== true;
+export const isUnconfirmed = (fact: NoteFact, theirs: ReadonlySet<string> = new Set()): boolean =>
+  (fact.other || fromOthers(fact.source) || (fact.source !== null && fact.source.startsWith('tile:') && theirs.has(fact.source.slice('tile:'.length)))) && fact.confirmed !== true;
 
-/** All that the person has to decide about these notes: what disagrees first, then the other suggestions, then what somebody else wrote. */
-export function checksOf(files: readonly CheckedFile[], marks: readonly NoteMark[]): NoteCheck[] {
+/** All that the person has to decide about these notes: what disagrees first, then the other suggestions, then what somebody else wrote (`theirs`: the tiles that others may change too). */
+export function checksOf(files: readonly CheckedFile[], marks: readonly NoteMark[], theirs?: ReadonlySet<string>): NoteCheck[] {
   const checks: NoteCheck[] = [];
   const asked = new Set<string>();
   for (const why of MARK_REASONS) {
@@ -443,7 +444,7 @@ export function checksOf(files: readonly CheckedFile[], marks: readonly NoteMark
     }
   }
   // One question about a fact is enough.
-  const others = files.flatMap((file) => (file.page.isPage ? file.facts.filter(isUnconfirmed).map((fact) => checkedFact(file, fact)) : [])).filter((note) => !asked.has(`${note.path}\n${note.sha}`));
+  const others = files.flatMap((file) => (file.page.isPage ? file.facts.filter((fact) => isUnconfirmed(fact, theirs)).map((fact) => checkedFact(file, fact)) : [])).filter((note) => !asked.has(`${note.path}\n${note.sha}`));
   others.sort((a, b) => ((a.fact!.date ?? '') < (b.fact!.date ?? '') ? 1 : (a.fact!.date ?? '') > (b.fact!.date ?? '') ? -1 : 0));
   return [...checks, ...others.map((note): NoteCheck => ({ why: 'other', id: null, notes: [note], says: '' }))];
 }

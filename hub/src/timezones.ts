@@ -1,4 +1,4 @@
-// Time zones of accounts, and the days and times of daily routines. Times are in the user's time
+// Time zones of accounts, and the days and times of daily and monthly routines. Times are in the user's time
 // zone; the wall clock itself, with its changes of daylight-saving time, is rules/wall-clock.ts.
 //
 // A daily routine runs when the wall clock in the user's zone shows its time. A missing time is
@@ -6,7 +6,7 @@
 // twice counts once, at its first occurrence.
 
 import { localTime, TIME_PATTERN, zonedTime } from '@tilee/rules/wall-clock';
-import { WEEKDAYS, type Weekday } from './shared/types.ts';
+import { ROUTINE_DAY_MAX, WEEKDAYS, type Weekday } from './shared/types.ts';
 
 const NAME_PATTERN = /^[A-Za-z0-9_+\-/]{1,64}$/;
 
@@ -40,4 +40,17 @@ export function nextDaily(after: number, time: string, days: readonly Weekday[] 
   }
   // Unreachable with at least one day: a week always has it.
   throw new Error('no day to run on');
+}
+
+/** The first instant after `after` at which the wall clock in `timeZone` shows `time` (HH:MM) on that `day` of a month, one that every month has. */
+export function nextMonthly(after: number, day: number, time: string, timeZone: string): number {
+  const match = TIME_PATTERN.exec(time);
+  if (!match || !Number.isInteger(day) || day < 1 || day > ROUTINE_DAY_MAX) throw new Error(`not a day of every month and a time: ${day}, ${time}`);
+  const today = localTime(after, timeZone);
+  for (let i = 0; i <= 1; i++) {
+    const at = zonedTime(today.year + Math.floor((today.month - 1 + i) / 12), ((today.month - 1 + i) % 12) + 1, day, Number(match[1]), Number(match[2]), timeZone);
+    if (at > after) return at;
+  }
+  // Unreachable: the same day next month is still to come.
+  throw new Error('no month to run in');
 }

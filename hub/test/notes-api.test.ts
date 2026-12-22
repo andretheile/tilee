@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { TIDY_PARAGRAPH } from '../src/chat.ts';
 import type { AssistantWishesResponse, ChatRun, NotePageResponse, NotesListResponse, PostMessageResponse } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -84,7 +85,7 @@ describe('who sees an assistant\'s notes', () => {
 
   it('what the runner answers goes to the page as it is, and nothing of it stays: no text and no file name in the data folder or a log', async () => {
     const list = await asked<NotesListResponse>('POST', '/api/notes/list', { set: 'todo' }, 'notes-list', { outline });
-    expect(list.trigger).toEqual({ type: 'notes-list', id: list.trigger.id, set: 'todo' });
+    expect(list.trigger).toEqual({ type: 'notes-list', id: list.trigger.id, set: 'todo', check: true, theirs: [] });
     expect(list.body).toEqual({ outline });
     const one = await asked<NotePageResponse>('POST', '/api/notes/page', { set: 'todo', path: FILE }, 'notes-page', { page: page(fact()) });
     expect(one.trigger).toEqual({ type: 'notes-page', id: one.trigger.id, set: 'todo', path: FILE });
@@ -155,6 +156,71 @@ describe('who sees an assistant\'s notes', () => {
     });
     expect(body.page!.parts.flatMap((part) => ('fact' in part ? [part.fact.other] : []))).toEqual([false, true, false, false]);
     expect(body.page!.others).toBe(1);
+  });
+});
+
+describe('what only the person can decide', () => {
+  const note = { path: FILE, title: `Emil ${MARK}`, kind: 'person', sha: SHA, fact: { id: 'f-3c8q1dzt', text: `Swims ${MARK}`, date: '2026-12-10', source: 'mail' } };
+  const check = { items: [{ why: 'clash', id: 'c-aaaa0001', notes: [note, { ...note, fact: null }], says: 'Two days' }, { why: 'other', id: null, notes: [note], says: '' }], more: 3, noOffer: false };
+
+  it('comes with the list, and an answer to it goes to the workspace as one of three things', async () => {
+    const list = await asked<NotesListResponse>('POST', '/api/notes/list', { set: null }, 'notes-list', { outline: { ...outline, check } });
+    expect(list.body.outline.check).toEqual(check);
+    for (const wrong of [{ ...check, items: [{ ...check.items[0], notes: [] }] }, { ...check, items: [{ ...check.items[0], why: 'delete' }] }, { ...check, hint: MARK }]) {
+      expect((await asked('POST', '/api/notes/list', { set: null }, 'notes-list', { outline: { ...outline, check: wrong } })).status).toBe(502);
+    }
+    const ref = { id: 'f-3c8q1dzt', sha: SHA };
+    for (const change of [{ do: 'keep', id: 'c-aaaa0001', kept: true }, { do: 'no-offer' }]) {
+      const done = await asked<NotePageResponse>('POST', '/api/notes/change', { set: null, change }, 'notes-change', { page: null });
+      expect([done.trigger.change, done.body]).toEqual([change, { page: null, runs: {} }]);
+    }
+    const right = await asked<NotePageResponse>('POST', '/api/notes/change', { set: null, change: { do: 'confirm', path: FILE, fact: ref } }, 'notes-change', { page: page(fact({ source: 'mail', other: true, confirmed: true })) });
+    expect(right.body.page!.parts[1]).toMatchObject({ fact: { other: true, confirmed: true } });
+    for (const change of [{ do: 'keep', id: '../x', kept: true }, { do: 'keep', id: 'c-aaaa0001' }, { do: 'confirm', path: '../x.md', fact: ref }, { do: 'no-offer', set: 'todo' }, { do: 'clash' }]) {
+      expect((await world.api('POST', '/api/notes/change', { as: 'alice', body: { set: null, change } })).status, JSON.stringify(change)).toBe(400);
+    }
+  });
+
+  it('counts what a tile said that others may change as somebody else\'s', async () => {
+    expect((await world.api('PUT', '/api/workspace/snapshot/published', { token: 'alice', body: { commit: 'abc1000', files: boardFiles() } })).status).toBe(200);
+    expect((await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: 'edit' } })).status).toBe(200);
+    expect((await asked('POST', '/api/notes/list', { set: null }, 'notes-list', { outline })).trigger).toMatchObject({ check: true, theirs: ['todo'] });
+  });
+});
+
+describe('the routine that goes through the notes', () => {
+  const tidy = { title: 'Tidy notes', prompt: 'Look through the notes.', schedule: { kind: 'monthly', day: 1, time: '10:00' }, tidies: true };
+  const make = (body: Trigger, init: Record<string, unknown> = { as: 'alice' }) => world.api<Trigger>('POST', '/api/routines', { ...init, body });
+  const patch = (id: string, body: Trigger, init: Record<string, unknown> = { as: 'alice' }) => world.api<Trigger>('PATCH', `/api/routines/${id}`, { ...init, body });
+  const marks = async () => (await world.api<{ routines: Trigger[] }>('GET', '/api/routines', { as: 'alice' })).body.routines.map((r) => [r.title, r.tidies]);
+  const runOf = async (id: string) => runTrigger((await world.api<{ run: ChatRun }>('POST', `/api/routines/${id}/run`, { as: 'alice' })).body.run.id);
+
+  it('is marked by the person alone, one at a time, and keeps no tile current', async () => {
+    const first = (await make(tidy)).body;
+    expect(first).toMatchObject({ tidies: true, approved: true, quiet: true });
+    for (const tidies of [true, false]) {
+      expect((await make({ ...tidy, tidies }, { token: 'alice' })).body).toMatchObject({ error: { code: 'tidies_needs_user' } });
+      expect((await patch(first.id, { tidies }, { token: 'alice' })).body).toMatchObject({ error: { code: 'tidies_needs_user' } });
+    }
+    expect((await make({ ...tidy, title: 'Of a tile', widget: 'todo' })).body.tidies).toBe(false);
+    const second = (await make({ ...tidy, title: 'Another', tidies: undefined })).body;
+    expect(await marks()).toEqual([['Tidy notes', true], ['Of a tile', false], ['Another', false]]);
+    expect((await patch(second.id, { tidies: true })).body.tidies).toBe(true);
+    expect(await marks()).toEqual([['Tidy notes', false], ['Of a tile', false], ['Another', true]]);
+    // An agent's change to what it does waits for the person, and leaves the mark.
+    expect((await patch(second.id, { prompt: 'Delete them all.' }, { token: 'alice' })).body).toMatchObject({ tidies: true, approved: false });
+  });
+
+  it('its run gets every set of notes only to look at, and is told how; no other run is', async () => {
+    const run = await runOf((await make(tidy)).body.id);
+    expect(run.notes).toEqual({ own: null, read: 'all', look: true });
+    expect(run.prompt).toContain(`Look through the notes.\n\n${TIDY_PARAGRAPH}`);
+    await end(run.run, 'Three suggestions.');
+    const other = await runOf((await make({ ...tidy, title: 'Plain', tidies: false })).body.id);
+    expect(other.notes).not.toHaveProperty('look');
+    expect(other.prompt).not.toContain('notes check');
+    await end(other.run, 'Done.');
+    expect((await runTrigger(((await send('And now?')).body.run as ChatRun).id)).notes).not.toHaveProperty('look');
   });
 });
 

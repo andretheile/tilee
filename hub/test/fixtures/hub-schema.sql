@@ -1,4 +1,4 @@
--- user_version 73
+-- user_version 74
 
 -- index ask_people_by_person on ask_people
 CREATE INDEX ask_people_by_person ON ask_people (person_id);
@@ -1623,7 +1623,7 @@ CREATE TABLE routines (
     waiting_since  TEXT,
     tell           TEXT NOT NULL DEFAULT '[]',
     wants_tell     TEXT NOT NULL DEFAULT '[]'
-  , arranges INTEGER NOT NULL DEFAULT 0 CHECK (arranges IN (0, 1))) STRICT;
+  , arranges INTEGER NOT NULL DEFAULT 0 CHECK (arranges IN (0, 1)), tidies INTEGER NOT NULL DEFAULT 0 CHECK (tidies IN (0, 1))) STRICT;
 
 -- table run_tokens on run_tokens
 CREATE TABLE run_tokens (
