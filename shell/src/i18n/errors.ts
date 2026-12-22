@@ -162,6 +162,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   notes_full: () => t('This is more than the notes can hold. Make it shorter, or delete something first.'),
   notes_kept: () => t('Some of it could not be deleted: your workspace cannot open it. Your assistant can delete it when you ask it to.'),
   notes_unavailable: () => t('Your workspace cannot read the notes now. Try again in a moment.'),
+  runner_before_notes: () => t('The notes can be shown once your workspace runs the current version; a workspace on your own computer takes it once you update it there.'),
   no_notes: () => t('This board has no assistant.'),
   too_many_wishes: () => t('As many assistants as can have words of their own have them. Empty those of one you no longer need.'),
   workspace_offline: () => t('The workspace is not connected; start it and try again.'),

@@ -184,6 +184,18 @@ describe('how an assistant should be', () => {
     expect(await wishes('bob')).toEqual([]);
   });
 
+  it('a workspace from before these questions is not asked: the page says so at once, and the wish is kept all the same', async () => {
+    runner.close();
+    await waitFor(() => !world.hub.context.server!.triggers.isOnline('alice'));
+    runner = await world.runner('alice', 'folders');
+    for (const [route, body] of [['list', { set: null }], ['page', { set: null, path: FILE }], ['change', { set: null, change: { do: 'clear' } }]] as const) {
+      const res = await world.api<Trigger>('POST', `/api/notes/${route}`, { as: 'alice', body });
+      expect([res.status, res.body.error.code], route).toEqual([409, 'runner_before_notes']);
+    }
+    expect(runner.events.filter((e) => e.event === 'trigger')).toEqual([]);
+    expect((await wish(null, 'Be brief.')).status).toBe(200);
+  });
+
   it('a wish has at most 1,000 characters and belongs to a tile or folder of the board', async () => {
     expect((await wish('todo', '🐟'.repeat(1000))).status).toBe(200);
     expect((await wish('todo', '🐟'.repeat(1001))).status).toBe(400);

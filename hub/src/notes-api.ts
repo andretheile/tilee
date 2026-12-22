@@ -201,6 +201,10 @@ export class NotesHub {
   }
 }
 
+/** Why the runner said nothing: it is not connected, it is from before these questions, or it took too long. */
+type Unanswered = 'offline' | 'before' | 'timeout';
+const isUnanswered = (answer: unknown): answer is Unanswered => answer === 'offline' || answer === 'before' || answer === 'timeout';
+
 export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
   const server = ctx.server;
   if (!server) return;
@@ -216,15 +220,19 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     return apiError(c, 429, 'too_many_requests', 'asked often just now; try again in a minute');
   };
 
-  /** Asks the runner of `owner`, whose workspace is woken for it. */
-  const ask = async (owner: string, trigger: (id: string) => DirectTrigger): Promise<unknown | 'offline' | 'timeout'> => {
+  /** Asks the runner of `owner`, whose workspace is woken for it; one from before these questions is not asked. */
+  const ask = async (owner: string, trigger: (id: string) => DirectTrigger): Promise<unknown | Unanswered> => {
     await server.sleep.awake(owner, 'notes');
     if (!workspaceStatus(server, owner).online) return 'offline';
+    if (!server.triggers.knows(owner, 'notes')) return 'before';
     return server.notes.answers.ask(owner, (id) => server.triggers.push(owner, trigger(id)), WAIT_MS);
   };
 
-  const unanswered = (c: Context<Env>, answer: 'offline' | 'timeout') =>
-    answer === 'offline' ? workspaceOffline(c, 'your workspace is offline; start it to see what your assistant knows') : apiError(c, 504, 'no_answer', 'the workspace did not answer in time');
+  const unanswered = (c: Context<Env>, answer: Unanswered) => {
+    if (answer === 'offline') return workspaceOffline(c, 'your workspace is offline; start it to see what your assistant knows');
+    if (answer === 'before') return apiError(c, 409, 'runner_before_notes', 'your workspace runs a version from before its notes could be shown; it needs an update');
+    return apiError(c, 504, 'no_answer', 'the workspace did not answer in time');
+  };
 
   /** A page as its owner gets it: with the runs its notes came from, and with what others may change marked as theirs. */
   const pageFor = (reader: { user: string }, entry: { owner: string; set: SetKey }, page: NotePageShown | null): NotePageResponse => {
@@ -250,7 +258,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (body instanceof Response) return body;
     const entry = { owner: c.get('user'), set: body.set };
     const answer = await ask(entry.owner, (id) => ({ type: 'notes-list', id, set: body.set }));
-    if (answer === 'offline' || answer === 'timeout') return unanswered(c, answer);
+    if (isUnanswered(answer)) return unanswered(c, answer);
     const outline = outlineAnswer.safeParse(answer);
     if (!outline.success) return refusal(c, entry, answer);
     const nothing: NotesOutline = { entries: [], left: [], more: 0, sets: null };
@@ -264,7 +272,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (body instanceof Response) return body;
     const entry = { owner: c.get('user'), set: body.set };
     const answer = await ask(entry.owner, (id) => ({ type: 'notes-page', id, set: body.set, path: body.path }));
-    if (answer === 'offline' || answer === 'timeout') return unanswered(c, answer);
+    if (isUnanswered(answer)) return unanswered(c, answer);
     const page = pageAnswer.safeParse(answer);
     return page.success ? c.json(pageFor({ user: c.get('user') }, entry, page.data.page)) : refusal(c, entry, answer);
   });
@@ -277,7 +285,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (body instanceof Response) return body;
     const entry = { owner: c.get('user'), set: body.set };
     const answer = await ask(entry.owner, (id) => ({ type: 'notes-change', id, set: body.set, change: body.change }));
-    if (answer === 'offline' || answer === 'timeout') return unanswered(c, answer);
+    if (isUnanswered(answer)) return unanswered(c, answer);
     const page = pageAnswer.safeParse(answer);
     return page.success ? c.json(pageFor({ user: c.get('user') }, entry, page.data.page)) : refusal(c, entry, answer);
   });

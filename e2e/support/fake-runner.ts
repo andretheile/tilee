@@ -1433,7 +1433,7 @@ export class FakeRunner {
     this.#connected = (async () => {
       const res = await fetch(`${this.hubUrl}/api/workspace/triggers`, {
         // As the real runner says it: it knows folders, and what a tile reads by itself (runner/src/hub.ts).
-        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'folders, intake' },
+        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'folders, notes, intake' },
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(`trigger stream answered ${res.status}`);
