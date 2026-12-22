@@ -395,6 +395,11 @@ export class NoticeStore {
       }
     }
 
+    // --- rules of what must fit that cannot be checked any more: silence would read as "all fits".
+    for (const { id, say, tile: about, why, since } of server.fits.unchecked(account)) {
+      add('problems', `rule-unchecked:${id}:${since}`, since, { kind: 'rule-unchecked', rule: { id, say }, tile: { widget: about.tile, title: about.title }, why });
+    }
+
     // --- projects of packages and tables the assistant asks for.
     const projects = this.#db
       .prepare("SELECT id, kind, name, source, body, requested_at FROM project_requests WHERE user_id = ? AND status = 'pending' AND requested_at >= ? ORDER BY requested_at DESC LIMIT ?")

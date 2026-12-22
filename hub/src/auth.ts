@@ -186,6 +186,9 @@ function accessFor(pathname: string, apps: boolean): Access {
   if (pathname.startsWith('/api/tile-lines/')) return 'session-or-token';
   if (/^\/api\/routines\/[^/]+\/run$/.test(pathname)) return 'session';
   if (pathname === '/api/routines' || pathname.startsWith('/api/routines/')) return 'session-or-token';
+  // What must fit: a run of the assistant reads the rules and proposes one (runTokenMay); watching,
+  // switching and deleting one, at /api/rules/:id, is the person's.
+  if (pathname === '/api/rules') return 'session-or-run';
   // The mailbox is a session's alone: no token sets, tries or removes it, nor reads what is kept of it.
   if (pathname === '/api/mailbox' || pathname.startsWith('/api/mailbox/')) return 'session';
   if (pathname === '/api/workspace' || pathname.startsWith('/api/workspace/')) return 'token';
@@ -358,9 +361,9 @@ export function writerOfRequest(c: Context<Env>): Pick<DataWriter, 'kind' | 'run
 /** What the 403 for a request outside runTokenMay says, for the kind of run. */
 const RUN_TOKEN_SCOPE: Record<RunKind, string> = {
   assistant:
-    "an assistant's run token in a chat may read what the workspace may read, write the data of the user's own widgets, shared ones included, read and write the data of a widget another user shares with the user (writing only when it is shared to edit), undo the last change the user's assistant made to such data, read and write the Now zone and routines, send its run's build suggestion, tell the person something through the channels they chose, propose a value for a project's setting, read the summary of the board, and list and remove the files given to the person; nothing else",
+    "an assistant's run token in a chat may read what the workspace may read, write the data of the user's own widgets, shared ones included, read and write the data of a widget another user shares with the user (writing only when it is shared to edit), undo the last change the user's assistant made to such data, read and write the Now zone and routines, read the user's rules of what must fit and propose one, send its run's build suggestion, tell the person something through the channels they chose, propose a value for a project's setting, read the summary of the board, and list and remove the files given to the person; nothing else",
   routine:
-    "a routine's run token may do what an assistant's may in a chat, except that it writes the user's shared widgets only where the user let the routine write them, and never reads or writes a widget another user shares (/api/shared is not for it) or undoes a change; the routine the user chose to arrange the board also sends the day's order; nothing else",
+    "a routine's run token may do what an assistant's may in a chat, except that it writes the user's shared widgets only where the user let the routine write them, never reads or writes a widget another user shares (/api/shared is not for it), and never undoes a change or proposes a rule; the routine the user chose to arrange the board also sends the day's order; nothing else",
   builder:
     "a builder's run token may read what the workspace may read, write the data of the user's own widgets, shared ones included, read and write the Now zone and routines, list and remove the files given to the person, propose a value for a project's setting, ask for a refresh, read the names of secrets, search the user's own widgets and the library, read the library, check a prepared copy and offer entries under its answer; it never offers, takes or withdraws, and never reads or writes a widget another user shares; the runner's own paths and a session's are not for it",
 };

@@ -407,7 +407,8 @@ export function timeZoneOf(ctx: HubContext, user: string): string {
  * lines of shared tiles that are no longer there.
  *
  * Each line is held against what the tile holds at this moment (`tick`), so one whose matter somebody
- * finished elsewhere goes, whether or not the tile's page ran since.
+ * finished elsewhere goes, whether or not the tile's page ran since. After a tile's own lines come those
+ * of the person's rules about it (fits.ts), which only they ever get.
  */
 export function boardNowLines(ctx: HubContext, user: string, pinned: readonly PinnedEntry[], access: (widget: string) => ShareAccess | null, draft: boolean): NowLine[] {
   const widgets = allPinnedWidgets(pinned).filter((widget) => access(widget) !== null);
@@ -423,6 +424,8 @@ export function boardNowLines(ctx: HubContext, user: string, pinned: readonly Pi
   };
   const now = ctx.nowLines.time();
   const midnight = nextDaily(now, '00:00', undefined, timeZoneOf(ctx, user));
+  // What does not fit by the person's own rules, at the tile each rule is about.
+  const ruled = ctx.server?.fits.lines(user, access, midnight) ?? [];
   const out: NowLine[] = [];
   for (const widget of widgets) {
     const ref = parseWidgetRef(widget);
@@ -451,7 +454,7 @@ export function boardNowLines(ctx: HubContext, user: string, pinned: readonly Pi
       if (line.later !== undefined && Date.parse(line.later) <= now) delete line.later;
       if (hasTomorrow(line, lines, midnight)) line.tomorrow = new Date(midnight).toISOString();
     }
-    out.push(...lines);
+    out.push(...lines, ...ruled.filter((line) => line.widget === widget));
   }
   return out;
 }

@@ -4,7 +4,7 @@
 // scripts/import-workspace call them.
 //
 // What is in it: the account's time zone and language; its stored widget data and the Now zone;
-// its routines; the chat and its tile chats (with the agents' sessions only when the logins travel
+// its routines; the rules it watches (what must fit, without what their checks found); the chat and its tile chats (with the agents' sessions only when the logins travel
 // too, and never a tile chat's Telegram topic, which belongs to a pairing); the names of
 // its secrets (never a value: the hub has none); its lists, shares, page and the hosts it allows
 // embeds from; its agents' settings and time limits; its push addresses and public links, with their
@@ -23,9 +23,10 @@
 // the same account (a restore), everything comes back as it was; from another server, or into
 // another account, nothing that names other people or opens the account to others comes along:
 // list members, shares with one person or with everyone on the server, the page being on, public links, push
-// addresses, hosts for embeds, routines' approvals and the internet levels are left out or come back
-// switched off, and the import names each of them.
+// addresses, hosts for embeds, rules that read a tile of somebody else, routines' approvals and the
+// internet levels are left out or come back switched off, and the import names each of them.
 
+import { fitRuleOf, fitTiles, type FitRule } from '@tilee/rules/fits';
 import { ASCII_CONTROL, codePoints } from '@tilee/rules/text';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -49,6 +50,7 @@ import {
   GIVEN_FILE_ID_PATTERN,
   GONE_AGENT_LABELS,
   CONVERSATIONS,
+  FIT_RULES_MAX,
   TILE_CHAT_TITLE_MAX,
   TILE_CHATS_MAX,
   tileOfConversation,
@@ -146,6 +148,28 @@ const routineSchema = z.strictObject({
   tell: jsonOf(routineSchemas.channels, 1024),
   wantsTell: jsonOf(routineSchemas.channels, 1024),
 });
+
+// A rule the account watches (fits.ts), held to the form the API takes; `tiles` names each tile it reads, once.
+const fitRuleSchema = z
+  .strictObject({
+    rule: z.unknown().transform((value, issue): FitRule => {
+      const checked = fitRuleOf(value);
+      if ('rule' in checked) return checked.rule;
+      issue.addIssue({ code: 'custom', message: checked.error });
+      return z.NEVER;
+    }),
+    tiles: z.array(
+      z.strictObject({
+        tile: z.string().max(100),
+        title: z.string().max(400).refine((s) => !ASCII_CONTROL.test(s), 'not a title'),
+        owner: z.string().max(400).refine((s) => !ASCII_CONTROL.test(s), 'not a name').optional(),
+        version: z.number().int().min(1).max(1_000_000),
+      }),
+    ),
+    enabled: z.boolean(),
+    createdAt: iso,
+  })
+  .refine((r) => r.rule !== undefined && JSON.stringify(fitTiles(r.rule)) === JSON.stringify(r.tiles.map((t) => t.tile)), 'names other tiles than its rule reads');
 
 // A message as stored: its text is any text the chat took (control characters included: an escape
 // code pasted from a terminal is text); its other columns are read on import by the chat's own
@@ -255,6 +279,8 @@ const hubArchiveSchema = z.strictObject({
   widgetData: z.array(widgetDataSchema),
   nowZone: z.strictObject({ entries: jsonText(NOW_ZONE_MAX_BYTES), updatedAt: iso }).nullable(),
   routines: z.array(routineSchema).max(ROUTINES_MAX),
+  // An archive made before there were rules has none.
+  rules: z.array(fitRuleSchema).max(FIT_RULES_MAX).default([]),
   chat: z.strictObject({
     messages: z.array(chatMessageSchema).max(MESSAGES_KEPT),
     // An agent's session id goes to its CLI as an argument: never one that could be taken for an option.
@@ -440,6 +466,7 @@ export function exportAccountArchive(
          FROM routines WHERE user_id = ? ORDER BY rowid`,
     )
     .all(account) as Record<string, string | number | null>[];
+  const rules = db.prepare('SELECT rule, tiles, enabled, created_at FROM fit_rules WHERE user_id = ? AND watched = 1 ORDER BY rowid').all(account) as { rule: string; tiles: string; enabled: number; created_at: string }[];
   const messages = db
     .prepare(
       `SELECT role, text, at, notice, conversation, routine_id, routine_title, suggestion, model, attachments, suggestions, said, offers, channel
@@ -545,6 +572,7 @@ export function exportAccountArchive(
       tell: String(r.tell ?? '[]'),
       wantsTell: String(r.wants_tell ?? '[]'),
     })),
+    rules: rules.map((r) => ({ rule: JSON.parse(r.rule) as unknown, tiles: JSON.parse(r.tiles) as { tile: string; title: string; owner?: string; version: number }[], enabled: r.enabled === 1, createdAt: r.created_at })),
     chat: {
       messages: messages.filter((m) => openConversation(m.conversation)).map((m) => ({
         role: (m.role === 'user' || m.role === 'agent' ? m.role : 'notice') as never,
@@ -719,6 +747,7 @@ function accountHasHubContent(db: DatabaseSync, store: DataStore, account: strin
     ['widget_origins', 'owner_id'],
     ['workspace_projects', 'user_id'],
     ['routines', 'user_id'],
+    ['fit_rules', 'user_id'],
     ['chat_messages', 'user_id'],
     ['tile_chats', 'user_id'],
     ['lists', 'owner_id'],
@@ -922,6 +951,9 @@ function restoreLeftOut(db: DatabaseSync, account: string, a: HubAccountArchive,
   return out;
 }
 
+/** Whether a rule reads a tile of another account (`@owner/name`). */
+const readsOthers = (rule: FitRule): boolean => fitTiles(rule).some((tile) => tile.startsWith('@'));
+
 /** A move or a copy: nothing that names other people or opens the account to others. */
 function moveLeftOut(a: HubAccountArchive): Item[] {
   const out: Item[] = [];
@@ -937,6 +969,7 @@ function moveLeftOut(a: HubAccountArchive): Item[] {
   for (const r of a.routines) {
     if (r.approved || r.onEvent || r.writes.length > 0 || r.tell.length > 0 || r.internet !== null) out.push({ widget: r.widget ?? '', text: `the routine "${r.title}" comes back as a proposal: allow it again` });
   }
+  for (const { rule } of a.rules) if (readsOthers(rule)) out.push({ widget: '', text: `the rule "${rule.say}" is left out: it reads a tile somebody shared` });
   if (a.agents.state?.internet) out.push({ widget: '', text: 'the internet levels of the agents come back to their defaults' });
   return out;
 }
@@ -1075,6 +1108,7 @@ export function importAccountArchive(
     for (const [table, column] of [
       ['routine_events', 'user_id'],
       ['routines', 'user_id'],
+      ['fit_rules', 'user_id'],
       ['chat_messages', 'user_id'],
       ['chat_sessions', 'user_id'],
       ['tile_chats', 'user_id'],
@@ -1118,6 +1152,10 @@ export function importAccountArchive(
           JSON.stringify(r.recentRuns), '[]', JSON.stringify(unique([...r.tell, ...r.wantsTell])));
       }
     }
+
+    // The rules it watched: fresh ids, and nothing of what was found; the hub checks them as it learns of them.
+    const insertRule = db.prepare('INSERT INTO fit_rules (id, user_id, rule, tiles, watched, enabled, created_at) VALUES (?, ?, ?, ?, 1, ?, ?)');
+    for (const r of a.rules) if (restore || !readsOthers(r.rule)) insertRule.run(newId('f_', 9), account, JSON.stringify(r.rule), JSON.stringify(r.tiles), Number(r.enabled), r.createdAt);
 
     const insertMessage = db.prepare(
       `INSERT INTO chat_messages (id, user_id, role, text, at, run, notice, conversation, routine_id, routine_title, suggestion, model, client_key,

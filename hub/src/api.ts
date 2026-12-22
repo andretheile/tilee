@@ -41,6 +41,7 @@ import { RateLimiter } from './limiter.ts';
 const WORKSPACE_DATA_WRITES_PER_MINUTE = 120;
 import { registerPushIntake, registerPushRoutes } from './push-api.ts';
 import { registerArrangeRoutes } from './arrange-api.ts';
+import { registerFitRoutes } from './fits-api.ts';
 import { registerRoutineRoutes } from './routines-api.ts';
 import { registerSecretRoutes } from './secrets-api.ts';
 import { registerMailboxRoutes } from './mailboxes-api.ts';
@@ -198,6 +199,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerChatRoutes(app, ctx);
   registerChannelRoutes(app, ctx);
   registerNowRoutes(app, ctx);
+  registerFitRoutes(app, ctx);
   registerRoutineRoutes(app, ctx);
   // The board that arranges itself: the summary and the order of the arranging routine's run, the person's way back.
   registerArrangeRoutes(app, ctx);

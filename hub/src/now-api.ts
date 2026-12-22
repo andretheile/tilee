@@ -171,7 +171,7 @@ export async function todayOf(ctx: HubContext, user: string): Promise<{ lines: N
  * which is the person's press alone.
  */
 function asRead(lines: NowRead['lines']): NowRead['lines'] {
-  return lines.filter((line) => line.tick !== 'made').map(({ done, tick, tomorrow, later, ...line }): NowLine & { owner?: string } => (later === undefined ? line : { ...line, dismissed: true }));
+  return lines.filter((line) => line.tick !== 'made').map(({ done, tick, tomorrow, later, news, ...line }): NowLine & { owner?: string } => (later === undefined ? line : { ...line, dismissed: true }));
 }
 
 export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
@@ -280,7 +280,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ lines: result.lines });
   });
 
-  // A dismissal is the person's, of the page's line and of the script's line with that text alike.
+  // A dismissal is the person's, of the page's line, of the script's and of their rule's with that text alike.
   app.post('/api/now-lines/dismiss', small, async (c) => {
     const refused = notFromPage(c);
     if (refused) return refused;
@@ -296,7 +296,8 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     const ref = parseWidgetRef(body.widget);
     const owner = ref ? (ref.owner !== user && (await sharedWidget(ctx, user, ref.owner, ref.name)) !== null ? ref.owner : null) : user;
     const fromScript = owner !== null && ctx.tileLines.dismiss(owner, ref ? ref.name : body.widget, user, body.text);
-    if (!fromPage && !fromScript) return apiError(c, 404, 'not_in_now', `"${body.widget}" has no such line in Now`);
+    const fromRule = ctx.server?.fits.hide(user, body.widget, body.text) ?? false;
+    if (!fromPage && !fromScript && !fromRule) return apiError(c, 404, 'not_in_now', `"${body.widget}" has no such line in Now`);
     changed(user);
     return c.json({});
   });
