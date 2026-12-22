@@ -1283,7 +1283,11 @@ function validateTheme(problems) {
   const inRange = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
   for (const key of Object.keys(t)) if (!THEME_FIELDS.includes(key)) warn(`"${key}" is not a theme field and is ignored`);
   oneOf('mode', ['auto', 'light', 'dark']);
-  oneOf('style', THEME_STYLES);
+  // The board can be newer than this file and offer a style that is not in the list yet: no mistake,
+  // or whoever reads this check puts the person's choice back.
+  if (typeof t.style === 'string' && /^[a-z][a-z0-9-]{0,23}$/.test(t.style) && !THEME_STYLES.includes(t.style)) {
+    warn(`"style" is "${t.style}", which this workspace does not know yet. A style chosen on the board page is right as it stands: leave it. Written by hand it is one of ${THEME_STYLES.map((v) => `"${v}"`).join(', ')}`);
+  } else oneOf('style', THEME_STYLES);
   oneOf('palette', THEME_PALETTES);
   oneOf('font', ['atelier', 'system', 'serif', 'mono', 'rounded']);
   oneOf('fontSize', ['small', 'medium', 'large', 'xlarge']);
