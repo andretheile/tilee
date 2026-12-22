@@ -1019,7 +1019,7 @@ export const de = {
   'Adding “{title}” to your board…': '„{title}“ wird zu deinem Board hinzugefügt …',
   'Taking “{title}”…': '„{title}“ wird übernommen …',
   'Ask for this': 'Darum bitten',
-  'Add to my board': 'Zu meinem Board hinzufügen',
+  'Add to my board': 'Hinzufügen',
   'Start from this': 'Damit anfangen',
   'Take it as it is': 'So übernehmen',
   'Need ideas?': 'Brauchst du Ideen?',

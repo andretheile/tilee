@@ -13117,9 +13117,10 @@ button.ws-offline:hover {
   margin-top: 14px;
 }
 
+/* Four in a row on a desk, one on a phone. */
 .gallery-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
   gap: calc(var(--board-gap) * 1.15);
   align-items: stretch;
 }
@@ -13129,7 +13130,7 @@ button.ws-offline:hover {
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  padding: 12px;
+  padding: 14px;
   border: 1px solid var(--board-border);
   border-radius: calc(var(--board-radius) + 4px);
   background: var(--board-surface);
@@ -13142,36 +13143,80 @@ button.ws-offline:hover {
   box-shadow: var(--shadow-raised);
 }
 
-/* The widget itself, as a tile of the board without its bar: the title is below it. The card is its one frame. */
-.tile.gallery-preview {
-  height: 290px;
+/* The name, and "Try it" beside it: over the preview it would cover what the tile shows. */
+.gallery-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 30px;
+  margin: 0 2px;
+}
+
+.gallery-card-head .gallery-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.gallery-card-head .preview-try-slot {
+  flex: none;
+}
+
+/*
+ * The widget itself, as a tile on a piece of the board: the card around it is a card, not the tile. In a
+ * row of cards one with more facts is higher, and the previews beside it take that height.
+ */
+.gallery-card > .tile.gallery-preview {
+  --ground: 8px;
+  flex: 1 0 214px;
   border: 0;
+  background: var(--board-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: none;
 }
 
+.gallery-preview > :is(.preview, .gallery-plain) {
+  position: absolute;
+  inset: var(--ground);
+  height: auto;
+  border: 1px solid var(--tile-border);
+  border-radius: calc(var(--board-radius) * 0.7);
+  background: var(--board-surface);
+  box-shadow: var(--tile-shadow);
+}
+
+/* A little of the room that the tile's bar has above its content on the board. */
+.gallery-preview > .preview {
+  padding-top: 8px;
+  overflow: hidden;
+}
+
 /* Opened by "Try it" (Preview.tsx): as high as its fields and its list need, and still whole on a phone. */
-.tile.gallery-preview:has(> .preview[data-open]) {
-  height: clamp(280px, 70vh, 460px);
+.gallery-card > .tile.gallery-preview:has(> .preview[data-open]) {
+  flex-basis: clamp(280px, 70vh, 460px);
 }
 
 .tile.gallery-preview:has(> .preview[data-open])::after {
   content: none;
 }
 
-/* The cards beside it are stretched to its height: their words and buttons stay together under their tiles. */
-.gallery-grid:has(.preview[data-open]) > .gallery-card[data-entry] {
-  align-content: flex-start;
+/* The cards beside it keep their own height. */
+.gallery-grid:has(.preview[data-open]) {
+  align-items: start;
 }
 
 /* Soft bottom fade prevents clipped preview content from slicing text lines harshly at the edge. */
 .tile.gallery-preview::after {
   content: '';
   position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 28px;
-  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--board-surface) 92%, transparent));
+  right: calc(var(--ground) + 1px);
+  bottom: calc(var(--ground) + 1px);
+  left: calc(var(--ground) + 1px);
+  height: 20px;
+  border-radius: 0 0 calc(var(--board-radius) * 0.7) calc(var(--board-radius) * 0.7);
+  background: linear-gradient(to bottom, transparent, var(--board-surface));
   pointer-events: none;
 }
 
@@ -13188,13 +13233,6 @@ button.ws-offline:hover {
   overflow-wrap: anywhere;
 }
 
-.gallery-card-text {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-  margin: 0 2px;
-}
-
 .gallery-card-title {
   overflow-wrap: anywhere;
   font-size: var(--fs-l);
@@ -13203,10 +13241,16 @@ button.ws-offline:hover {
   line-height: 1.3;
 }
 
+/* Beside others its words may take two lines, which start where the text does. */
+.gallery-arrive {
+  text-align: start;
+}
+
 /* Two lines of the description; the whole of it in its tooltip. */
 .gallery-card-desc {
   display: -webkit-box;
   overflow: hidden;
+  margin: -4px 2px 0;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -13224,6 +13268,10 @@ button.ws-offline:hover {
   list-style: none;
   color: var(--board-muted);
   font-size: var(--fs-s);
+}
+
+.gallery-card > .gallery-facts {
+  margin: 0 2px;
 }
 
 .gallery-facts li {
@@ -14078,7 +14126,10 @@ summary.code-file-name {
     max-width: none;
   }
 
-  .tile.gallery-preview,
+  .gallery-card > .tile.gallery-preview {
+    flex-basis: 184px;
+  }
+
   .tile.offer-preview {
     height: 280px;
   }
@@ -14098,7 +14149,7 @@ summary.code-file-name {
 
 /* ---------------------------------------------------------------- the keyboard */
 
-/* A preview of the library: the frame fills its tile; "Try it" is among the card's buttons. */
+/* A preview of the library: the frame fills its tile; "Try it" stands beside the card's name or among its buttons. */
 .preview {
   position: absolute;
   inset: 0;
@@ -14106,10 +14157,9 @@ summary.code-file-name {
 }
 
 /*
- * "Try it" stands before the frame in the page, so that Tab from it goes into the frame; the card
- * shows it after its other buttons, on their row when there is room, else on a row of its own.
+ * "Try it" stands before the frame in the page, so that Tab from it goes into the frame; an offer in
+ * the chat shows it after its other buttons, on their row when there is room, else on a row of its own.
  */
-.gallery-card[data-entry],
 .chat-offer[data-state='ready'] {
   flex-direction: row;
   flex-wrap: wrap;
@@ -14117,23 +14167,19 @@ summary.code-file-name {
   column-gap: 8px;
 }
 
-.gallery-card[data-entry] > *,
 .chat-offer[data-state='ready'] > * {
   flex: 1 1 100%;
   order: 5;
 }
 
-.gallery-card[data-entry] > .gallery-preview,
 .chat-offer[data-state='ready'] > .chat-offer-preview {
   order: 1;
 }
 
-.gallery-card[data-entry] > .gallery-card-text,
 .chat-offer[data-state='ready'] > :is(.chat-offer-title, .chat-offer-sentence, .gallery-facts) {
   order: 2;
 }
 
-.gallery-card[data-entry] > .gallery-actions,
 .chat-offer[data-state='ready'] > :is(.chat-offer-actions, .chat-suggestion-sent) {
   flex: 0 1 auto;
   order: 3;
@@ -14143,7 +14189,6 @@ summary.code-file-name {
   display: flex;
 }
 
-.gallery-card[data-entry] > .preview-try-slot,
 .chat-offer[data-state='ready'] > .preview-try-slot {
   flex: none;
   order: 4;
