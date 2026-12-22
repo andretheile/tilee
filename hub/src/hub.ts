@@ -520,6 +520,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         .list(user)
         .filter((chat) => chat.threadId === null || !parts.channels.topicsOn())
         .map((chat) => ({ conversation: tileConversation(chat.widget), key: chat.widget, title: chat.title })),
+    settledAsks: (user, since, tiles, most) => parts.asks.settledSince(user, since, tiles, most),
     tileChatIntroduced: (user, widget, session) => tileChats.introduced(user, widget, session),
     tileChatGone: (user, files) => {
       for (const id of files) parts.uploads.delete(user, id);

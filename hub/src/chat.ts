@@ -24,7 +24,7 @@ import { oneLine } from '@tilee/rules/text';
 import { CHANGE_LISTS_MAX, CHANGE_NAME_MAX } from '@tilee/rules/data-changes';
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { chatContext, routineContext, saysNothing, type PhoneChat } from './chat-context.ts';
+import { chatContext, CONTEXT_LIMITS, newsSince, routineContext, saysNothing, settledAsks, type PhoneChat, type SettledAsk } from './chat-context.ts';
 import { choicesFor, INTERNET_DEFAULTS, isModelName, MODEL_DEFAULTS, type ModelSettings } from './models.ts';
 import { cannotSentence, plain, reported, say, sentences, storedSaid, type HubCode, type Sentence } from './said.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
@@ -353,6 +353,8 @@ interface ChatHubOptions {
   notesFor?(user: string, key: string | null, routine: string | null): RunNotes;
   /** The user's tile chats whose reports arrive on their phone in the same chat as the board's assistant: those without a topic of their own there. */
   phoneChats?(user: string): PhoneChat[];
+  /** What came of the user's questions to other people since `since`, about `tiles` of theirs (null: about any), the newest `most`. */
+  settledAsks?(user: string, since: string, tiles: readonly string[] | null, most: number): SettledAsk[];
   /** The run that started in `session` was told which tile its chat is about. */
   tileChatIntroduced?(user: string, widget: string, session: string): void;
   /** A tile chat's run was found waiting after its tile chat had gone; the files its messages carried, to delete. */
@@ -1376,18 +1378,25 @@ export class ChatHub {
       .run(setting.model, setting.effort, internet?.internet ?? null, next.id, user);
     // Whose notes it uses, by the board as it is now: a folder may have got or lost a tile.
     const notes = mode === 'assistant' ? this.#options.notesFor?.(user, tile, next.origin === 'routine' ? next.routine_id : null) : undefined;
+    // What came of questions to other people since: the board's chat hears of all, any other of those about its own tiles.
+    const settled = () =>
+      this.#options.settledAsks?.(
+        user,
+        newsSince(this.#db, user, { conversation, agent: agentName, routine: next.origin === 'routine' ? next.routine_id : null, id: next.id }, this.#now()),
+        notes?.own ? [notes.own, ...(notes.read === 'all' ? [] : notes.read)] : tile ? [tile] : null,
+        CONTEXT_LIMITS.asks,
+      ) ?? [];
     // What was said in the conversation and its session has not seen (chat-context.ts), but for a message sent as it is.
     if (mode === 'assistant' && origin === 'chat' && next.raw !== 1) {
       const phone = !tile && this.#via(user, next.message_id) === 'telegram' ? (this.#options.phoneChats?.(user) ?? []) : null;
-      const context = chatContext(this.#db, user, { conversation, agent: agentName, message: next.message_id }, phone, this.#now());
+      const context = chatContext(this.#db, user, { conversation, agent: agentName, message: next.message_id }, phone, this.#now(), settled());
       if (context) prompt = `${context}\n${prompt}`;
     } else if (origin === 'routine' && next.routine_id) {
       // A tile's routine that answers in the board's chat, since its tile has none, reads no notes of
       // another tile, and so not what another tile's routine wrote there either.
       const own = tile ? null : (notes?.own ?? null);
       const closed = (routine: string) => own !== null && this.#options.notesFor?.(user, null, routine).own !== own;
-      const context = routineContext(this.#db, user, { conversation, routine: next.routine_id }, closed);
-      if (context) prompt = `${prompt}\n\n${context}`;
+      for (const context of [routineContext(this.#db, user, { conversation, routine: next.routine_id }, closed), settledAsks(settled())]) if (context) prompt = `${prompt}\n\n${context}`;
     }
     // The first run of a tile chat's agent session that really starts says which tile it is about:
     // not a message sent to the agent as it is (it goes as typed), and not while the tile is off the

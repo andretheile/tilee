@@ -1,10 +1,22 @@
--- user_version 71
+-- user_version 72
 
 -- index ask_people_by_person on ask_people
 CREATE INDEX ask_people_by_person ON ask_people (person_id);
 
+-- index ask_people_to_remind on ask_people
+CREATE INDEX ask_people_to_remind ON ask_people (remind_at) WHERE remind_at IS NOT NULL;
+
 -- index ask_person_stops_by_asker on ask_person_stops
 CREATE INDEX ask_person_stops_by_asker ON ask_person_stops (asker_id);
+
+-- index ask_prepared_by_asker on ask_prepared
+CREATE INDEX ask_prepared_by_asker ON ask_prepared (asker_id);
+
+-- index ask_prepared_by_tile on ask_prepared
+CREATE INDEX ask_prepared_by_tile ON ask_prepared (owner_id, widget);
+
+-- index ask_prepared_people_by_person on ask_prepared_people
+CREATE INDEX ask_prepared_people_by_person ON ask_prepared_people (person_id);
 
 -- index ask_sent_by_asker on ask_sent
 CREATE INDEX ask_sent_by_asker ON ask_sent (asker_id, at);
@@ -200,6 +212,12 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 -- index sqlite_autoindex_ask_person_stops_1 on ask_person_stops
 
 -- index sqlite_autoindex_ask_person_stops_2 on ask_person_stops
+
+-- index sqlite_autoindex_ask_prepared_1 on ask_prepared
+
+-- index sqlite_autoindex_ask_prepared_2 on ask_prepared
+
+-- index sqlite_autoindex_ask_prepared_people_1 on ask_prepared_people
 
 -- index sqlite_autoindex_ask_sent_1 on ask_sent
 
@@ -559,7 +577,7 @@ CREATE TABLE ask_people (
     times       INTEGER NOT NULL DEFAULT 1,
     asked_at    TEXT NOT NULL,
     answer      INTEGER,
-    answered_at TEXT,
+    answered_at TEXT, remind_at TEXT, reminded_at TEXT,
     PRIMARY KEY (ask_id, person_id)
   ) STRICT;
 
@@ -570,6 +588,31 @@ CREATE TABLE ask_person_stops (
     asker_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     at        TEXT NOT NULL,
     UNIQUE (person_id, asker_id)
+  ) STRICT;
+
+-- table ask_prepared on ask_prepared
+CREATE TABLE ask_prepared (
+    id            TEXT PRIMARY KEY,
+    asker_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget        TEXT NOT NULL,
+    text          TEXT NOT NULL,
+    answers       TEXT NOT NULL,
+    need          INTEGER NOT NULL,
+    until_at      TEXT,
+    change        TEXT,
+    run           TEXT NOT NULL,
+    routine_id    TEXT,
+    routine_title TEXT,
+    made_at       TEXT NOT NULL,
+    ask_id        TEXT UNIQUE REFERENCES asks (id) ON DELETE CASCADE
+  ) STRICT;
+
+-- table ask_prepared_people on ask_prepared_people
+CREATE TABLE ask_prepared_people (
+    prepared_id TEXT NOT NULL REFERENCES ask_prepared (id) ON DELETE CASCADE,
+    person_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    PRIMARY KEY (prepared_id, person_id)
   ) STRICT;
 
 -- table ask_sent on ask_sent
@@ -670,7 +713,7 @@ CREATE TABLE "channel_links" (
     channel   TEXT NOT NULL CHECK (channel IN ('telegram', 'mail', 'device')),
     chat_id   TEXT,
     assistant INTEGER NOT NULL DEFAULT 0,
-    since     TEXT NOT NULL, waits INTEGER NOT NULL DEFAULT 1 CHECK (waits IN (0, 1, 2)),
+    since     TEXT NOT NULL, waits INTEGER NOT NULL DEFAULT 1 CHECK (waits IN (0, 1, 2)), asks INTEGER NOT NULL DEFAULT 1 CHECK (asks IN (0, 1, 2)),
     PRIMARY KEY (user_id, channel)
   ) STRICT;
 
@@ -1665,7 +1708,7 @@ CREATE TABLE telegram_outbox (
     notify    INTEGER NOT NULL DEFAULT 1,
     file      TEXT,
     follows   INTEGER
-  , tile TEXT, thread_id INTEGER) STRICT;
+  , tile TEXT, thread_id INTEGER, ask TEXT) STRICT;
 
 -- table telegram_topic_ends on telegram_topic_ends
 CREATE TABLE telegram_topic_ends (

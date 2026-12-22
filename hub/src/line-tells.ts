@@ -57,7 +57,7 @@ export function linksInTelegram(text: string): boolean {
 }
 
 /** A title or a name as it stands in the message: one line, no quotes of its own, at most NAME_MAX characters. */
-function cleanName(name: string): string {
+export function cleanName(name: string): string {
   const one = name
     .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
     .replace(/["“”„«»]/g, "'")

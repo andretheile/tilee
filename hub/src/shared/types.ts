@@ -3283,6 +3283,9 @@ export const ASK_DAYS = 14;
 export const ASK_DAYS_MAX = 90;
 /** An ended question is kept this many days, then deleted with its answers. */
 export const ASK_KEPT_DAYS = 30;
+/** A run prepares at most this many questions; so many wait for their person at once, each at most ASK_DAYS. */
+export const ASK_PREPARED_PER_RUN = 3;
+export const ASK_PREPARED_MAX = 10;
 
 /**
  * How a question ended: `settled` as the asker wished; `short`, everyone who can has answered and the
@@ -3354,14 +3357,41 @@ export interface Ask {
   /** Only for the asker and the tile's owner: everyone who was asked, and how many cannot be asked any more. */
   people?: AskedPerson[];
   gone?: number;
+  /** Only for its asker while it is open and was asked again within a day: from when it can be again. */
+  againFrom?: string;
   named?: { id: string; name: string; answer: number }[];
   change?: AskChange;
   entered?: AskEntered;
 }
 
-/** `GET /api/asks`: the questions this person asked, is asked, or that others ask about their tiles. */
+/**
+ * A question an assistant or a routine prepared: nobody but the person it is prepared for sees it, and it
+ * goes to nobody until they press for that. `ask` is the question it became then.
+ */
+export interface PreparedAsk {
+  id: string;
+  /** The tile as the person's board names it, and its title. */
+  ref: string;
+  title: string;
+  text: string;
+  answers: string[];
+  need: number;
+  /** When it would end; null for the ASK_DAYS of a question without a time. */
+  until: string | null;
+  /** Everyone it would go to, by name; one with `not` cannot be asked now, and is left out by the press. */
+  people: AskablePerson[];
+  change?: AskChange;
+  /** The run that prepared it, and its routine's title where it was one. */
+  run: string;
+  routine: string | null;
+  at: string;
+  ask: string | null;
+}
+
+/** `GET /api/asks`: the questions this person asked, is asked, or that others ask about their tiles, and those prepared for them. */
 export interface AsksResponse {
   asks: Ask[];
+  prepared: PreparedAsk[];
 }
 
 /** Somebody a question about the tile can go to. */
@@ -3390,6 +3420,28 @@ export interface AskRequest {
   until: string | null;
   people: string[];
   /** One small change of the tile's contents (rules/item-change.ts). */
+  change?: unknown;
+  /** The prepared question the person changed in the window: this one takes its place, with the change it carries. */
+  prepared?: string;
+}
+
+/** `POST /api/asks/prepared/:id/send`: the ids of those the person saw it would go to. */
+export interface PreparedSendRequest {
+  people: string[];
+}
+
+/** `POST /api/workspace/runs/:run/asks`: a question for the run's person to send or not (bin/board ask). */
+export interface PrepareAskRequest {
+  /** The tile by its name, or `@owner/name`. */
+  widget: string;
+  text: string;
+  /** Without them, yes and no in the person's language. */
+  answers?: string[];
+  /** Whom, each by the id or the name of GET …/people; or `everyone`. */
+  to: string[] | 'everyone';
+  need?: number;
+  /** A time with its zone, or a day (its end) or a day and a time on the person's clock. */
+  until?: string | null;
   change?: unknown;
 }
 
@@ -4629,6 +4681,8 @@ export type NoticeFacts =
   | { kind: 'address' }
   /** Somebody asks the account about a tile they both have. `tile.widget` is the tile as the account's board names it. */
   | { kind: 'ask'; ask: Ask; tile: NoticeTile }
+  /** A routine prepared a question for the account to send. */
+  | { kind: 'ask-prepared'; prepared: PreparedAsk; tile: NoticeTile }
   // Problems.
   | { kind: 'workspace-failed' }
   | { kind: 'wake-failed'; reason: 'start' | 'full' }
@@ -4668,7 +4722,7 @@ export type NoticeFacts =
 export type NoticeKind = NoticeFacts['kind'];
 
 /** The kinds of the group Waiting (notices.ts lists each only there): what a person's devices are told of (device-waits.ts). */
-export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'signin', 'terms', 'address', 'ask'] as const satisfies readonly NoticeKind[];
+export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'signin', 'terms', 'address', 'ask', 'ask-prepared'] as const satisfies readonly NoticeKind[];
 export type WaitingNoticeKind = (typeof NOTICE_WAITING_KINDS)[number];
 /** An entry of the group Waiting. */
 export type WaitingNotice = Notice & { kind: WaitingNoticeKind };
@@ -5830,6 +5884,8 @@ export interface ChannelsResponse {
     since: string | null;
     /** What the assistant sends with bin/board tell goes here too. */
     assistant: boolean;
+    /** Questions from people about a tile come here too, with a button per answer. */
+    asks: boolean;
     /** Until when the code made last can still be sent to the bot; null without one. The code itself is shown once, in the answer that made it. */
     pairingUntil: string | null;
     sentToday: number;
@@ -5855,6 +5911,8 @@ export interface ChannelsResponse {
     assistant: boolean;
     /** The devices are told when something starts to wait for the person (on with the first device). */
     waits: boolean;
+    /** The devices are told of questions from people about a tile (on with the first device). */
+    asks: boolean;
     sentToday: number;
     max: number;
   } | null;
