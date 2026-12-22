@@ -274,10 +274,10 @@ export async function closeBrowser() {
  * Returns helpers; `close()` ends it and throws when a frame reported an error or anything tried
  * to load from elsewhere.
  */
-export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, locale = 'en-GB', head = '', body = '', viewport, colorScheme = 'light' } = {}) {
+export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, locale = 'en-GB', head = '', body = '', viewport, colorScheme = 'light', touch = false } = {}) {
   const b = await browser();
   if (!b) return null;
-  const context = await b.newContext({ timezoneId: timeZone, locale, viewport: viewport ?? { width: 1400, height: 1000 }, colorScheme });
+  const context = await b.newContext({ timezoneId: timeZone, locale, viewport: viewport ?? { width: 1400, height: 1000 }, colorScheme, ...(touch ? { hasTouch: true, isMobile: true } : {}) });
   await context.clock.setFixedTime(now);
   const page = await context.newPage();
   const outside = [];

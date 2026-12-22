@@ -465,12 +465,12 @@ const TOLD_MAIL: Record<Language, { subject: string; subjectAbout: string; why: 
   en: {
     subject: '{app}: from your assistant',
     subjectAbout: '{app}: {about}',
-    why: 'Sent by your {app} board, because you switched mail on in Settings, Messages outside the board. You switch it off there. This address doesn\'t receive replies.',
+    why: 'Sent by your {app} board, because you switched mail on in Settings, Notifications. You switch it off there. This address doesn\'t receive replies.',
   },
   de: {
     subject: '{app}: von deinem Assistenten',
     subjectAbout: '{app}: {about}',
-    why: 'Gesendet von deinem {app}-Board, weil du unter Einstellungen, Nachrichten außerhalb des Boards, Mail eingeschaltet hast. Dort schaltest du es auch aus. An diese Adresse kannst du nicht antworten.',
+    why: 'Gesendet von deinem {app}-Board, weil du unter Einstellungen, Benachrichtigungen, Mail eingeschaltet hast. Dort schaltest du es auch aus. An diese Adresse kannst du nicht antworten.',
   },
 };
 

@@ -61,6 +61,8 @@ export interface RefreshState {
   missingSecrets?: string[];
   /** When the script last ended its refresh window (`bin/board window end`); left out when never, or without a window. */
   windowEnded?: string;
+  /** The script runs again, or is about to, because the person entered a secret it declares; left out otherwise. */
+  retrying?: boolean;
 }
 
 /** What the hub keeps of the scripts' last runs, and the account's time zone, in which their windows are, and its language. */

@@ -38,13 +38,13 @@ test('an invitation leads to /welcome; a sign-in started before the workspace wa
     await expect(page.getByRole('heading', { name: 'Which AI do you use?' })).toBeVisible();
     await expect(page.getByText(/works with an AI subscription you already have\. Pick yours: you'll sign in on its own website, and .+ never sees your password\./)).toBeVisible();
     const choices = page.getByRole('radiogroup', { name: 'Which AI do you use?' });
-    await expect(choices.locator('.choice-name')).toHaveText(['Claude Code', 'Codex', 'GitHub Copilot CLI', 'Antigravity', 'Grok Build']);
+    await expect(choices.locator('.choice-name')).toHaveText(['Claude', 'ChatGPT', 'GitHub Copilot', 'Google AI', 'Grok']);
     await expect(choices.getByText('from SpaceXSI · included in SuperGrok and X Premium Plus')).toBeVisible();
     await expect(choices.getByRole('radio', { name: /Grok Build/ })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
 
     await choices.getByText('Codex').click();
-    await page.getByRole('button', { name: 'Continue with Codex' }).click();
+    await page.getByRole('button', { name: 'Continue with ChatGPT' }).click();
     await expect(page.getByRole('heading', { name: 'Sign in to Codex' })).toBeVisible();
     await expect(page.getByRole('radiogroup', { name: 'Stay signed in' })).toBeVisible();
     await expect(page.getByText('Your login is stored in your workspace.', { exact: false })).toBeVisible();
@@ -113,7 +113,7 @@ test('a sign-in that does not end well offers to try again, to choose another or
   await expect(page).toHaveURL(/\/welcome$/);
   await expect(page.getByTestId('workspace-strip')).toHaveText('Your workspace is ready');
   await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude Code').click();
-  await page.getByRole('button', { name: 'Continue with Claude Code' }).click();
+  await page.getByRole('button', { name: 'Continue with Claude' }).click();
   await page.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(page.getByText("The sign-in didn't finish")).toBeVisible();
   await expect(page.getByText('Your organisation does not allow Claude Code.')).toBeVisible();
@@ -122,7 +122,7 @@ test('a sign-in that does not end well offers to try again, to choose another or
   // Another: back to the choice, and again the same.
   await page.getByRole('button', { name: 'Choose another' }).click();
   await expect(page.getByRole('heading', { name: 'Which AI do you use?' })).toBeVisible();
-  await page.getByRole('button', { name: 'Continue with Claude Code' }).click();
+  await page.getByRole('button', { name: 'Continue with Claude' }).click();
   await page.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(page.getByText("The sign-in didn't finish")).toBeVisible();
 
@@ -151,7 +151,7 @@ test('without a subscription: what is needed, and on to the board', async ({ ser
   await expect(
     page.getByText(/doesn't come with an AI of its own\. It works with your own subscription to one of these: Claude Pro or Max, a paid ChatGPT plan, GitHub Copilot, Antigravity with your Google account, or SuperGrok or X Premium Plus\./),
   ).toBeVisible();
-  await expect(page.getByText('Without one you can still use your board and see what other people share with you. You can connect an AI later, in Settings, Agent sign-in.')).toBeVisible();
+  await expect(page.getByText('Without one you can still use your board and see what other people share with you. You can connect an AI later, in Settings, Your AI.')).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByRole('heading', { name: 'Which AI do you use?' })).toBeVisible();
   await page.getByRole('button', { name: "I don't have any of these" }).click();
@@ -174,7 +174,7 @@ test('closing the tab half way and coming back: the choice is kept, and a sign-i
   const page = await world.page(handle);
   await page.goto('/');
   await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude Code').click();
-  await page.getByRole('button', { name: 'Continue with Claude Code' }).click();
+  await page.getByRole('button', { name: 'Continue with Claude' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in to Claude Code' })).toBeVisible();
 
   // The tab goes; another one comes back to the choice.
@@ -184,7 +184,7 @@ test('closing the tab half way and coming back: the choice is kept, and a sign-i
   await again.goto('/');
   await expect(again).toHaveURL(/\/welcome$/);
   await expect(again.getByRole('radio', { name: /Claude Code/ })).toBeChecked();
-  await again.getByRole('button', { name: 'Continue with Claude Code' }).click();
+  await again.getByRole('button', { name: 'Continue with Claude' }).click();
   await again.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(again.getByLabel('Code from claude.ai')).toBeEnabled();
 
@@ -221,7 +221,7 @@ test('on a phone the first visit opens the chat with the greeting too; later loa
     const page = await phone.newPage();
     await page.goto('/');
     await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Codex').click();
-    await page.getByRole('button', { name: 'Continue with Codex' }).click();
+    await page.getByRole('button', { name: 'Continue with ChatGPT' }).click();
     await page.getByRole('button', { name: 'Start sign-in' }).click();
     await expect(page.getByRole('heading', { name: 'Codex is connected' })).toBeVisible();
     await page.getByRole('button', { name: 'Go to my board' }).click();
@@ -298,7 +298,7 @@ test('/welcome on a phone, on a dark system, and with the keyboard only', async 
     await page.keyboard.press('Space');
     await page.keyboard.press('ArrowDown');
     await expect(page.getByRole('radio', { name: /Codex/ })).toBeChecked();
-    for (let i = 0; i < 6 && !(await page.evaluate(() => document.activeElement?.textContent === 'Continue with Codex')); i++) await page.keyboard.press('Tab');
+    for (let i = 0; i < 6 && !(await page.evaluate(() => document.activeElement?.textContent === 'Continue with ChatGPT')); i++) await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: 'Sign in to Codex' })).toBeFocused();
     await fitsWidth(page);

@@ -111,10 +111,12 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
   const [removing, setRemoving] = useState<{ name: string; busy: boolean; error: string | null } | null>(null);
   const asker = useRef<HTMLButtonElement | null>(null);
   const onPage = target === 'page';
-  // Its height, for what the keyboard's focus scrolls to while it sticks under the board's bar (styles.css).
+  // The height of what stays in view, for what the keyboard's focus scrolls to (styles.css): the whole
+  // bar under the board's own, or on a narrow screen its first row, which holds Done.
   const section = useRef<HTMLElement>(null);
+  const head = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = section.current;
+    const el = narrow ? head.current : section.current;
     const root = document.documentElement;
     if (!el) return;
     const observer = new ResizeObserver(() => root.style.setProperty('--arrange-bar', `${el.getBoundingClientRect().height}px`));
@@ -123,7 +125,7 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
       observer.disconnect();
       root.style.removeProperty('--arrange-bar');
     };
-  }, []);
+  }, [narrow]);
   // Every tile up as far as it goes, in its columns and at its size (closeGaps, as on the page).
   const closed = closeGaps(layout);
   const moving = closed.filter((entry, index) => entry !== layout[index]).length;
@@ -139,52 +141,49 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
     if (group) group.widgets.push(widget);
     else owners.push({ owner: widget.owner, widgets: [widget] });
   }
+  const what = onPage ? t('Arranging your page.') : folderName ? t('Arranging the folder “{folder}”.', { folder: folderName }) : t('Arranging.');
+  const choice = onTarget && !folderName && (
+    <div className="segmented arrange-switch" role="radiogroup" aria-label={t('What to arrange')}>
+      {(['board', 'page'] as const).map((value) => (
+        <label key={value}>
+          <input type="radio" name="arrange-target" checked={target === value} onChange={() => onTarget(value)} />
+          <span>{value === 'board' ? t('Board') : t('Page')}</span>
+        </label>
+      ))}
+    </div>
+  );
+  const how = onPage ? (
+    t("Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.")
+  ) : narrow ? (
+    <>
+      {t('The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is. The minus takes a tile off the board.')}
+      {dayOrderEnds && <> {t('You are changing your own order; today’s order ends.')}</>}
+    </>
+  ) : folderName ? (
+    t('Drag a tile to move it, its corner to resize it, or add a tile from below.')
+  ) : (
+    <>
+      <span className="arrange-hint-pointer">
+        {t('Drag a tile to move it, its corner to resize it. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it, Delete takes it off.')}
+      </span>
+      {/* On a touch screen (styles.css): a swipe scrolls, so a tile is held first. */}
+      <span className="arrange-hint-touch">{t('Hold a tile a moment, then drag it to move it; drag its corner to resize it.')}</span>
+    </>
+  );
+  const follow = onPage && onFollowBoard && (
+    <button type="button" className="button" onClick={onFollowBoard} title={t("The page shows your board's order again")}>
+      {t("Use the board's order")}
+    </button>
+  );
   return (
-    <section className="arrange-bar" ref={section} aria-label={onPage ? t('Arranging the page') : t('Arranging the board')}>
-      <div className="arrange-head">
-        {onTarget && !folderName && (
-          <div className="segmented arrange-switch" role="radiogroup" aria-label={t('What to arrange')}>
-            {(['board', 'page'] as const).map((value) => (
-              <label key={value}>
-                <input type="radio" name="arrange-target" checked={target === value} onChange={() => onTarget(value)} />
-                <span>{value === 'board' ? t('Board') : t('Page')}</span>
-              </label>
-            ))}
-          </div>
-        )}
+    <section className="arrange-bar" ref={section} data-narrow={narrow ? '' : undefined} aria-label={onPage ? t('Arranging the page') : t('Arranging the board')}>
+      <div className="arrange-head" ref={head}>
+        {!narrow && choice}
         <p className="arrange-lead">
-          {onPage ? (
-            <>
-              <strong>{t('Arranging your page.')}</strong>{' '}
-              {t("Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.")}
-            </>
-          ) : narrow ? (
-            <>
-              <strong>{folderName ? t('Arranging the folder “{folder}”.', { folder: folderName }) : t('Arranging.')}</strong>{' '}
-              {t('The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is. The minus takes a tile off the board.')}
-              {dayOrderEnds && <> {t('You are changing your own order; today’s order ends.')}</>}
-            </>
-          ) : folderName ? (
-            <>
-              <strong>{t('Arranging the folder “{folder}”.', { folder: folderName })}</strong>{' '}
-              {t('Drag a tile to move it, its corner to resize it, or add a tile from below.')}
-            </>
-          ) : (
-            <>
-              <strong>{t('Arranging.')}</strong>{' '}
-              <span className="arrange-hint-pointer">
-                {t('Drag a tile to move it, its corner to resize it. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it, Delete takes it off.')}
-              </span>
-              {/* On a touch screen (styles.css): a swipe scrolls, so a tile is held first. */}
-              <span className="arrange-hint-touch">{t('Hold a tile a moment, then drag it to move it; drag its corner to resize it.')}</span>
-            </>
-          )}
+          <strong>{what}</strong>
+          {!narrow && <> {how}</>}
         </p>
-        {onPage && onFollowBoard && (
-          <button type="button" className="button" onClick={onFollowBoard} title={t("The page shows your board's order again")}>
-            {t("Use the board's order")}
-          </button>
-        )}
+        {!narrow && follow}
         {!narrow && (
           <button
             type="button"
@@ -201,6 +200,14 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
           {t('Done')}
         </button>
       </div>
+      {/* On a narrow screen only the row above stays in view (styles.css). */}
+      {narrow && (
+        <div className="arrange-how">
+          {choice}
+          <p>{how}</p>
+          {follow}
+        </div>
+      )}
       {!online && (
         <p className="arrange-offline" role="status">
           {t('Your workspace is offline: changes wait here and are not saved until it is back.')}

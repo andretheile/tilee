@@ -39,6 +39,10 @@ function parse(data: unknown): WidgetToShellMessage | null {
       return { type: 'board:open-link', url: message.url };
     case 'board:open':
       return { type: 'board:open' };
+    // The page's own keys, by name; any other is nobody's business here.
+    case 'board:key':
+      if (message.key !== 'Escape' && message.key !== 'Meta+K') return null;
+      return { type: 'board:key', key: message.key };
     case 'board:empty':
       if (typeof message.empty !== 'boolean') return null;
       return { type: 'board:empty', empty: message.empty };
@@ -138,6 +142,23 @@ export function pressedOn(frame: HTMLIFrameElement | null): boolean {
   const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
   if (!activation?.isActive) return false;
   return frame !== null && document.activeElement === frame;
+}
+
+/**
+ * A key of the page's own that was pressed in `frame` and that its tile did not use ('board:key'):
+ * the page gets it as if it had been pressed on the frame's element, so that whatever takes it
+ * elsewhere (the open chat, a folder's page, an opened tile's window) takes it here, in the same
+ * order. Only from the frame that has the keyboard. Escape goes on to the dialog the frame is in,
+ * whose own Escape the browser gives only to keys the page sees. The browser counts Escape as no
+ * action of the person's, any other key it does (pressedOn).
+ */
+export function keyFrom(frame: HTMLIFrameElement | null, key: 'Escape' | 'Meta+K'): void {
+  if (!frame || document.activeElement !== frame || !document.hasFocus()) return;
+  const escape = key === 'Escape';
+  if (!escape && !pressedOn(frame)) return;
+  const taken = !frame.dispatchEvent(new KeyboardEvent('keydown', { ...(escape ? { key } : { key: 'k', metaKey: true }), bubbles: true, cancelable: true }));
+  const dialog = frame.closest<HTMLDialogElement>('dialog[open]');
+  if (escape && !taken && dialog && dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
 }
 
 /**

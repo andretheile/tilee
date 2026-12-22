@@ -119,7 +119,7 @@ test('a tile chat: opened from the list, its own history, marks while another ch
   await expect(chips.getByRole('button', { name: 'Weather' })).toBeVisible();
 });
 
-test('an opened tile\'s sheet has the dock, and its chat is the tile\'s own when it has one, else the assistant\'s of the board', async ({ world }) => {
+test('an opened tile\'s sheet has the dock, and its chat is the tile\'s own, started when it has none yet; at the limit the chat says so', async ({ world }) => {
   const { page, runner } = await world.user('fullchat', { name: 'Ada Example' });
   await runner.connect();
   await runner.reportAgents({ claude: agent });
@@ -141,18 +141,29 @@ test('an opened tile\'s sheet has the dock, and its chat is the tile\'s own when
   await expect(panel).toHaveCount(0);
   await expect(dock.getByRole('button', { name: 'Chat' })).toBeFocused();
 
-  // A tile without one: the board's assistant, also after the builder was shown last.
+  // A tile without one: it is started, and it is the tile's again after the builder was shown last.
   await page.goto('/widget/version');
   await dock.getByRole('button', { name: 'Chat' }).click();
+  await expect(chips.getByRole('button', { name: 'Version' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Message in the chat of Version')).toBeVisible();
   await panel.getByRole('tab', { name: 'Builder' }).click();
   await page.getByRole('button', { name: 'Close the chat' }).click();
   await dock.getByRole('button', { name: 'Chat' }).click();
   await expect(panel.getByRole('tab', { name: 'Assistant' })).toHaveAttribute('aria-selected', 'true');
-  await expect(chips.getByRole('button', { name: 'Board' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(chips.getByRole('button', { name: 'Version' })).toHaveAttribute('aria-pressed', 'true');
   // The way back to the board is the sheet's close button.
   await page.getByRole('button', { name: 'Close the chat' }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^Close / }).click();
   await expect(page).toHaveURL(/\/$/);
+
+  // As many as there can be: the board's assistant opens, and the reason stands there.
+  await page.route('**/api/chat/tiles', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 409, json: { error: { code: 'too_many_tile_chats', message: 'at most 20' } } }) : route.fallback(),
+  );
+  await page.goto('/widget/echo');
+  await dock.getByRole('button', { name: 'Chat' }).click();
+  await expect(chips.getByRole('button', { name: 'Board' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel).toContainText('You have as many tile chats as you can have. Remove one to start another.');
 });
 
 for (const size of [

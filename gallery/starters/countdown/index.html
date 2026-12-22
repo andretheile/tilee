@@ -84,7 +84,7 @@
      the tick takes 44 px around it, clear of the text. */
   @media (pointer: coarse) {
     li { min-height: 44px; padding-top: 0; padding-bottom: 0; gap: 14px; }
-    .text { align-self: stretch; }
+    button.text { align-self: stretch; }
     .check { position: relative; }
     .check::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
   }
@@ -349,8 +349,8 @@
     const lines = [];
     for (const m of ordered(milestones)) {
       if (m.done || !isDate(m.date)) continue;
-      if (m.date >= day) lines.push({ text: plainLine(fill(T.nowDue, { text: m.text })), from: localDay(m.date), until: localDay(m.date, 1) });
-      lines.push({ text: plainLine(fill(T.nowOverdue, { text: m.text })), from: localDay(m.date, 1), until: latest });
+      if (m.date >= day) lines.push({ text: plainLine(fill(T.nowDue, { text: m.text })), from: localDay(m.date), until: localDay(m.date, 1), due: m.date });
+      lines.push({ text: plainLine(fill(T.nowOverdue, { text: m.text })), from: localDay(m.date, 1), until: latest, due: m.date });
     }
     board.setNow(lines.filter((line) => line.from < line.until && line.until <= latest).slice(0, LINES)).catch(() => {});
   }

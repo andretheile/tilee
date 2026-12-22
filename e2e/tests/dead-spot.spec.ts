@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { FrameLocator, Page } from '@playwright/test';
 import { renderStarter } from '../../gallery/render.mjs';
+import type { EarlierContentsResponse } from '../../hub/src/shared/types.ts';
 import { TEMPLATE_WORKSPACE, type ServerHub } from '../support/hub.ts';
 import { putToUse } from '../support/press.ts';
 import { apiCall, boardFiles, expect, pinned, test, type World } from '../support/server.ts';
@@ -173,6 +174,9 @@ test('two ticks in a shared list, minutes before the network is back, both arriv
   expect(await apiCall(alice.page, server, 'PUT', '/api/data/counter', { n: 5 })).toBe(200);
   await online(page);
   await expect.poll(() => ticked(alice.page, 'todo')).toEqual(['x Milk', 'x Bread', '- Apples', '- Butter']);
+  // The hub keeps what the list held before, as with any change, and by whom it was changed: by Bob.
+  const kept = (await (await alice.page.request.get('/api/widgets/todo/contents')).json()) as EarlierContentsResponse;
+  expect(kept.earlier[0]!.change).toMatchObject({ writer: { kind: 'person', own: false, by: { id: bob.handle } }, changes: { lists: [{ ticked: { count: 2 } }] } });
   // One for each press.
   await expect.poll(() => stored(alice.page, 'counter')).toEqual({ n: 7 });
   await expect(counter.locator('#results')).toHaveText(/;saved;saved;$/);

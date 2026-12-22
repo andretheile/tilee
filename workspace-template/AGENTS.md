@@ -92,7 +92,7 @@ When your answer ends with a question, or a step usually follows, `bin/board sug
 
 - `board.onData(fn)` calls `fn(data)` once data is known and after every change. `data` is `null` until something is stored. Render from here.
 - `board.setData(value)` replaces the whole value and returns a promise. It rejects on failure and when `board.readOnly` is true, in views that may not change data: hide or disable editing controls then.
-- `board.update(fn)` stores what `fn(data)` returns and returns a promise; if someone else changed the data meanwhile, it calls `fn` again with the newer. Use it for every change that depends on the current data and wherever several people use it. `fn` must not change its argument and may run again. Call it at once, with no queue of your own: it keeps the order, offline too.
+- `board.update(fn)` stores what `fn(data)` returns and returns a promise; if someone changed the data meanwhile, it calls `fn` again with the newer. Use it for every change that depends on the current data and wherever several people use it. `fn` must not change its argument and may run again. Call it at once, with no queue of your own: it keeps the order, offline too.
 - `board.by` is who changed the data last, `{ id, name }`, or null for a script or an agent; `board.byMe` is true when that was the person looking, never named to it unless it knows its people. Read `manual/library.md` before it does.
 - `board.lang` (`en`, `de`) and `board.locale` (`de-AT`) are the page's: write numbers and dates with `Intl.*(board.locale)`. `board.theme` / `onTheme(fn)`: rarely needed.
 
@@ -205,11 +205,11 @@ A whole web app of static files, such as a project's build, can be a site: `site
 
 ## The Now zone
 
-The board's first row, which the user knows as "Today" (call it that), for timely things: rain this afternoon, a deadline today. It is data in the hub, not in `board.json`, and changes without a commit.
+The board's first row, "Today" to the user (call it that), for timely things: rain this afternoon, a deadline today. It is data in the hub, not in `board.json`, and changes without a commit.
 
 - `bin/board now` lists it. `bin/board now set <widget> --reason "Rain from 15:00" --until +6h` adds or changes an entry; `bin/board now remove <widget>` takes one out. At most 4 entries, most important first (`--first` puts a new one in front). `--reason`, at most 80 characters, is the caption: why it matters now. `--until`, an ISO time with a time zone or `+30m`, `+2h`, `+1d`, is when it stops mattering; the board drops the entry then.
 - A widget can be only in the Now zone, only pinned, or both. Change entries others set only when the user asks.
-- A widget with dates says what is current itself, with `board.setNow`: read `manual/cover.md` first.
+- A widget with dates itself says what is current: `board.setNow`, deadlines with `due`. Read `manual/cover.md` first.
 
 ## Sharing
 

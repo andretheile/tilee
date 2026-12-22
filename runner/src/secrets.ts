@@ -220,6 +220,7 @@ export class SecretStore {
   private secrets = new Map<string, StoredSecret>();
   private serial: Promise<unknown> = Promise.resolve();
   private readonly listeners: Array<(names: string[]) => void> = [];
+  private readonly enteredListeners: Array<(name: string) => void> = [];
 
   /** Where BOARD_SECRETS_OUT files are made for a script of `script`; a private folder per run without it. */
   private readonly outDir: string | null;
@@ -237,6 +238,15 @@ export class SecretStore {
   /** Called after every change, with the names that changed. */
   onChange(fn: (names: string[]) => void): void {
     this.listeners.push(fn);
+  }
+
+  /**
+   * Called with the name of each value the person entered on the page, once it is stored, also when it
+   * is the one stored before. Never for a value a script wrote to BOARD_SECRETS_OUT: the tiles run
+   * again after this (RefreshScheduler.secretEntered), and a script would start itself without end.
+   */
+  onEntered(fn: (name: string) => void): void {
+    this.enteredListeners.push(fn);
   }
 
   /** Reads the file. One that cannot be read is moved aside, never overwritten, and the store starts empty. */
@@ -332,7 +342,9 @@ export class SecretStore {
       if (!(error instanceof CodeError)) throw error;
       return answer(false, say('secret.not_decrypted', { name: name as string }));
     }
-    return this.write([[name as string, value]], 'page');
+    const stored = await this.write([[name as string, value]], 'page');
+    if (stored.ok) this.call(this.enteredListeners, name as string);
+    return stored;
   }
 
   /** `secret-delete`. Deleting a secret that is not set succeeds. */
@@ -345,7 +357,7 @@ export class SecretStore {
       next.delete(name as string);
       await this.persist(next);
       this.log.info('secrets.deleted', { name: name as string });
-      this.changed([name as string]);
+      this.call(this.listeners, [name as string]);
       return { ok: true, message: '' };
     });
   }
@@ -366,15 +378,15 @@ export class SecretStore {
       }
       if (changed.length) await this.persist(next);
       this.log.info('secrets.set', { names: changed.join(',') || undefined, by, unchanged: changed.length ? undefined : true });
-      if (changed.length) this.changed(changed);
+      if (changed.length) this.call(this.listeners, changed);
       return { ok: true, message: '' };
     });
   }
 
-  private changed(names: string[]): void {
-    for (const fn of this.listeners) {
+  private call<T>(listeners: ReadonlyArray<(value: T) => void>, value: T): void {
+    for (const fn of listeners) {
       try {
-        fn(names);
+        fn(value);
       } catch (error) {
         this.log.warn('secrets.listener-failed', { error: errorText(error) });
       }

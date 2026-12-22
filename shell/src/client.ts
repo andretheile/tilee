@@ -280,6 +280,15 @@ export interface ChatView {
   stopping: string | null;
 }
 
+/** A run of the person's that ended while the chat was closed: in which conversation, and whether it left an answer. */
+export interface ChatEnded {
+  conversation: Conversation;
+  ok: boolean;
+}
+
+/** A line of Today the person just hid, for as long as it can be undone: a placed entry, a tile's own line, or the assistant's note. */
+export type TodayHidden = { kind: 'placed'; widget: string } | { kind: 'line'; widget: string; text: string } | { kind: 'note'; at: string };
+
 /** Where the First steps card is shown from: its heading, the first step (the tiles, also once done), or the workspace's step. */
 export type FirstStepsPart = 'card' | 'tiles' | 'workspace';
 
@@ -335,6 +344,15 @@ export interface ClientState {
    * report's time: the Chat button's dot (chat-reports.ts).
    */
   chatReports: Readonly<Partial<Record<Conversation, string>>>;
+  /**
+   * The runs going in conversations this page has not loaded (it was loaded again while the agent
+   * worked): the Chat button says so too.
+   */
+  chatRuns: Readonly<Partial<Record<Conversation, string>>>;
+  /** The last run of the person's that ended while the chat was closed, until the chat opens: what the Chat button says. */
+  chatEnded: ChatEnded | null;
+  /** The line of Today hidden last, while "Undo" stands: the hub does not know of it yet. */
+  todayHidden: TodayHidden | null;
   /** Why the chat of a tile or a folder asked for from its menu (chatAbout) could not be opened. */
   chatAboutError: string | null;
   /** Server mode: the chats of tiles, loaded with the chat, then kept current. */
@@ -657,6 +675,16 @@ export function canReach(workspace: WorkspaceStatus | null | undefined): boolean
   return workspace.online || Boolean(workspace.sleep && workspace.sleep.state !== 'awake');
 }
 
+/** The board with these refreshes in place of what it has of them. */
+function withRefreshes(board: BoardResponse, statuses: Record<string, RefreshStatus>): BoardResponse {
+  const widgets = { ...board.widgets };
+  for (const [name, refresh] of Object.entries(statuses)) {
+    const widget = widgets[name];
+    if (widget?.refresh) widgets[name] = { ...widget, refresh };
+  }
+  return { ...board, widgets };
+}
+
 /** After the runner wrote an edit, how long the page waits for the board to show it. */
 const EDIT_SETTLE_MS = 15_000;
 
@@ -831,10 +859,12 @@ function dataPath(key: string): string {
 }
 
 const EMPTY: DataEntry = { data: null, updatedAt: null, by: null };
+/** How long a line hidden from Today can be brought back. */
+const TODAY_UNDO_MS = 8000;
 /** A tile's lines for Now go to the hub at most this often. */
 const NOW_LINES_GAP_MS = 2000;
 /** A tile's lines as text to compare, without whether the person dismissed one. */
-const linesJson = (lines: readonly NowLineInput[]) => JSON.stringify(lines.map(({ text, from, until }) => (from === undefined ? { text, until } : { text, from, until })));
+const linesJson = (lines: readonly NowLineInput[]) => JSON.stringify(lines.map(({ text, from, until, due }) => ({ text, from, until, due })));
 /** Marks within this long of each other are told in one notice. */
 const MARK_NOTICE_GATHER_MS = 10_000;
 const ERROR_REPORTS_PER_WINDOW = 5;
@@ -1181,7 +1211,7 @@ const LOADS = {
   pageSettings: { path: '/api/me/page', event: 'page', on: 'loaded', resync: 'loaded' },
   pageAccounts: { path: '/api/page-accounts' },
   pushAddresses: { path: '/api/push-addresses', event: 'push-addresses', on: 'loaded', resync: 'loaded' },
-  // Messages outside the board: paired, unpaired or switched, also by the bot.
+  // Notifications: paired, unpaired or switched, also by the bot.
   channels: { path: '/api/channels', event: 'channels', on: 'loaded', resync: 'loaded' },
   // Files given to the person: given, removed, or gone with their widget.
   givenFiles: { path: '/api/files', event: 'given-files', on: 'loaded', resync: 'loaded' },
@@ -1222,6 +1252,9 @@ function firstState(): ClientState {
     chatTab: DEFAULT_CONVERSATION,
     chatUnseen: NOTHING_UNSEEN,
     chatReports: {},
+    chatRuns: {},
+    chatEnded: null,
+    todayHidden: null,
     chatAboutError: null,
     tileChats: null,
     playbooks: null,
@@ -1349,6 +1382,8 @@ export class BoardClient implements DataSource {
    */
   #missedFirst = false;
   #boardRequest = 0;
+  /** The refreshes the stream told of since the last request for the board began: its answer may be older than they are. */
+  #refreshedSince: Record<string, RefreshStatus> = {};
   #running = false;
   /** A request for the notices is on its way; `#noticesAgain`: one more is asked for after it. */
   #noticesLoading = false;
@@ -1389,6 +1424,7 @@ export class BoardClient implements DataSource {
 
   stop(): void {
     this.#running = false;
+    this.settleToday(true);
     window.clearTimeout(this.#retry);
     window.clearTimeout(this.#urlTimer);
     window.clearTimeout(this.#noticesSoon);
@@ -1407,6 +1443,7 @@ export class BoardClient implements DataSource {
   /** The tab shows again: what changed while it was hidden may have changed the notices. */
   readonly #onVisibility = (): void => {
     if (document.visibilityState === 'visible') void this.loadNotices();
+    else this.settleToday(true);
   };
 
   #disconnect(): void {
@@ -1473,14 +1510,9 @@ export class BoardClient implements DataSource {
       void this.loadSecrets();
     });
     on<{ widgets: Record<string, RefreshStatus> }>('refresh', ({ widgets: statuses }) => {
+      Object.assign(this.#refreshedSince, statuses);
       const board = this.#state.board;
-      if (!board) return;
-      const widgets = { ...board.widgets };
-      for (const [name, refresh] of Object.entries(statuses)) {
-        const widget = widgets[name];
-        if (widget?.refresh) widgets[name] = { ...widget, refresh };
-      }
-      this.#set({ board: { ...board, widgets } });
+      if (board) this.#set({ board: withRefreshes(board, statuses) });
     });
     on<TriggerOutcome>('trigger', (outcome) => this.#settleTrigger(outcome));
 
@@ -1593,6 +1625,8 @@ export class BoardClient implements DataSource {
     this.#reloadSharing();
     if (this.#server) void this.loadAgents();
     for (const conversation of this.#conversations()) if (this.#state.chats[conversation]) void this.loadChat(conversation);
+    // A run that went in a conversation not loaded yet may have ended meanwhile: loading it tells.
+    for (const conversation of Object.keys(this.#state.chatRuns) as Conversation[]) if (!this.#state.chats[conversation]) void this.loadChat(conversation);
     if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     void this.loadSecrets();
     void this.loadMailbox();
@@ -1622,6 +1656,7 @@ export class BoardClient implements DataSource {
     // A tile's change that still waits is never sent for whoever signs in next; the person is told.
     const lost = this.#state.waitingTiles.length > 0;
     for (const write of [...this.#writes]) this.#end(write, new ReplacedError());
+    window.clearTimeout(this.#todayTimer);
     window.clearTimeout(this.#urlTimer);
     window.clearTimeout(this.#noticesSoon);
     this.#noticesSoon = undefined;
@@ -1641,6 +1676,7 @@ export class BoardClient implements DataSource {
 
   async refreshBoard(): Promise<void> {
     const request = ++this.#boardRequest;
+    this.#refreshedSince = {};
     const view = this.#state.view;
     try {
       // While the server restarts this waits quietly; the banner says so (reach.ts).
@@ -1650,8 +1686,9 @@ export class BoardClient implements DataSource {
         return;
       }
       if (!res.ok) throw await errorFrom(res);
-      const board = (await res.json()) as BoardResponse;
+      const answer = (await res.json()) as BoardResponse;
       if (request !== this.#boardRequest) return;
+      const board = withRefreshes(answer, this.#refreshedSince);
       const firstLoad = this.#state.auth !== 'signed-in';
       this.#set({ board, loadError: null, auth: 'signed-in' });
       if (board.mode === 'server' && board.user) this.#reportsOnBoard(board.user, board.arranged?.at ?? null);
@@ -3041,7 +3078,9 @@ export class BoardClient implements DataSource {
   async loadChat(conversation: Conversation): Promise<void> {
     try {
       const chat = await this.#call<ChatResponse>('GET', `/api/chat?conversation=${encodeURIComponent(conversation)}`);
-      const stopping = this.#state.chats[conversation]?.stopping ?? null;
+      const before = this.#state.chats[conversation];
+      const stopping = before?.stopping ?? null;
+      const went = before ? (before.run?.origin === 'routine' ? undefined : before.run?.id) : this.#state.chatRuns[conversation];
       const view: ChatView = {
         messages: chat.messages,
         run: chat.run,
@@ -3049,6 +3088,12 @@ export class BoardClient implements DataSource {
         stopping: stopping && chat.run?.id === stopping ? stopping : null,
       };
       this.#set({ chats: { ...this.#state.chats, [conversation]: view }, chatQueued: { ...this.#state.chatQueued, [conversationMode(conversation)]: chat.queuedInMode }, chatError: null });
+      this.#runKnown(conversation, null);
+      // The run this page last heard of ended while it was cut off: its last message tells how.
+      if (went !== undefined && chat.run?.id !== went) {
+        const last = chat.messages.filter((m) => m.run === went && m.role !== 'user' && !m.routine).at(-1);
+        if (last && last.notice !== 'cancelled') this.#runEnded(conversation, !(last.notice === 'failed' || last.notice === 'auth' || last.notice === 'unavailable'));
+      }
     } catch (error) {
       // A tile chat removed meanwhile (in another tab, say) is no error here: the list says it went.
       if (error instanceof HubError && error.code === 'unknown_tile_chat') return;
@@ -3088,6 +3133,8 @@ export class BoardClient implements DataSource {
       chats: keep(this.#state.chats),
       chatUnseen: keep(this.#state.chatUnseen),
       chatReports: Object.fromEntries(Object.entries(this.#state.chatReports).filter(([c]) => open.has(c as Conversation))),
+      chatRuns: Object.fromEntries(Object.entries(this.#state.chatRuns).filter(([c]) => open.has(c as Conversation))),
+      chatEnded: this.#state.chatEnded && open.has(this.#state.chatEnded.conversation) ? this.#state.chatEnded : null,
       outbox: keep(this.#state.outbox),
       chatTab: open.has(this.#state.chatTab) ? this.#state.chatTab : DEFAULT_CONVERSATION,
     });
@@ -3143,7 +3190,20 @@ export class BoardClient implements DataSource {
   /** The chat panel opened or closed (Chat.tsx): opened, the conversation it shows is read. */
   noteChatShown(shown: boolean): void {
     this.#chatShown = shown;
-    if (shown) this.#readReports(this.#state.chatTab);
+    if (!shown) return;
+    this.#readReports(this.#state.chatTab);
+    if (this.#state.chatEnded) this.#set({ chatEnded: null });
+  }
+
+  /** A run of the person's ended: the Chat button says so until the chat opens, unless it is open now. */
+  #runEnded(conversation: Conversation, ok: boolean): void {
+    if (!this.#chatShown) this.#set({ chatEnded: { conversation, ok } });
+  }
+
+  /** The run going in a conversation this page has not loaded, or none. */
+  #runKnown(conversation: Conversation, run: string | null): void {
+    const { [conversation]: known, ...others } = this.#state.chatRuns;
+    if ((known ?? null) !== run) this.#set({ chatRuns: run === null ? others : { ...others, [conversation]: run } });
   }
 
   /** The state holds the account's unread reports as this browser keeps them. */
@@ -3205,7 +3265,15 @@ export class BoardClient implements DataSource {
       if (asked) this.#set({ copyAsks: { ...this.#state.copyAsks, [asked[0]]: { run, ended: true } } });
     }
     const chat = this.#state.chats[conversation];
+    if ('run' in event && typeof event.run === 'object' && event.run.origin !== 'routine') {
+      const { status } = event.run;
+      // The person asks for more: what ended before is no longer the news.
+      if ((status === 'queued' || status === 'running') && this.#state.chatEnded?.conversation === conversation) this.#set({ chatEnded: null });
+      if (status === 'done' || status === 'failed') this.#runEnded(conversation, status === 'done');
+    }
     if (!chat) {
+      if ('event' in event) this.#runKnown(conversation, event.run);
+      else if ('run' in event) this.#runKnown(conversation, event.run.status === 'running' ? event.run.id : null);
       // A tile chat this page has not loaded yet (opened in another tab, say): it shows a dot.
       if ('message' in event && conversation !== this.#state.chatTab && this.#state.chats.assistant) {
         this.#set({ chatUnseen: { ...this.#state.chatUnseen, [conversation]: true } });
@@ -3396,26 +3464,65 @@ export class BoardClient implements DataSource {
 
   // --- the Now zone ----------------------------------------------------------------------
 
-  /** Takes a widget out of the Now zone; the board shows it at once, and the hub confirms. */
-  async dismissNow(widget: string): Promise<void> {
-    const board = this.#state.board;
-    if (board) this.#set({ board: { ...board, board: { ...board.board, now: board.board.now.filter((e) => e.widget !== widget) } } });
-    try {
-      await this.#call('DELETE', `/api/now/${encodeURIComponent(widget)}`);
-    } finally {
-      void this.refreshBoard();
-    }
+  #todayTimer: number | undefined;
+
+  /**
+   * Hides a line of Today. The board leaves it out at once and offers "Undo" for TODAY_UNDO_MS; only
+   * then is the hub told, as neither a placed entry nor the assistant's note could be put back there
+   * as it was. One hidden before it is told now, and so is this one when the page goes out of sight.
+   */
+  hideInToday(hidden: TodayHidden): void {
+    this.settleToday();
+    this.#set({ todayHidden: hidden });
+    this.#todayTimer = window.setTimeout(() => this.settleToday(), TODAY_UNDO_MS);
   }
 
-  /** Takes the assistant's note out of Today; the board shows it at once, and the hub confirms. */
-  async removeNowNote(): Promise<void> {
-    const board = this.#state.board;
-    if (board) this.#set({ board: { ...board, nowNote: null } });
-    try {
-      await this.#call('DELETE', '/api/now-note');
-    } finally {
-      void this.refreshBoard();
+  /** The line hidden last stands in Today again. */
+  undoToday(): void {
+    window.clearTimeout(this.#todayTimer);
+    this.#set({ todayHidden: null });
+  }
+
+  /** "Undo" waits while the person is on it (`true`), and goes a while after they left it. */
+  holdToday(held: boolean): void {
+    if (!this.#state.todayHidden) return;
+    window.clearTimeout(this.#todayTimer);
+    if (!held) this.#todayTimer = window.setTimeout(() => this.settleToday(), TODAY_UNDO_MS);
+  }
+
+  /** The hub learns of the line hidden last; `leaving`: in a request that outlives the page. */
+  settleToday(leaving = false): void {
+    window.clearTimeout(this.#todayTimer);
+    const { todayHidden: hidden, board } = this.#state;
+    if (!hidden) return;
+    // The assistant wrote another note meanwhile: that one stays.
+    if (hidden.kind === 'note' && board?.nowNote && board.nowNote.at !== hidden.at) {
+      this.#set({ todayHidden: null });
+      return;
     }
+    // The board leaves the line out by itself from here on, until the hub's answer does.
+    if (board) {
+      const gone =
+        hidden.kind === 'note'
+          ? { nowNote: null }
+          : hidden.kind === 'placed'
+            ? { board: { ...board.board, now: board.board.now.filter((e) => e.widget !== hidden.widget) } }
+            : { nowLines: board.nowLines.map((line) => (line.widget === hidden.widget && line.text === hidden.text ? { ...line, dismissed: true as const } : line)) };
+      this.#set({ todayHidden: null, board: { ...board, ...gone } });
+    } else this.#set({ todayHidden: null });
+    const [method, url, body] =
+      hidden.kind === 'note'
+        ? (['DELETE', '/api/now-note'] as const)
+        : hidden.kind === 'placed'
+          ? (['DELETE', `/api/now/${encodeURIComponent(hidden.widget)}`] as const)
+          : (['POST', '/api/now-lines/dismiss', { widget: hidden.widget, text: hidden.text }] as const);
+    if (leaving) {
+      void fetch(url, { method, keepalive: true, ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) }).catch(() => {});
+      return;
+    }
+    void this.#call(method, url, body)
+      .catch(() => {})
+      .finally(() => void this.refreshBoard());
   }
 
   // --- the tiles' own lines in Now ---------------------------------------------------------
@@ -3455,20 +3562,6 @@ export class BoardClient implements DataSource {
         one.sent = null;
       });
     }, Math.max(0, one.at + NOW_LINES_GAP_MS - Date.now()));
-  }
-
-  /** Takes a tile's line out of Now until the tile says a line with another text; the board shows it at once. */
-  async dismissNowLine(widget: string, text: string): Promise<void> {
-    const board = this.#state.board;
-    if (board) {
-      const nowLines = board.nowLines.map((line) => (line.widget === widget && line.text === text ? { ...line, dismissed: true as const } : line));
-      this.#set({ board: { ...board, nowLines } });
-    }
-    try {
-      await this.#call('POST', '/api/now-lines/dismiss', { widget, text });
-    } finally {
-      void this.refreshBoard();
-    }
   }
 
   /** A tile's lines in Today also to the person's phone (Telegram), or not; the board shows the switch at once. */
