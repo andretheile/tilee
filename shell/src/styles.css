@@ -15650,6 +15650,11 @@ summary.code-file-name {
   gap: 14px;
 }
 
+/* The way back is a touch target of its own height, close to what it stands above. */
+.knows-page > .knows-back {
+  margin: -10px 0 -10px -8px;
+}
+
 .knows-page-head h3 {
   font-size: var(--fs-2xl);
   font-weight: var(--fw-strong);

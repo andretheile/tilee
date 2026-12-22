@@ -465,7 +465,7 @@ test("the folder's menu beside its name: renamed by mouse, dissolved by keyboard
   await headOf(page).getByRole('button', { name: 'More for Plan', exact: true }).focus();
   await page.keyboard.press('Enter');
   const more = page.getByRole('menu', { name: 'More for Plan' });
-  await expect(more.getByRole('menuitem')).toHaveText(['Chat about Plan', 'Share', 'Rename…', 'Arrange', 'Dissolve folder']);
+  await expect(more.getByRole('menuitem')).toHaveText(['Chat about Plan', 'What “Plan” knows', 'Share', 'Rename…', 'Arrange', 'Dissolve folder']);
   await chooseByKeys(page, more, 'Dissolve folder');
   const ask = page.getByTestId('dissolve-folder');
   await expect(ask.getByRole('heading')).toHaveText('Dissolve the folder “Plan”?');

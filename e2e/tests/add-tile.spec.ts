@@ -269,7 +269,7 @@ for (const lang of ['en', 'de'] as const) {
       ]);
       await whole(menu, 'the menu');
       await menu.getByRole('menuitem', { name: say('More…') }).tap();
-      await expect(menu.locator('[data-entry]')).toHaveText([say('Back'), say('Instructions for the assistant'), say('History'), say('Say what others changed'), say('Put into folder…'), say('Arrange')]);
+      await expect(menu.locator('[data-entry]')).toHaveText([say('Back'), lang === 'de' ? 'Was „Weather“ weiß' : 'What “Weather” knows', say('History'), say('Say what others changed'), say('Put into folder…'), say('Arrange')]);
       await whole(menu, 'the rest of the menu');
       await menu.getByRole('menuitem', { name: say('Back') }).tap();
       await expect(menu.getByRole('menuitem', { name: say('More…') })).toBeFocused();

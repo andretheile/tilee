@@ -10,13 +10,13 @@ import type { JobAsk } from '@tilee/rules/job-ask';
 import type { RefreshWindow } from '@tilee/rules/refresh-window';
 import type { DeclaredSetting, SettingWords } from '@tilee/rules/project-settings';
 import { PROJECT_NAME_PATTERN, projectNameReserved } from '@tilee/rules/project-request';
-import type { NOTE_LIMITS, NotePageShown, NotesOutline } from '@tilee/rules/note-pages';
+import type { NOTE_LIMITS, NotePageShown, NotesOutline } from '@tilee/rules/note-types';
 
 export type { RefreshWindow } from '@tilee/rules/refresh-window';
 export type { ChangedThings, DataChanges, ListChanges } from '@tilee/rules/data-changes';
 export { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitRule, type FitWeekday } from '@tilee/rules/fits';
 
-export type { NoteChange, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind } from '@tilee/rules/note-pages';
+export type { NoteChange, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind } from '@tilee/rules/note-types';
 
 // The board's model has its home in rules/board-rules.ts, which the runner applies too.
 import {

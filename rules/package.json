@@ -16,6 +16,7 @@
     "./mail": "./mail.ts",
     "./model-names": "./model-names.ts",
     "./note-pages": "./note-pages.ts",
+    "./note-types": "./note-types.ts",
     "./playbook": "./playbook.ts",
     "./private-text": "./private-text.ts",
     "./project-commands": "./project-commands.ts",
