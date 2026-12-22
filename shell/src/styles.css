@@ -13041,6 +13041,10 @@ pre.routine-change-before {
     padding-top: 12px;
   }
 
+  .first-steps-lead + .first-steps-list {
+    margin-top: -4px;
+  }
+
   .first-steps-help {
     margin-top: -10px;
   }

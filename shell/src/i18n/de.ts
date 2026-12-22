@@ -2881,7 +2881,8 @@ export const de = {
   'More in the gallery': 'Mehr in der Galerie',
   'Adding “{title}”… ({i} of {n})': '„{title}“ wird hinzugefügt … ({i} von {n})',
   'Nothing in this gallery fits these answers yet.': 'In dieser Galerie passt noch nichts zu diesen Antworten.',
-  'Added: {titles}. Press a tile to make your first entry.': 'Hinzugefügt: {titles}. Drück auf eine Kachel, um deinen ersten Eintrag zu machen.',
+  'Added 1 tile. Press it to make your first entry.|Added {n} tiles. Press one to make your first entry.':
+    '1 Kachel hinzugefügt. Drück darauf und trag etwas ein.|{n} Kacheln hinzugefügt. Drück auf eine und trag etwas ein.',
   // Step 2: the looks of the Look settings, tried on the board (ChooseLook.tsx).
   'Choose your look': 'Wähle dein Aussehen',
   'Press one and your board shows it at once.': 'Drück auf eins, und dein Board zeigt es sofort.',
