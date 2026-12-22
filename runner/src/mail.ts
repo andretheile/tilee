@@ -17,6 +17,10 @@
 //   with the connection, on its standard input, for that one call. What comes back is read bounded
 //   in bytes and time, checked field by field, and cleaned of control and hidden characters: it is
 //   text a stranger wrote.
+// - One attachment may be taken out of a mail (`save`): the helper hands over its bytes and still
+//   writes no file. The runner looks at what they are (file-kind.ts), whatever name and type the mail
+//   gives them, and the writer of uploads puts them where a file attached in the chat goes, under the
+//   same name rule and allowance. Nothing in the mailbox changes, and nothing here reads the file.
 // - Who may read: the commands of an assistant or routine run, which run as `quiet` and reach no
 //   network, so that mail cannot leave through a command; never a builder run, a tile's script or
 //   job, or a CLI's own process. And not in a run whose web level lets the agent's own web tool
@@ -29,7 +33,7 @@
 //   (PUT /api/workspace/mailbox), and the hub's row follows it: so the page asks for the password
 //   anew after a refusal at an agent's call, and shows what this runner holds after a new token.
 // - The log names the command, its outcome and counts; never an address, a subject, a sender, a
-//   body, a folder's name or anything of the connection but the server's name.
+//   body, a file's name, a folder's name or anything of the connection but the server's name.
 
 import { ASCII_CONTROL } from '@tilee/rules/text';
 import dns from 'node:dns/promises';
@@ -42,10 +46,12 @@ import { jsonAnswer, type Peer, type Placement, type SocketAnswer } from './boar
 import { plainSpawn, pythonCommand, type ExecChild, type Spawner, type UserIds } from './exec.ts';
 import type { TriggerResult } from './hub.ts';
 import { errorText, type Logger } from './log.ts';
+import { fileKind, nameOfKind } from './file-kind.ts';
 import { CodeError, MAIL_INFO, type EncryptedCode } from './login-crypto.ts';
 import { closedRanges, publicAddress } from './project-proxy.ts';
 import { answer, say, type Sentence } from './said.ts';
 import { MAIL_SERVER_PATTERN, MAILBOX_CIPHERTEXT_MAX_BYTES } from '@tilee/rules/mail';
+import { safeUploadName, type Uploads } from './uploads.ts';
 
 /** The image's mail helper, which the service of `imap` starts by this path and no other. */
 export const IMAGE_MAIL_HELPER = '/opt/board/runner/exec/board-mail';
@@ -69,6 +75,9 @@ export interface MailBounds {
   seconds: number;
   /** What the runner reads of the helper's answer. */
   answerBytes: number;
+  /** The same two for `save`, which moves a file: its size at most, besides the line before it; and the time. */
+  fileBytes: number;
+  saveSeconds: number;
   /** A name lookup's wait. */
   lookupMs: number;
   /** The agents' calls in `windowMs`. */
@@ -78,7 +87,7 @@ export interface MailBounds {
   testGapMs: number;
 }
 
-export const MAIL_BOUNDS: MailBounds = { seconds: 30, answerBytes: 1024 * 1024, lookupMs: 5000, calls: 30, windowMs: 10 * 60_000, testGapMs: 60_000 };
+export const MAIL_BOUNDS: MailBounds = { seconds: 30, answerBytes: 1024 * 1024, fileBytes: 10 * 1024 * 1024, saveSeconds: 60, lookupMs: 5000, calls: 30, windowMs: 10 * 60_000, testGapMs: 60_000 };
 /** What the helper gives at most, and the runner keeps. */
 export const LIST_MAX = 50;
 const FIELD_CHARS = 300;
@@ -89,7 +98,7 @@ const FOLDER = /^[\x20-\x7e]{1,200}$/;
 const MAIL_ID = /^[0-9]{1,10}-[0-9]{1,10}$/;
 const DAY = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/;
 
-const OPS = ['folders', 'list', 'search', 'read'] as const;
+const OPS = ['folders', 'list', 'search', 'read', 'save'] as const;
 type Op = (typeof OPS)[number];
 
 interface StoredConnection {
@@ -195,6 +204,12 @@ export function cleanAnswer(op: Op, raw: unknown): Record<string, unknown> | nul
     if (messages.some((m) => m === null)) return null;
     return { folder, found, messages };
   }
+  if (op === 'save') {
+    const name = line(a.name, FIELD_CHARS);
+    const type = line(a.type, 100);
+    const bytes = count(a.bytes);
+    return name === null || type === null || bytes === null ? null : { name, type, bytes };
+  }
   const summary = summaryOf(a);
   const folder = line(a.folder, 200);
   const to = line(a.to, FIELD_CHARS);
@@ -224,7 +239,7 @@ export function mailQuestion(body: string): { op: Op; fields: Record<string, unk
   const q = parsed as Record<string, unknown>;
   if (!(OPS as readonly string[]).includes(String(q.op))) return { error: `"op" is one of ${OPS.join(', ')}` };
   const op = q.op as Op;
-  const allowed: Record<Op, readonly string[]> = { folders: [], list: ['folder', 'since', 'unread', 'limit'], search: ['folder', 'since', 'limit', 'words'], read: ['folder', 'id'] };
+  const allowed: Record<Op, readonly string[]> = { folders: [], list: ['folder', 'since', 'unread', 'limit'], search: ['folder', 'since', 'limit', 'words'], read: ['folder', 'id'], save: ['folder', 'id', 'number'] };
   const extra = Object.keys(q).filter((k) => k !== 'op' && !allowed[op].includes(k));
   if (extra.length) return { error: `${op} takes no "${extra[0]!.slice(0, 40)}"` };
   const fields: Record<string, unknown> = {};
@@ -250,9 +265,13 @@ export function mailQuestion(body: string): { op: Op; fields: Record<string, unk
     if (typeof q.words !== 'string' || !q.words.trim() || q.words.length > 200 || ASCII_CONTROL.test(q.words) || q.words.replace(HIDDEN, '') !== q.words) return { error: 'the words are one line of at most 200 characters' };
     fields.words = q.words.trim();
   }
-  if (op === 'read') {
+  if (op === 'read' || op === 'save') {
     if (typeof q.id !== 'string' || !MAIL_ID.test(q.id)) return { error: 'an id is as bin/board mail list shows it, such as 4711-12' };
     fields.id = q.id;
+  }
+  if (op === 'save') {
+    if (typeof q.number !== 'number' || !Number.isInteger(q.number) || q.number < 1 || q.number > ATTACHMENTS_MAX) return { error: `the number of an attachment is 1 to ${ATTACHMENTS_MAX}, as bin/board mail read shows it` };
+    fields.number = q.number;
   }
   return { op, fields };
 }
@@ -269,6 +288,10 @@ const FAILED: Readonly<Record<string, { status: number; message: string }>> = {
   no_folder: { status: 404, message: 'There is no folder of that name; bin/board mail folders lists them.' },
   no_message: { status: 404, message: 'There is no mail with this id in that folder.' },
   changed: { status: 409, message: 'The folder changed since that list, and its ids are new: list it again.' },
+  no_attachment: { status: 404, message: 'This mail has no attachment of that number; bin/board mail read numbers them.' },
+  damaged: { status: 422, message: 'The attachment did not arrive whole: its encoding is broken. Nothing was saved. The person can ask the sender for it again.' },
+  file_too_large: { status: 413, message: 'The attachment is larger than the 10 MB taken from a mail. Nothing was saved. The person can attach it in the chat (up to 25 MB).' },
+  mail_too_large: { status: 413, message: 'The mail is so large that this attachment is not whole in the part that is read. Nothing was saved. The person can attach the file in the chat (up to 25 MB).' },
   input: { status: 400, message: 'The runner could not put this question to the mail helper.' },
   helper: { status: 500, message: 'The mail helper could not be started.' },
   lookup: { status: 502, message: "The mail server's name could not be looked up." },
@@ -321,12 +344,17 @@ export interface MailOptions {
   bounds?: Partial<MailBounds>;
   log: Logger;
   now?: () => number;
+  /** The writer of attached files, which a file taken from a mail goes to; none is taken without it. */
+  files?: () => Pick<Uploads, 'noneWhy' | 'keep'>;
   /** What the runner holds changed (connected, removed, refused or cleared): the runner reports it to the hub. */
   onChange?: () => void;
 }
 
-/** What the helper answered, before it is checked. */
-type HelperAnswer = { ok: true; raw: unknown } | { ok: false; error: string };
+/** What the helper answered, before it is checked; `file` is what followed its line (`save` alone). */
+type HelperAnswer = { ok: true; raw: unknown; file: Buffer | null } | { ok: false; error: string };
+
+/** What a run is told of an attachment that is no kind of file taken (file-kind.ts). */
+const NOT_TAKEN = 'By its content this is none of the files taken from a mail: a spreadsheet (.xlsx, .xls, .ods, .csv), a calendar (.ics), a PDF or a picture. Archives, web pages, programs, protected workbooks and those with macros are not taken. Nothing was saved. Tell the person which attachment it is; they can look at it in their mail program.';
 
 export class Mail {
   private readonly opts: MailOptions;
@@ -491,6 +519,10 @@ export class Mail {
     if (c.refusedAt !== null) {
       return error(409, 'mail_refused', 'The mail server refused the user name or password, so nothing is tried again until the person enters them anew (Settings, Mailbox). Tell the person.');
     }
+    // Where no file can be written, none is fetched.
+    const files = question.op === 'save' ? this.opts.files?.() : undefined;
+    const none = question.op === 'save' ? (files ? files.noneWhy() : 'this workspace takes no files.') : null;
+    if (none !== null) return error(409, 'not_saved', `The attachment was not saved: ${none}`);
     if (this.busy) return error(429, 'busy', 'Another mail command is going; run this one when it has ended.');
     const now = this.now();
     this.calls = this.calls.filter((at) => now - at < this.bounds.windowMs);
@@ -510,13 +542,35 @@ export class Mail {
       return error(failed.status, result.error, failed.message);
     }
     const cleaned = cleanAnswer(question.op, result.raw);
-    if (!cleaned) {
+    // Only `save` has a file behind its answer, and as many bytes as it says.
+    if (!cleaned || (question.op === 'save' ? result.file?.length !== cleaned.bytes : result.file !== null)) {
       this.opts.log.warn('mail.call', { run, op: question.op, outcome: 'unreadable', ms });
       return error(502, 'protocol', FAILED.protocol!.message);
     }
+    if (files) return this.saved(files, cleaned as { name: string; type: string; bytes: number }, result.file!, run, ms);
     const n = Array.isArray(cleaned.messages) ? cleaned.messages.length : Array.isArray(cleaned.folders) ? cleaned.folders.length : 1;
     this.opts.log.info('mail.call', { run, op: question.op, outcome: 'ok', count: n, found: typeof cleaned.found === 'number' ? cleaned.found : undefined, ms });
     return jsonAnswer(200, { ok: true, op: question.op, ...cleaned });
+  }
+
+  /** An attachment the helper handed over: looked at, and written where a file attached in the chat goes. */
+  private async saved(files: Pick<Uploads, 'keep'>, a: { name: string; type: string; bytes: number }, file: Buffer, run: string | undefined, ms: number): Promise<SocketAnswer> {
+    const kind = fileKind(file, a.name);
+    if (!kind) {
+      this.opts.log.info('mail.call', { run, op: 'save', outcome: 'kind', ms });
+      return error(415, 'kind', NOT_TAKEN);
+    }
+    const name = nameOfKind(a.name ? safeUploadName(a.name) : '', kind);
+    // One file at a time is held here, until it is written.
+    this.busy = true;
+    try {
+      const got = await files.keep(name, file, { run: run ?? '', from: 'mail' });
+      this.opts.log.info('mail.call', { run, op: 'save', outcome: 'path' in got ? 'ok' : 'not-written', kind, bytes: a.bytes, ms });
+      if ('missing' in got) return error(409, 'not_saved', `The attachment was not saved: ${got.missing}`);
+      return jsonAnswer(200, { ok: true, op: 'save', path: got.path, kind, bytes: got.size });
+    } finally {
+      this.busy = false;
+    }
   }
 
   /** The server's address, looked up once and checked; or why it is not reached. */
@@ -553,7 +607,7 @@ export class Mail {
     try {
       const where = await this.address(c.server);
       if ('error' in where) return { ok: false, error: where.error };
-      return await this.helper({ op, ...fields, address: where.address, port: where.port, host: c.server, user: c.user, password: c.password, seconds: this.bounds.seconds, ...(this.opts.ca ? { ca: this.opts.ca } : {}) });
+      return await this.helper({ op, ...fields, address: where.address, port: where.port, host: c.server, user: c.user, password: c.password, seconds: op === 'save' ? this.bounds.saveSeconds : this.bounds.seconds, ...(this.opts.ca ? { ca: this.opts.ca } : {}) });
     } finally {
       this.busy = false;
     }
@@ -567,11 +621,12 @@ export class Mail {
   }
 
   /**
-   * The helper, for one request on its standard input. Its answer is read up to `answerBytes`, within
-   * `seconds` and a little; what goes past either ends it. What it prints on its error stream is
+   * The helper, for one request on its standard input. Its answer is read up to `answerBytes` (and for
+   * `save` a file of `fileBytes` more), within the request's `seconds` and a little; what goes past either ends it. What it prints on its error stream is
    * never read: it may hold the server's words.
    */
-  private helper(request: Record<string, unknown>): Promise<HelperAnswer> {
+  private helper(request: Record<string, unknown> & { op: string; seconds: number }): Promise<HelperAnswer> {
+    const most = this.bounds.answerBytes + (request.op === 'save' ? this.bounds.fileBytes : 0);
     return new Promise((resolve) => {
       let child: ExecChild | null;
       try {
@@ -599,11 +654,11 @@ export class Mail {
       const timer = setTimeout(() => {
         end();
         finish({ ok: false, error: 'timeout' });
-      }, (this.bounds.seconds + 5) * 1000);
+      }, (request.seconds + 5) * 1000);
       child.on('error', () => finish({ ok: false, error: 'helper' }));
       child.stdout?.on('data', (chunk: Buffer) => {
         size += chunk.length;
-        if (size > this.bounds.answerBytes) {
+        if (size > most) {
           end();
           finish({ ok: false, error: 'too_large' });
           return;
@@ -611,14 +666,16 @@ export class Mail {
         chunks.push(chunk);
       });
       child.on('close', () => {
+        const all = Buffer.concat(chunks);
+        const end = all.indexOf(0x0a);
         let raw: unknown;
         try {
-          raw = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          raw = JSON.parse(all.toString('utf8', 0, end < 0 ? all.length : end));
         } catch {
           return finish({ ok: false, error: 'protocol' });
         }
         const r = raw as { ok?: unknown; error?: unknown };
-        if (r && r.ok === true) return finish({ ok: true, raw });
+        if (r && r.ok === true) return finish({ ok: true, raw, file: end < 0 ? null : all.subarray(end + 1) });
         finish({ ok: false, error: typeof r?.error === 'string' && (Object.hasOwn(FAILED, r.error) || r.error === 'auth') ? r.error : 'protocol' });
       });
       child.stdin?.on('error', () => {});
