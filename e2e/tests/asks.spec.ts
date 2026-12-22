@@ -333,6 +333,18 @@ test('“No more questions” takes what waits away; the asker learns only that 
   await expect((await openWindow(mira.page)).getByRole('checkbox', { name: /Theo Example/ })).toBeEnabled();
 });
 
+test('on a wall no question waits and no tile asks: whoever stands in front of it is not the account', async ({ world }) => {
+  const { mira, theo, ref } = await team(world, 'akw');
+  await asks(mira.page);
+  await theo.page.goto('/?wall=1');
+  // The tile itself still learns that a question is open there, but nobody can ask or answer.
+  await expect(rides(theo.page, ref).locator('#asks')).toHaveText('Who can drive on Saturday? 0/0 of 2 0');
+  await expect(rides(theo.page, ref).locator('#can')).toHaveText('false');
+  await expect(strip(theo.page, ref)).toHaveCount(0);
+  await theo.page.goto('/?wall=0');
+  await expect(strip(theo.page, ref)).toBeVisible();
+});
+
 test('with the keyboard alone: from the menu through the window, and the answer at the tile', async ({ world }) => {
   const { mira, theo, ref } = await team(world, 'ak6');
   const page = mira.page;

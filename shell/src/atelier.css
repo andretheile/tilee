@@ -602,7 +602,7 @@
   margin-left: auto;
 }
 
-/* Where the panel is not shown, its "?" stands at the page's corner. */
+/* On narrow screens the panel's "?" stands at the page's corner. */
 .auth-help-below {
   display: none;
 }
@@ -623,7 +623,7 @@
   line-height: 1.55;
 }
 
-/* The product's source and gallery: at the foot of the panel, and under the card where the panel is not shown. */
+/* The product's source and gallery: at the foot of the panel, and under the card on narrow screens. */
 .auth-links {
   display: flex;
   flex-wrap: wrap;
@@ -670,10 +670,6 @@
   align-self: center;
 }
 
-.auth-shell .auth-mark {
-  display: none;
-}
-
 .auth-shell .auth-title {
   /* The sign-in page's one heading, as large as the board's title at its largest. */
   font-size: 26px;
@@ -699,8 +695,21 @@
     width: min(400px, 100%);
   }
 
+  /* The panel is a strip above the form: the name and the sentence, small enough to leave the form in sight. */
   .auth-aside {
+    gap: 8px;
+    padding: 16px 24px;
+    border-right: 0;
+    border-bottom: 1px solid var(--board-border);
+  }
+
+  .auth-aside :is(.help-mark, .auth-links) {
     display: none;
+  }
+
+  .auth-text {
+    font-size: var(--fs-l);
+    letter-spacing: 0;
   }
 
   .auth-help-below {
@@ -713,18 +722,8 @@
     margin-top: 14px;
   }
 
-  .auth-shell .auth-mark {
-    display: grid;
-    width: 36px;
-    height: 36px;
-    margin-bottom: 16px;
-    background: transparent;
-    color: var(--board-fg);
-    place-items: start;
-  }
-
   .auth-shell > .auth-card {
-    padding: 28px 24px 24px;
+    padding: 24px;
   }
 }
 

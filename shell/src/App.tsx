@@ -15,7 +15,9 @@ import { GalleryView } from './components/Gallery.tsx';
 import { HelpPage } from './components/Help.tsx';
 import { PageView } from './components/PageView.tsx';
 import { PublicPage } from './components/PublicPage.tsx';
+import { Wall } from './components/Wall.tsx';
 import { ListsView, SharedView } from './components/Sharing.tsx';
+import { StartersToTry } from './components/StartersToTry.tsx';
 import { VisitorGalleryPage } from './components/VisitorGallery.tsx';
 import { WelcomePage } from './components/Welcome.tsx';
 import { navigate, useApplyTheme, usePath, useThemeTokens } from './hooks.ts';
@@ -23,6 +25,7 @@ import { holdReload } from './page-build.ts';
 import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from './sheet.ts';
 import { t, useLanguage } from './i18n/index.ts';
 import { shownTitle } from './tile-names.ts';
+import { wall } from './wall.ts';
 
 const client = new BoardClient();
 /** The look while a board loads: the standard look in the system's light or dark. */
@@ -53,8 +56,14 @@ export function App() {
   useLanguage();
   return (
     <>
-      <ReachBanner />
-      <PageBuildNotice />
+      {wall ? (
+        <Wall client={client} />
+      ) : (
+        <>
+          <ReachBanner />
+          <PageBuildNotice />
+        </>
+      )}
       <Routes />
     </>
   );
@@ -165,7 +174,13 @@ function BoardApp({ path }: { path: string }) {
   if (state.auth === 'signed-out' && SIGNUP_ROUTE.test(path)) return withStandard(<SignupPage client={client} />);
   // The gallery for a visitor, only where anyone may register; elsewhere the sign-in page.
   if (state.auth === 'signed-out' && GALLERY_ROUTE.test(path)) return withStandard(<VisitorGalleryPage client={client} tokens={tokens} />);
-  if (state.auth === 'signed-out') return withStandard(<SignInPage client={client} />);
+  if (state.auth === 'signed-out') {
+    // Three tiles to try under the form, for someone who came to look: only at `/`. Any other address (a
+    // tile, a list, an app that asks for access) and an app's request that waits in this browser are a
+    // task of the person's, which nothing should stand beside.
+    const looking = path === '/' && waitingAuthorization() === null;
+    return withStandard(<SignInPage client={client} tiles={looking ? <StartersToTry client={client} tokens={tokens} /> : undefined} />);
+  }
   // Signed in, the consent page needs nothing of the board but that it is a server's: it shows
   // before the first visit is known, and on the board's own background; its address shows nothing
   // until it is known whether the server lets apps in.
@@ -231,10 +246,10 @@ function BoardApp({ path }: { path: string }) {
     );
   }
 
-  // The guided sign-in shows over whatever page is open, also after a reload.
-  const signIn = board.mode === 'server' && state.login ? <SignInDialog key={state.login.agent} login={state.login} client={client} /> : null;
+  // The guided sign-in shows over whatever page is open, also after a reload, but not on a wall (wall.ts).
+  const signIn = !wall && board.mode === 'server' && state.login ? <SignInDialog key={state.login.agent} login={state.login} client={client} /> : null;
   // So does a widget's connect script.
-  const connect = board.mode === 'server' && state.connect ? <ConnectDialog key={state.connect.widget} connect={state.connect} client={client} /> : null;
+  const connect = !wall && board.mode === 'server' && state.connect ? <ConnectDialog key={state.connect.widget} connect={state.connect} client={client} /> : null;
   return (
     <>
       {backdrop}

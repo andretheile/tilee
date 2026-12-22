@@ -4,3 +4,18 @@ packages:
   - runner
   - rules
   - provisioner
+
+# `pnpm audit` reports the workspace folder `provisioner` (version 0.0.0, the importer of
+# pnpm-lock.yaml) under that name, which is also the name of a malicious package on npm, and so ended
+# every time with "critical: Malware in provisioner" and exit code 1, which hid every real finding.
+# The folder's package is @tilee/provisioner and is ours; the malicious one is not installed.
+#
+# This exception is wrong, and has to go, when a dependency named `provisioner` is ever added: the
+# advisory is ignored by its id, whatever package it is found in. Nothing runs that would notice it.
+# It would be a new entry `provisioner@<version>` in the lock file's `packages:`, so the lock file's
+# diff shows it, and `grep -nE "^  '?provisioner@" pnpm-lock.yaml` finds it (the importer
+# `  provisioner:` is not a match). The exception is also not needed any more when the folder is
+# renamed.
+auditConfig:
+  ignoreGhsas:
+    - GHSA-w47w-fmwm-pgr7

@@ -64,6 +64,7 @@ import { openTile } from '../sheet.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
 import { useFit } from '../fit.ts';
 import { endedSentence, endedText, endedTitle, shownConnect, shownTitle } from '../tile-names.ts';
+import { wall } from '../wall.ts';
 
 /**
  * Where a tile is shown: on the board or in a folder (`pinned`), on Shared with me (`shared`), each as
@@ -462,13 +463,14 @@ function OwnTile({
   const strips = info ? tileStrips({ info, board, onHub: onHub === true, runsAt, jobRunning, routineError, trigger }) : null;
   // A tile with a strip under its bar has something to tell the person: never collapsed by itself.
   const telling = strips !== null && stripShown(strips);
-  // The owner asks the people it is shared with by name. Never for a page account the person acts for.
+  // The owner asks the people it is shared with by name. Never for a page account the person acts for,
+  // and not on a wall (wall.ts), where whoever stands in front of it would ask or answer for its account.
   const named = Boolean(audience && (audience.persons?.length || audience.lists.length > 0));
-  const mayAsk = board.mode === 'server' && named && client.getState().actor === null;
+  const mayAsk = !wall && board.mode === 'server' && named && client.getState().actor === null;
   const [asking, setAsking] = useState<AskStart | null>(null);
   const asks = useAsks(board.mode === 'server' ? client : undefined, name);
   const frameAsks = useFrameAsks(asks, mayAsk);
-  const { quiet, onEmpty } = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling && !asks.some(waitsForMe));
+  const { quiet, onEmpty } = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling && (wall || !asks.some(waitsForMe)));
   const collapsed = collapse?.collapsed === true;
   // In the phone's column: the frame's drawn band, a card as high as it is, or an embed's or a site's
   // full height. While the set-up is not known yet the frame is about to show: its band from last time.
@@ -644,7 +646,7 @@ function OwnTile({
         </p>
       )}
       {job && <JobStrip widget={name} client={client} />}
-      {server && <TileAsks client={client} dataKey={name} title={title} asking={asking} onAsking={setAsking} />}
+      {server && !wall && <TileAsks client={client} dataKey={name} title={title} asking={asking} onAsking={setAsking} />}
       {routineProblem && (
         <div className="tile-refresh-error" role="alert">
           <p>{routineProblem}</p>
@@ -860,11 +862,11 @@ export function SharedTile({
   // Its page is shown, with no step in its place that asks the person.
   const framed = !embed && !site && currentFault === null && !(people && people.answer === null && onPeopleAnswer);
   // Somebody who may change it asks its owner, and those the tile names to them.
-  const mayAsk = access === 'edit' && client.getState().actor === null;
+  const mayAsk = !wall && access === 'edit' && client.getState().actor === null;
   const [asking, setAsking] = useState<AskStart | null>(null);
   const asks = useAsks(client, dataKey);
   const frameAsks = useFrameAsks(asks, mayAsk);
-  const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed && !asks.some(waitsForMe));
+  const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed && (wall || !asks.some(waitsForMe)));
   const collapsed = collapse?.collapsed === true;
   // In the phone's column (OwnTile says how).
   const bodyFit: BodyFit = embed || site ? 'full' : framed ? 'frame' : 'card';
@@ -909,7 +911,7 @@ export function SharedTile({
         {embed && <EmbedNote embed={embed} />}
         {place}
       </TileBar>
-      <TileAsks client={client} dataKey={dataKey} title={title} asking={asking} onAsking={setAsking} />
+      {!wall && <TileAsks client={client} dataKey={dataKey} title={title} asking={asking} onAsking={setAsking} />}
       <div className="tile-body" ref={fit.ref} data-fit={zone === 'pinned' ? bodyFit : undefined} inert={collapsed}>
           {embed ? (
             <EmbedBody key={`${dataKey}:${revision}`} embed={embed} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })} owner={false} />
@@ -1120,7 +1122,7 @@ function TileBar({
           <AlertIcon size={14} />
         </span>
       )}
-      {mark && (
+      {mark && !wall && (
         <span className="tile-alert tile-mark" role="img" aria-label={t('Something is wrong with {title}. The notices say what.', { title })} title={t('Something is wrong. The notices say what.')}>
           <AlertIcon size={14} />
         </span>
@@ -1128,16 +1130,17 @@ function TileBar({
       {owner && <OwnerMark owner={owner} editable={editable} />}
       {viewOnly && <span className="tile-view-only">{t('View only')}</span>}
       {children}
-      {(onFull || menu || full || onClose) && (
+      {/* On a wall (wall.ts) only the way out of an opened tile: the rest is for the board's owner, not for passers-by. */}
+      {(onClose || (!wall && (onFull || menu || full))) && (
         // The buttons that show under the pointer and on keyboard focus; at rest they take no room (styles.css).
         <span className="tile-actions">
-          {onFull && (
+          {!wall && onFull && (
             <button type="button" className="tile-action tile-full-open" aria-label={t('Open {title} in full screen', { title })} title={t('Full screen')} onClick={onFull}>
               <ExpandIcon size={14} />
             </button>
           )}
-          {menu}
-          {full && (
+          {!wall && menu}
+          {!wall && full && (
             <button
               type="button"
               className="tile-action tile-sheet-full"
@@ -1156,7 +1159,7 @@ function TileBar({
           )}
         </span>
       )}
-      {collapse && (
+      {!wall && collapse && (
         // Last, at the bar's end: there at rest on a collapsed tile, and in the same place under the pointer.
         <button
           type="button"
@@ -1465,7 +1468,8 @@ function RoutineStatus({ view }: { view: RoutineView }) {
  * run missed (its name in the tooltip) and Enter it, else that it failed or did not run and Details,
  * which opens the notices, where the script's or the runner's own words are (the tile's menu has the
  * script's too). While a run goes on because the person entered a key, only "Trying again…". In a narrow
- * tile the sentence wraps; in the narrowest the strip is its mark and its button (styles.css).
+ * tile the sentence wraps; in the narrowest the strip is its mark and its button (styles.css). On a wall
+ * (wall.ts) it says so without the button: neither the settings nor the notices are there.
  */
 function RefreshProblem({ title, strip, onSecrets, client }: { title: string; strip: RefreshStrip; onSecrets?: () => void; client: BoardClient }) {
   if (strip.kind === 'retrying') {
@@ -1484,7 +1488,7 @@ function RefreshProblem({ title, strip, onSecrets, client }: { title: string; st
       <div className="tile-refresh-error tile-missing-secrets" role="note" title={t('Not entered yet: {list}', { list: joinAnd(strip.names) })}>
         <KeyIcon size={12} />
         <p>{sentence}</p>
-        {onSecrets && (
+        {onSecrets && !wall && (
           <button type="button" className="button button-small" onClick={onSecrets}>
             {t('Enter it')}
           </button>
@@ -1497,9 +1501,11 @@ function RefreshProblem({ title, strip, onSecrets, client }: { title: string; st
     <div className="tile-refresh-error" role="note" title={sentence}>
       <AlertIcon size={12} />
       <p>{sentence}</p>
-      <button type="button" className="button button-small" onClick={() => client.openNotices()}>
-        {t('Details')}
-      </button>
+      {!wall && (
+        <button type="button" className="button button-small" onClick={() => client.openNotices()}>
+          {t('Details')}
+        </button>
+      )}
     </div>
   );
 }

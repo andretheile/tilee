@@ -310,6 +310,7 @@ export const de = {
   Contents: 'Inhalt',
   'To the contents': 'Zum Inhalt',
   'See also: {parts}': 'Siehe auch: {parts}',
+  'The help could not be loaded. Check your connection, or reload the page.': 'Die Hilfe konnte nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
 
   // --- The time zone (Account.tsx) -----------------------------------------------------------------
   'Routines that run at a time of day run at that time here, also across changes to and from summer time.':
@@ -2731,6 +2732,8 @@ export const de = {
   Language: 'Sprache',
   'The page is in this language now, but your account could not keep it. Try again in a moment.':
     'Die Seite ist jetzt in dieser Sprache, aber dein Konto konnte die Wahl nicht speichern. Versuch es gleich nochmal.',
+  // Shown on a page that is in English, when the German texts did not come; it needs its German for the catalog to be complete.
+  'The German texts could not be loaded. Check your connection and try again, or reload the page.': 'Die deutschen Texte konnten nicht geladen werden. Prüf deine Verbindung und versuch es nochmal oder lade die Seite neu.',
 
   // --- Drawing (Look) ------------------------------------------------------------------------------
   Drawing: 'Darstellung',
@@ -2738,6 +2741,29 @@ export const de = {
   Lite: 'Einfach',
   'Lite leaves out the background, blur, shadows and animations, for slow devices. Kept in this browser.':
     '„Einfach“ lässt Hintergrund, Unschärfe, Schatten und Animationen weg, für langsame Geräte. Gilt in diesem Browser.',
+
+  // --- Wall mode (Look, and the wall itself) -------------------------------------------------------
+  'Wall mode': 'Wandmodus',
+  'For a tablet on the wall: only the tiles, all day. To leave it, press the screen, then the button that shows in the corner. Kept in this browser.':
+    'Für ein Tablet an der Wand: nur die Kacheln, den ganzen Tag. Zum Beenden tippst du auf den Bildschirm und dann auf den Knopf, der in der Ecke erscheint. Gilt in diesem Browser.',
+  'How to set it up': 'So richtest du es ein',
+  'Black at night': 'Nachts schwarz',
+  'A touch shows the board for a minute. The page can only turn black: the light behind the screen stays on.':
+    'Eine Berührung zeigt das Board für eine Minute. Die Seite kann nur schwarz werden: Das Licht hinter dem Bildschirm bleibt an.',
+  'From#night': 'Von',
+  'To#night': 'Bis',
+  'The screen stays awake while the board shows.': 'Der Bildschirm bleibt an, solange das Board zu sehen ist.',
+  'This browser cannot keep the screen awake: switch off the automatic lock in the device’s own settings.':
+    'Dieser Browser kann den Bildschirm nicht wach halten: Schalte die automatische Sperre in den Einstellungen des Geräts aus.',
+  'Start the wall mode': 'Wandmodus starten',
+  'Leave the wall mode': 'Wandmodus beenden',
+  'As of {time}. Waiting for the connection…': 'Stand {time}. Warte auf die Verbindung …',
+  'This screen is not signed in. Somebody has to sign in here, then it shows the board again.':
+    'Dieser Bildschirm ist nicht angemeldet. Jemand muss sich hier anmelden, dann zeigt er wieder das Board.',
+  'The screen is black at night. A touch or a key shows the board for a minute.':
+    'Der Bildschirm ist nachts schwarz. Eine Berührung oder eine Taste zeigt das Board für eine Minute.',
+  'Leave the wall mode to put tiles on this board: press the screen, then the button in the corner.':
+    'Beende den Wandmodus, um Kacheln auf dieses Board zu legen: Tipp auf den Bildschirm und dann auf den Knopf in der Ecke.',
 
   // --- Loading the board (App) ---------------------------------------------------------------------
   "Can't reach the hub": 'Der Server ist nicht erreichbar',
@@ -4982,6 +5008,12 @@ export const de = {
   'Sign up to take it': 'Registrieren, um sie zu nehmen',
   'Ready-made tiles you can take onto your board once you have one. Each one shows made-up data, never anybody’s own.':
     'Fertige Kacheln, die du auf dein Board nehmen kannst, sobald du eins hast. Jede zeigt ausgedachte Daten, nie die von jemandem.',
+  // Die drei Kacheln unter dem Formular der Anmeldeseite (StartersToTry.tsx).
+  'Try a few tiles': 'Probier ein paar Kacheln aus',
+  'This is only for trying out: the data is made up, and nothing is saved.': 'Das ist nur zum Ausprobieren: Die Daten sind ausgedacht, und nichts wird gespeichert.',
+  'Using tiles needs no AI. To build your own, you need your own AI and a workspace for it to work in; a new board here starts without one.':
+    'Zum Benutzen brauchst du keine KI. Um eigene Kacheln zu bauen, brauchst du eine eigene KI und einen Arbeitsbereich, in dem sie arbeitet; ein neues Board startet hier ohne einen.',
+  'See the whole gallery': 'Zur ganzen Galerie',
   'You chose this tile before you signed up. Add it to your board when you like.': 'Du hast diese Kachel vor deiner Registrierung gewählt. Leg sie auf dein Board, wann du magst.',
   // Apps mit Zugriff (MCP): die Seite, auf der man eine KI-App aufs Board lässt (Authorize.tsx), der
   // Eintrag in den Einstellungen (Apps.tsx), eine Nachricht aus einer App im Chat, eine von einer App
