@@ -32,6 +32,7 @@ export const HUB_SAID = {
   'chat.copy_only': 'The copy for others is ready.',
   'chat.playbooks_only': 'I changed the instructions for the assistant.',
   'chat.contents_only': 'I changed what is in a tile.',
+  'chat.proposed_only': 'I prepared a change of a tile. It is not in the tile until you take it over on your board.',
   'chat.signed_in': 'Signed in to {agent} again. Send your message again to go on.',
   'chat.took_over': '{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.',
   'chat.agent_gone': '{next} takes the place of {agent} here: sign in to it in Settings, Your AI, to choose it.',
@@ -251,6 +252,7 @@ export const HUB_SAID = {
   'problem.site_no_data': 'a site has no data, so its refresh, connect, queries and jobs are ignored',
   // The manifest's word that the tile is made to know its people.
   'problem.people_not_true': '"people" is true (the tile is made to know the people it is shared with; its owner switches that on in the share dialog) or left out; it is ignored',
+  'problem.takes': '"takes" is one line of at most {n} characters that says what the assistant can put into the tile from a file or a picture; it is ignored',
   'problem.people_kind': 'an embed or a site cannot know its people; "people" is ignored',
   'problem.runs_at_name': "runsAt is the name of one of your connectors (lower-case letters, digits and -, starting with a letter, at most 40 characters); the refresh script runs nowhere until it is",
   'problem.runs_at_no_refresh': "runsAt says where a refresh script runs, and this tile has none; it is ignored",

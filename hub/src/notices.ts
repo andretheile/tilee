@@ -46,11 +46,13 @@ import {
   NOTICE_NEW_DAYS,
   NOTICE_PAGE_KEEP,
   NOTICE_SIGNIN_DAYS,
+  parseWidgetRef,
   type AgentName,
   type Notice,
   type NoticeFacts,
   type NoticeGroup,
   type NoticeTile,
+  type ProposedContents,
   type TileRunInfo,
   type RefreshStatus,
   type RoutineLastRun,
@@ -80,13 +82,15 @@ const EXCERPT_MAX = 160;
 /**
  * What the list reads through the parts that answer the board, given where the hub is put together
  * (hub.ts), so that this module imports none of them: where the tiles that run at home stand
- * (connectors-api.ts), whether a tile shared with the account can be shown to it (shares.ts), and
- * whether the account's board lives on the hub without a workspace (hub-board.ts).
+ * (connectors-api.ts), whether a tile shared with the account can be shown to it (shares.ts),
+ * whether the account's board lives on the hub without a workspace (hub-board.ts), and the contents
+ * proposed for its tiles (proposed-api.ts).
  */
 export interface NoticeSources {
   tileRuns(server: ServerParts, user: string): Promise<Map<string, TileRunInfo>>;
   sharedTile(ctx: HubContext, viewer: string, owner: string, widget: string): Promise<SharedTarget | null>;
   hubNative(server: ServerParts, user: string): boolean;
+  proposed(ctx: HubContext, user: string): Promise<ProposedContents[]>;
 }
 
 /** Who asks: the account the session is for, and the person behind the session. */
@@ -425,6 +429,14 @@ export class NoticeStore {
       .prepare("SELECT table_name, requested_at FROM assistant_db_grants WHERE user_id = ? AND wants IS NOT NULL AND wants <> '[]' ORDER BY table_name LIMIT ?")
       .all(account, PER_KIND) as { table_name: string; requested_at: string | null }[];
     for (const row of grants) add('waiting', `table:${row.table_name}:${row.requested_at ?? ''}`, row.requested_at, { kind: 'table-grant', table: row.table_name });
+
+    // --- contents the assistant proposes for a tile, the account's own or one shared with it.
+    for (const proposed of await this.#sources.proposed(ctx, account)) {
+      if (proposed.state !== 'open' && proposed.state !== 'changed') continue;
+      const ref = parseWidgetRef(proposed.tile);
+      const shared = ref && (await this.#sources.sharedTile(ctx, account, ref.owner, ref.name));
+      add('waiting', `proposed:${proposed.id}`, proposed.at, { kind: 'proposed-data', proposed, tile: ref ? { widget: proposed.tile, title: titleIn(shared?.manifest, lang) ?? null } : tile(proposed.tile) });
+    }
 
     // --- tiles: what must run at home waits for a yes, a refresh that failed or lacked a secret.
     for (const [widget, info] of await this.#sources.tileRuns(server, account)) {
