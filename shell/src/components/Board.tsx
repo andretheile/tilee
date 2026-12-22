@@ -255,13 +255,6 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
       : undefined,
   });
   const { show: showChat, close: closeChat } = chat;
-  // Until the account's first chat message, the chat opens on the builder when
-  // this page first shows the board. On a narrow screen, where the open chat covers the tiles, only
-  // the first time this browser shows the account's board; later the tiles come first.
-  useEffect(() => {
-    const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches;
-    if (!wall && board.mode === 'server' && client.takeFirstChat(narrow)) showChat();
-  }, [client, board.mode, showChat]);
   // Text for the builder from the gallery or an offer card: the chat opens
   // on the builder with it in the input.
   const draft = state.chatDraft;
@@ -381,6 +374,14 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
     eligible: !wall && server && !published && state.actor === null && !arranging && !openedFolder,
     onAsked: uncoverFirstSteps,
   });
+  // The First steps come first, and lead to the builder at their end. Only for a person who put them
+  // away, and until the account's first chat message, the chat opens by itself as the page shows the
+  // board; not on a narrow screen, where it covers the tiles.
+  const stepsFirst = !firstSteps.putAway;
+  useEffect(() => {
+    if (wall || board.mode !== 'server') return;
+    if (client.takeFirstChat(stepsFirst || window.matchMedia('(max-width: 760px)').matches)) showChat();
+  }, [client, wall, board.mode, stepsFirst, showChat]);
   // Said in one place: the card, a board without tiles, or the bar.
   const waitShown = !wall && notReady && !arranging && !firstSteps.shown && (madeFailure !== null || empty);
   // The card says that the workspace could not be made: no board to show or to fill below it.

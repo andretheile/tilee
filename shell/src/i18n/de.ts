@@ -2867,7 +2867,7 @@ export const de = {
   Money: 'Geld',
   'Dates and deadlines': 'Termine und Fristen',
   'Habits and learning': 'Gewohnheiten und Lernen',
-  'Show suggestions': 'Vorschläge zeigen',
+  'Continue to the suggestions': 'Weiter zu den Vorschlägen',
   Skip: 'Überspringen',
   'Suggested for you': 'Vorschläge für dich',
   'Examples with made-up data': 'Beispiele mit ausgedachten Daten',
@@ -2876,7 +2876,7 @@ export const de = {
     'Dein Arbeitsbereich wird gerade eingerichtet, das dauert etwa eine Minute. Aussuchen kannst du schon.',
   'Your workspace is still being set up. Your tiles come onto the board by themselves as soon as it is ready.':
     'Dein Arbeitsbereich wird noch eingerichtet. Deine Kacheln kommen von selbst auf das Board, sobald er bereit ist.',
-  'Add 1 tile to my board|Add {n} tiles to my board': '1 Kachel zu meinem Board hinzufügen|{n} Kacheln zu meinem Board hinzufügen',
+  'Continue with 1 tile|Continue with {n} tiles': 'Weiter mit 1 Kachel|Weiter mit {n} Kacheln',
   'Change answers': 'Antworten ändern',
   'More in the gallery': 'Mehr in der Galerie',
   'Adding “{title}”… ({i} of {n})': '„{title}“ wird hinzugefügt … ({i} von {n})',
@@ -2885,8 +2885,8 @@ export const de = {
   // Step 2: the looks of the Look settings, tried on the board (ChooseLook.tsx).
   'Choose your look': 'Wähle dein Aussehen',
   'Press one and your board shows it at once.': 'Drück auf eins, und dein Board zeigt es sofort.',
-  'You can change this any time in {place}, and adjust each look there.': 'Du kannst das jederzeit unter {place} ändern und dort jedes Aussehen anpassen.',
-  'Use this look': 'Dieses Aussehen nehmen',
+  'You can change this any time in {place}.': 'Jederzeit änderbar unter {place}.',
+  'Continue with this look': 'Weiter mit diesem Aussehen',
   'Your board has the look {look} now.': 'Dein Board hat jetzt das Aussehen {look}.',
   'Your board is ready': 'Dein Board ist fertig',
   'Want tiles made just for you?': 'Möchtest du Kacheln nur für dich?',
@@ -2983,7 +2983,7 @@ export const de = {
   'Skip for now': 'Erst mal überspringen',
   'Choose another': 'Andere wählen',
   '{agent} is connected': '{agent} ist verbunden',
-  "Your board is ready. Ask it for something you'd like to see.": 'Dein Board ist bereit. Wünsch dir etwas, das du sehen möchtest.',
+  'Your board is ready. Next, you choose your first tiles.': 'Dein Board ist bereit. Als Nächstes suchst du dir deine ersten Kacheln aus.',
 
   // --- Times ---------------------------------------------------------------------------------------
   'just now': 'gerade eben',

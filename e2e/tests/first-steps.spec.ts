@@ -111,7 +111,7 @@ test('a registered person: two steps, then the offer: one AI picked, and the wor
     await expect(step(page)).toHaveAttribute('data-next', '');
     await expect(step(page).getByText('Next step')).toBeHidden();
     await expect(step(page).getByRole('radiogroup', { name: 'Who uses your board?' })).toBeVisible();
-    await expect(step(page).getByRole('button', { name: 'Show suggestions' })).toBeVisible();
+    await expect(step(page).getByRole('button', { name: 'Continue to the suggestions' })).toBeVisible();
     await expect(card(page).getByRole('link', { name: 'How it works' })).toHaveAttribute('href', '/help');
     await expect(offer(page)).toHaveCount(0);
 
@@ -281,7 +281,7 @@ test('Hide puts the card away, also after a reload; the board and the account me
     await expect(german).toBeVisible();
     await expect(german.getByText(G('Step {n} of {total}', { n: 1, total: 2 }))).toBeVisible();
     await expect(german.getByRole('heading', { name: G('Choose your first tiles') })).toBeVisible();
-    await expect(german.getByRole('button', { name: G('Show suggestions') })).toBeVisible();
+    await expect(german.getByRole('button', { name: G('Continue to the suggestions') })).toBeVisible();
     await expect(german.getByRole('link', { name: G('How it works') })).toBeVisible();
     await expect(page.getByRole('button', { name: G('No AI yet') })).toBeVisible();
     await german.getByRole('button', { name: G('Hide') }).click();
@@ -310,6 +310,25 @@ test('on a phone the card shows its one step, nothing wider than the screen', as
     // The card and its step fit on the first screen.
     const box = (await card(page).boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    // What goes on looks like none of the answers: as wide as the step, and higher.
+    const onward = step(page).getByRole('button', { name: 'Continue to the suggestions' });
+    const words = (await step(page).locator('.first-step-words').boundingBox())!;
+    const goes = (await onward.boundingBox())!;
+    expect(goes.width).toBeCloseTo(words.width, 0);
+    for (const pill of await step(page).locator('.arrive-topic').all()) expect((await pill.boundingBox())!.height).toBeLessThan(goes.height);
+    // On a small screen Chat's button, which lies there, is out of its way, and back once it is not over it.
+    await page.setViewportSize({ width: 360, height: 600 });
+    const dock = page.locator('.board-dock');
+    await expect(dock).toHaveCSS('opacity', '0');
+    const low = (await onward.boundingBox())!;
+    const chat = (await dock.boundingBox())!;
+    expect(low.y).toBeLessThan(chat.y + chat.height);
+    expect(low.y + low.height).toBeGreaterThan(chat.y);
+    await page.touchscreen.tap(chat.x + chat.width / 2, Math.min(low.y + low.height, chat.y + chat.height) - 4);
+    await expect(step(page).getByText('Suggested for you')).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Chat' })).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 1400 });
+    await expect(dock).toHaveCSS('opacity', '1');
   } finally {
     await context.close();
   }
@@ -338,7 +357,7 @@ test('the first step: two answers, four tiles suggested, three ticked and added 
     await expect(step(page).getByRole('radio', { name: 'A flatshare' })).toBeChecked();
     await expect(step(page).getByRole('button', { name: 'Everyday and shopping' })).toHaveAttribute('aria-pressed', 'true');
     await expect(step(page).getByRole('button', { name: 'Money' })).toHaveAttribute('aria-pressed', 'false');
-    await step(page).getByRole('button', { name: 'Show suggestions' }).click();
+    await step(page).getByRole('button', { name: 'Continue to the suggestions' }).click();
 
     // The suggestions, the first three ticked; Weather, with its script, is not among them on a board without a workspace.
     await expect(step(page).getByText('Suggested for you')).toBeVisible();
@@ -350,15 +369,15 @@ test('the first step: two answers, four tiles suggested, three ticked and added 
     await expect(step(page)).toContainText('Each starts empty, ready for your own entries.');
     // Unticking says so on the button; ticking again too.
     await boxes.nth(1).uncheck();
-    await expect(step(page).getByRole('button', { name: 'Add 2 tiles to my board' })).toBeVisible();
+    await expect(step(page).getByRole('button', { name: 'Continue with 2 tiles' })).toBeVisible();
     await boxes.nth(1).check();
 
     // Changing the answers keeps them.
     await step(page).getByRole('button', { name: 'Change answers' }).click();
     await expect(step(page).getByRole('radio', { name: 'A flatshare' })).toBeChecked();
-    await step(page).getByRole('button', { name: 'Show suggestions' }).click();
+    await step(page).getByRole('button', { name: 'Continue to the suggestions' }).click();
 
-    await step(page).getByRole('button', { name: 'Add 3 tiles to my board' }).click();
+    await step(page).getByRole('button', { name: 'Continue with 3 tiles' }).click();
     const added = card(page).getByTestId('first-steps-brought');
     await expect(added).toHaveText('Added: Chores, Shared to-dos and Shopping list. Press a tile to make your first entry.');
     await expect(page.locator('.grid .tile')).toHaveCount(3);
@@ -406,7 +425,7 @@ test('on a desk the tiles the answers come to stand beside the questions as exam
     await answer(page, 'A flatshare', 'Everyday and shopping');
     await expect.poll(names).toEqual(['Chores', 'Shared to-dos', 'Shopping list', 'To-do']);
     await expect(examples.locator('.arrive-example', { hasText: 'Chores' }).frameLocator('iframe').getByText('Bathroom').filter({ visible: true }).first()).toBeVisible();
-    await step(page).getByRole('button', { name: 'Show suggestions' }).click();
+    await step(page).getByRole('button', { name: 'Continue to the suggestions' }).click();
     await expect(step(page).getByText('Suggested for you')).toBeVisible();
     expect(await suggestedTitles(page)).toEqual(await names());
 
@@ -418,12 +437,12 @@ test('on a desk the tiles the answers come to stand beside the questions as exam
       if (new URL(request.url()).pathname.startsWith('/api/library')) asked.push(request.url());
     });
     await small.goto('/');
-    await expect(step(small).getByRole('button', { name: 'Show suggestions' })).toBeVisible();
+    await expect(step(small).getByRole('button', { name: 'Continue to the suggestions' })).toBeVisible();
     await small.waitForTimeout(500);
     expect(asked).toEqual([]);
     await expect(small.getByTestId('arrive-examples')).toHaveCount(0);
 
-    await step(page).getByRole('button', { name: 'Add 3 tiles to my board' }).click();
+    await step(page).getByRole('button', { name: 'Continue with 3 tiles' }).click();
     await expect(page.locator('.grid .tile')).toHaveCount(3);
     await expect(examples).toHaveCount(0);
     await expect(page.locator('section.today')).toBeVisible();
@@ -459,7 +478,7 @@ test('Skip: the card goes on, also after a reload; the empty board\'s Suggest ti
     await expect(step(page).getByRole('heading')).toHaveText('Choose your first tiles');
     await expect(empty).toHaveCount(0);
     await answer(page, 'Just me', 'Money');
-    await step(page).getByRole('button', { name: 'Show suggestions' }).click();
+    await step(page).getByRole('button', { name: 'Continue to the suggestions' }).click();
     await expect(step(page).getByText('Suggested for you')).toBeVisible();
     expect(await suggestedTitles(page)).toEqual(['Budget', 'Contracts', 'Meter readings', 'Warranties']);
     // The suggestions have no Skip of their own: back to the answers, and Skip there.
@@ -483,7 +502,7 @@ const lookShown = (page: Page) => page.locator('html').getAttribute('data-style'
 const lookKept = async (page: Page) => ((await (await page.request.get('/api/board')).json()) as { theme: { style: string } }).theme.style;
 const looks = (page: Page) => step(page).getByRole('radiogroup', { name: 'Look' }).getByRole('radio');
 
-test('the second step: a look shows on the board at a press and is kept only with "Use this look"; who leaves finds the board as it was; another browser is not asked', async ({ browser, hybrid }) => {
+test('the second step: a look shows on the board at a press and is kept only with "Continue with this look"; who leaves finds the board as it was; another browser is not asked', async ({ browser, hybrid }) => {
   const { mail } = hybrid;
   const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
   const second = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
@@ -499,7 +518,7 @@ test('the second step: a look shows on the board at a press and is kept only wit
     await expect(looks(page).first()).toHaveAccessibleName(/^Calm: /);
     await expect(looks(page).first()).toBeChecked();
     await expect(step(page).getByRole('radio', { name: /^Paper/ })).toHaveCount(0);
-    await expect(step(page)).toContainText('You can change this any time in Settings, Look, and adjust each look there.');
+    await expect(step(page)).toContainText('You can change this any time in Settings, Look.');
 
     // Tried: the page has it at once, the server nothing of it. One right after the other, also back to the first.
     await step(page).getByRole('radio', { name: /^Terminal/ }).click();
@@ -526,7 +545,7 @@ test('the second step: a look shows on the board at a press and is kept only wit
 
     // Taken: kept, said, and the card goes on.
     await step(page).getByRole('radio', { name: /^Terminal/ }).click();
-    await step(page).getByRole('button', { name: 'Use this look' }).click();
+    await step(page).getByRole('button', { name: 'Continue with this look' }).click();
     await expect(card(page).getByTestId('first-steps-brought')).toHaveText('Your board has the look Terminal now.');
     await expect(card(page).getByRole('heading', { name: 'First steps', exact: true })).toBeFocused();
     await expect(offer(page)).toBeVisible();
@@ -559,8 +578,8 @@ test('the look skipped: the board keeps its own and nobody asks again, in this b
     const page = await context.newPage();
     await page.goto('/');
     await answer(page, 'Just me', 'Money');
-    await step(page).getByRole('button', { name: 'Show suggestions' }).click();
-    await step(page).getByRole('button', { name: 'Add 3 tiles to my board' }).click();
+    await step(page).getByRole('button', { name: 'Continue to the suggestions' }).click();
+    await step(page).getByRole('button', { name: 'Continue with 3 tiles' }).click();
     await expect(step(page).getByRole('heading')).toHaveText('Choose your look');
 
     // A browser that has not seen the board begin does not ask.
@@ -609,7 +628,7 @@ test('the look with a workspace and by keyboard; still open, it does not keep th
     await page.keyboard.press('Space');
     await expect.poll(() => lookShown(page)).toBe('leaf');
     await expect(step(page).getByRole('radio', { name: /^Tear-off calendar/ })).toBeFocused();
-    await step(page).getByRole('button', { name: 'Use this look' }).focus();
+    await step(page).getByRole('button', { name: 'Continue with this look' }).focus();
     await page.keyboard.press('Enter');
     await expect(card(page).getByTestId('first-steps-brought')).toHaveText('Your board has the look Tear-off calendar now.');
     await expect.poll(() => JSON.parse(runner.head!.files['theme.json']!).style).toBe('leaf');
@@ -630,7 +649,7 @@ test('the second step in German on small phones: the looks three in a row, as la
     expect(await apiCall(page, mail.server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
     await page.reload();
     const german = page.getByTestId('first-steps');
-    await german.getByRole('button', { name: G('Show suggestions') }).click();
+    await german.getByRole('button', { name: G('Continue to the suggestions') }).click();
     await german.locator('.first-step-actions .button-primary').click();
     await expect(german.getByRole('heading', { name: G('Choose your look') })).toBeVisible();
     const cards = german.getByRole('radio');
@@ -660,6 +679,15 @@ test('the second step in German on small phones: the looks three in a row, as la
       // The day, in the look that is tried, shows below the card: a good part of it.
       expect((await page.locator('section.today').boundingBox())!.y, `${width}`).toBeLessThan(844 - 140);
     }
+    // In every other look it begins on the same screen too, also where the bar or the letters take more room.
+    for (const look of await cards.all()) {
+      await look.tap();
+      await expect(look).toBeChecked();
+      for (const width of [390, 360]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect.poll(async () => (await page.locator('section.today').boundingBox())!.y, { message: `${await look.getAttribute('aria-label')} ${width}` }).toBeLessThan(844 - 50);
+      }
+    }
   } finally {
     await context.close();
   }
@@ -681,10 +709,10 @@ test('the first step in German on a phone: the questions and the suggestions, no
     await expect(first.getByRole('radiogroup', { name: G('Who uses your board?') })).toBeVisible();
     await first.getByText(G('Me and my family')).click();
     await first.getByRole('button', { name: G('Dates and deadlines') }).click();
-    await first.getByRole('button', { name: G('Show suggestions') }).click();
+    await first.getByRole('button', { name: G('Continue to the suggestions') }).click();
     await expect(first.getByText(G('Suggested for you'))).toBeVisible();
     await expect(first.locator('.arrive-row')).not.toHaveCount(0);
-    await expect(first.getByRole('button', { name: G('Add 1 tile to my board|Add {n} tiles to my board', { n: 3 }) })).toBeVisible();
+    await expect(first.getByRole('button', { name: G('Continue with 1 tile|Continue with {n} tiles', { n: 3 }) })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     for (const target of await german.locator('button, a, label').all()) {
       const box = await target.boundingBox();
@@ -709,10 +737,10 @@ test('a board with a workspace and no tile: the first step suggests Weather too,
     await page.goto('/');
     await expect(step(page).getByRole('heading')).toHaveText('Choose your first tiles');
     await answer(page, 'Just me', 'Everyday and shopping');
-    await step(page).getByRole('button', { name: 'Show suggestions' }).click();
+    await step(page).getByRole('button', { name: 'Continue to the suggestions' }).click();
     await expect(step(page).getByText('Suggested for you')).toBeVisible();
     expect(await suggestedTitles(page)).toEqual(['Shopping list', 'To-do', 'Weather']);
-    await step(page).getByRole('button', { name: 'Add 3 tiles to my board' }).click();
+    await step(page).getByRole('button', { name: 'Continue with 3 tiles' }).click();
     await expect(card(page).getByTestId('first-steps-brought')).toHaveText('Added: Shopping list, To-do and Weather. Press a tile to make your first entry.');
     expect(runner.received.filter((trigger) => trigger.type === 'library-take').map((take) => take.entry)).toEqual(['st_shopping', 'st_todo', 'st_weather']);
     await expect(page.locator('.grid .tile')).toHaveCount(3);
@@ -826,8 +854,8 @@ test('the offer while the workspace is made: hidden, the head says so and nothin
     await register(context, mail, handle);
     const page = await context.newPage();
     await page.goto('/');
-    await step(page).getByRole('button', { name: 'Show suggestions' }).click();
-    await step(page).getByRole('button', { name: 'Add 3 tiles to my board' }).click();
+    await step(page).getByRole('button', { name: 'Continue to the suggestions' }).click();
+    await step(page).getByRole('button', { name: 'Continue with 3 tiles' }).click();
     await step(page).getByRole('button', { name: 'Skip' }).click();
     await offer(page).getByRole('radiogroup').getByText('ChatGPT', { exact: true }).click();
     await offer(page).getByRole('button', { name: 'Continue with ChatGPT' }).click();
@@ -935,8 +963,8 @@ test("a workspace on one's own computer: the page warns before the board locks, 
     await expect(settings.getByText('Your board and its ready-made tiles work without one. Your own AI needs one.')).toBeVisible();
     await settings.getByRole('button', { name: 'Done' }).click();
     await expect(card(page).getByText('Step 1 of 2')).toBeVisible();
-    await step(page).getByRole('button', { name: 'Show suggestions' }).click();
-    await step(page).getByRole('button', { name: 'Add 3 tiles to my board' }).click();
+    await step(page).getByRole('button', { name: 'Continue to the suggestions' }).click();
+    await step(page).getByRole('button', { name: 'Continue with 3 tiles' }).click();
     await expect(page.locator('.grid .tile')).toHaveCount(3);
 
     // The other way out: a computer that connects.
@@ -1029,8 +1057,8 @@ test('an invited person without an AI: tiles chosen while the workspace is still
       await expect(step(page).getByRole('heading')).toHaveText('Choose your first tiles');
       await expect(step(page)).toContainText('Your workspace is being set up, which takes about a minute. You can choose already.');
       await expect(page.getByRole('complementary', { name: 'Chat' })).toHaveCount(0);
-      await step(page).getByRole('button', { name: 'Show suggestions' }).click();
-      await step(page).getByRole('button', { name: /^Add 3 tiles/ }).click();
+      await step(page).getByRole('button', { name: 'Continue to the suggestions' }).click();
+      await step(page).getByRole('button', { name: /^Continue with 3 tiles/ }).click();
       await expect(step(page)).toContainText('Your tiles come onto the board by themselves as soon as it is ready.');
       await expect(card(page).locator('.form-error')).toHaveCount(0);
       const job = await stand.waitForJob((j) => j.handle === handle && j.type === 'create');

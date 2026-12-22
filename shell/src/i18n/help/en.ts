@@ -360,7 +360,7 @@ export const helpEn: HelpWriter = (f) => {
             'Nobody else sees your picture, unless you show it on your page, where your server offers pages.',
             'Nobody else sees your picture.',
           ),
-          `On a new board, after the first tiles, ${b(t('First steps'))} asks once which look you like. A press shows one on your board, and only ${b(t('Use this look'))} keeps it.`,
+          `On a new board, after the first tiles, ${b(t('First steps'))} asks once which look you like. A press shows one on your board, and only ${b(t('Continue with this look'))} keeps it.`,
           'You can also ask the builder to change the look. While your workspace is offline, the look cannot be changed.',
           h('language', 'The language'),
           `The page speaks English and German. ${b(at('language'))} changes it for your account, on every device, and your agent is asked to answer in it too. On the pages you see before you sign in, and on this help, the link at the foot of the page changes the language for this browser.`,

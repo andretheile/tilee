@@ -318,6 +318,13 @@ export const MoveDownIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** An arrow to the right: on to the next step. */
+export const ArrowIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3 8h9.5M8.25 3.75 12.5 8l-4.25 4.25" />
+  </Svg>
+);
+
 /** A chevron down: a tile collapsed to its bar or opened again (turned by styles.css while collapsed). */
 export const ChevronIcon = (p: IconProps) => (
   <Svg {...p}>

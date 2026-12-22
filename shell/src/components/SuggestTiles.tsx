@@ -11,7 +11,7 @@ import type { BoardClient } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { language, t } from '../i18n/index.ts';
 import { ArriveExamples } from './ArriveExamples.tsx';
-import { SpinnerIcon } from './icons.tsx';
+import { Onward } from './Steps.tsx';
 import { outcomeText, takeErrorText } from './Take.tsx';
 
 const WHO_WORDS: Record<Who, () => string> = {
@@ -19,9 +19,6 @@ const WHO_WORDS: Record<Who, () => string> = {
   family: () => t('Me and my family'),
   flatshare: () => t('A flatshare'),
 };
-
-/** The step's main button: this step is the one the card shows. */
-const PRIMARY = 'button button-small button-primary';
 
 const TOPIC_WORDS: Record<Topic, () => string> = {
   everyday: () => t('Everyday and shopping'),
@@ -183,10 +180,9 @@ export function SuggestTiles({ client, tokens, app, workspaceReady, making, onCh
           </p>
         )}
         <div className="first-step-actions">
-          <button type="button" className={PRIMARY} disabled={view.kind === 'loading'} onClick={() => void show()}>
-            {view.kind === 'loading' && <SpinnerIcon size={12} />}
-            {t('Show suggestions')}
-          </button>
+          <Onward busy={view.kind === 'loading'} disabled={view.kind === 'loading'} onClick={() => void show()}>
+            {t('Continue to the suggestions')}
+          </Onward>
           <button type="button" className="link-button" onClick={onSkip}>
             {t('Skip')}
           </button>
@@ -201,10 +197,10 @@ export function SuggestTiles({ client, tokens, app, workspaceReady, making, onCh
       <>
         <p role="status">{t('Nothing in this gallery fits these answers yet.')}</p>
         <div className="first-step-actions">
-          <button type="button" className={PRIMARY} onClick={change}>
+          <button type="button" className="button button-primary" onClick={change}>
             {t('Change answers')}
           </button>
-          <a className="button button-small" href="/gallery" onClick={linkTo('/gallery')}>
+          <a className="button" href="/gallery" onClick={linkTo('/gallery')}>
             {t('Open the gallery')}
           </a>
         </div>
@@ -251,10 +247,9 @@ export function SuggestTiles({ client, tokens, app, workspaceReady, making, onCh
         </p>
       )}
       <div className="first-step-actions">
-        <button type="button" className={PRIMARY} disabled={count === 0 || adding !== null || held} onClick={() => press(entries)}>
-          {(adding || held) && <SpinnerIcon size={12} />}
-          {t('Add 1 tile to my board|Add {n} tiles to my board', { n: count })}
-        </button>
+        <Onward busy={adding !== null || held} disabled={count === 0 || adding !== null || held} onClick={() => press(entries)}>
+          {t('Continue with 1 tile|Continue with {n} tiles', { n: count })}
+        </Onward>
       </div>
       {held && (
         <p className="share-hint" role="status">

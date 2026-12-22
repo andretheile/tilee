@@ -493,7 +493,7 @@ function Connected({ agent, headingRef, client }: { agent: AgentName; headingRef
           <h1 className="signin-outcome-title" tabIndex={-1} ref={headingRef}>
             {t('{agent} is connected', { agent: label })}
           </h1>
-          <p className="signin-outcome-text">{t("Your board is ready. Ask it for something you'd like to see.")}</p>
+          <p className="signin-outcome-text">{t('Your board is ready. Next, you choose your first tiles.')}</p>
         </div>
       </div>
       <div className="onb-foot">

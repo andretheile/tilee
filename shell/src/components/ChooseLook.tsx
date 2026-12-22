@@ -1,6 +1,6 @@
 // The second step of the First steps card (FirstSteps.tsx): the looks as in the Look settings, without
 // the styles from before them. A press shows a look on the board behind the card at once and stores
-// nothing (client.previewTheme); "Use this look" stores it, "Skip" keeps the one the board has. Who
+// nothing (client.previewTheme); "Continue with this look" stores it, "Skip" keeps the one the board has. Who
 // leaves the step without either finds the board as it was.
 
 import { useEffect, useState } from 'react';
@@ -11,7 +11,7 @@ import { t } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { tidyTheme, withStyle } from '../theme-file.ts';
 import { LookCards, lookText } from './StylePicker.tsx';
-import { SpinnerIcon } from './icons.tsx';
+import { Onward } from './Steps.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
 
 interface Props {
@@ -52,13 +52,12 @@ export function ChooseLook({ client, own, shown, waiting, onDone }: Props) {
       <div className="first-step-looks">
         <LookCards theme={shown} label={t('Look')} onPick={show} />
       </div>
-      <p>{t('You can change this any time in {place}, and adjust each look there.', { place: settingsPlace('look') })}</p>
+      <p>{t('You can change this any time in {place}.', { place: settingsPlace('look') })}</p>
       {waiting && <WaitingForWorkspace />}
       <div className="first-step-actions">
-        <button type="button" className="button button-small button-primary" disabled={saving} onClick={() => void take()}>
-          {saving && <SpinnerIcon size={12} />}
-          {t('Use this look')}
-        </button>
+        <Onward busy={saving} disabled={saving} onClick={() => void take()}>
+          {t('Continue with this look')}
+        </Onward>
         <button type="button" className="link-button" disabled={saving} onClick={() => onDone(null)}>
           {t('Skip')}
         </button>

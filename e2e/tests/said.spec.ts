@@ -139,6 +139,9 @@ test('the first visit in German: the greeting and its three suggestions, which g
     await expect(page.getByRole('heading', { name: G('{agent} is connected', { agent: 'Codex' }) })).toBeVisible();
     await page.getByRole('button', { name: G('Go to my board') }).click();
 
+    // The First steps come first; the chat, opened, has the greeting.
+    await expect(page.getByRole('region', { name: G('First steps') })).toBeVisible();
+    await page.getByRole('button', { name: G('Chat'), exact: true }).click();
     const chat = page.getByRole('complementary', { name: G('Chat') });
     await expect(chat.locator('[data-notice="welcome"]')).toContainText(G("{agent} is connected and builds your board here. Tell it what you'd like to see, in your own words.", { agent: 'Codex' }));
     const suggestions = chat.getByRole('group', { name: G('Suggestions: put one into your message') }).getByRole('button');

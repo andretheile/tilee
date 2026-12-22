@@ -168,6 +168,8 @@ function ChatButton({ ref, news, report, prompt, onOpen }: { ref?: React.Ref<HTM
 
 /** Tiles on the board under the pointer (a mouse or a pen) or holding the focus. */
 const TILE = '.tile';
+/** What goes on from the First steps card's step (Steps.tsx). */
+const ONWARD = '.first-steps .first-step-actions:has(> .button)';
 
 /**
  * At rest the dock does not hide what the person points at or works in: while the pointer (not a
@@ -176,6 +178,9 @@ const TILE = '.tile';
  * there it fades and keeps its area, so that a press aimed at Chat is never the tile's; the pointer
  * coming onto it, or leaving the tile, and the focus leaving the tile bring it back. In an opened
  * tile's sheet it stays: there it opens that tile's chat.
+ *
+ * Over the First steps card's button that goes on (`data-onward`), which looks like Chat's, it is out
+ * of the way for everybody, a finger too: a press there is the card's.
  */
 function useDockGivesWay(el: HTMLDivElement | null): void {
   useEffect(() => {
@@ -189,11 +194,11 @@ function useDockGivesWay(el: HTMLDivElement | null): void {
       const dock = el.firstElementChild;
       const focused = document.activeElement?.closest(TILE) ?? null;
       const box = dock?.getBoundingClientRect();
-      const under = (tile: Element | null) => {
-        if (!tile || !box || !tile.isConnected || tile.closest('.tile-sheet')) return false;
-        const r = tile.getBoundingClientRect();
-        return r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top;
-      };
+      const lies = (r: DOMRect) => box !== undefined && r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top;
+      const under = (tile: Element | null) => tile !== null && tile.isConnected && !tile.closest('.tile-sheet') && lies(tile.getBoundingClientRect());
+      const onward = document.querySelector(ONWARD);
+      if (onward && lies(onward.getBoundingClientRect())) el.dataset.onward = '';
+      else delete el.dataset.onward;
       if (!onDock && (under(pointed) || under(focused))) el.dataset.giveWay = '';
       else delete el.dataset.giveWay;
     };
@@ -223,7 +228,11 @@ function useDockGivesWay(el: HTMLDivElement | null): void {
     window.addEventListener('focus', later);
     window.addEventListener('scroll', later, { capture: true, passive: true });
     window.addEventListener('resize', later);
+    // The card goes on to its next step, or the tiles find their height: the page's height changes.
+    const height = new ResizeObserver(later);
+    height.observe(document.body);
     return () => {
+      height.disconnect();
       document.removeEventListener('pointerover', over, true);
       document.removeEventListener('pointerout', left, true);
       document.removeEventListener('focusin', later, true);
@@ -234,6 +243,7 @@ function useDockGivesWay(el: HTMLDivElement | null): void {
       window.removeEventListener('resize', later);
       window.cancelAnimationFrame(frame);
       delete el.dataset.giveWay;
+      delete el.dataset.onward;
     };
   }, [el]);
 }

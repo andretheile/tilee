@@ -28,7 +28,7 @@ test('an invite leads to an account, its first visit and a board served from an 
   // The workspace has not connected yet: the First steps card says so, and only the card; the chat
   // that nobody could answer stays closed, and the tiles can be chosen already.
   await expect(page.getByTestId('first-steps')).toContainText('Your workspace is being set up, which takes about a minute. You can choose already.');
-  await expect(page.getByTestId('first-steps').getByRole('button', { name: 'Show suggestions' })).toBeVisible();
+  await expect(page.getByTestId('first-steps').getByRole('button', { name: 'Continue to the suggestions' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Chat' })).toHaveCount(0);
   await expect(page.getByTestId('workspace-wait')).toHaveCount(0);
   await workspaceOffline(page, false);

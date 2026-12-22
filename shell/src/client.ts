@@ -207,7 +207,6 @@ import { sameSaid, withFinished, type TodayDone } from './today.ts';
 import { saidText, toldText, type Told } from './i18n/said.ts';
 import { readingWords, type FileReading } from './file-reading.ts';
 import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
-import { accountMark } from './marks.ts';
 import { readReports, reportsKey, writeReports, type KeptReports } from './chat-reports.ts';
 import { heardPageBuild } from './page-build.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from './reach.ts';
@@ -605,32 +604,6 @@ export interface ClientState {
   noticesAsked: number;
   /** The tiles of this page that stopped or ran into an error, with why: the notices list them among the problems. */
   tileTrouble: Readonly<Record<string, TileTrouble>>;
-}
-
-/**
- * The accounts for which this browser opened the chat by itself on a narrow screen: one mark, holding
- * a hash of each account's id and never the id or handle itself, so that it tells nobody who used the
- * browser. At most the last 20.
- */
-const FIRST_CHAT_KEY = 'board-first-chat';
-const FIRST_CHAT_KEEP = 20;
-
-function firstChatMarks(): string[] {
-  try {
-    const marks = JSON.parse(window.localStorage.getItem(FIRST_CHAT_KEY) ?? '[]') as unknown;
-    return Array.isArray(marks) ? marks.filter((m): m is string => typeof m === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function rememberFirstChat(mark: string): void {
-  try {
-    const marks = [...firstChatMarks().filter((m) => m !== mark), mark].slice(-FIRST_CHAT_KEEP);
-    window.localStorage.setItem(FIRST_CHAT_KEY, JSON.stringify(marks));
-  } catch {
-    // Storage may be blocked: then the chat opens by itself on every load while `first` is true.
-  }
 }
 
 /** A chat message on its way. */
@@ -3550,20 +3523,16 @@ export class BoardClient implements DataSource {
   }
 
   /**
-   * Whether the chat opens by itself as this load shows the board: once per load while `first` is
-   * true, and never for a person who went on without an AI, whom nobody there could answer. On a
-   * narrow screen only the first time this browser shows the account's board (for a person who went
-   * through /welcome here: in the load in which it ends), because there the open chat covers the
-   * tiles; the browser keeps a hash of the account's id for it.
+   * Whether the chat opens by itself as this load shows the board: settled once per load, while `first`
+   * is true. Not while something else on the page comes first (`later`); opened by the person it is on
+   * the builder then too, whose greeting waits there. Never for a person who went on without an AI,
+   * whom nobody there could answer.
    */
-  takeFirstChat(narrow = false): boolean {
+  takeFirstChat(later: boolean): boolean {
     if (this.#firstChatTaken || !this.#state.onboarding?.first || this.#state.onboarding.skipped || this.#state.noBuilder) return false;
-    const mark = accountMark(this.#state.board?.user ?? this.#state.me?.id ?? '');
-    if (narrow && firstChatMarks().includes(mark)) return false;
     this.#firstChatTaken = true;
-    if (narrow) rememberFirstChat(mark);
     this.setChatTab('builder');
-    return true;
+    return !later;
   }
 
   /** What the administrator's entries hold, again, where they were loaded. */

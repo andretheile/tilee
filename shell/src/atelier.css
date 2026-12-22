@@ -434,6 +434,12 @@
   opacity: 0;
 }
 
+/* Over the First steps card's button that goes on (Chat.tsx) it is not there, except for the keyboard. */
+.board-dock-wrap[data-onward]:not(:focus-within) .board-dock {
+  opacity: 0;
+  pointer-events: none;
+}
+
 :root[data-mode='dark'] .board-dock {
   box-shadow:
     var(--tile-rim),
