@@ -486,7 +486,7 @@ def op_save(conn, req):
     _, _, _, raw = message_of(conn, req, SAVE_FETCH)
     # As much as was asked for came, so there may be more: what stands last in it may be a part of a file.
     more = len(raw) >= SAVE_FETCH
-    if raw.count(b'\n--') > SAVE_PARTS:
+    if raw.count(b'\n--') + raw.count(b'\r--') > SAVE_PARTS:
         raise Fail('protocol')
     msg = email.message_from_bytes(raw, policy=email.policy.default)
     files, ends = files_of(msg)

@@ -289,14 +289,16 @@ describe('one attachment of a mail', () => {
 
   it('made to be hard to read ends within the helper\'s bounds, and the next one is read', async () => {
     const parts = message(['From: m@example.org', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="p"', '', '--p\r\n\r\n'.repeat(1_600_000)]);
+    // A line may end with a carriage return alone, too.
+    const bare = Buffer.concat([message(['From: m@example.org', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="p"', '', '']), Buffer.from('--p\r\r'.repeat(2_000_000))]);
     const deep = message(['From: m@example.org', 'MIME-Version: 1.0', ...Array.from({ length: 5000 }, (_, i) => `Content-Type: multipart/mixed; boundary="b${i}"\r\n\r\n--b${i}`), 'Content-Type: application/pdf', '', PDF.toString()]);
-    const w = await world([parts, deep, mailOf('Plan', [WORDS, filePart(attached('plan.pdf'), PDF)])]);
-    for (const id of ['7-1', '7-2']) {
+    const w = await world([parts, bare, deep, mailOf('Plan', [WORDS, filePart(attached('plan.pdf'), PDF)])]);
+    for (const id of ['7-1', '7-2', '7-3']) {
       const started = Date.now();
       expect(code(await w.save(id, 20)), id).toMatch(/^(protocol|no_attachment)$/);
       expect(Date.now() - started).toBeLessThan(30_000);
     }
-    expect((await w.save('7-3', 1)).status).toBe(200);
+    expect((await w.save('7-4', 1)).status).toBe(200);
     expect(w.kept()).toEqual(['plan.pdf']);
   }, 90_000);
 
