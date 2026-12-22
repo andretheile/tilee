@@ -782,7 +782,14 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
       {dialog?.kind === 'update' && <TileUpdateDialog client={client} widget={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'playbook' && <PlaybookDialog widget={dialog.widget} title={dialog.title} client={client} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'history' && (
-        <WidgetHistoryDialog name={dialog.widget} title={dialog.title} client={client} online={canReach(board.workspace)} onClose={() => setDialog(null)} />
+        <WidgetHistoryDialog
+          name={dialog.widget}
+          title={dialog.title}
+          client={client}
+          online={canReach(board.workspace)}
+          onClose={() => setDialog(null)}
+          contents={!['embed', 'site'].includes(board.widgets[dialog.widget]?.manifest.kind ?? '')}
+        />
       )}
       {dialog?.kind === 'terms' && <TermsDialog client={client} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shared-folder' && (
