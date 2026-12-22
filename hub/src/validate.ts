@@ -67,7 +67,7 @@ import { readIntake } from '@tilee/rules/intake';
 import { readAsk } from '@tilee/rules/job-ask';
 import { codePoints, CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { readWindow } from '@tilee/rules/refresh-window';
-import { hasOwnPage } from '@tilee/rules/tile-kinds';
+import { hasOwnPage, MEMORY_SIZE } from '@tilee/rules/tile-kinds';
 import { refreshEveryMs } from './shared/refresh-trouble.ts';
 import { SETUP_ID_PATTERN, SETUP_STEPS_MAX, SETUP_TITLE_MAX, setupAction, type SetupDoes, type WidgetSetupStep } from './shared/setup.ts';
 
@@ -170,7 +170,7 @@ const manifestSchema = z.object(
     // Where the refresh script runs, and the places it reaches; checked by runsAtOf() below.
     runsAt: z.unknown().optional(),
     reaches: z.unknown().optional(),
-    kind: z.enum(['widget', 'embed', 'site'], { error: 'must be "widget", "embed" or "site"' }).optional(),
+    kind: z.enum(['widget', 'embed', 'site', 'memory'], { error: 'must be "widget", "embed", "site" or "memory"' }).optional(),
     // The folder under sites/ that a site's tile shows.
     site: z
       .string(expected('a site name'))
@@ -735,6 +735,16 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     return manifest;
   }
   if (data.site !== undefined) problems.push(problemOf('warning', file, say('problem.site_not_read')));
+  // What the assistant knows: the page draws it from the workspace's notes, and nothing of it is here.
+  if (data.kind === 'memory') {
+    if (data.embed) problems.push(problemOf('warning', file, say('problem.embed_not_read')));
+    if ([data.refresh, data.connect, data.queries, data.jobs, data.intake, data.setup, data.runsAt, data.reaches, data.project].some((field) => field !== undefined)) {
+      problems.push(problemOf('warning', file, say('problem.memory_no_data')));
+    }
+    const manifest: WidgetManifest = { version: 1, title: data.title, size: data.size ?? { ...MEMORY_SIZE }, dataVersion: 1, kind: 'memory', ...words };
+    if (data.description !== undefined) manifest.description = data.description;
+    return manifest;
+  }
   // An embed shows another site: it needs its address, and has no data to refresh.
   if (data.kind === 'embed' && !data.embed) {
     problems.push(problemOf('error', file, say('problem.embed_no_url')));

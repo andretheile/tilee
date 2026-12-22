@@ -1,6 +1,6 @@
 // The shell origin: hub API and, in production, the built shell.
 
-import { hasOwnPage } from '@tilee/rules/tile-kinds';
+import { hasOwnPage, tileReach } from '@tilee/rules/tile-kinds';
 import { registerChannelRoutes } from './channels-api.ts';
 import { shownRevision } from './given-files.ts';
 import { Hono, type Context } from 'hono';
@@ -270,6 +270,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     for (const [name, widget] of Object.entries(snapshot.widgets)) {
       // A widget's pictures are part of what its frame shows.
       const info: WidgetInfo = { manifest: widget.manifest, revision: shownRevision(ctx.server?.givenFiles, user, name, widget.revision), url: widgetUrl(ctx, user, name, view) };
+      // The page draws what the assistant knows itself: there is no document to frame.
+      if (widget.manifest.kind === 'memory') info.url = '';
       // An embed frames its address once the user allowed its host.
       if (widget.manifest.kind === 'embed' && widget.manifest.embed) {
         const embed = ctx.server ? embedInfo(ctx.server, user, widget.manifest) : null;
@@ -352,11 +354,18 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     if (!WIDGET_NAME_PATTERN.test(name)) {
       return apiError(c, 400, 'invalid_widget_name', 'widget names are lowercase letters, digits and hyphens, at most 40 characters');
     }
-    if (!(await boards.widgetExists(c.get('user'), name))) {
+    // An app the person let in learns nothing of what the assistant knows, not even that it has a tile.
+    if (!(await boards.widgetExists(c.get('user'), name)) || (c.get('auth') === 'mcp' && (await keptBack(c, name)))) {
       return apiError(c, 404, 'unknown_widget', `there is no widget "${name}" in the workspace (widgets/${name}/)`);
     }
     return name;
   };
+
+  /**
+   * Whether the tile holds nothing here and nobody but its owner ever gets it: what the assistant knows.
+   * What the hub may still keep under its name, from a tile that was there before, is not given for it.
+   */
+  const keptBack = async (c: Context<Env>, name: string): Promise<boolean> => tileReach((await boards.load(c.get('user'), 'draft')).widgets[name]?.manifest) === 'owner';
 
   /** A connector reads and writes only the tiles it runs with the person's yes. */
   const connectorRight = async (c: Context<Env>, name: string): Promise<Response | null> => {
@@ -371,6 +380,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     if (typeof name !== 'string') return name;
     const refused = await connectorRight(c, name);
     if (refused) return refused;
+    if (await keptBack(c, name)) return c.json(dataBody(ctx, null, true));
     // The owner sees who changed it, editors included.
     return c.json(dataBody(ctx, ctx.store.get(c.get('user'), name), true, { owner: c.get('user'), widget: name }));
   });
@@ -417,6 +427,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     if (typeof name !== 'string') return name;
     const refused = await connectorRight(c, name);
     if (refused) return refused;
+    if (await keptBack(c, name)) return apiError(c, 409, 'no_contents', `"${name}" shows what the assistant knows and has no data of its own; nothing is kept for it here`);
     const base = baseParam(c);
     if (base instanceof Response) return base;
     const user = c.get('user');

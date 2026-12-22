@@ -438,7 +438,8 @@ export function afterPublishedUpload(ctx: HubContext, owner: string, previous: W
   for (const [widget, audience] of server.sharing.audiences(owner)) {
     if (isEmptyAudience(audience)) continue;
     const after = current.widgets[widget];
-    if (!after) {
+    // One that became what the assistant knows is shared with nobody any more, as if it had left.
+    if (!after || tileReach(after.manifest) === 'owner') {
       unshare(ctx, owner, widget, UNPUBLISHED_CHANGE);
       continue;
     }
@@ -460,7 +461,7 @@ export function afterPublishedUpload(ctx: HubContext, owner: string, previous: W
     }
     if (revisionChanged && !manifestChanged) server.pageBus.publish(owner, { kind: 'widget', name: widget, revision: shown });
   }
-  server.sharing.dropPageShares(owner, new Set(Object.keys(current.widgets)), UNPUBLISHED_CHANGE);
+  server.sharing.dropPageShares(owner, new Set(Object.keys(current.widgets).filter((name) => tileReach(current.widgets[name]!.manifest) !== 'owner')), UNPUBLISHED_CHANGE);
   // A switch whose published page changed hands or no longer asks for it goes.
   settlePeople(ctx, owner);
   // A push address goes with its widget too, and one without contents has none.

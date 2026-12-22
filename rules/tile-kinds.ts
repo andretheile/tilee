@@ -16,6 +16,8 @@ const KINDS = {
   embed: { ownPage: false, reach: 'anyone' },
   /** A site of the account: `sites/<site>/`, at its public address on the owner's page. */
   site: { ownPage: false, reach: 'page' },
+  /** What the account's assistant knows. The page draws it from the notes, which stay in the workspace. */
+  memory: { ownPage: false, reach: 'owner' },
 } as const satisfies Record<string, { ownPage: boolean; reach: TileReach }>;
 
 export type TileKind = keyof typeof KINDS;
@@ -37,3 +39,9 @@ export function tileKind(manifest: Kinded): TileKind {
 export const hasOwnPage = (manifest: Kinded): boolean => KINDS[tileKind(manifest)].ownPage;
 
 export const tileReach = (manifest: Kinded): TileReach => KINDS[tileKind(manifest)].reach;
+
+/** The folder of a new tile of what the assistant knows (then `-2` and on, where the name is taken), and its widget.json. */
+export const MEMORY_TILE = 'memory';
+export const memoryManifest = (): string =>
+  `${JSON.stringify({ version: 1, title: 'Memory', kind: 'memory', size: MEMORY_SIZE, de: { title: 'Gedächtnis' } }, null, 2)}\n`;
+export const MEMORY_SIZE = { w: 4, h: 4 } as const;

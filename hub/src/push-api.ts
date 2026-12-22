@@ -130,6 +130,7 @@ export function registerPushRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     if (widget.manifest.kind === 'embed') return apiError(c, 409, 'no_data', `"${name}" shows another site and has no data, so it cannot have a push address`);
     if (widget.manifest.kind === 'site') return apiError(c, 409, 'no_data', `"${name}" shows a site of sites/ and has no data, so it cannot have a push address`);
+    if (!hasOwnPage(widget.manifest)) return apiError(c, 409, 'no_data', `"${name}" has no data of its own, so it cannot have a push address`);
     const { record } = server.push.create(owner, name);
     bus.publish(owner, { event: 'push-addresses', data: {} });
     return c.json({ url: pushUrl(ctx.config.publicOrigin, record.token) }, 201);

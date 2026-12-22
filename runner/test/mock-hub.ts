@@ -1611,8 +1611,8 @@ export class MockHub {
       const outcome: TriggerOutcome = {
         trigger: pending.trigger, ok: body.ok, message: (body.message as string | undefined) ?? '',
         ...(extra.messageSaid !== undefined ? { messageSaid: extra.messageSaid } : {}),
-        // Only a library-take names the widget it made.
-        ...(pending.trigger.type === 'library-take' && typeof extra.widget === 'string' && WIDGET_NAME.test(extra.widget) ? { widget: extra.widget } : {}),
+        // Only what puts a tile on the board names the widget it made.
+        ...((pending.trigger.type === 'library-take' || pending.trigger.type === 'memory-tile') && typeof extra.widget === 'string' && WIDGET_NAME.test(extra.widget) ? { widget: extra.widget } : {}),
         ...(pending.trigger.type === 'library-update-check' && extra.tile !== undefined ? { tile: extra.tile } : {}),
       };
       user.outcomes.push(outcome);

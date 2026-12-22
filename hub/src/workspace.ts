@@ -251,6 +251,14 @@ async function loadWidgets(
       widgets[name] = { manifest, revision: revisionOf(`site\n${manifest.site}`) };
       continue;
     }
+    if (manifest?.kind === 'memory') {
+      // What the assistant knows: the page draws it for the owner, and a board has one.
+      if ((await root.read(htmlPath)).ok) problems.push(problemOf('warning', htmlPath, say('problem.memory_html')));
+      const other = Object.keys(widgets).find((each) => widgets[each]!.manifest.kind === 'memory');
+      if (other !== undefined) problems.push(problemOf('error', manifestPath, say('problem.memory_twice', { name: other })));
+      else widgets[name] = { manifest, revision: revisionOf('memory') };
+      continue;
+    }
     const html = await root.read(htmlPath);
     if (!html.ok) problems.push(fileProblem(htmlPath, html));
     else problems.push(...stringsProblems(html.text, htmlPath));

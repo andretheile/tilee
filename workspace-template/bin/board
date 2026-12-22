@@ -767,10 +767,10 @@ function validateExtras(name, problems) {
   if (!isObj(m)) return;
   const bad = (message) => problems.push({ level: 'error', file: rel, message });
   const warn = (message) => problems.push({ level: 'warning', file: rel, message });
-  if (m.kind !== undefined && m.kind !== 'embed' && m.kind !== 'site') bad('"kind" must be "embed" or "site", or left out for a widget with its own index.html');
+  if (m.kind !== undefined && !PAGELESS_KINDS.includes(m.kind)) bad('"kind" must be "embed", "site" or "memory", or left out for a widget with its own index.html');
   // Only the word that the tile is made to know its people; its owner switches that on.
   if (m.people !== undefined && m.people !== true) bad('"people" is true (the tile is made to know the people it is shared with: manual/library.md, "A widget that knows its people") or left out');
-  else if (m.people === true && !hasOwnPage(m)) bad('an embed or a site cannot know its people: remove "people"');
+  else if (m.people === true && !hasOwnPage(m)) bad('only a widget with a page of its own can know its people: remove "people"');
   if (m.kind === 'site') {
     // The tile of a site, sites/<site>/; it has no index.html and no data.
     if (typeof m.site !== 'string' || !NAME_RE.test(m.site)) bad('a site needs "site": the name of its folder under sites/, such as "simulator"');
@@ -782,6 +782,16 @@ function validateExtras(name, problems) {
     return;
   }
   if (m.site !== undefined) warn('"site" is read only with "kind": "site"');
+  if (m.kind === 'memory') {
+    // What the assistant knows: the board's page draws it for its owner alone, from memory/.
+    for (const key of ['refresh', 'connect', 'intake', 'jobs', 'queries', 'setup', 'project', 'runsAt', 'reaches', 'embed']) if (m[key] !== undefined) bad(`a tile of what the assistant knows has no data and no script: remove "${key}"`);
+    if (fs.existsSync(path.join(ROOT, 'widgets', name, 'index.html'))) {
+      problems.push({ level: 'warning', file: `widgets/${name}/index.html`, message: 'the board draws this tile from the assistant\'s notes and never shows this file, which is not uploaded: delete it' });
+    }
+    const other = fs.readdirSync(path.join(ROOT, 'widgets')).sort().find((each) => { const o = readManifest(each); return isObj(o) && o.kind === 'memory'; });
+    if (other !== name) bad(`a board has one tile of what the assistant knows, and widgets/${other}/ is it: this one is not shown`);
+    return;
+  }
   if (m.kind === 'embed') {
     const url = isObj(m.embed) ? m.embed.url : undefined;
     const problem = embedUrlProblem(url);
@@ -1116,7 +1126,7 @@ function readManifest(name) {
 const isEmbed = (name) => { const m = readManifest(name); return isObj(m) && m.kind === 'embed'; };
 const isSite = (name) => { const m = readManifest(name); return isObj(m) && m.kind === 'site'; };
 // The kinds that show something from elsewhere: no index.html, no data (the hub's rules/tile-kinds.ts).
-const PAGELESS_KINDS = ['embed', 'site'];
+const PAGELESS_KINDS = ['embed', 'site', 'memory'];
 const hasOwnPage = (m) => !(isObj(m) && PAGELESS_KINDS.includes(m.kind));
 
 // ---------------------------------------------------------------- sites
@@ -2155,6 +2165,7 @@ function describeKind(name, audience) {
     try { host = new URL(m.embed.url).hostname; } catch { /* check reports it */ }
     parts.push(`embed of ${host}`);
   }
+  if (isObj(m) && m.kind === 'memory') parts.push('what the assistant knows, for its owner alone');
   if (isObj(m) && m.kind === 'site') parts.push(`site sites/${typeof m.site === 'string' ? m.site : '?'}/`);
   if (isObj(audience) && audience.push === true) parts.push('push');
   return parts.join(', ');
@@ -3770,6 +3781,7 @@ async function libraryPrepare(rest) {
   if (!stat || !stat.isDirectory()) throw new CliError(`There is no widget "${name}" (widgets/${name}/ is not a folder). bin/board widgets lists them.`);
   if (isEmbed(name)) throw new CliError(`"${name}" is an embed: it shows another site and has no page of its own, so it cannot go into the library.`);
   if (isSite(name)) throw new CliError(`"${name}" is the tile of a site of this account: it has no page of its own, so it cannot go into the library.`);
+  if (!hasOwnPage(readManifest(name))) throw new CliError(`"${name}" shows what the assistant knows, which is for the user alone, so it cannot go into the library.`);
   const offers = path.join(ROOT, 'offers');
   let offersStat;
   try { offersStat = fs.lstatSync(offers); } catch { offersStat = null; }

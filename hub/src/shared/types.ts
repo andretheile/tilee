@@ -16,6 +16,7 @@ export type { RefreshWindow } from '@tilee/rules/refresh-window';
 export type { ChangedThings, DataChanges, ListChanges } from '@tilee/rules/data-changes';
 export { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitRule, type FitWeekday } from '@tilee/rules/fits';
 
+import type { TileKind } from '@tilee/rules/tile-kinds';
 export { hasOwnPage, tileKind, tileReach, type TileKind, type TileReach } from '@tilee/rules/tile-kinds';
 
 export type { NoteChange, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind } from '@tilee/rules/note-types';
@@ -825,9 +826,10 @@ export interface WidgetManifest {
   connect?: WidgetConnect;
   /**
    * An embed tile: a page of another site in a frame, with no document of its
-   * own; or a site of the account: `sites/<site>/` of the workspace, served by the hub.
+   * own; or a site of the account: `sites/<site>/` of the workspace, served by the hub; or `memory`:
+   * what the account's assistant knows, which the page draws for its owner and nobody else.
    */
-  kind?: 'embed' | 'site';
+  kind?: Exclude<TileKind, 'widget'>;
   /** For an embed: the https address it shows. */
   embed?: { url: string };
   /** For a site: the name of its folder under `sites/`. */
@@ -2459,6 +2461,11 @@ export interface NotesListResponse {
   outline: NotesOutline;
 }
 
+/** `POST /api/notes/tile`: the id under which the workspace's answer comes as a `trigger` event. */
+export interface MemoryTileResponse {
+  trigger: string;
+}
+
 /** The run that wrote a note: the conversation it was in, its answer while the chat still shows it, and the routine's title for a routine's. */
 export interface NoteRun {
   conversation: Conversation;
@@ -2868,6 +2875,8 @@ export type TriggerType =
   | 'library-take'
   | 'library-update-check'
   | 'library-update'
+  // The tile of what the assistant knows, put on the board by the person.
+  | 'memory-tile'
   // A tile's instructions for the assistant switched off or on by the person.
   | 'playbook-set'
   // A source's publish, answered on its own path, never with a trigger result.

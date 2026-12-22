@@ -155,6 +155,12 @@ type TriggerRequest =
       playbook?: { text: string; sha256: string };
     }
   /**
+   * The person puts the tile of what their assistant knows on the board: the runner writes its widget.json
+   * itself, under the first free name (skipping `avoid`, as a take), and answers with that name. One that
+   * did not say it knows `memory` is not asked.
+   */
+  | { type: 'memory-tile'; avoid: string[] }
+  /**
    * Before an update of a taken tile: the runner reads `widgets/<widget>/` as it is now and answers
    * with its facts (rules/taken.ts, tileFacts), when its record names `entry`. It writes nothing.
    */
@@ -350,6 +356,7 @@ function recordOf(trigger: Trigger): TriggerRecord {
     case 'mail-test':
     case 'mail-delete':
     case 'kept-verify':
+    case 'memory-tile':
     case 'tiles':
       break;
   }
@@ -473,7 +480,7 @@ export class TriggerHub {
     const pending = this.#pending.get(id);
     if (!pending || pending.user !== user) return false;
     // The name a take chose: only for a take, and only a widget's name.
-    const chosen = pending.record.type === 'library-take' && widget !== null && WIDGET_NAME_PATTERN.test(widget) ? widget : null;
+    const chosen = (pending.record.type === 'library-take' || pending.record.type === 'memory-tile') && widget !== null && WIDGET_NAME_PATTERN.test(widget) ? widget : null;
     // A tile's facts: only for the check before an update.
     const facts = pending.record.type === 'library-update-check' && ok ? tile : null;
     this.#settle(user, id, ok, reported(message, messageSaid), false, chosen, facts);
