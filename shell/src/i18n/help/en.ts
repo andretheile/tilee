@@ -140,7 +140,7 @@ export const helpEn: HelpWriter = (f) => {
       chats: {
         title: 'The two chats',
         body: p(
-          `${b(t('Chat'))} at the bottom of your board opens the chat. It has two tabs, two conversations with your agent:`,
+          `${b(t('Chat'))} opens the chat. Its button is at the top of your board, or at the lower edge on a phone and in some looks. The chat has two tabs, two conversations with your agent:`,
           list(
             `${b(t('Assistant'))} answers about your data and your day, and never changes your tiles.`,
             `${b(t('Builder'))} changes tiles, the layout and the look, and saves each change.`,

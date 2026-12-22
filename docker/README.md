@@ -18,12 +18,22 @@ A "widget" in commands, files and logs is what the page calls a tile. The admin 
 
 ## Deploying to a server
 
-You need a 64-bit Linux server, x86-64 or arm64 ([What it needs](../README.md#what-it-needs) says how much memory and disk), with Docker Engine 26 or later (a workspace mounts a sub-path of a volume) and Docker Compose 2.26 or later, ports 80 and 443 open to the internet, and SSH for yourself. TLS comes from one of two proxies, chosen with `COMPOSE_FILE` in `.env` (`.env.example` has both lines):
+You need a 64-bit Linux server, x86-64 or arm64 ([How much a server needs](#how-much-a-server-needs) says how much memory and disk), with Docker Engine 26 or later (a workspace mounts a sub-path of a volume) and Docker Compose 2.26 or later, ports 80 and 443 open to the internet, and SSH for yourself. TLS comes from one of two proxies, chosen with `COMPOSE_FILE` in `.env` (`.env.example` has both lines):
 
 - **Caddy** (`compose.proxy.yaml`), when nothing else on the server uses ports 80 and 443. Caddy binds them and gets its own certificates. See [First start with Caddy](#first-start-with-caddy).
 - **An existing Traefik** (`compose.traefik.yaml`), when Traefik already owns ports 80 and 443. See [Behind an existing Traefik](#behind-an-existing-traefik).
 
 Start and update the hub with `scripts/up`, always. It builds and starts the hub (with Caddy and the optional parts that `COMPOSE_FILE` names), waits until the hub is healthy, connects it to every workspace's network again (`scripts/connect-hub`), and starts or stops the provisioner as `.env` says. A plain `docker compose up` makes a new hub container that no workspace can reach. `scripts/up --no-build` starts the images as they are.
+
+### How much a server needs
+
+The table is in the project's README, [What it needs](../README.md#what-it-needs). What it rests on:
+
+- **Memory.** Count about 1.5 GB for each workspace that is awake at the same time. What a workspace is given is a limit, not what it uses: the provisioner gives each 1.5 GB (`PROVISION_MEMORY`) and starts no more than fit in its budget (`PROVISION_MEMORY_BUDGET`, 12 GB), and `scripts/add-workspace` gives 2 GB (`BOARD_WS_MEMORY`). For ten people, 16 GB assume that workspaces sleep when unused ([Workspaces that sleep](#workspaces-that-sleep)). A workspace on one's own computer runs in 2 GB with `BOARD_WS_MEMORY=1g` and one agent. Docker must be able to limit a container's memory ([When Docker cannot limit memory](#when-docker-cannot-limit-memory)).
+- **Measured on x86-64:** an idle hub about 180 MB, the provisioner about 30 MB, search by meaning (optional) about 410 MB, a workspace about 180 MB while idle and about 660 MB after agent runs.
+- **Disk.** The workspace image with every agent program takes about 3 GB, and more while it builds; without agent programs (`WITH_AGENTS=0`) it is much smaller. Beside it, each workspace may fill its allowance, 8 GB by default.
+- **Network.** Ports 80 and 443 reachable from the people who use it, and from Let's Encrypt for Caddy's certificates. Outgoing HTTPS for certificates, the tiles' script libraries and the galleries of tile ideas, and your mail server if you set up mail. A workspace opens no port. It needs outgoing HTTPS to its hub, its agent's vendor, package registries and whatever its tiles' scripts fetch.
+- **Kernel.** A tile that reads a kind of file by itself, such as a duty roster, needs Landlock: Linux 5.13 or later, with `landlock` named in `cat /sys/kernel/security/lsm`. Without it such a tile reads no file and the page offers the assistant instead. Everything else works.
 
 ### DNS
 
@@ -455,11 +465,11 @@ A person can let an AI app of their own, such as Claude or ChatGPT, use their bo
 
 **Your privacy notice.** With `MCP=on`, what an app reads goes to its vendor, whom the person chose: tile data, Today, routines and the assistant's answers, and the data of tiles **others shared with that person**, with the names and handles of other people (who changed a tile, who shares a tile). Say so in your privacy notice, and that the hub cannot see or limit what a vendor does with it.
 
-**Per app.** None of these has been tried with the real app: each row is what the vendor's documentation said on 2026-12-19, and the hub's tests play the flows of Claude, ChatGPT and Gemini without a browser.
+**Per app.** Claude has been connected to a running hub and got its tools (December 2026); the other real apps have not been tried. The rest of each row is what the vendor's documentation said on 2026-12-19, and the hub's tests play the flows of Claude, ChatGPT and Gemini without a browser.
 
 | App | How a person adds it | Its limits | With this hub |
 |---|---|---|---|
-| Claude | As a custom connector (Claude's word for it; on this board a connector is the box at home), with the address `https://BOARD_HOST/api/mcp`, on claude.ai on the web or in the desktop app, on every plan; then it is there in Claude's phone apps too | About 150,000 characters per tool result and 240 seconds per call | Expected to work: a metadata document or a registration without a secret, return address `https://claude.ai/api/mcp/auth_callback` |
+| Claude | As a custom connector (Claude's word for it; on this board a connector is the box at home), with the address `https://BOARD_HOST/api/mcp`, on claude.ai on the web or in the desktop app, on every plan; then it is there in Claude's phone apps too | About 150,000 characters per tool result and 240 seconds per call | Connects: a metadata document or a registration without a secret, return address `https://claude.ai/api/mcp/auth_callback` |
 | ChatGPT | On chatgpt.com on the web only, with the same address | Changes only on Business, Enterprise and Edu; with Pro it reads only | Expected to work: its metadata document `https://chatgpt.com/oauth/client.json`, return address `https://chatgpt.com/connector_platform_oauth_redirect` |
 | Gemini | As a custom Connected App, with the same address | Today only for personal Google accounts in the US, in English | Untested, and only once you add its entry to `MCP_REDIRECT_HOSTS` (above). Expected to work then, with one open point: Google's documentation does not say whether Gemini registers with a secret. With one, its refresh token stays the same, as Google needs; without one, the hub would rotate it, and Google's link would break at the second refresh |
 | Grok | As a custom connector at grok.com/connectors | How its sign-in works is not documented | Untested. Its return host is not in the default: when the log names it, add it to `MCP_REDIRECT_HOSTS` |
@@ -468,7 +478,7 @@ A person can let an AI app of their own, such as Claude or ChatGPT, use their bo
 
 The app opens the board's consent page, `https://BOARD_HOST/oauth/authorize`, where the person signs in if they are not, gives their password again (an account without one confirms through its provider), and chooses the rights.
 
-**What is tested, and what is not.** The hub's tests cover the documents, registration, the consent page and its refusals, tokens, refresh and revocation, the endpoint in both generations of the MCP protocol, every tool, and the rights, with a stand-in for each of the three vendors' flows; a browser test covers the consent page and Settings. Not tested: any real vendor's app, any CDN or WAF in front, and Claude Code's deny list with a signed-in account. A "Check" run, Codex and the other CLIs have only the hub's own rule against one of the board's own runs that reaches the board through the person's vendor account, where it is added as an app ([`docs/operator-guide.md`](../docs/operator-guide.md#apps-with-access)).
+**What is tested, and what is not.** The hub's tests cover the documents, registration, the consent page and its refusals, tokens, refresh and revocation, the endpoint in both generations of the MCP protocol, every tool, and the rights, with a stand-in for each of the three vendors' flows; a browser test covers the consent page and Settings. Not covered by a test: any real vendor's app, any CDN or WAF in front, and Claude Code's deny list with a signed-in account. A "Check" run, Codex and the other CLIs have only the hub's own rule against one of the board's own runs that reaches the board through the person's vendor account, where it is added as an app ([`docs/operator-guide.md`](../docs/operator-guide.md#apps-with-access)).
 
 **What the log shows.** `oauth.redirect-host-refused host=<host>` for a return host not in the list; `oauth.reuse grant=<id>` when a used refresh token came again and the grant ended. Never a token, a code or a secret.
 
