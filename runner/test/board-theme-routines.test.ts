@@ -57,6 +57,7 @@ describe('bin/board check and the extended theme', () => {
     expect(await check({ version: 1, style: 'day', variant: 'paper', today: 'card', chat: 'float' })).toEqual([]);
     expect(await check({ version: 1, variant: 'neon', today: 'headline', chat: 'bar' })).toEqual([]);
     expect(await check({ version: 1, style: 'terminal', variant: 'amber' })).toEqual([]);
+    for (const pattern of ['arches', 'leaves', 'diamonds', 'checks', 'none']) expect(await check({ style: 'glaze', pattern })).toEqual([]);
     // A style this workspace does not know yet may have variants it does not know.
     expect((await check({ version: 1, style: 'glitter', variant: 'gold' })).join()).not.toContain('variant');
   });
@@ -72,6 +73,7 @@ describe('bin/board check and the extended theme', () => {
       [{ variant: 'constructor' }, '"variant" of the style "day" must be one of "calm", "atelier", "clean", "paper", "soft", "neon"'],
       [{ today: 'left' }, '"today" must be one of "headline", "card"'],
       [{ chat: true }, '"chat" must be one of "bar", "float"'],
+      [{ style: 'glaze', pattern: 'stripes' }, 'error    theme.json  "pattern" must be one of "arches", "leaves", "diamonds", "checks", "none"'],
       // A colour plate is a name of the list, never a colour.
       [{ palette: 'marble' }, 'error    theme.json  "palette" must be one of "travertine", "alabaster", "linen", "sage", "slate", "clay"'],
       [{ palette: '#ff0000' }, '"palette" must be one of "travertine", "alabaster", "linen", "sage", "slate", "clay"'],

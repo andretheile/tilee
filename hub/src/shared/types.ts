@@ -750,6 +750,9 @@ export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded';
 export type ThemeDensity = 'comfortable' | 'compact';
 export type ThemeToday = 'headline' | 'card';
 export type ThemeChat = 'bar' | 'float';
+/** What the free places of a look with a pattern show in the place of the one from the board's name; `none`: plain tiles. */
+export const THEME_PATTERNS = ['arches', 'leaves', 'diamonds', 'checks', 'none'] as const;
+export type ThemePattern = (typeof THEME_PATTERNS)[number];
 
 /** Style presets, in the order the Look settings offer them, every one of them. */
 export const THEME_STYLES = ['day', 'glaze', 'leaf', 'lines', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
@@ -797,6 +800,8 @@ export interface ThemeFile {
   today?: ThemeToday;
   /** The button of the chat in the top bar, or floating at the foot of the screen. */
   chat?: ThemeChat;
+  /** Another pattern than the one from the board's name, or none, in a look that has one (looks.ts, `mosaic`). */
+  pattern?: ThemePattern;
   palette?: ThemePalette;
   accent?: string;
   radius?: number;

@@ -1467,6 +1467,7 @@ function validateTheme(problems) {
   }
   oneOf('today', ['headline', 'card']);
   oneOf('chat', ['bar', 'float']);
+  oneOf('pattern', ['arches', 'leaves', 'diamonds', 'checks', 'none']);
   oneOf('palette', THEME_PALETTES);
   oneOf('font', ['atelier', 'system', 'serif', 'mono', 'rounded']);
   oneOf('fontSize', ['small', 'medium', 'large', 'xlarge']);
@@ -1488,7 +1489,7 @@ function validateTheme(problems) {
   }
 }
 
-const THEME_FIELDS = ['version', 'mode', 'style', 'variant', 'today', 'chat', 'palette', 'accent', 'radius', 'font', 'fontSize', 'density', 'background', 'tileOpacity'];
+const THEME_FIELDS = ['version', 'mode', 'style', 'variant', 'today', 'chat', 'pattern', 'palette', 'accent', 'radius', 'font', 'fontSize', 'density', 'background', 'tileOpacity'];
 const THEME_STYLES = ['day', 'glaze', 'leaf', 'lines', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'];
 const THEME_VARIANTS = {
   day: ['calm', 'atelier', 'clean', 'paper', 'soft', 'neon'],

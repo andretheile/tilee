@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fontStore } from '../../shell/src/looks/font-store.ts';
 import { lookOf, STYLE_LOOKS, tileLook, wornTheme, type StyleLook } from '../src/shared/looks.ts';
 import { FONT_STACKS, resolveTheme, themeBase, themeTokenSet } from '../src/shared/theme.ts';
-import { THEME_STYLES, type FrameFont, type ThemeFile } from '../src/shared/types.ts';
+import { THEME_PATTERNS, THEME_STYLES, type FrameFont, type ThemeFile } from '../src/shared/types.ts';
 import { sdkScriptTag } from '../src/sdk.ts';
 
 const before = { ...STYLE_LOOKS };
@@ -71,6 +71,17 @@ describe('what the person chose of a look\'s layout', () => {
   it('says nothing in a look that has one place for them', () => {
     for (const style of THEME_STYLES.filter((name) => !STYLE_LOOKS[name].adjusts)) {
       for (const today of ['headline', 'card'] as const) for (const chat of ['bar', 'float'] as const) expect(lookOf({ style, today, chat }), style).toBe(STYLE_LOOKS[style]);
+    }
+  });
+});
+
+describe('what the person chose of a look\'s pattern', () => {
+  it('stands in the place of the one from the board\'s name, and says nothing in a look without a pattern', () => {
+    expect(lookOf({ style: 'glaze' })).toBe(STYLE_LOOKS.glaze);
+    expect(STYLE_LOOKS.glaze.mosaic).toBe('name');
+    for (const pattern of THEME_PATTERNS) {
+      expect(lookOf({ style: 'glaze', pattern })).toEqual({ ...STYLE_LOOKS.glaze, mosaic: pattern });
+      for (const style of THEME_STYLES.filter((name) => name !== 'glaze')) expect(lookOf({ style, pattern }), style).toBe(STYLE_LOOKS[style]);
     }
   });
 });

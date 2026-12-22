@@ -17,6 +17,7 @@ import {
   THEME_FONT_SIZES,
   THEME_FONTS,
   THEME_PALETTES,
+  THEME_PATTERNS,
   THEME_VARIANTS,
   THEME_STYLES,
   TILE_OPACITY_MIN,
@@ -239,6 +240,7 @@ const themeFields = {
   variant: z.enum(THEME_VARIANTS, { error: `must be ${quoted(THEME_VARIANTS)}` }),
   today: z.enum(['headline', 'card'], { error: 'must be "headline" or "card"' }),
   chat: z.enum(['bar', 'float'], { error: 'must be "bar" or "float"' }),
+  pattern: z.enum(THEME_PATTERNS, { error: `must be ${quoted(THEME_PATTERNS)}` }),
   palette: z.enum(THEME_PALETTES, { error: `must be ${quoted(THEME_PALETTES)}` }),
   accent: z.string({ error: 'must be a hex colour such as "#4f7cff"' }).refine((v) => normalizeHexColor(v) !== null, {
     error: 'must be a hex colour such as "#4f7cff"',
@@ -639,7 +641,7 @@ export function validateTheme(raw: unknown, problems: Problem[]): ThemeFile {
       const base = theme[key as keyof ThemeFile];
       const own = key === 'accent' || key === 'radius' || key === 'font' ? STYLE_PRESETS[theme.style][key as 'accent' | 'radius' | 'font'] : undefined;
       const fallback =
-        key === 'palette' || key === 'variant' || key === 'today' || key === 'chat'
+        ['palette', 'variant', 'today', 'chat', 'pattern'].includes(key)
           ? "using the style's own"
           : base !== undefined
             ? `using ${JSON.stringify(base)}`
@@ -656,6 +658,7 @@ export function validateTheme(raw: unknown, problems: Problem[]): ThemeFile {
   });
   field('today', (v) => (theme.today = v));
   field('chat', (v) => (theme.chat = v));
+  field('pattern', (v) => (theme.pattern = v));
   field('palette', (v) => (theme.palette = v));
   field('accent', (v) => {
     const accent = normalizeHexColor(v);

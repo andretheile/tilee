@@ -1,5 +1,5 @@
 // The glazed look, where it draws the page in another way than the other looks: the day as the first
-// tile of the grid, the pattern from the board's name, yellow for a tile with something due today,
+// tile of the grid, the pattern from the board's name or another one, yellow for a tile with something due today,
 // Chat as a tile in the corner of a phone, and tones made of the accent.
 
 import type { Locator, Page } from '@playwright/test';
@@ -109,7 +109,7 @@ test('the accent is the glaze, and the settings offer what the look leaves open'
   const dialog = await openSetting(page, 'Look');
   await expect(dialog.getByRole('radio', { name: /^Glazed tiles/ })).toBeChecked();
   const adjust = dialog.getByRole('region', { name: 'Adjust “Glazed tiles”' });
-  await expect(adjust.getByRole('heading')).toHaveText(['Adjust “Glazed tiles”', 'Colour of the glaze', 'Font']);
+  await expect(adjust.getByRole('heading')).toHaveText(['Adjust “Glazed tiles”', 'Pattern', 'Colour of the glaze', 'Font']);
   await expect(adjust.getByText('It colours the day, the folders and the pattern.')).toBeVisible();
   await dialog.getByRole('radio', { name: 'Accent #2b59c3' }).click();
   await runner.waitForTrigger('board-edit', (t) => t.theme?.accent === '#2b59c3' && t.theme.style === 'glaze');
@@ -126,6 +126,57 @@ test('the accent is the glaze, and the settings offer what the look leaves open'
   expect(own.y).toBeLessThan(echo.y);
   expect(await apiCall(page, server, 'GET', '/api/me')).toBe(200);
 });
+
+for (const [screen, size] of [['a desk', DESK], ['a phone', PHONE]] as const) {
+  test(`the pattern is a choice, and so is none: on ${screen} the bar and the free places follow at once, and the tiles stay where they are`, async ({ world }) => {
+    const { page, runner } = await onGlaze(world, size === DESK ? 'glazepick' : 'glazepickphone', size);
+    const bar = page.locator('.board-bar');
+    const inBar = bar.locator('> .ornament');
+    const free = page.locator('.grid > .ornament');
+    const drawn = () => inBar.evaluate((part) => part.innerHTML);
+    await expect(inBar).toBeVisible();
+    const own = await drawn();
+    const [name, tile, pieces, high] = [await box(bar.locator('.topbar-heading')), await box(cell(page, 'weather')), await free.count(), (await box(bar)).height];
+
+    const dialog = await openSetting(page, 'Look');
+    const patterns = dialog.getByRole('radiogroup', { name: 'Pattern' });
+    await expect(patterns.getByRole('radio')).toHaveText(['From your board’s name', 'Arches', 'Leaves', 'Diamonds', 'Chequered', 'No pattern']);
+    await expect(patterns.getByRole('radio', { name: 'From your board’s name' })).toBeChecked();
+    await patterns.getByRole('radio', { name: 'Leaves' }).click();
+    await runner.waitForTrigger('board-edit', (t) => t.theme?.pattern === 'leaves' && t.theme.style === 'glaze');
+    await expect(patterns.getByRole('radio', { name: 'Leaves' })).toBeChecked();
+    await expect.poll(drawn).not.toBe(own);
+
+    await patterns.getByRole('radio', { name: 'No pattern' }).click();
+    await runner.waitForTrigger('board-edit', (t) => t.theme?.pattern === 'none');
+    await dialog.getByRole('button', { name: size === DESK ? 'Done' : 'Close' }).click();
+    // Nothing is drawn any more: the name takes the room in the bar, the free places are plain tiles, paler than one with something in it.
+    for (const again of [false, true]) {
+      if (again) await page.reload();
+      await expect(cell(page, 'weather')).toBeVisible();
+      await expect(inBar).toHaveCount(0);
+      await expect(page.locator('.ornament svg')).toHaveCount(0);
+      await expect(free).toHaveCount(pieces);
+      if (pieces > 0) expect(await ground(free.first().locator('> *').first())).toBe(await ground(page.locator('body')));
+      const now = await box(cell(page, 'weather'));
+      if (size === DESK) {
+        expect((await box(bar.locator('.topbar-heading'))).width).toBeGreaterThan(name.width * 2);
+        expect(now).toEqual(tile);
+      } else {
+        // On a phone the pattern was a row of its own, which goes.
+        expect((await box(bar)).height).toBeLessThan(high - 30);
+        expect({ x: now.x, width: now.width, height: now.height }).toEqual({ x: tile.x, width: tile.width, height: tile.height });
+      }
+      await fitsWidth(page);
+    }
+
+    // The way back to the look as it is brings the board's own pattern with it.
+    await openSetting(page, 'Look');
+    await dialog.getByRole('button', { name: 'Undo the adjustments' }).click();
+    await runner.waitForTrigger('board-edit', (t) => t.theme?.style === 'glaze' && t.theme.pattern === undefined);
+    await expect.poll(drawn).toBe(own);
+  });
+}
 
 test('on a phone the day is as wide as the screen, Chat is a tile in the corner, and the last tile ends above it', async ({ world }) => {
   const { page } = await onGlaze(world, 'glazephone', PHONE);

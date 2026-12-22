@@ -14,7 +14,7 @@ import { LEAF_FONTS, LEAF_TILE } from './looks/leaf.ts';
 import { LINES_FONTS, LINES_TILE } from './looks/lines.ts';
 import { TERMINAL_FONTS, TERMINAL_TILE } from './looks/terminal.ts';
 import type { ThemeTokens } from './theme.ts';
-import type { ThemeFile, ThemeStyle } from './types.ts';
+import type { ThemeFile, ThemePattern, ThemeStyle } from './types.ts';
 
 /** A setting of theme.json that a look may bring itself. */
 export type LookSetting = 'palette' | 'accent' | 'font' | 'radius' | 'density' | 'background';
@@ -68,11 +68,12 @@ export interface StyleLook {
   /** Over the day's lines hangs the leaf of a calendar (CalendarLeaf.tsx), which says the date in the headline's place. */
   calendar?: true;
   /**
-   * The tiles are a wall without gaps: a pattern made of the board's name fills the middle of the top
-   * bar and the grid's free places, a collapsed tile takes a row of the grid, and the tiles whose line
-   * in Today is due today are coloured, two at most.
+   * The tiles are a wall without gaps: a pattern fills the middle of the top bar and the grid's free
+   * places, a collapsed tile takes a row of the grid, and the tiles whose line in Today is due today are
+   * coloured, two at most. `name`: the pattern is made of the board's name, until the person chooses
+   * another one or none (theme.json `pattern`; lookOf).
    */
-  mosaic?: true;
+  mosaic?: 'name' | ThemePattern;
   /**
    * The board is a list: every tile is one line of it, in the phone's order, and a few that are about
    * today stand open beside it (below 1000 pixels before it), chosen when the board loads and at
@@ -108,7 +109,7 @@ export const STYLE_LOOKS: Record<ThemeStyle, StyleLook> = {
     tile: GLAZE_TILE,
     today: 'headline',
     dayColumns: 6,
-    mosaic: true,
+    mosaic: 'name',
     chat: 'bar',
     gap: 3,
   },
@@ -151,10 +152,11 @@ export const STYLE_LOOKS: Record<ThemeStyle, StyleLook> = {
   neon: { variantOf: 'day', adjusts: ['chat'] },
 };
 
-/** The look of a theme: its style's, with what the person chose of its layout. The same object where nothing is chosen. */
-export function lookOf(theme: Pick<ThemeFile, 'style' | 'today' | 'chat'>): StyleLook {
+/** The look of a theme: its style's, with what the person chose of its layout and its pattern. The same object where nothing is chosen. */
+export function lookOf(theme: Pick<ThemeFile, 'style' | 'today' | 'chat' | 'pattern'>): StyleLook {
   const look = STYLE_LOOKS[theme.style];
-  const { today, chat } = theme;
+  const { today, chat, pattern } = theme;
+  if (look.mosaic && pattern) return { ...look, mosaic: pattern };
   const own = { today: look.today === undefined ? 'card' : 'headline', chat: look.chat ?? 'float' };
   const turned = (part: 'today' | 'chat', chosen: string | undefined) => chosen !== undefined && chosen !== own[part] && look.adjusts?.includes(part) === true;
   if (!turned('today', today) && !turned('chat', chat)) return look;
