@@ -12,6 +12,7 @@ import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { ROOT, type ServerHub } from '../support/hub.ts';
 import { expect, test } from '../support/server.ts';
 import { G } from '../support/german.ts';
+import { HELP_PARTS } from '../../shell/src/help.ts';
 
 const ASSETS = path.join(ROOT, 'shell', 'dist', 'assets');
 
@@ -208,7 +209,7 @@ for (const language of ['en', 'de'] as const) {
       blocked = false;
       await page.getByTestId('help-retry').click();
       await expect(page.getByTestId('help')).toHaveAttribute('data-loaded', '');
-      await expect(page.getByTestId('help-contents').getByRole('link')).toHaveCount(15);
+      await expect(page.getByTestId('help-contents').getByRole('link')).toHaveCount(HELP_PARTS.length);
       expect(await heading.boundingBox(), 'the heading did not move').toEqual(before);
       await expect(page.locator('html')).toHaveAttribute('lang', language);
       await expect(page.getByTestId('help').getByRole('alert')).toHaveCount(0);
