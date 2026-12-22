@@ -2125,7 +2125,7 @@ export class MockHub {
     if (run.routine) extra.routine = run.routine;
     if (suggestion) extra.suggestion = { request: suggestion };
     const next = user.chat.next.get(run.id);
-    if (next && end.ok && run.origin === 'chat') extra.next = next;
+    if (next && end.ok) extra.next = next;
     if (end.model) extra.model = end.model;
     // A quiet routine with nothing to tell leaves no message.
     // A quiet routine's failure shows only in the routines panel.
@@ -3131,16 +3131,15 @@ export class MockHub {
       return true;
     }
 
-    // ---- the next steps under a run's answer (bin/board suggest), with the run's own token; a routine's are not shown
+    // ---- the next steps under a run's answer (bin/board suggest), with the run's own token; for a routine's, where else its answer goes
     if ((m = /^\/api\/workspace\/runs\/([^/]+)\/next$/.exec(path)) && method === 'POST') {
       const run = user.chat.runs.get(decodeURIComponent(m[1] ?? ''));
       if (!run) throw new ApiError(404, 'unknown_run', 'No such run');
       if (run.status !== 'running') throw new ApiError(409, 'run_ended', 'This run has ended');
       const { texts } = (await this.body(req, 4096)) as { texts?: unknown };
       if (!Array.isArray(texts) || texts.length < 1 || texts.length > 3 || !texts.every((t) => typeof t === 'string' && t.length > 0 && [...t].length <= 80)) throw new ApiError(400, 'invalid_suggestion', 'one to three texts of at most 80 characters');
-      if (run.origin === 'routine') return (this.json(res, 200, { shown: false, reason: 'routine' }), true);
       user.chat.next.set(run.id, texts as string[]); // a second replaces the first
-      this.json(res, 200, { shown: true });
+      this.json(res, 200, { shown: true, ...(run.origin === 'routine' && user.tellChannels.length > 0 ? { also: user.tellChannels } : {}) });
       return true;
     }
 
