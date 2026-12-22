@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import { LANGUAGES, listStarters, loadStarter, renderStarter, starterExample } from '../render.mjs';
 import { fileProblems, keyboardProblems, layoutProblemsInPage, oneLineProblemsInPage, structureInPage, unlocalizedText } from './checks.mjs';
-import { closeBrowser, NOW, openBoard, sizesFor, TODAY, tokens, until } from './harness.mjs';
+import { BASE_SIZE, closeBrowser, NOW, openBoard, sizesFor, TODAY, tokens, until } from './harness.mjs';
 import { starterNotes } from '../shared.mjs';
 
 const LOCALES = { en: 'en-GB', de: 'de-DE' };
@@ -101,7 +101,7 @@ for (const name of listStarters()) {
                 assert.equal(background, hex(tokens(mode).surface), `${at}: the body is not painted with the board's surface`);
                 // The base size of every tile, and figures of one width throughout.
                 const type = await frame.evaluate(() => [getComputedStyle(document.body).fontSize, [...document.body.querySelectorAll('*')].filter((e) => getComputedStyle(e).fontVariantNumeric !== 'tabular-nums').length]);
-                assert.deepEqual(type, ['13px', 0], `${at}: the body's size, and elements without tabular figures`);
+                assert.deepEqual(type, [BASE_SIZE, 0], `${at}: the body's size, and elements without tabular figures`);
                 assert.deepEqual(await frame.evaluate(layoutProblemsInPage), [], `${at}: layout`);
                 // A frame at most 100 px high: one line, nothing to press.
                 if (size.height <= 100) assert.deepEqual(await frame.evaluate(oneLineProblemsInPage), [], `${at}: one line`);
