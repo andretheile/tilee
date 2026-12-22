@@ -12243,6 +12243,43 @@ pre.routine-change-before {
 }
 
 /*
+ * A step with something to look at beside its words (.first-step-beside: the words, then that). On a
+ * wide card each has its half; on a narrow one there are the words alone.
+ */
+.first-steps-body {
+  container: first-steps / inline-size;
+}
+
+.first-steps .first-steps-list:has(.first-step-beside) {
+  max-width: none;
+}
+
+.first-step-beside > :not(.first-step-words) {
+  display: none;
+}
+
+.first-step-words {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  max-width: 68ch;
+}
+
+@container first-steps (min-width: 860px) {
+  .first-step-beside {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 32px;
+  }
+
+  .first-step-beside > :not(.first-step-words) {
+    display: grid;
+  }
+}
+
+/*
  * A plain list, one step below the other, each under a hairline. Its mark says its state: a check when
  * done, the number in the accent when it is the next, an outlined number when it comes later.
  */
@@ -12326,7 +12363,8 @@ pre.routine-change-before {
   color: color-mix(in srgb, var(--board-success) 75%, var(--board-fg));
 }
 
-.first-step-main > p {
+.first-step-main > p,
+.first-step-words > p {
   color: var(--board-muted);
 }
 
@@ -12366,7 +12404,8 @@ pre.routine-change-before {
   gap: 6px;
 }
 
-.first-step-main p.arrive-ask {
+.first-step-words > p.arrive-ask,
+.arrive-question > p.arrive-ask {
   color: var(--board-fg);
   font-weight: var(--fw-strong);
 }
@@ -12463,6 +12502,58 @@ pre.routine-change-before {
   font-size: var(--fs-m);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+/*
+ * What the suggested tiles look like (ArriveExamples.tsx), on a piece of the board of their own. With a
+ * dashed edge and without a tile's shadow, as they are examples and no tiles of the person's.
+ */
+.arrive-examples {
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px 12px;
+  border-radius: calc(var(--board-radius) * 0.8);
+  background: var(--board-bg);
+}
+
+.arrive-examples-title {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.arrive-examples > ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arrive-example {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 164px;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px dashed color-mix(in srgb, var(--board-muted) 60%, var(--board-border));
+  border-radius: calc(var(--board-radius) * 0.7);
+  background: var(--board-surface);
+}
+
+.arrive-example-name {
+  overflow: hidden;
+  padding: 8px 14px 4px;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arrive-example-cover {
+  position: relative;
+  min-height: 0;
 }
 
 .first-step-examples {

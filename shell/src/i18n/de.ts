@@ -2721,6 +2721,7 @@ export const de = {
   'Show suggestions': 'Vorschläge zeigen',
   Skip: 'Überspringen',
   'Suggested for you': 'Vorschläge für dich',
+  'Examples with made-up data': 'Beispiele mit ausgedachten Daten',
   'Each starts empty, ready for your own entries.': 'Jede startet leer, bereit für deine eigenen Einträge.',
   'Add 1 tile to my board|Add {n} tiles to my board': '1 Kachel zu meinem Board hinzufügen|{n} Kacheln zu meinem Board hinzufügen',
   'Change answers': 'Antworten ändern',

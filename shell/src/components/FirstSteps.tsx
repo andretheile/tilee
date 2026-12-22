@@ -17,7 +17,7 @@
 // name (APP_NAME) in place of "Tilee", and "tile" for what the code calls a widget.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { AGENT_NAMES, type AgentName, type BoardResponse, type WorkspaceSetup } from '@tilee/hub/shared';
+import { AGENT_NAMES, type AgentName, type BoardResponse, type ThemeTokens, type WorkspaceSetup } from '@tilee/hub/shared';
 import { errorSentence, type BoardClient, type ClientState, type FirstStepsPart } from '../client.ts';
 import { firstStepsMark, firstTilesSkipped, keepFirstStepsMark, keepFirstTilesSkipped, type FirstStepsMark } from '../first-steps.ts';
 import { linkTo } from '../hooks.ts';
@@ -225,6 +225,7 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
 
 interface FirstStepsProps {
   board: BoardResponse;
+  tokens: ThemeTokens;
   state: ClientState;
   client: BoardClient;
   card: FirstStepsCard;
@@ -234,7 +235,7 @@ interface FirstStepsProps {
   onBuilder: () => void;
 }
 
-export function FirstSteps({ board, state, client, card, onAgents, onWorkspaceSettings, onBuilder }: FirstStepsProps) {
+export function FirstSteps({ board, tokens, state, client, card, onAgents, onWorkspaceSettings, onBuilder }: FirstStepsProps) {
   const { steps, focus } = card;
   const app = board.appName;
   const headingId = useId();
@@ -328,6 +329,7 @@ export function FirstSteps({ board, state, client, card, onAgents, onWorkspaceSe
               <Step n={1} state={states[0]!} next={next === 0} title={t('Choose your first tiles')}>
                 <SuggestTiles
                   client={client}
+                  tokens={tokens}
                   app={app}
                   workspaceReady={ws.kind === 'ready'}
                   onChoosing={() => setChoosing(true)}
