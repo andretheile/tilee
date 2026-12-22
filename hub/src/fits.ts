@@ -40,7 +40,7 @@ const MOST_MS = 60_000;
 const START_GAP_MS = 200;
 /** Asked for again within this time, with nothing changed, the last check stands. */
 const FRESH_MS = 5_000;
-/** The timer runs at least this often: the clock may have been set, and the admin CLI, another process, may have brought an account's rules back. */
+/** The timer runs at least this often: the clock may have been set, and the admin CLI, another process, may have brought an account's rules back or put others in their place. */
 const LOOK_MS = 10 * 60_000;
 const DAY_MS = 86_400_000;
 /** The hour at which the phone hears of what came into view with the day. */
@@ -164,11 +164,26 @@ export class FitHub {
     this.#wake();
   }
 
-  /** Everyone with rules the hub does not know of yet: their tiles are looked at soon. */
+  /**
+   * Everyone who has rules, as the database has them now: another process may have brought rules, put them
+   * in place of others or taken them away. Whoever is new here, or has a rule nothing was found for yet, is
+   * looked at soon.
+   */
   #findPeople(): void {
     this.#known = this.#now();
+    const found = this.#db.prepare('SELECT user_id AS user, MAX(watched = 1 AND enabled = 1 AND result IS NULL) AS unseen FROM fit_rules GROUP BY user_id').all() as { user: string; unseen: number }[];
+    const users = new Set(found.map(({ user }) => user));
+    for (const user of [...this.#people.keys()]) if (!users.has(user)) this.forget(user);
     let n = 0;
-    for (const { user } of this.#db.prepare('SELECT DISTINCT user_id AS user FROM fit_rules').all() as { user: string }[]) if (!this.#people.has(user)) this.#add(user, n++ * START_GAP_MS);
+    for (const { user, unseen } of found) {
+      const person = this.#people.get(user);
+      if (!person) {
+        this.#add(user, n++ * START_GAP_MS);
+        continue;
+      }
+      Object.assign(person, this.#readsOf(user));
+      if (unseen === 1) this.#soon(user, person, null);
+    }
   }
 
   #add(user: string, afterMs: number): Person {
@@ -330,7 +345,7 @@ export class FitHub {
     return true;
   }
 
-  /** The account is gone, and its rows with it. */
+  /** The person has no rules any more: their account is gone and its rows with it, or another process took them away. */
   forget(user: string): void {
     this.#people.delete(user);
     this.#checked.delete(user);

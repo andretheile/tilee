@@ -249,6 +249,36 @@ describe('when it is checked', () => {
     expect(await shown()).toHaveLength(1);
   });
 
+  it('for rules another process put in place of the ones the hub knows (hub admin import-account --replace), from then on too', async () => {
+    const old = await watched();
+    await store('away', { times: [{ who: 'kim', from: '2027-01-06' }] });
+    await settle();
+    const { db } = world.hub.context.server!;
+    const rule = { say: 'Somebody stands in', each: { tile: 'away', list: 'times', day: 'from', within: 14 }, must: { filled: ['by'] }, gap: '{who} has nobody' };
+    db.prepare('DELETE FROM fit_rules WHERE id = ?').run(old);
+    db.prepare('INSERT INTO fit_rules (id, user_id, rule, tiles, watched, created_at) VALUES (?, ?, ?, ?, 1, ?)').run('f_new1', 'alice', JSON.stringify({ ...rule, must: { filled: ['who'] } }), JSON.stringify([{ tile: 'away', title: 'Who is away', version: 1 }]), new Date(clock).toISOString());
+    await settle(10 * 60_000);
+    await settle();
+    expect(db.prepare('SELECT result FROM fit_rules WHERE id = ?').get('f_new1')).toMatchObject({ result: expect.stringContaining('"looked":1') as string });
+    expect(await lines()).toEqual([]);
+    // A tile only the new rule reads is heard, and the old rule's is not looked at any more.
+    await store('away', { times: [{ who: 'kim', from: '2027-01-06' }, { who: '', from: '2027-01-07' }] });
+    await settle();
+    expect(await shown()).toEqual(['has nobody · 7 Jan']);
+    const before = fits().checks;
+    await store('football', { matches: [] });
+    await settle();
+    // Nothing is checked again while nothing changes, and nothing once the other process took the rules away.
+    await settle(10 * 60_000);
+    await settle();
+    expect(fits().checks).toBe(before);
+    db.prepare('DELETE FROM fit_rules').run();
+    await settle(10 * 60_000);
+    await store('away', { times: [] });
+    await settle();
+    expect([fits().checks, await rules()]).toEqual([before, []]);
+  });
+
   it('when somebody asks for the rules', async () => {
     await watched();
     await store('football', { matches: MATCHES.slice(0, 1) });
