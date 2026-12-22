@@ -12,10 +12,11 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import type { ShellToWidgetMessage, ThemeTokens } from '@tilee/hub/shared';
+import type { ShellToWidgetMessage, ThemeStyle, ThemeTokens } from '@tilee/hub/shared';
 import { guardFrame, ownWidgetVerdict, takeKeyboard } from '../focus-guard.ts';
 import { frameAddress } from '../frame-address.ts';
 import { t, useLanguage } from '../i18n/index.ts';
+import { sendFonts } from '../looks/fonts.ts';
 import { previewAnswerer, type PreviewAnswerer } from '../preview.ts';
 import { CheckIcon, KeyboardIcon, TryIcon } from './icons.tsx';
 
@@ -34,9 +35,10 @@ function onMessage(event: MessageEvent): void {
 /**
  * Answers the messages of one preview frame, and only those whose source is its window: keyed by
  * the frame, never by the name its SDK reports (an entry's widget may be named as one of the
- * viewer's own). Returns what tells it a new theme, and what ends it when the frame goes.
+ * viewer's own). `style` is the look the page shows, whose fonts the frame gets once it is ready.
+ * Returns what tells it a new theme, and what ends it when the frame goes.
  */
-function connectPreview(frame: Window, answerer: PreviewAnswerer, onReady?: () => void): { setTheme: (tokens: ThemeTokens) => void; stop: () => void } {
+function connectPreview(frame: Window, answerer: PreviewAnswerer, style: () => ThemeStyle, onReady: () => void): { setTheme: (tokens: ThemeTokens) => void; stop: () => void } {
   if (!listening) {
     window.addEventListener('message', onMessage);
     listening = true;
@@ -46,14 +48,20 @@ function connectPreview(frame: Window, answerer: PreviewAnswerer, onReady?: () =
     // The document has an opaque origin, so there is no narrower target than '*'.
     for (const message of messages) if (active) frame.postMessage(message, '*');
   };
+  const fonts = () => sendFonts(style(), (message) => post([message]));
   const handler = (raw: unknown) => {
     const wasReady = answerer.ready;
     post(answerer.receive(raw));
-    if (!wasReady && answerer.ready) onReady?.();
+    if (wasReady || !answerer.ready) return;
+    onReady();
+    fonts();
   };
   previews.set(frame, handler);
   return {
-    setTheme: (tokens) => post(answerer.theme(tokens)),
+    setTheme: (tokens) => {
+      post(answerer.theme(tokens));
+      if (answerer.ready) fonts();
+    },
     stop: () => {
       active = false;
       if (previews.get(frame) === handler) previews.delete(frame);
@@ -140,7 +148,7 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
     ready.current = false;
     loads.current = 0;
     const answerer = previewAnswerer({ name: initial.name, example: initial.example, theme: () => tokensRef.current });
-    const connection = connectPreview(frame, answerer, () => (ready.current = true));
+    const connection = connectPreview(frame, answerer, () => tokensRef.current.style, () => (ready.current = true));
     connectionRef.current = connection;
     return () => {
       connectionRef.current = null;

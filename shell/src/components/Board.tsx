@@ -70,7 +70,7 @@ interface BoardProps {
 
 const DEFAULT_SIZE = { w: 4, h: 3 };
 
-/** The gap between two rows of the board, as styles.css has it (`--board-gap`). */
+/** The gap between two rows of the board, as styles.css has it (`--grid-gap`). */
 const ROW_GAP = 16;
 /** What a cover of the page's making needs besides its lines: its bar, its padding and the line "Also: …". */
 const FOLDER_COVER_ROOM = 66;
@@ -122,7 +122,7 @@ function useStandingOrder(places: readonly string[]): (key: string) => number {
 
 /** A length on the wide grid (stackedPlaces) in the grid's own measures, as CSS. */
 function gridLength({ rows, gaps, bars }: GridLength): string {
-  return `calc(${rows} * var(--row) + ${gaps} * var(--board-gap) + ${bars} * var(--bar-row))`;
+  return `calc(${rows} * var(--row) + ${gaps} * var(--grid-gap) + ${bars} * var(--bar-row))`;
 }
 
 /**

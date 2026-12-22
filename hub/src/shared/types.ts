@@ -4798,20 +4798,34 @@ export interface WidgetDataState {
  * changed meanwhile comes back with `code: 'changed'` and the current data, for `board.update` to
  * try again on.
  */
+/** One font file of a look, on its way to a frame. */
+export interface FrameFont {
+  family: string;
+  weight: string;
+  data: ArrayBuffer;
+}
+
 export type ShellToWidgetMessage =
   /**
    * `people` only where the tile knows its people and the person
    * looking is one of them; every other frame's `board:init` has none. `asks` only on a board of the
-   * person's: a page, a public link and a preview have none.
+   * person's: a page, a public link and a preview have none. `look`: the CSS of the board's look for its
+   * tiles (looks.ts), empty for a style without one; apart from `theme`, which the tile's own code
+   * reads.
    */
-  | ({ type: 'board:init'; name: string; theme: ThemeTokens; readOnly: boolean; people?: PeopleState; asks?: FrameAsks } & WidgetDataState)
+  | ({ type: 'board:init'; name: string; theme: ThemeTokens; look: string; readOnly: boolean; people?: PeopleState; asks?: FrameAsks } & WidgetDataState)
   /**
    * `again`: the same data once more, sent to a frame that was given an
    * answer with `stale: true` once its workspace may answer anew, so that its `onData` handlers run and
    * it asks again; the SDK changes nothing of what it holds for it.
    */
   | ({ type: 'board:data'; again?: true } & WidgetDataState)
-  | { type: 'board:theme'; theme: ThemeTokens }
+  | { type: 'board:theme'; theme: ThemeTokens; look: string }
+  /**
+   * The font files of the board's look as bytes. A tile's policy lets it load none
+   * (`font-src data:`); a font made of bytes needs no address. Only for a look that brings fonts.
+   */
+  | { type: 'board:fonts'; fonts: readonly FrameFont[] }
   // `no_gesture`: the write came while the user had not just acted in the widget's frame.
   | ({ type: 'board:set-data-result'; id: number | string; ok: boolean; error?: string; code?: 'changed' | 'no_gesture' } & Partial<WidgetDataState>)
   /**

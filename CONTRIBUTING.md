@@ -36,6 +36,7 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | `pnpm deploy:test` | The deployer (`tools/deploy/deploy`), with stand-ins for Docker, the repository and GitHub's API | Linux: bash 4 or later, git, Python 3, curl, flock, pkill |
 | `pnpm gallery:check`, `pnpm gallery:test` | The starters, the ideas and the copy of the shared gallery; the starters in a browser | Node; Playwright's Chromium for `gallery:test` |
 | `pnpm eval:test` | The benchmark's checks and its table (`eval/`), without a hub | Node |
+| `pnpm looks` | Draws the looks on a sample board and measures contrast and touch sizes, for whoever changes how the page looks; the pictures go to `e2e/looks/out/` | `pnpm build` first, and `pnpm exec playwright install chromium` once |
 | `pnpm e2e` | Builds, then runs every browser test (Playwright, Chromium): local mode, and server mode with the fake runner | `pnpm exec playwright install chromium` once |
 | `pnpm exec playwright test -c e2e/playwright.config.ts <spec>` | One browser test file, after `pnpm build` | As above |
 | `E2E_REAL_RUNNER=1 pnpm exec playwright test -c e2e/playwright.config.ts real-runner` | The real runner against the real hub, without Docker, with stand-in CLIs | `pnpm build && pnpm runner:build` first |

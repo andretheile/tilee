@@ -7,6 +7,8 @@ interface BoardSdkConfig {
   shellOrigin: string;
   theme: import('../shared/theme.ts').ThemeTokenSet;
   pictures?: Record<string, string>;
+  /** The CSS of the board's look for its tiles (shared/looks.ts); absent where the style has none. */
+  look?: string;
   /** The page's language, from the frame's address; absent where the address names none. */
   lang?: 'en' | 'de';
 }

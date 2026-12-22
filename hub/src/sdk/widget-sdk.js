@@ -534,6 +534,30 @@
     });
   }
 
+  /** @param {unknown} css The CSS of the board's look for its tiles; an older board says none, and the tile keeps what it has. */
+  function receiveLook(css) {
+    if (typeof css === 'string' && css !== look.textContent) look.textContent = css;
+  }
+
+  /**
+   * The look's fonts, as bytes: the policy lets a tile load none. One that cannot be made is left
+   * out, and the next font of the stack shows.
+   * @param {unknown} fonts
+   */
+  function receiveFonts(fonts) {
+    if (!Array.isArray(fonts)) return;
+    fonts.forEach(function (font) {
+      var key = font.family + ' ' + font.weight;
+      if (fontsMade[key]) return;
+      try {
+        document.fonts.add(new FontFace(font.family, font.data, { weight: font.weight }));
+        fontsMade[key] = true;
+      } catch (_) {
+        // No such font here.
+      }
+    });
+  }
+
   /** @param {unknown} theme */
   function receiveTheme(theme) {
     if (!theme || typeof theme !== 'object') return;
@@ -1064,6 +1088,13 @@
   base.textContent = BASE_CSS;
   var head = document.head || root;
   head.insertBefore(base, head.firstChild);
+  // The look's own rules after it, in the same layer.
+  var look = document.createElement('style');
+  look.setAttribute('data-board-look', '');
+  look.textContent = config.look || '';
+  head.insertBefore(look, base.nextSibling);
+  /** @type {Record<string, boolean>} */
+  var fontsMade = {};
   // Before the tile's own page is parsed, so that nothing of the other view is ever painted.
   if (VIEW) root.setAttribute('data-view', VIEW);
   applyTheme(state.theme);
@@ -1077,6 +1108,7 @@
         if (state.initialized) return;
         state.initialized = true;
         state.readOnly = message.readOnly === true;
+        receiveLook(message.look);
         receiveTheme(message.theme);
         // Given only where the tile knows its people; listeners hear it after the data.
         if (message.people && typeof message.people === 'object') receivePeople(message.people, true);
@@ -1135,7 +1167,11 @@
         if (state.initialized) receiveData(message);
         break;
       case 'board:theme':
+        receiveLook(message.look);
         receiveTheme(message.theme);
+        break;
+      case 'board:fonts':
+        receiveFonts(message.fonts);
         break;
       case 'board:query-result': {
         var asked = queries.get(message.id);

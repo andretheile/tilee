@@ -193,9 +193,9 @@ test('the switch is in the share dialog of a tile made for it, shared with a lis
   await expect(bobFrame.locator('body')).not.toContainText(alice.handle);
   await expect(bobFrame.locator('body')).not.toContainText(bob.handle);
   // The plain tile, shared with the same list, gets the plain board:init, without its people.
-  await expect(sharedFrame(bob.page, `@${alice.handle}/plain`).locator('#init')).toHaveText('asks,by,byMe,data,name,readOnly,theme,type,updatedAt');
+  await expect(sharedFrame(bob.page, `@${alice.handle}/plain`).locator('#init')).toHaveText('asks,by,byMe,data,look,name,readOnly,theme,type,updatedAt');
   await expect(sharedFrame(bob.page, `@${alice.handle}/plain`).locator('#people')).toHaveText('null');
-  await expect(bobFrame.locator('#init')).toHaveText('asks,by,byMe,data,name,people,readOnly,theme,type,updatedAt');
+  await expect(bobFrame.locator('#init')).toHaveText('asks,by,byMe,data,look,name,people,readOnly,theme,type,updatedAt');
 
   expect(await apiCall(alice.page, server, 'PUT', '/api/shares/chores', { lists: [{ id: list, access: 'edit' }], instance: false, people: false })).toBe(200);
   await expect(bobFrame.locator('#people')).toHaveText('null', { timeout: 10_000 });

@@ -2,6 +2,7 @@
 // serves it (the SDK put in, the same policy), framed by a page of the board's origin. Without
 // Playwright's Chromium it is skipped.
 
+import fs from 'node:fs';
 import { chromium, type Browser, type Frame } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { injectSdk, sdkScriptTag } from '../src/sdk.ts';
@@ -23,7 +24,7 @@ afterAll(async () => {
 });
 
 /** The frame of a tile whose page is `html`, as the board shows it, in `view` when one is told. */
-async function tile(html: string, view?: string): Promise<Frame> {
+async function tile(html: string, view?: string, look?: string): Promise<Frame> {
   const page = await browser!.newPage();
   const hash = view ? `#view=${view}` : '';
   await page.route(`${BOARD}/`, (route) => route.fulfill({ contentType: 'text/html', body: `<!doctype html><iframe src="${TILES}/w/plain${hash}" sandbox="allow-scripts allow-forms" width="400" height="300"></iframe>` }));
@@ -31,7 +32,7 @@ async function tile(html: string, view?: string): Promise<Frame> {
     route.fulfill({
       contentType: 'text/html',
       headers: { 'Content-Security-Policy': widgetCsp(BOARD, TILES) },
-      body: injectSdk(html, sdkScriptTag({ name: 'plain', shellOrigin: BOARD, theme: tokens })),
+      body: injectSdk(html, sdkScriptTag({ name: 'plain', shellOrigin: BOARD, theme: tokens }).replace('({"name":"plain"', `({${look ? `"look":${JSON.stringify(look)},` : ''}"name":"plain"`)),
     }),
   );
   await page.goto(`${BOARD}/`);
@@ -81,6 +82,56 @@ describe('the base a tile gets', () => {
     );
     expect(await computed(frame, [['body', 'font-size'], ['.t-chip', 'font-size'], ['.t-button', 'border-radius']])).toEqual(['15px', '20px', '2px']);
     await frame.page().close();
+  });
+});
+
+describe('the look a tile is drawn in', () => {
+  const page =
+    '<!doctype html><html><head><meta charset="utf-8"><style>.own { border-radius: 2px; }</style></head>' +
+    '<body><span class="t-chip">3</span><span class="t-chip own">4</span><span id="word" style="font: 40px \'Example Mono\', serif">iiiiWWWW</span><p id="ready"></p></body></html>';
+  const look = '@layer board { .t-chip { border-radius: 5px; } }';
+  const corners = (frame: Frame) => computed(frame, [['.t-chip', 'border-radius'], ['.own', 'border-radius']]);
+  /** What the board's page posts to its frame. */
+  const post = (frame: Frame, message: object) => frame.page().evaluate(`document.querySelector('iframe').contentWindow.postMessage(${JSON.stringify(message)}, '*')`);
+
+  it('comes after the base and before the tile\'s own rules, and goes with the next look', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const frame = await tile(page, undefined, look);
+    expect(await corners(frame)).toEqual(['5px', '2px']);
+    await post(frame, { type: 'board:theme', theme: tokens.dark, look: '@layer board { .t-chip { border-radius: 0; } }' });
+    await expect.poll(() => corners(frame)).toEqual(['0px', '2px']);
+    // An older page of the board says nothing of a look: the tile keeps the one it has.
+    await post(frame, { type: 'board:theme', theme: { ...tokens.dark, fg: '#123456' } });
+    await expect.poll(() => computed(frame, [['html', '--board-fg']])).toEqual(['#123456']);
+    expect(await corners(frame)).toEqual(['0px', '2px']);
+    await post(frame, { type: 'board:theme', theme: tokens.light, look: '' });
+    await expect.poll(() => corners(frame)).toEqual(['999px', '2px']);
+    await frame.page().close();
+  });
+
+  it('gets its fonts as bytes, which the policy lets it load from nowhere; without them, or with a broken one, the next font shows', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const width = (frame: Frame) => frame.evaluate('document.getElementById("word").offsetWidth') as Promise<number>;
+    const send = (frame: Frame, bytes: number[]) =>
+      frame.page().evaluate(
+        `document.querySelector('iframe').contentWindow.postMessage({ type: 'board:fonts', fonts: [{ family: 'Example Mono', weight: '100 800', data: new Uint8Array(${JSON.stringify(bytes)}).buffer }] }, '*')`,
+      );
+    const file = [...fs.readFileSync(new URL('../../shell/src/fonts/jetbrains-mono-latin.woff2', import.meta.url))];
+
+    const frame = await tile(page);
+    const without = await width(frame);
+    await send(frame, file);
+    // A fixed width for every letter: 8 of 24 pixels.
+    await expect.poll(() => width(frame)).toBe(192);
+    expect(without).not.toBe(192);
+    await frame.page().close();
+
+    const other = await tile(page);
+    await send(other, [1, 2, 3]);
+    await post(other, { type: 'board:theme', theme: tokens.dark, look });
+    await expect.poll(() => corners(other)).toEqual(['5px', '2px']);
+    expect(await width(other)).toBe(without);
+    await other.page().close();
   });
 });
 

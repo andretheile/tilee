@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { MARK_FRAME_BURST, MARK_FRAME_GAP_MS, MARK_FRAME_WINDOW_MS, nowLinesOf, type FrameAsks, type PeopleState, type QueryAnswer, type ShellToWidgetMessage, type ThemeTokens, type TileAskRequest, type WidgetDataState } from '@tilee/hub/shared';
+import { MARK_FRAME_BURST, MARK_FRAME_GAP_MS, MARK_FRAME_WINDOW_MS, nowLinesOf, tileLook, type FrameAsks, type PeopleState, type QueryAnswer, type ShellToWidgetMessage, type ThemeTokens, type TileAskRequest, type WidgetDataState } from '@tilee/hub/shared';
 import { ChangedError, HubError, type DataEntry, type DataSource, type WriteHow } from '../client.ts';
 import { cameInByItself, guardFrame, ownWidgetVerdict, pressedToUse, takeKeyboard, type Evidence, type Verdict } from '../focus-guard.ts';
 import { useLabelClear } from '../float-clear.ts';
 import { frameAddress } from '../frame-address.ts';
 import { actedIn, keyFrom, openWidgetLink, pressedOn, registerFrame } from '../frames.ts';
 import { t, useLanguage } from '../i18n/index.ts';
+import { sendFonts } from '../looks/fonts.ts';
 import { KeyboardIcon } from './icons.tsx';
 
 export type TileView = 'cover' | 'open';
@@ -371,8 +372,10 @@ function WidgetDocument({
           // looking is one of them; every other frame's board:init carries no people.
           void Promise.all([source.ensureData(dataKey), knowsPeople && source.ensurePeople ? source.ensurePeople(dataKey) : Promise.resolve(null)]).then(([entry, known]) => {
             given = known;
-            post({ type: 'board:init', name, theme: tokensRef.current, readOnly, ...stateOf(entry, who()), ...(known ? { people: known } : {}), ...(asksRef.current ? { asks: asksRef.current } : {}) });
+            const { style } = tokensRef.current;
+            post({ type: 'board:init', name, theme: tokensRef.current, look: tileLook(style), readOnly, ...stateOf(entry, who()), ...(known ? { people: known } : {}), ...(asksRef.current ? { asks: asksRef.current } : {}) });
             initialized.current = true;
+            sendFonts(style, post);
           });
           break;
         case 'board:mark': {
@@ -613,9 +616,13 @@ function WidgetDocument({
 
   useEffect(() => {
     if (tokensRef.current === tokens) return;
+    const styleBefore = tokensRef.current.style;
     tokensRef.current = tokens;
     const frame = ref.current?.contentWindow;
-    if (frame && initialized.current) frame.postMessage({ type: 'board:theme', theme: tokens } satisfies ShellToWidgetMessage, '*');
+    if (!frame || !initialized.current) return;
+    const post = (message: ShellToWidgetMessage) => frame.postMessage(message, '*');
+    post({ type: 'board:theme', theme: tokens, look: tileLook(tokens.style) });
+    if (tokens.style !== styleBefore) sendFonts(tokens.style, post);
   }, [tokens]);
 
   // Its open questions anew, only when what this frame is told of them changed.
