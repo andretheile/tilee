@@ -397,7 +397,8 @@ export class Runner {
     this.scriptEnv = opts.scriptEnv ?? process.env;
     // A changed secret is reported, and both snapshots are checked again: a widget file that holds a
     // value is left out of them.
-    this.store?.onChange(() => {
+    this.store?.onChange((names) => {
+      this.scheduler.secretsChanged(names);
       this.uploads.mark('secrets');
       this.uploads.mark('draft');
       this.uploads.mark('published');

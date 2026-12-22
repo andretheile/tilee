@@ -67,6 +67,10 @@ interface Entry {
   queued: boolean;
   running: ScriptHandle | null;
   waiters: Array<(result: RunResult) => void>;
+  /** A secret it declares changed since the run that is going began. */
+  outdated: boolean;
+  /** Those who asked for a run since then: the next run answers them. */
+  nextWaiters: Array<(result: RunResult) => void>;
 }
 
 interface SchedulerOptions {
@@ -180,7 +184,7 @@ export class RefreshScheduler {
           if (!current.running) this.release(current, entry.error);
         }
       } else {
-        this.entries.set(name, { entry, nextRun: next, queued: false, running: null, waiters: [] });
+        this.entries.set(name, { entry, nextRun: next, queued: false, running: null, waiters: [], outdated: false, nextWaiters: [] });
       }
     }
     if (changed) {
@@ -337,16 +341,19 @@ export class RefreshScheduler {
 
   /** Answers everyone waiting for a run that will not happen. */
   private release(entry: Entry, message: string): void {
-    for (const resolve of entry.waiters.splice(0)) resolve({ ok: false, message });
+    for (const resolve of [...entry.waiters.splice(0), ...entry.nextWaiters.splice(0)]) resolve({ ok: false, message });
   }
 
-  /** Runs a widget's script now (a `refresh` trigger). Joins a run that is already going. */
+  /**
+   * Runs a widget's script now (a `refresh` trigger). Joins a run that is already going, unless a
+   * secret it declares changed since that one began: then it runs once more after it.
+   */
   runNow(name: string): Promise<RunResult> {
     const entry = this.entries.get(name);
     if (this.stopped) return Promise.resolve({ ok: false, message: 'the runner is shutting down' });
     if (!entry) return Promise.resolve({ ok: false, message: `widget "${name}" has no refresh script` });
     if (isProblem(entry.entry)) return Promise.resolve({ ok: false, message: entry.entry.error });
-    const result = new Promise<RunResult>((resolve) => entry.waiters.push(resolve));
+    const result = new Promise<RunResult>((resolve) => (entry.running && entry.outdated ? entry.nextWaiters : entry.waiters).push(resolve));
     if (!entry.running) {
       if (entry.queued) this.unqueue(name, entry);
       entry.queued = true;
@@ -354,6 +361,13 @@ export class RefreshScheduler {
       this.pump();
     }
     return result;
+  }
+
+  /** The values of these secrets changed, whoever stored them: a run that is going may have the ones from before. */
+  secretsChanged(names: readonly string[]): void {
+    for (const entry of this.entries.values()) {
+      if (entry.running && !isProblem(entry.entry) && entry.entry.secrets.some((s) => names.includes(s))) entry.outdated = true;
+    }
   }
 
   /**
@@ -466,6 +480,7 @@ export class RefreshScheduler {
     const store = this.opts.secrets;
     const startedAt = Date.now();
     this.running += 1;
+    entry.outdated = false;
     if (this.retries.has(name)) this.retries.set(name, 'running');
     let timedOut = false;
     let stopRequested = false;
@@ -570,6 +585,15 @@ export class RefreshScheduler {
         : { ok, message, ...(messageSaid ? { messageSaid } : {}) };
       const waiters = entry.waiters.splice(0);
       for (const resolve of waiters) resolve(answer);
+      if (entry.nextWaiters.length) {
+        if (this.stopped) this.release(entry, 'the runner is shutting down');
+        else if (this.entries.get(name) !== entry || isProblem(entry.entry)) this.release(entry, `widget "${name}" no longer has a refresh script`);
+        else {
+          entry.waiters.push(...entry.nextWaiters.splice(0));
+          entry.queued = true;
+          this.queue.unshift(name);
+        }
+      }
       if (this.stopped) return exit;
       this.opts.onStatus();
       this.tick();
