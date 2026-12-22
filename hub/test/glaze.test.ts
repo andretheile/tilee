@@ -1,13 +1,13 @@
 // What the glazed look adds to a board besides its CSS: tones made of the accent (shared/looks/tones.ts),
 // the day as a rectangle of the grid and the free places around the tiles (shell/src/layout.ts), the
-// pattern from the board's name (shell/src/looks/ornament.ts), and which tiles are about today
+// patterns, the one from the board's name first (shell/src/looks/ornament.ts), and which tiles are about today
 // (shell/src/today.ts).
 
 import { describe, expect, it } from 'vitest';
 import { besideDay, openPlaces, wholeRows, type Rect } from '../../shell/src/layout.ts';
-import { MOTIFS, ornament } from '../../shell/src/looks/ornament.ts';
+import { MOTIFS, ornament, patternOf, type OrnamentTile } from '../../shell/src/looks/ornament.ts';
 import { tilesDueToday } from '../../shell/src/today.ts';
-import { stackedPlaces } from '../src/shared/types.ts';
+import { stackedPlaces, THEME_PATTERNS } from '../src/shared/types.ts';
 import { dueTokens, folderTokens, lookTones } from '../src/shared/looks/tones.ts';
 import { contrastRatio, resolveTheme, themeBase } from '../src/shared/theme.ts';
 import type { NowLine, PinnedEntry } from '../src/shared/types.ts';
@@ -102,11 +102,39 @@ describe('the pattern of a board\'s name', () => {
     for (let y = -1; y < 40; y++) {
       for (let x = 0; x < 12; x++) {
         const { motif, colours } = at(x, y);
-        expect(MOTIFS[motif]).toBeDefined();
+        expect(MOTIFS[motif!]).toBeDefined();
         expect(colours[0]).not.toBe(colours[1]);
       }
     }
   });
+});
+
+describe('the patterns to choose from', () => {
+  const row = (at: (x: number, y: number) => OrnamentTile, y: number, from = 0, to = 12) => Array.from({ length: to - from }, (_, i) => at(from + i, y));
+
+  it('are the board\'s own unless another one is chosen, and none in a look without', () => {
+    expect(row(patternOf('name', 'Our home')!, -1)).toEqual(row(ornament('Our home'), -1));
+    for (const mosaic of ['none', undefined] as const) expect(patternOf(mosaic, 'Our home')).toBeNull();
+  });
+
+  for (const pattern of THEME_PATTERNS.filter((name) => name !== 'none')) {
+    it(`${pattern}: the same for every name, a tile for every place, and all of its colours in the bar`, () => {
+      const at = patternOf(pattern, 'Our home')!;
+      for (let y = -1; y < 40; y++) {
+        expect(row(at, y)).toEqual(row(patternOf(pattern, 'Zuhause')!, y));
+        for (const { motif, colours } of row(at, y)) {
+          if (motif !== null) expect(MOTIFS[motif]).toBeDefined();
+          expect([...colours].sort()).toEqual([0, 1, 2]);
+        }
+        // It repeats within the grid, so it goes on from one free place to the next.
+        expect(row(at, y, 0, 4)).toEqual(row(at, y, 4, 8));
+      }
+      // The bar shows six tiles from the fourth column: the glaze and the white are both among them.
+      const bar = row(at, -1, 3, 9);
+      const shown = new Set(bar.flatMap(({ motif, colours }) => (motif === null ? [colours[0]] : colours)));
+      expect([...shown]).toEqual(expect.arrayContaining([0, 2]));
+    });
+  }
 });
 
 describe('the tiles that are about today', () => {

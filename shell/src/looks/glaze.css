@@ -93,21 +93,26 @@
   pointer-events: none;
 }
 
-:root[data-style='glaze'] .ornament > svg {
+:root[data-style='glaze'] .ornament > * {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-:root[data-style='glaze'] .ornament > svg[data-ground='0'] {
+/* Without a pattern the free places are plain tiles, as the wall is beside and under the board's tiles. */
+:root[data-style='glaze'] .ornament[data-plain] > * {
+  background: var(--plain);
+}
+
+:root[data-style='glaze'] .ornament > [data-ground='0'] {
   background: var(--day);
 }
 
-:root[data-style='glaze'] .ornament > svg[data-ground='1'] {
+:root[data-style='glaze'] .ornament > [data-ground='1'] {
   background: var(--glaze-half);
 }
 
-:root[data-style='glaze'] .ornament > svg[data-ground='2'] {
+:root[data-style='glaze'] .ornament > [data-ground='2'] {
   background: var(--glaze-white);
 }
 
@@ -281,6 +286,11 @@
   background: var(--grout);
 }
 
+/* Without a pattern the name has its room; a phone's bar is then its first row alone. */
+:root[data-style='glaze'] .board-bar:not(:has(> .ornament)) > .topbar-heading {
+  grid-column: 1 / span 9;
+}
+
 /* With the chat beside the board the pattern gives its room to the two other plates. */
 @media (min-width: 721px) {
   :root[data-style='glaze'] .arrange-bar {
@@ -304,6 +314,10 @@
 @media (min-width: 721px) and (max-width: 1099px) {
   :root[data-style='glaze'] .page:not([data-chat-open]) .board-bar > .topbar-heading {
     grid-column: 1 / span 5;
+  }
+
+  :root[data-style='glaze'] .page:not([data-chat-open]) .board-bar:not(:has(> .ornament)) > .topbar-heading {
+    grid-column: 1 / span 8;
   }
 
   :root[data-style='glaze'] .page:not([data-chat-open]) .board-bar > .ornament {
@@ -822,7 +836,13 @@
     height: auto;
   }
 
-  :root[data-style='glaze'] .board-bar > .topbar-heading {
+  :root[data-style='glaze'] .board-bar:not(:has(> .ornament)),
+  :root[data-style='glaze'] .board-bar[data-scrolled]:not(:has(> .ornament)) {
+    grid-template-rows: minmax(66px, auto);
+  }
+
+  :root[data-style='glaze'] .board-bar > .topbar-heading,
+  :root[data-style='glaze'] .board-bar:not(:has(> .ornament)) > .topbar-heading {
     grid-column: 1;
     grid-row: 1;
     padding: 0 0 0 16px;
@@ -960,4 +980,18 @@
     radial-gradient(circle farthest-side at 0 100%, var(--day) 99%, transparent) 0 0 / 50% 100% no-repeat,
     radial-gradient(circle farthest-side at 100% 0, var(--day) 99%, transparent) 100% 0 / 50% 100% no-repeat,
     linear-gradient(90deg, var(--glaze-white) calc(50% - 1px), var(--grout) 0 calc(50% + 1px), var(--glaze-half) 0);
+}
+
+/* A pattern to choose in the settings: a small piece of the wall, in the board's own colours. */
+.style-sample.style-pattern {
+  --grid-gap: 1px;
+  display: block;
+  height: auto;
+  padding: 0;
+  border-color: var(--grout);
+  background: var(--grout);
+}
+
+:root[data-style='glaze'] .style-pattern > .ornament {
+  aspect-ratio: 2;
 }

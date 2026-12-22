@@ -25,7 +25,7 @@ import {
   worstTileColour,
   type ThemeTokens,
 } from '../src/shared/theme.ts';
-import { THEME_PALETTES, THEME_STYLES, THEME_VARIANTS, type Problem, type ThemeFile, type ThemePalette, type ThemeStyle, type ThemeVariant } from '../src/shared/types.ts';
+import { THEME_PALETTES, THEME_PATTERNS, THEME_STYLES, THEME_VARIANTS, type Problem, type ThemeFile, type ThemePalette, type ThemeStyle, type ThemeVariant } from '../src/shared/types.ts';
 import { checkThemeBody, validateTheme } from '../src/validate.ts';
 
 /** Accents people pick, and the hard ones: pure yellow, pure blue, white, black, grey. */
@@ -452,8 +452,8 @@ describe('styles, colour plates, fonts and sizes', () => {
       expect(JSON.stringify(set)).not.toContain('palette');
       if (palette) expect(JSON.stringify(set)).not.toContain(`"${palette}"`);
     }
-    // The name of a variant is one more, where the board has one; where Today and the chat are is none.
-    const adjusted: ThemeFile = { ...DEFAULT_THEME, variant: 'paper', today: 'card', chat: 'float' };
+    // The name of a variant is one more, where the board has one; where Today and the chat are is none, nor is the pattern.
+    const adjusted: ThemeFile = { ...DEFAULT_THEME, variant: 'paper', today: 'card', chat: 'float', pattern: 'none' };
     expect(Object.keys(resolveTheme(adjusted, false)).sort()).toEqual([...fields, 'variant'].sort());
   });
 
@@ -606,7 +606,7 @@ describe('the variants of a look', () => {
     }
   });
 
-  it('are checked with their look; the places of Today and the chat are two names each', () => {
+  it('are checked with their look; the places of Today and the chat are two names each, the pattern is one of five', () => {
     const read = (raw: unknown) => {
       const problems: Problem[] = [];
       return { theme: validateTheme(raw, problems), problems: problems.map((p) => p.message) };
@@ -619,7 +619,10 @@ describe('the variants of a look', () => {
     expect(read({ style: 'day', variant: '#ff0000' }).problems.join()).toMatch(/^variant must be "calm", .* or "blue"; using the style's own$/);
     expect(read({ today: 'left' }).problems).toEqual(['today must be "headline" or "card"; using the style\'s own']);
     expect(read({ chat: 'top' }).problems).toEqual(['chat must be "bar" or "float"; using the style\'s own']);
+    for (const pattern of THEME_PATTERNS) expect(read({ style: 'glaze', pattern })).toEqual({ theme: { ...themeBase('glaze'), pattern }, problems: [] });
+    expect(read({ style: 'glaze', pattern: 'stripes' })).toEqual({ theme: themeBase('glaze'), problems: ['pattern must be "arches", "leaves", "diamonds", "checks" or "none"; using the style\'s own'] });
     // The board page's own change is refused as a whole.
+    expect(checkThemeBody({ ...themeBase('glaze'), pattern: 'name' })).toMatchObject({ ok: false });
     expect(checkThemeBody({ ...DEFAULT_THEME, variant: 'paper', today: 'card' })).toEqual({ ok: true, theme: { ...DEFAULT_THEME, variant: 'paper', today: 'card' } });
     expect(checkThemeBody({ ...DEFAULT_THEME, variant: 'mint' })).toMatchObject({ ok: false });
   });
