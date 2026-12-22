@@ -56,7 +56,6 @@ function png(r, g, b, width = 64, height = 48) {
 
 // ---------------------------------------------------------------- a stand-in for Apple's services
 
-const PHOTO_HOST = /^cvws(-h2)?\.icloud-content\.com$/;
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 
 /** An album's photos: `n` of them, one a day from 1 January 2025 on, added in that order. */
@@ -129,7 +128,7 @@ function apple(state) {
     if (url.pathname.endsWith('/webasseturls')) {
       return json({ items: Object.fromEntries(body.photoGuids.flatMap((guid) => ['small', 'large'].map((s) => [`${s}-${guid}`, { url_location: 'cvws.icloud-content.com', url_path: `/${guid}/${s}.JPG?o=x` }]))) });
     }
-    if (PHOTO_HOST.test(url.hostname)) return new Response(png(10, 20, 30));
+    if (url.hostname === 'cvws.icloud-content.com') return new Response(png(10, 20, 30));
     return new Response('', { status: 500 });
   };
 }
@@ -188,10 +187,10 @@ describe('the photos script reads an album', () => {
     const [first] = read.photos;
     assert.match(first.id, /^[0-9a-f]{12}$/);
     assert.equal(new Date(first.taken).toISOString(), '2025-01-02T11:00:00.000Z');
-    assert.equal((await read.urls([first])).get(first.id), 'https://cvws-h2.icloud-content.com/PHOTO-1/resJPEGMed/photo.jpg?o=x');
+    assert.equal((await read.urls([first])).get(first.id), 'https://cvws.icloud-content.com/PHOTO-1/resJPEGMed/photo.jpg?o=x');
     // A small JPEG comes as it is; a caption is read, and cleaned.
     const [, second] = read.photos;
-    assert.equal((await read.urls([second])).get(second.id), 'https://cvws-h2.icloud-content.com/PHOTO-2/resOriginal/photo.jpg?o=x');
+    assert.equal((await read.urls([second])).get(second.id), 'https://cvws.icloud-content.com/PHOTO-2/resOriginal/photo.jpg?o=x');
     assert.deepEqual([first.caption, second.caption], ['', 'Grandma on the böat']);
     // The rest goes to the partition the answer named, with the token it gave: the first page, then ten at once.
     assert.deepEqual(state.calls.map((c) => `${c.host} ${c.path.split('/').slice(-3).join('/')}`), ['ckdatabasews.icloud.com public/records/resolve', ...Array(11).fill('p42-ckdatabasews.icloud.com shared/records/query')]);
@@ -344,7 +343,7 @@ describe('the photos script keeps the tile in line with its album', () => {
     assert.ok(!(gone in t.data.kept));
     // With new ones in its place: blank first, whatever the new ones do.
     const next = t.data.photos[0].key;
-    await t.sync(NEW_LINK, { photos: [...album(3, 6), ...album(5).slice(3)], answer: (url) => (PHOTO_HOST.test(url.hostname) ? new Response('', { status: 500 }) : null) }, T0 + 2 * HOUR);
+    await t.sync(NEW_LINK, { photos: [...album(3, 6), ...album(5).slice(3)], answer: (url) => (url.hostname === 'cvws.icloud-content.com' ? new Response('', { status: 500 }) : null) }, T0 + 2 * HOUR);
     assert.equal(t.pictures.get(next), null);
     assert.deepEqual(t.photos(), t.shown());
   });
@@ -427,7 +426,7 @@ describe('the photos script keeps the tile in line with its album', () => {
     assert.equal(full.data.album.problem.code, 'no_room');
     assert.equal(full.data.photos.length, 2);
     const none = tile();
-    await none.sync(NEW_LINK, { photos: album(2), answer: (url) => (PHOTO_HOST.test(url.hostname) ? new Response('<html>not a picture') : null) });
+    await none.sync(NEW_LINK, { photos: album(2), answer: (url) => (url.hostname === 'cvws.icloud-content.com' ? new Response('<html>not a picture') : null) });
     assert.equal(none.data.album.problem.code, 'no_photo');
   });
 

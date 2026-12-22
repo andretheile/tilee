@@ -17,7 +17,7 @@
 // and says that it could not read the album.
 //
 // Requests go to Apple's hosts only (apiHost and photoHost below; the photos come from
-// https://cvws.icloud-content.com and https://cvws-h2.icloud-content.com), https only, no redirect followed, each answer bounded in size
+// https://cvws.icloud-content.com), https only, no redirect followed, each answer bounded in size
 // and time. The photos pass through this script's memory and its
 // temporary folder, which goes with the run; the hub draws each anew from its pixels, so that place
 // and camera (EXIF) are not kept.
@@ -333,7 +333,10 @@ const textOf = (value) => (typeof value === 'string' ? Buffer.from(value, 'base6
 
 const isVideo = (master) => /movie|video|mpeg|quicktime/i.test(String(master.itemType?.value ?? ''));
 
-/** The versions of a record that a browser shows: its JPEGs, and its original when it is a JPEG or a PNG. */
+/**
+ * The versions of a record that a browser shows: its JPEGs, and its original when it is a JPEG or a
+ * PNG. Apple names its host for HTTP/2 (cvws-h2), which fetch here does not speak; cvws serves the same.
+ */
 function versionsOf(fields) {
   const versions = [];
   for (const [key, field] of Object.entries(fields)) {
@@ -341,7 +344,7 @@ function versionsOf(fields) {
     const url = field?.value?.downloadURL;
     if (!m || typeof url !== 'string') continue;
     if (m[1] === 'resOriginal' && !/^public\.(jpeg|png)$/.test(String(fields.resOriginalFileType?.value ?? fields.itemType?.value ?? ''))) continue;
-    versions.push({ w: number(fields[`${m[1]}Width`]?.value), h: number(fields[`${m[1]}Height`]?.value), size: number(field.value.size), url: url.replace('${f}', 'photo.jpg') });
+    versions.push({ w: number(fields[`${m[1]}Width`]?.value), h: number(fields[`${m[1]}Height`]?.value), size: number(field.value.size), url: url.replace('${f}', 'photo.jpg').replace(/^https:\/\/cvws-h2\./, 'https://cvws.') });
   }
   return versions;
 }
