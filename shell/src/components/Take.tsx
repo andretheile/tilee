@@ -75,11 +75,13 @@ export function outcomeText(outcome: TriggerOutcome): string {
 }
 
 /**
- * Who wrote the tile's page, said wherever another person's widget comes onto the person's board: a take of their
- * entry, and putting their shared widget on one's board.
+ * Whose tile it is, said wherever another person's widget comes onto the person's board: a take of their
+ * entry, an update of it, and putting their shared widget on one's board. "Comes from", not "made by":
+ * they may have taken it from somebody else. "May see": a tile's page can pass on what is typed into it,
+ * and what an editor writes into a shared tile is its owner's data.
  */
 export function othersPageSentence(name: string): string {
-  return t('{name} wrote this tile’s page, and a tile’s page can pass on what you put into it.', { name });
+  return t('This tile comes from {name}, who may see what you type into it. Only add it if you trust them.', { name });
 }
 
 /**
@@ -88,8 +90,8 @@ export function othersPageSentence(name: string): string {
  */
 export function outsidePageSentence(credit: string): string {
   return credit
-    ? t('{name}, outside this server, wrote this tile’s page, and a tile’s page can pass on what you put into it.', { name: credit })
-    : t('Someone outside this server wrote this tile’s page, and a tile’s page can pass on what you put into it.');
+    ? t('This tile comes from {name}, outside this server, who may see what you type into it. Only add it if you trust them.', { name: credit })
+    : t('This tile comes from someone outside this server, who may see what you type into it. Only add it if you trust them.');
 }
 
 /**

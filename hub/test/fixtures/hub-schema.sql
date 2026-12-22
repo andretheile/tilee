@@ -1,4 +1,4 @@
--- user_version 67
+-- user_version 68
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -111,6 +111,9 @@ CREATE INDEX people_answers_by_person ON people_answers (person_id);
 -- index people_marks_by_person on people_marks
 CREATE INDEX people_marks_by_person ON people_marks (person_id);
 
+-- index person_shares_by_person on person_shares
+CREATE INDEX person_shares_by_person ON person_shares (person_id);
+
 -- index project_requests_user on project_requests
 CREATE INDEX project_requests_user ON project_requests (user_id, status, requested_at);
 
@@ -140,6 +143,9 @@ CREATE INDEX sessions_by_user ON sessions (user_id);
 
 -- index share_log_by_owner on share_log
 CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
+
+-- index shared_titles_by_owner on shared_titles
+CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 
 -- index sqlite_autoindex_account_addresses_1 on account_addresses
 
@@ -285,6 +291,8 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 
 -- index sqlite_autoindex_people_switches_1 on people_switches
 
+-- index sqlite_autoindex_person_shares_1 on person_shares
+
 -- index sqlite_autoindex_playbook_consents_1 on playbook_consents
 
 -- index sqlite_autoindex_project_requests_1 on project_requests
@@ -332,6 +340,8 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_separate_users_1 on separate_users
 
 -- index sqlite_autoindex_sessions_1 on sessions
+
+-- index sqlite_autoindex_shared_titles_1 on shared_titles
 
 -- index sqlite_autoindex_taken_playbooks_1 on taken_playbooks
 
@@ -1235,6 +1245,17 @@ CREATE TABLE people_switches (
     PRIMARY KEY (owner_id, widget)
   ) STRICT;
 
+-- table person_shares on person_shares
+CREATE TABLE person_shares (
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    access    TEXT NOT NULL CHECK (access IN ('view', 'edit')),
+    shared_at TEXT NOT NULL,
+    PRIMARY KEY (owner_id, widget, person_id),
+    CHECK (person_id <> owner_id)
+  ) STRICT;
+
 -- table playbook_consents on playbook_consents
 CREATE TABLE playbook_consents (
     user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -1459,6 +1480,15 @@ CREATE TABLE share_log (
     widget   TEXT NOT NULL,
     change   TEXT NOT NULL,
     said     TEXT
+  ) STRICT;
+
+-- table shared_titles on shared_titles
+CREATE TABLE shared_titles (
+    viewer_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    title     TEXT NOT NULL,
+    PRIMARY KEY (viewer_id, owner_id, widget)
   ) STRICT;
 
 -- table sqlite_sequence on sqlite_sequence

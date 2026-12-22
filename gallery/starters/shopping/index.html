@@ -59,6 +59,10 @@
 
   body.read-only .add, body.read-only .del, body.read-only .link, body.read-only .again { display: none; }
   body.read-only .item { cursor: default; }
+  body.read-only .item:hover { background: none; }
+  /* Only to look at: a dot for what is open, a tick for what is done, and no box that asks for a press. */
+  body.read-only .box { border-color: transparent; background: radial-gradient(circle, var(--board-muted) 2.5px, transparent 3px); color: var(--board-accent); }
+  body.read-only .done .box { background: none; }
 
   @media (max-height: 260px) { .again, .by { display: none; } }
   @media (max-height: 170px) { body:not(.blank) .add, .empty span, .empty svg, .more { display: none; } }

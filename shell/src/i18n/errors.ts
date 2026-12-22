@@ -90,7 +90,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   not_owner: () => t('Only the owner can remove managers or delete this page account.'),
   workspace_still_listed: () => t('A provisioner still reports this workspace on its machine. It can be marked removed once its report no longer names it.'),
   unknown_page_account: () => t('You manage no page account with this handle.'),
-  unknown_user: () => t('There is nobody with this handle here.'),
+  unknown_user: () => t('Nobody here has that handle. Ask them for it: it starts with @.'),
   onboarding_done: () => t('The first visit is over already.'),
   // Publishing.
   source_exists: () => t('There is a source of this name already: end it first, or choose another name.'),
@@ -192,6 +192,9 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   too_many_tile_chats: () => t('You have as many tile chats as you can have. Remove one to start another.'),
   too_many_lists: () => t('You have as many lists as you can have.'),
   own_list: () => t('You always see your own tiles; add other people to your lists.'),
+  own_tile: () => t('You always see your own tiles; share them with other people.'),
+  too_many_persons: () => t('A tile can be shared with at most 50 people one by one. Make a list of them instead.'),
+  too_many_handles: () => t('That was many handles nobody has here. Try again in an hour.'),
   not_published: () => t('This tile is not in your published board yet. It can be shared once your agent has committed it.'),
   pages_off: () => t('This server has no pages.'),
   site_page_only: () => t('A site is shown to others only on your page, at its own address. Put it on your page instead.'),
