@@ -623,6 +623,116 @@
   line-height: 1.55;
 }
 
+/*
+ * The small board under the sentence (SampleBoard.tsx): its day and three tiles, still, on a piece of
+ * the board, drawn with what the board and its tiles are drawn with, so that it follows the look.
+ */
+.sample-board {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--board-border);
+  border-radius: calc(min(var(--board-radius), 16px) + 2px);
+  background: var(--board-bg);
+  color: var(--board-fg);
+}
+
+.sample-day {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.sample-tiles {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.sample-tile {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--tile-border);
+  border-radius: min(var(--board-radius), 12px);
+  background: var(--board-surface);
+  box-shadow: var(--tile-shadow);
+}
+
+.sample-tall {
+  grid-row: span 2;
+}
+
+.sample-name {
+  overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sample-figure {
+  font-size: var(--fs-4xl);
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+
+.sample-aside {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  letter-spacing: 0;
+}
+
+.sample-tile ul {
+  display: grid;
+  gap: 9px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-m);
+  line-height: 1.3;
+}
+
+.sample-tile li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.sample-tile li[data-done] {
+  color: var(--board-muted);
+  text-decoration: line-through;
+}
+
+.sample-tick {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  border: 1.5px solid var(--board-muted);
+  border-radius: 50%;
+}
+
+.sample-tile li[data-done] .sample-tick {
+  border-color: var(--board-accent);
+  background: var(--board-accent);
+  color: var(--board-accent-fg);
+}
+
+/* In a low window it would push the form out of sight. */
+@media (max-height: 620px) {
+  .sample-board {
+    display: none;
+  }
+}
+
 /* The product's source and gallery: at the foot of the panel, and under the card on narrow screens. */
 .auth-links {
   display: flex;
@@ -682,10 +792,6 @@
   font-family: var(--board-display);
 }
 
-.auth-shell .button-block {
-  border-radius: calc(min(var(--board-radius), 12px) * 0.8);
-}
-
 /* ---------------------------------------------------------------- responsive & phone ergonomics */
 
 @media (max-width: 780px) {
@@ -703,7 +809,7 @@
     border-bottom: 1px solid var(--board-border);
   }
 
-  .auth-aside :is(.help-mark, .auth-links) {
+  .auth-aside :is(.help-mark, .sample-board, .auth-links) {
     display: none;
   }
 

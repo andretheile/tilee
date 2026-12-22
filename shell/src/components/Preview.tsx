@@ -91,9 +91,9 @@ interface Props {
   /** The document did not start: its address is no longer good, and the list should load again. */
   onStale?: () => void;
   /**
-   * Where "Try it" goes: an element of the card among its buttons, which stands before the frame in
-   * the page, so that Tab from the button goes into the frame (the card's layout shows it after the
-   * other buttons). Nothing of the preview is covered by it.
+   * Where "Try it" goes: an element of the card that stands before the frame in the page, so that Tab
+   * from the button goes into the frame: beside the name on a card of the gallery, among the buttons
+   * elsewhere. Nothing of the preview is covered by it.
    */
   tryIn: HTMLElement | null;
   /** The small button, where the card's other buttons are small (an offer card in the chat). */
@@ -191,7 +191,7 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
     });
   }, [shown, stopped, open]);
 
-  // What is tried is brought into sight, once it has the height it is tried in: "Try it" stands below the
+  // What is tried is brought into sight, once it has the height it is tried in: "Try it" stands outside the
   // frame, and with the frame scrolled out of sight (under the pinned bar or above the window) the watch
   // below would end the try the moment it began.
   useLayoutEffect(() => {
@@ -249,7 +249,7 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
       </div>
     );
   }
-  // "Try it", among the card's buttons.
+  // "Try it", where the card has its place.
   const tryButton = (
     <button
       type="button"

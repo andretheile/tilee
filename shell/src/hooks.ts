@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   DEFAULT_THEME,
+  STYLE_LOOKS,
   themeCssVariables,
   TILE_BACKDROP,
   withAlpha,
@@ -77,6 +78,9 @@ export function useApplyTheme(tokens: ThemeTokens, known = true, standard = fals
       if (known) delete root.dataset.look;
       else root.dataset.look = 'pending';
       root.style.setProperty('--fs', String(tokens.zoom));
+      const { gap } = STYLE_LOOKS[tokens.style];
+      if (gap === undefined) root.style.removeProperty('--grid-gap');
+      else root.style.setProperty('--grid-gap', `${gap}px`);
       if (tokens.tileOpacity < 1) {
         root.dataset.translucent = '';
         root.style.setProperty('--tile-fill', withAlpha(tokens.surface, tokens.tileOpacity));
@@ -118,6 +122,19 @@ function subscribePath(callback: () => void): () => void {
 
 export function usePath(): string {
   return useSyncExternalStore(subscribePath, () => window.location.pathname);
+}
+
+/** Whether the window meets a media query, now and whenever that changes. */
+export function useMedia(query: string): boolean {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const media = window.matchMedia(query);
+      media.addEventListener('change', onChange);
+      return () => media.removeEventListener('change', onChange);
+    },
+    [query],
+  );
+  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches);
 }
 
 /** The address's query (`?full`), which the page reads besides its path. */

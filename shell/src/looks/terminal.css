@@ -1,0 +1,936 @@
+/*
+ * terminal, "Terminal": one ink on one paper. Three rules carry it. Everything stands in a frame of one
+ * line with its title in that line; a folder's line is double. Reverse video marks what counts now: the
+ * status line, an opened tile's title. Colour says only a state. The chat is the prompt at the foot of
+ * the screen. Nothing blinks or moves. Inside the tiles: hub/src/shared/looks/terminal.ts.
+ */
+:root[data-style='terminal'] {
+  --pad: clamp(12px, 1.6vw, 24px);
+  --bar: 26px;
+  /* The line of a frame, and where it runs: through the middle of the title. */
+  --frame: color-mix(in srgb, var(--board-fg) 58%, var(--board-bg));
+  --frame-top: calc(var(--bar) * var(--fs) / 2);
+  --tile-border: var(--frame);
+  --tile-shadow: none;
+  --line-control: color-mix(in srgb, var(--board-fg) 64%, var(--board-surface));
+  --warning-tint: color-mix(in srgb, var(--board-warning) 12%, var(--board-surface));
+  /* What is raised throws one hard shadow. */
+  --shadow: none;
+  --shadow-raised: 10px 10px 0 color-mix(in srgb, var(--board-fg) 14%, transparent);
+  --radius-s: 0;
+  --radius-m: 0;
+  --radius-l: 0;
+  --radius-xl: 0;
+  --radius-pill: 0;
+  --mono: var(--board-font);
+  /* Reverse video, and the states on it. */
+  --reverse: var(--board-fg);
+  --reverse-fg: var(--board-bg);
+  --reverse-hover: color-mix(in srgb, var(--board-bg) 22%, var(--board-fg));
+  --reverse-danger: #ff9c9c;
+  --reverse-warning: #ffd75f;
+  --reverse-success: #8fe39a;
+  /* The prompt's height. */
+  --prompt: 46px;
+}
+
+:root[data-style='terminal'][data-mode='dark'] {
+  --reverse-danger: #a30000;
+  --reverse-warning: #5e3c00;
+  --reverse-success: #00561d;
+}
+
+@media (pointer: coarse) {
+  :root[data-style='terminal'] {
+    --bar: 44px;
+    --prompt: 54px;
+  }
+}
+
+/* No corner is round, also where a part of the page has a curve of its own (the pictures of the other
+   looks in the settings keep theirs). */
+:root[data-style='terminal'] *:not(.style-sample, .style-sample *),
+:root[data-style='terminal'] *::before,
+:root[data-style='terminal'] *::after {
+  border-radius: 0;
+}
+
+/* ---------------------------------------------------------------- the status line */
+
+/* As wide as the window, beyond the page's own edges too. */
+:root[data-style='terminal'] .board-bar,
+:root[data-style='terminal'] .board-bar[data-scrolled] {
+  --bar-control: 36px;
+  flex-wrap: nowrap;
+  gap: 0 2ch;
+  min-height: 36px;
+  margin-bottom: calc(14px + var(--bar-rest, 0px));
+  padding-top: 0;
+  padding-bottom: 0;
+  border-image: conic-gradient(var(--reverse) 0 0) fill 0 / 0 / 0 100vw;
+  background: var(--reverse);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+:root[data-style='terminal'] .board-bar .topbar-heading {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 0 3ch;
+}
+
+:root[data-style='terminal'] .topbar-title-row {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+:root[data-style='terminal'] .topbar-mark {
+  display: none;
+}
+
+:root[data-style='terminal'] .board-bar .board-title {
+  color: var(--reverse-fg);
+  font-size: var(--fs-l);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0;
+  line-height: 20px;
+}
+
+:root[data-style='terminal'] .board-bar .board-date {
+  display: block;
+  flex: none;
+  margin: 0;
+  color: var(--reverse-fg);
+  font-size: var(--fs-l);
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+:root[data-style='terminal'] .board-bar :is(.folder-back, .back-link) {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0 1ch 0 0;
+  background: none;
+  color: var(--reverse-fg);
+  font-size: var(--fs-l);
+  white-space: nowrap;
+}
+
+:root[data-style='terminal'] .board-bar .topbar-actions {
+  flex: none;
+  gap: 0;
+  margin-left: auto;
+}
+
+:root[data-style='terminal'] .board-bar :is(.notices-button, .account-more, .account-button) {
+  min-width: 44px;
+  height: var(--bar-control);
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--reverse-fg);
+}
+
+:root[data-style='terminal'] .board-bar :is(.notices-button, .account-more, .account-button, .folder-back, .back-link):is(:hover, [aria-expanded='true']) {
+  background: var(--reverse-hover);
+  color: var(--reverse-fg);
+}
+
+:root[data-style='terminal'] .board-bar .account-button .avatar {
+  width: auto;
+  height: auto;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: var(--fw-bold) var(--fs-l) / 1 var(--board-font);
+}
+
+:root[data-style='terminal'] .board-bar :is(.notices-button, .account-more, .account-button, .folder-back, .back-link, .ws-offline):focus-visible {
+  outline: 2px solid var(--reverse-fg);
+  outline-offset: -4px;
+}
+
+:root[data-style='terminal'] .board-bar .topbar-actions > :is(.conn, .ws-offline) {
+  margin-right: 1ch;
+  background: none;
+  color: var(--reverse-fg);
+}
+
+:root[data-style='terminal'] .board-bar .conn-dot {
+  border-radius: 0;
+  background: var(--reverse-success);
+  box-shadow: none;
+}
+
+:root[data-style='terminal'] .board-bar .conn:is([data-connection='connecting'], [data-connection='reconnecting']) .conn-dot {
+  background: var(--reverse-warning);
+  animation: none;
+}
+
+:root[data-style='terminal'] .board-bar .conn[data-connection='offline'] .conn-dot {
+  background: var(--reverse-danger);
+}
+
+/* What waits is a number in the ink of the page, on the status line's own reverse. */
+:root[data-style='terminal'] .board-bar :is(.bar-dot, .bar-count) {
+  border-radius: 0;
+  background: var(--reverse-fg);
+  box-shadow: 0 0 0 2px var(--reverse);
+  color: var(--reverse);
+}
+
+:root[data-style='terminal'] .board-bar .bar-count {
+  font-weight: var(--fw-bold);
+}
+
+:root[data-style='terminal'] .board-bar :is(.bar-dot, .bar-count)[data-dot='problem'] {
+  background: var(--reverse-danger);
+}
+
+@media (pointer: coarse) {
+  :root[data-style='terminal'] .board-bar,
+  :root[data-style='terminal'] .board-bar[data-scrolled] {
+    --bar-control: 44px;
+  }
+}
+
+@media (max-width: 720px) {
+  /* One line, or the name over the date where both do not fit: always the same height. */
+  :root[data-style='terminal'] .board-bar,
+  :root[data-style='terminal'] .board-bar[data-scrolled] {
+    --bar-control: 48px;
+    height: 48px;
+  }
+
+  /* The frames bring their own room above the line. */
+  :root[data-style='terminal'] .board-bar[data-place='board'] {
+    margin-bottom: 4px;
+  }
+
+  :root[data-style='terminal'] .board-bar .topbar-heading {
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    order: 1;
+    align-content: center;
+    max-height: 48px;
+    overflow: hidden;
+  }
+
+  :root[data-style='terminal'] .topbar-title-row {
+    max-width: 100%;
+  }
+
+  :root[data-style='terminal'] .board-bar .board-date {
+    font-size: var(--fs-m);
+  }
+
+  :root[data-style='terminal'] .board-bar .topbar-heading:has(.folder-back) {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  :root[data-style='terminal'] .board-bar .topbar-actions {
+    order: 2;
+  }
+}
+
+/* ---------------------------------------------------------------- frames */
+
+:root[data-style='terminal'] .cell > .tile {
+  border-color: transparent;
+  background: linear-gradient(var(--board-surface) 0 0) 0 var(--frame-top) / 100% 100% no-repeat;
+}
+
+:root[data-style='terminal'] .cell > .tile::before,
+:root[data-style='terminal'] .today-open::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--frame-top) - var(--tile-edge)) 0 0;
+  z-index: 1;
+  border: 1px solid var(--frame);
+  pointer-events: none;
+}
+
+:root[data-style='terminal'] .cell > .tile:is(:hover, :focus-within)::before {
+  border-color: var(--board-fg);
+}
+
+:root[data-style='terminal'] .cell[data-folder] > .tile::before {
+  border: 4px double var(--frame);
+}
+
+:root[data-style='terminal'] .cell[data-folder] > .tile:is(:hover, :focus-within)::before {
+  border-color: var(--board-fg);
+}
+
+/* Collapsed, a tile is one line with its title in it. */
+:root[data-style='terminal'] .cell > .tile[data-collapsed]::before {
+  bottom: auto;
+  border-width: 1px 0 0;
+}
+
+/* While the board is arranged, every tile has the line of its handles around it. */
+:root[data-style='terminal'] .grid[data-arranging] > .cell > .tile {
+  background: var(--board-surface);
+}
+
+:root[data-style='terminal'] .grid[data-arranging] > .cell > .tile::before {
+  display: none;
+}
+
+/* What stands in the line interrupts it: a word's height of paper behind it, and one sign of room. */
+:root[data-style='terminal'] .cell > .tile > .tile-bar {
+  z-index: 2;
+  gap: 0;
+  padding: 0 1ch;
+}
+
+:root[data-style='terminal'] .cell > .tile > .tile-bar > :not(.tile-actions),
+:root[data-style='terminal'] .cell > .tile > .tile-bar .tile-action {
+  background: linear-gradient(var(--board-surface) 0 0) center / 100% 22px no-repeat;
+}
+
+:root[data-style='terminal'] .cell > .tile > .tile-bar > .tile-title {
+  flex: 0 1 auto;
+  margin: 0;
+  padding: 0 1ch;
+  color: var(--board-fg);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0;
+}
+
+:root[data-style='terminal'] .cell > .tile > .tile-bar > :not(.tile-title, .tile-actions, .tile-action) {
+  padding-right: 1ch;
+}
+
+:root[data-style='terminal'] .cell > .tile > .tile-bar > .tile-actions,
+:root[data-style='terminal'] .cell > .tile > .tile-bar > .tile-collapse:not(.tile-actions ~ .tile-collapse) {
+  margin-left: auto;
+}
+
+:root[data-style='terminal'] .cell > .tile > .tile-bar .tile-action {
+  border-radius: 0;
+  color: var(--board-fg);
+}
+
+@media not all and (pointer: coarse) {
+  :root[data-style='terminal'] .cell > .tile > .tile-bar .tile-action {
+    height: 26px;
+  }
+}
+
+:root[data-style='terminal'] .cell > .tile > .tile-bar .tile-action:is(:hover, [aria-expanded='true']):not(.tile-collapse),
+:root[data-style='terminal'] .cell > .tile > .tile-bar .tile-collapse:hover:not(:disabled) {
+  background-image: linear-gradient(var(--board-fg) 0 0);
+  color: var(--board-surface);
+}
+
+:root[data-style='terminal'] .avatar-xs {
+  border: 0;
+  background: none;
+  color: var(--board-fg);
+}
+
+/* The First steps card is a frame like the others, with its count and its button in the line too. */
+:root[data-style='terminal'] .first-steps {
+  position: relative;
+  border: 0;
+  background: none;
+}
+
+:root[data-style='terminal'] .first-steps::before {
+  content: '';
+  position: absolute;
+  inset: calc(max(var(--bar), 28px) * var(--fs) / 2) 0 0;
+  border: 1px solid var(--frame);
+  pointer-events: none;
+}
+
+:root[data-style='terminal'] .first-steps-bar {
+  gap: 0;
+  padding: 0 1ch;
+}
+
+:root[data-style='terminal'] .first-steps-bar > * {
+  background: var(--board-bg);
+}
+
+:root[data-style='terminal'] .first-steps-bar > :not(.button) {
+  flex: 0 1 auto;
+  padding: 0 1ch;
+}
+
+:root[data-style='terminal'] .first-steps-bar > .tile-title {
+  margin: 0 auto 0 0;
+  color: var(--board-fg);
+  font-weight: var(--fw-bold);
+}
+
+:root[data-style='terminal'] .first-steps-bar > .button {
+  margin-left: 0;
+}
+
+/* The page of a tile leaves the frame's line free. */
+:root[data-style='terminal'] .cell[data-folder] > .tile > :not(.tile-bar) {
+  margin-right: 3px;
+  margin-left: 3px;
+}
+
+:root[data-style='terminal'] .cell .folder-lines {
+  padding: 4px 14px 8px;
+}
+
+:root[data-style='terminal'] .folder-line {
+  gap: 0;
+}
+
+:root[data-style='terminal'] .folder-line + .folder-line {
+  border-top: 1px dashed var(--frame);
+}
+
+:root[data-style='terminal'] .folder-line-title {
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:root[data-style='terminal'] .folder-line-frame {
+  margin-left: calc(-1 * var(--board-gap));
+}
+
+:root[data-style='terminal'] .folder-foot {
+  border-top: 1px dashed var(--frame);
+}
+
+/* A phone's column: the room above a frame's line is part of the space between two tiles. */
+@media (max-width: 720px) {
+  :root[data-style='terminal'] .grid[data-narrow]:not([data-arranging]) {
+    row-gap: 2px;
+  }
+
+  :root[data-style='terminal'] .grid[data-narrow]:not([data-arranging]) > .cell > .tile:not([data-collapsed]) {
+    padding-bottom: 6px;
+  }
+}
+
+/* A preview in the gallery stands on no ground in sight, the board's paper being the card's: its frame
+   begins where the card's words do. */
+:root[data-style='terminal'] .tile.gallery-preview {
+  --ground: 2px;
+}
+
+/* ---------------------------------------------------------------- Today */
+
+:root[data-style='terminal'] .today-open {
+  position: relative;
+  margin-bottom: 14px;
+  padding: 0 16px 10px;
+}
+
+:root[data-style='terminal'] .today-open::before {
+  inset: calc(13px * var(--fs)) 0 0;
+}
+
+/* Its title stands in the line, where the tiles have theirs. */
+:root[data-style='terminal'] .today-name {
+  position: relative;
+  z-index: 2;
+  width: max-content;
+  margin-left: -1ch;
+  padding: 0 1ch;
+  background: var(--board-bg);
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+  font-weight: var(--fw-bold);
+  line-height: 26px;
+}
+
+:root[data-style='terminal'] .today-open .today-quiet {
+  padding: 2px 0 4px;
+  font-size: var(--fs-m);
+}
+
+:root[data-style='terminal'] .today-open .today-lines {
+  grid-template-columns: repeat(min(2, var(--today-columns, 1)), minmax(0, 1fr));
+  gap: 0 4ch;
+  padding: 4px 0 0;
+  container-type: inline-size;
+  /* The column of the names, in signs of the line's own size. */
+  --name: clamp(12ch, 14cqi, 24ch);
+}
+
+/* A line as a command prints one: the name in its column, then what it says. */
+:root[data-style='terminal'] .today-open .today-line-open {
+  display: flex;
+  align-items: baseline;
+  gap: 0 1ch;
+  padding: 4px 0;
+}
+
+:root[data-style='terminal'] .today-open .today-line-open:hover {
+  background: none;
+}
+
+:root[data-style='terminal'] .today-open .today-line:not(.today-note) .today-line-open:hover .today-line-text {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+:root[data-style='terminal'] .today-open .today-line-name {
+  flex: 0 0 var(--name);
+  font-size: var(--fs-l);
+}
+
+:root[data-style='terminal'] .today-open .today-line-text {
+  flex: 1 1 0;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-bold);
+}
+
+:root[data-style='terminal'] .today-open .today-note {
+  margin-bottom: 8px;
+}
+
+:root[data-style='terminal'] .today-open .today-note .today-line-open {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+:root[data-style='terminal'] .today-open .today-note .today-line-name {
+  flex: none;
+  font-size: var(--fs-m);
+}
+
+:root[data-style='terminal'] .today-open .today-note .today-line-text {
+  flex: none;
+  order: -1;
+  font-size: 28px;
+  line-height: 1.2;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+}
+
+:root[data-style='terminal'] .today-open .today-note[data-long] .today-line-text {
+  max-width: 88ch;
+  font-size: var(--fs-xl);
+  line-height: 1.4;
+}
+
+:root[data-style='terminal'] .today-open .today-line-away,
+:root[data-style='terminal'] .today-open .today-line-undo {
+  top: 3px;
+  right: 0;
+  background: var(--board-bg);
+}
+
+/* What there is to do with a line stands at its end, beside the text, not above it. */
+:root[data-style='terminal'] .today-open .today-line .today-line-name {
+  padding-right: 0;
+}
+
+/* What can be ticked off has its box between the name and the text. */
+:root[data-style='terminal'] .today-open .today-tick {
+  position: absolute;
+  top: 0;
+  left: calc(var(--name) + 1ch);
+  z-index: 1;
+  place-items: center start;
+  width: 4ch;
+  margin: 0;
+  font: var(--fw-bold) var(--fs-l) / 1 var(--board-font);
+}
+
+:root[data-style='terminal'] .today-open .today-line:has(.today-tick) .today-line-text {
+  padding-left: 4ch;
+}
+
+:root[data-style='terminal'] .today-open .today-tick-ring {
+  width: auto;
+  height: auto;
+  border: 0;
+  color: var(--board-fg);
+  white-space: pre;
+}
+
+:root[data-style='terminal'] .today-open .today-tick-ring > svg {
+  display: none;
+}
+
+:root[data-style='terminal'] .today-open .today-tick-ring::before {
+  content: '[ ]';
+  content: '[ ]' / '';
+}
+
+:root[data-style='terminal'] .today-open .today-tick[aria-checked='true'] .today-tick-ring::before {
+  content: '[x]';
+  content: '[x]' / '';
+  color: var(--board-success);
+}
+
+:root[data-style='terminal'] .today-open .today-undo {
+  margin: 6px 0 0;
+}
+
+:root[data-style='terminal'] .today-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 3ch;
+  margin-top: 6px;
+  font-size: var(--fs-m);
+}
+
+:root[data-style='terminal'] .today-foot .arranged-line {
+  gap: 0 1ch;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+}
+
+/* What can be pressed in the text stands in brackets, which part it from the words before it. */
+:root[data-style='terminal'] .today-foot .arranged-line > [aria-hidden] {
+  display: none;
+}
+
+:root[data-style='terminal'] .today-open .link-button {
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+  color: var(--board-fg);
+  font-size: inherit;
+  font-weight: var(--fw-bold);
+  text-decoration: none;
+}
+
+:root[data-style='terminal'] .today-open .link-button::before {
+  position: static;
+  content: '[';
+  content: '[' / '';
+}
+
+:root[data-style='terminal'] .today-open .link-button::after {
+  position: static;
+  content: ']';
+  content: ']' / '';
+}
+
+:root[data-style='terminal'] .today-open .link-button:hover {
+  background: var(--board-fg);
+  color: var(--board-bg);
+}
+
+@media (max-width: 720px) {
+  :root[data-style='terminal'] .today-open {
+    margin-bottom: 4px;
+    padding: 0 16px 6px;
+  }
+
+  :root[data-style='terminal'] .today-open .today-note .today-line-text {
+    font-size: 25px;
+  }
+
+  :root[data-style='terminal'] .today-foot {
+    margin-top: 0;
+  }
+
+  :root[data-style='terminal'] .today-foot .arranged-line {
+    margin-left: 0;
+  }
+}
+
+/* Under a finger, what puts a line away waits behind "Show all", so that at rest the day is only read. */
+@media (hover: none) {
+  :root[data-style='terminal'] .today-open[data-rest] :is(.today-line-away, .today-line-more) {
+    display: none;
+  }
+
+  :root[data-style='terminal'] .today-open :is(.today-line-away, .today-line-more) {
+    margin: 0 -14px 0 0;
+  }
+
+  /* 44 pixels to touch, its sign in the middle of the first line. */
+  :root[data-style='terminal'] .today-open .today-tick {
+    top: -2px;
+    width: 44px;
+  }
+
+  :root[data-style='terminal'] .today-open .today-line-open {
+    padding: 10px 0;
+  }
+}
+
+@media (pointer: coarse) {
+  :root[data-style='terminal'] .today-open .link-button {
+    min-height: 44px;
+  }
+}
+
+/* ---------------------------------------------------------------- the prompt */
+
+:root[data-style='terminal'] .page[data-has-dock] {
+  padding-bottom: calc(env(safe-area-inset-bottom) + var(--prompt) + 16px);
+}
+
+:root[data-style='terminal']:has(.page[data-has-dock]) {
+  scroll-padding-bottom: calc(env(safe-area-inset-bottom) + var(--prompt) + 12px);
+}
+
+:root[data-style='terminal'] .board-dock-wrap {
+  bottom: 0;
+  display: block;
+  padding: 0;
+}
+
+:root[data-style='terminal'] .board-dock {
+  display: block;
+  padding: 0 0 env(safe-area-inset-bottom);
+  border: 0;
+  border-top: 1px solid var(--board-fg);
+  border-radius: 0;
+  background: var(--board-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+:root[data-style='terminal'] .board-dock .chat-button {
+  justify-content: flex-start;
+  gap: 1ch;
+  width: 100%;
+  height: calc(var(--prompt) - 1px);
+  padding: 0 max(var(--pad), calc((100vw - 1680px) / 2 + var(--pad)), env(safe-area-inset-right)) 0 max(var(--pad), calc((100vw - 1680px) / 2 + var(--pad)), env(safe-area-inset-left));
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--board-fg);
+  font-size: calc(var(--fs-l) * var(--fs));
+  font-weight: var(--fw-regular);
+}
+
+:root[data-style='terminal'] .board-dock .chat-button:active:not(:disabled) {
+  transform: none;
+}
+
+:root[data-style='terminal'] .board-dock .chat-button:hover {
+  background: var(--subtle);
+}
+
+:root[data-style='terminal'] .board-dock .chat-button:focus-visible {
+  outline: 2px solid var(--board-fg);
+  outline-offset: -4px;
+}
+
+:root[data-style='terminal'] .board-dock .chat-button :is(svg, .chat-button-dot) {
+  display: none;
+}
+
+:root[data-style='terminal'] .board-dock .chat-button::before {
+  content: '>';
+  content: '>' / '';
+  font-weight: var(--fw-bold);
+}
+
+/* The cursor, which stands still. */
+:root[data-style='terminal'] .board-dock .chat-button > span:not(.chat-button-dot) {
+  display: flex;
+  align-items: center;
+  gap: 1ch;
+  min-width: 0;
+  text-align: left;
+}
+
+:root[data-style='terminal'] .board-dock .chat-button > span:not(.chat-button-dot)::before {
+  content: '';
+  flex: none;
+  width: 1ch;
+  height: 1.4em;
+  background: var(--board-fg);
+}
+
+:root[data-style='terminal'] .board-dock .chat-button[data-news] {
+  font-weight: var(--fw-bold);
+}
+
+:root[data-style='terminal'] .board-dock .chat-button[data-news='answered'] {
+  color: var(--board-success);
+}
+
+:root[data-style='terminal'] .board-dock .chat-button[data-news='failed'] {
+  color: var(--board-danger);
+}
+
+:root[data-style='terminal'] .board-dock .chat-button-kbd {
+  margin-left: auto;
+  padding: 0;
+  background: none;
+  color: var(--board-muted);
+  font-size: inherit;
+  opacity: 1;
+}
+
+:root[data-style='terminal'] .page[data-has-dock] .mark-notice {
+  bottom: calc(env(safe-area-inset-bottom) + var(--prompt) + 12px);
+}
+
+:root[data-style='terminal'] .to-top {
+  background: var(--board-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+:root[data-style='terminal'] .page[data-has-dock] .to-top {
+  bottom: calc(env(safe-area-inset-bottom) + var(--prompt) + 12px);
+}
+
+/* A window this low has no room for a line that stays (a phone's keyboard, a page zoomed to four times):
+   the prompt is the page's last line there. */
+@media (max-width: 720px) and (max-height: 420px) {
+  :root[data-style='terminal'] .page[data-has-dock] {
+    padding-bottom: 16px;
+  }
+
+  :root[data-style='terminal'] .page > .board-dock-wrap {
+    position: static;
+    margin: 14px calc(-1 * var(--pad)) 0;
+  }
+}
+
+/* ---------------------------------------------------------------- an opened tile */
+
+/* What lies under a window is dimmed as such screens do it, by dots, not by a blur. */
+:root[data-style='terminal'] .dialog::backdrop {
+  background:
+    radial-gradient(var(--frame, #777) 1px, transparent 1.4px) 0 0 / 7px 7px,
+    color-mix(in srgb, var(--board-bg, #888) 88%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-style='terminal'] .dialog.tile-sheet {
+  border: 6px double var(--board-fg);
+}
+
+:root[data-style='terminal'] .tile-sheet .tile-bar {
+  min-height: 44px;
+  border: 0;
+  background: var(--reverse);
+}
+
+:root[data-style='terminal'] .tile-sheet .tile-bar > .tile-title,
+:root[data-style='terminal'] .tile-sheet .tile-bar .tile-action,
+:root[data-style='terminal'] .tile-sheet .tile-bar > :not(.tile-actions) {
+  color: var(--reverse-fg);
+}
+
+:root[data-style='terminal'] .tile-sheet .tile-bar .tile-title {
+  font-weight: var(--fw-bold);
+}
+
+:root[data-style='terminal'] .tile-sheet .tile-bar .tile-action {
+  border-radius: 0;
+}
+
+:root[data-style='terminal'] .tile-sheet .tile-bar .tile-action:is(:hover, [aria-expanded='true']) {
+  background: var(--reverse-hover);
+}
+
+:root[data-style='terminal'] .tile-sheet .tile-bar :focus-visible {
+  outline: 2px solid var(--reverse-fg);
+  outline-offset: -4px;
+}
+
+:root[data-style='terminal'] .tile-sheet .tile-bar .avatar-xs {
+  color: inherit;
+}
+
+@media (max-width: 720px) {
+  :root[data-style='terminal'] .dialog.tile-sheet {
+    border: 0;
+  }
+
+  :root[data-style='terminal'] .tile-sheet .tile-bar {
+    min-height: 48px;
+  }
+
+  :root[data-style='terminal'] .tile-sheet > .tile {
+    padding-bottom: calc(env(safe-area-inset-bottom) + var(--prompt));
+  }
+}
+
+@media (min-width: 721px) {
+  :root[data-style='terminal'] .dialog.tile-sheet[data-full] {
+    border: 0;
+  }
+
+  :root[data-style='terminal'] .tile-sheet[data-full] > .tile {
+    padding-bottom: calc(env(safe-area-inset-bottom) + var(--prompt));
+  }
+}
+
+/* ---------------------------------------------------------------- controls */
+
+:root[data-style='terminal'] .button:not(.button-primary, .button-danger, .chat-button) {
+  border-color: var(--line-control);
+}
+
+:root[data-style='terminal'] .button:not(.button-primary, .button-danger, .chat-button, .notices-button, .account-more):hover:not(:disabled) {
+  border-color: var(--board-fg);
+}
+
+:root[data-style='terminal'] :is(.input, .chat-composer) {
+  border-color: var(--line-control);
+  border-radius: 0;
+}
+
+:root[data-style='terminal'] :focus-visible {
+  outline: 2px solid var(--board-fg);
+  outline-offset: 2px;
+}
+
+:root[data-style='terminal'] :is(.input:focus, .chat-composer:focus-within) {
+  border-color: var(--board-fg);
+  outline: none;
+  box-shadow: 0 0 0 1px var(--board-fg);
+}
+
+:root[data-style='terminal'] :is(.dialog, .chat-panel, .menu, .notices-panel) {
+  border-color: var(--frame);
+  border-radius: 0;
+}
+
+/* ---------------------------------------------------------------- its card in the settings */
+
+.style-sample[data-sample='terminal'] {
+  padding-top: 0;
+}
+
+.style-sample[data-sample='terminal'] .style-day {
+  margin: 0 -9px;
+  padding: 5px 9px;
+  background: var(--board-fg);
+  color: var(--board-bg);
+  font-size: 12px;
+}
+
+.style-sample[data-sample='terminal'] .style-figure {
+  font-family: 'Tilee Blocks', var(--board-font);
+  font-size: 24px;
+  line-height: 0.9;
+}
+
+.style-sample[data-sample='terminal'] :is(.style-line, .style-row, .style-row::before, .style-chip) {
+  border-radius: 0;
+}
+
+.style-sample[data-sample='terminal'] .style-chip {
+  width: auto;
+  background: repeating-linear-gradient(90deg, var(--board-fg) 0 4px, transparent 4px 6px);
+}

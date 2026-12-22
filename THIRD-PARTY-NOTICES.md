@@ -19,6 +19,17 @@ repository others made, under which licence, and what a copy has to carry.
 - **What a copy carries:** `shell/src/fonts/OFL.txt`, which holds these copyright lines and the
   licence's whole text.
 
+### Font: Iosevka Tilee, made from Iosevka
+
+- **Where:** `shell/src/looks/fonts/`, two WOFF2 files. A built shell carries them too, under hashed
+  names.
+- **Origin:** changed copies of files of the npm package `@fontsource/iosevka`, version 5.3.1: fewer
+  signs, and drawn larger. `iosevka_tilee.py` in the same folder makes them.
+- **Licence:** SIL Open Font License 1.1.
+- **Copyright:** Copyright (c) 2015-2023, Renzhi Li (aka. Belleve Invis, belleve@typeof.net)
+- **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds this copyright line and the
+  licence's whole text.
+
 ### The example of EmbeddingGemma's model card
 
 - **Where:** `embed/reference.json`.

@@ -15,6 +15,7 @@ import { boardsLeft, InviteWithAddress, knownAppName, noBoardLeft, useSigninOpti
 import { PasskeySignIn } from './Passkeys.tsx';
 import { IdentityGone, IdentityLine, ProviderButtons, signinFailureText, useSigninFailure, useSignupIdentity } from './SignIns.tsx';
 import { TermsBox, termsChanged, termsRefused, useAsksTerms, useTermsHash } from './Terms.tsx';
+import { SampleBoard } from './SampleBoard.tsx';
 import { initials } from './people.ts';
 
 const HANDLE_PATTERN = '[a-z0-9][a-z0-9_\\-]{0,39}';
@@ -52,8 +53,11 @@ export function messageFor(error: unknown): string {
   return errorSentence(error);
 }
 
-/** `more` stands under all of it, in the page's whole width: the tiles to try of the sign-in page. */
-export function AuthLayout({ title, lead, children, wide = false, more }: { title: string; lead?: React.ReactNode; children: React.ReactNode; wide?: boolean; more?: React.ReactNode }) {
+/**
+ * `more` stands under all of it, in the page's whole width: the tiles to try of the sign-in page.
+ * `sample`: a page a person arrives on, whose panel shows a small board (SampleBoard.tsx).
+ */
+export function AuthLayout({ title, lead, children, wide = false, sample = false, more }: { title: string; lead?: React.ReactNode; children: React.ReactNode; wide?: boolean; sample?: boolean; more?: React.ReactNode }) {
   useEffect(() => {
     document.title = title;
   }, [title]);
@@ -69,6 +73,7 @@ export function AuthLayout({ title, lead, children, wide = false, more }: { titl
             </div>
             {/* What this is, in one sentence; the help says more. */}
             <p className="auth-text">{t('Small apps for you and the people around you, built by your own AI.')}</p>
+            {sample && <SampleBoard />}
             <RepositoryLinks className="auth-links" />
           </aside>
           <main className={wide ? 'auth-card auth-card-wide' : 'auth-card'}>
@@ -171,7 +176,7 @@ export function SignInPage({ client, tiles }: { client: BoardClient; tiles?: Rea
   // Changes of a tile that still waited for the hub when the session ended.
   const [unsaved] = useState(() => client.getState().editNotice);
   return (
-    <AuthLayout title={t('Sign in')} lead={t('to your board')} more={options?.registration === 'open' ? tiles : undefined}>
+    <AuthLayout title={t('Sign in')} lead={t('to your board')} sample more={options?.registration === 'open' ? tiles : undefined}>
       {deleted && (
         <p className="dialog-notice" role="status" data-testid="account-deleted">
           {t('Your account @{handle} was deleted.', { handle: deleted })}
@@ -374,6 +379,7 @@ export function InvitePage({ code, client }: { code: string; client: BoardClient
   // Without mail: the name, the handle and a password (or the sign-in it is made with) on one screen.
   return (
     <AuthLayout
+      sample
       title={t("You're invited")}
       lead={identity ? t('Choose your name and your handle. Your board is yours alone until you share something.') : t('Choose your name, your handle and a password. Your board is yours alone until you share something.')}
     >

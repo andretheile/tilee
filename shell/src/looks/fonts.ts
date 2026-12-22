@@ -9,7 +9,9 @@ import { fontStore } from './font-store.ts';
 
 const NONE: readonly FrameFont[] = [];
 
-const ADDRESSES = import.meta.glob<string>('./fonts/*.woff2', { query: '?url', import: 'default', eager: true });
+// A file each, also a small one, which the build would else write into the script as a `data:` address:
+// the page's policy lets it fetch none.
+const ADDRESSES = import.meta.glob<string>('./fonts/*.woff2', { query: '?url&no-inline', import: 'default', eager: true });
 
 const store = fontStore(
   async (file) => {

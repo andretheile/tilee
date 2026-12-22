@@ -51,7 +51,7 @@
     --t-xs: 11px; --t-s: 12px; --t-m: 13px; --t-l: 14px; --t-xl: 18px;
     --t-2xl: clamp(24px, 9vmin, 36px);
     --t-gap-s: 6px; --t-gap: 10px;
-    --t-radius: calc(var(--board-radius, 14px) * 0.5);
+    --t-radius: calc(var(--board-radius, 14px) * 0.5); --t-pill: 999px;
     /* The room above the content, under the tile's title: the body's padding-top. */
     --t-top: var(--board-gap, 16px);
   }
@@ -76,7 +76,7 @@
   .t-row { display: flex; align-items: center; gap: var(--t-gap); padding: 7px 0; }
   .t-row + .t-row { border-top: 1px solid var(--board-border); }
   .t-chip {
-    display: inline-block; padding: 0 7px; border-radius: 999px; white-space: nowrap;
+    display: inline-block; padding: 0 7px; border-radius: var(--t-pill); white-space: nowrap;
     font-size: var(--t-s); font-weight: 600; color: var(--board-fg);
     background: color-mix(in srgb, var(--board-muted) 14%, var(--board-surface));
   }
@@ -109,7 +109,7 @@
   .t-meter { display: block; height: 6px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--board-accent) 14%, var(--board-surface)); }
   .t-meter > * { display: block; height: 100%; border-radius: 3px; background: var(--board-accent); }
   .t-button {
-    box-sizing: border-box; padding: 5px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+    box-sizing: border-box; padding: 5px 12px; border-radius: var(--t-pill); cursor: pointer; white-space: nowrap;
     border: 1px solid var(--board-border); background: var(--board-surface); color: var(--board-fg); font-weight: 600;
   }
   .t-button:hover { border-color: var(--board-accent); }
@@ -1159,7 +1159,7 @@
           resolve();
         });
         watchEmpty();
-        if (VIEW === 'cover') watchExtent();
+        if (VIEW === 'cover' || message.fit) watchExtent();
         break;
       case 'board:people':
         if (state.initialized) receivePeople(message.people);
