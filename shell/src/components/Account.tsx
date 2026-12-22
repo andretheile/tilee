@@ -70,18 +70,15 @@ export function AuthLayout({ title, lead, children, wide = false }: { title: str
             <RepositoryLinks className="auth-links" />
           </aside>
           <main className={wide ? 'auth-card auth-card-wide' : 'auth-card'}>
-            <span className="auth-mark" aria-hidden="true">
-              <BoardMark size={22} />
-            </span>
             <h1 className="auth-title">{title}</h1>
             {lead && <p className="auth-lead">{lead}</p>}
             {children}
           </main>
         </div>
-        {/* Where the panel is not shown (narrow screens), its links stand under the card. */}
+        {/* On narrow screens the panel is a strip above the form, and its links stand under the card. */}
         <RepositoryLinks className="auth-links auth-links-below" />
       </div>
-      {/* Where the panel is not shown (narrow screens), its "?" stands at the page's corner. */}
+      {/* On narrow screens the panel's "?" stands at the page's corner. */}
       <HelpMark corner className="auth-help-below" />
       {/* The server's links and, as none of these pages has a session, the language switch. */}
       <PageFoot language />
