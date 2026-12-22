@@ -22,25 +22,25 @@ import {
   MODEL_NAME_MAX,
   modelNameProblem,
   RUN_KINDS,
+  STYLE_LOOKS,
   STYLE_PRESETS,
   THEME_PALETTES,
-  THEME_STYLES,
   themeScheme,
   TILE_OPACITY_MIN,
   type AgentName,
   type GradientPreset,
   type InternetKind,
   type InternetLevel,
+  type LookSetting,
   type RunKind,
   type ThemeBackground,
   type ThemeFile,
   type ThemeFont,
   type ThemeFontSize,
   type ThemePalette,
-  type ThemeStyle,
 } from '@tilee/hub/shared';
 import { canReach, editWaits, errorSentence, HubError, loadPage, type BoardClient, type ClientState } from '../client.ts';
-import { revealNextLook, useReveal } from '../hooks.ts';
+import { prefersDark, revealNextLook, useReveal } from '../hooks.ts';
 import { formatNumber, t, tx } from '../i18n/index.ts';
 import { chooseLite, drawnTheme, lite } from '../lite.ts';
 import { canStayAwake, chooseWall, keepNight, readNight, type Night } from '../wall.ts';
@@ -48,20 +48,11 @@ import { screenHint } from './Wall.tsx';
 import { cannotText, levelName, levelText } from '../internet.ts';
 import { GRADIENTS } from './Backdrop.tsx';
 import { CheckIcon, ExternalIcon, ImageIcon, PlugIcon, PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
+import { STYLE_TEXT, StylePicker } from './StylePicker.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
 
 /** The look is sent this long after the last change. */
 const SEND_AFTER_MS = 600;
-
-const STYLE_TEXT: Record<ThemeStyle, { name: () => string; text: () => string }> = {
-  calm: { name: () => t('Calm'), text: () => t('Clear to read, quiet lines') },
-  atelier: { name: () => t('Atelier'), text: () => t('Ceramic stone and terracotta') },
-  clean: { name: () => t('Clean'), text: () => t('Calm and plain') },
-  paper: { name: () => t('Paper'), text: () => t('Warm paper and ink') },
-  contrast: { name: () => t('Contrast'), text: () => t('Strongest for reading') },
-  soft: { name: () => t('Soft'), text: () => t('Pastel, floating tiles') },
-  neon: { name: () => t('Neon'), text: () => t('Dark, with a glow') },
-};
 
 const PALETTE_NAMES: Record<ThemePalette, () => string> = {
   travertine: () => t('Travertine'),
@@ -108,16 +99,16 @@ function percent(share: number): string {
 
 /**
  * The settings' Look. The drawing and the wall mode are not part of the look, which the workspace
- * keeps: they are this browser's, first here, outside the look's fields, and work while the workspace
+ * keeps: they are this browser's, last here, outside the look's fields, and work while the workspace
  * is offline. The language and the board's history are entries of their own. Whether the workspace may
  * sleep stands with the workspace, in the Agents view.
  */
 export function LookEntry({ state, client }: { state: ClientState; client: BoardClient }) {
   return (
     <div className="settings-body">
+      <LookSettings state={state} client={client} />
       <DrawingChoice />
       <WallChoice />
-      <LookSettings state={state} client={client} />
     </div>
   );
 }
@@ -275,14 +266,6 @@ function tidy(theme: ThemeFile): ThemeFile {
   return out;
 }
 
-function prefersDark(): boolean {
-  try {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches;
-  } catch {
-    return false;
-  }
-}
-
 function LookSettings({ state, client }: { state: ClientState; client: BoardClient }) {
   const board = state.board;
   // The look wakes a sleeping workspace, or saves directly on the hub.
@@ -325,6 +308,9 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
   const preset = STYLE_PRESETS[draft.style];
   const tokens = drawnTheme(draft, scheme === 'dark');
   const background = draft.background;
+  /** A setting the style brings itself is not offered; one line says what it brings. */
+  const offers = (setting: LookSetting) => !STYLE_LOOKS[draft.style].own?.includes(setting);
+  const { brings } = STYLE_TEXT[draft.style];
   const ids = { mode: useId(), accent: useId(), radius: useId(), dim: useId(), blur: useId(), opacity: useId() };
 
   return (
@@ -351,127 +337,126 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
 
       <section className="settings-section">
         <h3 className="settings-heading">{t('Style')}</h3>
-        <div className="style-cards" role="radiogroup" aria-label={t('Style')}>
-          {/* Every style, Soft and Neon too: a board may have one, and whoever leaves it can come back. */}
-          {THEME_STYLES.map((style) => (
-            <StyleCard
-              key={style}
-              style={style}
-              selected={draft.style === style}
-              theme={draft}
-              // A style brings its own colour plate, accent, corners and font; choosing one starts from them.
-              onPick={() => change({ ...latest.current, style, palette: undefined, accent: undefined, radius: undefined, font: undefined })}
-            />
-          ))}
-        </div>
+        <StylePicker
+          theme={draft}
+          // A style brings its own colour plate, accent, corners and font; choosing one starts from them.
+          onPick={(style) => change({ ...latest.current, style, palette: undefined, accent: undefined, radius: undefined, font: undefined })}
+        />
+        {brings && <p className="field-hint">{brings()}</p>}
       </section>
 
-      <section className="settings-section">
-        <h3 className="settings-heading">{t('Colour plate')}</h3>
-        <div className="palette-options" role="radiogroup" aria-label={t('Colour plate')}>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={draft.palette === undefined}
-            className="palette-option"
-            onClick={() => set({ palette: undefined })}
-          >
-            <span
-              className="palette-swatch"
-              aria-hidden="true"
-              style={{ '--plate-bg': preset[scheme].bg, '--plate-surface': preset[scheme].surface, '--plate-border': preset[scheme].border } as React.CSSProperties}
-            />
-            <span>{t("Style's own")}</span>
-          </button>
-          {THEME_PALETTES.map((palette) => {
-            const sample = COLOR_PLATES[palette][scheme];
-            return (
-              <button
-                key={palette}
-                type="button"
-                role="radio"
-                aria-checked={draft.palette === palette}
-                className="palette-option"
-                onClick={() => set({ palette })}
-              >
-                <span
-                  className="palette-swatch"
-                  aria-hidden="true"
-                  style={{ '--plate-bg': sample.bg, '--plate-surface': sample.surface, '--plate-border': sample.border } as React.CSSProperties}
-                />
-                <span>{PALETTE_NAMES[palette]()}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="settings-section">
-        <h3 className="settings-heading">{t('Accent')}</h3>
-        <div className="accent-row" role="radiogroup" aria-label={t('Accent colour')}>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={draft.accent === undefined}
-            className="accent-swatch accent-own"
-            title={t("The style's own: {color}", { color: preset.accent })}
-            aria-label={t("The style's own accent")}
-            style={{ '--swatch': preset.accent } as React.CSSProperties}
-            onClick={() => set({ accent: undefined })}
-          >
-            <span>{t('Style')}</span>
-          </button>
-          {ACCENTS.map((accent) => (
+      {offers('palette') && (
+        <section className="settings-section">
+          <h3 className="settings-heading">{t('Colour plate')}</h3>
+          <div className="palette-options" role="radiogroup" aria-label={t('Colour plate')}>
             <button
-              key={accent}
               type="button"
               role="radio"
-              aria-checked={draft.accent === accent}
-              className="accent-swatch"
-              aria-label={t('Accent {color}', { color: accent })}
-              title={accent}
-              style={{ '--swatch': accent } as React.CSSProperties}
-              onClick={() => set({ accent })}
-            />
-          ))}
-          <label className="accent-custom" title={t('Any colour')}>
-            <input
-              id={ids.accent}
-              type="color"
-              aria-label={t('Custom accent colour')}
-              value={draft.accent ?? preset.accent}
-              onChange={(event) => set({ accent: event.target.value.toLowerCase() })}
-            />
-          </label>
-        </div>
-        {(draft.style !== 'clean' || draft.palette !== undefined) && draft.accent !== undefined && tokens.accent !== draft.accent && (
-          <p className="field-hint">
-            {tx('Text in the accent uses a {shade}, so that it stays readable.', {
-              shade: (
-                <span className="accent-shown" style={{ color: tokens.accent }}>
-                  {t('deeper shade')}
-                </span>
-              ),
-            })}
-          </p>
-        )}
-      </section>
-
-      <section className="settings-section">
-        <h3 className="settings-heading">{t('Font')}</h3>
-        <div className="segmented segmented-wrap" role="radiogroup" aria-label={t('Font')}>
-            <label>
-              <input type="radio" name="font" checked={draft.font === undefined} onChange={() => set({ font: undefined })} />
+              aria-checked={draft.palette === undefined}
+              className="palette-option"
+              onClick={() => set({ palette: undefined })}
+            >
+              <span
+                className="palette-swatch"
+                aria-hidden="true"
+                style={{ '--plate-bg': preset[scheme].bg, '--plate-surface': preset[scheme].surface, '--plate-border': preset[scheme].border } as React.CSSProperties}
+              />
               <span>{t("Style's own")}</span>
-            </label>
-            {FONTS.map((font) => (
-              <label key={font.value}>
-                <input type="radio" name="font" checked={draft.font === font.value} onChange={() => set({ font: font.value })} />
-                <span style={{ fontFamily: FONT_STACKS[font.value] }}>{font.label()}</span>
-              </label>
+            </button>
+            {THEME_PALETTES.map((palette) => {
+              const sample = COLOR_PLATES[palette][scheme];
+              return (
+                <button
+                  key={palette}
+                  type="button"
+                  role="radio"
+                  aria-checked={draft.palette === palette}
+                  className="palette-option"
+                  onClick={() => set({ palette })}
+                >
+                  <span
+                    className="palette-swatch"
+                    aria-hidden="true"
+                    style={{ '--plate-bg': sample.bg, '--plate-surface': sample.surface, '--plate-border': sample.border } as React.CSSProperties}
+                  />
+                  <span>{PALETTE_NAMES[palette]()}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {offers('accent') && (
+        <section className="settings-section">
+          <h3 className="settings-heading">{t('Accent')}</h3>
+          <div className="accent-row" role="radiogroup" aria-label={t('Accent colour')}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={draft.accent === undefined}
+              className="accent-swatch accent-own"
+              title={t("The style's own: {color}", { color: preset.accent })}
+              aria-label={t("The style's own accent")}
+              style={{ '--swatch': preset.accent } as React.CSSProperties}
+              onClick={() => set({ accent: undefined })}
+            >
+              <span>{t('Style')}</span>
+            </button>
+            {ACCENTS.map((accent) => (
+              <button
+                key={accent}
+                type="button"
+                role="radio"
+                aria-checked={draft.accent === accent}
+                className="accent-swatch"
+                aria-label={t('Accent {color}', { color: accent })}
+                title={accent}
+                style={{ '--swatch': accent } as React.CSSProperties}
+                onClick={() => set({ accent })}
+              />
             ))}
-        </div>
-      </section>
+            <label className="accent-custom" title={t('Any colour')}>
+              <input
+                id={ids.accent}
+                type="color"
+                aria-label={t('Custom accent colour')}
+                value={draft.accent ?? preset.accent}
+                onChange={(event) => set({ accent: event.target.value.toLowerCase() })}
+              />
+            </label>
+          </div>
+          {(draft.style !== 'clean' || draft.palette !== undefined) && draft.accent !== undefined && tokens.accent !== draft.accent && (
+            <p className="field-hint">
+              {tx('Text in the accent uses a {shade}, so that it stays readable.', {
+                shade: (
+                  <span className="accent-shown" style={{ color: tokens.accent }}>
+                    {t('deeper shade')}
+                  </span>
+                ),
+              })}
+            </p>
+          )}
+        </section>
+      )}
+
+      {offers('font') && (
+        <section className="settings-section">
+          <h3 className="settings-heading">{t('Font')}</h3>
+          <div className="segmented segmented-wrap" role="radiogroup" aria-label={t('Font')}>
+              <label>
+                <input type="radio" name="font" checked={draft.font === undefined} onChange={() => set({ font: undefined })} />
+                <span>{t("Style's own")}</span>
+              </label>
+              {FONTS.map((font) => (
+                <label key={font.value}>
+                  <input type="radio" name="font" checked={draft.font === font.value} onChange={() => set({ font: font.value })} />
+                  <span style={{ fontFamily: FONT_STACKS[font.value] }}>{font.label()}</span>
+                </label>
+              ))}
+          </div>
+        </section>
+      )}
 
       <section className="settings-section settings-pair">
         <div>
@@ -487,103 +472,109 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
             ))}
           </div>
         </div>
-        <div>
-          <h3 className="settings-heading">{t('Spacing')}</h3>
-          <div className="segmented" role="radiogroup" aria-label={t('Spacing')}>
-            {(['comfortable', 'compact'] as const).map((density) => (
-              <label key={density}>
-                <input type="radio" name="density" checked={draft.density === density} onChange={() => set({ density })} />
-                <span>{density === 'comfortable' ? t('Comfortable') : t('Compact')}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="settings-section">
-        <div>
-          <h3 className="settings-heading">
-            <label htmlFor={ids.radius}>{t('Corners')}</label>
-            {/* i18n-ignore: a unit, the same in both languages. */}
-            <span className="settings-value">{formatNumber(draft.radius ?? preset.radius)} px</span>
-          </h3>
-          <div className="range-row">
-            <input
-              id={ids.radius}
-              type="range"
-              min={0}
-              max={24}
-              step={1}
-              value={draft.radius ?? preset.radius}
-              onChange={(event) => set({ radius: Number(event.target.value) })}
-            />
-            <button type="button" className="button button-small" disabled={draft.radius === undefined} onClick={() => set({ radius: undefined })}>
-              {t("Style's own")}
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <section className="settings-section">
-        <h3 className="settings-heading">{t('Background')}</h3>
-        <BackgroundPicker draft={draft} scheme={scheme} state={state} client={client} onChange={(next) => set({ background: next })} />
-        {background.kind !== 'none' && (
-          <div className="settings-pair">
-            <div>
-              <h4 className="settings-subheading">
-                <label htmlFor={ids.dim}>{t('Dim')}</label>
-                <span className="settings-value">{percent(background.dim ?? 0)}</span>
-              </h4>
-              <input
-                id={ids.dim}
-                type="range"
-                min={0}
-                max={BACKGROUND_DIM_MAX}
-                step={0.05}
-                value={background.dim ?? 0}
-                onChange={(event) => set({ background: { ...background, dim: Number(event.target.value) } })}
-              />
-            </div>
-            <div>
-              <h4 className="settings-subheading">
-                <label htmlFor={ids.blur}>{t('Blur')}</label>
-                {/* i18n-ignore: a unit, the same in both languages. */}
-                <span className="settings-value">{formatNumber(background.blur ?? 0)} px</span>
-              </h4>
-              <input
-                id={ids.blur}
-                type="range"
-                min={0}
-                max={BACKGROUND_BLUR_MAX}
-                step={1}
-                value={background.blur ?? 0}
-                onChange={(event) => set({ background: { ...background, blur: Number(event.target.value) } })}
-              />
+        {offers('density') && (
+          <div>
+            <h3 className="settings-heading">{t('Spacing')}</h3>
+            <div className="segmented" role="radiogroup" aria-label={t('Spacing')}>
+              {(['comfortable', 'compact'] as const).map((density) => (
+                <label key={density}>
+                  <input type="radio" name="density" checked={draft.density === density} onChange={() => set({ density })} />
+                  <span>{density === 'comfortable' ? t('Comfortable') : t('Compact')}</span>
+                </label>
+              ))}
             </div>
           </div>
         )}
-        <div>
-          <h4 className="settings-subheading">
-            <label htmlFor={ids.opacity}>{t('Tiles')}</label>
-            <span className="settings-value">{draft.tileOpacity >= 1 ? t('Solid') : percent(draft.tileOpacity)}</span>
-          </h4>
-          <input
-            id={ids.opacity}
-            type="range"
-            min={TILE_OPACITY_MIN}
-            max={1}
-            step={0.05}
-            value={draft.tileOpacity}
-            disabled={background.kind === 'none'}
-            onChange={(event) => set({ tileOpacity: Number(event.target.value) })}
-          />
-          <p className="field-hint">
-            {background.kind === 'none'
-              ? t('With a background, tiles can let it show through.')
-              : t('Below solid, tiles let the background through, blurred, and their text stays readable.')}
-          </p>
-        </div>
       </section>
+
+      {offers('radius') && (
+        <section className="settings-section">
+          <div>
+            <h3 className="settings-heading">
+              <label htmlFor={ids.radius}>{t('Corners')}</label>
+              {/* i18n-ignore: a unit, the same in both languages. */}
+              <span className="settings-value">{formatNumber(draft.radius ?? preset.radius)} px</span>
+            </h3>
+            <div className="range-row">
+              <input
+                id={ids.radius}
+                type="range"
+                min={0}
+                max={24}
+                step={1}
+                value={draft.radius ?? preset.radius}
+                onChange={(event) => set({ radius: Number(event.target.value) })}
+              />
+              <button type="button" className="button button-small" disabled={draft.radius === undefined} onClick={() => set({ radius: undefined })}>
+                {t("Style's own")}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {offers('background') && (
+        <section className="settings-section">
+          <h3 className="settings-heading">{t('Background')}</h3>
+          <BackgroundPicker draft={draft} scheme={scheme} state={state} client={client} onChange={(next) => set({ background: next })} />
+          {background.kind !== 'none' && (
+            <div className="settings-pair">
+              <div>
+                <h4 className="settings-subheading">
+                  <label htmlFor={ids.dim}>{t('Dim')}</label>
+                  <span className="settings-value">{percent(background.dim ?? 0)}</span>
+                </h4>
+                <input
+                  id={ids.dim}
+                  type="range"
+                  min={0}
+                  max={BACKGROUND_DIM_MAX}
+                  step={0.05}
+                  value={background.dim ?? 0}
+                  onChange={(event) => set({ background: { ...background, dim: Number(event.target.value) } })}
+                />
+              </div>
+              <div>
+                <h4 className="settings-subheading">
+                  <label htmlFor={ids.blur}>{t('Blur')}</label>
+                  {/* i18n-ignore: a unit, the same in both languages. */}
+                  <span className="settings-value">{formatNumber(background.blur ?? 0)} px</span>
+                </h4>
+                <input
+                  id={ids.blur}
+                  type="range"
+                  min={0}
+                  max={BACKGROUND_BLUR_MAX}
+                  step={1}
+                  value={background.blur ?? 0}
+                  onChange={(event) => set({ background: { ...background, blur: Number(event.target.value) } })}
+                />
+              </div>
+            </div>
+          )}
+          <div>
+            <h4 className="settings-subheading">
+              <label htmlFor={ids.opacity}>{t('Tiles')}</label>
+              <span className="settings-value">{draft.tileOpacity >= 1 ? t('Solid') : percent(draft.tileOpacity)}</span>
+            </h4>
+            <input
+              id={ids.opacity}
+              type="range"
+              min={TILE_OPACITY_MIN}
+              max={1}
+              step={0.05}
+              value={draft.tileOpacity}
+              disabled={background.kind === 'none'}
+              onChange={(event) => set({ tileOpacity: Number(event.target.value) })}
+            />
+            <p className="field-hint">
+              {background.kind === 'none'
+                ? t('With a background, tiles can let it show through.')
+                : t('Below solid, tiles let the background through, blurred, and their text stays readable.')}
+            </p>
+          </div>
+        </section>
+      )}
 
       <footer className="settings-reset">
         <button type="button" className="button" onClick={() => change({ ...DEFAULT_THEME })}>
@@ -592,45 +583,6 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
         <span className="field-hint">{t('Calm, light, the Mist gradient and a stone-grey accent. Your picture stays until you remove it.')}</span>
       </footer>
     </fieldset>
-  );
-}
-
-/** A small board drawn in a style's own colours. */
-function StyleCard({ style, selected, theme, onPick }: { style: ThemeStyle; selected: boolean; theme: ThemeFile; onPick: () => void }) {
-  const sample: ThemeFile = { ...theme, style, palette: undefined, accent: undefined, radius: undefined, font: undefined, background: { kind: 'none' }, tileOpacity: 1 };
-  const look = drawnTheme(sample, themeScheme(sample, prefersDark()) === 'dark');
-  const radius = Math.max(2, Math.round(look.radius / 2.5));
-  const tile: React.CSSProperties = {
-    background: look.surface,
-    borderRadius: radius,
-    // i18n-ignore: CSS.
-    border: style === 'soft' ? '1px solid transparent' : `1px solid ${look.border}`,
-    boxShadow: look.glow !== 'none' ? look.glow : look.shadow,
-  };
-  const name = STYLE_TEXT[style].name();
-  const text = STYLE_TEXT[style].text();
-  return (
-    <button type="button" role="radio" aria-checked={selected} className="style-card" onClick={onPick} aria-label={t('{style}: {text}', { style: name, text })}>
-      <span className="style-sample" style={{ background: look.bg, fontFamily: look.font }} aria-hidden="true">
-        <span className="style-tile" style={tile}>
-          {/* i18n-ignore: a sample of the font, hidden from screen readers. */}
-          <span className="style-word" style={{ color: look.muted }}>
-            Aa
-          </span>
-          <span className="style-line" style={{ background: look.fg }} />
-          <span className="style-line style-line-short" style={{ background: look.muted }} />
-          <span className="style-chip" style={{ background: look.accent, boxShadow: look.glow !== 'none' ? `0 0 8px ${look.accent}` : undefined }} />
-        </span>
-        <span className="style-tile style-tile-small" style={tile}>
-          <span className="style-dot" style={{ background: look.accent }} />
-        </span>
-      </span>
-      <span className="style-name">
-        {selected && <CheckIcon size={11} />}
-        {name}
-      </span>
-      <span className="style-text">{text}</span>
-    </button>
   );
 }
 

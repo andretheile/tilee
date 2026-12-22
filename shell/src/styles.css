@@ -3382,13 +3382,15 @@ a.menu-item {
   margin-right: 0;
 }
 
-/* The page and copies for others: closed until somebody looks for them. */
-.share-more {
+/* A part closed until somebody looks for it: the page and copies for others, the earlier styles. */
+.share-more,
+.fold {
   border: 1px solid var(--board-border);
   border-radius: var(--radius-xl);
 }
 
-.share-more > summary {
+.share-more > summary,
+.fold > summary {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -3400,11 +3402,13 @@ a.menu-item {
   cursor: pointer;
 }
 
-.share-more > summary:hover {
+.share-more > summary:hover,
+.fold > summary:hover {
   background: var(--hover);
 }
 
-.share-more > summary::before {
+.share-more > summary::before,
+.fold > summary::before {
   content: '';
   flex: none;
   width: 6px;
@@ -3415,11 +3419,13 @@ a.menu-item {
   transform: translateY(-2px) rotate(-45deg);
 }
 
-.share-more[open] > summary::before {
+.share-more[open] > summary::before,
+.fold[open] > summary::before {
   transform: translateY(-3px) rotate(45deg);
 }
 
-.share-more > summary::-webkit-details-marker {
+.share-more > summary::-webkit-details-marker,
+.fold > summary::-webkit-details-marker {
   display: none;
 }
 
@@ -7669,6 +7675,12 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   min-width: 0;
 }
 
+/* What belongs to this browser alone, after the board's look. */
+.settings-body > fieldset + .settings-section {
+  padding-top: 18px;
+  border-top: 1px solid var(--board-border);
+}
+
 .settings-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -7715,11 +7727,20 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   text-align: center;
 }
 
-/* The seven looks fill their rows evenly: four and three. */
+/* The styles as cards (StylePicker.tsx): the looks large, the earlier styles small and inside their fold. */
+.style-picker {
+  display: grid;
+  gap: 10px;
+}
+
 .style-cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+}
+
+.style-cards-small {
+  padding: 4px 10px 10px;
 }
 
 .style-card {
@@ -7747,56 +7768,104 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   box-shadow: var(--ring-chosen);
 }
 
+/* A miniature of a board: its type is off the scale, and every colour is the drawn style's own. */
 .style-sample {
   display: grid;
-  grid-template-columns: 1.6fr 1fr;
-  gap: 5px;
-  height: 64px;
+  grid-template-columns: 1.3fr 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 6px;
+  height: 104px;
   margin-bottom: 4px;
-  padding: 7px;
+  padding: 9px;
   overflow: hidden;
+  border: 1px solid var(--board-border);
   border-radius: var(--radius-m);
+  background: var(--board-bg);
+  color: var(--board-fg);
+  font-family: var(--board-font);
+  line-height: 1.1;
+}
+
+.style-day {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
 }
 
 .style-tile {
   display: grid;
   align-content: start;
-  gap: 4px;
-  padding: 6px;
+  gap: 5px;
+  padding: 7px;
   overflow: hidden;
+  border: 1px solid var(--board-border);
+  border-radius: calc(var(--board-radius) / 2.5);
+  background: var(--board-surface);
+  box-shadow: var(--board-shadow);
 }
 
-.style-tile-small {
-  place-items: center;
+.style-sample[data-sample='soft'] .style-tile {
+  border-color: transparent;
 }
 
-.style-word {
-  /* Off the scale: a word inside a 64px miniature of the look. */
-  font-size: 10px;
+.style-sample[data-sample='neon'] .style-tile {
+  box-shadow: var(--board-glow);
+}
+
+.style-figure {
+  font-size: 19px;
   font-weight: var(--fw-strong);
-  line-height: 1;
 }
 
-.style-line {
+.style-line,
+.style-row {
   height: 3px;
   border-radius: 2px;
-  opacity: 0.85;
+  background: var(--board-muted);
 }
 
 .style-line-short {
   width: 60%;
 }
 
-.style-chip {
-  width: 22px;
-  height: 7px;
-  border-radius: 4px;
+/* A row to tick: its box, then its words. */
+.style-row {
+  position: relative;
+  margin: 2px 0 2px 12px;
 }
 
-.style-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+.style-row::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: -12px;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--board-muted);
+  border-radius: 2px;
+}
+
+.style-chip {
+  width: 26px;
+  height: 9px;
+  border-radius: 5px;
+  background: var(--board-accent);
+}
+
+.style-cards-small .style-sample {
+  height: 74px;
+  padding: 7px;
+}
+
+.style-cards-small .style-day {
+  display: none;
+}
+
+.style-cards-small .style-figure {
+  font-size: 15px;
 }
 
 .style-name {
@@ -9192,21 +9261,8 @@ pre.routine-change-before {
     display: none;
   }
 
-  /* On a phone they are one row that scrolls, with room for the chosen card's ring and the focus ring. */
   .style-cards {
-    grid-template-columns: none;
-    grid-auto-columns: minmax(128px, 38%);
-    grid-auto-flow: column;
-    margin: -6px;
-    padding: 6px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scroll-snap-type: x proximity;
-  }
-
-  .style-card {
-    scroll-snap-align: start;
-    scroll-margin-inline: 6px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .background-options {
@@ -11584,11 +11640,13 @@ pre.routine-change-before {
   }
 
   .share-suggestion,
-  .share-more > summary {
+  .share-more > summary,
+  .fold > summary {
     min-height: 44px;
   }
 
-  .share-more > summary {
+  .share-more > summary,
+  .fold > summary {
     align-items: center;
   }
 

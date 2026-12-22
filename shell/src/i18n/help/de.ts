@@ -209,10 +209,10 @@ export const helpDe: HelpWriter = (f) => {
           `${b(at('look'))} enthält die Einstellungen für das Aussehen deines Boards. Jede Änderung zeigt sich sofort und wird in deinem Board gespeichert.`,
           list(
             `${b(t('Light or dark'))}: ${b(t('Automatic'))} folgt deinem Gerät.`,
-            `${b(t('Style'))}: sechs Stile, jeder mit eigenen Farben, Ecken und eigener Schrift.`,
+            `${b(t('Style'))}: wie das ganze Board gezeichnet wird, mit eigenen Farben, Ecken und eigener Schrift. Unter ${b(t('Earlier styles'))} stehen die von früher; ein Board, das einen davon hat, behält ihn.`,
             `${b(t('Colour plate'))}, ${b(t('Accent'))}, ${b(t('Font'))}, ${b(t('Text size'))}, ${b(t('Spacing'))} und ${b(t('Corners'))} ändern je eine Sache.`,
             `${b(t('Background'))}: keiner, ein Verlauf oder ${b(t('Your picture'))} nach ${b(t('Upload a picture'))} (PNG, JPEG oder WebP, bis 5 MB). Mit einem Hintergrund können Kacheln ihn durchscheinen lassen.`,
-            `${b(t('Back to the defaults'))} setzt das Standardaussehen: ${b(t('Contrast'))}, hell, den Verlauf ${b(t('Mist'))} und einen steingrauen Akzent. Dein Bild bleibt, bis du es entfernst.`,
+            `${b(t('Back to the defaults'))} setzt das Standardaussehen: ${b(t('Calm'))}, hell, den Verlauf ${b(t('Mist'))} und einen steingrauen Akzent. Dein Bild bleibt, bis du es entfernst.`,
           ),
           by(
             f.pages,
