@@ -443,6 +443,7 @@ for (const width of WIDTHS) {
         await done(`settings-${tab.toLowerCase().replace(/ /g, '-')}`);
       }
       await settings.getByRole('button', { name: G('Close') }).click();
+      await expect(settings).toHaveCount(0);
 
       // The agents panel.
       await openSetting(page, G('Your AI'));
