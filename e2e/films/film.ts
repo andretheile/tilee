@@ -1,7 +1,8 @@
 // A film of the page, made of pictures: a story presses and types as a person would, and after each
 // step the page is photographed once it has come to rest. The pointer, the captions and the soft change
 // from one picture to the next are drawn afterwards, so a film is sharp, small and the same every time,
-// however slow the machine is. ffmpeg writes it as a GIF, for the README, and as an MP4.
+// however slow the machine is. ffmpeg writes it as a GIF, for the README, as an MP4, and as a small MP4
+// with a still picture, for the documentation pages.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -21,6 +22,7 @@ const HEIGHT = 1080;
 const FPS = 25;
 const GIF_WIDTH = 960;
 const GIF_FPS = 12.5;
+const SMALL_WIDTH = 1280;
 const FRAME = 1000 / FPS;
 
 /** A screen on the stage: the page that is filmed, and where it stands. Its height follows the page's. */
@@ -273,6 +275,10 @@ export class Film {
     ffmpeg.stdin.end();
     if ((await ended) !== 0) throw new Error(`ffmpeg could not write ${whole}`);
     run('ffmpeg', ['-v', 'error', '-y', '-i', whole, '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file('.mp4')]);
+    // The documentation's own: small enough for a phone, with its first picture to stand there until it is played.
+    run('ffmpeg', ['-v', 'error', '-y', '-i', whole, '-vf', `scale=${SMALL_WIDTH}:-2:flags=lanczos`, '-c:v', 'libx264', '-preset', 'veryslow', '-crf', '28', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file('.small.mp4')]);
+    const first = this.#cuts[0]!;
+    await sharp(await this.#draw(grounds, first.shots, first.caption), { raw: { width: WIDTH, height: HEIGHT, channels: 3 } }).resize(SMALL_WIDTH).jpeg({ quality: 72, mozjpeg: true }).toFile(file('.small.jpg'));
     run('ffmpeg', ['-v', 'error', '-y', '-i', whole, '-filter_complex',
       `fps=${GIF_FPS},scale=${GIF_WIDTH}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=192:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`,
       '-loop', '0', file('.gif')]);

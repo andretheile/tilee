@@ -47,6 +47,8 @@ const TYPES: Record<string, string> = {
   '.map': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.mp4': 'video/mp4',
   '.ico': 'image/x-icon',
   '.webmanifest': 'application/manifest+json',
   '.woff2': 'font/woff2',
@@ -154,6 +156,25 @@ export function shellCsp(config: HubConfig, frames: readonly string[] = []): str
   ].join('; ');
 }
 
+/**
+ * The bytes a `Range` header asks for: null for none, for several and for a header that is not one, which
+ * all get the whole file (RFC 9110, 14.2); 'none' for one that begins after the file's end.
+ */
+export function byteRange(header: string | undefined, size: number): { start: number; end: number } | 'none' | null {
+  const asked = /^bytes=(\d*)-(\d*)$/i.exec(header?.trim() ?? '');
+  if (!asked || (!asked[1] && !asked[2])) return null;
+  const last = size - 1;
+  if (!asked[1]) {
+    // "-500": the last 500.
+    const count = Number(asked[2]);
+    return count === 0 || size === 0 ? 'none' : { start: Math.max(0, size - count), end: last };
+  }
+  const start = Number(asked[1]);
+  const end = asked[2] ? Number(asked[2]) : Infinity;
+  if (end < start) return null;
+  return start > last ? 'none' : { start, end: Math.min(end, last) };
+}
+
 async function readFileIfExists(file: string): Promise<Buffer | null> {
   try {
     const stat = await fs.stat(file);
@@ -245,6 +266,17 @@ export function serveShell(ctx: HubContext) {
         headers['ETag'] = etag;
         if (matchesIfNoneMatch(c.req.header('if-none-match'), etag)) {
           return new Response(null, { status: 304, headers });
+        }
+        // A film is asked for in pieces, and Safari plays none that does not come so.
+        if (ext === '.mp4') {
+          headers['Accept-Ranges'] = 'bytes';
+          const condition = c.req.header('if-range');
+          const range = condition === undefined || condition === etag ? byteRange(c.req.header('range'), content.byteLength) : null;
+          if (range === 'none') return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${content.byteLength}` } });
+          if (range) {
+            headers['Content-Range'] = `bytes ${range.start}-${range.end}/${content.byteLength}`;
+            return c.body(body.slice(range.start, range.end + 1) as Uint8Array<ArrayBuffer>, 206, headers);
+          }
         }
         return c.body(body as Uint8Array<ArrayBuffer>, 200, headers);
       }

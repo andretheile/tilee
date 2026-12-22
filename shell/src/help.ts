@@ -140,6 +140,16 @@ export const HELP_DEPENDS: Record<HelpPartId, readonly (keyof HelpFacts)[]> = {
   'more-help': ['mail', 'registration', 'privacy', 'imprint'],
 };
 
+/** The clips of the documentation's pages: short films of the page, in English and without sound (shell/src/clips/, made by `pnpm films`). */
+export type HelpClipName = 'file' | 'start';
+
+/** A clip on a part's page. */
+export interface HelpClip {
+  name: HelpClipName;
+  /** What it shows, for those who do not play it and for those who cannot see it; it stands under the clip. */
+  about: string;
+}
+
 /** One part as a language writes it: a heading, both texts in Markdown, and the parts it points to. */
 interface HelpPart {
   title: string;
@@ -147,6 +157,8 @@ interface HelpPart {
   short: string;
   /** Its own page: everything about it, under headings (`# … {#address}`) where it is long. */
   body: string;
+  /** Clips on its page, each after the section with that address. */
+  clips?: Readonly<Record<string, HelpClip>>;
   /** Other parts that say more, linked at the end of its page. */
   see?: readonly HelpPartId[];
 }
