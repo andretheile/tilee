@@ -2270,7 +2270,12 @@ each   the entries it is about: "tile" (a widget on the board, or a shared "@own
        the top of its data) and, if they have a day, "day" (that field) with "within" (days ahead, 0 to 366,
        30 if left out): only entries from today to then count. An entry that lasts: "until" names the field
        with its last day or its end time, or "before" the field with the first day after it.
-       "where": { "<field>": <value> } keeps the entries with that one value
+       "where": { "<field>": <value> } keeps the entries with that one value.
+       "every": "day", or weekdays such as ["mon", "sat"]: each of these days must have an entry (that "where"
+       keeps), so that a day nobody has entered is noticed too; entries on other days are not looked at. It
+       needs "within", how many days ahead must be entered already: ask when the user has not said.
+       "except" with "every": { "list": "closed", "day": "from", "until": "to" }, written like "each", with
+       "tile" and "where" if needed: a day with such an entry is left out (holidays, closures)
 must   exactly one of:
   { "filled": "driver" }                    the field is filled in; or up to three fields: ["bring", "collect"]
   { "atLeast": 4, "in": "drivers" }         a list has so many entries, or a number is so high
@@ -2282,14 +2287,22 @@ must   exactly one of:
   { "somethingIn": { ... } }                another list has something for it, written the same way
   { "date": "arrives", "notAfter": "job" }  one date of the entry is not after another
 gap    the line in Today for one entry that does not fit, at most 60 characters, with its fields in braces.
-       No date in it: the hub adds the days itself
+       No date in it: the hub adds the days itself. With "every" no braces: a day without an entry has no fields
 gaps   the line for several, with {n}: at most 60 characters
+
+Every weekday somebody collects, and a day nobody has entered is noticed:
+     { "say": "Every weekday somebody collects",
+       "each": { "tile": "kita", "list": "days", "day": "date", "within": 7,
+                 "every": ["mon", "tue", "wed", "thu", "fri"], "except": { "list": "closed", "day": "date" } },
+       "must": { "filled": "collect" }, "gap": "Nobody collects" }
 
 There is no "and", "or", sum or average. Two things to ask are two rules. When the user means something that
 cannot be said this way, say so, do not propose something near it, and suggest a build (bin/board suggest-build).
 
-- Entries that are not there are not noticed: "every day has somebody who collects" sees a day with an empty
-  field, never a day without an entry. Say so when the tile has no entry for each day.
+- Without "every", what is not there is not noticed: such a rule sees a day with an empty field, never a day
+  without an entry. When the user says "every day", "every weekday" or "each Saturday", use "every".
+- With "every", the phone is told of a new day at the far end only when no day was open before; Today names
+  them all. So "within" is what the user plans ahead, not more.
 - "same" needs the same words on both sides. When one list holds names and the other ids, it never matches:
   the command says so; do not propose it.
 - A rule that can no longer be checked (a list or field is gone, the tile's data has another form) says so to
@@ -2321,10 +2334,16 @@ function resultLines(info, most) {
   if (result.can !== true) return [`CANNOT BE CHECKED: ${uncheckedWords(result, tiles)}${typeof result.since === 'string' ? ` (since ${result.since})` : ''}`];
   const lines = [];
   const gaps = Array.isArray(result.gaps) ? result.gaps.filter(isObj) : [];
-  if (result.looked === 0) lines.push('now: no entry to look at, so it says nothing');
+  const days = isObj(result.days) ? result.days : null;
+  if (days) {
+    lines.push(`now: ${plural(days.asked, 'day')} asked for, ${days.missing} without an entry`);
+    const [entries, wrong] = [result.looked - days.missing, result.count - days.missing];
+    if (entries) lines.push(`     ${entries} ${entries === 1 ? 'entry' : 'entries'} on them, ${wrong ? `${wrong} ${wrong === 1 ? 'does' : 'do'} not fit` : entries === 1 ? 'and it fits' : 'and all fit'}`);
+    if (isObj(info.rule?.each) && info.rule.each.except) lines.push(`     ${plural(days.left, 'day')} left out by "except"`);
+  } else if (result.looked === 0) lines.push('now: no entry to look at, so it says nothing');
   else if (!result.count) lines.push(`now: ${result.looked === 1 ? 'the one entry fits' : `all ${result.looked} entries fit`}`);
   else lines.push(`now: ${result.count} of ${result.looked} ${result.count === 1 ? 'does' : 'do'} not fit`);
-  for (const gap of gaps.slice(0, most)) lines.push(`  ${typeof gap.day === 'string' ? `${gap.day}  ` : ''}${JSON.stringify(String(gap.text ?? ''))}`);
+  for (const gap of gaps.slice(0, most)) lines.push(`  ${typeof gap.day === 'string' ? `${gap.day}  ` : ''}${JSON.stringify(String(gap.text ?? ''))}${gap.missing === true ? '  (no entry)' : ''}`);
   if (result.count > Math.min(gaps.length, most)) lines.push(`  and ${result.count - Math.min(gaps.length, most)} more`);
   if (result.unread) lines.push(`${result.unread} ${result.unread === 1 ? 'entry' : 'entries'} could not be read (no day, or a value that is none) and ${result.unread === 1 ? 'is' : 'are'} left out`);
   if (result.alone === true) lines.push('WARNING: the two fields in "same" never hold the same, so this rule probably notices nothing: one may hold names and the other ids');

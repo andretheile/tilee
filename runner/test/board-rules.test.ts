@@ -42,8 +42,14 @@ describe('bin/board rule', () => {
     const example = /\{ "say"[\s\S]*?too few cars" \}/.exec(how.stdout)![0];
     const made = await board(['rule', 'add', '-'], example);
     expect(made.status, made.stderr).toBe(0);
-    for (const kind of ['filled', 'atLeast', 'nothingIn', 'somethingIn', 'notAfter']) expect(how.stdout).toContain(`"${kind}"`);
-    expect(how.stdout).toContain('never a day without an entry');
+    for (const kind of ['filled', 'atLeast', 'nothingIn', 'somethingIn', 'notAfter', 'every', 'except']) expect(how.stdout).toContain(`"${kind}"`);
+    // The one about days, with nothing entered but a tile that has the lists.
+    user().data.set('kita', { data: { days: [], closed: [] }, updatedAt: new Date().toISOString() });
+    const daily = /\{ "say": "Every weekday[\s\S]*?"gap": "Nobody collects" \}/.exec(how.stdout)![0];
+    const days = await board(['rule', 'add', '-'], daily);
+    expect(days.status, days.stderr).toBe(0);
+    expect(days.stdout).toMatch(/now: [56] days asked for, [56] without an entry\n {5}0 days left out by "except"/);
+    expect(days.stdout).toContain('"Nobody collects"  (no entry)');
     user().rules = [];
   });
 
@@ -82,6 +88,7 @@ describe('bin/board rule', () => {
       { ...base, id: 'f_off', on: false, result: null },
       { ...base, id: 'f_empty', result: found },
       { ...base, id: 'f_alone', result: { ...found, looked: 3, alone: true } },
+      { ...base, id: 'f_days', rule: { ...RULE, each: { ...RULE.each, every: ['mon'], except: { tile: 'football', list: 'off', day: 'date' } } }, result: { ...found, looked: 5, count: 2, days: { asked: 4, missing: 1, left: 1 }, gaps: [{ name: '', day: '2027-01-11', text: 'Nobody', missing: true }, { name: 'M', day: '2027-01-18', text: 'Nobody' }] } },
       { ...base, id: 'f_many', result: { ...found, looked: 90, count: 60, gaps: Array.from({ length: 50 }, (_, i) => ({ name: `M${i}`, day: '2027-01-09', text: `M${i}: too few cars` })) } },
     ] as never;
     const { stdout } = await board(['rule', 'list']);
@@ -90,6 +97,7 @@ describe('bin/board rule', () => {
     expect(stdout).toContain('no entry to look at, so it says nothing');
     expect(stdout).toContain('WARNING: the two fields in "same" never hold the same');
     expect(stdout).toContain('and 48 more');
+    for (const line of ['now: 4 days asked for, 1 without an entry', '4 entries on them, 1 does not fit', '1 day left out by "except"', '2027-01-11  "Nobody"  (no entry)', '2027-01-18  "Nobody"\n']) expect(stdout).toContain(line);
     const one = await board(['rule', 'list', 'f_many']);
     expect(one.stdout).toContain('"M49: too few cars"');
     expect(one.stdout).toContain('and 10 more');
