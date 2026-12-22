@@ -1671,8 +1671,8 @@ button.tile-collapse:disabled {
   gap: 6px;
   min-width: 0;
   margin-left: -8px;
-  padding: 6px 10px 6px 6px;
-  border-radius: var(--radius-l);
+  padding: 6px 14px 6px 8px;
+  border-radius: var(--radius-pill);
   color: var(--board-fg);
   font-size: var(--fs-xl);
   font-weight: var(--fw-strong);
@@ -3636,6 +3636,11 @@ button.tile-news-text {
   border-top: 1px solid var(--board-border);
 }
 
+/* What ends a window stands at its foot's end, also alone. */
+.dialog-foot > .button:last-child {
+  margin-left: auto;
+}
+
 .dialog-link {
   color: var(--board-muted);
   font-size: var(--fs-m);
@@ -3652,19 +3657,19 @@ button.tile-news-text {
   max-width: 1280px;
 }
 
+/* One of a few pages, drawn as one of a few choices is (.segmented). */
 .tabs {
   display: flex;
-  gap: 4px;
   margin-bottom: 22px;
   padding: 3px;
   width: fit-content;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-l);
   background: var(--hover);
 }
 
 .tab {
   padding: 6px 14px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-m);
   color: var(--board-muted);
   font-size: var(--fs-m);
   font-weight: var(--fw-strong);

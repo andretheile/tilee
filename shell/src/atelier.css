@@ -682,10 +682,6 @@
   font-family: var(--board-display);
 }
 
-.auth-shell .button-block {
-  border-radius: calc(min(var(--board-radius), 12px) * 0.8);
-}
-
 /* ---------------------------------------------------------------- responsive & phone ergonomics */
 
 @media (max-width: 780px) {
