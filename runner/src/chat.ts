@@ -412,6 +412,8 @@ export class Chat {
   private readonly waiting: Record<RunMode, string | null> = { assistant: null, builder: null };
   private readonly recent: string[] = [];
   private stopped = false;
+  /** The change to the notes that their owner is making, once it is done. */
+  private notesChanged: Promise<void> = Promise.resolve();
   /** The log was told that this hub names no notes. */
   private notesUnnamed = false;
   /** Builder runs and restores going on now. */
@@ -919,6 +921,8 @@ export class Chat {
    */
   private async keepMemory(current: Current): Promise<Sentence | null> {
     if (!current.notes) return null;
+    // Their owner is changing them on the board (betweenRuns): the run finds them as they are after it.
+    await this.notesChanged;
     try {
       // Also when it fails: a part of them may be open then.
       current.notesOpen = true;
@@ -928,6 +932,21 @@ export class Chat {
       this.opts.log.error('run.memory-not-kept', { run: current.run, error: errorText(error) });
       return say('run.memory_not_kept', { error: errorText(error) });
     }
+  }
+
+  /**
+   * Runs `write`, a change their owner makes to the notes (notes.ts), while no assistant or routine run
+   * uses them: 'working', without running it, when one is going or waits. One at a time, and a run that
+   * starts meanwhile opens its notes only once it is done.
+   */
+  async betweenRuns<T>(write: () => Promise<T>): Promise<T | 'working'> {
+    if (this.slots.assistant || this.waiting.assistant) return 'working';
+    const done = this.notesChanged.then(write);
+    this.notesChanged = done.then(
+      () => {},
+      () => {},
+    );
+    return done;
   }
 
   /**
