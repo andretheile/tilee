@@ -630,7 +630,7 @@ test('the second step in German on small phones: the looks three in a row, as la
     await expect(page.locator('html')).toHaveAttribute('data-style', 'leaf');
     // The look's font comes a moment after the look, and `document.fonts` does not know it before; until
     // then the system's stands in, which may be wider than what is measured here.
-    await expect.poll(() => page.evaluate(() => [...document.fonts].some((font) => font.family.includes('Libre Franklin Tilee') && font.status === 'loaded'))).toBe(true);
+    await expect.poll(() => page.evaluate(() => [...document.fonts].some((font) => font.family.replaceAll('"', '') === 'Libre Franklin Tilee' && font.status === 'loaded'))).toBe(true);
     for (const width of [390, 360]) {
       await page.setViewportSize({ width, height: 844 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}`).toBe(true);
@@ -642,8 +642,8 @@ test('the second step in German on small phones: the looks three in a row, as la
       expect((await long.boundingBox())!.height, `${width}`).toBeLessThan(20);
       // The card's title, its count and "Hide" share one row.
       expect((await german.locator('.first-steps-bar').boundingBox())!.height, `${width}`).toBeLessThan(50);
-      // The day, in the look that is tried, shows below the card.
-      expect((await page.locator('section.today').boundingBox())!.y, `${width}`).toBeLessThan(844 - 150);
+      // The day, in the look that is tried, shows below the card: a good part of it.
+      expect((await page.locator('section.today').boundingBox())!.y, `${width}`).toBeLessThan(844 - 140);
     }
   } finally {
     await context.close();

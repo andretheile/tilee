@@ -12385,8 +12385,10 @@ pre.routine-change-before {
     zoom: 0.62;
   }
 
+  /* Into the card's own padding: where letters are as wide as whole pixels the longest name needs it. */
   .first-step-looks .style-name {
-    padding: 0 1px;
+    margin-right: -3px;
+    padding: 0;
     font-size: var(--fs-s);
     line-height: 1.25;
     overflow-wrap: anywhere;
@@ -12601,8 +12603,8 @@ pre.routine-change-before {
   }
 }
 
-/* The smallest phones: the card's title, its count and "Hide" keep one row in German too. */
-@media (max-width: 379px) {
+/* Small phones: the card's title, its count and "Hide" keep one row in German too. */
+@media (max-width: 399px) {
   .first-steps-bar {
     gap: 6px;
     padding: 0 4px 0 12px;

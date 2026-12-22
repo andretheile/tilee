@@ -1660,7 +1660,8 @@ export const de = {
   'Glazed tiles': 'Glasierte Fliesen',
   'Square tiles, a pattern from your board’s name': 'Quadratische Fliesen, ein Muster aus dem Namen deines Boards',
   'Glazed tiles brings its own font, corners, spacing and background. The accent is the glaze.': 'Glasierte Fliesen bringt eigene Schrift, Ecken, Abstände und Hintergrund mit. Der Akzent ist die Glasur.',
-  'Tear-off calendar': 'Abreißkalender',
+  // With a place to break, for a card that is narrower than the word.
+  'Tear-off calendar': 'Abreiß\u00ADkalender',
   'A calendar block, heavy rules, red for today': 'Ein Kalenderblock, kräftige Linien, Rot für heute',
   'Tear-off calendar brings its own colours, font, corners, spacing and background.': 'Abreißkalender bringt eigene Farben, Schrift, Ecken, Abstände und Hintergrund mit.',
   'Week {n}': 'KW {n}',
