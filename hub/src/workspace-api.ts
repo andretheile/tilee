@@ -71,6 +71,8 @@ export const refreshStatusSchema = z.object({
         windowEnded: isoTime.optional(),
         // How many runs in a row failed, and since when; an older runner does not say it.
         failing: z.object({ times: z.number().int().min(1).max(1_000_000_000), since: isoTime }).optional(),
+        // The script runs again because the person entered a secret it declares.
+        retrying: z.boolean().optional(),
       }),
     )
     .refine((widgets) => Object.keys(widgets).length <= 200, { error: 'at most 200 widgets' }),
@@ -94,6 +96,7 @@ export function refreshStatuses(widgets: z.infer<typeof refreshStatusSchema>['wi
     if (s.missingSecrets && s.missingSecrets.length > 0) statuses[name]!.missingSecrets = [...new Set(s.missingSecrets)];
     if (s.windowEnded) statuses[name]!.windowEnded = new Date(s.windowEnded).toISOString();
     if (s.failing && s.ok === false) statuses[name]!.failing = s.failing;
+    if (s.retrying) statuses[name]!.retrying = true;
   }
   return statuses;
 }

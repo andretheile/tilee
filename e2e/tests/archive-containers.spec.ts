@@ -108,8 +108,8 @@ test('a workspace with a database, a file, a repository with history and a signe
   await signIn(context, server, from);
   const page: Page = await context.newPage();
   await page.goto('/');
-  await openSetting(page, 'Agent sign-in');
-  const agents = page.getByRole('dialog', { name: 'Agent sign-in' });
+  await openSetting(page, 'Your AI');
+  const agents = page.getByRole('dialog', { name: 'Your AI' });
   await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
   const dialog = page.getByRole('dialog', { name: 'Sign in to Claude Code' });
   await dialog.getByRole('button', { name: 'Start sign-in' }).click();

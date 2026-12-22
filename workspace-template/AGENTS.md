@@ -205,11 +205,11 @@ A whole web app of static files, such as a project's build, can be a site: `site
 
 ## The Now zone
 
-The board's first row, which the user knows as "Today" (call it that), for timely things: rain this afternoon, a deadline today. It is data in the hub, not in `board.json`, and changes without a commit.
+The board's first row, "Today" to the user (call it that), for timely things: rain this afternoon, a deadline today. It is data in the hub, not in `board.json`, and changes without a commit.
 
 - `bin/board now` lists it. `bin/board now set <widget> --reason "Rain from 15:00" --until +6h` adds or changes an entry; `bin/board now remove <widget>` takes one out. At most 4 entries, most important first (`--first` puts a new one in front). `--reason`, at most 80 characters, is the caption: why it matters now. `--until`, an ISO time with a time zone or `+30m`, `+2h`, `+1d`, is when it stops mattering; the board drops the entry then.
 - A widget can be only in the Now zone, only pinned, or both. Change entries others set only when the user asks.
-- A widget with dates says what is current itself, with `board.setNow`: read `manual/cover.md` first.
+- A widget with dates itself says what is current: `board.setNow`, deadlines with `due`. Read `manual/cover.md` first.
 
 ## Sharing
 

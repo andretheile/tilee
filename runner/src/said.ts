@@ -83,7 +83,7 @@ export const RUNNER_SAID = {
   // --- How long an agent may stay signed in, and signing out -----------------------------------------
   'access.not_known_yet': 'The runner does not know yet how long {agent} may stay signed in: it has no record of it, and the hub has not answered. The run was not started.',
   'access.not_known': 'The runner does not know how long {agent} may stay signed in: its record could not be read and the hub has not answered yet. The run was not started.',
-  'access.ended': 'The time {agent} stays signed in ended at {at}, so the run was not started. Sign in again in Settings, Agent sign-in.',
+  'access.ended': 'The time {agent} stays signed in ended at {at}, so the run was not started. Sign in again in Settings, Your AI.',
   'access.paused_until': '{agent} is paused until {until}, so the run was not started.',
   'access.paused_resume': '{agent} is paused until you resume it, so the run was not started.',
   'access.stopped_paused': 'Stopped because {agent} was paused.',
@@ -115,7 +115,7 @@ export const RUNNER_SAID = {
   'agent.opencode.no_key': 'OpenCode has no API key yet. Put one in from a terminal of the workspace: opencode auth login, as the user opencode.',
 
   // --- A guided sign-in ------------------------------------------------------------------------------
-  'login.in_terminal': "Sign in from a terminal in the workspace instead, as the user {user}, with the CLI's own sign-in; Settings, Agent sign-in says at its foot how to open one.",
+  'login.in_terminal': "Sign in from a terminal in the workspace instead, as the user {user}, with the CLI's own sign-in; Settings, Your AI, says at its foot how to open one.",
   'login.not_confirmed': 'The guided sign-in for {agent} is not confirmed yet.',
   'login.time_limit_seconds': 'The sign-in took longer than {n} second and was stopped.|The sign-in took longer than {n} seconds and was stopped.',
   'login.time_limit_minutes': 'The sign-in took longer than {n} minute and was stopped.|The sign-in took longer than {n} minutes and was stopped.',

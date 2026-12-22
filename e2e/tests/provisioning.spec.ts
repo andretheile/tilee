@@ -140,7 +140,7 @@ test('a workspace that could not be made: the person is told, the administrator 
     expect(await person.content()).not.toContain('image_missing');
     // The choice is kept; the sign-in cannot start yet.
     await person.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Codex').click();
-    await person.getByRole('button', { name: 'Continue with Codex' }).click();
+    await person.getByRole('button', { name: 'Continue with ChatGPT' }).click();
     await expect(person.getByRole('heading', { name: 'Sign in to Codex' })).toBeVisible();
     await expect(person.getByText("Your workspace couldn't be set up yet, so the sign-in can't start. Your choice is kept.")).toBeVisible();
     await expect(person.getByRole('button', { name: 'Start sign-in' })).toBeDisabled();

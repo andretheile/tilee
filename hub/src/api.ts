@@ -13,10 +13,11 @@ import { registerCheckRoutes } from './checks-api.ts';
 import { registerAssetRoutes } from './assets-api.ts';
 import { registerGivenFileRoutes } from './given-files-api.ts';
 import { registerEditRoutes } from './edit-api.ts';
-import { authEnded, authMiddleware, boardTokenGuard, runTokenMayWriteShared, sourceTokenGuard, type Env } from './auth.ts';
+import { authEnded, authMiddleware, boardTokenGuard, runTokenMayWriteShared, sourceTokenGuard, writerOfRequest, type Env } from './auth.ts';
 import { registerPublishIntake, registerSourceRoutes } from './publish-api.ts';
 import { registerChatRoutes } from './chat-api.ts';
 import { registerConnectRoutes } from './connect-api.ts';
+import { registerContentsRoutes } from './contents-api.ts';
 import { registerQueryRoutes } from './db-api.ts';
 import { registerTablesAndKeptRoutes } from './tables-and-kept.ts';
 import { registerJobRoutes } from './jobs-api.ts';
@@ -184,6 +185,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     return apiError(c, 429, 'too_many_requests', `a workspace writes widget data at most ${WORKSPACE_DATA_WRITES_PER_MINUTE} times a minute; try again in a moment`);
   };
   registerSharingRoutes(app, ctx, workspaceWriteRate);
+  // What a tile's data was before, for its owner, and putting it back.
+  registerContentsRoutes(app, ctx);
   // A tile that knows its people.
   registerPeopleRoutes(app, ctx);
   registerPublicRoutes(app, ctx);
@@ -399,7 +402,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     // A person in a browser is recorded as who changed it; a script or an agent is not. Local mode
     // cannot tell the two apart, so it records nobody.
     const by = c.get('auth') === 'session' ? user : null;
-    const written = await writeData(ctx, c, { owner: user, widget: name, by, base, named: true, right: () => ownRight(c, name), full: ownerFull });
+    const written = await writeData(ctx, c, { owner: user, widget: name, by, writer: writerOfRequest(c), base, named: true, right: () => ownRight(c, name), full: ownerFull });
     if (written instanceof Response) return written;
     // A script that changed rows says so by writing the widget's data, and the
     // widget, hearing board.onData, asks again. A write from the workspace (a script's or an agent's

@@ -63,6 +63,8 @@ export interface RefreshState {
   windowEnded?: string;
   /** How many runs in a row failed, the last among them, and when the first of them started; left out when the last did not fail. */
   failing?: { times: number; since: string };
+  /** The script runs again, or is about to, because the person entered a secret it declares; left out otherwise. */
+  retrying?: boolean;
 }
 
 /** What the hub keeps of the scripts' last runs, and the account's time zone, in which their windows are, and its language. */

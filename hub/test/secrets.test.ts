@@ -453,4 +453,20 @@ describe('bin/board refresh: the answer waits for the script (POST /api/workspac
     expect((await status([])).status).toBe(200);
     expect((await world.api('GET', '/api/board', { as: 'alice' })).body.widgets.weather.refresh.missingSecrets).toBeUndefined();
   });
+
+  it('passes on that a script runs again because of a secret just entered, until a status without it', async () => {
+    const status = (more: object) =>
+      world.api('PUT', '/api/workspace/refresh-status', {
+        token: 'alice',
+        body: { widgets: { weather: { ok: true, lastRun: AT, lastSuccess: AT, nextRun: AT, message: '', ...more } } },
+      });
+    const shown = async () => (await world.api('GET', '/api/board', { as: 'alice' })).body.widgets.weather.refresh;
+    expect((await status({ missingSecrets: ['WEATHER_API_KEY'], retrying: true })).status).toBe(200);
+    expect(await shown()).toMatchObject({ missingSecrets: ['WEATHER_API_KEY'], retrying: true });
+    // A runner that starts again reads it back, and makes up for the run.
+    expect((await world.api('GET', '/api/workspace/refresh-status', { token: 'alice' })).body.widgets.weather.retrying).toBe(true);
+    expect((await status({ retrying: 'yes' })).status).toBe(400);
+    expect((await status({})).status).toBe(200);
+    expect((await shown()).retrying).toBeUndefined();
+  });
 });

@@ -274,6 +274,7 @@ export interface RefreshState {
   missingSecrets?: string[];
   /** When the script last ended its refresh window; left out when never. */
   windowEnded?: string;
+  retrying?: boolean;
 }
 
 export interface Trigger {
@@ -3294,9 +3295,9 @@ export class MockHub {
     if (!a) return null;
     const label = AGENT_LABELS[agent] ?? agent;
     if (a.signedInUntil && Date.parse(a.signedInUntil) <= Date.now()) {
-      return { message: `The time you chose for ${label} is up. Sign in again in Settings, Agent sign-in to use it.`, skipped: `Skipped: the time you chose for ${label} was up.` };
+      return { message: `The time you chose for ${label} is up. Sign in again in Settings, Your AI, to use it.`, skipped: `Skipped: the time you chose for ${label} was up.` };
     }
-    if (this.pausedNow(a)) return { message: `${label} is paused. Resume it in Settings, Agent sign-in to use it again.`, skipped: `Skipped: ${label} was paused.` };
+    if (this.pausedNow(a)) return { message: `${label} is paused. Resume it in Settings, Your AI, to use it again.`, skipped: `Skipped: ${label} was paused.` };
     return null;
   }
 

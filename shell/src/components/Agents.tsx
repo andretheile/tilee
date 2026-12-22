@@ -23,12 +23,12 @@ import {
   type AgentState,
   type StaySignedIn,
 } from '@tilee/hub/shared';
+import { AGENT_SERVICES, agentMark, agentRuns } from '../agent-names.ts';
 import { atText, availability, deadlines, leftText, PAUSE_CHOICES, STAY_LABELS, untilText, type Availability } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type ClientState, type LoginView } from '../client.ts';
 import { fullTime, relativeTime, useNow, useNowUntil } from '../hooks.ts';
 import { formatDate, t, useLanguage } from '../i18n/index.ts';
 import { AlertIcon, CheckIcon, ClockIcon, CloseIcon, CopyIcon, ExternalIcon, KeyIcon, LockIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
-import { initials } from './people.ts';
 import { SeparationSection } from './Separation.tsx';
 import { SleepChoice } from './Settings.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
@@ -269,7 +269,7 @@ function AccessControls({ name, agent, state, busy, run, client }: AccessControl
 function AgentMark({ agent }: { agent: AgentName }) {
   return (
     <span className="agent-mark" aria-hidden="true">
-      {initials(AGENT_LABELS[agent])}
+      {agentMark(agent)}
     </span>
   );
 }
@@ -285,7 +285,7 @@ interface AgentsPanelProps {
   onFirstSteps?: () => void;
 }
 
-/** The settings' Agent sign-in: the agents in the workspace, each signed in, paused or out. */
+/** The settings' Your AI: the agents in the workspace, each signed in, paused or out. */
 export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPanelProps) {
   // The time left counts down, and a pause or a limit ends by itself, also while the panel is open.
   const ticking = useNow(15_000);
@@ -395,7 +395,8 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
                 <li key={name} className="agent-row" data-agent={name} data-signed-in={String(agent.signedIn)} data-availability={available.kind}>
                   <AgentMark agent={name} />
                   <div className="agent-text">
-                    <p className="agent-name">{AGENT_LABELS[name]}</p>
+                    <p className="agent-name">{AGENT_SERVICES[name]}</p>
+                    <p className="agent-program">{agentRuns(name)}</p>
                     <p className="agent-state" title={agent.expiresAt ? t('Ends {time}', { time: fullTime(agent.expiresAt) }) : undefined}>
                       <span className="agent-dot" aria-hidden="true" />
                       {signingIn ? t('Signing in…') : stateText(agent, now, available)}
@@ -427,16 +428,19 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
                     )}
                   </div>
                   <div className="agent-actions">
-                    <label className="agent-choice" title={agent.signedIn === false ? t('Sign in first') : t('This agent answers the chat')}>
-                      <input
-                        type="radio"
-                        name="active-agent"
-                        checked={active}
-                        disabled={agent.signedIn === false || busy !== null}
-                        onChange={() => void run(`active:${name}`, () => client.setActiveAgent(name))}
-                      />
-                      <span>{t('Chat')}</span>
-                    </label>
+                    {/* One that is signed out can answer nothing: the choice comes with the sign-in. */}
+                    {agent.signedIn !== false && (
+                      <label className="agent-choice" title={t('This agent answers the chat')}>
+                        <input
+                          type="radio"
+                          name="active-agent"
+                          checked={active}
+                          disabled={busy !== null}
+                          onChange={() => void run(`active:${name}`, () => client.setActiveAgent(name))}
+                        />
+                        <span>{t('Chat')}</span>
+                      </label>
+                    )}
                     {agent.signedIn !== true ? (
                       <button
                         type="button"

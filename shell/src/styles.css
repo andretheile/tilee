@@ -947,6 +947,33 @@ a {
   font-size: var(--fs-s);
 }
 
+/* What stands for some seconds after a line was hidden, with its way back. */
+.today-undo {
+  display: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0 14px 10px;
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+}
+
+.today-undo[data-shown] {
+  display: flex;
+}
+
+.today-undo .link-button {
+  padding: 4px 2px;
+  font-size: inherit;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .today-undo .link-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 @media (hover: none) {
   .today-line-dismiss {
     display: grid;
@@ -1100,7 +1127,7 @@ button.tile-action {
   height: auto;
 }
 
-.tile[data-collapsed] > :is(.tile-body, .tile-refresh-error, .tile-needs-workspace, .tile-job) {
+.tile[data-collapsed] > :is(.tile-body, .tile-more, .tile-refresh-error, .tile-needs-workspace, .tile-job) {
   display: none;
 }
 
@@ -1234,19 +1261,25 @@ button.tile-collapse:disabled {
     flex: none;
   }
 
-  /* Its foot fades out over 24 pixels, and More opens the tile: a tap of 44 pixels. */
-  .grid[data-narrow]:not([data-arranging]) .tile-body[data-more] > .tile-more {
+  /* Its foot fades out over 24 pixels, and More opens the tile: a tap of 44 pixels, on a line below the
+     body, which adds to the cell as a strip does, so that it covers nothing of a row. */
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-more] + .tile-more {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 4px 10px 8px;
+  }
+
+  .tile-more::before {
+    content: '';
     position: absolute;
     right: 0;
-    bottom: 0;
+    bottom: 100%;
     left: 0;
-    z-index: 3;
-    display: flex;
-    align-items: flex-end;
-    justify-content: flex-end;
-    height: 44px;
-    padding: 0 10px 8px;
-    background: linear-gradient(to bottom, transparent calc(100% - 24px), var(--board-surface));
+    height: 24px;
+    background: linear-gradient(to bottom, transparent, var(--board-surface));
     pointer-events: none;
   }
 }
@@ -1264,7 +1297,6 @@ button.tile-collapse:disabled {
   font-size: var(--fs-s);
   font-weight: var(--fw-strong);
   cursor: pointer;
-  pointer-events: auto;
 }
 
 .tile-more-button::after {
@@ -4152,6 +4184,12 @@ a.menu-item {
   font-weight: var(--fw-strong);
 }
 
+.agent-program {
+  margin: 0;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
 .agent-version {
   overflow: hidden;
   color: var(--board-muted);
@@ -5674,6 +5712,22 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* Under a request that failed: the way to send it once more. */
+.chat-again {
+  align-items: center;
+  flex-basis: 100%;
+}
+
+.chat-notice .chat-again-note {
+  flex-basis: 100%;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .chat-again .button {
+    min-height: 44px;
+  }
 }
 
 /* A routine's answer says which routine it is. */
@@ -7870,6 +7924,42 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   }
 }
 
+/*
+ * On a narrow screen the board's own bar scrolls away, and the explanation and the tray would take most
+ * of the screen: the first row alone, with what is arranged and Done, stays in view as a card of its
+ * own, and the rest of the bar scrolls under it.
+ */
+.arrange-bar[data-narrow] {
+  display: contents;
+}
+
+.arrange-bar[data-narrow] > .arrange-head {
+  position: sticky;
+  top: calc(env(safe-area-inset-top) + 8px);
+  z-index: 20;
+  margin-bottom: 10px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--board-accent) 6%, var(--board-surface));
+  box-shadow: var(--tile-shadow);
+}
+
+.arrange-bar[data-narrow] > :is(.arrange-how, .arrange-tray, .arrange-offline) {
+  margin: 0 16px 12px;
+}
+
+.arrange-how {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  font-size: var(--fs-m);
+}
+
+:root:has(.arrange-bar[data-narrow]) {
+  scroll-padding-top: calc(var(--arrange-bar, 0px) + 24px);
+}
+
 .arrange-head {
   display: flex;
   align-items: center;
@@ -9875,6 +9965,12 @@ pre.routine-change-before {
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
 }
 
+/* The run that a key the person entered started: nothing is wrong, so no colour. */
+.tile-retrying {
+  background: color-mix(in srgb, var(--board-fg) 6%, transparent);
+  color: var(--board-fg);
+}
+
 /* ---------------------------------------------------------------- connect */
 
 /* The host first and large: the one thing to check before opening a link a script showed. */
@@ -11361,8 +11457,8 @@ pre.routine-change-before {
 }
 
 /*
- * Step 1's two questions (SuggestTiles.tsx): who, as the page's segmented choice, and what for, as
- * pills that stay pressed. Then the suggestions, one ticked row each, its description in two lines.
+ * Step 1's two questions (SuggestTiles.tsx): who, one of them, and what for, any of them, both as the
+ * same outlined pills that stay pressed. Then the suggestions, one ticked row each, its description in two lines.
  */
 .arrive-question {
   display: grid;
@@ -11381,6 +11477,9 @@ pre.routine-change-before {
 }
 
 .arrive-topic {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
   min-height: 30px;
   padding: 5px 11px;
   border: 1px solid var(--board-border);
@@ -11398,15 +11497,27 @@ pre.routine-change-before {
   color: var(--board-fg);
 }
 
-.arrive-topic[aria-pressed='true'] {
+.arrive-topic:is([aria-pressed='true'], :has(input:checked)) {
   border-color: color-mix(in srgb, var(--board-accent) 55%, var(--board-border));
   background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
   color: var(--board-fg);
 }
 
-.arrive-topic:focus-visible {
+.arrive-topic:is(:focus-visible, :has(input:focus-visible)) {
   outline: 2px solid var(--board-accent);
   outline-offset: 1px;
+}
+
+/* A finger's height on a touch screen; and there the card's head keeps its gaps, which a tile's bar gives up. */
+@media (pointer: coarse) {
+  .arrive-topic {
+    min-height: 44px;
+    padding: 5px 14px;
+  }
+
+  .first-steps-bar {
+    gap: 8px;
+  }
 }
 
 .arrive-list {

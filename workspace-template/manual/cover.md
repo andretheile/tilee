@@ -57,11 +57,12 @@ board.setNow([
 ```
 
 - At most 3 lines, each one line of plain text of at most 80 characters (no markup, no link); `from` and `until` are a `Date` or an ISO time, `from` left out is "from now on", and `until` is at most 30 days ahead. Cut a long name to fit.
+- A line about something with a deadline says its day in `due`: `'2026-12-24'`, or a `Date` for the viewer's day, such as `{ text: 'Pay the rent', from, until, due: '2026-12-01' }`. Today shows what is overdue first, then what is due today, then the rest. `due` only orders the lines: nothing shows it, and the board never guesses it from the words, so the text still says "due today" or "overdue". Set it to the real deadline, or to the day by which to begin; leave it out where nothing is due (a birthday, an appointment, a forecast), and never set it to be higher up.
 - The board shows a line while its window is open, also on days nobody opens the tile. So give each line the window in which its text is true: "tomorrow" on the day before, "today" on the day. A line from outside data (a forecast, a price) gets a short window, to the end of the day at most: if the next refresh fails, the line is not left standing.
 - Call it where the cover is drawn, once the data is known, with all of the tile's lines: a call replaces the earlier ones, and `[]` clears them. The board sends only what changed.
 - It rejects lines that break these rules, with the reason. Where the board takes no lines (a page, a public link) it resolves and nothing happens.
 - The person can hide a line; it stays away until the tile says a line with another text.
-- At rest Today shows one line per tile, the one that ends soonest; the others show on a press.
+- At rest Today shows one line per tile, the one overdue or due today, else the one that ends soonest; the others show on a press.
 - The person can have a tile's lines sent to their phone as well, each when its window begins, also with the board closed.
 - So a line meant to be useful on a phone keeps a fixed text with its time ("Fold at 15:49", not a countdown such as "in 12 minutes") and a `from` at the moment it should arrive.
 - No web or mail address in a line: the phone gets no line that has one.
@@ -76,11 +77,11 @@ const lines = rain ? [{ text: `Rain from ${rain.from}`, until: rain.end }] : [];
 execFileSync(process.execPath, [BOARD_CLI, 'now', 'say', WIDGET, '-'], { input: JSON.stringify(lines) });
 ```
 
-- `bin/board now say <widget> <file|->` takes the same list as `board.setNow` (times as ISO with a time zone) and replaces what the script said before; `[]` clears it. Not saying anything leaves the old lines standing until their `until`.
+- `bin/board now say <widget> <file|->` takes the same list as `board.setNow` (times as ISO with a time zone, `due` as a day such as `2026-12-24`) and replaces what the script said before; `[]` clears it. Not saying anything leaves the old lines standing until their `until`.
 - A script says only its own tile's lines, and the whole workspace at most 30 times a minute: once a run is plenty. A run of the assistant or the builder cannot; to try it, `bin/board refresh <widget>`.
 - These lines are the tile's: its owner and everyone it is shared with see them. Say nothing in them that is one person's. The page's lines and the script's are kept apart, each call replaces only its own, and a text both say shows once.
 - Outside data gets the short window, to the end of the day at most. When the refresh fails, the board takes the script's lines away by itself.
 
 ## Closing
 
-The board closes the sheet with its close button, Escape and the browser's Back. Never rely on Escape to close anything of the page's own (a form, a menu, a confirmation) that the person cannot also close by a button: a phone has no Escape key. Every action must work with the keyboard, and nothing may need hover.
+The board closes the sheet with its close button, Escape and the browser's Back. Escape does so also while the keyboard is in the tile, unless the page used the key itself: it closed or changed something at once in its `keydown` listener, or called `event.preventDefault()`. A listener that answers later, after an `await` or a timer, calls `event.preventDefault()`, or the whole tile closes with it. Never rely on Escape to close anything of the page's own (a form, a menu, a confirmation) that the person cannot also close by a button: a phone has no Escape key. Every action must work with the keyboard, and nothing may need hover.

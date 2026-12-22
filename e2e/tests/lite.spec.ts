@@ -115,8 +115,10 @@ test('"Drawing" in the Look settings switches lite on and off, loading the page 
   await expect(drawing.getByRole('radio', { name: 'Lite' })).toBeChecked();
 
   // In German.
+  await openSetting(page, 'Language');
   await dialog.getByTestId('language-choice').getByText('Deutsch').click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  await openSetting(page, G('Look'));
   drawing = dialog.getByRole('radiogroup', { name: G('Drawing') });
   await expect(drawing.getByRole('radio', { name: G('Lite') })).toBeChecked();
   await expect(dialog.getByText(G('Lite leaves out the background, blur, shadows and animations, for slow devices. Kept in this browser.'))).toBeVisible();

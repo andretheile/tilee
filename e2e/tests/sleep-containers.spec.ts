@@ -140,7 +140,7 @@ test(`a workspace with a signed-in agent, data in its database and a file sleeps
   await expect(page).toHaveURL(/\/welcome$/);
   await expect(page.getByTestId('workspace-strip')).toHaveText('Your workspace is ready', { timeout: 5 * 60_000 });
   await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude Code').click();
-  await page.getByRole('button', { name: 'Continue with Claude Code' }).click();
+  await page.getByRole('button', { name: 'Continue with Claude' }).click();
   await page.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(page.getByTestId('signin-host')).toHaveText('claude.com', { timeout: 90_000 });
   const field = page.getByLabel('Code from claude.com');

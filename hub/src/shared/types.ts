@@ -2,12 +2,14 @@
 
 import type { ThemeTokens } from './theme.ts';
 import type { WidgetSetupStep } from './setup.ts';
+import type { DataChanges } from '@tilee/rules/data-changes';
 import type { JobAsk } from '@tilee/rules/job-ask';
 import type { RefreshWindow } from '@tilee/rules/refresh-window';
 import type { DeclaredSetting, SettingWords } from '@tilee/rules/project-settings';
 import { PROJECT_NAME_PATTERN, projectNameReserved } from '@tilee/rules/project-request';
 
 export type { RefreshWindow } from '@tilee/rules/refresh-window';
+export type { ChangedThings, DataChanges, ListChanges } from '@tilee/rules/data-changes';
 
 // The board's model has its home in rules/board-rules.ts, which the runner applies too.
 import {
@@ -195,11 +197,16 @@ export const NOW_LINE_TEXT_MAX = 80;
 export const NOW_LINE_AHEAD_DAYS = 30;
 const NOW_LINE_AHEAD_MS = NOW_LINE_AHEAD_DAYS * 86_400_000;
 
-/** One line as a tile says it: `from` left out is "from now on". */
+/**
+ * One line as a tile says it: `from` left out is "from now on". `due` is the day the line's matter is
+ * due, for a line that has one: a day and no time, as the person's calendar has it, so that the page
+ * tells by the person's own clock whether it is today or past (dueRank). It orders Today and shows nowhere.
+ */
 export interface NowLineInput {
   text: string;
   from?: string;
   until: string;
+  due?: string;
 }
 
 /**
@@ -229,6 +236,16 @@ export interface NowRead extends NowResponse {
  * text or break it into lines, with which a line could seem to stand under another name.
  */
 const NOW_LINE_FORBIDDEN = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+/** A day as `due` says it, one the calendar has. */
+export function isDueDay(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const at = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === value;
+}
+/** Where a line stands in Today by its `due`, on the day `today` (YYYY-MM-DD): overdue 0, due today 1, anything else 2. */
+export function dueRank(due: string | undefined, today: string): 0 | 1 | 2 {
+  return due === undefined || due > today ? 2 : due === today ? 1 : 0;
+}
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
 /**
@@ -245,7 +262,7 @@ export function nowLinesOf(value: unknown, now: number, graceMs = 0): { lines: N
   for (const [index, line] of value.entries()) {
     const which = `line ${index + 1}`;
     if (typeof line !== 'object' || line === null || Array.isArray(line)) return { error: `${which} is not { text, from, until }` };
-    const { text, from, until } = line as Record<string, unknown>;
+    const { text, from, until, due } = line as Record<string, unknown>;
     if (typeof text !== 'string' || text.trim() === '') return { error: `${which}: text is required` };
     const trimmed = text.trim();
     if (Array.from(trimmed).length > NOW_LINE_TEXT_MAX) return { error: `${which}: text may have at most ${NOW_LINE_TEXT_MAX} characters` };
@@ -257,8 +274,9 @@ export function nowLinesOf(value: unknown, now: number, graceMs = 0): { lines: N
     if (from !== undefined && start === null) return { error: `${which}: from must be a date and time such as 2026-12-23T00:00:00Z, or left out for "from now on"` };
     if (start !== null && start >= end) return { error: `${which}: from must be before until` };
     if (end > latest) return { error: `${which}: until may be at most ${NOW_LINE_AHEAD_DAYS} days ahead; the tile says the line again when it is shown later` };
+    if (due !== undefined && !isDueDay(due)) return { error: `${which}: due must be a day such as 2026-12-24, or left out` };
     if (end <= now) continue;
-    lines.push(start === null ? { text: trimmed, until: new Date(end).toISOString() } : { text: trimmed, from: new Date(start).toISOString(), until: new Date(end).toISOString() });
+    lines.push({ text: trimmed, ...(start === null ? {} : { from: new Date(start).toISOString() }), until: new Date(end).toISOString(), ...(due === undefined ? {} : { due }) });
   }
   return { lines };
 }
@@ -1377,6 +1395,8 @@ export interface RefreshStatus {
   windowEnded?: string;
   /** Only while `ok` is false, and only from a runner or connector that counts (an older one does not). */
   failing?: RefreshFailing;
+  /** The script runs again, or is about to, because the person entered a secret it declares; left out otherwise. */
+  retrying?: boolean;
 }
 
 export interface WorkspaceStatus {
@@ -2738,6 +2758,60 @@ export interface PutDataResponse {
  */
 export interface ChangedResponse extends DataResponse {
   error: { code: 'changed'; message: string };
+}
+
+/** A tile's earlier contents are kept this long after they were replaced, and at most so many per tile. */
+export const EARLIER_CONTENTS_DAYS = 30;
+export const EARLIER_CONTENTS_PER_TILE = 20;
+
+/**
+ * What wrote a tile's contents, by how its request signed in: a person in a browser, the run of an
+ * assistant in a chat, of a routine or of the builder, an app a person let in, a script (a tile's own or
+ * a job, also at a connector), another system (a push address, a source that publishes), or unknown:
+ * written before the hub kept it, or by a hub in local mode, which cannot tell.
+ */
+export type ContentsWriterKind = 'person' | 'assistant' | 'routine' | 'builder' | 'app' | 'script' | 'push' | 'unknown';
+
+export interface ContentsWriter {
+  kind: ContentsWriterKind;
+  /** The tile's owner, or what acts for them; false for somebody the tile is shared with, and for their assistant. */
+  own: boolean;
+  /** The person, where one is known and may be named; a tile that knows its people names them by its own id. */
+  by: DataBy;
+}
+
+/** Contents a tile had before, with the change that replaced them. The contents themselves are in no answer. */
+export interface EarlierContents {
+  id: number;
+  /** When they were stored, and what wrote them. */
+  storedAt: string;
+  writer: ContentsWriter;
+  /** The `dataVersion` the tile had when they were written; null when the hub does not know it. */
+  dataVersion: number | null;
+  /** They may have another form than the tile reads now: putting them back needs `otherVersion: true`. */
+  otherVersion: boolean;
+  /** The change that replaced them. */
+  change: {
+    /** Its first write and its last: writes of one person shortly after each other, and all of a run in a row, are one change. */
+    at: string;
+    until: string;
+    writer: ContentsWriter;
+    /** It put earlier contents back: when those had been stored. */
+    putBack: string | null;
+    /** What it changed; null when that could not be told. */
+    changes: DataChanges | null;
+  };
+}
+
+/** `GET /api/widgets/:widget/contents`: the owner's page alone. */
+export interface EarlierContentsResponse {
+  widget: string;
+  /** The version of the contents now, the `base` for putting earlier ones back; null while the tile has none. */
+  updatedAt: string | null;
+  /** The tile's `dataVersion` now. */
+  dataVersion: number | null;
+  /** The newest first. */
+  earlier: EarlierContents[];
 }
 
 export interface RuntimeError {
@@ -4386,6 +4460,11 @@ export type WidgetToShellMessage =
    * only shortly after the person's own press or key while this frame has the keyboard.
    */
   | { type: 'board:mark'; id: number | string; key: string; keys?: string[]; value?: unknown; clear?: 'mine' | 'all' }
+  /**
+   * One of the board's own keys, pressed while the keyboard was in the tile and not used by the tile:
+   * these two names and no other, never a key of what is typed there.
+   */
+  | { type: 'board:key'; key: 'Escape' | 'Meta+K' }
   /** The tile's lines for Now (`board.setNow`), as it sent them; the page checks them (nowLinesOf). */
   | { type: 'board:now'; id: number | string; lines: unknown };
 
