@@ -119,10 +119,10 @@ const BOARD_ONLY_COMMANDS = new Set(['/model', '/effort', '/web']);
 const BOT_TEXT: Record<Language, Record<string, string>> = {
   en: {
     paired:
-      'This chat is now paired with {handle} on {app}. What you write here goes to the assistant of {handle}, as if typed on that board, and its answers come back here. It all passes through Telegram’s servers. If this is not your account, send /unpair. To end it later, send /unpair, or unpair in Settings, Messages outside the board.',
+      'This chat is now paired with {handle} on {app}. What you write here goes to the assistant of {handle}, as if typed on that board, and its answers come back here. It all passes through Telegram’s servers. If this is not your account, send /unpair. To end it later, send /unpair, or unpair in Settings, Notifications.',
     start: 'This chat is paired with {handle} on {app}. Write to your assistant here. If this is not your account, send /unpair.',
     occupied:
-      'This chat is paired with {handle} on {app}, so that code was not used. If this is not your account, send /unpair; then this chat can be paired with yours. Otherwise unpair it first on the board of {handle}, in Settings, Messages outside the board.',
+      'This chat is paired with {handle} on {app}, so that code was not used. If this is not your account, send /unpair; then this chat can be paired with yours. Otherwise unpair it first on the board of {handle}, in Settings, Notifications.',
     unpaired: 'This chat is no longer paired with {handle} on {app}: nothing more goes from here to that board, and nothing comes back here.',
     tries: 'That looks like a code, but this chat has sent too many codes in the last 10 minutes, so it was not looked at and not passed on. Try again later.',
     late: 'Not passed on: your message from {time} UTC reached {app} only now, too late to act on. Send it again if it still matters.',
@@ -135,10 +135,10 @@ const BOT_TEXT: Record<Language, Record<string, string>> = {
   },
   de: {
     paired:
-      'Dieser Chat ist jetzt mit {handle} auf {app} verbunden. Was du hier schreibst, geht an den Assistenten von {handle}, als wäre es auf diesem Board getippt, und seine Antworten kommen hierher zurück. Alles läuft über die Server von Telegram. Wenn das nicht dein Konto ist, schick /unpair. Beenden kannst du es später mit /unpair oder unter Einstellungen, Nachrichten außerhalb des Boards.',
+      'Dieser Chat ist jetzt mit {handle} auf {app} verbunden. Was du hier schreibst, geht an den Assistenten von {handle}, als wäre es auf diesem Board getippt, und seine Antworten kommen hierher zurück. Alles läuft über die Server von Telegram. Wenn das nicht dein Konto ist, schick /unpair. Beenden kannst du es später mit /unpair oder unter Einstellungen, Benachrichtigungen.',
     start: 'Dieser Chat ist mit {handle} auf {app} verbunden. Schreib hier deinem Assistenten. Wenn das nicht dein Konto ist, schick /unpair.',
     occupied:
-      'Dieser Chat ist mit {handle} auf {app} verbunden, deshalb wurde der Code nicht verwendet. Wenn das nicht dein Konto ist, schick /unpair; dann kann dieser Chat mit deinem verbunden werden. Sonst trenne ihn zuerst auf dem Board von {handle}, unter Einstellungen, Nachrichten außerhalb des Boards.',
+      'Dieser Chat ist mit {handle} auf {app} verbunden, deshalb wurde der Code nicht verwendet. Wenn das nicht dein Konto ist, schick /unpair; dann kann dieser Chat mit deinem verbunden werden. Sonst trenne ihn zuerst auf dem Board von {handle}, unter Einstellungen, Benachrichtigungen.',
     unpaired: 'Dieser Chat ist nicht mehr mit {handle} auf {app} verbunden: von hier geht nichts mehr an dieses Board, und nichts kommt mehr hierher.',
     tries: 'Das sieht aus wie ein Code, aber dieser Chat hat in den letzten 10 Minuten zu viele Codes geschickt, deshalb wurde er nicht angesehen und nicht weitergegeben. Versuch es später noch einmal.',
     late: 'Nicht weitergegeben: deine Nachricht von {time} UTC ist erst jetzt bei {app} angekommen, zu spät, um sie auszuführen. Schick sie noch einmal, wenn sie noch wichtig ist.',
@@ -184,8 +184,8 @@ const REASONS: Record<Language, Record<string, string>> = {
 /** The one sentence a chat the hub does not know gets, in both languages, whatever it sent. */
 function strangerText(app: string): string {
   return (
-    `${app}: this bot answers only people who paired it with their account, in Settings, Messages outside the board.\n` +
-    `${app}: Dieser Bot antwortet nur Menschen, die ihn unter Einstellungen, Nachrichten außerhalb des Boards, mit ihrem Konto verbunden haben.`
+    `${app}: this bot answers only people who paired it with their account, in Settings, Notifications.\n` +
+    `${app}: Dieser Bot antwortet nur Menschen, die ihn unter Einstellungen, Benachrichtigungen, mit ihrem Konto verbunden haben.`
   );
 }
 
@@ -479,7 +479,7 @@ export class ChannelHub {
     return true;
   }
 
-  // --- Settings, Messages outside the board ---------------------------------------------------
+  // --- Settings, Notifications ---------------------------------------------------
 
   state(user: string): ChannelsResponse {
     const telegram = this.#link(user, 'telegram');

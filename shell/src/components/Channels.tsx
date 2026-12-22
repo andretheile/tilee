@@ -1,4 +1,4 @@
-// Server mode: "Messages outside the board" in the settings. The server
+// Server mode: "Notifications" in the settings. The server
 // may have a Telegram bot and mail; each account switches them on for itself. Telegram is paired with
 // a code that is shown here once (kept in this part of the page only, never in the client's state or
 // the browser's storage) and is good for 10 minutes; mail needs a confirmed address; notifications

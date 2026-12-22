@@ -130,7 +130,7 @@ describe('guided sign-in', () => {
     const login = await startLogin(s, 'claude');
     const end = await s.hub.waitFor(() => done(login), 10_000, 'done');
     expect(end.ok).toBe(false);
-    expect(end.message).toBe("Claude Code did not show a sign-in link. Sign in from a terminal in the workspace instead, as the user claude, with the CLI's own sign-in; Settings, Agent sign-in says at its foot how to open one.");
+    expect(end.message).toBe("Claude Code did not show a sign-in link. Sign in from a terminal in the workspace instead, as the user claude, with the CLI's own sign-in; Settings, Your AI, says at its foot how to open one.");
   });
 
   it('can be cancelled from the page', async () => {

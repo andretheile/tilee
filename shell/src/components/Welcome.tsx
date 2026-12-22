@@ -14,7 +14,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AGENT_LABELS,
-  AGENT_PLANS,
   ONBOARDING_AGENTS,
   STAY_SIGNED_IN,
   type AgentName,
@@ -22,6 +21,7 @@ import {
   type StaySignedIn,
   type WorkspaceSetup,
 } from '@tilee/hub/shared';
+import { AGENT_SERVICES, agentMark, agentRuns } from '../agent-names.ts';
 import { STAY_LABELS } from '../availability.ts';
 import { errorSentence, type BoardClient, type ClientState, type LoginView } from '../client.ts';
 import { useNowUntil } from '../hooks.ts';
@@ -29,7 +29,6 @@ import { t } from '../i18n/index.ts';
 import { SignInProgress, SIGN_IN_TEXT, STAY_NOTE, VENDORS } from './Agents.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
 import { AlertIcon, CheckIcon, ClockIcon, LockIcon, SpinnerIcon } from './icons.tsx';
-import { initials } from './people.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPlace } from '../settings-place.ts';
 
@@ -225,11 +224,13 @@ function Choice({ appName, workspace, mailed, chosen, headingRef, client, onNone
           <label key={agent} className="choice" data-on={picked === agent ? '' : undefined}>
             <input type="radio" name="welcome-agent" value={agent} checked={picked === agent} onChange={() => setPicked(agent)} />
             <span className="agent-mark" aria-hidden="true">
-              {initials(AGENT_LABELS[agent])}
+              {agentMark(agent)}
             </span>
             <span className="choice-text">
-              <span className="choice-name">{AGENT_LABELS[agent]}</span>
-              <span className="choice-sub">{t('from {vendor} · {needs}', { vendor: AGENT_PLANS[agent].vendor, needs: PLAN_NEEDS[agent]() })}</span>
+              <span className="choice-name">{AGENT_SERVICES[agent]}</span>
+              <span className="choice-sub">
+                {agentRuns(agent)} · {PLAN_NEEDS[agent]()}
+              </span>
             </span>
             <span className="choice-radio" aria-hidden="true" />
           </label>
@@ -246,7 +247,7 @@ function Choice({ appName, workspace, mailed, chosen, headingRef, client, onNone
         </button>
         <button type="submit" className="button button-primary" disabled={!picked || busy}>
           {busy && <SpinnerIcon size={13} />}
-          {picked ? t('Continue with {agent}', { agent: AGENT_LABELS[picked] }) : t('Continue')}
+          {picked ? t('Continue with {agent}', { agent: AGENT_SERVICES[picked] }) : t('Continue')}
         </button>
       </div>
     </form>

@@ -7,6 +7,9 @@ let lastActWasKey = false;
 document.addEventListener('keydown', () => (lastActWasKey = true), true);
 document.addEventListener('pointerdown', () => (lastActWasKey = false), true);
 
+/** Whether the person's last act on the page was a key. */
+export const cameByKey = (): boolean => lastActWasKey;
+
 /** The focus without its ring (styles.css), until the element loses it or the person uses a key. */
 function focusQuietly(element: HTMLElement, options?: FocusOptions) {
   const loud = () => {

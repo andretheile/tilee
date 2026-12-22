@@ -273,7 +273,10 @@ test('an entry put into Today through the API appears with who set it, and is di
   await line.hover();
   await line.getByRole('button', { name: 'Hide Weather from Today' }).click();
   await expect(zone).toHaveAttribute('data-empty', '');
-  expect((await (await page.request.get('/api/now')).json()).entries).toEqual([]);
+  // Told to the hub once "Undo" is over, or the page goes.
+  await expect(zone.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await expect.poll(async () => (await (await page.request.get('/api/now')).json()).entries, { timeout: 12_000 }).toEqual([]);
+  await expect(zone.getByRole('button', { name: 'Undo' })).toHaveCount(0);
   await page.reload();
   await expect(page.locator('[data-zone="pinned"][data-widget="weather"]')).toBeVisible();
   await expect(page.locator('section.today')).toHaveText(/Nothing for today/);
@@ -529,13 +532,13 @@ for (const size of SIZES) {
       { viewport: { width: size.width, height: size.height }, touch: size.touch },
     );
     const origin = new URL(page.url()).origin;
-    const chat = page.getByRole('navigation', { name: 'Board controls' }).getByRole('button', { name: 'Chat', exact: true });
+    const chat = page.getByRole('navigation', { name: 'Board controls' }).getByRole('button', { name: /^Chat/ });
     const dot = chat.locator('.chat-button-dot');
     await expect(chat).toBeVisible();
     await expect(dot).toHaveCount(0);
     const routine = await ownRoutine(page, { arranges: true });
     await runNow(page, routine);
-    await expect(dot).toHaveAttribute('aria-label', 'A routine wrote to you');
+    await expect(chat).toHaveAccessibleName('Chat: A routine wrote to you');
     await expect(dot).toHaveAttribute('data-report', '');
     // It waits for the person: after a reload too.
     await page.reload();

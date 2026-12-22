@@ -64,10 +64,10 @@ export async function openSetting(page: Page, name: string | RegExp, options: { 
   return settingsWindow(page);
 }
 
-/** Opens the setting "Agent sign-in"; its dialog, once shown. */
+/** Opens the setting "Your AI"; its dialog, once shown. */
 export async function openAgents(page: Page): Promise<Locator> {
-  await openSetting(page, 'Agent sign-in');
-  const dialog = page.getByRole('dialog', { name: 'Agent sign-in' });
+  await openSetting(page, 'Your AI');
+  const dialog = page.getByRole('dialog', { name: 'Your AI' });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -95,11 +95,11 @@ export async function menuEntry(page: Page, name: string | RegExp, options: { ex
 }
 
 /**
- * The board's history, the last section of Settings, Look: the window opened at Look as a person
- * does, and the section scrolled into view. `look`: the entry's name in the page's language.
+ * The board's history, an entry of the settings: the window opened there as a person does. `entry`:
+ * its name in the page's language.
  */
-export async function boardHistory(page: Page, look = 'Look'): Promise<Locator> {
-  const window = await openSetting(page, look, { exact: true });
+export async function boardHistory(page: Page, entry = 'Board history'): Promise<Locator> {
+  const window = await openSetting(page, entry, { exact: true });
   const section = window.getByTestId('board-history');
   await section.scrollIntoViewIfNeeded();
   return section;

@@ -230,7 +230,7 @@ export class ProjectSettingsStore {
       return { ok: false, status: 403, code: 'consent_setting', message: `${name} lets ${project} fetch and keep health data: only the person turns it on, themselves, in Settings, Projects. Never propose it; if they ask, tell them where it is.` };
     }
     if (isAccountType(entry)) {
-      const what = entry.type === 'time_zone' ? ['time zone', 'Settings, Time zone'] : ['language', 'Settings, Look'];
+      const what = entry.type === 'time_zone' ? ['time zone', 'Settings, Time zone'] : ['language', 'Settings, Language'];
       return { ok: false, status: 409, code: 'account_setting', message: `${name} is always the account's ${what[0]}, never set for the project: the person changes it in ${what[1]}, for everything at once. Tell them so.` };
     }
     const checked = checkValue(entry, raw);
