@@ -50,6 +50,7 @@ import { boardFrameHosts, dataBody, embedInfo, resolveReferences } from './share
 import { isEmptyAudience } from './sharing.ts';
 import { registerSharingRoutes } from './sharing-api.ts';
 import { registerPeopleRoutes } from './people-api.ts';
+import { registerAskRoutes } from './asks-api.ts';
 import { sendPageBuild } from './page-build.ts';
 import { madeForPeople, peopleInfo, whosePage } from './people.ts';
 import { sessionStream } from './session-streams.ts';
@@ -188,6 +189,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerContentsRoutes(app, ctx);
   // A tile that knows its people.
   registerPeopleRoutes(app, ctx);
+  // Questions to the people who have a tile.
+  registerAskRoutes(app, ctx);
   registerPublicRoutes(app, ctx);
   registerPageRoutes(app, ctx);
   registerAgentRoutes(app, ctx);

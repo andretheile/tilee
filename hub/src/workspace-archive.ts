@@ -13,8 +13,9 @@
 // What is never in it: a workspace token, a session, a password or its hash, a passkey, a sign-in
 // through an identity provider (account_identities), a reset, an invitation, a run token, the
 // mailbox (the workspace's export leaves its sign-in out, so the server's name alone would be
-// untrue), a mail address, a channel's pairing, a provisioner's job, anything of another account
-// (members of a list are handles, as the account's own list holds them).
+// untrue), a mail address, a channel's pairing, a provisioner's job, a question to the people of a
+// tile and its answers (asks.ts), anything of another account (members of a list are handles, as the
+// account's own list holds them).
 //
 // An import treats hub.json as hostile: every field is held to what the hub itself accepts (the
 // routines' own API schemas, the chat's own readers, the data limit), and it is written only for the
@@ -1085,6 +1086,9 @@ export function importAccountArchive(
       ['page_shares', 'owner_id'],
       ['public_links', 'owner_id'],
       ['share_log', 'owner_id'],
+      // Questions about the tiles it had, and what others stopped of them; an archive has neither.
+      ['asks', 'owner_id'],
+      ['ask_tile_stops', 'owner_id'],
       ['pages', 'user_id'],
       ['embed_hosts', 'user_id'],
       ['push_addresses', 'owner_id'],
