@@ -1,0 +1,34 @@
+{
+  "people": [
+    { "id": "kim", "name": "Kim", "plan": "shifts", "way": 25 },
+    { "id": "alex", "name": "Alex", "plan": "week", "way": 30, "sport": true,
+      "week": [
+        { "from": "09:00", "to": "17:00", "home": true }, { "from": "09:00", "to": "17:30" }, { "from": "09:00", "to": "17:00", "home": true },
+        { "from": "09:00", "to": "17:30" }, { "from": "09:00", "to": "15:00", "home": true }, null, null
+      ] },
+    { "id": "rosa", "name": "Oma", "plan": "ask" }
+  ],
+  "place": { "open": "07:30", "bring": "08:00", "bringBy": "09:00", "collect": "16:00", "close": "16:30", "way": 10, "days": [0, 1, 2, 3, 4] },
+  "closed": [{ "from": "@week+25d", "to": "@week+25d" }],
+  "codes": [
+    { "who": "kim", "code": "F", "from": "07:00", "to": "15:30" },
+    { "who": "kim", "code": "S", "from": "13:00", "to": "21:30" },
+    { "who": "kim", "code": "N", "from": "20:45", "to": "07:15" },
+    { "who": "kim", "code": "U", "off": true }
+  ],
+  "rosters": [
+    { "who": "kim", "from": "@week", "codes": ["F", "F", "S", "S", "", "", "", "F", "F", "S", "S", "", "F", "F", "", "N", "N", "N", "", "", "", "F", "F", "F", "S", "S", "", "", "U", "U", "U", "U", "U", "", ""] }
+  ],
+  "days": [
+    { "date": "@week", "bring": "alex", "collect": "kim", "sport": [{ "who": "alex", "when": "bring", "text": "nach Hause laufen" }] },
+    { "date": "@week+1d", "bring": "alex", "collect": "kim" },
+    { "date": "@week+2d", "bring": "kim", "collect": "alex", "sport": [{ "who": "alex", "when": "collect", "text": "hinlaufen" }] },
+    { "date": "@week+3d", "bring": "kim", "collect": "rosa" },
+    { "date": "@week+4d", "bring": "kim", "collect": "alex" },
+    { "date": "@week+7d", "bring": "alex", "collect": "kim", "sport": [{ "who": "alex", "when": "bring", "text": "nach Hause laufen" }] },
+    { "date": "@week+8d", "bring": "alex", "collect": "kim" },
+    { "date": "@week+9d", "activity": "bread" }
+  ],
+  "activities": [{ "id": "bread", "name": "Sauerteigbrot", "hours": 9.5, "next": 1.5 }],
+  "remind": "19:30"
+}
