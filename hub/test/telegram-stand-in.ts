@@ -1,6 +1,7 @@
 // A stand-in for Telegram's Bot API, started by the tests themselves on 127.0.0.1: getMe, getUpdates
 // (a long poll that holds until an update comes or its timeout ends), sendMessage, getFile and the
-// file download, and sendPhoto and sendDocument as multipart uploads (what a request of that form
+// file download, a press on a button under a message (callback_query, answerCallbackQuery, and
+// editMessageText with "not modified" for the same again), and sendPhoto and sendDocument as multipart uploads (what a request of that form
 // carries is kept, the file's bytes too); topics of a private chat when the bot has them on
 // (createForumTopic, editForumTopic and deleteForumTopic; closeForumTopic refused, as Telegram offers it
 // for forum groups only; a message into a topic, one the person deleted), with the
@@ -17,7 +18,11 @@ export const STAND_IN_BOT = 'tilee_test_bot';
 
 export interface SentMessage {
   chat_id: string;
+  message_id: number;
+  /** As it stands in the chat now: an edit changes it, and its buttons. */
   text: string;
+  /** Its buttons, row by row, as they stand now. */
+  buttons: { text: string; callback_data: string }[][];
   /** Everything the hub sent with it: no parse_mode is ever expected. */
   body: Record<string, unknown>;
 }
@@ -55,6 +60,13 @@ type Hostile =
   | { kind: 'garbage' }
   | { kind: 'refuse'; status: number; retryAfter?: number; description?: string }
   | { kind: 'hang' };
+
+/** The buttons under a message, each within what Telegram takes: 1 to 64 bytes of data. */
+function buttonsOf(body: Record<string, unknown>): SentMessage['buttons'] {
+  const rows = (body.reply_markup as { inline_keyboard?: SentMessage['buttons'] } | undefined)?.inline_keyboard ?? [];
+  for (const button of rows.flat()) if (!button.text || !button.callback_data || Buffer.byteLength(button.callback_data) > 64) throw new Error('BUTTON_DATA_INVALID');
+  return rows;
+}
 
 export class TelegramStandIn {
   readonly #server: http.Server;
@@ -138,6 +150,22 @@ export class TelegramStandIn {
     const topic = this.topics.get(Number(thread));
     if (!this.topicsOn || !topic || topic.deleted || topic.chat_id !== String(chatId)) return 'Bad Request: message thread not found';
     return null;
+  }
+
+  /** A press on the button `label` of a message, by the person of `chatId`; `data` instead for what a client of their own sends. */
+  press(chatId: number, message: Pick<SentMessage, 'message_id' | 'buttons'>, label: string, data?: string): string {
+    const button = message.buttons.flat().find((one) => one.text === label);
+    if (!button && data === undefined) throw new Error(`the message has no button "${label}": ${JSON.stringify(message.buttons)}`);
+    const id = String(900000 + this.#nextUpdate);
+    const person = { id: chatId, is_bot: false, first_name: 'Ann' };
+    this.raw({ callback_query: { id, from: person, message: { message_id: message.message_id, date: 0, chat: { id: chatId, first_name: 'Ann', type: 'private' } }, chat_instance: '1', data: data ?? button!.callback_data } });
+    return id;
+  }
+
+  /** What was said on the screen after a press (`id`), once it was: '' for nothing but that it was taken. */
+  async saidAfter(id: string): Promise<string> {
+    const answer = await this.waitFor(() => this.seen.find((s) => s.method === 'answerCallbackQuery' && s.body.callback_query_id === id));
+    return String(answer.body.text ?? '');
   }
 
   /** An update as it is, for shapes the hub must survive. */
@@ -278,8 +306,21 @@ export class TelegramStandIn {
       case 'sendMessage': {
         const refused = this.#threadRefusal(body.chat_id, body.message_thread_id);
         if (refused) return json(400, { ok: false, error_code: 400, description: refused });
-        this.sent.push({ chat_id: String(body.chat_id), text: String(body.text), body });
-        return json(200, { ok: true, result: { message_id: this.#nextMessage++, chat: { id: body.chat_id }, text: body.text } });
+        const message = this.#nextMessage++;
+        this.sent.push({ chat_id: String(body.chat_id), message_id: message, text: String(body.text), buttons: buttonsOf(body), body });
+        return json(200, { ok: true, result: { message_id: message, chat: { id: body.chat_id }, text: body.text } });
+      }
+      case 'answerCallbackQuery':
+        return json(200, { ok: true, result: true });
+      case 'editMessageText': {
+        const message = this.sent.find((m) => m.chat_id === String(body.chat_id) && m.message_id === body.message_id);
+        if (!message) return json(400, { ok: false, error_code: 400, description: 'Bad Request: message to edit not found' });
+        const buttons = buttonsOf(body);
+        if (message.text === body.text && JSON.stringify(message.buttons) === JSON.stringify(buttons)) {
+          return json(400, { ok: false, error_code: 400, description: 'Bad Request: message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message' });
+        }
+        Object.assign(message, { text: String(body.text), buttons });
+        return json(200, { ok: true, result: true });
       }
       case 'sendPhoto':
       case 'sendDocument': {

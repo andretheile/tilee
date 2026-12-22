@@ -2,8 +2,9 @@
 // (notices.ts) that is new for the account goes to its devices (devices.ts), and nowhere else.
 //
 // - Only for an account with a device and its switch "When something waits for me" on
-//   (channel_links.waits of its `device` row; on with the first device). For every other account
-//   nothing here is worked out: not its entries, not a timer.
+//   (channel_links.waits of its `device` row; on with the first device), or for a question somebody asks
+//   it, its switch "Questions from people I share tiles with" (channel_links.asks, the same). For every
+//   other account nothing here is worked out: not its entries, not a timer.
 // - When: the hub hears every `notices` event (noticesChanged, through the bus's watch) and looks at
 //   the account's Waiting entries once GATHER_MS later, gathering what came together. An entry is
 //   told only when it still waits WAIT_BOUND_MS after the hub first saw it, so that what the person
@@ -14,8 +15,9 @@
 //   catches them every LOOK_EVERY_MS, one account at a time, giving the hub's loop back in between.
 // - What is kept: device_waits, per account the Waiting keys seen, since when, and whether they were
 //   told, so that none is told twice, also after a restart; a key that no longer waits is forgotten,
-//   and told again should it wait again later. What already waits when the switch comes on (or the
-//   first device is allowed) is kept as told: old news.
+//   and told again should it wait again later. What already waits when a switch comes on (or the
+//   first device is allowed) is kept as told: old news. A question whose person is reminded, or asked
+//   again, has a new key.
 // - One entry: the tile's name where it is about a tile, else the board's, and the entry's own words
 //   as the bell says them; several: the board's name and how many. A press opens the place of the
 //   page where the bell's entry leads, else the board. They count toward the device channel's day.
@@ -50,12 +52,14 @@ export const WAIT_WORDS = {
     tableGrant: 'The assistant asks to write to the table {table}',
     tileRunChanged: '{tile} changed: allow it at home again',
     tileRunWaits: '{tile} waits for your yes to run at home',
+    proposedData: 'A change of {tile} waits for your yes',
     signinEnded: 'Your sign-in to {agent} has ended',
     signinSoon: 'Your sign-in to {agent} ends soon',
     termsChanged: 'The terms of use of this server have changed',
     termsNew: 'This server has terms of use',
     address: 'Add an e-mail address',
     ask: '{name} asks: {text}',
+    askPrepared: '“{routine}” prepared a question: {text}',
     several: '{n} things wait for you',
   },
   de: {
@@ -69,12 +73,14 @@ export const WAIT_WORDS = {
     tableGrant: 'Der Assistent bittet, in die Tabelle {table} zu schreiben',
     tileRunChanged: '{tile} hat sich geändert: Erlaube sie zu Hause noch einmal',
     tileRunWaits: '{tile} wartet auf dein Ja, um zu Hause zu laufen',
+    proposedData: 'Eine Änderung in {tile} wartet auf dein Ja',
     signinEnded: 'Deine Anmeldung bei {agent} ist abgelaufen',
     signinSoon: 'Deine Anmeldung bei {agent} läuft bald ab',
     termsChanged: 'Die Nutzungsbedingungen dieses Servers haben sich geändert',
     termsNew: 'Dieser Server hat Nutzungsbedingungen',
     address: 'E-Mail-Adresse hinzufügen',
     ask: '{name} fragt: {text}',
+    askPrepared: '„{routine}“ hat eine Frage vorbereitet: {text}',
     several: '{n} Dinge warten auf dich',
   },
 } as const satisfies Record<Language, Record<string, string>>;
@@ -105,6 +111,9 @@ export function waitingNotice(notice: WaitingNotice, language: Language): { titl
       return about(fill(w.tableGrant!, { table: notice.table }), '/settings/database');
     case 'tile-run':
       return about(fill(notice.state === 'changed' ? w.tileRunChanged! : w.tileRunWaits!, { tile: tileName }), '/settings/connectors');
+    case 'proposed-data':
+      // Neither what it changes nor the file's name leaves the board. It opens with the bell, where the answer is.
+      return about(fill(w.proposedData!, { tile: tileName }), '/?notices');
     case 'signin':
       return about(fill(notice.ended ? w.signinEnded! : w.signinSoon!, { agent: AGENT_LABELS[notice.agent] }), '/settings/agent-sign-in');
     case 'terms':
@@ -114,6 +123,9 @@ export function waitingNotice(notice: WaitingNotice, language: Language): { titl
     case 'ask':
       // The tile opens with the question at its top.
       return about(fill(w.ask!, { name: notice.ask.asker, text: notice.ask.text }), tilePath(notice.tile.widget));
+    case 'ask-prepared':
+      // The tile opens with a line that leads to it.
+      return about(fill(w.askPrepared!, { routine: notice.prepared.routine ?? '', text: notice.prepared.text }), tilePath(notice.tile.widget));
     default: {
       // A kind added to the group Waiting fails here until it has its words and its place.
       const unknown: never = notice;
@@ -141,6 +153,10 @@ export interface DeviceWaitsOptions {
   /** LOOK_EVERY_MS unless the tests give their own; 0 starts no slow look (tests call look()). */
   lookEveryMs?: number;
 }
+
+/** The two switches: what they let through, and the state of each: 0 off, 1 on with what waits now old news, 2 on. */
+type Switches = Record<'waits' | 'asks', number>;
+const switchOf = (notice: WaitingNotice): keyof Switches => (notice.kind === 'ask' ? 'asks' : 'waits');
 
 interface WaitRow {
   key: string;
@@ -172,19 +188,17 @@ export class DeviceWaits {
     this.#gatherMs = options.gatherMs ?? GATHER_MS;
   }
 
-  /** The account's switch: null without a device (or without its row), else 0 off, 1 on with what waits now old news, 2 on. */
-  #state(user: string): number | null {
+  /** The account's switches; null while both are off, and without a device (or without its row). */
+  #state(user: string): Switches | null {
     const row = this.#db
-      .prepare("SELECT l.waits FROM channel_links l WHERE l.user_id = ? AND l.channel = 'device' AND EXISTS (SELECT 1 FROM devices d WHERE d.user_id = l.user_id)")
-      .get(user) as { waits: number } | undefined;
-    return row ? row.waits : null;
+      .prepare("SELECT l.waits, l.asks FROM channel_links l WHERE l.user_id = ? AND l.channel = 'device' AND EXISTS (SELECT 1 FROM devices d WHERE d.user_id = l.user_id)")
+      .get(user) as Switches | undefined;
+    return row && (row.waits !== 0 || row.asks !== 0) ? row : null;
   }
 
   /** The account's notices changed (noticesChanged): a look soon, for an account with a device and the switch on only. */
   changed(user: string): void {
-    if (this.#closed) return;
-    const state = this.#state(user);
-    if (state === null || state === 0) return;
+    if (this.#closed || !this.#state(user)) return;
     this.#schedule(user, this.#now() + this.#gatherMs);
   }
 
@@ -201,8 +215,12 @@ export class DeviceWaits {
     this.#timers.set(user, { at, timer });
   }
 
-  /** Forgets what was seen for the account (its last device went, or the switch went off). */
-  forget(user: string): void {
+  /** Forgets what was seen for the account (its last device went), or what one switch that went off let through. */
+  forget(user: string, off?: keyof Switches): void {
+    if (off) {
+      this.#db.prepare(`DELETE FROM device_waits WHERE user_id = ? AND key ${off === 'asks' ? '' : 'NOT '}LIKE 'ask:%'`).run(user);
+      if (this.#state(user)) return;
+    }
     this.#db.prepare('DELETE FROM device_waits WHERE user_id = ?').run(user);
     const kept = this.#timers.get(user);
     if (kept) clearTimeout(kept.timer);
@@ -244,18 +262,15 @@ export class DeviceWaits {
       // Read again: the switch, or the last device, may have gone meanwhile.
       const state = this.#state(user);
       if (!state) return;
-      const keys = JSON.stringify(waiting.map((n) => n.key));
+      const heard = waiting.filter((n) => state[switchOf(n)] !== 0);
+      const keys = JSON.stringify(heard.map((n) => n.key));
       this.#db.prepare('DELETE FROM device_waits WHERE user_id = ? AND key NOT IN (SELECT value FROM json_each(?))').run(user, keys);
       const insert = this.#db.prepare('INSERT INTO device_waits (user_id, key, began_at, told) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, key) DO NOTHING');
-      if (state === 1) {
-        // Switched on, or the first device: what waits now is old news.
-        for (const n of waiting) insert.run(user, n.key, now, 1);
-        this.#db.prepare("UPDATE channel_links SET waits = 2 WHERE user_id = ? AND channel = 'device' AND waits = 1").run(user);
-        return;
-      }
-      for (const n of waiting) insert.run(user, n.key, now, 0);
+      // Switched on, or the first device: what waits now is old news.
+      for (const n of heard) insert.run(user, n.key, now, state[switchOf(n)] === 1 ? 1 : 0);
+      this.#db.prepare("UPDATE channel_links SET waits = MIN(waits * 2, 2), asks = MIN(asks * 2, 2) WHERE user_id = ? AND channel = 'device' AND (waits = 1 OR asks = 1)").run(user);
       const rows = this.#db.prepare('SELECT key, began_at, told FROM device_waits WHERE user_id = ? AND told = 0').all(user) as unknown as WaitRow[];
-      const byKey = new Map(waiting.map((n) => [n.key, n]));
+      const byKey = new Map(heard.map((n) => [n.key, n]));
       for (const row of rows) {
         const ripe = row.began_at + this.#boundMs;
         if (ripe <= now) {
@@ -281,7 +296,7 @@ export class DeviceWaits {
     this.#looking = true;
     try {
       const users = this.#db
-        .prepare("SELECT l.user_id FROM channel_links l WHERE l.channel = 'device' AND l.waits != 0 AND EXISTS (SELECT 1 FROM devices d WHERE d.user_id = l.user_id) ORDER BY l.user_id")
+        .prepare("SELECT l.user_id FROM channel_links l WHERE l.channel = 'device' AND (l.waits != 0 OR l.asks != 0) AND EXISTS (SELECT 1 FROM devices d WHERE d.user_id = l.user_id) ORDER BY l.user_id")
         .all() as { user_id: string }[];
       for (const { user_id } of users) {
         if (this.#closed) return;

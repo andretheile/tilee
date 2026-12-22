@@ -723,6 +723,20 @@ a {
   line-clamp: 2;
 }
 
+/* What somebody says yes to right here is never cut (Proposed.tsx). */
+.notice-sentence.notice-whole {
+  display: block;
+  overflow: visible;
+}
+
+.notice-proposed {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: var(--fs-s);
+  line-height: 1.4;
+}
+
 .notice-actions {
   display: flex;
   flex-wrap: wrap;
@@ -5407,6 +5421,15 @@ button.tile-news-text {
   font-size: var(--fs-l);
   font-weight: var(--fw-strong);
   pointer-events: none;
+}
+
+/* Over a tile the field is all of it: what is dropped on it must land here, not in the tile's own frame. */
+.tile > .chat-drop {
+  inset: 0;
+  border-radius: inherit;
+  color: var(--board-fg);
+  text-align: center;
+  pointer-events: auto;
 }
 
 /* The files attached to the message being written: they wrap, and scroll inside their own room so
@@ -10752,6 +10775,16 @@ pre.routine-change-before {
   margin-top: 8px;
 }
 
+/* A prepared question's card (AskPrepared.tsx), with a second line under some of its facts. */
+.prepared-ask {
+  overflow-wrap: anywhere;
+}
+
+.prepared-ask-more {
+  display: block;
+  color: var(--board-muted);
+}
+
 /* The window that asks. */
 .ask-top {
   outline: none;
@@ -10876,6 +10909,7 @@ pre.routine-change-before {
 
 @media (pointer: coarse) {
   .ask-answers .button,
+  .chat-proposals .button,
   .tile-ask-line {
     min-height: 44px;
   }
@@ -13141,6 +13175,11 @@ button.ws-offline:hover {
   box-shadow: none;
 }
 
+/* In a dialog of its own it has a tile's edge again: that is where the tile begins (Proposed.tsx, "Look"). */
+.proposed-dialog .tile.gallery-preview {
+  border: 1px solid var(--board-border);
+}
+
 /* Opened by "Try it" (Preview.tsx): as high as its fields and its list need, and still whole on a phone. */
 .tile.gallery-preview:has(> .preview[data-open]) {
   height: clamp(280px, 70vh, 460px);
@@ -13626,6 +13665,11 @@ button.ws-offline:hover {
   .dialog.share-dialog-copies {
     width: min(600px, calc(100vw - 24px));
   }
+
+  /* A tile as it would be with a proposed change: as wide as a tile of the gallery is shown. */
+  .dialog.proposed-dialog {
+    width: min(680px, calc(100vw - 24px));
+  }
 }
 
 /* The three stages, as one short path: a done stage is one line, the open one holds what it needs. */
@@ -13848,6 +13892,7 @@ button.ws-offline:hover {
 }
 
 .dialog.place-dialog .dialog-lead,
+.dialog.proposed-dialog .dialog-lead,
 .dialog.take-dialog .dialog-lead {
   color: var(--board-fg);
 }

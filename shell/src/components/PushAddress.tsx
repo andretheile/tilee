@@ -10,7 +10,7 @@ import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { updateLabel } from './TileUpdate.tsx';
-import { BackIcon, ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HelpIcon, HistoryIcon, JobIcon, MoreIcon, PencilIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, SettingsIcon, ShareIcon, SpinnerIcon, TermsIcon, UsersIcon, WrenchIcon } from './icons.tsx';
+import { BackIcon, ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HelpIcon, HistoryIcon, JobIcon, MoreIcon, PaperclipIcon, PencilIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, SettingsIcon, ShareIcon, SpinnerIcon, TermsIcon, UsersIcon, WrenchIcon } from './icons.tsx';
 
 /**
  * The "…" button of a tile and its menu, which holds everything there is to do with the tile; its bar
@@ -19,8 +19,9 @@ import { BackIcon, ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, Exter
  *
  * `notes`: how current the tile is and who sees it, as lines; `site`: a site's public address, opened
  * as a page; `onRefresh`: runs its script or routine now; `onChat`: opens the chat about the tile (or
- * the folder, in a folder's menu), where it can have one; `onChange`: the builder's chat with a request
- * for this tile begun; `onAsk`: the window that asks the people who have the tile, for whoever may; `onJobs`: its list of jobs, under this
+ * the folder, in a folder's menu), where it can have one; `onFile`: chooses a file whose contents the
+ * assistant reads for the tile; `onChange`: the builder's chat with a request for this tile begun;
+ * `onAsk`: the window that asks the people who have the tile, for whoever may; `onJobs`: its list of jobs, under this
  * button; `connect`: its connect script; `onSetup`: brings the tile's set-up card back, while one of
  * its steps is open; `onProjectSettings`: the settings of the project the tile names, at its card
  * under Settings, Projects, where its package declares some; `onHome`: what of a tile runs at the person's connector, and their yes to it;
@@ -42,6 +43,7 @@ export function TileMenu({
   site,
   onRefresh,
   onChat,
+  onFile,
   onChange,
   onShare,
   onAsk,
@@ -64,6 +66,7 @@ export function TileMenu({
   site?: string;
   onRefresh?: TileRefresh;
   onChat?: () => void;
+  onFile?: () => void;
   onChange?: () => void;
   onShare?: () => void;
   onAsk?: () => void;
@@ -101,6 +104,8 @@ export function TileMenu({
     ...(onUpdate ? [{ key: 'update', label: updateLabel(onUpdate.to), icon: <DownloadIcon size={14} />, dialog: true, run: back(onUpdate.open) }] : []),
     ...(onSetup ? [{ key: 'setup', label: t('Set-up'), icon: <WrenchIcon size={14} />, run: onSetup }] : []),
     ...(onChat ? [{ key: 'chat', label: t('Chat about {title}', { title }), icon: <ChatIcon size={14} />, run: back(onChat) }] : []),
+    // The device's own window for files, none of the page's.
+    ...(onFile ? [{ key: 'file', label: t('Add from a file…'), icon: <PaperclipIcon size={14} />, run: back(onFile) }] : []),
     ...(onChange ? [{ key: 'change', label: t('Change this tile…'), icon: <PencilIcon size={14} />, title: t('Tell the builder in the chat what should be different'), run: back(onChange) }] : []),
     ...(onJobs ? [{ key: 'jobs', label: t('Jobs'), icon: <JobIcon size={14} />, dialog: true, rare: true, run: () => button.current && onJobs(button.current) }] : []),
     ...(connect ? [{ key: 'connect', label: connect.label, icon: <PlugIcon size={14} />, dialog: true, rare: true, disabled: connect.disabled, title: connect.title, run: back(connect.run) }] : []),

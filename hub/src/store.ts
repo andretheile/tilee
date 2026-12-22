@@ -33,6 +33,9 @@
 // wrote what is there now (earlier-data.ts says what is kept and for how long). They do not count
 // toward the limit for stored data, and keeping them never makes a write fail.
 //
+// The same file keeps the contents the assistant proposed for tiles, the account's own and those shared
+// with it, until its person answers (proposed-data.ts). They do not count toward the limit either.
+//
 // The same file keeps the last answer of each widget's query, so that a board
 // still shows something while its workspace restarts: per widget, query and parameters, the last
 // answer the database gave, with when it gave it. Nothing else of a query's rows is kept anywhere.
@@ -73,6 +76,25 @@ import {
   type EarlierRecord,
   type UnnamedWriters,
 } from './earlier-data.ts';
+import {
+  closeProposed,
+  dropAllProposed,
+  dropOldProposed,
+  dropProposedFor,
+  dropProposedOf,
+  hasProposed,
+  keepProposed,
+  listProposed,
+  oneProposed,
+  PROPOSED_BUDGET_BYTES,
+  PROPOSED_COLUMNS,
+  PROPOSED_SCHEMA,
+  takenBack,
+  takenOver,
+  type NewProposal,
+  type ProposedAnswer,
+  type ProposedRecord,
+} from './proposed-data.ts';
 import { Database } from './sqlite-db.ts';
 import { scrubFile, type ScrubAnswer } from './sqlite-scrub.ts';
 import { WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN } from './shared/types.ts';
@@ -173,6 +195,8 @@ interface StoreOptions {
   answersBudgetBytes?: number;
   /** How much a user's earlier contents may take (tests make it smaller). */
   earlierBudgetBytes?: number;
+  /** How much the contents proposed to a user may take (tests make it smaller). */
+  proposedBudgetBytes?: number;
   /** The clock for when a widget's data was left behind, and for earlier contents (tests move it). */
   now?: () => number;
   /** Where a line goes about earlier contents that could not be kept. */
@@ -250,7 +274,7 @@ const SCHEMA = `
     routine_title TEXT,
     at            TEXT
   ) STRICT;
-${EARLIER_SCHEMA}`;
+${EARLIER_SCHEMA}${PROPOSED_SCHEMA}`;
 
 /** The columns of each table of SCHEMA. */
 const COLUMNS: Record<string, readonly string[]> = {
@@ -261,6 +285,7 @@ const COLUMNS: Record<string, readonly string[]> = {
   tile_lines: ['widget', 'lines', 'updated_at'],
   board_arranged: ['id', 'day', 'writes', 'entries', 'run', 'routine_id', 'routine_title', 'at'],
   ...EARLIER_COLUMNS,
+  ...PROPOSED_COLUMNS,
 };
 
 /** What a file's tables lack of SCHEMA's columns, such as "widget_data without by_id, size"; null when nothing. */
@@ -293,6 +318,7 @@ export class DataStore {
   readonly #limit: number;
   readonly #answersBudget: number;
   readonly #earlierBudget: number;
+  readonly #proposedBudget: number;
   readonly #log: (line: string) => void;
   /** Per open file: who wrote last in a tile that may not name them (earlier-data.ts). */
   readonly #unnamed = new Map<string, UnnamedWriters>();
@@ -307,6 +333,7 @@ export class DataStore {
     this.#limit = options.limitBytes ?? DEFAULT_DATA_LIMIT_BYTES;
     this.#answersBudget = options.answersBudgetBytes ?? ANSWERS_BUDGET_BYTES;
     this.#earlierBudget = options.earlierBudgetBytes ?? EARLIER_BUDGET_BYTES;
+    this.#proposedBudget = options.proposedBudgetBytes ?? PROPOSED_BUDGET_BYTES;
     this.#log = options.log ?? ((line) => console.error(line));
     this.#now = options.now ?? Date.now;
     this.#openFiles = options.openFiles ?? OPEN_FILES;
@@ -500,16 +527,54 @@ export class DataStore {
     return gone;
   }
 
+  // --- proposed contents (proposed-data.ts) -------------------------------------------------------
+
+  /** Keeps contents proposed to the user for one of their tiles, or one shared with them. */
+  propose(user: string, made: NewProposal): { id: number; replaced: number } {
+    const db = this.#db(user);
+    return transaction(db, () => keepProposed(db, made, this.#now(), this.#proposedBudget));
+  }
+
+  /** What was proposed to the user, the newest first, without the contents. */
+  proposed(user: string): ProposedRecord[] {
+    return listProposed(this.#db(user), this.#now());
+  }
+
+  /** One of them, with its contents (JSON text) while it waits; null when it is not kept. */
+  proposedContents(user: string, id: number): (ProposedRecord & { json: string | null }) | null {
+    return oneProposed(this.#db(user), id, this.#now());
+  }
+
+  /** The user took it over (`taken`: what the write stored, and the row of what was there before). Its contents go, their bytes included. */
+  proposedTaken(user: string, id: number, taken: { at: string; earlier: number | null }): void {
+    const db = this.#db(user);
+    if (takenOver(db, id, taken)) this.#emptyLog(db);
+  }
+
+  /** What was there before one that was taken over is there again. */
+  proposedBack(user: string, id: number): void {
+    takenBack(this.#db(user), id);
+  }
+
+  /** One that waits is answered without being taken over, or its tile is gone: its contents go, their bytes included. False when it no longer waited. */
+  proposedClosed(user: string, id: number, state: ProposedAnswer | 'gone'): boolean {
+    const db = this.#db(user);
+    const closed = closeProposed(db, id, state);
+    if (closed) this.#emptyLog(db);
+    return closed;
+  }
+
   /**
-   * Deletes what is older than earlier contents are kept, in every account's file, also of accounts
-   * nobody writes to any more: one file at a time, the loop let run between them. Returns how many went.
+   * Deletes what is older than earlier contents and proposed ones are kept, in every account's file, also
+   * of accounts nobody writes to any more: one file at a time, the loop let run between them. Returns how
+   * many went.
    */
   async sweepEarlier(): Promise<number> {
     const names = await fs.promises.readdir(path.join(this.#dataDir, 'users')).catch(() => [] as string[]);
     let gone = 0;
     for (const user of names) {
       if (this.#closed) break;
-      if (USER_ID_PATTERN.test(user)) gone += this.#inFile(user, (db) => (hasTables(db) ? dropOld(db, this.#now()) : 0));
+      if (USER_ID_PATTERN.test(user)) gone += this.#inFile(user, (db) => (hasTables(db) ? dropOld(db, this.#now()) : 0) + (hasProposed(db) ? dropOldProposed(db, this.#now()) : 0));
       await new Promise((resolve) => setImmediate(resolve));
     }
     return gone;
@@ -567,7 +632,9 @@ export class DataStore {
       const gone = db.prepare('SELECT widget, size FROM widget_data WHERE gone_since IS NOT NULL AND gone_since <= ?').all(cutoff) as { widget: string; size: number }[];
       db.prepare('DELETE FROM widget_data WHERE gone_since IS NOT NULL AND gone_since <= ?').run(cutoff);
       dropTiles(db, gone.map((row) => row.widget));
+      dropProposedFor(db, gone.map((row) => row.widget));
       dropOld(db, this.#now());
+      dropOldProposed(db, this.#now());
       // An own tile's lines in Now go at once with the tile: they are said again by its code alone.
       // Those of other people's tiles (`@owner/name`) go when the board is read (NowLines.list).
       db.prepare("DELETE FROM now_lines WHERE widget NOT LIKE '@%' AND widget NOT IN (SELECT value FROM json_each(?))").run(names);
@@ -851,6 +918,8 @@ export class DataStore {
       db.prepare('DELETE FROM query_answers').run();
       // What the replaced data was before goes with it, and an archive holds none.
       dropAll(db);
+      // What was proposed was made from the data that is replaced.
+      dropAllProposed(db);
       this.#unnamed.delete(user);
       const insertWidget = db.prepare('INSERT INTO widget_data (widget, json, updated_at, by_id, size, gone_since) VALUES (?, ?, ?, ?, ?, ?)');
       for (const item of data.widgets) {
@@ -888,7 +957,8 @@ export class DataStore {
 
   /**
    * For a deleted account: other accounts' data that names `person` as its last writer, or among its
-   * earlier contents, names nobody instead; the data and its versions stay. Done in pieces, one account's file at a time with the
+   * earlier contents, names nobody instead; the data and its versions stay. What an assistant proposed
+   * for a tile of `person` goes. Done in pieces, one account's file at a time with the
    * loop let run between them, so that no deletion holds the hub. `owners` first (those whose tiles
    * the person could write, found before the person's rows went), then, with `everywhere`, every
    * other account's file that exists (a share that ended earlier left the name where the person wrote
@@ -944,7 +1014,7 @@ export class DataStore {
         const last = Number(db.prepare('UPDATE widget_data SET by_id = NULL WHERE by_id = ?').run(person).changes);
         const named = forgetNames(db, [person], null);
         // Both tables name the writer of the same contents.
-        return Math.max(last, named.present) + named.earlier;
+        return Math.max(last, named.present) + named.earlier + dropProposedOf(db, person);
       }),
     );
   }

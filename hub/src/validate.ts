@@ -39,6 +39,7 @@ import {
   QUERY_SQL_MAX,
   projectNameProblem,
   secretNameProblem,
+  TAKES_MAX,
   type BoardFile,
   DEFAULT_BOARD_TITLE,
   isFolder,
@@ -63,6 +64,7 @@ import {
 import { sqlShapeProblem } from './sql-shape.ts';
 import { hiddenCharacterIn } from '@tilee/rules/project-request';
 import { readAsk } from '@tilee/rules/job-ask';
+import { codePoints, CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { readWindow } from '@tilee/rules/refresh-window';
 import { refreshEveryMs } from './shared/refresh-trouble.ts';
 import { SETUP_ID_PATTERN, SETUP_STEPS_MAX, SETUP_TITLE_MAX, setupAction, type SetupDoes, type WidgetSetupStep } from './shared/setup.ts';
@@ -125,6 +127,8 @@ const manifestSchema = z.object(
       .min(1, { error: 'must not be empty' })
       .max(80, { error: 'must be at most 80 characters' }),
     description: z.string(expected('a string')).max(500, { error: 'must be at most 500 characters' }).optional(),
+    // Checked by takesOf() below: a bad line is a warning, and ignored.
+    takes: z.unknown().optional(),
     size: z.object({ w: integer(1, GRID_COLUMNS), h: integer(1, MAX_ROWS) }, expected('an object')).optional(),
     dataVersion: integer(1, 1_000_000).optional(),
     refresh: z
@@ -677,6 +681,15 @@ export function checkThemeBody(raw: unknown): ThemeCheck {
 // ---------------------------------------------------------------------------------------------
 // widgets/<name>/widget.json
 
+/** What the assistant can put into the tile from a file: one line, or null. */
+function takesOf(raw: unknown, file: string, problems: Problem[]): string | null {
+  if (raw === undefined) return null;
+  const line = typeof raw === 'string' ? raw.trim() : '';
+  if (line !== '' && codePoints(line) <= TAKES_MAX && !CONTROL_OR_BIDI.test(line)) return line;
+  problems.push(problemOf('warning', file, say('problem.takes', { n: TAKES_MAX })));
+  return null;
+}
+
 /** Returns the normalized manifest, or null when the widget cannot be shown. */
 export function validateManifest(raw: unknown, file: string, problems: Problem[]): WidgetManifest | null {
   if (!isPlainObject(raw)) {
@@ -688,7 +701,7 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     for (const message of issueMessages(parsed.error.issues)) problems.push({ level: 'error', file, message });
     return null;
   }
-  warnUnknownKeys(raw, ['version', 'title', 'description', 'size', 'dataVersion', 'refresh', 'kind', 'embed', 'site', 'connect', 'queries', 'jobs', 'setup', 'from', 'project', 'people', 'runsAt', 'reaches', 'en', 'de'], file, '', problems);
+  warnUnknownKeys(raw, ['version', 'title', 'description', 'takes', 'size', 'dataVersion', 'refresh', 'kind', 'embed', 'site', 'connect', 'queries', 'jobs', 'setup', 'from', 'project', 'people', 'runsAt', 'reaches', 'en', 'de'], file, '', problems);
 
   const data = parsed.data;
   // The tile's words in each language; a field that is not right is left out with a warning.
@@ -753,6 +766,8 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     if (data.runsAt !== undefined || data.reaches !== undefined) problems.push(problemOf('warning', file, say('problem.runs_at_no_refresh')));
     return manifest;
   }
+  const takes = takesOf(data.takes, file, problems);
+  if (takes !== null) manifest.takes = takes;
   if (data.project !== undefined) manifest.project = data.project;
   if (data.people === true) manifest.people = true;
   if (data.refresh !== undefined) {

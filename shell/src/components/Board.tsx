@@ -453,7 +453,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     if (!canPlace) return [];
     if (folderKey === null) {
       if (folderOf(layout, widget)) return [];
-      return [{ key: 'into-folder', label: t('Put into folder…'), icon: <FolderIcon size={14} />, dialog: true, run: () => setFolderAsk({ kind: 'put', widget }) }];
+      return [{ key: 'into-folder', rare: true, label: t('Put into folder…'), icon: <FolderIcon size={14} />, dialog: true, run: () => setFolderAsk({ kind: 'put', widget }) }];
     }
     const folder = folderByKey(layout, folderKey);
     if (!folder) return [];

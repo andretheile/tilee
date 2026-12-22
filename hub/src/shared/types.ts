@@ -786,10 +786,19 @@ interface WidgetSize {
   h: number;
 }
 
+/** A tile's `takes` has at most this many characters. */
+export const TAKES_MAX = 160;
+
 export interface WidgetManifest {
   version: 1;
   title: string;
   description?: string;
+  /**
+   * What the assistant can put into the tile from a file, a picture or a mail, one line of at most
+   * TAKES_MAX characters, such as "A photo of a meter, or the reading as a number"; `bin/board widgets`
+   * prints it for the assistant. Only the tile's owner gets it.
+   */
+  takes?: string;
   size: WidgetSize;
   dataVersion: number;
   /** `secrets`: the names the script gets; left out when it declares none. */
@@ -2961,6 +2970,59 @@ export interface RunContents {
   stands?: 'back' | 'gone';
 }
 
+/** A proposed change waits this long for the person's answer, and what became of it is told as long. */
+export const PROPOSED_DAYS = 14;
+/** What a proposal says it came from has at most this many characters. */
+export const PROPOSED_FROM_MAX = 80;
+
+/**
+ * How a proposed change stands: `open`; `changed` while it still waits, but the tile changed since it was
+ * made, so that it can only be made again; `taken` over; `back`: taken over and undone; `no`; `again`:
+ * the person asked for it to be made again; `replaced` by a newer one; `gone`: not kept any longer, or the
+ * tile is no longer there or no longer the person's to change.
+ */
+export type ProposedState = 'open' | 'changed' | 'taken' | 'back' | 'no' | 'again' | 'replaced' | 'gone';
+
+/**
+ * New contents for a tile that the assistant made from a file, a picture, a mail or a page, and that only
+ * the person puts into it (hub/src/proposed-data.ts). `changes` is what the hub found when it compared
+ * them with what the tile holds, never what the assistant says of them.
+ */
+export interface ProposedContents {
+  id: number;
+  /** The tile's name, or `@owner/name` for one somebody shares with the person. */
+  tile: string;
+  at: string;
+  /** What it was made from, in the assistant's words, such as a file's name: one line of text, never more than that. */
+  from: string;
+  run: string;
+  conversation: Conversation;
+  /** The routine whose run made it. */
+  routine?: string;
+  state: ProposedState;
+  /** What taking it over changes, or changed; null when that cannot be told, and once the answer was no. */
+  changes: DataChanges | null;
+  /** It was taken over and what was there before can be put back, as nothing changed the tile since. */
+  undo?: true;
+}
+
+/** `GET /api/proposed`: the newest first. One that is not in it is no longer kept. */
+export interface ProposedResponse {
+  proposed: ProposedContents[];
+}
+
+/** `GET /api/proposed/:id`: one that still waits, with the whole contents, for "Look". */
+export interface ProposedLookResponse {
+  proposed: ProposedContents;
+  data: unknown;
+}
+
+/** A tile's proposed change, under the answer of the run that made it. */
+export interface RunProposed {
+  id: number;
+  tile: string;
+}
+
 export interface RuntimeError {
   widget: string;
   message: string;
@@ -3283,6 +3345,9 @@ export const ASK_DAYS = 14;
 export const ASK_DAYS_MAX = 90;
 /** An ended question is kept this many days, then deleted with its answers. */
 export const ASK_KEPT_DAYS = 30;
+/** A run prepares at most this many questions; so many wait for their person at once, each at most ASK_DAYS. */
+export const ASK_PREPARED_PER_RUN = 3;
+export const ASK_PREPARED_MAX = 10;
 
 /**
  * How a question ended: `settled` as the asker wished; `short`, everyone who can has answered and the
@@ -3354,14 +3419,41 @@ export interface Ask {
   /** Only for the asker and the tile's owner: everyone who was asked, and how many cannot be asked any more. */
   people?: AskedPerson[];
   gone?: number;
+  /** Only for its asker while it is open and was asked again within a day: from when it can be again. */
+  againFrom?: string;
   named?: { id: string; name: string; answer: number }[];
   change?: AskChange;
   entered?: AskEntered;
 }
 
-/** `GET /api/asks`: the questions this person asked, is asked, or that others ask about their tiles. */
+/**
+ * A question an assistant or a routine prepared: nobody but the person it is prepared for sees it, and it
+ * goes to nobody until they press for that. `ask` is the question it became then.
+ */
+export interface PreparedAsk {
+  id: string;
+  /** The tile as the person's board names it, and its title. */
+  ref: string;
+  title: string;
+  text: string;
+  answers: string[];
+  need: number;
+  /** When it would end; null for the ASK_DAYS of a question without a time. */
+  until: string | null;
+  /** Everyone it would go to, by name; one with `not` cannot be asked now, and is left out by the press. */
+  people: AskablePerson[];
+  change?: AskChange;
+  /** The run that prepared it, and its routine's title where it was one. */
+  run: string;
+  routine: string | null;
+  at: string;
+  ask: string | null;
+}
+
+/** `GET /api/asks`: the questions this person asked, is asked, or that others ask about their tiles, and those prepared for them. */
 export interface AsksResponse {
   asks: Ask[];
+  prepared: PreparedAsk[];
 }
 
 /** Somebody a question about the tile can go to. */
@@ -3390,6 +3482,28 @@ export interface AskRequest {
   until: string | null;
   people: string[];
   /** One small change of the tile's contents (rules/item-change.ts). */
+  change?: unknown;
+  /** The prepared question the person changed in the window: this one takes its place, with the change it carries. */
+  prepared?: string;
+}
+
+/** `POST /api/asks/prepared/:id/send`: the ids of those the person saw it would go to. */
+export interface PreparedSendRequest {
+  people: string[];
+}
+
+/** `POST /api/workspace/runs/:run/asks`: a question for the run's person to send or not (bin/board ask). */
+export interface PrepareAskRequest {
+  /** The tile by its name, or `@owner/name`. */
+  widget: string;
+  text: string;
+  /** Without them, yes and no in the person's language. */
+  answers?: string[];
+  /** Whom, each by the id or the name of GET …/people; or `everyone`. */
+  to: string[] | 'everyone';
+  need?: number;
+  /** A time with its zone, or a day (its end) or a day and a time on the person's clock. */
+  until?: string | null;
   change?: unknown;
 }
 
@@ -4061,6 +4175,8 @@ export interface ChatMessage {
   playbooks?: string[];
   /** On an agent's answer, a routine's report included: the tiles whose contents its run changed, at most three. */
   contents?: RunContents[];
+  /** On an agent's answer, a routine's report included: the changes of tiles its run proposed, each waiting for the person (GET /api/proposed says how they stand). */
+  proposed?: RunProposed[];
   /**
    * On an answer of a run that ended well, a routine's report included: what the agent suggests the person would likely say
    * next (`bin/board suggest`), at most three, each one line of at most 80 characters. The page
@@ -4624,11 +4740,15 @@ export type NoticeFacts =
   | { kind: 'setting-proposal'; proposal: string; project: string; projectTitle: string; setting: string; label: SettingWords | null; by: 'builder' | 'assistant' }
   | { kind: 'table-grant'; table: string }
   | { kind: 'tile-run'; tile: NoticeTile; connector: string; state: 'waits' | 'changed' }
+  /** Contents the assistant proposes for a tile, from a file or a mail (`state` is `open` or `changed`). */
+  | { kind: 'proposed-data'; proposed: ProposedContents; tile: NoticeTile }
   | { kind: 'signin'; agent: AgentName; expiresAt: string; ended: boolean }
   | { kind: 'terms'; state: 'new' | 'changed' }
   | { kind: 'address' }
   /** Somebody asks the account about a tile they both have. `tile.widget` is the tile as the account's board names it. */
   | { kind: 'ask'; ask: Ask; tile: NoticeTile }
+  /** A routine prepared a question for the account to send. */
+  | { kind: 'ask-prepared'; prepared: PreparedAsk; tile: NoticeTile }
   // Problems.
   | { kind: 'workspace-failed' }
   | { kind: 'wake-failed'; reason: 'start' | 'full' }
@@ -4668,7 +4788,7 @@ export type NoticeFacts =
 export type NoticeKind = NoticeFacts['kind'];
 
 /** The kinds of the group Waiting (notices.ts lists each only there): what a person's devices are told of (device-waits.ts). */
-export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'signin', 'terms', 'address', 'ask'] as const satisfies readonly NoticeKind[];
+export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'proposed-data', 'signin', 'terms', 'address', 'ask', 'ask-prepared'] as const satisfies readonly NoticeKind[];
 export type WaitingNoticeKind = (typeof NOTICE_WAITING_KINDS)[number];
 /** An entry of the group Waiting. */
 export type WaitingNotice = Notice & { kind: WaitingNoticeKind };
@@ -4775,6 +4895,8 @@ export type HubEvent =
   | { event: 'projects'; data: Record<string, never> }
   /** A file was given to the person, or removed; the list under Settings, Database loads again. */
   | { event: 'given-files'; data: Record<string, never> }
+  /** A change of a tile's contents was proposed or answered: GET /api/proposed again. */
+  | { event: 'proposed'; data: Record<string, never> }
   /** The account's notices may have changed: the page asks GET /api/notices again. */
   | { event: 'notices'; data: Record<string, never> }
   /**
@@ -4799,6 +4921,8 @@ export type WidgetToShellMessage =
   | { type: 'board:open-link'; url: string }
   /** A press on a free spot of the tile's cover: the board opens the tile, when a person pressed it. */
   | { type: 'board:open' }
+  /** A file is dragged over the tile, which takes none itself: the board lays its own drop field over the tile. */
+  | { type: 'board:file-drag' }
   /**
    * Whether the tile's page says it has nothing to show (`is-empty` on its body): once after its first
    * data was handled, then at every change. The board shows such a tile collapsed, unless the person chose.
@@ -5830,6 +5954,8 @@ export interface ChannelsResponse {
     since: string | null;
     /** What the assistant sends with bin/board tell goes here too. */
     assistant: boolean;
+    /** Questions from people about a tile come here too, with a button per answer. */
+    asks: boolean;
     /** Until when the code made last can still be sent to the bot; null without one. The code itself is shown once, in the answer that made it. */
     pairingUntil: string | null;
     sentToday: number;
@@ -5855,6 +5981,8 @@ export interface ChannelsResponse {
     assistant: boolean;
     /** The devices are told when something starts to wait for the person (on with the first device). */
     waits: boolean;
+    /** The devices are told of questions from people about a tile (on with the first device). */
+    asks: boolean;
     sentToday: number;
     max: number;
   } | null;

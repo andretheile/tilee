@@ -104,6 +104,14 @@ test('the block says what passes the push service; Allow asks the browser only f
   await expect.poll(async () => ((await (await page.request.get(`${server.url}/api/channels`)).json()) as { device: { waits: boolean } }).device.waits).toBe(false);
   await waits.click();
   await expect(waits).toBeChecked();
+  // Questions from people have a switch of their own.
+  const asks = part.getByRole('checkbox', { name: 'Questions from people I share tiles with' });
+  await expect(asks).toBeChecked();
+  await asks.click();
+  await expect(asks).not.toBeChecked();
+  await expect(waits).toBeChecked();
+  await asks.click();
+  await expect(asks).toBeChecked();
   // The page gets an id, a label and a date: never the address or the keys.
   const channels = await (await page.request.get(`${server.url}/api/channels`)).text();
   expect(channels).not.toContain('web.push.apple.com');

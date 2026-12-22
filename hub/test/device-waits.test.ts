@@ -2,8 +2,9 @@
 // push service (push-stand-in.ts) and a clock the test moves: a new Waiting entry is told once, two
 // minutes after it began and never before; answered before, never; never twice, also after a restart;
 // again when it waits again; what began together as one; the switch off and an account without a
-// device do no work; what waited when the device came is old news; the slow look catches what begins
-// by time alone; the day's cap; the words in German.
+// device do no work; what waited when the device came is old news; questions from people with a switch of
+// their own, told again as a reminder; the slow look catches what begins by time alone; the day's cap; the
+// words in German.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
@@ -34,6 +35,7 @@ async function startWorld(dataDir?: string): Promise<World> {
     now: () => Date.now() + skew,
     routineTickMs: 0,
     lineTellTickMs: 0,
+    askTickMs: 0,
     deviceTickMs: 0,
     // Looked at at once after an event; the slow look only when the test asks.
     deviceWaits: { gatherMs: 0, lookEveryMs: 0 },
@@ -201,10 +203,10 @@ describe('a new waiting entry', () => {
 });
 
 describe('no work where nothing is told', () => {
-  it('with the switch off, and for an account without a device, the entries are never worked out', async () => {
+  it('with both switches off, and for an account without a device, the entries are never worked out', async () => {
     await allow('alice', 'w5');
     await settled();
-    await world.api('PATCH', '/api/channels/device', { as: 'alice', body: { waits: false } });
+    await world.api('PATCH', '/api/channels/device', { as: 'alice', body: { waits: false, asks: false } });
     expect(switchOf()).toBe(0);
     const entries = vi.spyOn(server().notices, 'entries');
     const before = waits().checks;
@@ -220,6 +222,61 @@ describe('no work where nothing is told', () => {
     await later(WAIT_BOUND_MS);
     expect(await pushedNow()).toBe(0);
     entries.mockRestore();
+  });
+});
+
+describe('questions from people', () => {
+  const ask = async (text: string) => {
+    const res = await world.api('POST', '/api/asks', { as: 'bob', body: { owner: 'bob', widget: 'todo', text, answers: ['Yes', 'No'], need: 1, until: null, people: ['alice'] } });
+    expect(res.status, res.text).toBe(201);
+    await settled();
+    return res.body.id as string;
+  };
+  const set = async (body: Record<string, boolean>) => (await world.api<ChannelsResponse>('PATCH', '/api/channels/device', { as: 'alice', body })).body.device!;
+
+  it('have a switch of their own, on with the first device, and the reminder is told as something new', async () => {
+    await ready('bob');
+    server().accounts.setTimezone('alice', 'Europe/Berlin');
+    await world.api('PUT', '/api/shares/todo/people/alice', { as: 'bob', body: { access: 'view' } });
+    const device = await allow('alice', 'w9');
+    await settled();
+    await later(0);
+    const said = async () => (await pushedNow(), got(device).map((one) => one.notification.body));
+    // The other switch off: a question is told, a routine is not.
+    expect(await set({ waits: false })).toMatchObject({ waits: false, asks: true });
+    await ask('First?');
+    propose('rt_unheard000000');
+    await settled();
+    await later(WAIT_BOUND_MS);
+    expect(await said()).toEqual(['Bob Example asks: First?']);
+    expect(got(device)[0]!.notification.navigate).toContain('/shared/bob/todo');
+    // This one off and the other on: the routine that begins then, and no question.
+    expect(await set({ waits: true, asks: false })).toMatchObject({ waits: true, asks: false });
+    await settled();
+    await later(0);
+    await ask('Second?');
+    propose('rt_heard00000000');
+    await settled();
+    await later(WAIT_BOUND_MS);
+    expect(await said()).toEqual(['Bob Example asks: First?', 'Routine heard waits for your yes']);
+    // On again: what waits is old news, until its person is reminded.
+    await set({ asks: true });
+    await settled();
+    await later(WAIT_BOUND_MS);
+    expect(await said()).toHaveLength(2);
+    server().db.prepare("UPDATE ask_people SET remind_at = '2020-01-01T00:00:00.000Z' WHERE ask_id = (SELECT id FROM asks WHERE text = 'Second?')").run();
+    // By day in Berlin, whenever this test runs.
+    const noon = new Date(Date.now() + skew + DAY);
+    noon.setUTCHours(11, 0, 0, 0);
+    skew = noon.getTime() - Date.now();
+    server().asks.tick();
+    await settled();
+    await later(WAIT_BOUND_MS);
+    expect((await said()).slice(2)).toEqual(['Bob Example asks: Second?']);
+    server().asks.tick();
+    await settled();
+    await later(WAIT_BOUND_MS);
+    expect(await said()).toHaveLength(3);
   });
 });
 
@@ -306,12 +363,14 @@ describe('the words are the bell’s', () => {
     tableGrant: 'table-grant',
     tileRunChanged: 'tile-run',
     tileRunWaits: 'tile-run',
+    proposedData: 'proposed-data',
     signinEnded: 'signin',
     signinSoon: 'signin',
     termsChanged: 'terms',
     termsNew: 'terms',
     address: 'address',
     ask: 'ask',
+    askPrepared: 'ask-prepared',
   };
 
   it('every sentence is one the bell says for that kind, with the same places, and its German is the page’s', () => {

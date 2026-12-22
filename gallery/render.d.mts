@@ -18,6 +18,8 @@ export interface StarterManifest {
   version: number;
   size: { w: number; h: number };
   dataVersion: number;
+  /** What the assistant can put into the tile from a file or a picture, one line in English. */
+  takes?: string;
   tags: string[];
   refresh?: { command: string; every: string; secrets?: string[] };
   /** A connect script, `./connect.<ext>`. */

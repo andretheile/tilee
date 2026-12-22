@@ -2,6 +2,7 @@
   "version": 1,
   "size": { "w": 3, "h": 3 },
   "dataVersion": 1,
+  "takes": "A list, a mail or a photo of a calendar with names and dates of birth",
   "tags": ["birthdays", "family", "friends", "reminders", "dates"],
   "en": {
     "title": "Birthdays",

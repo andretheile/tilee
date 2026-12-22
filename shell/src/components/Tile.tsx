@@ -53,10 +53,11 @@ import { WidgetHistoryDialog } from './WidgetHistory.tsx';
 import { PlaybookDialog } from './Playbooks.tsx';
 import { waitingWord } from './Waking.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
+import { useTileFiles } from './TileFiles.tsx';
 import { PeopleStep } from './People.tsx';
 import { TileAsks } from './AskOthers.tsx';
 import { newsSwitch, tellsNews, TileNewsLine } from './TileNews.tsx';
-import { useAsks, useFrameAsks, waitsForMe, type AskStart } from '../asks.ts';
+import { useAsks, useFrameAsks, usePreparedAsks, waitsForMe, type AskStart } from '../asks.ts';
 import { hasSettings } from './ProjectSettings.tsx';
 import { TileSetupCard, useProject, useTileSetup } from './TileSetup.tsx';
 import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from './TileRun.tsx';
@@ -466,6 +467,9 @@ function OwnTile({
     client.noteTileTrouble(name, stopped !== null ? { stopped: true, message: stopped } : threw !== null ? { stopped: false, message: threw } : null);
   }, [client, name, stopped, threw]);
   useEffect(() => () => client.noteTileTrouble(name, null), [client, name]);
+  // A file for the assistant to read into the tile, chosen in its menu or dropped on it: on the owner's own
+  // draft board, for a tile with contents of its own. A folder's cover is the folder's.
+  const files = useTileFiles(client, board, name, folder, board.mode === 'server' && !wall && view === 'draft' && info !== undefined && !info.embed && info.manifest.kind !== 'embed' && info.manifest.kind !== 'site' && !folderCover);
   // At rest its title opens it, over the board or its folder, and so does a press on a free spot of
   // its cover; a folder's cover opens the folder.
   const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
@@ -485,8 +489,9 @@ function OwnTile({
   const mayAsk = !wall && board.mode === 'server' && named && client.getState().actor === null;
   const [asking, setAsking] = useState<AskStart | null>(null);
   const asks = useAsks(board.mode === 'server' ? client : undefined, name);
+  const prepared = usePreparedAsks(board.mode === 'server' ? client : undefined, name).length > 0;
   const frameAsks = useFrameAsks(asks, mayAsk);
-  const { quiet, onEmpty } = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling && (wall || !asks.some(waitsForMe)));
+  const { quiet, onEmpty } = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling && (wall || !(prepared || asks.some(waitsForMe))));
   const collapsed = collapse?.collapsed === true;
   // In the phone's column: the frame's drawn band, a card as high as it is, or an embed's or a site's
   // full height. While the set-up is not known yet the frame is about to show: its band from last time.
@@ -592,7 +597,9 @@ function OwnTile({
       data-shared={shared ? '' : undefined}
       data-collapsed={collapsed ? '' : undefined}
       aria-label={displayTitle}
+      {...files?.drag}
     >
+      {files?.field}
       <TileBar
         title={displayTitle}
         hint={notes.join('\n')}
@@ -633,6 +640,7 @@ function OwnTile({
                     : undefined
               }
               onChat={chatAbout(board, client, name, displayTitle)}
+              onFile={files?.choose}
               onChange={changeTile(board, client, name, onHub === true)}
               onShare={onShare ? () => onShare(name) : undefined}
               onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined}
@@ -734,6 +742,7 @@ function OwnTile({
               onOpen={opener}
               onEmpty={onEmpty}
               onExtent={zone === 'pinned' ? fit.report : undefined}
+              onFileDrag={files?.over}
               onFault={(message) => setFault({ revision: info.revision, message })}
               onRuntimeError={(message, stack) => {
                 client.reportWidgetError(name, message, stack);
@@ -908,9 +917,10 @@ export function SharedTile({
   const mayAsk = !wall && access === 'edit' && client.getState().actor === null;
   const [asking, setAsking] = useState<AskStart | null>(null);
   const asks = useAsks(client, dataKey);
+  const prepared = usePreparedAsks(client, dataKey).length > 0;
   const frameAsks = useFrameAsks(asks, mayAsk);
   // While its changes or a question wait it says so under its bar: not collapsed by itself (as in OwnTile).
-  const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed && !changesWait && (wall || !asks.some(waitsForMe)));
+  const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed && !changesWait && (wall || !(prepared || asks.some(waitsForMe))));
   const collapsed = collapse?.collapsed === true;
   // In the phone's column (OwnTile says how).
   const bodyFit: BodyFit = embed || site ? 'full' : framed ? 'frame' : 'card';

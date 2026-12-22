@@ -61,6 +61,14 @@ describe('the paths a run\'s token may use', () => {
     expect(MODES.map((mode) => runTokenMay(mode, 'POST', '/api/workspace/runs/run_1/undo'))).toEqual([false, true, false]);
     expect(runTokenMay('assistant', 'GET', '/api/workspace/runs/run_1/undo')).toBe(false);
     for (const mode of MODES) for (const path of ['/api/widgets/todo/contents', '/api/widgets/todo/contents/undo', '/api/shared/ann/todo/contents/undo']) expect(runTokenMay(mode, 'POST', path)).toBe(false);
+    // Contents are proposed by an assistant, a routine's too; what becomes of them is asked and said by the person's page alone.
+    expect(MODES.map((mode) => runTokenMay(mode, 'POST', '/api/workspace/runs/run_1/propose'))).toEqual([false, true, true]);
+    for (const mode of MODES) {
+      expect(runTokenMay(mode, 'GET', '/api/workspace/runs/run_1/propose')).toBe(false);
+      for (const path of ['/api/proposed', '/api/proposed/1', '/api/proposed/1/take', '/api/proposed/1/undo', '/api/proposed/1/close']) {
+        for (const method of ['GET', 'POST']) expect(runTokenMay(mode, method, path), `${mode} ${method} ${path}`).toBe(false);
+      }
+    }
     expect(runTokenMay('assistant', 'POST', '/api/workspace/refresh/todo')).toBe(false);
     expect(runTokenMay('builder', 'POST', '/api/workspace/refresh/todo')).toBe(true);
     expect(runTokenMay('builder', 'GET', '/api/workspace/secrets')).toBe(true);
@@ -73,6 +81,10 @@ describe('the paths a run\'s token may use', () => {
     // The rules of what must fit: read by the assistant's runs, proposed in a chat, and never touched otherwise.
     expect(MODES.map((mode) => ['GET', 'POST', 'PATCH', 'DELETE'].map((method) => runTokenMay(mode, method, '/api/rules')))).toEqual([[false, false, false, false], [true, true, false, false], [true, false, false, false]]);
     for (const mode of MODES) for (const method of METHODS) expect(runTokenMay(mode, method, '/api/rules/f_abcdefgh'), `${mode} ${method}`).toBe(false);
+    // Questions to other people: an assistant's or a routine's run reads them and prepares one; nothing that sends is ever its own.
+    for (const path of ['/api/workspace/asks', '/api/workspace/asks/people/todo', '/api/workspace/asks/people/ann/todo']) expect(MODES.map((mode) => ['GET', 'POST', 'PUT', 'DELETE'].map((method) => runTokenMay(mode, method, path))), path).toEqual([[false, false, false, false], [true, false, false, false], [true, false, false, false]]);
+    expect(MODES.map((mode) => runTokenMay(mode, 'POST', '/api/workspace/runs/run_1/asks'))).toEqual([false, true, true]);
+    for (const mode of MODES) for (const method of METHODS) for (const path of ['/api/asks', '/api/asks/ann/todo/people', '/api/asks/as_1/answer', '/api/asks/as_1/again', '/api/asks/prepared/pa_1/send', '/api/asks/prepared/pa_1', '/api/me/ask-stops', '/api/workspace/runs/run_1/asks/pa_1']) expect(runTokenMay(mode, method, path), `${mode} ${method} ${path}`).toBe(false);
     expect(runTokenMay('assistant', 'GET', '/api/workspace/arrange')).toBe(true);
     expect(runTokenMay('assistant', 'PUT', '/api/workspace/runs/run_1/arrange')).toBe(true);
     expect(runTokenMay('assistant', 'PUT', '/api/workspace/arrange')).toBe(false);

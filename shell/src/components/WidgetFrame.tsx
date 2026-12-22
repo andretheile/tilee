@@ -85,6 +85,8 @@ interface FrameProps {
    * that was answered, in its cover view.
    */
   onExtent?: (extent: FrameExtent) => void;
+  /** A file is dragged over the frame, and the tile takes none itself (`board:file-drag`). */
+  onFileDrag?: () => void;
 }
 
 /** The band of a cover in which something is drawn, in the frame's pixels, and whether more runs below it. */
@@ -251,6 +253,7 @@ function WidgetDocument({
   onOpen,
   onEmpty,
   onExtent,
+  onFileDrag,
   onTookKeyboard,
 }: FrameProps & { onTookKeyboard: () => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
@@ -264,7 +267,7 @@ function WidgetDocument({
   const [coverView] = useState(view === 'cover');
   const tokensRef = useRef(tokens);
   const asksRef = useRef(asks);
-  const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onAsk, onOpen, onEmpty, onExtent, inUse: use.open });
+  const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onAsk, onOpen, onEmpty, onExtent, onFileDrag, inUse: use.open });
   // Fixed for the frame's life, like the address: a widget never becomes writable after it started.
   const [readOnly] = useState(write === null);
   const [needsGesture] = useState(writesNeedGesture);
@@ -281,7 +284,7 @@ function WidgetDocument({
   const loads = useRef(0);
 
   useEffect(() => {
-    callbacks.current = { onFault, onRuntimeError, write, viewer, onAsk, onOpen, onEmpty, onExtent, inUse: use.open };
+    callbacks.current = { onFault, onRuntimeError, write, viewer, onAsk, onOpen, onEmpty, onExtent, onFileDrag, inUse: use.open };
   });
 
   // The keyboard only after the person's own action in or towards this frame.
@@ -563,6 +566,9 @@ function WidgetDocument({
           if (coverView && open && frameElement && pressedOn(frameElement) && frameElement.matches(':hover') && (!isForeign || inUse)) open();
           break;
         }
+        case 'board:file-drag':
+          callbacks.current.onFileDrag?.();
+          break;
         case 'board:key':
           if (!isForeign || callbacks.current.inUse) keyFrom(ref.current, message.key);
           break;

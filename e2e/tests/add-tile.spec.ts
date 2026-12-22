@@ -244,16 +244,16 @@ for (const lang of ['en', 'de'] as const) {
       await expect(menu.getByRole('menuitem')).toHaveText([
         say('Run the refresh script now'),
         lang === 'de' ? 'Chat zu Weather' : 'Chat about Weather',
+        say('Add from a file…'),
         say('Change this tile…'),
         say('Share'),
         say('Ask the others…'),
-        say('Put into folder…'),
         say('Take off the board'),
         say('More…'),
       ]);
       await whole(menu, 'the menu');
       await menu.getByRole('menuitem', { name: say('More…') }).tap();
-      await expect(menu.locator('[data-entry]')).toHaveText([say('Back'), say('Instructions for the assistant'), say('History'), say('Say what others changed'), say('Arrange')]);
+      await expect(menu.locator('[data-entry]')).toHaveText([say('Back'), say('Instructions for the assistant'), say('History'), say('Say what others changed'), say('Put into folder…'), say('Arrange')]);
       await whole(menu, 'the rest of the menu');
       await menu.getByRole('menuitem', { name: say('Back') }).tap();
       await expect(menu.getByRole('menuitem', { name: say('More…') })).toBeFocused();

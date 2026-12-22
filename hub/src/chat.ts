@@ -24,7 +24,7 @@ import { oneLine } from '@tilee/rules/text';
 import { CHANGE_LISTS_MAX, CHANGE_NAME_MAX } from '@tilee/rules/data-changes';
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { chatContext, routineContext, saysNothing, type PhoneChat } from './chat-context.ts';
+import { chatContext, CONTEXT_LIMITS, newsSince, routineContext, saysNothing, settledAsks, type PhoneChat, type SettledAsk } from './chat-context.ts';
 import { choicesFor, INTERNET_DEFAULTS, isModelName, MODEL_DEFAULTS, type ModelSettings } from './models.ts';
 import { cannotSentence, plain, reported, say, sentences, storedSaid, type HubCode, type Sentence } from './said.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
@@ -67,6 +67,7 @@ import {
   type PostMessageResponse,
   type RoutineRef,
   type RunContents,
+  type RunProposed,
   type RunErrorKind,
   type RunKind,
   type RunAgentName,
@@ -91,6 +92,8 @@ export const REVERTED_PATH_MAX = 300;
 export const RUN_FOLDERS_MAX = 50;
 /** Tiles an answer shows a copy's next step for, and tiles it shows the hint for. */
 const ANSWER_TILES_MAX = 3;
+/** Tiles one run may propose new contents for, each with its card under the answer: beyond it nothing is proposed, so that no card is missing there. */
+export const PROPOSALS_PER_RUN = 10;
 /** How often the hub looks for runs it has not heard about. */
 const SWEEP_MS = 15_000;
 /** The longest answer the hub stores, in characters. */
@@ -353,6 +356,8 @@ interface ChatHubOptions {
   notesFor?(user: string, key: string | null, routine: string | null): RunNotes;
   /** The user's tile chats whose reports arrive on their phone in the same chat as the board's assistant: those without a topic of their own there. */
   phoneChats?(user: string): PhoneChat[];
+  /** What came of the user's questions to other people since `since`, about `tiles` of theirs (null: about any), the newest `most`. */
+  settledAsks?(user: string, since: string, tiles: readonly string[] | null, most: number): SettledAsk[];
   /** The run that started in `session` was told which tile its chat is about. */
   tileChatIntroduced?(user: string, widget: string, session: string): void;
   /** A tile chat's run was found waiting after its tile chat had gone; the files its messages carried, to delete. */
@@ -383,8 +388,8 @@ const routineOf = (id: string | null, title: string | null): RoutineRef | undefi
 /**
  * What stands under an agent's answer besides its text, as `chat_messages.offers` keeps it (and
  * `chat_runs.offers` while the run goes): the offer cards, the tiles the run prepared a copy for
- * others of, the tiles in the gallery it changed, those whose contents it changed, and the next steps
- * it suggests. Stored as the
+ * others of, the tiles in the gallery it changed, those whose contents it changed, the changes of
+ * tiles it proposed, and the next steps it suggests. Stored as the
  * list of cards alone where there is nothing else (as every answer until the others were added),
  * else as an object of them.
  */
@@ -396,6 +401,8 @@ export interface AnswerParts {
   playbooks?: string[];
   /** The tiles whose contents the run changed, and what: never in an archive (withoutContents). */
   contents?: RunContents[];
+  /** The changes of tiles the run proposed, by the proposal's id (proposed-data.ts): never in an archive either. */
+  proposed?: RunProposed[];
   next?: string[];
 }
 
@@ -421,12 +428,13 @@ export function answerPartsOf(raw: string | null): AnswerParts {
       return offers ? { offers } : {};
     }
     if (!parsed || typeof parsed !== 'object') return {};
-    const { offers, prepared, changedOffered, playbooks, contents, next } = parsed as Record<string, unknown>;
+    const { offers, prepared, changedOffered, playbooks, contents, proposed, next } = parsed as Record<string, unknown>;
     const cards = cardsOf(offers);
     const copies = widgetsOf(prepared);
     const changed = widgetsOf(changedOffered);
     const instructions = widgetsOf(playbooks);
     const written = contentsOf(contents);
+    const waiting = proposedOf(proposed);
     const steps = Array.isArray(next) ? next.filter((t): t is string => typeof t === 'string' && nextStepProblem(t) === null).slice(0, NEXT_STEPS_MAX) : [];
     return {
       ...(cards ? { offers: cards } : {}),
@@ -434,6 +442,7 @@ export function answerPartsOf(raw: string | null): AnswerParts {
       ...(changed ? { changedOffered: changed } : {}),
       ...(instructions ? { playbooks: instructions } : {}),
       ...(written ? { contents: written } : {}),
+      ...(waiting ? { proposed: waiting } : {}),
       ...(steps.length ? { next: steps } : {}),
     };
   } catch {
@@ -448,21 +457,23 @@ export function answerPartsJson(parts: AnswerParts): string | null {
   const changedOffered = parts.changedOffered?.slice(0, ANSWER_TILES_MAX) ?? [];
   const playbooks = parts.playbooks?.slice(0, ANSWER_TILES_MAX) ?? [];
   const contents = contentsOf(parts.contents) ?? [];
+  const proposed = proposedOf(parts.proposed) ?? [];
   const next = parts.next?.slice(0, NEXT_STEPS_MAX) ?? [];
-  if (prepared.length === 0 && changedOffered.length === 0 && playbooks.length === 0 && contents.length === 0 && next.length === 0) return offers.length > 0 ? JSON.stringify(offers) : null;
+  if (prepared.length === 0 && changedOffered.length === 0 && playbooks.length === 0 && contents.length === 0 && proposed.length === 0 && next.length === 0) return offers.length > 0 ? JSON.stringify(offers) : null;
   return JSON.stringify({
     ...(offers.length ? { offers } : {}),
     ...(prepared.length ? { prepared } : {}),
     ...(changedOffered.length ? { changedOffered } : {}),
     ...(playbooks.length ? { playbooks } : {}),
     ...(contents.length ? { contents } : {}),
+    ...(proposed.length ? { proposed } : {}),
     ...(next.length ? { next } : {}),
   });
 }
 
-/** An answer's parts as an archive has them: without what its run changed in tiles, which is not in one either. */
+/** An answer's parts as an archive has them: without what its run changed in tiles or proposed for them, which is not in one either. */
 export function withoutContents(raw: string | null): string | null {
-  const { contents: _, ...parts } = answerPartsOf(raw);
+  const { contents: _, proposed: __, ...parts } = answerPartsOf(raw);
   return answerPartsJson(parts);
 }
 
@@ -471,12 +482,24 @@ const ANSWER_NAMES_MAX = 3;
 const ANSWER_LISTS_MAX = Math.min(3, CHANGE_LISTS_MAX);
 const CHANGE_KINDS = ['added', 'removed', 'ticked', 'unticked', 'changed'] as const;
 
+const isTile = (tile: unknown): tile is string => typeof tile === 'string' && (WIDGET_NAME_PATTERN.test(tile) || WIDGET_REF_PATTERN.test(tile));
+
+/** The proposals of a run, only well-formed ones and within the limit. */
+function proposedOf(value: unknown): RunProposed[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const made = (value as unknown[]).flatMap((one): RunProposed[] => {
+    const { id, tile } = (one ?? {}) as { id?: unknown; tile?: unknown };
+    return Number.isSafeInteger(id) && isTile(tile) ? [{ id: id as number, tile }] : [];
+  });
+  return made.length > 0 ? made.slice(0, PROPOSALS_PER_RUN) : undefined;
+}
+
 /** The tiles whose contents a run changed, only well-formed ones and within the limits. */
 function contentsOf(value: unknown): RunContents[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const tiles = (value as unknown[]).flatMap((one): RunContents[] => {
     const { tile, changes } = (one ?? {}) as { tile?: unknown; changes?: unknown };
-    if (typeof tile !== 'string' || !(WIDGET_NAME_PATTERN.test(tile) || WIDGET_REF_PATTERN.test(tile))) return [];
+    if (!isTile(tile)) return [];
     return [{ tile, changes: changesOf(changes) }];
   });
   return tiles.length > 0 ? tiles.slice(0, ANSWER_TILES_MAX) : undefined;
@@ -1376,18 +1399,25 @@ export class ChatHub {
       .run(setting.model, setting.effort, internet?.internet ?? null, next.id, user);
     // Whose notes it uses, by the board as it is now: a folder may have got or lost a tile.
     const notes = mode === 'assistant' ? this.#options.notesFor?.(user, tile, next.origin === 'routine' ? next.routine_id : null) : undefined;
+    // What came of questions to other people since: the board's chat hears of all, any other of those about its own tiles.
+    const settled = () =>
+      this.#options.settledAsks?.(
+        user,
+        newsSince(this.#db, user, { conversation, agent: agentName, routine: next.origin === 'routine' ? next.routine_id : null, id: next.id }, this.#now()),
+        notes?.own ? [notes.own, ...(notes.read === 'all' ? [] : notes.read)] : tile ? [tile] : null,
+        CONTEXT_LIMITS.asks,
+      ) ?? [];
     // What was said in the conversation and its session has not seen (chat-context.ts), but for a message sent as it is.
     if (mode === 'assistant' && origin === 'chat' && next.raw !== 1) {
       const phone = !tile && this.#via(user, next.message_id) === 'telegram' ? (this.#options.phoneChats?.(user) ?? []) : null;
-      const context = chatContext(this.#db, user, { conversation, agent: agentName, message: next.message_id }, phone, this.#now());
+      const context = chatContext(this.#db, user, { conversation, agent: agentName, message: next.message_id }, phone, this.#now(), settled());
       if (context) prompt = `${context}\n${prompt}`;
     } else if (origin === 'routine' && next.routine_id) {
       // A tile's routine that answers in the board's chat, since its tile has none, reads no notes of
       // another tile, and so not what another tile's routine wrote there either.
       const own = tile ? null : (notes?.own ?? null);
       const closed = (routine: string) => own !== null && this.#options.notesFor?.(user, null, routine).own !== own;
-      const context = routineContext(this.#db, user, { conversation, routine: next.routine_id }, closed);
-      if (context) prompt = `${prompt}\n\n${context}`;
+      for (const context of [routineContext(this.#db, user, { conversation, routine: next.routine_id }, closed), settledAsks(settled())]) if (context) prompt = `${prompt}\n\n${context}`;
     }
     // The first run of a tile chat's agent session that really starts says which tile it is about:
     // not a message sent to the agent as it is (it goes as typed), and not while the tile is off the
@@ -1598,6 +1628,34 @@ export class ChatHub {
     this.#db.prepare('UPDATE chat_runs SET offers = ? WHERE id = ? AND user_id = ?').run(answerPartsJson({ ...parts, contents: [...contents, { tile, changes: null }] }), id, user);
   }
 
+  /**
+   * The run that may propose new contents for a tile (proposed-api.ts): one of the user's assistant,
+   * while it runs. With where its card will stand, its routine, and the channel its answer goes back
+   * to, where nobody can press the card.
+   */
+  proposer(user: string, id: string): { conversation: Conversation; routine: string | null; channel: ChannelName | null } | null {
+    const row = this.#run(user, id);
+    if (!row || row.status !== 'running') return null;
+    const conversation = conversationOf(row.conversation);
+    if (conversationMode(conversation) !== 'assistant') return null;
+    return { conversation, routine: row.origin === 'routine' ? (row.routine_id ?? '') : null, channel: this.#via(user, row.message_id) ?? null };
+  }
+
+  /** Whether the run's answer has room for the card of one more proposal, for `tile`. */
+  roomForProposal(user: string, id: string, tile: string): boolean {
+    const kept = answerPartsOf(this.#run(user, id)?.offers ?? null).proposed ?? [];
+    return kept.length < PROPOSALS_PER_RUN || kept.some((p) => p.tile === tile);
+  }
+
+  /** A run proposed new contents for a tile: its answer shows the card. A newer one for the same tile takes the place of the one before. */
+  proposedContents(user: string, id: string, made: RunProposed): void {
+    const row = this.#run(user, id);
+    if (!row || row.status !== 'running') return;
+    const parts = answerPartsOf(row.offers);
+    const proposed = [...(parts.proposed ?? []).filter((p) => p.tile !== made.tile), made];
+    this.#db.prepare('UPDATE chat_runs SET offers = ? WHERE id = ? AND user_id = ?').run(answerPartsJson({ ...parts, proposed }), id, user);
+  }
+
   /** Stops a waiting run at once, or asks the runner to stop a running one. */
   cancel(user: string, id: string): CancelResult {
     const row = this.#run(user, id);
@@ -1716,6 +1774,8 @@ export class ChatHub {
     const suggestion = suggestionOf(row.suggestion);
     const under = answerPartsOf(row.offers);
     const offers = under.offers;
+    // What waits for the person's yes, however the run ended.
+    const { proposed } = under;
     // The next steps of a run that ended well (suggestNext).
     const next = status === 'done' ? under.next : undefined;
     const text = quiet && saysNothing(answer) ? '' : answer;
@@ -1750,12 +1810,14 @@ export class ChatHub {
       ...(changed.length ? { changedOffered: changed } : {}),
       ...(playbooks.length ? { playbooks } : {}),
       ...(contents.length ? { contents } : {}),
+      ...(proposed ? { proposed } : {}),
       ...(next ? { next } : {}),
     };
-    // A chat run that says nothing says at least that; a routine that has nothing to say stays silent.
+    // A chat run that says nothing says at least that; a routine that has nothing to say stays silent,
+    // except about what waits for the person.
     const onlyContents = contents.length > 0 && row.origin === 'chat';
-    if (text || suggestion || offers || copies.length > 0 || playbooks.length > 0 || onlyContents) {
-      // The agent's own words, or the hub's sentence for an answer that is a suggestion, offer cards or changed instructions only.
+    if (text || suggestion || offers || copies.length > 0 || playbooks.length > 0 || onlyContents || proposed) {
+      // The agent's own words, or the hub's sentence for an answer that is a suggestion, offer cards, changed instructions or a proposed change only.
       const said = text
         ? plain(cut(text, ANSWER_MAX))
         : offers
@@ -1766,7 +1828,9 @@ export class ChatHub {
               ? say('chat.playbooks_only')
               : suggestion
                 ? say('chat.suggestion_only')
-                : say('chat.contents_only');
+                : proposed
+                  ? say('chat.proposed_only')
+                  : say('chat.contents_only');
       told = said.text;
       this.#say(user, { ...about, role: 'agent', ...(suggestion ? { suggestion } : {}), ...parts, ...(extra.model ? { model: extra.model } : {}) }, said);
     } else if ((this.#options.proposals?.(user, id) ?? 0) > 0) {

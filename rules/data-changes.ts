@@ -10,6 +10,10 @@
 // The names are text somebody typed (or a stranger's, from a script): one line, cut to
 // CHANGE_NAME_MAX characters, without control or direction characters. Whoever shows them treats them
 // as text.
+//
+// What somebody says yes to before it happens (hub/src/proposed-data.ts) is told in `full`: a thing
+// that was ticked and changed in any other way counts as changed too, and contents a tile did not have
+// yet are told as added to an empty tile.
 
 import { CONTROL_OR_BIDI } from './text.ts';
 
@@ -102,17 +106,24 @@ function itemsOf(value: unknown): Map<string, Item> | null {
   return items;
 }
 
-/** Whether an item was ticked (true) or unticked (false) by the change; null when neither. */
-function tickOf(before: Item, after: Item): boolean | null {
+/** The key by which an item was ticked (`is` true) or unticked (false) by the change; null when neither. */
+function tickOf(before: Item, after: Item): { key: string; is: boolean } | null {
   for (const key of TICK_KEYS) {
     const [was, is] = [get(before, key), get(after, key)];
     if ([was, is].some((value) => typeof value !== 'boolean' && value !== undefined && value !== null)) continue;
-    if ((was === true) !== (is === true)) return is === true;
+    if ((was === true) !== (is === true)) return { key, is: is === true };
   }
   return null;
 }
 
-function listChanges(list: string, before: Map<string, Item>, after: Map<string, Item>): { changes: ListChanges | null; moved: boolean } {
+/** Whether two items differ in anything but `key`. */
+function differBeside(key: string, before: Item, after: Item): boolean {
+  const { [key]: _was, ...was } = before;
+  const { [key]: _is, ...is } = after;
+  return !sameJson(was, is);
+}
+
+function listChanges(list: string, before: Map<string, Item>, after: Map<string, Item>, full: boolean): { changes: ListChanges | null; moved: boolean } {
   const changes: ListChanges = { list: shortName(list) };
   const note = (kind: 'added' | 'removed' | 'ticked' | 'unticked' | 'changed', item: Item): void => {
     const things = (changes[kind] ??= { count: 0, names: [] });
@@ -126,9 +137,9 @@ function listChanges(list: string, before: Map<string, Item>, after: Map<string,
     if (!was) note('added', item);
     else if (!sameJson(was, item)) {
       const tick = tickOf(was, item);
-      if (tick !== null) note(tick ? 'ticked' : 'unticked', item);
+      if (tick) note(tick.is ? 'ticked' : 'unticked', item);
       // A thing that was ticked and got another name is both.
-      if (tick === null || nameOf(was) !== nameOf(item)) note('changed', item);
+      if (!tick || nameOf(was) !== nameOf(item) || (full && differBeside(tick.key, was, item))) note('changed', item);
     }
   }
   for (const [id, item] of before) if (!after.has(id)) note('removed', item);
@@ -137,15 +148,15 @@ function listChanges(list: string, before: Map<string, Item>, after: Map<string,
   return { changes: Object.keys(changes).length > 1 ? changes : null, moved: stayed.some((id, i) => id !== order[i]) };
 }
 
-/** What changed from `before` to `after`, both as JSON.parse gives them; null when they are the same. */
-export function dataChanges(before: unknown, after: unknown): DataChanges | null {
+/** What changed from `before` to `after`, both as JSON.parse gives them; null when they are the same. `full`: as above. */
+export function dataChanges(before: unknown, after: unknown, { full = false }: { full?: boolean } = {}): DataChanges | null {
   if (sameJson(before, after)) return null;
   const out: DataChanges = { lists: [], other: false };
   const look = (key: string, was: unknown, is: unknown, depth: number): void => {
     if (sameJson(was, is)) return;
     const [wasItems, isItems] = Array.isArray(was) || Array.isArray(is) ? [itemsOf(was), itemsOf(is)] : [null, null];
     if (wasItems && isItems) {
-      const { changes, moved } = listChanges(key, wasItems, isItems);
+      const { changes, moved } = listChanges(key, wasItems, isItems, full);
       if (changes && out.lists.length < CHANGE_LISTS_MAX) out.lists.push(changes);
       else if (changes) out.other = true;
       if (moved || !changes) out.other = true;
@@ -157,6 +168,8 @@ export function dataChanges(before: unknown, after: unknown): DataChanges | null
     }
     out.other = true;
   };
-  look('', before, after, 0);
+  look('', full && before === null && isObject(after) ? {} : before, after, 0);
+  // They are not the same, so nothing found means something these facts have no word for.
+  if (out.lists.length === 0) out.other = true;
   return out;
 }

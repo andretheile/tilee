@@ -110,6 +110,7 @@ import { PublishHub } from './publish.ts';
 import { PUBLISH_SITE_BODY_MAX_BYTES } from './publish-api.ts';
 import { ProjectHub } from './projects.ts';
 import { ProjectSettingsStore } from './project-settings.ts';
+import { proposedTo } from './proposed-api.ts';
 import { adminNoticesChanged, noticesChanged } from './notice-events.ts';
 import { NoticeStore } from './notices.ts';
 import { sharedWidget } from './shares.ts';
@@ -520,6 +521,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         .list(user)
         .filter((chat) => chat.threadId === null || !parts.channels.topicsOn())
         .map((chat) => ({ conversation: tileConversation(chat.widget), key: chat.widget, title: chat.title })),
+    settledAsks: (user, since, tiles, most) => parts.asks.settledSince(user, since, tiles, most),
     tileChatIntroduced: (user, widget, session) => tileChats.introduced(user, widget, session),
     tileChatGone: (user, files) => {
       for (const id of files) parts.uploads.delete(user, id);
@@ -912,7 +914,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     projectSettings,
     // Set in createHub, once the context it works on exists.
     deletions: null as unknown as AccountDeletions,
-    notices: new NoticeStore(db, { tileRuns: tileRunInfos, sharedTile: sharedWidget, hubNative: isHubNativeBoard }, options.now),
+    notices: new NoticeStore(db, { tileRuns: tileRunInfos, sharedTile: sharedWidget, hubNative: isHubNativeBoard, proposed: proposedTo }, options.now),
     // Apps with access, only while MCP is on.
     oauth,
     oauthClients:

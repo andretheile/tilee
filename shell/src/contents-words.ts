@@ -2,6 +2,10 @@
 // (rules/data-changes.ts) as a few words, "added Milk and Eggs, removed Flour", under an answer that
 // changed them and in the tile's history; and who changed them. The names are text somebody typed:
 // they go into the page as text only.
+//
+// What the assistant proposes (Proposed.tsx) is told whole, as the person says yes to it: every kind of
+// change with its count, "adds 2, changes 1", then the names of each kind, and in words whatever these
+// facts have no word for.
 
 import type { ChangedThings, ContentsWriter, DataChanges } from '@tilee/hub/shared';
 import { joinAnd } from './components/Tile.tsx';
@@ -35,6 +39,55 @@ export function changeWords(changes: DataChanges | null): string {
 export function changeLine(changes: DataChanges | null): string {
   const words = changeWords(changes);
   return language() === 'en' ? words.charAt(0).toUpperCase() + words.slice(1) : words;
+}
+
+type ChangeKind = 'added' | 'changed' | 'removed' | 'ticked' | 'unticked';
+const KINDS: readonly ChangeKind[] = ['added', 'changed', 'removed', 'ticked', 'unticked'];
+
+/** All of one kind, over every list. */
+function allOf(changes: DataChanges, kind: ChangeKind): ChangedThings | null {
+  const each = changes.lists.flatMap((list) => list[kind] ?? []);
+  return each.length > 0 ? { count: each.reduce((sum, one) => sum + one.count, 0), names: each.flatMap((one) => one.names) } : null;
+}
+
+function countWords(kind: ChangeKind, n: number): string {
+  switch (kind) {
+    case 'added':
+      return t('adds {n}', { n });
+    case 'changed':
+      return t('changes {n}', { n });
+    case 'removed':
+      return t('removes {n}', { n });
+    case 'ticked':
+      return t('ticks off {n}', { n });
+    case 'unticked':
+      return t('unticks {n}', { n });
+  }
+}
+
+/** Whether the facts say everything that a proposed change does. */
+export function toldWhole(changes: DataChanges | null): boolean {
+  return changes !== null && !changes.other;
+}
+
+/** What a proposed change would do, counted: "adds 2, changes 1"; never without what the facts have no word for. */
+export function proposedWords(changes: DataChanges | null): string {
+  const parts = KINDS.flatMap((kind) => {
+    const all = changes && allOf(changes, kind);
+    return all ? [countWords(kind, all.count)] : [];
+  });
+  if (parts.length === 0) return t('changes its contents');
+  return [...parts, ...(toldWhole(changes) ? [] : [t('changes something else')])].join(', ');
+}
+
+/** The things of a proposed change by kind, for the lines under it. */
+export function proposedThings(changes: DataChanges | null): { kind: ChangeKind; label: string; things: string }[] {
+  if (!changes) return [];
+  const labels: Record<ChangeKind, () => string> = { added: () => t('New'), changed: () => t('Changed'), removed: () => t('Removed'), ticked: () => t('Ticked off'), unticked: () => t('Unticked') };
+  return KINDS.flatMap((kind) => {
+    const all = allOf(changes, kind);
+    return all ? [{ kind, label: labels[kind](), things: things(all) }] : [];
+  });
 }
 
 /** Who wrote a tile's contents, for its owner; '' when the hub does not know. */

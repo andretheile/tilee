@@ -34,6 +34,7 @@ import {
   type Conversation,
   type FitRuleInfo,
   type JobRequest,
+  type PreparedAsk,
   type ProjectSettingProposal,
   type Routine,
   type ThemeTokens,
@@ -51,6 +52,7 @@ import { Markdown } from './Markdown.tsx';
 import { settingsOfPath } from '../settings-place.ts';
 import { underSheet } from '../sheet.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
+import { PreparedAskCard } from './AskPrepared.tsx';
 import { FitProposal } from './Fits.tsx';
 import { RoutineProposal } from './Routines.tsx';
 import { JobRequestCard } from './Jobs.tsx';
@@ -59,6 +61,7 @@ import { OfferCards } from './OfferCards.tsx';
 import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
 import { PlaybooksChanged } from './Playbooks.tsx';
 import { ContentsChanged } from './ChatContents.tsx';
+import { ProposedChanges } from './Proposed.tsx';
 import { AT_END, ChatTopics } from './ChatTopics.tsx';
 import {
   AgentIcon,
@@ -570,11 +573,11 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
   // Text for the builder from the gallery or an offer card, or for the assistant from a notice:
   // into its input, as it is; nothing is sent by itself.
   const draft = state.chatDraft;
-  const [draftKey, setDraftKey] = useState(0);
+  const [draftKey, setDraftKey] = useState<{ conversation: Conversation; n: number }>({ conversation: 'builder', n: 0 });
   useEffect(() => {
     if (!draft) return;
     setDrafts((d) => ({ ...d, [draft.to]: draft.text }));
-    setDraftKey(draft.n);
+    setDraftKey((k) => ({ conversation: draft.to, n: k.n + 1 }));
     client.takeChatDraft(draft.n);
   }, [draft, client]);
   // A message the outbox delivered by itself leaves the input, unless the user wrote something else meanwhile.
@@ -630,6 +633,18 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
       ? t('At most {max} files per message: one was not attached.|At most {max} files per message: {n} were not attached.', { n: list.length - room, max: MAX_FILES })
       : null;
   };
+  // Files for a tile, from its menu or dropped on it (client.takeFiles): attached in that tile's chat, with
+  // the request in the input unless something is written there already. The person sends it.
+  const givenFiles = state.chatFiles;
+  const [given, setGiven] = useState<{ conversation: Conversation; files: File[] } | null>(null);
+  useEffect(() => {
+    const taken = givenFiles && client.takeChatFiles();
+    if (!taken) return;
+    const { conversation, text } = taken;
+    setDrafts((d) => ({ ...d, [conversation]: (d[conversation] ?? client.keptChatText(conversation) ?? '').trim() || text }));
+    setGiven({ conversation, files: [...taken.files] });
+    setDraftKey((k) => ({ conversation, n: k.n + 1 }));
+  }, [givenFiles, client]);
   const removeFile = (conversation: Conversation, key: string) => {
     aborts.current.get(key)?.();
     aborts.current.delete(key);
@@ -791,13 +806,15 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
         }
         files={files[tab] ?? []}
         onAttach={(list) => attachFiles(tab, list)}
+        given={given?.conversation === tab ? given.files : null}
+        onGiven={() => setGiven(null)}
         onRemoveFile={(key) => removeFile(tab, key)}
         onSentFiles={(keys) => clearFiles(tab, keys)}
         onAgents={onAgents}
         onInternet={onInternet}
         onFirstSteps={onFirstSteps}
         tokens={tokens}
-        draftKey={tab === 'builder' ? draftKey : 0}
+        draftKey={draftKey.conversation === tab ? draftKey.n : 0}
       />
     </aside>
   );
@@ -956,17 +973,20 @@ interface ConversationProps {
   /** The files attached to the draft, and what to do with them. */
   files: PendingFile[];
   onAttach: (list: File[]) => string | null;
+  /** Files that came with the ask to open this chat (a tile's menu, a drop on a tile), until the view took them. */
+  given: File[] | null;
+  onGiven: () => void;
   onRemoveFile: (key: string) => void;
   onSentFiles: (keys: readonly string[]) => void;
   onAgents: () => void;
   onInternet?: () => void;
   onFirstSteps?: () => void;
   tokens: ThemeTokens;
-  /** Changes when text for the builder was put into the input from elsewhere: the input takes the focus. */
+  /** Changes when text was put into the input from elsewhere: the input takes the focus. */
   draftKey: number;
 }
 
-function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, board, state, client, text, setText, files, onAttach, onRemoveFile, onSentFiles, onAgents, onInternet, onFirstSteps, tokens, draftKey }: ConversationProps) {
+function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, board, state, client, text, setText, files, onAttach, given, onGiven, onRemoveFile, onSentFiles, onAgents, onInternet, onFirstSteps, tokens, draftKey }: ConversationProps) {
   const mode = conversationMode(conversation);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -1107,6 +1127,22 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
       current = false;
     };
   }, [client, online]);
+
+  // Files that came with the ask to open this chat: attached once it is known whether files can be.
+  const givenTaken = useRef<File[] | null>(null);
+  useEffect(() => {
+    if (!given || givenTaken.current === given) return;
+    givenTaken.current = given;
+    onGiven();
+    void client.uploads().then(
+      ({ available, reason }) => {
+        const why = noWorkspace ? t('No workspace yet') : available ? null : unavailableText(reason);
+        setAttachError(why ?? onAttach(given));
+      },
+      (failure: unknown) => setAttachError(errorSentence(failure)),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for the files given
+  }, [given]);
 
   const attach = (list: File[]) => {
     if (list.length === 0) return;
@@ -1261,6 +1297,9 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
   for (const rule of state.fits?.rules ?? []) {
     if (rule.proposedRun) fitProposals.set(rule.proposedRun, [...(fitProposals.get(rule.proposedRun) ?? []), rule]);
   }
+  // And the questions to other people it prepared.
+  const preparedAsks = new Map<string, PreparedAsk[]>();
+  for (const one of state.asks?.prepared ?? []) preparedAsks.set(one.run, [one, ...(preparedAsks.get(one.run) ?? [])]);
   // The last notice of a run the agent could not do carries what to do, as long as that still applies.
   const lastUnavailable = chat?.messages.filter((m) => m.notice === 'unavailable').at(-1)?.id ?? null;
   // A run that did not start because its agent cannot be as strict as the level of internet asked:
@@ -1493,6 +1532,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
               const last = message.run !== null && lastOfRun.get(message.run) === message.id;
               const proposed = last && message.run ? proposals.get(message.run) : undefined;
               const fits = last && message.run ? fitProposals.get(message.run) : undefined;
+              const questions = last && message.run ? preparedAsks.get(message.run) : undefined;
               const asked = last && message.run ? requests.get(message.run) : undefined;
               const suggested = last && message.run ? settingProposals.get(message.run) : undefined;
               return (
@@ -1516,6 +1556,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
                   {message.role === 'agent' && message.run && message.contents && message.contents.length > 0 && (
                     <ContentsChanged run={message.run} contents={message.contents} client={client} state={state} online={reachable} />
                   )}
+                  {message.role === 'agent' && message.run && message.proposed && message.proposed.length > 0 && <ProposedChanges run={message.run} proposed={message.proposed} client={client} state={state} />}
                   {proposed && (
                     <div className="chat-proposals" data-run={message.run}>
                       {proposed.map((routine) => (
@@ -1527,6 +1568,13 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
                     <div className="chat-proposals" data-run={message.run}>
                       {fits.map((info) => (
                         <FitProposal key={info.id} info={info} state={state} client={client} />
+                      ))}
+                    </div>
+                  )}
+                  {questions && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      {questions.map((prepared) => (
+                        <PreparedAskCard key={prepared.id} prepared={prepared} client={client} />
                       ))}
                     </div>
                   )}
