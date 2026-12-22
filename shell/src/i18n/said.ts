@@ -82,11 +82,11 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'chat.playbooks_only': () => t('I changed the instructions for the assistant.'),
   'chat.signed_in': (v) => t('Signed in to {agent} again. Send your message again to go on.', v),
   'chat.took_over': (v) => t('{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.', v),
-  'chat.agent_gone': (v) => t('{next} takes the place of {agent} here: sign in to it in Settings, Agent sign-in, to choose it.', v),
+  'chat.agent_gone': (v) => t('{next} takes the place of {agent} here: sign in to it in Settings, Your AI, to choose it.', v),
   'chat.agent_not_offered': (v) => t('{agent} is not offered here, so this run did not finish. Choose another agent and send your message again.', v),
   'chat.auth': (v) => t('Your sign-in to {agent} has ended. Sign in again, then send your message again.', v),
   'chat.policy': (v) =>
-    t('The organisation that pays for your subscription has switched {agent} off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another agent in Settings, Agent sign-in.', v),
+    t('The organisation that pays for your subscription has switched {agent} off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another agent in Settings, Your AI.', v),
   'chat.routine_proposed': () => t('This run proposed a routine, or a change to one. It does not run until you allow it.'),
   'chat.effort_ignored.builder': (v) =>
     t('{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the builder: change it in Settings, Models and internet, or with /effort.', v),
@@ -206,8 +206,8 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'internet.refuses.open.0': (v) => t('{agent} cannot open any page, so its runs will not start at “open”: choose another agent.', v),
 
   // --- How long an agent is available (hub) -----------------------------------------------------
-  'access.time_up': (v) => t('The time you chose for {agent} is up. Sign in again in Settings, Agent sign-in to use it.', v),
-  'access.paused': (v) => t('{agent} is paused. Resume it in Settings, Agent sign-in to use it again.', v),
+  'access.time_up': (v) => t('The time you chose for {agent} is up. Sign in again in Settings, Your AI, to use it.', v),
+  'access.paused': (v) => t('{agent} is paused. Resume it in Settings, Your AI, to use it again.', v),
   'access.skipped_time_up': (v) => t('Skipped: the time you chose for {agent} was up.', v),
   'access.skipped_paused': (v) => t('Skipped: {agent} was paused.', v),
 
@@ -217,13 +217,13 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'routine.skipped.limit': (v) => t('Skipped: {n} routine runs today already; routines wait for tomorrow.', v),
   'routine.skipped.no_agent': () => t('Skipped: no agent was signed in to run it.'),
   'routine.skipped.unavailable': () => t('Skipped: the agent was paused.'),
-  'routine.skipped.took_over': () => t('Skipped: another agent took over the chat by itself; routines wait until you choose the agent in Settings, Agent sign-in.'),
-  'routine.took_over': (v) => t('Skipped: {agent} took over the chat by itself when the agent you chose was signed out; routines wait until you choose an agent in Settings, Agent sign-in.', v),
+  'routine.skipped.took_over': () => t('Skipped: another agent took over the chat by itself; routines wait until you choose the agent in Settings, Your AI.'),
+  'routine.took_over': (v) => t('Skipped: {agent} took over the chat by itself when the agent you chose was signed out; routines wait until you choose an agent in Settings, Your AI.', v),
 
   // --- Guided sign-in and connecting a service (hub) --------------------------------------------
   'login.timeout': (v) => t('The sign-in took longer than {n} minute and was stopped.|The sign-in took longer than {n} minutes and was stopped.', v),
   'login.link_not_allowed': (v) =>
-    t("{agent} showed a sign-in link that is not its vendor's sign-in page, so the board does not show it. Sign in from a terminal in the workspace instead, as the CLI's own user; Settings, Agent sign-in says at its foot how to open one.", v),
+    t("{agent} showed a sign-in link that is not its vendor's sign-in page, so the board does not show it. Sign in from a terminal in the workspace instead, as the CLI's own user; Settings, Your AI, says at its foot how to open one.", v),
   'login.cancelled': () => t('The sign-in was cancelled.'),
   'login.not_started': () => t('The workspace could not start the sign-in.'),
   'login.offline': () => t('The workspace went offline, so the sign-in stopped. Try again once it is back.'),
@@ -375,7 +375,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'channel.device.not_available': () => t('Not sent to your devices: this server sends no notifications now. It stays here on the board.'),
   'channel.device.refused': () => t('Not sent to a device of yours: its push service refused it. It stays here on the board.'),
   'channel.device.gave_up': () => t('Not sent to a device of yours: its push service could not be reached for too long. It stays here on the board.'),
-  'channel.device.gone': (v) => t('A device of yours ({label}) takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Messages outside the board, if you want them there.', v),
+  'channel.device.gone': (v) => t('A device of yours ({label}) takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Notifications, if you want them there.', v),
   'channel.telegram.file_daily_limit': (v) => t('The file {name} was not sent to Telegram: {n} messages went there today, the most a day, and each file is one of them. It is here on the board.', v),
   'channel.telegram.file_refused': (v) => t('The text went to Telegram, but not the file {name}: Telegram refused it ({reason}). It is here on the board.', v),
   'channel.telegram.file_gave_up': (v) => t('The text went to Telegram, but not the file {name}: Telegram could not be reached for too long. It is here on the board.', v),
@@ -470,7 +470,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
     t('The runner does not know yet how long {agent} may stay signed in: it has no record of it, and the hub has not answered. The run was not started.', v),
   'access.not_known': (v) =>
     t('The runner does not know how long {agent} may stay signed in: its record could not be read and the hub has not answered yet. The run was not started.', v),
-  'access.ended': (v) => t('The time {agent} stays signed in ended at {at}, so the run was not started. Sign in again in Settings, Agent sign-in.', v),
+  'access.ended': (v) => t('The time {agent} stays signed in ended at {at}, so the run was not started. Sign in again in Settings, Your AI.', v),
   'access.paused_until': (v) => t('{agent} is paused until {until}, so the run was not started.', v),
   'access.paused_resume': (v) => t('{agent} is paused until you resume it, so the run was not started.', v),
   'access.stopped_paused': (v) => t('Stopped because {agent} was paused.', v),
@@ -507,7 +507,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'agent.opencode.no_key': () => t('OpenCode has no API key yet. Put one in from a terminal of the workspace: opencode auth login, as the user opencode.'),
 
   // --- A guided sign-in (runner) -----------------------------------------
-  'login.in_terminal': (v) => t("Sign in from a terminal in the workspace instead, as the user {user}, with the CLI's own sign-in; Settings, Agent sign-in says at its foot how to open one.", v),
+  'login.in_terminal': (v) => t("Sign in from a terminal in the workspace instead, as the user {user}, with the CLI's own sign-in; Settings, Your AI, says at its foot how to open one.", v),
   'login.not_confirmed': (v) => t('The guided sign-in for {agent} is not confirmed yet.', v),
   'login.time_limit_seconds': (v) =>
     t('The sign-in took longer than {n} second and was stopped.|The sign-in took longer than {n} seconds and was stopped.', v),

@@ -189,6 +189,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   unknown_list: () => t('There is no such list.'),
   list_full: () => t('This list has as many people as it can have.'),
   list_name_taken: () => t('You already have a list with this name.'),
+  too_many_tile_chats: () => t('You have as many tile chats as you can have. Remove one to start another.'),
   too_many_lists: () => t('You have as many lists as you can have.'),
   own_list: () => t('You always see your own tiles; add other people to your lists.'),
   own_tile: () => t('You always see your own tiles; share them with other people.'),

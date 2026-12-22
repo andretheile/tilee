@@ -386,7 +386,7 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   const page = await ada.context.newPage();
   await page.goto('/');
   const settings = page.locator('dialog.settings-dialog');
-  await openMenu(page, 'Account: Ada Example', 'Agent sign-in');
+  await openMenu(page, 'Account: Ada Example', 'Your AI');
   await expect(settings.getByTestId('sleep-choice')).toHaveCount(0);
   await settings.getByRole('button', { name: 'Done' }).click();
 
@@ -395,10 +395,10 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   await inventory();
   await page.reload();
   await openMenu(page, 'Account: Ada Example', 'Look');
-  await expect(settings.getByTestId('language-choice')).toBeVisible();
+  await expect(settings.getByTestId('drawing-choice')).toBeVisible();
   await expect(settings.getByTestId('sleep-choice')).toHaveCount(0);
   await settings.getByRole('button', { name: 'Done' }).click();
-  await openMenu(page, 'Account: Ada Example', 'Agent sign-in');
+  await openMenu(page, 'Account: Ada Example', 'Your AI');
   const choice = settings.getByTestId('sleep-choice');
   const toggle = choice.getByRole('checkbox', { name: 'Let your workspace sleep' });
   await expect(toggle).toBeChecked();
@@ -418,8 +418,8 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
 
   // Kept across a reload.
   await page.reload();
-  await openMenu(page, 'Account: Ada Example', 'Agent sign-in');
-  const inAgents = page.getByRole('dialog', { name: 'Agent sign-in' }).getByTestId('sleep-choice');
+  await openMenu(page, 'Account: Ada Example', 'Your AI');
+  const inAgents = page.getByRole('dialog', { name: 'Your AI' }).getByTestId('sleep-choice');
   await expect(inAgents.getByRole('checkbox', { name: 'Let your workspace sleep' })).not.toBeChecked();
   await expect(inAgents.locator('.field-hint')).toHaveText(/^Your workspace stays awake all the time\./);
   await settings.getByRole('button', { name: 'Done' }).click();
@@ -427,7 +427,7 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   // In German, the same, still off.
   expect(await ada.api('PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.reload();
-  await openMenu(page, 'Konto: Ada Example', 'Anmeldung der Agenten');
+  await openMenu(page, 'Konto: Ada Example', 'Deine KI');
   const german = settings.getByTestId('sleep-choice');
   await expect(german.getByRole('heading', { name: 'Schlafen' })).toBeVisible();
   const schalter = german.getByRole('checkbox', { name: 'Arbeitsbereich schlafen lassen' });
@@ -441,8 +441,8 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   await expect.poll(() => listed(ada.handle)).not.toMatch(/sleeping switched off/);
   await settings.getByRole('button', { name: 'Fertig' }).click();
   await page.reload();
-  await openMenu(page, 'Konto: Ada Example', 'Anmeldung der Agenten');
-  await expect(page.getByRole('dialog', { name: 'Anmeldung der Agenten' }).getByRole('checkbox', { name: 'Arbeitsbereich schlafen lassen' })).toBeChecked();
+  await openMenu(page, 'Konto: Ada Example', 'Deine KI');
+  await expect(page.getByRole('dialog', { name: 'Deine KI' }).getByRole('checkbox', { name: 'Arbeitsbereich schlafen lassen' })).toBeChecked();
 });
 
 test('a restore, a secret and a connection started while the workspace wakes say beside themselves that they wait, the connection with the keyboard, and are carried out once its runner is there', async ({ browser }) => {
@@ -539,8 +539,8 @@ test('a sign-in and a refresh started while the workspace wakes say in German th
   await expect(weather.locator('.tile-refresh')).toHaveAttribute('data-waiting', '');
 
   // The sign-in: the Agents view says that the workspace wakes, and the sign-in's dialog that it waits.
-  await openMenu(page, 'Konto: Ada Example', 'Anmeldung der Agenten');
-  const agents = page.getByRole('dialog', { name: 'Anmeldung der Agenten' });
+  await openMenu(page, 'Konto: Ada Example', 'Deine KI');
+  const agents = page.getByRole('dialog', { name: 'Deine KI' });
   await expect(agents.getByText('Dein Arbeitsbereich wird geweckt. Was du hier startest, wartet einen Moment auf ihn.')).toBeVisible();
   await agents.locator('[data-agent="codex"]').getByRole('button', { name: 'Verbinden' }).click();
   const signin = page.getByRole('dialog', { name: 'Bei Codex anmelden' });

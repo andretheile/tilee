@@ -822,7 +822,7 @@ test('Settings opened at an entry by its address: that entry is the chosen one a
   for (const [slug, name] of [
     ['your-name-in-tiles', 'Your name in tiles'],
     ['secrets', 'Secrets'],
-    ['messages', 'Messages outside the board'],
+    ['messages', 'Notifications'],
   ] as const) {
     await page.goto(`/settings/${slug}`);
     const dialog = page.getByRole('dialog');

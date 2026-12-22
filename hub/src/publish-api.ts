@@ -39,7 +39,7 @@ import { z } from 'zod';
 import type { Env } from './auth.ts';
 import { publishPath } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import { megabytes } from './data-write.ts';
+import { dataVersionOf, megabytes } from './data-write.ts';
 import { apiError, bodyMax, MAX_DATA_BYTES, readCapped, workspaceOffline } from './http.ts';
 import { checkSiteHeader, PUBLISH_WIDGET_BODY_MAX_BYTES, type SiteHeaderCheck, type WidgetFileCheck } from './publish-check.ts';
 import type { Arrival, Pending, PublishEnd, PublishKind } from './publish.ts';
@@ -280,12 +280,15 @@ export function registerPublishIntake(app: Hono<Env>, ctx: HubContext, guard: Mi
         return apiError(c, 400, 'invalid_json', "the body must be JSON: the widget's new data");
       }
       let refused: Response | null = null;
+      const dataVersion = await dataVersionOf(ctx, user, name, 'published');
       // Held again for the moment of the write: one that fell out of the cache while the body arrived is read again.
       release = await server.snapshots.hold(user, 'published');
       let result: ReturnType<typeof ctx.store.write>;
       try {
         result = ctx.store.write(user, name, JSON.stringify(data), {
           by: null,
+          // Another system's data, as a push is.
+          writer: { kind: 'push', person: null, run: null, dataVersion },
           // At the moment of the write: the token still works and the widget is still the source's.
           allowed: () => {
             if (!sources.holds(source)) refused = invalidToken(c);
@@ -320,7 +323,8 @@ export function registerPublishIntake(app: Hono<Env>, ctx: HubContext, guard: Mi
       const text = await fs.promises.readFile(publishes.files(pending).data, 'utf8').catch(() => null);
       if (text !== null) {
         // Nothing of a publish is stored once its source was ended.
-        const result = ctx.store.write(user, pending.name, text, { by: null, allowed: () => !pending.ended && sources.holds(source) });
+        const dataVersion = await dataVersionOf(ctx, user, pending.name, 'published');
+        const result = ctx.store.write(user, pending.name, text, { by: null, writer: { kind: 'push', person: null, run: null, dataVersion }, allowed: () => !pending.ended && sources.holds(source) });
         if (result.ok) {
           await dataChanged(ctx, user, pending.name, JSON.parse(text) as unknown, result.updatedAt, null);
           dataOutcome = 'stored';

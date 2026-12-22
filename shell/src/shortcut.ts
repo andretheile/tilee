@@ -28,7 +28,10 @@ function isEditable(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement && !['button', 'submit', 'reset', 'checkbox', 'radio', 'range', 'color', 'file', 'image'].includes(target.type);
 }
 
-/** Cmd+K on Apple systems calls `toggle`, unless the focus is in something editable or a dialog is open. */
+/**
+ * Cmd+K on Apple systems calls `toggle`, unless the focus is in something editable or a dialog is open.
+ * An opened tile's window is no such dialog: the chat opens in it, and its button shows the shortcut.
+ */
 export function useChatShortcut(enabled: boolean, toggle: () => void): void {
   const latest = useRef(toggle);
   latest.current = toggle;
@@ -38,7 +41,7 @@ export function useChatShortcut(enabled: boolean, toggle: () => void): void {
       if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return;
       if (event.defaultPrevented || event.isComposing) return;
       if (isEditable(event.target) || isEditable(document.activeElement)) return;
-      if (document.querySelector('dialog[open]')) return;
+      if (document.querySelector('dialog[open]:not(.tile-sheet)')) return;
       event.preventDefault();
       latest.current();
     };

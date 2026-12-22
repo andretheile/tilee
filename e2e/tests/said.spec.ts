@@ -72,7 +72,7 @@ test('the chat in German: notices of the hub and the runner, what a run is doing
   await expect(chat.locator('.chat-activity')).toContainText(G('Reading {what}', { what: 'widgets/todo/widget.json' }));
   hold.go?.();
   const failed = chat.locator('[data-notice="failed"]');
-  await expect(failed).toHaveText(G('{agent} exited with code {code}: {output}', { agent: 'Claude Code', code: '3', output: 'fatal: no network' }));
+  await expect(failed.locator('.chat-notice-text')).toHaveText(G('{agent} exited with code {code}: {output}', { agent: 'Claude Code', code: '3', output: 'fatal: no network' }));
   // Less internet than asked: the runner's reason in German, inside the hub's sentence.
   const lead = (text: string) => text.replace(/[.;\s]+$/, '').replace(/^./, (c) => c.toUpperCase());
   const internet = chat.locator('[data-notice="internet"]');
@@ -101,14 +101,14 @@ test('the chat in German: notices of the hub and the runner, what a run is doing
 
   // The switch in the settings: everything on the screen in English at once, the stored notices too.
   await markPage(page);
-  await openSetting(page, G('Look'));
-  const look = page.getByRole('dialog', { name: G('Look') });
-  await look.getByRole('radiogroup', { name: G('Language') }).getByText('English').click();
-  await expect(page.getByRole('dialog', { name: 'Look' })).toBeVisible();
+  await openSetting(page, G('Language'));
+  const settings = page.getByRole('dialog', { name: G('Language') });
+  await settings.getByRole('radiogroup', { name: G('Language') }).getByText('English').click();
+  await expect(page.getByRole('dialog', { name: 'Language' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(auth).toContainText('Your sign-in to Claude Code has ended. Sign in again, then send your message again.');
   await chat.getByRole('tab', { name: 'Assistant' }).click();
-  await expect(failed).toHaveText('Claude Code exited with code 3: fatal: no network');
+  await expect(failed.locator('.chat-notice-text')).toHaveText('Claude Code exited with code 3: fatal: no network');
   await expect(internet).toHaveText(`${lead(REDUCED)}; this run had no internet.`);
   expect(await isSamePage(page), 'the page was not loaded again').toBe(true);
 });
@@ -134,7 +134,7 @@ test('the first visit in German: the greeting and its three suggestions, which g
     });
     await runner.connect();
     await page.getByText('Codex').first().click();
-    await page.getByRole('button', { name: G('Continue with {agent}', { agent: 'Codex' }) }).click();
+    await page.getByRole('button', { name: G('Continue with {agent}', { agent: 'ChatGPT' }) }).click();
     await page.getByRole('button', { name: G('Start sign-in') }).click();
     await expect(page.getByRole('heading', { name: G('{agent} is connected', { agent: 'Codex' }) })).toBeVisible();
     await page.getByRole('button', { name: G('Go to my board') }).click();
@@ -182,8 +182,8 @@ test('the agents panel in German: an agent’s state, a sign-in that fails, a ch
   expect(await api(page, 'PUT', '/api/agents/active', { agent: 'claude' })).toBe(200);
   expect(await api(page, 'PUT', '/api/agents/models', { internet: { assistant: 'off' } })).toBe(200);
 
-  await openSetting(page, G('Agent sign-in'));
-  const agents = page.getByRole('dialog', { name: G('Agent sign-in') });
+  await openSetting(page, G('Your AI'));
+  const agents = page.getByRole('dialog', { name: G('Your AI') });
   const claude = agents.locator('[data-agent="claude"]');
   await expect(claude.getByTestId('agent-detail')).toHaveText(G('The login may have ended; sign in again.'));
 
@@ -288,7 +288,7 @@ test('the board in German: a refresh that did not run, the problems in the notic
   // A restore the workspace refused, with its reason in German.
   const first = runner.commits.at(-1)!;
   await runner.commit('Change the title', { ...files, 'board.json': JSON.stringify({ ...board, title: 'Zweite Fassung' }), 'widgets/broken/widget.json': JSON.stringify({ version: 1, title: 'Broken', size: { w: 2, h: 2 } }) });
-  const history = await boardHistory(page, G('Look'));
+  const history = await boardHistory(page, G('Board history'));
   const row = history.locator(`[data-sha="${first.sha}"]`);
   await row.hover();
   await row.getByRole('button', { name: G('Restore') }).click();
@@ -340,7 +340,7 @@ test('a widget’s restore in German: why it was refused, and a widget brought b
   await dialog.getByRole('button', { name: G('Done') }).click();
 
   // "Bring back": the folder is back, its tile could not be placed, said in German, not "is back on your board".
-  const panel = await boardHistory(page, G('Look'));
+  const panel = await boardHistory(page, G('Board history'));
   await panel.getByRole('button', { name: G('Bring back “{title}”', { title: 'Weather' }) }).click();
   await expect.poll(() => answer.tile).toBeTruthy();
   const tile = answer.tile!;

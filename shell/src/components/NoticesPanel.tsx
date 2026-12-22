@@ -277,17 +277,18 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
       const status = board.widgets[notice.tile.widget]?.refresh;
       const missing = notice.missingSecrets;
       return {
-        title: t('{tile} could not refresh', { tile: title }),
+        title:
+          missing.length > 0
+            ? t('{tile} cannot load: a key is missing|{tile} cannot load: {n} keys are missing', { tile: title, n: missing.length })
+            : t('{tile} could not refresh', { tile: title }),
         sentence:
           missing.length > 0
-            ? missing.length === 1
-              ? t('{list} is not set.', { list: joinAnd(missing) })
-              : t('{list} are not set.', { list: joinAnd(missing) })
+            ? t('Not entered yet: {list}', { list: joinAnd(missing) })
             : status?.ok === false
               ? // The script's own output, as the tile shows it.
                 saidText(status.message.trim(), status.messageSaid) || null
               : null,
-        action: missing.length > 0 ? { label: t('Open Secrets'), run: () => openSettings('secrets') } : { label: t('Show'), run: () => showTile(board, notice.tile.widget) },
+        action: missing.length > 0 ? { label: t('Enter it'), run: () => openSettings('secrets') } : { label: t('Show'), run: () => showTile(board, notice.tile.widget) },
       };
     }
     case 'share':

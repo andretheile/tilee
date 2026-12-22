@@ -336,7 +336,7 @@ test('a sign-in that waits for a pasted code is still there after the page was l
   await user.runner.reportAgents({ claude: { ...agent, signedIn: false, method: null } });
   const { page, runner } = user;
   await page.goto('/');
-  await openSetting(page, 'Agent sign-in');
+  await openSetting(page, 'Your AI');
   await page.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
   const dialog = page.getByRole('dialog', { name: 'Sign in to Claude Code' });
   await dialog.getByRole('button', { name: 'Start sign-in' }).click();
@@ -367,8 +367,8 @@ test('the agents panel with points not built yet, and one\'s own page that is of
   for (const size of PHONES) {
     await page.setViewportSize(size);
     await page.goto('/');
-    await openSetting(page, 'Agent sign-in');
-    const dialog = page.getByRole('dialog', { name: 'Agent sign-in' });
+    await openSetting(page, 'Your AI');
+    const dialog = page.getByRole('dialog', { name: 'Your AI' });
     await expect(dialog).toBeVisible();
     const d = await box(dialog);
     for (const name of ['opencode', 'antigravity']) {

@@ -1,9 +1,9 @@
-// The history of the board, at the end of Settings, Look: the commits the runner reported, newest first,
+// The history of the board, an entry of the settings: the commits the runner reported, newest first,
 // and "Restore", which asks the runner for a new commit that brings an earlier state back.
 // History itself is never lost, and widget data is not touched. Each commit says which
 // widgets it changed, and "Removed tiles" lists those a commit took away, with "Bring back".
 
-import { useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { BoardResponse, HistoryCommit, HistoryResponse } from '@tilee/hub/shared';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
@@ -11,6 +11,7 @@ import { t } from '../i18n/index.ts';
 import { joinAnd } from './Tile.tsx';
 import { AlertIcon, CheckIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
+import { versionLines } from '../restored.ts';
 import { waitingWord } from './Waking.tsx';
 import { shownTitle } from '../tile-names.ts';
 
@@ -19,10 +20,9 @@ interface HistoryProps {
   client: BoardClient;
 }
 
-/** The board's history, at the end of Settings, Look: every saved version, newest first, and the tiles a version removed. */
+/** The settings' Board history, named and explained by the window: every saved version, newest first, and the tiles a version removed. */
 export function BoardHistory({ state, client }: HistoryProps) {
   const now = useNow();
-  const heading = useId();
   const [confirming, setConfirming] = useState<string | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
   const [sending, setSending] = useState<string | null>(null);
@@ -59,12 +59,7 @@ export function BoardHistory({ state, client }: HistoryProps) {
   };
 
   return (
-    <section className="settings-section board-history" aria-labelledby={heading} data-testid="board-history">
-      <h3 className="settings-heading" id={heading}>
-        {t('History')}
-      </h3>
-      <p className="field-hint">{t('Every saved version of your board. Restoring adds a new version; tile data stays as it is.')}</p>
-
+    <section className="settings-section board-history" aria-label={t('Board history')} data-testid="board-history">
       {!online && history && (
         <p className="panel-notice" data-tone="muted" role="status">
           {history.workspace.lastSeen
@@ -91,7 +86,7 @@ export function BoardHistory({ state, client }: HistoryProps) {
           {history.commits.map((commit) => {
             const current = commit.sha === history.head;
             const isPending = pending?.sha === commit.sha;
-            const [subject] = commit.message.split('\n');
+            const { subject, author } = versionLines(commit, history.commits, now, state.actor, { titleOf: (name) => widgetTitle(name, state.board, history) });
             return (
               <li key={commit.sha} className="commit" data-current={current || undefined} data-sha={commit.sha}>
                 <span className="commit-rail" aria-hidden="true" />
@@ -102,10 +97,10 @@ export function BoardHistory({ state, client }: HistoryProps) {
                     <time dateTime={commit.at} title={t('{time}, version {sha}', { time: fullTime(commit.at), sha: commit.sha.slice(0, 7) })}>
                       {relativeTime(commit.at, now)}
                     </time>
-                    {commit.author && (
+                    {author && (
                       <>
                         <span aria-hidden="true"> · </span>
-                        <span>{commit.author}</span>
+                        <span>{author}</span>
                       </>
                     )}
                   </p>
@@ -305,7 +300,7 @@ function RemovedWidgets({ history, client, online, pending }: { history: History
                       <p className="commit-meta">
                         {t('Removed {when}', { when: relativeTime(commit.at, now) })}
                         <span aria-hidden="true"> · </span>
-                        <span>{commit.message.split('\n')[0]}</span>
+                        <span>{versionLines(commit, history.commits, now, state.actor, { titleOf: (each) => widgetTitle(each, state.board, history) }).subject}</span>
                       </p>
                     )}
                   </div>

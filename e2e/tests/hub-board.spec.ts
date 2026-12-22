@@ -84,7 +84,7 @@ test('a tile is removed from a board on the hub, and brought back from its histo
   await expect(row.getByRole('button', { name: /^Bring back/ })).toBeEnabled();
   await row.getByRole('button', { name: /^Bring back/ }).click();
   await expect(panel.getByText(/is back on your board\./)).toBeVisible();
-  await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^Restore widgets\/todo\/ from .* \([0-9a-f]{7}\)$/);
+  await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^“.+” back to the version of \w+ \d+, \d+:\d\d [AP]M$/);
   await expect(page.locator('.tile[data-widget="todo"] iframe')).toBeVisible();
   await context.close();
 });

@@ -5,6 +5,7 @@ import {
   compactLayout,
   dayOrder,
   dayPlaces,
+  dueRank,
   entryKey,
   folderByKey,
   folderName,
@@ -27,12 +28,13 @@ import {
   type SharesResponse,
   type ThemeTokens,
 } from '@tilee/hub/shared';
+import { cameByKey, focusByPage } from '../focus.ts';
 import { addToFolder, dissolved, withCollapsed, folderKeyFor, moveIntoFolder, newFolderWith, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../folders.ts';
 import { lastOnPhone, movedOnPhone } from '../layout.ts';
 import { useQuiet } from '../collapse.ts';
-import { canReach, editWaits, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
+import { canReach, editWaits, type BoardClient, type ClientState, type TodayHidden, type TriggerState } from '../client.ts';
 import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
-import { boardSheetOf, closeFolder, closeSheet, folderOfPath, isFullSearch, openFolder, openOnBoard, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
+import { boardSheetOf, closeFolder, closeSheet, folderOfPath, folderPageOf, isFullSearch, openFolder, openFromToday, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
 import { nameWithout, shownTitle, tileNameOutside } from '../tile-names.ts';
 import { noBuilderSentence } from '../i18n/errors.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
@@ -79,19 +81,39 @@ export function folderLines(h: number): number {
   return Math.max(0, Math.min(FOLDER_LINES_MOST, Math.floor((height - FOLDER_COVER_ROOM) / FOLDER_LINE)));
 }
 
-/**
- * Keys stay the same when the agent moves a tile, and the DOM order stays stable: moving an
- * iframe in the DOM reloads it. Visual order comes from CSS (grid placement, or `order`).
- */
+/** Each entry with a key that stays its own when the entry moves. */
 function keyed<T extends PinnedEntry>(entries: readonly T[]): { key: string; entry: T; order: number }[] {
   const seen = new Map<string, number>();
-  const withKeys = entries.map((entry, order) => {
+  return entries.map((entry, order) => {
     const name = entryKey(entry);
     const n = seen.get(name) ?? 0;
     seen.set(name, n + 1);
     return { key: `${name}#${n}`, entry, order };
   });
-  return withKeys.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+/**
+ * The order the entries stand in the page's document, which the Tab key follows: `places` (their keys
+ * from the first place to the last) as they are when the grid is first drawn. From then on none changes
+ * its turn, as moving an iframe in the DOM reloads it: where an entry shows comes from CSS alone (grid
+ * placement, or `order`). One that comes later goes in after the one before it by place, which moves no
+ * other; the next load of the board takes the places anew.
+ */
+function useStandingOrder(places: readonly string[]): (key: string) => number {
+  const standing = useRef<readonly string[]>([]);
+  const here = new Set(places);
+  const order = standing.current.filter((key) => here.has(key));
+  const known = new Set(order);
+  places.forEach((key, i) => {
+    if (known.has(key)) return;
+    order.splice(i === 0 ? 0 : order.indexOf(places[i - 1]!) + 1, 0, key);
+    known.add(key);
+  });
+  useEffect(() => {
+    standing.current = order;
+  });
+  const turns = new Map(order.map((key, turn) => [key, turn]));
+  return (key) => turns.get(key) ?? 0;
 }
 
 /** A length on the wide grid (stackedPlaces) in the grid's own measures, as CSS. */
@@ -164,7 +186,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   // The opened tile as large as the window (`?full`).
   const sheetFull = isFullSearch(useSearch());
   // The folder whose page is open, by the address.
-  const folderAt = folderOfPath(path);
+  const folderAt = folderPageOf(path);
   const closeTile = useCallback(() => closeSheet(folderAt ? `/folder/${folderAt.key}` : '/'), [folderAt?.key]);
   // Which tiles and folders have a chat of their own: the chat opens on an opened tile's, or its folder's.
   const chatsKnown = state.tileChats !== null;
@@ -189,7 +211,18 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       openSettings('agent');
       setSettingsFocus('internet');
     },
-    onShow: chatKey ? () => client.setChatTab(client.getState().tileChats?.find((c) => c.widget === chatKey)?.conversation ?? 'assistant') : undefined,
+    // On an opened tile, the chat about it (its folder's for a tile in one), started when there is none
+    // yet; the chat says so when it cannot be. Someone else's tile has none, nor has a board without a
+    // workspace anyone to ask: there, as on a folder's page without a chat, it is the board's.
+    onShow: chatKey
+      ? () => {
+          const known = client.getState().tileChats?.find((c) => c.widget === chatKey);
+          if (known || !sheet || parseWidgetRef(chatKey) || state.workspaceMode === 'hub') return client.setChatTab(known?.conversation ?? 'assistant');
+          const inFolder = folderByKey(board.board.pinned, chatKey);
+          void client.chatAbout(chatKey, inFolder ? folderName(inFolder, titleAt) : titleAt(chatKey));
+          return true;
+        }
+      : undefined,
   });
   const { show: showChat, close: closeChat } = chat;
   // Until the account's first chat message, the chat opens on the builder when
@@ -587,9 +620,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 entries={now}
                 board={board}
                 state={state}
-                onDismiss={(widget) => void client.dismissNow(widget).catch(() => {})}
-                onDismissLine={(widget, text) => void client.dismissNowLine(widget, text).catch(() => {})}
-                onDismissNote={() => void client.removeNowNote().catch(() => {})}
+                client={client}
               />
             )}
             {todayOrder && <ArrangedLine arranged={todayOrder} onOwn={() => void client.dropArranged().catch(() => {})} />}
@@ -811,6 +842,8 @@ interface TodayLine {
   by: string | null;
   /** A placed entry, or a line the tile said itself. */
   placed: boolean;
+  /** Overdue 0, due today 1, else 2 (dueRank). */
+  rank: 0 | 1 | 2;
 }
 
 /**
@@ -837,50 +870,58 @@ function TodayNote({ text, onDismiss }: { text: string; onDismiss: () => void })
  * Today: the board's first row, a part that looks like a tile and is no tile (not in `pinned`, no
  * menu, nothing to move). It holds the entries placed in Now first, then the lines the tiles on the
  * board say (`board.setNow`; someone else's tile named with its owner) whose window is open, the
- * soonest to end first. At rest one row of them, at most one per tile; "Show all ({n})" shows every
+ * soonest to end first; what a line says is overdue, and then what it says is due today (`due`), comes
+ * before both. At rest one row of them, at most one per tile; "Show all ({n})" shows every
  * line of every tile in place, "Show less" goes back. With nothing to say it is a low bar. A line is
  * the tile's name small over its text, plain text, never markup or a link; a press opens the tile
  * where it is, over its folder for a tile in one; its dismiss shows under the pointer or the
  * keyboard's focus, and always on a screen without hover. Above them all, the assistant's note when
- * it wrote one (TodayNote), outside the count of one row.
+ * it wrote one (TodayNote), outside the count of one row. A line hidden can be brought back for some
+ * seconds ("Undo", client.hideInToday).
  */
 function TodayPart({
   entries,
   board,
   state,
-  onDismiss,
-  onDismissLine,
-  onDismissNote,
+  client,
 }: {
   entries: readonly NowEntry[];
   board: BoardResponse;
   state: ClientState;
-  onDismiss: (widget: string) => void;
-  onDismissLine: (widget: string, text: string) => void;
-  onDismissNote: () => void;
+  client: BoardClient;
 }) {
   const [all, setAll] = useState(false);
   const room = useTodayRoom();
   const heading = useId();
-  const said = board.nowLines.filter((line) => !line.dismissed && Object.hasOwn(board.widgets, line.widget));
+  // The line hidden last is out already, though the hub does not know it while "Undo" stands.
+  const hidden = state.todayHidden;
+  const said = board.nowLines.filter(
+    (line) => !line.dismissed && Object.hasOwn(board.widgets, line.widget) && !(hidden?.kind === 'line' && hidden.widget === line.widget && hidden.text === line.text),
+  );
   const deadlines = [
     board.nowNote ? Date.parse(board.nowNote.until) : NaN,
     ...entries.map((e) => (e.until ? Date.parse(e.until) : NaN)),
     ...said.flatMap((line) => [Date.parse(line.until), line.from ? Date.parse(line.from) : NaN]),
   ].filter(Number.isFinite);
   const now = useNowUntil(deadlines);
+  // What is overdue and what is due today, by the day of the person looking.
+  const today = useToday().toLocaleDateString('en-CA');
   const placed: TodayLine[] = entries
-    .filter((e) => !e.until || !(Date.parse(e.until) <= now))
-    .map((e, i) => ({ key: `placed:${e.widget}:${i}`, widget: e.widget, text: e.reason ?? '', by: e.by && e.by !== 'user' ? byLabel(e.by) : null, placed: true }));
+    .filter((e) => (!e.until || !(Date.parse(e.until) <= now)) && !(hidden?.kind === 'placed' && hidden.widget === e.widget))
+    .map((e, i) => ({ key: `placed:${e.widget}:${i}`, widget: e.widget, text: e.reason ?? '', by: e.by && e.by !== 'user' ? byLabel(e.by) : null, placed: true, rank: 2 }));
   const open = said
     .filter((line) => (!line.from || Date.parse(line.from) <= now) && Date.parse(line.until) > now)
-    .sort((a, b) => Date.parse(a.until) - Date.parse(b.until))
-    .map((line): TodayLine => ({ key: `said:${line.widget}:${line.text}`, widget: line.widget, text: line.text, by: null, placed: false }));
-  const note = board.nowNote && Date.parse(board.nowNote.until) > now ? board.nowNote : null;
-  const every = [...placed, ...open];
+    .map((line) => ({ line, rank: dueRank(line.due, today) }))
+    // The longest overdue first; else the soonest to end.
+    .sort((a, b) => a.rank - b.rank || (a.rank === 0 ? a.line.due!.localeCompare(b.line.due!) : 0) || Date.parse(a.line.until) - Date.parse(b.line.until))
+    .map(({ line, rank }): TodayLine => ({ key: `said:${line.widget}:${line.text}`, widget: line.widget, text: line.text, by: null, placed: false, rank }));
+  const note = board.nowNote && Date.parse(board.nowNote.until) > now && !(hidden?.kind === 'note' && hidden.at === board.nowNote.at) ? board.nowNote : null;
+  // Overdue, then due today, then the placed entries and the tiles' other lines.
+  const inOrder = (lines: readonly TodayLine[]) => [...lines.filter((line) => line.rank < 2), ...placed, ...lines.filter((line) => line.rank === 2)];
+  const every = inOrder(open);
   // At rest, one line per tile of what the tiles say, as many as one row holds.
   const first = open.filter((line, i) => open.findIndex((other) => other.widget === line.widget) === i);
-  const atRest = [...placed, ...first].slice(0, room.lines);
+  const atRest = inOrder(first).slice(0, room.lines);
   const more = every.length > atRest.length;
   const shown = all && more ? every : atRest;
 
@@ -892,8 +933,32 @@ function TodayPart({
     return tileNameOutside(board, widget, shownTitle(info?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === widget)?.manifest) ?? nameWithout(board, widget));
   };
 
+  // Brought back, the line has the focus again: the press that hid it was on it.
+  const part = useRef<HTMLElement>(null);
+  const [back, setBack] = useState<TodayHidden | null>(null);
+  const undo = () => {
+    setBack(hidden);
+    client.undoToday();
+  };
+  useEffect(() => {
+    if (!back || hidden) return;
+    setBack(null);
+    const line =
+      back.kind === 'note' ? '[data-now-note]' : `[${back.kind === 'placed' ? 'data-now-line' : 'data-now-said'}="${CSS.escape(back.widget)}"]`;
+    const control = part.current?.querySelector<HTMLElement>(`${line} button`) ?? part.current?.querySelector<HTMLElement>('.today-more');
+    if (control) focusByPage(control, { preventScroll: true });
+  }, [back, hidden]);
+
   return (
-    <section className="tile today" aria-labelledby={heading} data-empty={every.length === 0 && !note ? '' : undefined}>
+    <section
+      ref={part}
+      className="tile today"
+      aria-labelledby={heading}
+      data-empty={every.length === 0 && !note ? '' : undefined}
+      // At the keyboard "Undo" is some steps of Tab away: it waits while the focus is in Today.
+      onFocus={() => cameByKey() && client.holdToday(true)}
+      onBlur={() => client.holdToday(false)}
+    >
       <div className="tile-bar today-bar">
         <h2 id={heading} className="tile-title today-title">
           {t('Today')}
@@ -902,7 +967,7 @@ function TodayPart({
       </div>
       {(shown.length > 0 || note) && (
         <ul className="today-lines" style={{ '--today-columns': room.columns } as CSSProperties}>
-          {note && <TodayNote text={note.text} onDismiss={onDismissNote} />}
+          {note && <TodayNote text={note.text} onDismiss={() => client.hideInToday({ kind: 'note', at: note.at })} />}
           {shown.map((line) => {
             const name = nameOf(line.widget);
             const why = [line.text, line.by].filter(Boolean).join(', ');
@@ -912,7 +977,7 @@ function TodayPart({
                   type="button"
                   className="today-line-open"
                   aria-label={why ? t('Open {title}: {reason}', { title: name, reason: why }) : t('Open {title}', { title: name })}
-                  onClick={() => openOnBoard(board.board.pinned, line.widget)}
+                  onClick={() => openFromToday(board.board.pinned, line.widget)}
                 >
                   <span className="today-line-name">
                     <span className="today-line-title">{name}</span>
@@ -930,7 +995,7 @@ function TodayPart({
                   className="today-line-dismiss"
                   aria-label={line.placed ? t('Hide {title} from Today', { title: name }) : t('Hide this line of {title}', { title: name })}
                   title={t('Hide')}
-                  onClick={() => (line.placed ? onDismiss(line.widget) : onDismissLine(line.widget, line.text))}
+                  onClick={() => client.hideInToday(line.placed ? { kind: 'placed', widget: line.widget } : { kind: 'line', widget: line.widget, text: line.text })}
                 >
                   <CloseIcon size={12} />
                 </button>
@@ -939,6 +1004,23 @@ function TodayPart({
           })}
         </ul>
       )}
+      {/* Always there, so that a screen reader hears what comes into it. */}
+      <p className="today-undo" role="status" data-shown={hidden ? '' : undefined}>
+        {hidden && (
+          <>
+            <span>{t('Hidden from Today.')}</span>
+            <button
+              type="button"
+              className="link-button"
+              onClick={undo}
+              onPointerEnter={() => client.holdToday(true)}
+              onPointerLeave={() => client.holdToday(false)}
+            >
+              {t('Undo')}
+            </button>
+          </>
+        )}
+      </p>
       {more && (
         <button type="button" className="link-button today-more" aria-expanded={all} onClick={() => setAll((was) => !was)}>
           {all ? t('Show less') : t('Show all ({n})', { n: every.length })}
@@ -1015,10 +1097,17 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
     if (isFolder(entry)) return;
     onArrange(withoutTile(entries, entry.widget), t('{title} is off the board.', { title: nameOf(entry) }));
   };
+  // By place: down the column, or on the wide grid row by row.
+  const entriesKeyed = keyed(shown);
+  const byPlace = entriesKeyed
+    .map(({ key, entry, order }) => ({ key, column: column.indexOf(entry), at: placed[order] ?? entry }))
+    .sort((a, b) => (narrow ? a.column - b.column : a.at.y - b.at.y || a.at.x - b.at.x));
+  const turn = useStandingOrder(byPlace.map(({ key }) => key));
+  const standing = [...entriesKeyed].sort((a, b) => turn(a.key) - turn(b.key));
   return (
     <section className="zone zone-pinned" aria-label={label}>
       <div className="grid" ref={gridRef} data-stacked={stacked ? '' : undefined} data-arranging={arranging ? '' : undefined} data-narrow={narrow ? '' : undefined}>
-        {keyed(shown).map(({ key, entry, order }) => {
+        {standing.map(({ key, entry, order }) => {
           const at = column.indexOf(entry);
           const place = stacked?.[order];
           const style = {

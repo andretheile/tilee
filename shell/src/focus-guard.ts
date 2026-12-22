@@ -116,6 +116,8 @@ function start(): void {
   document.addEventListener(
     'keydown',
     (event) => {
+      // A key passed on from inside a frame (frames.ts, keyFrom) is not one pressed on the page.
+      if (!event.isTrusted) return;
       lastInput = now();
       if (event.key === 'Tab') lastTab = lastInput;
       // Sent, closed or left: no longer typing (a key that writes after all, Shift+Enter in a text

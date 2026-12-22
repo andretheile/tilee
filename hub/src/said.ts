@@ -33,11 +33,11 @@ export const HUB_SAID = {
   'chat.playbooks_only': 'I changed the instructions for the assistant.',
   'chat.signed_in': 'Signed in to {agent} again. Send your message again to go on.',
   'chat.took_over': '{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.',
-  'chat.agent_gone': '{next} takes the place of {agent} here: sign in to it in Settings, Agent sign-in, to choose it.',
+  'chat.agent_gone': '{next} takes the place of {agent} here: sign in to it in Settings, Your AI, to choose it.',
   'chat.agent_not_offered': '{agent} is not offered here, so this run did not finish. Choose another agent and send your message again.',
   'chat.auth': 'Your sign-in to {agent} has ended. Sign in again, then send your message again.',
   'chat.policy':
-    'The organisation that pays for your subscription has switched {agent} off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another agent in Settings, Agent sign-in.',
+    'The organisation that pays for your subscription has switched {agent} off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another agent in Settings, Your AI.',
   'chat.routine_proposed': 'This run proposed a routine, or a change to one. It does not run until you allow it.',
   'chat.effort_ignored.builder': '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the builder: change it in Settings, Models and internet, or with /effort.',
   'chat.effort_ignored.assistant': '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the assistant: change it in Settings, Models and internet, or with /effort.',
@@ -148,8 +148,8 @@ export const HUB_SAID = {
   'internet.refuses.open.0': '{agent} cannot open any page, so its runs will not start at “open”: choose another agent.',
 
   // --- How long an agent is available -----------------------------------------------------------
-  'access.time_up': 'The time you chose for {agent} is up. Sign in again in Settings, Agent sign-in to use it.',
-  'access.paused': '{agent} is paused. Resume it in Settings, Agent sign-in to use it again.',
+  'access.time_up': 'The time you chose for {agent} is up. Sign in again in Settings, Your AI, to use it.',
+  'access.paused': '{agent} is paused. Resume it in Settings, Your AI, to use it again.',
   'access.skipped_time_up': 'Skipped: the time you chose for {agent} was up.',
   'access.skipped_paused': 'Skipped: {agent} was paused.',
 
@@ -159,13 +159,13 @@ export const HUB_SAID = {
   'routine.skipped.limit': 'Skipped: {n} routine runs today already; routines wait for tomorrow.',
   'routine.skipped.no_agent': 'Skipped: no agent was signed in to run it.',
   'routine.skipped.unavailable': 'Skipped: the agent was paused.',
-  'routine.skipped.took_over': 'Skipped: another agent took over the chat by itself; routines wait until you choose the agent in Settings, Agent sign-in.',
-  'routine.took_over': 'Skipped: {agent} took over the chat by itself when the agent you chose was signed out; routines wait until you choose an agent in Settings, Agent sign-in.',
+  'routine.skipped.took_over': 'Skipped: another agent took over the chat by itself; routines wait until you choose the agent in Settings, Your AI.',
+  'routine.took_over': 'Skipped: {agent} took over the chat by itself when the agent you chose was signed out; routines wait until you choose an agent in Settings, Your AI.',
 
   // --- Guided sign-in and connecting a service ---------------------------------------------------
   'login.timeout': 'The sign-in took longer than {n} minute and was stopped.|The sign-in took longer than {n} minutes and was stopped.',
   'login.link_not_allowed':
-    "{agent} showed a sign-in link that is not its vendor's sign-in page, so the board does not show it. Sign in from a terminal in the workspace instead, as the CLI's own user; Settings, Agent sign-in says at its foot how to open one.",
+    "{agent} showed a sign-in link that is not its vendor's sign-in page, so the board does not show it. Sign in from a terminal in the workspace instead, as the CLI's own user; Settings, Your AI, says at its foot how to open one.",
   'login.cancelled': 'The sign-in was cancelled.',
   'login.not_started': 'The workspace could not start the sign-in.',
   'login.offline': 'The workspace went offline, so the sign-in stopped. Try again once it is back.',
@@ -320,7 +320,7 @@ export const HUB_SAID = {
   'channel.device.not_available': 'Not sent to your devices: this server sends no notifications now. It stays here on the board.',
   'channel.device.refused': 'Not sent to a device of yours: its push service refused it. It stays here on the board.',
   'channel.device.gave_up': 'Not sent to a device of yours: its push service could not be reached for too long. It stays here on the board.',
-  'channel.device.gone': 'A device of yours ({label}) takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Messages outside the board, if you want them there.',
+  'channel.device.gone': 'A device of yours ({label}) takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Notifications, if you want them there.',
   // A file of a message that did not go to Telegram, named, and why.
   'channel.telegram.file_daily_limit': 'The file {name} was not sent to Telegram: {n} messages went there today, the most a day, and each file is one of them. It is here on the board.',
   'channel.telegram.file_refused': 'The text went to Telegram, but not the file {name}: Telegram refused it ({reason}). It is here on the board.',

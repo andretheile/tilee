@@ -55,8 +55,8 @@ test.afterEach(async () => {
 });
 
 async function openAgents(page: Page) {
-  await openSetting(page, 'Agent sign-in');
-  return page.getByRole('dialog', { name: 'Agent sign-in' });
+  await openSetting(page, 'Your AI');
+  return page.getByRole('dialog', { name: 'Your AI' });
 }
 
 test('the real runner: a device-code sign-in, a pasted-code sign-in and a chat message', async ({ browser, server }) => {
@@ -218,7 +218,7 @@ test('the real runner: a widget\'s history from git, the restore of one widget, 
     await oldest.hover();
     await oldest.getByRole('button', { name: /^Restore the version from/ }).click();
     await oldest.getByRole('button', { name: 'Restore this version' }).click();
-    await expect(dialog.locator('[data-current] .commit-message')).toHaveText(new RegExp(`^Restore Todo from .+ \\(${initial.slice(0, 7)}\\)$`), { timeout: 30_000 });
+    await expect(dialog.locator('[data-current] .commit-message')).toHaveText(/^Back to the version of /, { timeout: 30_000 });
     // One commit, in which only that folder changed, back to the first version.
     expect(agentGit('log', '-1', '--format=%s')).toMatch(/^Restore Todo from /);
     expect(agentGit('diff', '--name-only', 'HEAD~1', 'HEAD')).toBe('widgets/todo/index.html');
@@ -547,7 +547,7 @@ test('the real runner and the hub keep the time limit together: stay signed in, 
     //    signs Claude Code out by itself. Then, against the hub, the page and the hub's view agree.
     await signInFor4Hours(page, true);
     const third = await agreedEnd(page, ws, extended);
-    await page.getByRole('dialog', { name: 'Agent sign-in' }).getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('dialog', { name: 'Your AI' }).getByRole('button', { name: 'Done' }).click();
     expect(claudeLoggedIn(ws)).toBe(true);
     await stopProcess(child);
     const stored = record(ws)!;
