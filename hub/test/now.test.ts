@@ -845,9 +845,11 @@ describe('local mode', () => {
       request('/api/tile-lines/notes', { method: 'PUT', headers: { 'content-type': 'application/json', ...(origin ? { origin } : {}) }, body: JSON.stringify({ lines: [{ text: 'Write it down', until }] }) });
     expect((await send('https://evil.example')).status).toBe(403);
     expect((await send()).status).toBe(200);
-    // The agent in the folder reads them as the page shows them.
+    // The agent in the folder reads them as the page shows them, without the button that puts a line off
+    // until tomorrow, which this one has in the last hour of a day.
     const today = (await json(request('/api/now'))).lines;
-    expect(today).toEqual(((await json(request('/api/board'))) as BoardResponse).nowLines);
+    const shown = ((await json(request('/api/board'))) as BoardResponse).nowLines ?? [];
+    expect(today).toEqual(shown.map(({ tomorrow: _, ...line }) => line));
     expect(today.map((l: NowRead['lines'][number]) => l.text)).toEqual(['Write it down']);
     expect((await json(request('/api/tile-lines/ghost', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lines: [] }) }))).error.code).toBe('unknown_widget');
   });
