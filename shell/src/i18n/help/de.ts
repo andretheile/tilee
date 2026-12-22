@@ -220,6 +220,25 @@ export const helpDe: HelpWriter = (f) => {
           `Die Seite spricht Deutsch und Englisch. ${b(at('language'))} ändert sie für dein Konto, auf jedem Gerät, und dein Agent wird gebeten, auch in ihr zu antworten. Auf den Seiten vor dem Anmelden und in dieser Hilfe ändert der Link unten auf der Seite die Sprache für diesen Browser.`,
         ),
       },
+      wall: {
+        title: 'Ein Tablet an der Wand',
+        body: p(
+          'Ein altes Tablet in der Küche kann den ganzen Tag ein Board zeigen: nur die Kacheln, ohne Leisten, Chat und Mitteilungen. Der Browser darf nicht zu alt sein: Nötig ist Safari 16.4, Chrome 111, Firefox 121 oder neuer.',
+          list(
+            'Leg dafür ein zweites Konto an, zum Beispiel „kueche“: Wer vor dem Tablet steht, kann alles, was dieses Konto kann. Nimm also nicht dein eigenes.',
+            `Leg in deinem eigenen Konto eine Liste mit diesem Konto an (${b(at('lists'))}) und teile die Kacheln mit der Liste: ${b(t('Can tick and add'))} für eine Einkaufsliste, ${b(t('Can look'))} für den Rest.`,
+            `Melde dich am Tablet mit dem zweiten Konto an. Unter ${b(t('Shared with me'))} legt ${b(t('Put on my board'))} jede Kachel auf sein Board, und mit ${b(t('Arrange'))} bekommt sie ihren Platz.`,
+            `Öffne die Adresse deines Boards mit \`?wall=1\` am Ende oder drück unter ${b(at('look'))} auf ${b(t('Start the wall mode'))}. Das Tablet merkt sich die Wahl.`,
+            'Leg die Seite über das Menü des Browsers auf den Startbildschirm und öffne sie von dort: Dann sind auch die Leisten des Browsers weg. Auf einem iPad ist das wie ein neuer Browser: Melde dich dort noch einmal an und starte den Wandmodus in den Einstellungen.',
+          ),
+          `Eine Kachel, die jemand teilt, braucht vor dem ersten Haken einen Druck (${b(t('Press to use'))}).`,
+          `Zum Beenden tippst du auf den Bildschirm und dann auf den Knopf, der ein paar Sekunden lang in der Ecke erscheint: Dort stehen ${b(t('Leave the wall mode'))} und, wo der Browser es kann, ${b(t('Full screen'))}. Mit einer Tastatur erreichst du ihn als Erstes mit der Tabulatortaste.`,
+          `Zwischen den Zeiten unter ${b(t('Black at night'))} ist die Seite schwarz, und eine Berührung zeigt das Board für eine Minute. Das Licht hinter dem Bildschirm bleibt an. Die Seite hält den Bildschirm wach, wo der Browser es kann; wo nicht, sagen es die Einstellungen, und du schaltest die automatische Sperre in den Einstellungen des Tablets aus. Auf einem iPad kann es eine Seite vom Startbildschirm ab iPadOS 18.4.`,
+          'Ohne Verbindung bleiben die Kacheln, wie sie waren, und der Bildschirm sagt, von wann sie sind. Er findet von selbst zurück, und nach einem Update des Servers lädt er die neue Seite von selbst, wenn ihn eine Weile niemand berührt hat.',
+          `Um das Tablet wieder abzunehmen, nimm sein Konto aus der Liste: Die geteilten Kacheln sind dort sofort weg. Beende dann am Tablet den Wandmodus und wähle im Kontomenü ${b(t('Sign out'))}. Ist das Tablet verloren, meldet ein neues Passwort für sein Konto es ab.`,
+        ),
+        see: ['sharing', 'account'],
+      },
       account: {
         title: 'Dein Konto',
         body: p(

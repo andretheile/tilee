@@ -80,6 +80,7 @@ import {
   WrenchIcon,
 } from './icons.tsx';
 import { shownTitle } from '../tile-names.ts';
+import { wall } from '../wall.ts';
 
 const TEXT_MAX = 8000;
 const NO_MESSAGES: readonly ChatMessage[] = [];
@@ -356,7 +357,8 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
     } else if (onShow?.() !== true) show();
   };
   // Cmd+K on Apple systems, never while typing (shortcut.ts); also while the dock is not shown.
-  useChatShortcut(server, toggle);
+  // Not on a wall (wall.ts), which has no chat to show.
+  useChatShortcut(server && !wall, toggle);
   // A tile's or a folder's menu asked for its chat (client.chatAbout): it opens, on that chat. Only an
   // ask made while this page is there.
   const asked = state.chatAsked;

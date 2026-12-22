@@ -2742,6 +2742,29 @@ export const de = {
   'Lite leaves out the background, blur, shadows and animations, for slow devices. Kept in this browser.':
     '„Einfach“ lässt Hintergrund, Unschärfe, Schatten und Animationen weg, für langsame Geräte. Gilt in diesem Browser.',
 
+  // --- Wall mode (Look, and the wall itself) -------------------------------------------------------
+  'Wall mode': 'Wandmodus',
+  'For a tablet on the wall: only the tiles, all day. To leave it, press the screen, then the button that shows in the corner. Kept in this browser.':
+    'Für ein Tablet an der Wand: nur die Kacheln, den ganzen Tag. Zum Beenden tippst du auf den Bildschirm und dann auf den Knopf, der in der Ecke erscheint. Gilt in diesem Browser.',
+  'How to set it up': 'So richtest du es ein',
+  'Black at night': 'Nachts schwarz',
+  'A touch shows the board for a minute. The page can only turn black: the light behind the screen stays on.':
+    'Eine Berührung zeigt das Board für eine Minute. Die Seite kann nur schwarz werden: Das Licht hinter dem Bildschirm bleibt an.',
+  'From#night': 'Von',
+  'To#night': 'Bis',
+  'The screen stays awake while the board shows.': 'Der Bildschirm bleibt an, solange das Board zu sehen ist.',
+  'This browser cannot keep the screen awake: switch off the automatic lock in the device’s own settings.':
+    'Dieser Browser kann den Bildschirm nicht wach halten: Schalte die automatische Sperre in den Einstellungen des Geräts aus.',
+  'Start the wall mode': 'Wandmodus starten',
+  'Leave the wall mode': 'Wandmodus beenden',
+  'As of {time}. Waiting for the connection…': 'Stand {time}. Warte auf die Verbindung …',
+  'This screen is not signed in. Somebody has to sign in here, then it shows the board again.':
+    'Dieser Bildschirm ist nicht angemeldet. Jemand muss sich hier anmelden, dann zeigt er wieder das Board.',
+  'The screen is black at night. A touch or a key shows the board for a minute.':
+    'Der Bildschirm ist nachts schwarz. Eine Berührung oder eine Taste zeigt das Board für eine Minute.',
+  'Leave the wall mode to put tiles on this board: press the screen, then the button in the corner.':
+    'Beende den Wandmodus, um Kacheln auf dieses Board zu legen: Tipp auf den Bildschirm und dann auf den Knopf in der Ecke.',
+
   // --- Loading the board (App) ---------------------------------------------------------------------
   "Can't reach the hub": 'Der Server ist nicht erreichbar',
   'Loading the board…': 'Board wird geladen …',

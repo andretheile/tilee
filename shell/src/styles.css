@@ -9795,6 +9795,97 @@ pre.routine-change-before {
   color: var(--board-warning);
 }
 
+/* ---------------------------------------------------------------- a wall (wall.ts, components/Wall.tsx) */
+
+/* Only the tiles, as near the screen's edge as they are to each other; a longer board scrolls. */
+.board-page[data-wall] {
+  max-width: none;
+  padding: var(--board-gap);
+  padding-top: max(var(--board-gap), env(safe-area-inset-top));
+  padding-right: max(var(--board-gap), env(safe-area-inset-right));
+  padding-bottom: max(var(--board-gap), env(safe-area-inset-bottom));
+  padding-left: max(var(--board-gap), env(safe-area-inset-left));
+}
+
+.wall-folder {
+  padding-bottom: var(--board-gap);
+}
+
+/* The way out: with the keyboard it shows by its focus, so it can be reached there while it is unseen. */
+.wall-button:not([data-shown]):not(:focus-visible) {
+  visibility: visible;
+  pointer-events: none;
+}
+
+.wall-button:focus-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+.dialog.wall-out {
+  width: min(360px, calc(100vw - 32px));
+}
+
+.wall-choice {
+  gap: 14px;
+}
+
+.wall-choice .settings-heading {
+  margin-bottom: -6px;
+}
+
+/* Below, where it hides no tile's name. */
+.wall-old {
+  top: auto;
+  bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+.wall-signed-out {
+  position: relative;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 32px 24px 0;
+  font-size: var(--fs-4xl);
+  font-weight: var(--fw-strong);
+  line-height: 1.35;
+  text-align: center;
+}
+
+/* The sign-in page below the sentence still ends with the screen. */
+:root:has(.wall-signed-out) .auth-page {
+  min-height: calc(100dvh - 92px);
+}
+
+.wall-night {
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  cursor: none;
+}
+
+.wall-night::backdrop {
+  background: transparent;
+}
+
+.wall-night[data-black],
+.wall-night[data-black]::backdrop {
+  background: #000;
+}
+
+.wall-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 /* ---------------------------------------------------------------- the hub serves a newer page (page-build.ts) */
 
 .outdated-banner,
