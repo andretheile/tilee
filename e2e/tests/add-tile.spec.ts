@@ -118,8 +118,13 @@ test('"Take off the board" in a tile\'s menu: Undo puts it where it was, nothing
   await expect.poll(() => pinnedOf(runner).find((entry) => entry.widget === 'version')).toEqual({ widget: 'version', x: 4, y: 0, w: 4, h: 2 });
   await expect.poll(() => marked(page)).toEqual(['version']);
   await expect(page.locator(pinned('version'))).toBeInViewport();
-  await page.clock.runFor(9_000);
-  await expect.poll(() => marked(page)).toEqual([]);
+  // (The eight seconds begin when the browser says that the tile is on the screen, a moment later.)
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(3_000);
+      return marked(page);
+    })
+    .toEqual([]);
 });
 
 test('off from a folder and back: in its place and as the cover it was; the last tile takes the folder with it, and Undo brings both', async ({ world }) => {

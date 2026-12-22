@@ -758,8 +758,9 @@ test('a folder’s Share: one choice shares each of the owner’s own tiles in i
   const inside = await tileMenu(page, 'weather', 'Weather');
   await inside.getByRole('menuitem', { name: 'Take out of Family' }).click();
   await page.goto('/');
-  const again = await tileMenu(page, 'weather', 'Weather');
-  await again.getByRole('menuitem', { name: 'Put into folder…' }).click();
+  // (Shared, its menu is longer: this entry stands behind "More…".)
+  await tileOf(page, 'weather').hover();
+  await (await tileMenuEntry(tileOf(page, 'weather'), 'Put into folder…')).click();
   await page.getByTestId('put-into-folder').locator('.folder-choice[data-folder="family"]').click();
   await openDialogs(page, 0);
 });

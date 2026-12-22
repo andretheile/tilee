@@ -47,6 +47,18 @@ export function useNewTiles({ client, state, layout, folder, active }: Options):
     client.tileShown(tileToShow);
   }, [there, tileToShow]);
 
+  // It is still on its way, and the person does something else meanwhile: the page stays where they are.
+  const awaited = active && !there ? tileToShow : null;
+  useEffect(() => {
+    if (awaited === null) return;
+    const busy = () => client.tileShown(awaited);
+    const events = ['pointerdown', 'keydown', 'wheel'] as const;
+    for (const name of events) window.addEventListener(name, busy, { capture: true, passive: true });
+    return () => {
+      for (const name of events) window.removeEventListener(name, busy, { capture: true });
+    };
+  }, [client, awaited]);
+
   const here = active ? newTiles.filter((widget) => hasPinnedWidget(layout, widget)) : [];
   const known = here.join(' ');
   useEffect(() => {

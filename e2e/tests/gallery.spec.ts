@@ -891,6 +891,10 @@ test('with the keyboard alone: choose a filter, search, add a starter, take anot
   await tabTo(card(page, tally).getByRole('link', { name: 'Open my board' }), 10);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/$/);
+  // The board goes to the tile and gives it the focus; at rest, the keyboard goes on from there.
+  await expect(page.locator(pinned('tally'))).toBeFocused();
+  await expect(page.locator(pinned('tally'))).toBeInViewport();
+  await page.waitForTimeout(600);
 
   // Offer from a tile's Share dialog, with keys.
   expect(await viewer.runner.prepareOffer('echo', { 'index.html': '<!doctype html><p>echo</p>', 'widget.json': JSON.stringify({ version: 1, title: 'Echo', size: { w: 4, h: 2 } }), 'example.json': '{}' })).toBe(200);
@@ -899,7 +903,7 @@ test('with the keyboard alone: choose a filter, search, add a starter, take anot
   await page.keyboard.press('Enter');
   // The menu's first entry has the focus.
   await expect(page.getByRole('menu', { name: 'More for Echo' }).getByRole('menuitem').first()).toBeFocused();
-  await tabTo(page.getByRole('menuitem', { name: 'Share' }), 4);
+  await tabTo(page.getByRole('menuitem', { name: 'Share' }), 6);
   await page.keyboard.press('Enter');
   const offer = page.getByRole('dialog', { name: 'Share “Echo”' });
   await expect(offer).toBeVisible();
