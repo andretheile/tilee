@@ -13,7 +13,7 @@ const language = unsignedLanguage();
 // A visit that starts on the help needs that language's text of it too. Each import stands alone:
 // the bundler preloads what a statement may import, and one statement naming both languages would
 // have the browser fetch both texts.
-const onHelp = /^\/(?:help|hilfe)\/?$/.test(window.location.pathname);
+const onHelp = /^\/(?:help|hilfe)(?:\/|$)/.test(window.location.pathname);
 if (language === 'de') {
   void import('./i18n/de.ts').catch(() => {});
   if (onHelp) void import('./i18n/help/de.ts').catch(() => {});

@@ -6,12 +6,12 @@
 import { describe, expect, it } from 'vitest';
 import type { NoteEntry, NotesOutline } from '../src/shared/types.ts';
 import { aboutHealth } from '../../shell/src/health-words.ts';
-import { around, atRest, knownPages, lineOf, newestPage, pageKey, ring, showsAtRest, sky, SKY_FEW, SKY_MOST, SKY_NAMED, smallAround } from '../../shell/src/memory-map.ts';
+import { around, atRest, knownPages, lineOf, newestPage, pageKey, ring, showsAtRest, sky, SKY_FEW, SKY_MOST, SKY_NAMED, smallAround, tileKey, withTiles } from '../../shell/src/memory-map.ts';
 
 type Link = [to: string, why?: string, needs?: boolean];
 const entry = (path: string, links: Link[] = [], more: Partial<NoteEntry> = {}): NoteEntry => ({
   path, page: true, id: null, title: path, kind: 'topic', about: '', facts: 1, others: 0, newest: '2026-12-01', ...more,
-  links: links.map(([to, why = '', needs = false]) => ({ fact: null, to, page: to === 'nowhere' ? null : to, why, needs })),
+  links: links.map(([to, why = '', needs = false]) => ({ fact: null, to, page: to === 'nowhere' || to.startsWith('tile:') ? null : to, why, needs })),
 });
 const outline = (...entries: NoteEntry[]): NotesOutline => ({ entries, left: [], more: 0, sets: null });
 const board = (...entries: NoteEntry[]) => knownPages(new Map([[null, outline(...entries)]]));
@@ -46,6 +46,44 @@ describe('the pages and their links', () => {
   it('begin with the page that changed last, of one day the most linked, and none where there are no pages', () => {
     expect(newestPage(board(entry('a', [], { newest: null }), entry('b', [], { newest: '2026-12-10' }), entry('c', [['a']], { newest: '2026-12-10' })))?.path).toBe('c');
     expect(newestPage(board())).toBeNull();
+  });
+});
+
+describe('the tiles that pages have to do with', () => {
+  const pages = board(
+    entry('nora', [['emil'], ['tile:shifts', 'her shifts']], { tiles: [{ tile: 'shifts', facts: 2 }], newest: '2026-12-20' }),
+    entry('running', [['tile:shifts', 'the late shifts', true], ['tile:shifts', 'her shifts'], ['tile:gone', 'an old one', true]]),
+    entry('emil', [], { tiles: [{ tile: '@mira/plan', facts: 1 }] }),
+  );
+  const all = withTiles(pages, new Map([['shifts', 'Shifts'], ['@mira/plan', 'Week plan'], ['clock', 'Clock']]));
+
+  it('are dots as well, linked with every page once: those they may be shown of, and no other', () => {
+    expect([...all.values()].filter((page) => page.kind === 'tile').map(({ path, title }) => [path, title])).toEqual([['shifts', 'Shifts'], ['@mira/plan', 'Week plan']]);
+    expect(all.get(tileKey('shifts'))!.links).toEqual([
+      { to: key('nora'), why: ['her shifts'], needs: null, facts: 2 },
+      { to: key('running'), why: ['the late shifts', 'her shifts'], needs: 'this', facts: 0 },
+    ]);
+    expect(all.get(key('running'))!.links).toEqual([{ to: tileKey('shifts'), why: ['the late shifts', 'her shifts'], needs: 'it', facts: 0 }]);
+    // The pages themselves are as they were, and without a tile to show it is the same picture.
+    expect(pages.get(key('running'))!.links).toEqual([]);
+    expect(withTiles(pages, new Map())).toBe(pages);
+  });
+
+  it('are one for all assistants', () => {
+    const both = withTiles(knownPages(new Map([[null, outline(entry('nora', [['tile:shifts']]))], ['coach', outline(entry('plan', [['tile:shifts']]))]])), new Map([['shifts', 'Shifts']]));
+    expect(both.size).toBe(3);
+    expect(both.get(tileKey('shifts'))!.links).toHaveLength(2);
+  });
+
+  it('are never in the middle, lead to no dots behind them, and count as no page', () => {
+    const many = withTiles(board(entry('home', [['tile:shifts']]), ...['a', 'b', 'c', 'd'].map((path) => entry(path, [['tile:shifts']]))), new Map([['shifts', 'Shifts']]));
+    const small = smallAround(many, many.get(key('home'))!, 5);
+    expect([small.centre.path, small.neighbours.map((one) => [one.page.path, one.behind])]).toEqual(['home', [['shifts', []]]]);
+    const more = withTiles(board(...Array.from({ length: SKY_MOST + 5 }, (_, i) => entry(`p${String(i).padStart(3, '0')}`, [['tile:shifts']]))), new Map([['shifts', 'Shifts']]));
+    const { stars, more: left } = sky(more, 1000, 700);
+    expect(stars).toHaveLength(SKY_MOST);
+    expect(stars[0]!.page.kind).toBe('tile');
+    expect(left).toBe(6);
   });
 });
 

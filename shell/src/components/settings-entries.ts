@@ -4,6 +4,7 @@
 
 import type { ReactNode } from 'react';
 import type { ClientState } from '../client.ts';
+import { fold } from '../fold.ts';
 import { t } from '../i18n/index.ts';
 import { entryName, isLeaving, offersAccountSettings, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
 import {
@@ -385,20 +386,10 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
   return ENTRY_ORDER.filter((entry) => shown[entry]);
 }
 
-/** Letters without their marks and hyphens, in lower case: "Schlüssel" is found by "schlussel" too, "e-mail" by "email". */
-function plain(text: string): string {
-  return text.normalize('NFD').replace(/[\p{M}\u2010-]/gu, '').toLowerCase().replaceAll('ß', 'ss');
-}
-
-/** The typed words. */
-export function searchWords(query: string): string[] {
-  return plain(query).split(/\s+/).filter(Boolean);
-}
-
 /** How many of the words `entry` has in its name, its lead or its search words. */
 function wordsFound(entry: SettingsEntry, words: readonly string[], state: ClientState): number {
   const text = ENTRY_TEXT[entry];
-  const haystack = plain([entryName(entry, state), isLeaving(entry) ? '' : text.lead(state), text.words()].join(' '));
+  const haystack = fold([entryName(entry, state), isLeaving(entry) ? '' : text.lead(state), text.words()].join(' '));
   return words.filter((word) => haystack.includes(word)).length;
 }
 

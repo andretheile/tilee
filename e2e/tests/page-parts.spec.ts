@@ -23,8 +23,8 @@ function partWith(marker: string): string {
   return hits[0]!;
 }
 const catalog = () => partWith('Die Hilfe konnte nicht geladen werden');
-const helpEnglish = () => partWith('Each part has an address of its own');
-const helpGerman = () => partWith('Jeder Teil hat eine eigene Adresse');
+const helpEnglish = () => partWith('Each topic has a page of its own');
+const helpGerman = () => partWith('Jedes Thema hat eine eigene Seite');
 
 /** The scripts of the build the page asks for, in the order of its requests and the ends of its answers. */
 function watchScripts(page: Page): string[] {
@@ -205,11 +205,11 @@ for (const language of ['en', 'de'] as const) {
       await expect(page.getByTestId('help').getByRole('alert')).toBeVisible();
       expect(await heading.boundingBox(), 'the heading did not move').toEqual(before);
 
-      // The next try works: the contents and every part are there, in the page's language.
+      // The next try works: every part is there, in the page's language.
       blocked = false;
       await page.getByTestId('help-retry').click();
       await expect(page.getByTestId('help')).toHaveAttribute('data-loaded', '');
-      await expect(page.getByTestId('help-contents').getByRole('link')).toHaveCount(HELP_PARTS.length);
+      await expect(page.getByTestId('help-more')).toHaveCount(HELP_PARTS.length);
       expect(await heading.boundingBox(), 'the heading did not move').toEqual(before);
       await expect(page.locator('html')).toHaveAttribute('lang', language);
       await expect(page.getByTestId('help').getByRole('alert')).toHaveCount(0);

@@ -86,7 +86,7 @@ describe('who sees an assistant\'s notes', () => {
 
   it('what the runner answers goes to the page as it is, and nothing of it stays: no text and no file name in the data folder or a log', async () => {
     const list = await asked<NotesListResponse>('POST', '/api/notes/list', { set: 'todo' }, 'notes-list', { outline });
-    expect(list.trigger).toEqual({ type: 'notes-list', id: list.trigger.id, set: 'todo', check: true, theirs: [] });
+    expect(list.trigger).toEqual({ type: 'notes-list', id: list.trigger.id, set: 'todo', check: true, tiles: true, theirs: [] });
     expect(list.body).toEqual({ outline });
     const one = await asked<NotePageResponse>('POST', '/api/notes/page', { set: 'todo', path: FILE }, 'notes-page', { page: page(fact()) });
     expect(one.trigger).toEqual({ type: 'notes-page', id: one.trigger.id, set: 'todo', path: FILE });
@@ -207,6 +207,33 @@ describe('what only the person can decide', () => {
     expect((await world.api('PUT', '/api/workspace/snapshot/published', { token: 'alice', body: { commit: 'abc1000', files: boardFiles() } })).status).toBe(200);
     expect((await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: 'edit' } })).status).toBe(200);
     expect((await asked('POST', '/api/notes/list', { set: null }, 'notes-list', { outline })).trigger).toMatchObject({ check: true, theirs: ['todo'] });
+    // Also of one thing in it, whatever that held.
+    const said = await asked<NotePageResponse>('POST', '/api/notes/page', { set: null, path: FILE }, 'notes-page', { page: page(...['tile:todo', 'tile:todo#w2', 'tile:todo#w2~0f3a9c1e', 'tile:clock#w2'].map((source) => fact({ source }))) });
+    expect(said.body.page!.parts.slice(1).map((part) => 'fact' in part && part.fact.other)).toEqual([true, true, true, false]);
+    expect(said.body.page!.others).toBe(3);
+  });
+});
+
+describe('what the notes have to do with the tiles', () => {
+  it('comes with the list where the workspace says it, and one from before may leave it out', async () => {
+    const [first] = outline.entries;
+    for (const tiles of [[{ tile: 'shifts', facts: 2 }, { tile: '@mira/plan', facts: 1 }], [], undefined]) {
+      const list = await asked<NotesListResponse>('POST', '/api/notes/list', { set: null }, 'notes-list', { outline: { ...outline, entries: [{ ...first, ...(tiles ? { tiles } : {}) }] } });
+      expect(list.body.outline.entries[0]!.tiles).toEqual(tiles);
+    }
+    expect((await asked('POST', '/api/notes/list', { set: null }, 'notes-list', { outline: { ...outline, entries: [{ ...first, tiles: [{ tile: 'shifts', facts: 2, says: MARK }] }] } })).status).toBe(502);
+  });
+
+  it('that a note is right whatever its tile says goes to the workspace, with what the tile holds now as eight characters and no more', async () => {
+    const ref = { id: 'f-3c8q1dzt', sha: SHA };
+    for (const stamp of ['0f3a9c1e', null]) {
+      const change = { do: 'still', path: FILE, fact: ref, stamp };
+      const done = await asked<NotePageResponse>('POST', '/api/notes/change', { set: 'todo', change }, 'notes-change', { page: page(fact({ source: 'tile:shifts#w2~0f3a9c1e' })) });
+      expect([done.status, done.trigger.change]).toEqual([200, change]);
+    }
+    for (const wrong of [{ stamp: 'Late shift' }, {}, { stamp: '0f3a9c1e', says: MARK }]) {
+      expect((await world.api('POST', '/api/notes/change', { as: 'alice', body: { set: 'todo', change: { do: 'still', path: FILE, fact: ref, ...wrong } } })).status, JSON.stringify(wrong)).toBe(400);
+    }
   });
 });
 

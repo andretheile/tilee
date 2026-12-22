@@ -44,8 +44,8 @@ import {
   HEADING_ORDER,
   matchingEntries,
   offeredEntries,
-  searchWords,
 } from './settings-entries.ts';
+import { searchWords } from '../fold.ts';
 import { SourcesSettings } from './Sources.tsx';
 import { WorkspaceSettings } from './WorkspaceSettings.tsx';
 import { ConnectorSettings } from './Connectors.tsx';

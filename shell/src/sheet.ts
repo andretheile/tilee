@@ -91,6 +91,13 @@ export function openFromToday(pinned: readonly PinnedEntry[], widget: string): v
   navigate(tileAddress(widget, folder), { state: { [SHEET_ENTRY]: true, [OVER_BOARD]: true, [FROM_BOARD]: true }, scroll: false });
 }
 
+/** Opens a tile from another opened one: one entry, so that closing it, and Back, lead to that one. A folder's page they are both in stays under it. */
+export function openFromTile(pinned: readonly PinnedEntry[], widget: string): void {
+  const folder = folderOf(pinned, widget)?.folder ?? null;
+  if (folder !== null && folderPageOf(window.location.pathname)?.key === folder) openTile(widget, 'board', folder);
+  else openFromToday(pinned, widget);
+}
+
 /** The page a tile of the board stands on: its folder's, or the board. */
 export function boardPathOf(pinned: readonly PinnedEntry[], widget: string): string {
   const folder = folderOf(pinned, widget);
