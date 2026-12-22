@@ -238,7 +238,7 @@ export type DirectTrigger =
    * where what one of the tiles in `theirs` said, which others may change, is somebody else's; a runner
    * from before that leaves it out of its answer.
    */
-  | { type: 'notes-list'; id: string; set: string | null; check: true; theirs: string[] }
+  | { type: 'notes-list'; id: string; set: string | null; check: true; tiles: true; theirs: string[] }
   | { type: 'notes-page'; id: string; set: string | null; path: string }
   | { type: 'notes-change'; id: string; set: string | null; change: NoteChange }
   /**

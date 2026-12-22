@@ -29,7 +29,7 @@ export const PAGE_KINDS = ['person', 'place', 'plan', 'habit', 'topic'] as const
 export type PageKind = (typeof PAGE_KINDS)[number];
 
 export interface NoteLink {
-  /** A page's file name without `.md`, a page's or fact's id, or `@handle/<id>`. */
+  /** A page's file name without `.md`, a page's or fact's id, `@handle/<id>`, or `tile:<name>`. */
   to: string;
   why: string;
   /** The fact depends on it. */
@@ -98,6 +98,8 @@ export interface NoteEntry {
   /** The day of its newest fact. */
   newest: string | null;
   links: { fact: string | null; to: string; page: string | null; why: string; needs: boolean }[];
+  /** The tiles its facts come from, with how many of them. Answered only when it was asked for (`tiles` in the question): a hub from before does not know it. */
+  tiles?: { tile: string; facts: number }[];
 }
 
 /** Why a file of the notes is not shown: a link, a folder too deep, no `.md` or `.txt`, too large, past the limits, no text, not to be opened. */
@@ -175,7 +177,9 @@ export interface NotePageShown extends Omit<NoteEntry, 'links' | 'facts'> {
  * file (`sha` null: one that is not there, to put back what was deleted), a file deleted (`sha` null:
  * one that cannot be shown), or everything of the set deleted. And what they answer to a question about
  * them: what somebody else wrote is right (`confirm`), a suggestion is not followed (`keep`, or is open
- * again), and nobody is to offer that an assistant tidies up (`no-offer`).
+ * again), and nobody is to offer that an assistant tidies up (`no-offer`). And of a fact from a tile that
+ * says something else by now: the fact is right all the same (`still`), with what the tile holds now as
+ * its stamp, or null when the thing is no longer in the tile (note-tiles.ts).
  */
 export type NoteChange =
   | { do: 'change'; path: string; fact: FactRef; text: string }
@@ -185,7 +189,8 @@ export type NoteChange =
   | { do: 'clear' }
   | { do: 'confirm'; path: string; fact: FactRef }
   | { do: 'keep'; id: string; kept: boolean }
-  | { do: 'no-offer' };
+  | { do: 'no-offer' }
+  | { do: 'still'; path: string; fact: FactRef; stamp: string | null };
 
 /** Why a question or a change got nothing: an assistant is working, it is another one now, not there, not valid, past a limit, some of it not to be deleted, not to be read. */
 export const NOTE_REFUSALS = ['working', 'changed', 'gone', 'invalid', 'limit', 'kept', 'unavailable'] as const;

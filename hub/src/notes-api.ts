@@ -38,6 +38,7 @@ import {
 } from './shared/types.ts';
 import { RunnerAnswers } from './runner-answers.ts';
 import type { DirectTrigger } from './triggers.ts';
+import { tileIn } from '@tilee/rules/note-tiles';
 import { CHECK_REASONS, isNotePath, NOTE_LEFT, NOTE_LIMITS, NOTE_PATH_MAX, NOTE_REFUSALS, PAGE_KINDS } from '@tilee/rules/note-pages';
 import { codePoints, CONTROL_OR_BIDI } from '@tilee/rules/text';
 
@@ -88,7 +89,7 @@ const checksSchema = z.strictObject({
   noOffer: z.boolean(),
 });
 const outlineSchema = z.strictObject({
-  entries: z.array(z.strictObject({ ...entrySchema, facts: count, links: z.array(z.strictObject({ fact: line(40).nullable(), ...linkSchema })).max(100) })).max(NOTE_LIMITS.files),
+  entries: z.array(z.strictObject({ ...entrySchema, facts: count, links: z.array(z.strictObject({ fact: line(40).nullable(), ...linkSchema })).max(100), tiles: z.array(z.strictObject({ tile: line(100), facts: count })).max(100).optional() })).max(NOTE_LIMITS.files),
   left: z.array(z.strictObject({ path: line(2000), why: z.enum(NOTE_LEFT) })).max(1000),
   more: count,
   sets: z.array(z.strictObject({ key: z.string().regex(WIDGET_NAME_PATTERN), files: count })).max(1000).nullable(),
@@ -133,6 +134,7 @@ const changeBody = z.strictObject(
       z.strictObject({ do: z.literal('confirm'), path: pathSchema, fact: factRef }),
       z.strictObject({ do: z.literal('keep'), id: z.string().regex(/^c-[a-z0-9]{4,32}$/), kept: z.boolean() }),
       z.strictObject({ do: z.literal('no-offer') }),
+      z.strictObject({ do: z.literal('still'), path: pathSchema, fact: factRef, stamp: z.string().regex(/^[0-9a-f]{8}$/).nullable() }),
     ]),
   },
   { error: 'expected { "set", "change" }' },
@@ -262,7 +264,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!page || !mayRead(reader, entry)) return { page: null, runs: {} };
     const shared = server.sharing.editedByOthers(entry.owner);
     const facts = page.parts.flatMap((part) => ('fact' in part ? [part.fact] : []));
-    for (const fact of facts) if (fact.source?.startsWith('tile:') && shared.has(fact.source.slice('tile:'.length))) fact.other = true;
+    for (const fact of facts) if (shared.has(tileIn(fact.source)?.tile ?? '')) fact.other = true;
     return { page: { ...page, others: facts.filter((fact) => fact.other).length }, runs: server.notes.runs(entry.owner, facts.flatMap((fact) => (fact.run ? [fact.run] : []))) };
   };
 
@@ -280,7 +282,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, listBody);
     if (body instanceof Response) return body;
     const entry = { owner: c.get('user'), set: body.set };
-    const answer = await ask(entry.owner, (id) => ({ type: 'notes-list', id, set: body.set, check: true, theirs: [...server.sharing.editedByOthers(entry.owner)] }));
+    const answer = await ask(entry.owner, (id) => ({ type: 'notes-list', id, set: body.set, check: true, tiles: true, theirs: [...server.sharing.editedByOthers(entry.owner)] }));
     if (isUnanswered(answer)) return unanswered(c, answer);
     const outline = outlineAnswer.safeParse(answer);
     if (!outline.success) return refusal(c, entry, answer);

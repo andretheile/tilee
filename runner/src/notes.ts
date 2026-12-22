@@ -1,8 +1,9 @@
 // An assistant's notes as their owner sees and corrects them on the board: the runner's answers to the
 // hub's questions about one set of notes, the board's chat's or a tile's (repo-files.ts, notesFolder).
 //
-//   notes-list   { id, set, check?, theirs? }
-//                                      the outline of the set: its pages, with their links; with `check`
+//   notes-list   { id, set, check?, theirs?, tiles? }
+//                                      the outline of the set: its pages, with their links, and with
+//                                      `tiles` the tiles their facts come from; with `check`
 //                                      what only the person can decide about them, where what a tile
 //                                      said that others may change too (`theirs`) counts as somebody else's
 //   notes-page   { id, set, path }     one page
@@ -31,6 +32,7 @@ import {
   aboutOf, checksOf, factsOf, findFact, fromOthers, isNotePath, markedNote, MARKS_FILE, marksText, NOTE_LIMITS, noteHash, noteLine, pageFinder, pageText, parseMarks, parsePage, repaired, sameMark, titleOf, withChange, withoutFact,
   type NoteChange, type NoteChecks, type NoteEntry, type NoteFact, type NoteLeft, type NoteMark, type NoteMarks, type NotePage, type NotePageShown, type NoteRefusal, type NotesOutline,
 } from '@tilee/rules/note-pages';
+import { tileAddressText, tileIn } from '@tilee/rules/note-tiles';
 import { WIDGET_NAME_PATTERN } from '@tilee/rules/board-rules';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
@@ -40,6 +42,8 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** Links of one page in the outline: more are on the page itself. */
 const OUTLINE_LINKS = 60;
+/** Tiles that one page's facts come from. */
+const OUTLINE_TILES = 60;
 /** Links to one page that it shows. */
 const FROM_LINKS = 500;
 
@@ -109,7 +113,7 @@ export class Notes {
     try {
       const set = trigger.set;
       if (set !== null && (typeof set !== 'string' || !WIDGET_NAME_PATTERN.test(set))) throw new Refusal('invalid', 'not the notes of a tile, a folder or the board');
-      if (trigger.type === 'notes-list') answer = { outline: await this.outline(set, trigger.check === true ? new Set(Array.isArray(trigger.theirs) ? (trigger.theirs as unknown[]).map(String) : []) : null) };
+      if (trigger.type === 'notes-list') answer = { outline: await this.outline(set, trigger.check === true ? new Set(Array.isArray(trigger.theirs) ? (trigger.theirs as unknown[]).map(String) : []) : null, trigger.tiles === true) };
       else if (trigger.type === 'notes-page') answer = { page: this.shown(await this.read(set), trigger.path) };
       else answer = await this.change(set, trigger.change as NoteChange);
     } catch (error) {
@@ -146,12 +150,12 @@ export class Notes {
     };
   }
 
-  private async outline(set: SetKey, theirs: ReadonlySet<string> | null): Promise<NotesOutline> {
+  private async outline(set: SetKey, theirs: ReadonlySet<string> | null, tiles: boolean): Promise<NotesOutline> {
     const notes = await this.read(set);
     const files = notes.files.filter((file) => mayRead({ set }, file));
     const linked = pageFinder(files);
     return {
-      entries: files.map((file) => entryOf(linked, file)),
+      entries: files.map((file) => (tiles ? { ...entryOf(linked, file), tiles: tilesOf(file.facts) } : entryOf(linked, file))),
       left: notes.left,
       more: notes.more,
       sets: set === null ? await this.others() : null,
@@ -266,6 +270,14 @@ export class Notes {
     const page = file.page.isPage ? repaired(file.page, file.name) : file.page;
     if (change.do === 'drop') return this.write(notes, set, file.path, pageText(withoutFact(page, at.at)));
     if (change.do === 'confirm') return this.write(notes, set, file.path, pageText(withChange(page, at.at, { other: true, confirmed: true })));
+    if (change.do === 'still') {
+      const from = tileIn(findFactAt(page, at.at).source);
+      if (!from?.thing || (change.stamp !== null && !/^[0-9a-f]{8}$/.test(change.stamp))) throw new Refusal('invalid', 'not a note from a tile');
+      const { confirmed } = findFactAt(page, at.at);
+      // Only what the tile held is another one: whose words they are, and that they were confirmed, stays.
+      const source = tileAddressText({ ...from, ...(change.stamp === null ? { thing: null } : {}), stamp: change.stamp });
+      return this.write(notes, set, file.path, pageText(withChange(page, at.at, { source, ...(confirmed && { confirmed }) })));
+    }
     const text = typeof change.text === 'string' ? noteLine(change.text, NOTE_LIMITS.fact) : '';
     if (change.do !== 'change' || !text) throw new Refusal('invalid', 'a note needs words');
     const { date } = findFactAt(page, at.at);
@@ -332,6 +344,15 @@ function findFactAt(page: NotePage, at: number): NoteFact {
   const part = page.parts[at];
   if (!part || !('fact' in part)) throw new Refusal('gone', 'it is no longer there');
   return part.fact;
+}
+
+function tilesOf(facts: readonly NoteFact[]): { tile: string; facts: number }[] {
+  const from = new Map<string, number>();
+  for (const fact of facts) {
+    const tile = tileIn(fact.source)?.tile;
+    if (tile !== undefined) from.set(tile, (from.get(tile) ?? 0) + 1);
+  }
+  return [...from].slice(0, OUTLINE_TILES).map(([tile, count]) => ({ tile, facts: count }));
 }
 
 function entryOf(linked: (to: string) => NoteFile | null, file: NoteFile): NoteEntry {
