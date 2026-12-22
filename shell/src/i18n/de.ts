@@ -4632,10 +4632,10 @@ export const de = {
   'Ask about {title}': 'Frag zu {title}',
   'What it noted about you stays, and a new chat of this tile finds it.': 'Was er sich notiert hat, bleibt, und ein neuer Chat dieser Kachel findet es wieder.',
   'What it noted about you stays, and a new chat of this folder finds it.': 'Was er sich notiert hat, bleibt, und ein neuer Chat dieses Ordners findet es wieder.',
-  'This chat has its own history and its own notes, and keeps to this folder; the routines of its tiles answer here. Like the assistant, it can update your data but never changes your tiles.':
-    'Dieser Chat hat seinen eigenen Verlauf und eigene Notizen und bleibt bei diesem Ordner; die Routinen seiner Kacheln antworten hier. Wie der Assistent kann er deine Daten ändern, aber nie deine Kacheln.',
-  'This chat has its own history and its own notes, and keeps to this tile; the tile’s routines answer here. Like the assistant, it can update your data but never changes your tiles.':
-    'Dieser Chat hat seinen eigenen Verlauf und eigene Notizen und bleibt bei dieser Kachel; die Routinen der Kachel antworten hier. Wie der Assistent kann er deine Daten ändern, aber nie deine Kacheln.',
+  'This chat has its own history and its own notes, and keeps to this folder; the routines of its tiles answer here and read what you write back. Like the assistant, it can update your data but never changes your tiles.':
+    'Dieser Chat hat seinen eigenen Verlauf und eigene Notizen und bleibt bei diesem Ordner; die Routinen seiner Kacheln antworten hier und lesen, was du zurückschreibst. Wie der Assistent kann er deine Daten ändern, aber nie deine Kacheln.',
+  'This chat has its own history and its own notes, and keeps to this tile; the tile’s routines answer here and read what you write back. Like the assistant, it can update your data but never changes your tiles.':
+    'Dieser Chat hat seinen eigenen Verlauf und eigene Notizen und bleibt bei dieser Kachel; die Routinen der Kachel antworten hier und lesen, was du zurückschreibst. Wie der Assistent kann er deine Daten ändern, aber nie deine Kacheln.',
   'Message in the chat of {title}': 'Nachricht im Chat von {title}',
   'Each of your tile chats has a topic of its own there; what you write in General goes to the assistant of your board.':
     'Jeder deiner Kachel-Chats hat dort ein eigenes Thema; was du in „Allgemein“ schreibst, geht an den Assistenten deines Boards.',
