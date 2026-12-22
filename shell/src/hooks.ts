@@ -42,6 +42,9 @@ export function useThemeTokens(theme: ThemeFile | undefined): ThemeTokens {
 let revealUntil = 0;
 const REVEAL_WITHIN_MS = 1000;
 
+/** Puts the newest look on the root. A transition calls it a moment later, when the look may have changed again. */
+let applyNewest: () => void = () => {};
+
 /** The variables a look has set on the root besides the board's own (lookTones), to take away with it. */
 let tonesSet: readonly string[] = [];
 
@@ -100,12 +103,13 @@ export function useApplyTheme(tokens: ThemeTokens, known = true, standard = fals
       }
     };
 
+    applyNewest = apply;
     const asked = performance.now() < revealUntil;
     revealUntil = 0;
     const startViewTransition = (document as Document & { startViewTransition?: (cb: () => void) => unknown }).startViewTransition;
     if (asked && known && prevKey && prevKey !== nextKey && !still() && typeof startViewTransition === 'function') {
       try {
-        startViewTransition.call(document, apply);
+        startViewTransition.call(document, () => applyNewest());
         return;
       } catch {
         // Fall through to synchronous update when a transition cannot start.
