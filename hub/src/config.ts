@@ -9,6 +9,7 @@ import { parseMcpSettings, type McpSettings } from './mcp-settings.ts';
 import { parseMetricsSettings } from './metrics-settings.ts';
 import type { OperatorFileSetting } from './operator-texts.ts';
 import { parseOidcFile, type OidcSettings } from './oidc-settings.ts';
+import { ownBuild, type OwnBuild } from './own-build.ts';
 import { parsePasskeySettings, type PasskeySettings } from './passkey-settings.ts';
 import { readTelegramToken, TELEGRAM_API } from './telegram.ts';
 import { GALLERY_API, readGalleryKey, type GalleryAccountSettings } from './gallery-host.ts';
@@ -107,6 +108,8 @@ export interface HubConfig {
    * which /api/health names; null (or left out, as in a config made by hand) for a build without it.
    */
   revision?: string | null;
+  /** What the hub may say of its own build to another server (own-build.ts); left out in a config made by hand. */
+  ownBuild?: OwnBuild;
   /** WORKSPACE_MODE: `provisioned` (the default), `byo`, or `hybrid`. Optional for hand-built test configs. */
   workspaceMode?: WorkspaceMode;
   /**
@@ -365,6 +368,7 @@ export function loadConfig(
     uploadsLimitBytes: parseMegabytes('UPLOADS_LIMIT_MB', env.UPLOADS_LIMIT_MB, DEFAULT_UPLOADS_LIMIT_MB),
     registration,
     revision: parseRevision(env.REVISION),
+    ownBuild: ownBuild(env),
     workspaceMode,
     provisionerSocket,
     embedUrl: parseEmbedUrl(env.EMBED_URL),

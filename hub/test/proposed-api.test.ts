@@ -79,7 +79,7 @@ const propose = (at: Run, data: unknown, more: Record<string, unknown> = {}, run
 /** Proposes `data` for Alice's list over what it holds now, in a chat of `handle` that then ends. */
 async function proposed(data: unknown, handle = 'alice', more: Record<string, unknown> = {}): Promise<number> {
   const at = await chatRun(handle);
-  const base = world.hub.context.store.get('alice', 'todo')?.updatedAt ?? null;
+  const base = (await world.hub.context.store.get('alice', 'todo'))?.updatedAt ?? null;
   const res = await propose(at, data, { base, ...(handle === 'alice' ? {} : { widget: '@alice/todo' }), ...more });
   expect(res.status, res.text).toBe(201);
   await end(at.run, handle);
@@ -207,7 +207,7 @@ describe('who learns of one', () => {
     await put({ as: 'alice' }, items('Milk'));
     await proposed(items('Milk', 'marmalade'));
     expect(JSON.stringify(await list())).toContain('marmalade');
-    const { archive } = exportAccountArchive(world.hub.context.server!.db, world.hub.context.store, world.dataDir, 'alice', { withTokens: true, withLogins: true });
+    const { archive } = await exportAccountArchive(world.hub.context.server!.db, world.hub.context.store, world.dataDir, 'alice', { withTokens: true, withLogins: true });
     expect(JSON.stringify(archive)).not.toContain('marmalade');
     expect(JSON.stringify(archive)).not.toContain('plan.jpg');
     for (const res of [await world.api('GET', SHARED, { as: 'bob' }), await world.api('GET', '/api/shared', { as: 'bob' }), await world.api('GET', '/api/chat', { as: 'bob' })]) {

@@ -488,7 +488,7 @@ describe('taking', () => {
     const runner = await world.runner('bob');
     const events = await world.shell('bob');
     // Bob still has data of a widget "tally" that is gone: a copy never gets it.
-    world.hub.context.store.set('bob', 'tally', '{"old":true}');
+    await world.hub.context.store.write('bob', 'tally', '{"old":true}');
     const taken = await world.api('POST', `/api/library/${made.id}/take`, { as: 'bob', body: { as: null, version: made.version } });
     expect(taken.status).toBe(202);
     const trigger = await waitFor(() => runner.events.map((e) => e.data as Record<string, any>).find((t) => t?.type === 'library-take'));
@@ -501,8 +501,8 @@ describe('taking', () => {
     expect(outcome.data).toMatchObject({ id: trigger.id, ok: true, entry: made.id, widget: 'tally-2' });
     expect((await world.api<LibraryEntry>('GET', `/api/library/${made.id}`, { as: 'alice' })).body.taken).toBe(1);
     // The example is the gallery's preview only: the copy has no data, and the old widget's stays its own.
-    expect(world.hub.context.store.get('bob', 'tally-2')).toBeNull();
-    expect(JSON.parse(world.hub.context.store.get('bob', 'tally')!.json)).toEqual({ old: true });
+    expect(await world.hub.context.store.get('bob', 'tally-2')).toBeNull();
+    expect(JSON.parse((await world.hub.context.store.get('bob', 'tally'))!.json)).toEqual({ old: true });
   });
 
   it('another person\'s script is taken only once the page showed it; a starter and one\'s own need no such step', async () => {
@@ -571,7 +571,7 @@ describe('taking', () => {
     expect(offline.body.error.code).toBe('workspace_offline');
     // The runner's answer names a widget only for a take, and only a widget's name.
     expect((await world.api('POST', `/api/workspace/triggers/${trigger.id}/result`, { token: 'bob', body: { ok: true, widget: '../../etc' } })).status).toBe(200);
-    expect(world.hub.context.store.widgetsWithData('bob')).toEqual([]);
+    expect(await world.hub.context.store.widgetsWithData('bob')).toEqual([]);
   });
 });
 

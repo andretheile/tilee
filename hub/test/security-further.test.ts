@@ -401,9 +401,9 @@ describe('a workspace cannot fill the disk', () => {
     await upload(without(['a0']), ['draft']);
     clock += DAY + 1;
     await upload(without(['a0']), ['draft']);
-    expect(store.get('mallory', 'a0')).toBeNull();
-    expect(store.get('mallory', 'a1')?.json).toBe('{"n":1}');
-    expect(store.get('mallory', 'a2')?.json).toBe('{"n":1}');
+    expect(await store.get('mallory', 'a0')).toBeNull();
+    expect((await store.get('mallory', 'a1'))?.json).toBe('{"n":1}');
+    expect((await store.get('mallory', 'a2'))?.json).toBe('{"n":1}');
   });
 
   it('has a limit for all of a user\'s data; a write beyond it is 413 storage_full and says what to do, and making room works', async () => {
@@ -695,7 +695,7 @@ describe('a right is checked when it is used', () => {
       // Still signed in, so not 401 (which would show the sign-in page), but nothing was written.
       expect(slow.answer().split('\r\n')[0]).toBe('HTTP/1.1 403 Forbidden');
       expect(slow.answer()).toContain('"code":"not_acting"');
-      expect(hub.context.store.get('proj', 'notes')).toBeNull();
+      expect(await hub.context.store.get('proj', 'notes')).toBeNull();
       slow.socket.destroy();
     } finally {
       await hub.close();

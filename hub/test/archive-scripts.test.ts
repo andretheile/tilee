@@ -74,7 +74,7 @@ function accounts(m: Machine, ...handles: string[]): void {
 }
 
 /** A workspace as the image lays out its volumes, its database where board-db puts it (17/). */
-function workspace(m: Machine, handle: string, db: 'cluster' | 'none' | 'damaged' = 'cluster'): void {
+async function workspace(m: Machine, handle: string, db: 'cluster' | 'none' | 'damaged' = 'cluster'): Promise<void> {
   const v = (k: string) => m.vol(`board-ws-${handle}-${k}`);
   write(path.join(v('repo'), 'board.json'), '{"version":1}\n');
   write(path.join(v('repo'), 'widgets/runs/index.html'), `<p>runs of ${handle}</p>\n`);
@@ -91,12 +91,12 @@ function workspace(m: Machine, handle: string, db: 'cluster' | 'none' | 'damaged
   const db2 = openHubDb(m.hubData);
   const store = new DataStore(m.hubData);
   try {
-    store.write(handle, 'runs', '{"km":[5,10]}', { by: handle, allowed: () => true });
+    await store.write(handle, 'runs', '{"km":[5,10]}', { by: handle });
     const secrets = new SecretReports(db2);
     secrets.setMarked(handle, true);
     secrets.report(handle, [{ name: 'API_KEY', updatedAt: '2026-12-01T12:00:00.000Z' }], { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, true);
   } finally {
-    store.close();
+    await store.close();
     db2.close();
   }
 }
@@ -130,7 +130,7 @@ describe('scripts/export-workspace', () => {
   it('takes the database where board-db keeps it (17/), by its own server, after the workspace was stopped; starts it again', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice');
-    workspace(m, 'alice');
+    await workspace(m, 'alice');
     const out = path.join(m.root, 'alice.tar');
     const r = run(m, 'export-workspace', ['alice', out]);
     expect(r.status, r.out).toBe(0);
@@ -164,7 +164,7 @@ describe('scripts/export-workspace', () => {
   it('--live dumps the running database with each project\'s schema board-db names, and the manifest says so', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice');
-    workspace(m, 'alice');
+    await workspace(m, 'alice');
     m.setState({ projectSchemas: ['coach', 'sleep_log'] });
     const out = path.join(m.root, 'alice.tar');
     const r = run(m, 'export-workspace', ['alice', out, '--live']);
@@ -178,7 +178,7 @@ describe('scripts/export-workspace', () => {
   it('a database volume that holds something but no cluster stops the export; it is never "none yet"', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice');
-    workspace(m, 'alice', 'damaged');
+    await workspace(m, 'alice', 'damaged');
     const out = path.join(m.root, 'alice.tar');
     const r = run(m, 'export-workspace', ['alice', out]);
     expect(r.status).toBe(1);
@@ -191,7 +191,7 @@ describe('scripts/export-workspace', () => {
   it('a workspace that sleeps is taken as it lies, not started', async () => {
     const m = await machine({ 'board-ws-alice': { running: false } });
     accounts(m, 'alice');
-    workspace(m, 'alice', 'none');
+    await workspace(m, 'alice', 'none');
     const out = path.join(m.root, 'alice.tar');
     const r = run(m, 'export-workspace', ['alice', out]);
     expect(r.status, r.out).toBe(0);
@@ -204,7 +204,7 @@ describe('scripts/export-workspace', () => {
   it('without --encrypt: no home at all, no secret value, no token, no sign-in; it names what it lacks and that the person\'s own files may hold secrets', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice');
-    workspace(m, 'alice');
+    await workspace(m, 'alice');
     for (const [p, text] of [['work/.npmrc', '//registry/:_authToken=npm_x\n'], ['work/.aws/credentials', '[default]\nk=v\n'], ['script/.garminconnect/oauth2_token.json', '{}']] as const) write(m.vol(`board-ws-alice-home/${p}`), text);
     const out = path.join(m.root, 'alice.tar');
     expect(run(m, 'export-workspace', ['alice', out, '--with-logins']).out).toMatch(/--with-logins needs --encrypt/);
@@ -223,7 +223,7 @@ describe('scripts/export-workspace', () => {
   it('with --encrypt and --with-logins: the passphrase from standard input as typed, never an argument; the archive in age\'s format, the secret and the login inside', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice');
-    workspace(m, 'alice');
+    await workspace(m, 'alice');
     const out = path.join(m.root, 'alice.tar');
     const r = run(m, 'export-workspace', ['alice', out, '--encrypt', '--with-logins'], ` ${PASSPHRASE} \n`);
     expect(r.status, r.out).toBe(0);
@@ -253,7 +253,7 @@ describe('scripts/export-workspace', () => {
   it('an account whose board lives on the hub has no workspace to export, and says so; one whose hub board waits to be handed over is not exported until that ended', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice', 'carol');
-    workspace(m, 'alice', 'none');
+    await workspace(m, 'alice', 'none');
     const db = openHubDb(m.hubData);
     db.prepare("UPDATE users SET workspace_mode = 'hub' WHERE id = 'carol'").run();
     db.prepare("UPDATE users SET board_handover = ? WHERE id = 'alice'").run('cd'.repeat(20));
@@ -274,7 +274,7 @@ describe('scripts/export-workspace', () => {
   it('the staging folder must be the administrator\'s alone', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice');
-    workspace(m, 'alice');
+    await workspace(m, 'alice');
     fs.chmodSync(path.join(m.root, 'staging'), 0o777);
     const r = run(m, 'export-workspace', ['alice', path.join(m.root, 'alice.tar')]);
     expect(r.status).toBe(1);
@@ -294,7 +294,7 @@ describe('scripts/import-workspace', () => {
   it('always names its target; shows what the archive is and what the target is; changes nothing until the handle is typed', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice', 'victim');
-    workspace(m, 'alice', 'none');
+    await workspace(m, 'alice', 'none');
     const archive = await aliceArchive(m);
     expect(run(m, 'import-workspace', [archive]).out).toMatch(/an import always names its target: .*--as <handle>/);
     expect(run(m, 'import-workspace', [archive, '--as', 'victim', '--yes']).out).toMatch(/--yes is not taken/);
@@ -317,7 +317,7 @@ describe('scripts/import-workspace', () => {
   it('refuses an archive whose manifest and hub rows name different accounts, before anything changes', async () => {
     const m = await machine({ 'board-ws-mallory': { running: true } });
     accounts(m, 'mallory', 'victim');
-    workspace(m, 'mallory', 'none');
+    await workspace(m, 'mallory', 'none');
     const out = path.join(m.root, 'mallory.tar');
     expect(run(m, 'export-workspace', ['mallory', out]).status).toBe(0);
     // The manifest is changed to name "victim", and the archive packed again with its checksums (and without a MAC).
@@ -339,7 +339,7 @@ describe('scripts/import-workspace', () => {
   it('an archive whose database holds projects\' schemas is taken, also into an account without those projects; the person is told what comes back and what does not', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice', 'bob');
-    workspace(m, 'alice');
+    await workspace(m, 'alice');
     const archive = await aliceArchive(m);
     m.setState({ dumpSchemas: ['coach', 'sleep_log'] });
     const moved = run(m, 'import-workspace', [archive, '--as', 'bob', '--check-only']);
@@ -377,12 +377,12 @@ describe('scripts/import-workspace', () => {
   it('--check-only makes every check and shows everything, and changes nothing; the data limit is one of them', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice', 'bob');
-    workspace(m, 'alice', 'none');
+    await workspace(m, 'alice', 'none');
     const store = new DataStore(m.hubData);
     try {
-      for (const w of ['big-a', 'big-b']) store.write('alice', w, JSON.stringify({ pad: 'x'.repeat(700 * 1024) }), { by: 'alice', allowed: () => true });
+      for (const w of ['big-a', 'big-b']) await store.write('alice', w, JSON.stringify({ pad: 'x'.repeat(700 * 1024) }), { by: 'alice' });
     } finally {
-      store.close();
+      await store.close();
     }
     const archive = await aliceArchive(m);
     const before = calls(m).length;
@@ -400,7 +400,7 @@ describe('scripts/import-workspace', () => {
   it('into an account without a workspace: every part in its volume, a new token, the hub\'s rows last', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice', 'bob');
-    workspace(m, 'alice', 'none');
+    await workspace(m, 'alice', 'none');
     const archive = await aliceArchive(m, ['--encrypt', '--with-logins'], `${PASSPHRASE}\n`);
     const wrong = run(m, 'import-workspace', [archive, '--as', 'bob'], 'not the passphrase at all\nbob\n');
     expect(wrong.out).toMatch(/the archive could not be opened: the passphrase is wrong, or the archive was changed, cut off or damaged; nothing was changed/);
@@ -418,9 +418,9 @@ describe('scripts/import-workspace', () => {
     expect(rows).toBeGreaterThan(start);
     const store = new DataStore(m.hubData);
     try {
-      expect(store.get('bob', 'runs')?.json).toBe('{"km":[5,10]}');
+      expect((await store.get('bob', 'runs'))?.json).toBe('{"km":[5,10]}');
     } finally {
-      store.close();
+      await store.close();
     }
     expect(heldNow(m.hubData, 'bob')).toBeNull();
     expect(r.out.trim().split('\n').at(-1)).toBe('Imported the archive of "alice" into "bob".');
@@ -429,7 +429,7 @@ describe('scripts/import-workspace', () => {
   it('the opened copy of an encrypted archive is not encrypted: its home is refused, whatever its manifest says', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice', 'bob');
-    workspace(m, 'alice', 'none');
+    await workspace(m, 'alice', 'none');
     const archive = await aliceArchive(m, ['--encrypt', '--with-logins'], `${PASSPHRASE}\n`);
     const clear = opened(m, archive, PASSPHRASE);
     const r = run(m, 'import-workspace', [clear, '--as', 'bob'], 'bob\n');
@@ -442,7 +442,7 @@ describe('scripts/import-workspace', () => {
   it('a failure after the first change leaves the account as it was: no volumes, no rows, and the last sentence says so', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice', 'victim');
-    workspace(m, 'alice', 'none');
+    await workspace(m, 'alice', 'none');
     const archive = await aliceArchive(m);
     m.setState({ networkCreateFails: true });
     const r = run(m, 'import-workspace', [archive, '--as', 'victim'], 'victim\n');
@@ -465,8 +465,8 @@ describe('scripts/import-workspace', () => {
   it('--replace keeps what it replaces aside and puts it back when the new one does not come up; only the administrator\'s --replace is passed on', async () => {
     const m = await machine({ 'board-ws-alice': { running: true }, 'board-ws-bob': { running: true } }, { 'board-ws-bob': {} });
     accounts(m, 'alice', 'bob');
-    workspace(m, 'alice', 'none');
-    workspace(m, 'bob', 'none');
+    await workspace(m, 'alice', 'none');
+    await workspace(m, 'bob', 'none');
     write(m.vol('board-ws-bob-files/precious.txt'), 'only bob has this');
     const archive = await aliceArchive(m);
     expect(run(m, 'import-workspace', [archive, '--as', 'bob'], 'bob\n').out).toMatch(/"bob" has a workspace on this server and data on the hub, which an import would replace; give --replace/);
@@ -489,8 +489,8 @@ describe('scripts/import-workspace', () => {
   it('a volume kept aside by an earlier import stops the next one before anything changes, and the workspace stays as it is', async () => {
     const m = await machine({ 'board-ws-alice': { running: true }, 'board-ws-bob': { running: true } }, { 'board-ws-bob': {} });
     accounts(m, 'alice', 'bob');
-    workspace(m, 'alice', 'none');
-    workspace(m, 'bob', 'none');
+    await workspace(m, 'alice', 'none');
+    await workspace(m, 'bob', 'none');
     const archive = await aliceArchive(m);
     fs.mkdirSync(m.vol('board-aside-bob-repo'));
     const r = run(m, 'import-workspace', [archive, '--as', 'bob', '--replace'], 'bob\n');
@@ -506,8 +506,8 @@ describe('scripts/import-workspace', () => {
   it('a copy aside that fails half-way (a full disk) leaves every original untouched, removes its copies, and starts the workspace again', async () => {
     const m = await machine({ 'board-ws-alice': { running: true }, 'board-ws-bob': { running: true } }, { 'board-ws-bob': {} });
     accounts(m, 'alice', 'bob');
-    workspace(m, 'alice', 'none');
-    workspace(m, 'bob', 'none');
+    await workspace(m, 'alice', 'none');
+    await workspace(m, 'bob', 'none');
     const archive = await aliceArchive(m);
     m.setState({ failCopyTo: 'board-aside-bob-home' });
     const r = run(m, 'import-workspace', [archive, '--as', 'bob', '--replace'], 'bob\n');
@@ -526,8 +526,8 @@ describe('scripts/import-workspace', () => {
     const labelled = { labels: { 'board.provisioned': 'main', 'board.workspace': 'bob' } };
     const m = await machine({ 'board-ws-alice': { running: true }, 'board-ws-bob': { running: true, ...labelled } }, { 'board-ws-bob': labelled });
     accounts(m, 'alice', 'bob');
-    workspace(m, 'alice', 'none');
-    workspace(m, 'bob', 'none');
+    await workspace(m, 'alice', 'none');
+    await workspace(m, 'bob', 'none');
     const st = m.state();
     for (const k of ['repo', 'home', 'db', 'files']) st.volumeLabels[`board-ws-bob-${k}`] = labelled.labels;
     m.setState({ volumeLabels: st.volumeLabels });
@@ -548,7 +548,7 @@ describe('scripts/import-workspace', () => {
   it('a database is put back before anything of the workspace runs: when that fails, its runner never started and the hub heard nothing of it', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice', 'victim');
-    workspace(m, 'alice', 'cluster');
+    await workspace(m, 'alice', 'cluster');
     const archive = await aliceArchive(m);
     expect(Object.keys(manifestOf(archive).parts)).toContain('database.dump');
     const before = calls(m).length;
@@ -571,7 +571,7 @@ describe('scripts/import-workspace', () => {
   it('a second Ctrl-C does not cut off the putting back: it says so, and the last sentence is true', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice', 'victim');
-    workspace(m, 'alice', 'none');
+    await workspace(m, 'alice', 'none');
     const archive = await aliceArchive(m);
     m.setState({ networkCreateFails: true, slowVolumeRm: 2 });
     const before = m.log().length;
@@ -597,8 +597,8 @@ describe('scripts/import-workspace', () => {
   it('interrupted between a step and its mark (the old workspace stopped), the last sentence is still true and the workspace runs again', async () => {
     const m = await machine({ 'board-ws-alice': { running: true }, 'board-ws-bob': { running: true } }, { 'board-ws-bob': {} });
     accounts(m, 'alice', 'bob');
-    workspace(m, 'alice', 'none');
-    workspace(m, 'bob', 'none');
+    await workspace(m, 'alice', 'none');
+    await workspace(m, 'bob', 'none');
     const archive = await aliceArchive(m);
     m.setState({ slowStop: 2 });
     const before = m.log().length;
@@ -618,7 +618,7 @@ describe('scripts/import-workspace', () => {
   it('the staging folders of runs that were killed are listed by --aside and removed by the next run, with what they had begun to write; a run that is still going keeps its own', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice');
-    workspace(m, 'alice', 'none');
+    await workspace(m, 'alice', 'none');
     const staging = path.join(m.root, 'staging');
     const gone = path.join(staging, 'import-gonegone');
     write(path.join(gone, 'x/hub.json'), '{"the":"clear rows of somebody"}');
@@ -647,7 +647,7 @@ describe('scripts/import-workspace', () => {
   it('what the hub answers is shown without what a terminal would act on', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice', 'bob');
-    workspace(m, 'alice', 'none');
+    await workspace(m, 'alice', 'none');
     const out = await aliceArchive(m);
     // Two lists of one name, which carries a CSI and a direction override: the hub refuses it, naming it.
     const dir = fs.mkdtempSync(path.join(m.root, 'repack-'));
@@ -672,7 +672,7 @@ describe('scripts/import-workspace', () => {
   it('into an account whose hub board waits to be handed over: refused before anything changes, with how to end the wait', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice', 'bob');
-    workspace(m, 'alice', 'none');
+    await workspace(m, 'alice', 'none');
     const archive = await aliceArchive(m);
     const db = openHubDb(m.hubData);
     db.prepare("UPDATE users SET board_handover = ? WHERE id = 'bob'").run('ef'.repeat(20));
@@ -687,8 +687,8 @@ describe('scripts/import-workspace', () => {
   it('a restore over a workspace with a database, from an archive without one: that database goes with the replaced workspace, and the account has none until its first need', async () => {
     const m = await machine({ 'board-ws-alice': { running: true }, 'board-ws-bob': { running: true } }, { 'board-ws-bob': {} });
     accounts(m, 'alice', 'bob');
-    workspace(m, 'alice', 'none');
-    workspace(m, 'bob', 'cluster');
+    await workspace(m, 'alice', 'none');
+    await workspace(m, 'bob', 'cluster');
     const archive = await aliceArchive(m);
     expect(Object.keys(manifestOf(archive).parts)).not.toContain('database.dump');
     const r = run(m, 'import-workspace', [archive, '--as', 'bob', '--replace'], 'bob\n');
@@ -704,8 +704,8 @@ describe('scripts/import-workspace', () => {
   it('what stays on this server with an account (given files, a tile\'s people) is named by the export as not in the archive, and a move says that the replaced workspace\'s go', async () => {
     const m = await machine({ 'board-ws-alice': { running: true }, 'board-ws-bob': { running: true } }, { 'board-ws-bob': {} });
     accounts(m, 'alice', 'bob');
-    workspace(m, 'alice', 'none');
-    workspace(m, 'bob', 'none');
+    await workspace(m, 'alice', 'none');
+    await workspace(m, 'bob', 'none');
     const db = openHubDb(m.hubData);
     for (const [user, id] of [['alice', 'a'.repeat(24)], ['bob', 'b'.repeat(24)]] as [string, string][]) {
       db.prepare("INSERT INTO given_files (id, user_id, kind, name, size, picture, type, widget, pic_key, created_at) VALUES (?, ?, 'widget', 'map.png', 3, 1, 'image/png', 'runs', 'map', 1)").run(id, user);
@@ -732,7 +732,7 @@ describe('scripts/import-workspace', () => {
   it('into an account whose workspace is on the person\'s own machine: refused, nothing overwritten, no token replaced', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice', 'bob');
-    workspace(m, 'alice', 'none');
+    await workspace(m, 'alice', 'none');
     const archive = await aliceArchive(m);
     const db = openHubDb(m.hubData);
     db.prepare("UPDATE users SET workspace_mode = 'byo' WHERE id = 'bob'").run();
@@ -749,7 +749,7 @@ describe('the hold, for everything that changes a workspace', () => {
   it('add-workspace, remove-workspace and restore-database refuse a held workspace with the reason; its holder passes', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } }, { 'board-ws-alice': {} });
     accounts(m, 'alice');
-    workspace(m, 'alice', 'none');
+    await workspace(m, 'alice', 'none');
     const db = openHubDb(m.hubData);
     db.close();
     const held = spawnSync(process.execPath, [path.join(ROOT, 'hub/src/admin.ts'), 'hold', 'alice', '--owner', 'the-export-of-alice-1', '--why', 'export'], { env: { ...m.env, DATA_DIR: m.hubData, MODE: 'server' }, encoding: 'utf8' });
@@ -830,7 +830,7 @@ describe('the hold, for everything that changes a workspace', () => {
   it('remove-workspace --delete-volumes takes what an import kept aside with the workspace', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } }, { 'board-ws-alice': {} });
     accounts(m, 'alice');
-    workspace(m, 'alice', 'none');
+    await workspace(m, 'alice', 'none');
     fs.mkdirSync(m.vol('board-aside-alice-home'));
     const r = run(m, 'remove-workspace', ['alice', '--delete-volumes', '--no-dump', '--yes']);
     expect(r.status, r.out).toBe(0);

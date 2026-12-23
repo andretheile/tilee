@@ -80,7 +80,7 @@ flowchart LR
 
 ## Try it on your computer
 
-This is a board of its own, without an account or Docker. You need macOS or Linux, Node.js 22.22 or later, [pnpm](https://pnpm.io/) 10 and git. In a copy of this repository:
+This is a board of its own, without an account or Docker. You need macOS or Linux, Node.js 22.22 or later, [pnpm](https://pnpm.io/) 10, [Rust](https://rustup.rs) and git. In a copy of this repository:
 
 ```sh
 pnpm install
@@ -121,7 +121,7 @@ docker build -f docker/workspace.Dockerfile -t board-workspace .
 scripts/up               # builds and starts the hub behind Caddy, and waits until it is healthy
 ```
 
-Always start and update the hub with `scripts/up`, not with `docker compose up`, which leaves the workspaces unable to reach it. [`docker/README.md`](docker/README.md) goes on from here: the first account, who may sign up, an existing Traefik, mail, Telegram, updates and backups.
+Always start and update the hub with `scripts/up`, not with `docker compose up`, which leaves the workspaces unable to reach it. Instead of building the hub, you can run the [signed image of a release](docker/README.md#official-builds) (after version 0.5.0). [`docker/README.md`](docker/README.md) goes on from here: the first account, who may sign up, an existing Traefik, mail, Telegram, updates and backups.
 
 ### What it needs
 

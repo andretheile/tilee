@@ -38,14 +38,8 @@ export interface ShownCopy {
   words: string;
 }
 
-const COPY = 'SELECT entry, sha, notes_set AS "set", page, words FROM shown_notes';
-
-export function oneCopy(db: DatabaseSync, entry: string, sha: string): ShownCopy | null {
-  return (db.prepare(`${COPY} WHERE entry = ? AND sha = ?`).get(entry, sha) as unknown as ShownCopy | undefined) ?? null;
-}
-
 export function allCopies(db: DatabaseSync): ShownCopy[] {
-  return db.prepare(`${COPY} ORDER BY rowid`).all() as unknown as ShownCopy[];
+  return db.prepare('SELECT entry, sha, notes_set AS "set", page, words FROM shown_notes ORDER BY rowid').all() as unknown as ShownCopy[];
 }
 
 export function keepCopies(db: DatabaseSync, copies: readonly ShownCopy[]): void {

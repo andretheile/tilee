@@ -176,7 +176,7 @@ describe('a tile that knows its people on a board that lives on the hub', () => 
     expect((await answer(w, 'bob', 'yes')).status).toBe(200);
     expect((await w.api('PUT', `/api/people/alice/${NAME}/marks`, { as: 'bob', body: { key: 'bins' } })).status).toBe(200);
     expect((await w.api('PUT', `/api/shared/alice/${NAME}/data`, { as: 'bob', body: { items: ['bins'] } })).status).toBe(200);
-    expect(w.hub.context.store.get('alice', NAME)?.by).toBe('bob');
+    expect((await w.hub.context.store.get('alice', NAME))?.by).toBe('bob');
     return list;
   }
 
@@ -197,8 +197,8 @@ describe('a tile that knows its people on a board that lives on the hub', () => 
     expect(server(world).people.switched('alice', NAME)).toBeNull();
     expect(server(world).people.answersOf('bob')).toEqual([]);
     // Its data stays 7 days, without Bob's name.
-    expect(world.hub.context.store.get('alice', NAME)?.json).toContain('bins');
-    expect(world.hub.context.store.get('alice', NAME)?.by).toBeNull();
+    expect((await world.hub.context.store.get('alice', NAME))?.json).toContain('bins');
+    expect((await world.hub.context.store.get('alice', NAME))?.by).toBeNull();
     const history = (await world.api('GET', '/api/history', { as: 'alice' })).body;
     expect((await world.api('POST', `/api/widgets/${NAME}/history/restore`, { as: 'alice', body: { sha: history.removedWidgets[NAME].removed } })).status).toBe(202);
     expect(server(world).people.switched('alice', NAME)).toBeNull();
@@ -217,10 +217,10 @@ describe('a tile that knows its people on a board that lives on the hub', () => 
     expect((await world.api('PUT', '/api/theme', { as: 'alice', body: theme })).status).toBe(202);
     expect((await world.api('POST', '/api/history/restore', { as: 'alice', body: { sha: taken!.sha } })).status).toBe(202);
     expect(server(world).people.switched('alice', NAME)?.author).toBe(`starter:${STARTER}`);
-    expect(world.hub.context.store.get('alice', NAME)?.by).toBe('bob');
+    expect((await world.hub.context.store.get('alice', NAME))?.by).toBe('bob');
     expect((await world.api('POST', '/api/history/restore', { as: 'alice', body: { sha: initial!.sha } })).status).toBe(202);
     expect(server(world).people.switched('alice', NAME)).toBeNull();
-    expect(world.hub.context.store.get('alice', NAME)?.by).toBeNull();
+    expect((await world.hub.context.store.get('alice', NAME))?.by).toBeNull();
   });
 });
 

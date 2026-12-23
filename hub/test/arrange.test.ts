@@ -263,12 +263,12 @@ describe('today\'s order goes', () => {
   it('when an archive is imported over the board, and an export holds none', async () => {
     await arranged();
     const store = world.hub.context.store;
-    const exported = store.exportUserData('alice');
+    const exported = await store.exportUserData('alice');
     expect(Object.keys(exported).sort()).toEqual(['nowZone', 'widgets']);
     expect(JSON.stringify(exported)).not.toContain('folder:home');
-    store.importUserData('alice', exported);
+    await store.importUserData('alice', exported);
     expect((await board()).arranged).toBeUndefined();
-    expect(store.getArranged('alice')).toBeNull();
+    expect((await store.today('alice')).order).toBeNull();
   });
 });
 

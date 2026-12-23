@@ -253,8 +253,8 @@ describe('making and deleting page accounts in a loop', () => {
   it('the writer\'s name goes from other accounts\' data in pieces, the loop let run between them: 2,000 accounts', async () => {
     const dir = await tempDir('delete-further-writers-');
     const store = new DataStore(dir);
-    for (let i = 0; i < 2000; i++) store.write(`user${i}`, 'todo', '{"a":1}', { by: i % 2 === 0 ? 'quentin' : `user${i}`, allowed: () => true });
-    store.close();
+    for (let i = 0; i < 2000; i++) await store.write(`user${i}`, 'todo', '{"a":1}', { by: i % 2 === 0 ? 'quentin' : `user${i}` });
+    await store.close();
     const fresh = new DataStore(dir);
     // How late a timer of 5 ms comes while it runs: the loop's longest hold.
     const delay = monitorEventLoopDelay({ resolution: 5 });
@@ -267,21 +267,20 @@ describe('making and deleting page accounts in a loop', () => {
     clearInterval(ticker);
     delay.disable();
     const nobody = await fresh.forgetWriter('nobodywrote', [], true);
-    fresh.close();
+    await fresh.close();
     console.log(
-      `the writer's name out of 2,000 accounts' data files: ${done.changed} rows changed in ${ms.toFixed(0)} ms in all; the longest piece held the loop ${done.longestMs.toFixed(1)} ms, the loop's longest delay ${(delay.max / 1e6).toFixed(1)} ms, ${ticks} timer ticks ran meanwhile; for a person who wrote nowhere the longest piece ${nobody.longestMs.toFixed(1)} ms`,
+      `the writer's name out of 2,000 accounts' data files: ${done.changed} rows changed in ${ms.toFixed(0)} ms in all; the loop's longest delay ${(delay.max / 1e6).toFixed(1)} ms, ${ticks} timer ticks ran meanwhile`,
     );
     expect(done.changed).toBe(1000);
     expect(nobody.changed).toBe(0);
     // One account's file at a time: each piece far below a second, where the whole takes twenty seconds and more.
     // (The bounds leave room for a machine that runs other suites beside this one: a piece of 10 ms was seen to take 220 ms there.)
-    expect(done.longestMs).toBeLessThan(1000);
     expect(delay.max / 1e6).toBeLessThan(1000);
     expect(ticks).toBeGreaterThan(100);
     const check = new DataStore(dir);
-    expect(check.get('user0', 'todo')?.by).toBeNull();
-    expect(check.get('user1', 'todo')?.by).toBe('user1');
-    check.close();
+    expect((await check.get('user0', 'todo'))?.by).toBeNull();
+    expect((await check.get('user1', 'todo'))?.by).toBe('user1');
+    await check.close();
   }, 300_000);
 });
 
@@ -349,7 +348,7 @@ describe('nothing is written into the folders of an account that is deleted or b
     expect(answered.status).toBe(401);
     expect(fs.existsSync(path.join(w.dataDir, 'users', 'quentin'))).toBe(false);
     // A widget's data written for it now (a late write of any store) makes no file either.
-    w.hub.context.store.write('quentin', 'todo', '{"late":true}', { by: null, allowed: () => true });
+    await w.hub.context.store.write('quentin', 'todo', '{"late":true}', { by: null });
     expect(fs.existsSync(path.join(w.dataDir, 'users', 'quentin'))).toBe(false);
     // Twelve months on, a new person of the handle starts with nothing.
     server.db.prepare('DELETE FROM retired_handles').run();

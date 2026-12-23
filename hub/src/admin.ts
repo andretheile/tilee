@@ -1,6 +1,6 @@
 // Entry point of the admin CLI: `node hub/dist/admin.js <command>`, or `pnpm hub:admin <command>`.
 
-import { runAdmin, runDeleteAccount, runEndHandover, runGcSnapshotsCommand, runMailTest, runRemovePasskeys, runSleepCommand } from './admin-commands.ts';
+import { ARCHIVE_COMMANDS, runAdmin, runArchiveCommand, runDeleteAccount, runEndHandover, runGcSnapshotsCommand, runMailTest, runRemovePasskeys, runSleepCommand } from './admin-commands.ts';
 import { loadConfig } from './config.ts';
 
 let config;
@@ -17,7 +17,7 @@ const io = {
 };
 // `mail-test` talks to the relay, so it waits, and so does `remove-passkeys`, which tells the person by
 // mail. `sleep` and `wake` wait for the running hub's answer. `end-handover` reads the board the hub
-// held from its files. `delete-account` asks for the handle again and waits for the running hub to carry
+// held from its files, and the commands on an archive wait for what the tiles hold. `delete-account` asks for the handle again and waits for the running hub to carry
 // the deletion out.
 process.exitCode =
   args[0] === 'mail-test'
@@ -32,4 +32,6 @@ process.exitCode =
             ? await runGcSnapshotsCommand(args.slice(1), config, io)
             : args[0] === 'delete-account'
               ? await runDeleteAccount(args.slice(1), config, io)
-              : runAdmin(args, config, io);
+              : ARCHIVE_COMMANDS.includes(args[0] ?? '')
+                ? await runArchiveCommand(args, config, io)
+                : runAdmin(args, config, io);

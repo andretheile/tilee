@@ -17,6 +17,7 @@ import { RateLimiter } from './limiter.ts';
 import { boardNowLines } from './now.ts';
 import { finishLine, putLineOff, unfinishLine } from './now-done.ts';
 import { audienceViewers, sharedWidget } from './shares.ts';
+import type { TodayTexts } from './store.ts';
 import {
   manifestTitle,
   allPinnedWidgets,
@@ -57,10 +58,10 @@ function tileLinesChanged(ctx: HubContext, owner: string, widget: string): void 
  * forecast) is not left standing when the data could not be fetched again. `changed` is what a
  * report of the scripts' runs changed.
  */
-export function forgetLinesOfFailedRefreshes(ctx: HubContext, owner: string, changed: Readonly<Record<string, RefreshStatus>>): void {
+export async function forgetLinesOfFailedRefreshes(ctx: HubContext, owner: string, changed: Readonly<Record<string, RefreshStatus>>): Promise<void> {
   const failed = Object.entries(changed).filter(([, status]) => status.ok === false).map(([widget]) => widget);
   if (failed.length === 0) return;
-  for (const widget of ctx.tileLines.forget(owner, failed)) tileLinesChanged(ctx, owner, widget);
+  for (const widget of await ctx.tileLines.forget(owner, failed)) tileLinesChanged(ctx, owner, widget);
 }
 
 const nowSchema = z.object({
@@ -134,11 +135,11 @@ export interface TodayTile {
  * The lines of the tiles on the user's working board as the user sees them in Today, the hidden ones
  * marked (boardNowLines): their own tiles' and those of the shared tiles the hub shows them, with the
  * owner's name, and nothing else; the tiles on that board, own and shared, by widget; and whether
- * the board is known (`known`: a snapshot is there). What a run
+ * the board is known (`known`: a snapshot is there); and the texts it was read from. What a run
  * reads with `bin/board now`, and what the hub sends to the phone (line-tells.ts); it forgets nothing
  * but lines whose time is over.
  */
-export async function todayOf(ctx: HubContext, user: string): Promise<{ lines: NowRead['lines']; tiles: Map<string, TodayTile>; known: boolean }> {
+export async function todayOf(ctx: HubContext, user: string): Promise<{ texts: TodayTexts; lines: NowRead['lines']; tiles: Map<string, TodayTile>; known: boolean }> {
   const { board, widgets, problems } = await ctx.boards.load(user, 'draft');
   const shown = new Map<string, ShareAccess>(Object.keys(widgets).map((widget) => [widget, 'edit']));
   const tiles = new Map<string, TodayTile>();
@@ -157,12 +158,13 @@ export async function todayOf(ctx: HubContext, user: string): Promise<{ lines: N
     shown.set(widget, target.access);
     tiles.set(widget, { title: manifestTitle(target.manifest, lang), owner: target.owner.name });
   }
-  const lines = boardNowLines(ctx, user, board.pinned, (widget) => shown.get(widget) ?? null, false).map((line) => {
+  const texts = await ctx.store.today(user);
+  const lines = (await boardNowLines(ctx, user, texts, board.pinned, (widget) => shown.get(widget) ?? null, false)).map((line) => {
     const owner = tiles.get(line.widget)?.owner;
     return owner === undefined ? line : { ...line, owner };
   });
   // Without a snapshot yet the board is empty for now, not without tiles.
-  return { lines, tiles, known: !problems.some((p) => p.message === NO_SNAPSHOT_MESSAGE) };
+  return { texts, lines, tiles, known: !problems.some((p) => p.message === NO_SNAPSHOT_MESSAGE) };
 }
 
 /**
@@ -179,7 +181,8 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
   const changed = (user: string) => bus.publish(user, { event: 'now', data: {} });
   app.get('/api/now', async (c) => {
     const user = c.get('user');
-    return c.json({ entries: nowZone.list(user), note: nowZone.note(user), lines: asRead((await todayOf(ctx, user)).lines) } satisfies NowRead);
+    const { texts, lines } = await todayOf(ctx, user);
+    return c.json({ entries: nowZone.list(texts), note: nowZone.note(texts), lines: asRead(lines) } satisfies NowRead);
   });
 
   // The assistant's note at the top of Today (bin/board now note, now remove-note): written by a run
@@ -200,18 +203,18 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
       const body = await readBody(c, z.unknown());
       if (body instanceof Response) return body;
       const user = c.get('user');
-      const note = nowZone.setNote(user, body, by);
+      const note = await nowZone.setNote(user, body, by);
       if ('error' in note) return apiError(c, 400, 'invalid_note', note.error);
       changed(user);
       return c.json({ note });
     },
   );
-  app.delete('/api/now-note', (c) => {
+  app.delete('/api/now-note', async (c) => {
     const auth = c.get('auth');
     const person = auth === 'session' || (!ctx.server && c.req.header('origin') === ctx.config.publicOrigin);
     if (!person && !assistantRun(c)) return apiError(c, 403, 'assistant_only', 'the note is taken away by the person, or by a run of the assistant');
     const user = c.get('user');
-    if (!nowZone.removeNote(user)) return apiError(c, 404, 'no_note', 'there is no note in Today');
+    if (!(await nowZone.removeNote(user))) return apiError(c, 404, 'no_note', 'there is no note in Today');
     changed(user);
     return c.json({});
   });
@@ -228,7 +231,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
           return apiError(c, 404, 'unknown_widget', `there is no widget "${widget}" in the workspace (widgets/${widget}/)`);
         }
       }
-      const result = nowZone.replace(
+      const result = await nowZone.replace(
         user,
         body.entries.map((e) => ({ widget: e.widget, reason: e.reason ?? '', until: e.until })),
         actorOf(c, ctx),
@@ -271,7 +274,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     const widget = await lineWidget(c, body.widget);
     if (widget instanceof Response) return widget;
     const user = c.get('user');
-    const result = nowLines.set(user, widget, body.lines, LINES_CLOCK_GRACE_MS);
+    const result = await nowLines.set(user, widget, body.lines, LINES_CLOCK_GRACE_MS);
     if ('error' in result) return apiError(c, 400, 'invalid_lines', result.error);
     if (result.changed) {
       ctx.server?.lineTells.said(user, widget);
@@ -291,11 +294,11 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!WIDGET_NAME_PATTERN.test(body.widget) && !WIDGET_REF_PATTERN.test(body.widget)) {
       return apiError(c, 400, 'invalid_widget_name', 'widget must be a widget name or a shared widget such as "@alex/shopping"');
     }
-    const fromPage = nowLines.dismiss(user, body.widget, body.text);
+    const fromPage = await nowLines.dismiss(user, body.widget, body.text);
     // The script's lines are kept in the owner's file: written there only while the tile is shared with the person.
     const ref = parseWidgetRef(body.widget);
     const owner = ref ? (ref.owner !== user && (await sharedWidget(ctx, user, ref.owner, ref.name)) !== null ? ref.owner : null) : user;
-    const fromScript = owner !== null && ctx.tileLines.dismiss(owner, ref ? ref.name : body.widget, user, body.text);
+    const fromScript = owner !== null && (await ctx.tileLines.dismiss(owner, ref ? ref.name : body.widget, user, body.text));
     const fromRule = ctx.server?.fits.hide(user, body.widget, body.text) ?? false;
     if (!fromPage && !fromScript && !fromRule) return apiError(c, 404, 'not_in_now', `"${body.widget}" has no such line in Now`);
     changed(user);
@@ -308,7 +311,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
   const lineField = z.object({ widget: widgetField, text: z.string({ error: 'text is the line' }).max(NOW_LINE_TEXT_MAX * 4) });
   const pressed = async <T>(c: Context<Env>, schema: z.ZodType<T>): Promise<T | Response> => notFromPage(c) ?? (await readBody(c, schema));
   const presser = (c: Context<Env>): ItemWriter => ({ person: c.get('user'), writer: writerOfRequest(c), signedIn: () => c.get('stillAuthorized')() });
-  const notChanged = (c: Context<Env>, reason: NotChanged | 'no_line' | 'not_kept' | 'owner_full'): Response => {
+  const notChanged = async (c: Context<Env>, reason: NotChanged | 'no_line' | 'not_kept' | 'owner_full'): Promise<Response> => {
     switch (reason) {
       case 'ended':
         return authEnded(ctx, c);
@@ -321,7 +324,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
       case 'read_only':
         return apiError(c, 403, 'read_only', 'this widget is shared with you to view, not to change');
       case 'full':
-        return apiError(c, 413, 'storage_full', ownerFull(ctx.store.usage(c.get('user'))));
+        return apiError(c, 413, 'storage_full', ownerFull(await ctx.store.usage(c.get('user'))));
       case 'owner_full':
         return apiError(c, 413, 'owner_full', "the widgets of this one's owner have reached what this server keeps for them, so this was not saved; the owner has to make room first");
       case 'too_large':
@@ -382,7 +385,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     const body = await readBody(c, z.object({ lines: z.unknown() }));
     if (body instanceof Response) return body;
-    const result = ctx.tileLines.set(user, widget, body.lines, LINES_CLOCK_GRACE_MS);
+    const result = await ctx.tileLines.set(user, widget, body.lines, LINES_CLOCK_GRACE_MS);
     if ('error' in result) return apiError(c, 400, 'invalid_lines', result.error);
     if (result.changed) tileLinesChanged(ctx, user, widget);
     return c.json({ lines: result.lines });
@@ -431,7 +434,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
       return apiError(c, 400, 'invalid_widget_name', 'widget must be a widget name or a shared widget such as "@alex/shopping"');
     }
     const user = c.get('user');
-    const result = nowZone.remove(user, widget);
+    const result = await nowZone.remove(user, widget);
     if (!result.removed) return apiError(c, 404, 'not_in_now', `"${widget}" is not in the Now zone`);
     changed(user);
     return c.json({ entries: result.entries } satisfies NowResponse);

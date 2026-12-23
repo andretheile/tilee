@@ -224,6 +224,8 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `SLEEP_AFTER` | Minutes a workspace has nothing to do before its container stops; it starts again when something needs it ([Workspaces that sleep](#workspaces-that-sleep)). Needs the provisioner with `PROVISION_SLEEP=on`. `0` switches sleeping off and wakes what sleeps | `30` |
 | `SLEEP_REFRESH_EVERY` | A refresh script with `"whileAsleep": true` wakes a sleeping workspace at most this often, in minutes. A tile's refresh window is not held to it: the workspace wakes when the window opens and stays awake through it, within fixed bounds that need no setting ([Workspaces that sleep](#workspaces-that-sleep)) | `60` |
 | `PROVISIONER_SOCKET` | Switches the provisioner on: the hub also listens on this socket for it ([The provisioner](#the-provisioner)). On a server exactly `/run/board-provision/hub.sock` | none: workspaces are made with `scripts/add-workspace` |
+| `BUILD_SOURCE` | Only for a hub built from code you changed: the https address of your repository. It is built into the image at the next `scripts/up`, and the hub then says to other servers that it is a changed build ([Official builds](#official-builds)) | none |
+| `HUB_IMAGE` | The published image the hub runs, with its checksum, for the hub to name to other servers. `scripts/up` sets it itself, whatever `.env` says | set by `scripts/up` |
 | `METRICS_PORT`, `METRICS_HOST` | The hub's listener for Prometheus, its port and its IP address ([Metrics for Prometheus](#metrics-for-prometheus)). Any address but a loopback one needs the token file, or the hub does not start | none; `127.0.0.1` |
 | `PUBLIC_ORIGIN`, `WIDGET_ORIGIN` | Where browsers reach the board and the tiles, only without a proxy variant; with one, always `https://BOARD_HOST` and `https://WIDGET_HOST` | `http://localhost:4400`, `http://localhost:4401` |
 | `BIND_ADDRESS` | The host address the hub's ports are published on, only without a proxy variant | `127.0.0.1` |
@@ -1065,6 +1067,32 @@ The hub runs without Redis and the repository has no `compose.redis.yaml`: take 
 
 A workspace brings its tooling (`bin/board`, `AGENTS.md` with `manual/`, `ASSISTANT.md`, `CLAUDE.md`, `examples/connect/`, `examples/package-tile/`) up to date at its start: a file that is missing or still the version the runner wrote (recorded in `.board/tooling.json`) is replaced and committed as "Update the board tooling"; a file someone changed is left alone and named in the log (`tooling.kept`; delete it and restart to get the current one). `docker logs board-ws-ann | grep tooling` shows what happened. Tiles, `board.json` and `theme.json` are never touched.
 
+### Official builds
+
+`scripts/up` builds the hub on your server from this folder. Instead, you can run the image the project published for a release. Then you, and later other servers, can see that it is the project's own build:
+
+```sh
+git fetch --tags && git checkout v0.6.0    # the release's own scripts and compose files
+scripts/official-build get                 # fetches its hub, checks the signature, names it board-hub:latest
+scripts/up --no-build                      # starts it; without --no-build, scripts/up would build again
+scripts/official-build show                # which build the hub runs
+```
+
+Every release after version 0.5.0 has signed images; earlier ones do not. Back up first, as before every update. With `--no-build` nothing else is built either: when you use the provisioner or search by meaning, build their images first (`docker build -f docker/provisioner.Dockerfile -t board-provisioner .`, `docker build -f docker/embed.Dockerfile -t board-embed:latest .`).
+
+**What is published.** `ghcr.io/andretheile/tilee-hub` and `ghcr.io/andretheile/tilee-workspace`, for x86-64 and arm64, under the version (`0.6.0`). The workspace image holds no agent programs, because it passes on no vendor's program: `scripts/official-build get hub workspace` suits a server whose workspaces run scripts only. For workspaces with an agent, build the image here as before.
+
+**What is checked.** GitHub's release workflow (`.github/workflows/release.yml`) signs each image with a certificate made for that one run, which names the repository, the workflow and the version's tag; no signing key exists that could be stolen. The signature gets an entry in the public log of [Sigstore](https://www.sigstore.dev/), where anyone can see it and nobody can take it back. `scripts/official-build` asks for exactly that signer and that version, and names no image otherwise. Sigstore's own program does the check, in a container without rights; the server needs to reach `ghcr.io`, `pkg-containers.githubusercontent.com` and `tuf-repo-cdn.sigstore.dev`. With GitHub's command-line program you can check the same by hand:
+
+```sh
+gh attestation verify oci://ghcr.io/andretheile/tilee-hub:0.6.0 --repo andretheile/tilee \
+  --signer-workflow andretheile/tilee/.github/workflows/release.yml --source-ref refs/tags/v0.6.0
+```
+
+**What it does not prove.** The signature proves where an image comes from, not what a server runs. A hub started from an official build knows its release and the image's checksum and can name them to another server, and one built with `BUILD_SOURCE` says that it is changed; but a changed hub could name the official checksum just as well. Whoever controls the repository or GitHub itself can also publish an official build.
+
+**The list of releases.** Each release's page holds `checksums.json`, the checksums of its images, and `releases.json`, the same for every release so far, newest first, with its signature beside it (`releases.json.sigstore.json`). The newest list is at `https://github.com/andretheile/tilee/releases/latest/download/releases.json`, without an account. For a while after a new release is published the address answers 404, until its images are built: keep the last list you have.
+
 ### Raising a version
 
 The images are built from fixed versions: the base images by digest, pnpm, and in the workspace image every agent CLI. `git pull` and a rebuild bring the same versions until someone changes one here, in a commit of its own that says what was raised and why. After a change, build the image (which fails when a CLI does not report the version it should), run the runner's tests, and make one workspace again to try it before the others. `docker run --rm --entrypoint cat board-workspace /opt/board/agent-clis.txt` lists the versions and checksums of the installed programs.
@@ -1072,9 +1100,11 @@ The images are built from fixed versions: the base images by digest, pnpm, and i
 | What | Where | How to find the new value |
 |---|---|---|
 | Base image | `NODE_IMAGE` in `hub.Dockerfile`, `workspace.Dockerfile` and `provisioner.Dockerfile`, the same value | `docker buildx imagetools inspect node:24.x.y-trixie-slim`: the first `Digest` (the multi-platform index); keep the exact tag next to it |
+| Rust | `RUST_IMAGE` in `hub.Dockerfile`, and `channel` in `rust-toolchain.toml`, the same version | `docker buildx imagetools inspect rust:1.x.y-slim-trixie`, as for the base image. The hub's libraries in Rust are fixed by `Cargo.lock` |
 | pnpm | `PNPM_VERSION` in the same three Dockerfiles, and `packageManager` in `package.json` | `npm view pnpm version` |
 | The provisioner's Docker client | `DOCKER_CLI_IMAGE` in `provisioner.Dockerfile` | `docker buildx imagetools inspect docker:<version>-cli`, as for the base image |
-| BuildKit, with which GitHub builds the workspace image | `driver-opts` of `docker/setup-buildx-action` in `.github/workflows/workspace-image.yml` and `workspace-image-publish.yml`, the same value in all three places | `docker buildx imagetools inspect moby/buildkit:buildx-stable-1`: the first `Digest`; `docker run --rm --entrypoint buildkitd moby/buildkit@<digest> --version` says the version to write before it |
+| BuildKit, with which GitHub builds the published images | `driver-opts` of `docker/setup-buildx-action` in `.github/workflows/release.yml` (twice), `hub-image.yml` and `workspace-image.yml`, the same value in all four places | `docker buildx imagetools inspect moby/buildkit:buildx-stable-1`: the first `Digest`; `docker run --rm --entrypoint buildkitd moby/buildkit@<digest> --version` says the version to write before it |
+| cosign, which checks an official build's signature | `COSIGN_IMAGE` in `scripts/official-build` | `docker buildx imagetools inspect ghcr.io/sigstore/cosign/cosign:v<version>`: the first `Digest`; write the version in the comment above it |
 | sharp, with its own libvips (the hub's pictures) | `sharp` in `hub/package.json`, an exact version, and `pnpm-lock.yaml` (`pnpm --filter @tilee/hub add sharp@<version> --save-exact`) | `npm view sharp version`, and the release's list of libvips and its libraries (`gh release view v<version> -R lovell/sharp`). The hub opens only the PNG, JPEG, WebP and GIF loaders of libvips (`OPEN_LOADERS` in `hub/src/picture-rules.ts`): the hub's tests fail when a newer libvips names them otherwise |
 | Claude Code | `CLAUDE_CODE_VERSION` | `curl -fsS https://downloads.claude.ai/claude-code/apt/stable/dists/stable/main/binary-amd64/Packages \| grep '^Version'`: the package version with its `-1` |
 | Codex | `CODEX_VERSION` | `npm view @openai/codex version` |

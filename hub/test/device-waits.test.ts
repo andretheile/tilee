@@ -189,7 +189,7 @@ describe('a new waiting entry', () => {
     await allow('alice', 'w3b');
     await settled();
     world.addUser('ben');
-    vi.spyOn(server().entryShares, 'offers').mockReturnValue([{ owner: { id: 'ben', name: 'Ben' }, pages: 2, at: new Date().toISOString() }]);
+    vi.spyOn(server().entryShares, 'offers').mockResolvedValue([{ owner: { id: 'ben', name: 'Ben' }, pages: 2, at: new Date().toISOString() }]);
     noticesChanged(world.hub.context.bus, 'alice');
     await settled();
     await later(WAIT_BOUND_MS);

@@ -412,7 +412,7 @@ export class QueryHub {
     if (coarse) {
       // The stored answer while it is younger than 15 minutes, whether the workspace is awake or not:
       // its age says nothing of when the owner had their board open.
-      const kept = this.#options.store.lastAnswer(request.owner, request.widget, request.query, key, sql);
+      const kept = await this.#options.store.lastAnswer(request.owner, request.widget, request.query, key, sql);
       const age = kept ? this.#now() - Date.parse(kept.asOf) : Infinity;
       if (kept && age >= 0 && age < VIEWER_ANSWER_MS) return shown({ ok: true, answer: { ...(JSON.parse(kept.json) as Omit<QueryAnswer, 'asOf' | 'stale'>), asOf: kept.asOf }, kept: true });
     }
@@ -431,8 +431,9 @@ export class QueryHub {
     let started = asked;
     const { owner } = request;
     const lane = laneOf(request.asker);
-    const stale = (failure: QueryFailure): QueryOutcome => {
-      const kept = this.#options.store.lastAnswer(owner, request.widget, request.query, key, sql);
+    const last = () => this.#options.store.lastAnswer(owner, request.widget, request.query, key, sql);
+    const stale = async (failure: QueryFailure): Promise<QueryOutcome> => {
+      const kept = await last();
       if (!kept) return failure;
       return { ok: true, answer: { ...(JSON.parse(kept.json) as Omit<QueryAnswer, 'asOf' | 'stale'>), asOf: kept.asOf, stale: true }, kept: true };
     };
@@ -444,7 +445,7 @@ export class QueryHub {
     if (!this.#options.triggers.isOnline(owner)) {
       // The stored answer, with its time, when there is one; a sleeping
       // workspace is woken only for a question it has none for, and the wait counts apart.
-      if (this.#options.store.lastAnswer(owner, request.widget, request.query, key, sql) || !this.#options.wake) return stale(offline());
+      if (!this.#options.wake || (await last())) return stale(offline());
       if (!(await this.#options.wake(owner, request.asker === 'owner'))) return stale(offline());
       started = this.#now();
     }
@@ -466,11 +467,8 @@ export class QueryHub {
         const answer = { columns: settled.columns, rows: settled.rows, more: settled.more };
         const json = JSON.stringify(answer);
         this.#remember(cacheKey, owner, JSON.stringify({ ...answer, asOf }));
-        try {
-          this.#options.store.keepAnswer(owner, request.widget, request.query, key, sql, json, asOf, lane === 'owner' ? 'owner' : 'visitor');
-        } catch {
-          // The widget gets its answer all the same; only the last answer for a restart is missing.
-        }
+        // The widget gets its answer whether it is kept or not: without, only the last answer for a restart is missing.
+        await this.#options.store.keepAnswer(owner, request.widget, request.query, key, sql, json, asOf, lane === 'owner' ? 'owner' : 'visitor').catch(() => {});
         return { ok: true, answer: { ...answer, asOf, stale: false }, kept: false };
       }
       case 'error':

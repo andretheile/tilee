@@ -92,7 +92,7 @@ export function registerPushIntake(
       notJson: () => "the body must be JSON: the widget's new data",
     });
     if (written instanceof Response) return written;
-    server.push.used(record, written.updatedAt);
+    server.push.used(record, written.answer.updatedAt);
     return c.body(null, 204);
   });
 }

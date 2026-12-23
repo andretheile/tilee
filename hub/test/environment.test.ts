@@ -58,8 +58,8 @@ const SERVICE_FROM_ENV: Record<string, string> = { EMBED_BACKEND: 'model', EMBED
 
 /** Set to these values in compose.yaml, the same on every server. */
 const FIXED_IN_COMPOSE: Record<string, string> = { MODE: 'server', HOST: '0.0.0.0', DATA_DIR: '/data', ALLOWED_HOSTS: 'hub:4400' };
-/** Set by the image (docker/hub.Dockerfile): the ports compose maps and the proxies use, and the commit of the build. */
-const FIXED_IN_IMAGE = ['PORT', 'WIDGET_PORT', 'REVISION'];
+/** Set by the image (docker/hub.Dockerfile): the ports compose maps and the proxies use, and the commit, release and repository of the build. */
+const FIXED_IN_IMAGE = ['PORT', 'WIDGET_PORT', 'REVISION', 'BUILD_RELEASE', 'BUILD_SOURCE'];
 /** Read by the hub, but never in a container: local mode's workspace, the build's layout, and the tests' stand-ins for Telegram and the gallery's host. */
 const NOT_FOR_CONTAINERS = ['WORKSPACE_DIR', 'SHELL_DIST_DIR', 'TELEGRAM_API_URL', 'GALLERY_API_URL'];
 
