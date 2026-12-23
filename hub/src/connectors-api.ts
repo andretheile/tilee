@@ -56,7 +56,6 @@ import {
   type TileRunState,
   type WidgetManifest,
 } from './shared/types.ts';
-import { connectionOf, sseHead, sseResponse } from './sse.ts';
 import { checkTileRunUpload, DIGEST_PATTERN, runManifestOf, textOf, TILE_RUN_BODY_MAX_BYTES } from './tile-runs.ts';
 import { refreshStatuses, refreshStatusSchema, triggerResultSchema } from './workspace-api.ts';
 
@@ -528,15 +527,10 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
   const self = (c: Context<Env>) => c.get('connector')!;
 
   app.get('/api/connector/triggers', (c) => {
-    // HEAD would hold a connection nobody reads, and keep the connector "online" for good.
-    if (c.req.method === 'HEAD') return sseHead();
     const { id } = self(c);
     const tokenHash = c.get('tokenHash') ?? '';
-    return sseResponse({
-      signal: c.req.raw.signal,
-      cut: connectionOf(c),
-      open: ctx.openStreams,
-      subscribe: (send, close) => {
+    return ctx.live.answer(c, {
+      subscribe: ({ send, close }) => {
         const disconnect = server.connectorTriggers.connect(id, { send: (trigger) => send({ event: 'trigger', data: trigger }), close: () => close() });
         // A token replaced, ended by a new password or its connector removed, or its account
         // suspended: the stream ends within TOKEN_CHECK_MS.

@@ -20,7 +20,6 @@ import { USER_ID_PATTERN } from './config.ts';
 import type { HubContext } from './context.ts';
 import { apiError, readCapped } from './http.ts';
 import { cleanJobMessage, JOB_MESSAGE_MAX, JOB_STEPS, MACHINE_PATTERN, PROVISIONER_CODES, TOKEN_PREFIX_LENGTH, type JobReport, type ProvisionerInventory, type ProvisionHub } from './provisioning.ts';
-import { connectionOf, sseHead, sseResponse } from './sse.ts';
 
 /** The largest body of a job's report: a message of 500 characters, each escaped, and an image. */
 export const EVENT_BODY_MAX = 8 * 1024;
@@ -143,14 +142,10 @@ export function createProvisionerApp(ctx: HubContext, provisioning: ProvisionHub
   };
 
   app.get('/api/provisioner/jobs', (c) => {
-    if (c.req.method === 'HEAD') return sseHead();
     const machine = c.get('machine');
     const token = c.get('token');
-    return sseResponse({
-      signal: c.req.raw.signal,
-      cut: connectionOf(c),
-      open: ctx.openStreams,
-      subscribe: (send, close) => {
+    return ctx.live.answer(c, {
+      subscribe: ({ send, close }) => {
         const disconnect = provisioning.connect(machine, { send: (job) => send({ event: 'job', data: job }), close: () => close() });
         // A new token from the admin CLI, another process, ends the stream of the old one.
         const check = setInterval(() => {

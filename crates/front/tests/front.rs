@@ -1,0 +1,222 @@
+//! The front between a caller's plain connection and a stand-in for the hub.
+
+use std::convert::Infallible;
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use bytes::Bytes;
+use http_body_util::{BodyExt, Full};
+use hyper::body::Incoming;
+use hyper::service::service_fn;
+use hyper::{Request, Response, StatusCode};
+use hyper_util::rt::TokioIo;
+use tempfile::TempDir;
+use tilee_log::Log;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream, UnixListener, UnixStream};
+use tokio::task::JoinHandle;
+use tokio::time::timeout;
+
+const SOON: Duration = Duration::from_secs(5);
+
+struct World {
+    _folder: TempDir,
+    link: UnixStream,
+    page: SocketAddr,
+    front: JoinHandle<anyhow::Result<()>>,
+}
+
+async fn free_port() -> u16 {
+    TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port()
+}
+
+/// Starts a front on two ports and leaves its first report to the test.
+async fn start(page: u16, tiles: u16) -> World {
+    let folder = tempfile::tempdir().unwrap();
+    let link = UnixListener::bind(folder.path().join("link.sock")).unwrap();
+    for name in ["page.sock", "tiles.sock"] {
+        tokio::spawn(hub(UnixListener::bind(folder.path().join(name)).unwrap(), name));
+    }
+    let path = folder.path().to_owned();
+    let front = tokio::spawn(async move { tilee_front::run(&path, Log::new(Box::new(|line| eprintln!("{line}")))).await });
+    let (mut link, _) = link.accept().await.unwrap();
+    let wanted = format!(r#"{{"host":"127.0.0.1","page":{page},"tiles":{tiles},"headersMs":300}}"#);
+    order(&mut link, 1, wanted.as_bytes()).await;
+    World { _folder: folder, link, page: ([127, 0, 0, 1], page).into(), front }
+}
+
+async fn world() -> World {
+    let mut world = start(free_port().await, free_port().await).await;
+    assert_eq!(world.report().await, (1, vec![]));
+    world
+}
+
+async fn order(link: &mut UnixStream, kind: u8, body: &[u8]) {
+    link.write_u32(1 + body.len() as u32).await.unwrap();
+    link.write_u8(kind).await.unwrap();
+    link.write_all(body).await.unwrap();
+}
+
+impl World {
+    async fn report(&mut self) -> (u8, Vec<u8>) {
+        let read = async {
+            let mut body = vec![0; self.link.read_u32().await.unwrap() as usize - 1];
+            let kind = self.link.read_u8().await.unwrap();
+            self.link.read_exact(&mut body).await.unwrap();
+            (kind, body)
+        };
+        timeout(SOON, read).await.expect("a report")
+    }
+
+    async fn connect(&self, request: &str) -> TcpStream {
+        let mut caller = TcpStream::connect(self.page).await.unwrap();
+        caller.write_all(request.as_bytes()).await.unwrap();
+        caller
+    }
+
+    /// The whole answer to a request after which the connection closes.
+    async fn ask(&self, request: &str) -> String {
+        rest(self.connect(request).await).await
+    }
+}
+
+async fn rest(mut caller: TcpStream) -> String {
+    let mut answer = String::new();
+    timeout(SOON, caller.read_to_string(&mut answer)).await.expect("an end").unwrap();
+    answer
+}
+
+async fn until(caller: &mut TcpStream, wanted: &str) -> String {
+    let mut seen = Vec::new();
+    timeout(SOON, async {
+        while !String::from_utf8_lossy(&seen).contains(wanted) {
+            assert_ne!(caller.read_buf(&mut seen).await.unwrap(), 0, "ended before {wanted:?}: {:?}", String::from_utf8_lossy(&seen));
+        }
+    })
+    .await
+    .expect(wanted);
+    String::from_utf8(seen).unwrap()
+}
+
+/// `/live/<id>` opens a stream, `/early` answers before the body came, the rest says what arrived.
+async fn hub(listener: UnixListener, name: &'static str) {
+    loop {
+        let (connection, _) = listener.accept().await.unwrap();
+        let service = service_fn(async move |request: Request<Incoming>| Ok::<_, Infallible>(answer(name, request).await));
+        tokio::spawn(hyper::server::conn::http1::Builder::new().serve_connection(TokioIo::new(connection), service));
+    }
+}
+
+async fn answer(site: &str, request: Request<Incoming>) -> Response<Full<Bytes>> {
+    let path = request.uri().path().to_owned();
+    if let Some(id) = path.strip_prefix("/live/") {
+        return Response::builder().header("tilee-stream", id).header("content-type", "text/event-stream").body(Full::default()).unwrap();
+    }
+    if path == "/early" {
+        return Response::builder().status(StatusCode::PAYLOAD_TOO_LARGE).body(Full::from("too large")).unwrap();
+    }
+    let mut said = format!("{site} {} {}\n", request.method(), request.uri());
+    for (name, value) in request.headers() {
+        said += &format!("{name}={}\n", value.to_str().unwrap());
+    }
+    let body = request.into_body().collect().await.unwrap().to_bytes();
+    said += &format!("body={}\n", String::from_utf8_lossy(&body));
+    Response::builder().header("set-cookie", "a=1").header("set-cookie", "b=2").body(Full::from(said)).unwrap()
+}
+
+#[tokio::test]
+async fn a_request_and_its_answer_go_through_as_they_are() {
+    let world = world().await;
+    let answer = world
+        .ask("POST /api/x%2Fy?a=1&b=%20? HTTP/1.1\r\nHost: Tilee.app\r\nCookie: s=1\r\nTilee-Peer: 6.6.6.6\r\nX-Forwarded-For: 9.9.9.9\r\nConnection: close, X-Hop\r\nX-Hop: 1\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n")
+        .await;
+    assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");
+    for said in [
+        "page.sock POST /api/x%2Fy?a=1&b=%20?\n",
+        "host=Tilee.app\n",
+        "cookie=s=1\n",
+        "tilee-peer=127.0.0.1\n",
+        "x-forwarded-for=9.9.9.9\n",
+        "body=abcde\n",
+        "set-cookie: a=1\r\n",
+        "set-cookie: b=2\r\n",
+    ] {
+        assert!(answer.contains(said), "{said:?} is not in {answer}");
+    }
+    assert!(!answer.contains("6.6.6.6") && !answer.contains("x-hop"), "{answer}");
+}
+
+#[tokio::test]
+async fn a_refusal_reaches_a_caller_that_still_sends() {
+    let world = world().await;
+    let answer = world.ask("PUT /early HTTP/1.1\r\nHost: a\r\nContent-Length: 1000000\r\n\r\nthe first bytes").await;
+    assert!(answer.starts_with("HTTP/1.1 413 ") && answer.ends_with("too large"), "{answer}");
+}
+
+#[tokio::test]
+async fn the_hub_says_what_goes_to_which_stream() {
+    let mut world = world().await;
+    let mut callers = Vec::new();
+    for id in 1..=2u32 {
+        order(&mut world.link, 2, &id.to_be_bytes()).await;
+        callers.push(world.connect(&format!("GET /live/{id} HTTP/1.1\r\nHost: a\r\n\r\n")).await);
+    }
+    let both = [&2u32.to_be_bytes()[..], &1u32.to_be_bytes(), &2u32.to_be_bytes(), b"data: both\n\n"].concat();
+    order(&mut world.link, 3, &both).await;
+    for caller in &mut callers {
+        let head = until(caller, "data: both\n\n").await;
+        assert!(head.contains("content-type: text/event-stream\r\n") && !head.contains("tilee-stream") && !head.contains("content-length"), "{head}");
+    }
+
+    // One reader leaves, and the hub ends the other.
+    drop(callers.remove(0));
+    assert_eq!(world.report().await, (3, 1u32.to_be_bytes().to_vec()));
+    order(&mut world.link, 3, &[&1u32.to_be_bytes()[..], &2u32.to_be_bytes(), b"data: last\n\n"].concat()).await;
+    order(&mut world.link, 4, &2u32.to_be_bytes()).await;
+    let last = until(&mut callers[0], "\r\n0\r\n\r\n").await;
+    assert!(last.contains("data: last\n\n"), "{last}");
+
+    order(&mut world.link, 5, b"").await;
+    timeout(SOON, world.front).await.expect("the front ends").unwrap().unwrap();
+    assert_eq!(rest(callers.remove(0)).await, "", "the connection closes with it");
+}
+
+#[tokio::test]
+async fn a_reader_that_takes_nothing_is_cut() {
+    let mut world = world().await;
+    order(&mut world.link, 2, &1u32.to_be_bytes()).await;
+    let mut caller = world.connect("GET /live/1 HTTP/1.1\r\nHost: a\r\n\r\n").await;
+    until(&mut caller, "\r\n\r\n").await;
+    let large = [&1u32.to_be_bytes()[..], &1u32.to_be_bytes(), &vec![b'x'; 1024 * 1024]].concat();
+    for _ in 0..24 {
+        order(&mut world.link, 3, &large).await;
+    }
+    assert_eq!(world.report().await, (3, 1u32.to_be_bytes().to_vec()));
+    let mut taken = Vec::new();
+    timeout(SOON, async { while caller.read_buf(&mut taken).await.is_ok_and(|read| read > 0) {} }).await.expect("the connection is cut");
+}
+
+#[tokio::test]
+async fn slow_headers_end_the_connection() {
+    let world = world().await;
+    let caller = world.connect("GET / HTTP/1.1\r\nHost: a\r\nX-Sl").await;
+    rest(caller).await;
+}
+
+#[tokio::test]
+async fn a_port_that_is_taken_is_said_with_its_reason() {
+    let taken = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = taken.local_addr().unwrap().port();
+    let mut world = start(port, free_port().await).await;
+    let (kind, body) = world.report().await;
+    let body = String::from_utf8(body).unwrap();
+    assert!(kind == 2 && body.contains(r#""code":"EADDRINUSE""#) && body.contains(&port.to_string()), "{body}");
+    timeout(SOON, world.front).await.unwrap().unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn the_front_ends_with_the_hub() {
+    let world = world().await;
+    drop(world.link);
+    timeout(SOON, world.front).await.unwrap().unwrap().unwrap();
+}

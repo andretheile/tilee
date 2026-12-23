@@ -61,7 +61,6 @@ import { byThemself, lookedToo, registerTileNewsRoutes } from './tile-news-api.t
 import { sendPageBuild } from './page-build.ts';
 import { madeForPeople, peopleInfo, whosePage } from './people.ts';
 import { sessionStream } from './session-streams.ts';
-import { connectionOf, sseHead, sseResponse } from './sse.ts';
 import { isPageRoute, MANIFEST_PATH, serveManifest, serveShell } from './static.ts';
 import {
   allPinnedWidgets,
@@ -448,15 +447,12 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   });
 
   app.get('/api/events', (c) => {
-    if (c.req.method === 'HEAD') return sseHead();
     const user = c.get('user');
     // The stream belongs to its session: it ends when the session ends or no
     // longer acts for this account, and a person has at most 12 at once.
     const owned = sessionStream(ctx.sessionStreams, { person: c.get('actor') || user, session: c.get('session') ?? '', account: user, counted: true });
-    return sseResponse({
-      signal: c.req.raw.signal,
-      cut: connectionOf(c),
-      subscribe: (send, close, sendMany) => {
+    return ctx.live.answer(c, {
+      subscribe: ({ send, sendMany, close }) => {
         const release = owned.attach(close);
         // Which page the hub serves, for a page that was loaded from another build.
         sendPageBuild(config, send);
@@ -488,7 +484,6 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
         };
       },
       onKeepalive: owned.keepalive,
-      open: ctx.openStreams,
     });
   });
 

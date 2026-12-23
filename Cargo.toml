@@ -15,6 +15,10 @@ publish = false
 anyhow = "1"
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 base64 = "0.22"
+bytes = "1"
+http-body-util = "0.1"
+hyper = "1"
+hyper-util = "0.1"
 tempfile = "3"
 thiserror = "2"
 tilee-log = { path = "crates/log" }

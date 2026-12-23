@@ -54,7 +54,7 @@ import type { RuntimeErrorLog } from './runtime-errors.ts';
 import type { SecretReports } from './secret-reports.ts';
 import type { MailboxStore } from './mailboxes.ts';
 import type { SessionStreams } from './session-streams.ts';
-import type { OpenStreams } from './sse.ts';
+import type { LiveStreams } from './sse.ts';
 import type { Sealer, UrlSigner } from './secrets.ts';
 import type { PeopleStore } from './people.ts';
 import type { EntryShares } from './entry-shares.ts';
@@ -281,8 +281,8 @@ export interface HubContext {
   store: DataStore;
   bus: EventBus;
   runtimeErrors: RuntimeErrorLog;
-  /** Open event streams, closed on shutdown. */
-  openStreams: OpenStreams;
+  /** The open event streams, and the one way to answer with one. */
+  live: LiveStreams;
   /** The event streams opened with a session, which end with it. */
   sessionStreams: SessionStreams;
   /** The watched folder (local mode) or the uploaded snapshots (server mode). */

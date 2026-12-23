@@ -176,6 +176,11 @@ export interface HubConfig {
    */
   workers: number;
   /**
+   * FRONT_PROGRAM: the web front (crates/front), which then answers on the hub's two ports; the image has
+   * it. Null: the hub answers there itself.
+   */
+  frontProgram?: string | null;
+  /**
    * PUBLISH_ARRIVING_MB, how many bytes of publishes' bodies may be on
    * their way into the hub at once, from every account together (64 MB when not set). Optional, so that
    * a config made by hand (the tests) has the default.
@@ -368,6 +373,7 @@ export function loadConfig(
     imprintFile,
     termsFile,
     workers: parseWorkers(env.HUB_WORKERS),
+    frontProgram: env.FRONT_PROGRAM?.trim() || null,
     publishArrivingBytes: parseMegabytes('PUBLISH_ARRIVING_MB', env.PUBLISH_ARRIVING_MB, 64),
     publishBytesPerDay: parseMegabytes('PUBLISH_MB_PER_DAY', env.PUBLISH_MB_PER_DAY, 100),
     snapshotCacheBytes: parseMegabytes('SNAPSHOT_CACHE_MB', env.SNAPSHOT_CACHE_MB, 128),

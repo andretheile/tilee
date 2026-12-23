@@ -111,6 +111,8 @@ export function testConfig(workspaceDir: string, dataDir: string, ports = { port
     mail: null,
     privacyFile: null,
     workers: 2,
+    // `TEST_FRONT=<program> pnpm test`: every hub a test starts is behind the web front (through-front.ts).
+    frontProgram: process.env.TEST_FRONT || null,
   };
 }
 

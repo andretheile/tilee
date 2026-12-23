@@ -24,6 +24,7 @@ import { CheckHub, probeOrigins } from './checks.ts';
 import { UploadStore } from './uploads.ts';
 import { AgentStore } from './agents.ts';
 import { AssetStore } from './assets.ts';
+import { Front } from './front.ts';
 import { FitHub } from './fits.ts';
 import { GivenFileStore } from './given-files.ts';
 import { PictureLane } from './picture-lane.ts';
@@ -90,7 +91,7 @@ import { SecretReports } from './secret-reports.ts';
 import { MailboxStore } from './mailboxes.ts';
 import { SessionStreams } from './session-streams.ts';
 import { sdkSource } from './sdk.ts';
-import { endStreams } from './sse.ts';
+import { LiveStreams } from './sse.ts';
 import { loadOrCreateSecret, Sealer, UrlSigner } from './secrets.ts';
 import { PeopleStore } from './people.ts';
 import { SharingStore } from './sharing.ts';
@@ -1151,7 +1152,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
     finishedLines: new FinishedLines(options.now),
     bus,
     runtimeErrors: new RuntimeErrorLog(),
-    openStreams: new Set(),
+    live: new LiveStreams(),
     // Local mode has one user and no sessions: its streams always hold.
     sessionStreams: new SessionStreams(server ? (hash) => server.accounts.sessionActs(hash) : () => ({ person: LOCAL_USER, account: LOCAL_USER })),
     boards: server ? snapshotBoards(server.snapshots) : folderBoards(config),
@@ -1235,6 +1236,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   const watchers: WorkspaceWatcher[] = [];
   const servers: http.Server[] = [];
   let metricsServer: http.Server | null = null;
+  let front: Front | null = null;
   let vite: ViteLike | null = null;
   // The four once-only rounds started at start(): each runs until its controller is aborted at close().
   let telegramRun: AbortController | null = null;
@@ -1296,7 +1298,10 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         watchers.push(watcher);
       }
 
-      const listener = getRequestListener(shellApp.fetch);
+      if (config.frontProgram && !config.dev) {
+        front = new Front({ program: config.frontProgram, host: config.host, page: config.port, tiles: config.widgetPort, headersMs: options.bodyTimeoutMs ?? BODY_TIMEOUT_MS, log: options.log ?? ((line) => console.error(line)) });
+      }
+      const listener = front?.listener(shellApp) ?? getRequestListener(shellApp.fetch);
       // How long the hub waits for a request's body. Node's server
       // gives every request at most the time of an upload of a file (UPLOAD_TIMEOUT_MS), and its
       // headers at most BODY_TIMEOUT_MS, checked every second; a request with a body that is not a
@@ -1334,7 +1339,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
           vite.middlewares(req, res, () => void honoShell(req, res));
         }
       });
-      const widgetListener = getRequestListener(widgetApp.fetch);
+      const widgetListener = front?.listener(widgetApp) ?? getRequestListener(widgetApp.fetch);
       const widgetServer = http.createServer(serverOptions, (req, res) => {
         res.once('finish', () => metrics.recordHttpResponse('widget', res.statusCode));
         void widgetListener(req, res);
@@ -1426,8 +1431,11 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         libraries.start(libraryRun.signal, options.libraryCollect);
       }
 
-      await listen(shellServer, config.port);
-      await listen(widgetServer, config.widgetPort);
+      if (front) await front.start(shellServer, widgetServer);
+      else {
+        await listen(shellServer, config.port);
+        await listen(widgetServer, config.widgetPort);
+      }
     },
 
     async close() {
@@ -1475,7 +1483,9 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       // The tries that run end, or wait a moment for the relay, before the database closes.
       const mailClosed = context.server?.mail?.close();
       context.server?.busyNow.close();
-      await endStreams(context.openStreams);
+      await context.live.endAll();
+      await front?.close();
+      front = null;
       await Promise.all(watchers.map((w) => w.close()));
       watchers.length = 0;
       await vite?.close();

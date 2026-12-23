@@ -1,0 +1,174 @@
+//! Passing a request on to the hub and its answer back, both as they come, so that nothing large waits here.
+
+use std::convert::Infallible;
+use std::io;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{Context, Poll};
+use std::time::Duration;
+
+use bytes::Bytes;
+use http_body_util::combinators::BoxBody;
+use http_body_util::{BodyExt, Full};
+use hyper::body::Incoming;
+use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
+use hyper::{Request, Response, StatusCode, Uri};
+use hyper_util::client::legacy::{Client, Error};
+use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
+use tilee_log::Log;
+use tokio::net::UnixStream;
+use tokio::sync::Notify;
+
+use crate::link::StreamId;
+use crate::streams::Streams;
+
+/// The address a request came from, for the hub. What a caller writes there itself is replaced, and the hub
+/// believes it on the front's sockets alone.
+const PEER: HeaderName = HeaderName::from_static("tilee-peer");
+/// In the hub's answer: the number of the live connection this request opened.
+const STREAM: HeaderName = HeaderName::from_static("tilee-stream");
+
+/// What belongs to one connection and not to the message (RFC 9110, 7.6.1). `Expect` is answered here.
+const OF_THE_CONNECTION: [HeaderName; 9] = [
+    header::CONNECTION,
+    HeaderName::from_static("keep-alive"),
+    HeaderName::from_static("proxy-connection"),
+    header::PROXY_AUTHENTICATE,
+    header::TE,
+    header::TRAILER,
+    header::TRANSFER_ENCODING,
+    header::UPGRADE,
+    header::EXPECT,
+];
+
+/// A connection to the hub that nothing uses is kept this long; the hub itself closes none.
+const IDLE: Duration = Duration::from_secs(60);
+
+pub type AnswerBody = BoxBody<Bytes, hyper::Error>;
+
+/// The way to one of the hub's two sites.
+#[derive(Clone)]
+pub struct Hub {
+    client: Client<Socket, Incoming>,
+    streams: Streams,
+    log: Log,
+}
+
+impl Hub {
+    pub fn new(socket: &Path, streams: Streams, log: Log) -> Self {
+        let client = Client::builder(TokioExecutor::new())
+            .pool_timer(TokioTimer::new())
+            .pool_idle_timeout(IDLE)
+            // The caller's own Host goes on, and a request without one stays without.
+            .set_host(false)
+            .build(Socket::from(socket));
+        Self { client, streams, log }
+    }
+
+    /// `cut` ends the caller's connection at once.
+    pub async fn answer(&self, mut request: Request<Incoming>, peer: SocketAddr, cut: Arc<Notify>) -> Response<AnswerBody> {
+        let path = request.uri().path_and_query().map_or("/", |path| path.as_str());
+        let Ok(uri) = Uri::try_from(format!("http://hub{path}")) else {
+            return refusal(StatusCode::BAD_REQUEST, "bad_request", "the address of the request is not valid");
+        };
+        *request.uri_mut() = uri;
+        *request.version_mut() = hyper::Version::HTTP_11;
+        if request.headers().contains_key(header::TRANSFER_ENCODING) {
+            request.headers_mut().remove(header::CONTENT_LENGTH);
+        }
+        drop_connection_headers(request.headers_mut());
+        if let Ok(peer) = HeaderValue::try_from(peer.ip().to_string()) {
+            request.headers_mut().insert(PEER, peer);
+        }
+
+        let mut response = match self.client.request(request).await {
+            Ok(response) => response,
+            Err(error) => return self.unanswered(&error),
+        };
+        drop_connection_headers(response.headers_mut());
+        let Some(stream) = response.headers_mut().remove(STREAM) else {
+            return response.map(BodyExt::boxed);
+        };
+        let live = stream.to_str().ok().and_then(|id| id.parse::<StreamId>().ok()).and_then(|id| self.streams.claim(id, cut));
+        let Some(live) = live else {
+            return refusal(StatusCode::SERVICE_UNAVAILABLE, "stream_ended", "the live connection ended before it began; try again");
+        };
+        response.headers_mut().remove(header::CONTENT_LENGTH);
+        response.map(|_| live.map_err(never).boxed())
+    }
+
+    fn unanswered(&self, error: &Error) -> Response<AnswerBody> {
+        let cause = std::error::Error::source(error).map(ToString::to_string).unwrap_or_default();
+        self.log.seldom("hub.unanswered", &[("error", error), ("cause", &cause)]);
+        refusal(StatusCode::BAD_GATEWAY, "hub_unavailable", "the server did not answer; try again in a moment")
+    }
+}
+
+fn drop_connection_headers(headers: &mut HeaderMap) {
+    let named: Vec<HeaderName> =
+        headers.get_all(header::CONNECTION).iter().filter_map(|value| value.to_str().ok()).flat_map(|value| value.split(',')).filter_map(|name| name.trim().parse().ok()).collect();
+    // A caller must not take away what the message needs by naming it there.
+    for name in named.iter().filter(|name| **name != header::HOST && **name != header::CONTENT_LENGTH).chain(&OF_THE_CONNECTION) {
+        headers.remove(name);
+    }
+}
+
+/// An error in the form of the hub's own (`apiError` in `hub/src/http.ts`).
+fn refusal(status: StatusCode, code: &str, message: &str) -> Response<AnswerBody> {
+    let body = serde_json::json!({ "error": { "code": code, "message": message } }).to_string();
+    let mut response = Response::new(Full::from(body).map_err(never).boxed());
+    *response.status_mut() = status;
+    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+fn never(never: Infallible) -> hyper::Error {
+    match never {}
+}
+
+/// Connects to a Unix socket, whatever address is asked for.
+#[derive(Clone)]
+struct Socket(Arc<PathBuf>);
+
+impl From<&Path> for Socket {
+    fn from(path: &Path) -> Self {
+        Self(Arc::new(path.into()))
+    }
+}
+
+impl tower_service::Service<Uri> for Socket {
+    type Response = TokioIo<UnixStream>;
+    type Error = io::Error;
+    type Future = Pin<Box<dyn Future<Output = io::Result<Self::Response>> + Send>>;
+
+    fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, _: Uri) -> Self::Future {
+        let path = self.0.clone();
+        Box::pin(async move { Ok(TokioIo::new(UnixStream::connect(&*path).await?)) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_belongs_to_the_connection_stays_here() {
+        let mut headers = HeaderMap::new();
+        for (name, value) in
+            [("connection", "close, X-Hop, content-length, host"), ("x-hop", "1"), ("te", "trailers"), ("host", "tilee.app"), ("content-length", "3"), ("cookie", "a=b")]
+        {
+            headers.insert(HeaderName::from_static(name), HeaderValue::from_static(value));
+        }
+        drop_connection_headers(&mut headers);
+        let mut left: Vec<&str> = headers.keys().map(HeaderName::as_str).collect();
+        left.sort_unstable();
+        assert_eq!(left, ["content-length", "cookie", "host"]);
+    }
+}
