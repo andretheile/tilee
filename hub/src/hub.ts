@@ -32,6 +32,7 @@ import type { Env } from './auth.ts';
 import { folderBoards, snapshotBoards } from './boards.ts';
 import { ChatHub } from './chat.ts';
 import { TileChatStore } from './tile-chats.ts';
+import { repeat, type Repeated } from './repeat.ts';
 import { reported, say } from './said.ts';
 import { BusyNowFile } from './busy.ts';
 import { ConnectHub } from './connects.ts';
@@ -1250,9 +1251,8 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   let snapshotRun: AbortController | null = null;
   let galleryRun: AbortController | null = null;
   let libraryRun: AbortController | null = null;
-  // Apps with access: what has expired is taken away from start() until close().
-  let oauthSweep: NodeJS.Timeout | null = null;
-  let earlierSweep: NodeJS.Timeout | null = null;
+  /** The sweeps the hub makes itself, for parts that have no timer of their own, from start() until close(). */
+  const sweeps: Repeated[] = [];
 
   const listen = (httpServer: http.Server, port: number, host = config.host): Promise<void> =>
     new Promise((resolve, reject) => {
@@ -1411,29 +1411,22 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         server.galleries.start(galleryRun.signal);
         // An administrator hides an idea from another process (hub admin): the instructions for the
         // assistant it brought are switched off within PLAYBOOK_SWEEP_MS, and at the start.
-        const sweep = () => void server.playbooks.sweep().catch((error: unknown) => (options.log ?? console.error)(`playbooks.sweep ${(error as Error).name}`));
-        sweep();
-        const timer = setInterval(sweep, PLAYBOOK_SWEEP_MS);
-        timer.unref();
-        galleryRun.signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+        const hidden = repeat({ name: 'playbooks.sweep', everyMs: PLAYBOOK_SWEEP_MS, work: () => server.playbooks.sweep(), log: options.log });
+        void hidden.now();
+        sweeps.push(hidden);
       }
 
       // Apps with access: expired codes, tokens and apps go at the start and every OAUTH_SWEEP_MS.
       const oauth = server?.oauth;
       if (oauth) {
         oauth.sweep();
-        oauthSweep = setInterval(() => oauth.sweep(), OAUTH_SWEEP_MS);
-        oauthSweep.unref();
+        sweeps.push(repeat({ name: 'oauth.sweep', everyMs: OAUTH_SWEEP_MS, work: () => oauth.sweep(), log: options.log }));
       }
 
       // Copies of notes that nobody sees any more: what a hub that stopped in between left behind.
-      const sweepShown = () => void server?.entryShares.sweep().catch((error: unknown) => (options.log ?? console.error)(`shown.sweep ${(error as Error).name}`));
-      sweepShown();
-      earlierSweep = setInterval(() => {
-        void context.store.sweepEarlier();
-        sweepShown();
-      }, EARLIER_SWEEP_MS);
-      earlierSweep.unref();
+      const shown = repeat({ name: 'shown.sweep', everyMs: EARLIER_SWEEP_MS, work: () => server?.entryShares.sweep(), log: options.log });
+      void shown.now();
+      sweeps.push(shown, repeat({ name: 'earlier.sweep', everyMs: EARLIER_SWEEP_MS, work: () => context.store.sweepEarlier(), log: options.log }));
 
       // The collector of a tile's libraries, and the round that tries again what failed for a while.
       if (libraries.mode === 'hub') {
@@ -1459,10 +1452,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       libraryRun?.abort();
       libraryRun = null;
       libraries.close();
-      if (oauthSweep) clearInterval(oauthSweep);
-      oauthSweep = null;
-      if (earlierSweep) clearInterval(earlierSweep);
-      earlierSweep = null;
+      for (const sweep of sweeps.splice(0)) sweep.close();
       // The tool calls of apps that wait for a run end now, before the chat closes.
       context.server?.mcpWaits?.close();
       context.server?.triggers.close();

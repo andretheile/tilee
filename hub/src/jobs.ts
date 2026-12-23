@@ -25,6 +25,7 @@ import { oneLine } from '@tilee/rules/text';
 import { say, storedSaid, type Sentence } from './said.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { repeat, type Repeated } from './repeat.ts';
 import type { TriggerHub } from './triggers.ts';
 import { isPlainObject, jobLimitMs } from './validate.ts';
 import { askDigestPart } from '@tilee/rules/job-ask';
@@ -164,7 +165,7 @@ export class JobHub {
   readonly #options: JobHubOptions;
   readonly #now: () => number;
   readonly #graceMs: number;
-  readonly #timer: NodeJS.Timeout | null;
+  readonly #rounds: Repeated;
   /** When each running job last reported progress, for the limit of once a second. */
   readonly #lastProgress = new Map<string, number>();
   /** The jobs each user's draft declared at the last upload, with their digests (definitionsSeen). */
@@ -184,9 +185,7 @@ export class JobHub {
     this.#options = options;
     this.#now = options.now ?? Date.now;
     this.#graceMs = options.graceMs ?? JOB_GRACE_MS;
-    const every = options.sweepMs ?? JOB_SWEEP_MS;
-    this.#timer = every > 0 ? setInterval(() => this.sweep(), every) : null;
-    this.#timer?.unref();
+    this.#rounds = repeat({ name: 'jobs.sweep', everyMs: options.sweepMs ?? JOB_SWEEP_MS, work: () => this.sweep() });
   }
 
   /** The hub's time, by which an answer's `today` is taken. */
@@ -444,6 +443,6 @@ export class JobHub {
   }
 
   close(): void {
-    if (this.#timer) clearInterval(this.#timer);
+    this.#rounds.close();
   }
 }

@@ -35,6 +35,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { transaction, type AccountStore, type WorkspaceMove } from './accounts.ts';
 import { workspaceFailedNotice, workspaceReadyNotice, type Notice } from './mail.ts';
+import { repeat, type Repeated } from './repeat.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import { say, wire } from './said.ts';
 import type { WorkspaceSetup } from './shared/types.ts';
@@ -356,7 +357,7 @@ export class ProvisionHub {
    */
   readonly #paused = new Set<string>();
   #timer: NodeJS.Timeout | undefined;
-  readonly #sync: NodeJS.Timeout | undefined;
+  readonly #rounds: Repeated;
   #closed = false;
 
   constructor(options: ProvisionHubOptions) {
@@ -367,11 +368,7 @@ export class ProvisionHub {
     for (const row of this.#live()) this.#seen.set(row.id, signature(row));
     // The limits of jobs from before a restart: due ones at once, the others when they are due.
     this.#schedule();
-    const syncMs = options.syncMs ?? PROVISION_SYNC_MS;
-    if (syncMs > 0) {
-      this.#sync = setInterval(() => this.sync(), syncMs);
-      this.#sync.unref();
-    }
+    this.#rounds = repeat({ name: 'provision.sync', everyMs: options.syncMs ?? PROVISION_SYNC_MS, work: () => this.sync(), log: options.log });
   }
 
   #iso(offsetMs = 0): string {
@@ -1001,7 +998,7 @@ export class ProvisionHub {
   close(): void {
     this.#closed = true;
     clearTimeout(this.#timer);
-    clearInterval(this.#sync);
+    this.#rounds.close();
     for (const connection of [...this.#connections.values()]) connection.close();
     this.#connections.clear();
   }
