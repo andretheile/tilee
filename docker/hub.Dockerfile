@@ -87,7 +87,7 @@ COPY --from=build /src/hub/dist hub/dist
 COPY --from=build /src/rules rules
 COPY --from=build /src/shell/dist shell/dist
 COPY --from=build /src/gallery gallery
-# Where the hub looks for it in a checkout too (hub/src/config.ts).
+# Where the hub looks for it in a checkout too (its frontProgram).
 COPY --from=front /src/target/release/tilee-front target/release/tilee-front
 # The folder of the provisioner's socket: the hub's user owns
 # it, the group board-provision (gid 4410, which the provisioner's process is in) may enter it, and

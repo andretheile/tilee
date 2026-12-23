@@ -20,6 +20,8 @@ import { freePort } from './helpers.ts';
 const ASKED = 'test-request';
 /** A live connection is not waited for longer: its test does not read it. */
 const LATEST_MS = 500;
+/** A test may put a clock of its own in place of this one. */
+const realTimeout = globalThis.setTimeout;
 
 /** A live connection as it goes: the bytes the hub wrote and those the test has. */
 interface Live {
@@ -58,11 +60,11 @@ function behindFront(hub: hubModule.Hub): hubModule.Hub {
       return app.fetch(request, { ...(env as object), front: { ...front, streams: counted(front.streams, String(incoming.headers[ASKED])) } });
     },
   });
-  /** Waits until the test has what the hub wrote on every live connection until now. */
-  const caughtUp = async (): Promise<void> => {
-    const until = Date.now() + LATEST_MS;
-    for (const [live, sent] of [...lives.values()].map((l) => [l, l.sent] as const)) {
-      while (!live.over && live.received < sent && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 1));
+  /** Waits until the test has what the hub wrote on every live connection until now; `asked` opened its own, which nobody reads yet. */
+  const caughtUp = async (asked: string): Promise<void> => {
+    const until = performance.now() + LATEST_MS;
+    for (const [live, sent] of [...lives].flatMap(([by, l]) => (by === asked ? [] : [[l, l.sent] as const]))) {
+      while (!live.over && live.received < sent && performance.now() < until) await new Promise((resolve) => realTimeout(resolve, 1));
     }
     // The reader of a stream takes what has come in this turn.
     await new Promise((resolve) => setImmediate(resolve));
@@ -86,7 +88,7 @@ function behindFront(hub: hubModule.Hub): hubModule.Hub {
       const request = new Request(typeof input === 'string' && input.startsWith('/') ? `http://localhost${input}` : input, init);
       const asked = randomUUID();
       const answer = await send(request, ports[port], init?.body instanceof ReadableStream, asked, lives);
-      await caughtUp();
+      await caughtUp(asked);
       return answer;
     }) as typeof app.request;
   }
