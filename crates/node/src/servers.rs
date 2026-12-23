@@ -204,6 +204,11 @@ impl Servers {
     }
 
     #[napi]
+    pub fn key_id(&self) -> AsyncTask<Call> {
+        self.call(|servers| Ok::<_, servers::Error>(servers.key_id()))
+    }
+
+    #[napi]
     pub fn renew_key(&self) -> AsyncTask<Call> {
         self.call(servers::Servers::renew_key)
     }

@@ -95,6 +95,8 @@ export interface Servers {
   trust(server: string): Promise<boolean>;
   block(server: string): Promise<void>;
   unblock(server: string): Promise<boolean>;
+  /** The id of this server's key. */
+  keyId(): Promise<string>;
   renewKey(): Promise<string>;
 }
 

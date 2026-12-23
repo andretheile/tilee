@@ -186,7 +186,10 @@ describe('a server that misbehaves', () => {
       const code = await runServersCommand(args, tilee.hub.config, { out: (line) => out.push(line), err: (line) => out.push(line) });
       return { code, text: out.join('\n') };
     };
-    expect(await admin()).toMatchObject({ code: 0, text: expect.stringMatching(new RegExp(`^${evil.name} +unproven  1 share  key ${evil.key.id}  met `)) });
+    // The id of its own key is the one that the servers it speaks to know it by.
+    const own = /^This server is (\S+), its key ([\w-]{22})\.\n/.exec((await admin()).text);
+    expect(own?.slice(1)).toEqual([to, await evil.keyOf(to)]);
+    expect(await admin()).toMatchObject({ code: 0, text: expect.stringMatching(new RegExp(`\n${evil.name} +unproven  1 share  key ${evil.key.id}  met `)) });
     expect((await admin('block', evil.name)).code).toBe(0);
     expect((await evil.say(to, { say: 'read', share: id, have: {} })).body).toEqual({ refused: 'not_welcome' });
     expect((await all()).given).toMatchObject([{ state: 'ended', why: 'blocked' }]);

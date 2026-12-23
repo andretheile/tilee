@@ -179,7 +179,8 @@ const ADMIN_USAGE = `Usage: node hub/dist/admin.js <command>   (or: pnpm hub:adm
   galleries show <gallery>     show it again; hidden stays hidden across fetches and updates.
   servers [list]               The other Tilee servers this one knows (SERVERS=on): what each says of
                                its build, how many tiles are shared or offered between the two, its
-                               key's id, and which are shut out or in doubt.
+                               key's id, and which are shut out or in doubt. First this server's
+                               own name and key's id, for another operator to compare.
   servers trust <server>       Take over the key a server shows now in place of the one it had, after
                                you asked its operator whether it is theirs: compare the key's id.
   servers block <server>       Shut a server out: every share with it ends, and nothing it says is
@@ -1498,7 +1499,7 @@ export async function runServersCommand(args: readonly string[], config: HubConf
     switch (command) {
       case 'list': {
         const known = await servers.known();
-        if (known.length === 0) io.err('No other server is known.');
+        io.err(`This server is ${serverName(config)}, its key ${await servers.keyId()}.${known.length === 0 ? ' It knows no other one yet.' : ''}`);
         for (const one of known) {
           const state = one.blockedAt !== null ? 'shut out' : one.doubted !== null ? `IN DOUBT: it shows the key ${one.doubted}` : (one.standing ?? 'unknown');
           io.out(`${one.server.padEnd(30)} ${state}  ${one.shares} ${one.shares === 1 ? 'share' : 'shares'}  key ${one.key ?? 'unknown'}  met ${formatTime(one.metAt === null ? null : new Date(one.metAt).toISOString())}`);

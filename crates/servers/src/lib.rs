@@ -253,10 +253,15 @@ impl Servers {
         Ok(())
     }
 
+    /// What this server's key is called, for an operator to compare.
+    pub fn key_id(&self) -> KeyId {
+        self.key.public.id()
+    }
+
     /// Replaces this server's key. The servers that know the old one take the new one over by its signature.
     pub fn renew_key(&mut self) -> Result<KeyId> {
         self.key = ServerKey::renew(&self.key_file, &self.name)?;
-        Ok(self.key.public.id())
+        Ok(self.key_id())
     }
 
     /// Ends what has run out and forgets what is no longer of use. For once an hour.

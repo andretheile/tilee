@@ -23,10 +23,13 @@ export interface Key {
 export function makeKey(): Key {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const open = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32);
-  return { secret: privateKey, open, id: b64u(createHash('sha256').update(open).digest().subarray(0, 16)) };
+  return { secret: privateKey, open, id: idOf(open) };
 }
 
 export const randomId = () => b64u(randomBytes(16));
+
+/** What a key is called, by its 32 public bytes. */
+const idOf = (open: Buffer) => b64u(createHash('sha256').update(open).digest().subarray(0, 16));
 
 const bytesOf = (signature: string) => Buffer.from(/^tilee=:(.*):$/.exec(signature)?.[1] ?? '', 'base64');
 
@@ -76,6 +79,17 @@ export class ServerByHand {
     return this.post(to, this.message(to, say));
   }
 
+  /** The key on another server's card, its 32 public bytes. */
+  async #open(server: string): Promise<Buffer> {
+    const card = await requestBounded(new URL(`https://${server}/.well-known/tilee-server`), { method: 'GET', headers: {} }, { ...this.#net, timeoutMs: 5000, maxBytes: 65_536 });
+    return Buffer.from((JSON.parse(Buffer.from(card.body).toString('utf8')) as { key: string }).key, 'base64url');
+  }
+
+  /** What another server's key is called, by its card. */
+  async keyOf(server: string): Promise<string> {
+    return idOf(await this.#open(server));
+  }
+
   card(server = this.name): Response {
     const body = JSON.stringify({ server, speaks: [1], key: b64u(this.key.open), before: [], ...(this.build === undefined ? {} : { build: this.build }) });
     return new Response(body, { headers: this.signedAnswer(200, body) });
@@ -87,14 +101,11 @@ export class ServerByHand {
     const text = await request.text();
     const input = request.headers.get('signature-input') ?? '';
     const [from, id] = (/keyid="([^"#]+)#([^"]+)"/.exec(input)?.slice(1) ?? []) as [string?, string?];
-    const card = await requestBounded(new URL(`https://${from}/.well-known/tilee-server`), { method: 'GET', headers: {} }, { ...this.#net, timeoutMs: 5000, maxBytes: 65_536 });
-    const { key } = JSON.parse(Buffer.from(card.body).toString('utf8')) as { key: string };
-    const open = Buffer.from(key, 'base64url');
+    const open = await this.#open(from!);
     const spki = createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), open]), format: 'der', type: 'spki' });
     const base = [`"@method": POST`, `"@authority": ${this.name}`, `"@path": /api/servers/inbox`, `"content-digest": ${digest(text)}`, `"@signature-params": ${input.replace(/^tilee=/, '')}`].join('\n');
     const signature = request.headers.get('signature') ?? '';
-    const named = b64u(createHash('sha256').update(open).digest().subarray(0, 16));
-    if (id !== named || !verify(null, Buffer.from(base), spki, bytesOf(signature))) return new Response('{"refused":"not_signed"}', { status: 401 });
+    if (id !== idOf(open) || !verify(null, Buffer.from(base), spki, bytesOf(signature))) return new Response('{"refused":"not_signed"}', { status: 401 });
     const say = JSON.parse(text) as Record<string, any>;
     this.heard.push(say);
     const { status = 200, body } = this.answers(say);
