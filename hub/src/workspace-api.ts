@@ -327,7 +327,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     const before = server.records.refreshStatus(user);
     const changed = server.records.mergeRefreshStatus(user, statuses);
     if (Object.keys(changed).length > 0) bus.publish(user, { event: 'refresh', data: { widgets: changed } });
-    forgetLinesOfFailedRefreshes(ctx, user, changed);
+    await forgetLinesOfFailedRefreshes(ctx, user, changed);
     // Only a tile whose refresh turns into a problem, or out of one, changes the notices; not every run.
     if (refreshProblemsChanged(before, changed)) noticesChanged(bus, user);
     // The account's time zone, in which the refresh windows are: a change reaches the runner here.

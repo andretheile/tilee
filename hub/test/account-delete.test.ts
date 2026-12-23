@@ -323,7 +323,7 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   const routine = await w.api('POST', '/api/routines', { ...as('quentin'), body: { title: 'Morning', prompt: 'Look', schedule: { kind: 'every', minutes: 15 }, arranges: true } });
   expect(routine.status, routine.text).toBe(201);
   // It arranges his board: today's order is kept in his data file, which goes with the account.
-  expect(w.hub.context.server!.arranged.set('quentin', ['todo'], 'run_quentin', { id: routine.body.id, title: 'Morning' }).ok).toBe(true);
+  expect((await w.hub.context.server!.arranged.set('quentin', ['todo'], 'run_quentin', { id: routine.body.id, title: 'Morning' })).ok).toBe(true);
   // Page accounts: one quentin alone manages (it goes with him), one he manages with rosa (it stays).
   expect((await w.api('POST', '/api/page-accounts', { ...as('quentin'), body: { handle: 'quentinclub', name: 'Club' } })).status).toBe(201);
   expect((await w.api('POST', '/api/page-accounts', { ...as('rosa'), body: { handle: 'sharedclub', name: 'Shared' } })).status).toBe(201);
@@ -435,10 +435,10 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   expect(db.prepare("SELECT offered_by, offered_by_id FROM workspace_projects WHERE user_id = 'rosa' AND name = 'tapcount'").get()).toEqual({ offered_by: 'Quentin', offered_by_id: 'quentin' });
   // Notes he shows to her, and one of hers, about him, that she shows to him alone.
   const notes = (id: string, title: string) => ({ path: 'x.md', sha: 'a'.repeat(64), id: `p-${id}`, head: { title, kind: 'person' as const, about: '' }, facts: [{ id: `f-${id}`, page: `p-${id}`, date: null, text: `A note of ${title}`, links: [], linksSha: 'b'.repeat(64) }] });
-  expect(server.entryShares.show('quentin', 'rosa', null, notes('quentins1', 'Quentin'), ['f-quentins1'])).toBe('ok');
-  expect(server.entryShares.show('rosa', 'quentin', null, notes('rosas0001', 'My friend Quentin'), ['f-rosas0001'])).toBe('ok');
-  server.entryShares.answer('quentin', 'rosa', 'look');
-  expect(server.entryShares.shownTo('quentin')).toHaveLength(1);
+  expect(await server.entryShares.show('quentin', 'rosa', null, notes('quentins1', 'Quentin'), ['f-quentins1'])).toBe('ok');
+  expect(await server.entryShares.show('rosa', 'quentin', null, notes('rosas0001', 'My friend Quentin'), ['f-rosas0001'])).toBe('ok');
+  await server.entryShares.answer('quentin', 'rosa', 'look');
+  expect(await server.entryShares.shownTo('quentin')).toHaveLength(1);
   // A new address being proven (a code challenge in memory), a chat attachment waiting, a hold.
   expect((await w.api('POST', '/api/me/address', { ...as('quentin'), body: { address: 'quentin.new@example.org', password: PASSWORD } })).status).toBe(202);
   const upload = await w.request('POST', '/api/chat/uploads', { ...as('quentin'), headers: { 'x-upload-name': 'notes.txt', 'content-type': 'text/plain' }, raw: Buffer.from('some notes') });
@@ -520,7 +520,7 @@ describe('nothing is left', () => {
     expect(fs.readdirSync(path.join(w.dataDir, 'users', 'rosa'), { recursive: true }).map(String).sort()).toEqual(rosaFiles);
     // The page account quentin managed with rosa stays, with rosa alone; rosa's data names no writer now.
     expect(server.accounts.managers('sharedclub').map((m) => m.id)).toEqual(['rosa']);
-    expect(w.hub.context.store.get('rosa', 'todo')?.by).toBeNull();
+    expect((await w.hub.context.store.get('rosa', 'todo'))?.by).toBeNull();
     // The handle is retired, so taken, and nobody signs in to it.
     expect(server.accounts.handleProblem('quentin')).toBe('taken');
     expect(server.accounts.handleProblem('quentinclub')).toBe('taken');
@@ -665,7 +665,7 @@ describe('who deletes, and each refusal', () => {
     expect(server.accounts.handleProblem('quentinclub')).toBe('taken');
     // quentin and what he has stay; a page account sends no mail.
     expect((await w.api('GET', '/api/me', { as: 'quentin' })).status).toBe(200);
-    expect(JSON.parse(w.hub.context.store.get('quentin', 'todo')!.json)).toEqual({ mine: 1 });
+    expect(JSON.parse((await w.hub.context.store.get('quentin', 'todo'))!.json)).toEqual({ mine: 1 });
     expect(await deletedMails(w, 'quentin@example.org')).toEqual([]);
     // He is no page account's last manager now: his own deletion names none.
     const own = await w.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin' } });
@@ -1109,7 +1109,7 @@ describe('several processes: the admin CLI is the other one', () => {
     await w.settle();
     expect(scanDatabase(server.db, 'quentin')).toEqual([]);
     expect(scanFolder(w.dataDir, 'quentin')).toEqual([]);
-    expect(w.hub.context.store.get('rosa', 'todo')).toBeNull();
+    expect(await w.hub.context.store.get('rosa', 'todo')).toBeNull();
     const mail = (await deletedMails(w, 'quentin@example.org'))[0]!;
     expect(mail.text).toContain('Your Example account @quentin and everything in it was deleted by the person who runs Example.');
     // A suspended person is deleted by the CLI too.

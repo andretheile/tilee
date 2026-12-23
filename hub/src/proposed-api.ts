@@ -34,7 +34,7 @@ import { dataVersionOf, editorsWrite, notShared, rightNow, writeValue, type Data
 import { apiError, bodyMax, MAX_DATA_BYTES, readBody, readCapped } from './http.ts';
 import { noticesChanged } from './notice-events.ts';
 import type { RunProposer } from './chat.ts';
-import { proposedChanges, sourceLine, type NewProposal, type ProposedRecord } from './proposed-data.ts';
+import { sourceLine, type NewProposal, type ProposedRecord } from './proposed-data.ts';
 import { sharedWidget } from './shares.ts';
 import { parseWidgetRef, UNSURE_SHOWN, WIDGET_NAME_PATTERN, type DataChanges, type ProposedContents, type ProposedLookResponse, type ProposedResponse } from './shared/types.ts';
 
@@ -70,10 +70,10 @@ export async function proposedTo(ctx: HubContext, user: string): Promise<Propose
     const may = ref ? (await sharedWidget(ctx, user, ref.owner, ref.name))?.access === 'edit' : await ctx.boards.widgetExists(user, tile);
     if (!may) return null;
     const [owner, name] = ref ? [ref.owner, ref.name] : [user, tile];
-    return { updatedAt: ctx.store.get(owner, name)?.updatedAt ?? null, dataVersion: await dataVersionOf(ctx, owner, name, ref ? 'published' : 'draft') };
+    return { updatedAt: (await ctx.store.get(owner, name))?.updatedAt ?? null, dataVersion: await dataVersionOf(ctx, owner, name, ref ? 'published' : 'draft') };
   };
   return Promise.all(
-    ctx.store.proposed(user).map(async (made): Promise<ProposedContents> => {
+    (await ctx.store.proposed(user)).map(async (made): Promise<ProposedContents> => {
       const { id, tile, at, from, run, conversation, routine, changes, read } = made;
       const unsure = read?.unsure && { names: read.unsure.names.slice(0, UNSURE_SHOWN), count: read.unsure.count };
       const facts = { id, tile, at, from, run, conversation, ...(routine ? { routine } : {}), changes, ...(unsure ? { unsure } : {}), ...(read ? { reader: true as const } : {}) };
@@ -85,7 +85,7 @@ export async function proposedTo(ctx: HubContext, user: string): Promise<Propose
         return { ...facts, state: 'taken', ...(now && made.taken?.earlier != null && now.updatedAt === made.taken.at ? { undo: true as const } : {}) };
       }
       if (!now) {
-        if (parseWidgetRef(tile)) ctx.store.proposedClosed(user, id, 'gone');
+        if (parseWidgetRef(tile)) await ctx.store.answerProposed(user, id, 'gone');
         return { ...facts, state: 'gone', changes: null };
       }
       return { ...facts, state: movedOn(made, now.updatedAt, now.dataVersion) ? 'changed' : 'open' };
@@ -143,14 +143,13 @@ export async function proposeContents(ctx: HubContext, c: Context<Env>, by: Prop
     if (Object.hasOwn(widgets, widget) && !hasOwnPage(widgets[widget]!.manifest)) return apiError(c, 409, 'no_contents', `"${widget}" shows a page and has no data of its own`);
   }
   const dataVersion = await dataVersionOf(ctx, write.owner, write.widget, ref ? 'published' : 'draft');
-  const current = ctx.store.get(write.owner, write.widget);
+  const current = await ctx.store.get(write.owner, write.widget);
   if (base !== (current?.updatedAt ?? null)) return apiError(c, 409, 'changed', 'the tile changed since the version the new contents were made from; read it again');
-  const changes = proposedChanges(current?.json ?? null, data);
-  if (changes === 'same') return apiError(c, 409, 'nothing_changes', 'the tile holds exactly this already');
   if (by.room && !by.room()) return apiError(c, 409, 'too_many', 'this run proposed changes for as many tiles as one answer can show');
-  const kept = ctx.store.propose(user, { tile: widget, base, from, run: by.run, routine: by.routine, conversation: by.conversation, dataVersion, changes, read, json });
+  const kept = await ctx.store.propose(user, { tile: widget, base, from, run: by.run, routine: by.routine, conversation: by.conversation, dataVersion, read, json, before: current?.json ?? null });
+  if (!kept) return apiError(c, 409, 'nothing_changes', 'the tile holds exactly this already');
   proposedMoved(ctx, user);
-  return { id: kept.id, changes, replaced: kept.replaced };
+  return kept;
 }
 
 /** The same in the name of a run: the card stands under its answer, and one that has no room for one more proposes nothing. */
@@ -200,13 +199,13 @@ export function registerProposedRoutes(app: Hono<Env>, ctx: HubContext, workspac
   app.get('/api/proposed', async (c) => c.json({ proposed: await proposedTo(ctx, c.get('user')) } satisfies ProposedResponse));
 
   /** The proposal a request names as it is kept, or the refusal. */
-  const named = (c: Context<Env>): NonNullable<ReturnType<typeof ctx.store.proposedContents>> | Response => {
+  const named = async (c: Context<Env>): Promise<NonNullable<Awaited<ReturnType<typeof ctx.store.proposedContents>>> | Response> => {
     const id = c.req.param('id') ?? '';
-    return (/^\d{1,15}$/.test(id) ? ctx.store.proposedContents(c.get('user'), Number(id)) : null) ?? notKept(c);
+    return (/^\d{1,15}$/.test(id) ? await ctx.store.proposedContents(c.get('user'), Number(id)) : null) ?? notKept(c);
   };
 
   app.get('/api/proposed/:id', async (c) => {
-    const made = named(c);
+    const made = await named(c);
     if (made instanceof Response) return made;
     if (made.json === null) return answered(c);
     const proposed = (await proposedTo(ctx, c.get('user'))).find((one) => one.id === made.id);
@@ -215,7 +214,7 @@ export function registerProposedRoutes(app: Hono<Env>, ctx: HubContext, workspac
   });
 
   app.post('/api/proposed/:id/take', limit, async (c) => {
-    const made = named(c);
+    const made = await named(c);
     if (made instanceof Response) return made;
     if (made.json === null) return answered(c);
     const user = c.get('user');
@@ -225,10 +224,10 @@ export function registerProposedRoutes(app: Hono<Env>, ctx: HubContext, workspac
       return apiError(c, 409, 'changed', 'the tile changed since this was proposed');
     }
     // Answered elsewhere meanwhile, it is not written any more.
-    const right = () => write.right() ?? (ctx.store.proposedContents(user, made.id)?.state === 'open' ? null : answered(c));
-    const written = await writeValue(ctx, c, { ...write, right, writer: { ...writerOfRequest(c), alone: true }, base: made.base }, JSON.parse(made.json) as unknown);
+    if ((await ctx.store.proposedContents(user, made.id))?.state !== 'open') return answered(c);
+    const written = await writeValue(ctx, c, { ...write, writer: { ...writerOfRequest(c), alone: true }, base: made.base }, JSON.parse(made.json) as unknown);
     if (written instanceof Response) return written;
-    ctx.store.proposedTaken(user, made.id, { at: written.updatedAt, earlier: ctx.store.presentWriter(write.owner, write.widget)?.change ?? null });
+    await ctx.store.answerProposed(user, made.id, { taken: { at: written.answer.updatedAt, earlier: written.replaced } });
     tellPages(user);
     return c.json({ proposed: await proposedTo(ctx, user) } satisfies ProposedResponse);
   });
@@ -236,7 +235,7 @@ export function registerProposedRoutes(app: Hono<Env>, ctx: HubContext, workspac
   app.post('/api/proposed/:id/undo', limit, async (c) => {
     const body = await readBody(c, undoSchema);
     if (body instanceof Response) return body;
-    const made = named(c);
+    const made = await named(c);
     if (made instanceof Response) return made;
     if (made.state !== 'taken' || !made.taken || made.taken.earlier === null) return notKept(c);
     const write = await writeOf(c, made.tile);
@@ -244,7 +243,7 @@ export function registerProposedRoutes(app: Hono<Env>, ctx: HubContext, workspac
     const put = await putBack(ctx, c, { ...write, base: made.taken.at }, made.taken.earlier, body.otherVersion === true);
     if (!put.ok) return put;
     const user = c.get('user');
-    ctx.store.proposedBack(user, made.id);
+    await ctx.store.answerProposed(user, made.id, 'back');
     tellPages(user);
     return c.json({ proposed: await proposedTo(ctx, user) } satisfies ProposedResponse);
   });
@@ -252,10 +251,10 @@ export function registerProposedRoutes(app: Hono<Env>, ctx: HubContext, workspac
   app.post('/api/proposed/:id/close', limit, async (c) => {
     const body = await readBody(c, closeSchema);
     if (body instanceof Response) return body;
-    const made = named(c);
+    const made = await named(c);
     if (made instanceof Response) return made;
     const user = c.get('user');
-    if (!ctx.store.proposedClosed(user, made.id, body.answer)) return answered(c);
+    if (!(await ctx.store.answerProposed(user, made.id, body.answer))) return answered(c);
     tellPages(user);
     return c.json({ proposed: await proposedTo(ctx, user) } satisfies ProposedResponse);
   });

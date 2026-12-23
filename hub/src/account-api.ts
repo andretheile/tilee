@@ -217,9 +217,9 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   // How much of the limit the account's widget data takes, and the
   // runner's last report of the workspace's file space and database.
-  app.get('/api/me/storage', (c) => {
+  app.get('/api/me/storage', async (c) => {
     const user = c.get('user');
-    return c.json({ ...ctx.store.usage(user), workspace: ctx.server?.usage.get(user) ?? null } satisfies StorageResponse);
+    return c.json({ ...(await ctx.store.usage(user)), workspace: ctx.server?.usage.get(user) ?? null } satisfies StorageResponse);
   });
 
   if (!ctx.server) return;

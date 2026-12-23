@@ -7,8 +7,10 @@
     "./shared": "./src/shared/index.ts"
   },
   "scripts": {
-    "build": "node scripts/clean.mjs && tsc -p tsconfig.build.json && node scripts/copy-sdk.mjs",
-    "test": "vitest run",
+    "native": "node scripts/build-native.mjs",
+    "build": "pnpm native && pnpm build:js",
+    "build:js": "node scripts/clean.mjs && tsc -p tsconfig.build.json && node scripts/copy-sdk.mjs",
+    "test": "pnpm native && vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.sdk.json"
   },

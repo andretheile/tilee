@@ -288,7 +288,7 @@ describe('taking a tile that runs a project', () => {
     expect((await world.api('POST', `/api/workspace/triggers/${tileId}/result`, { token: 'bob', body: { ok: true, message: '', widget: 'runs' } })).status).toBe(200);
     const outcome = await outcomeOf(bobPage, taken.body.trigger);
     expect(outcome.data).toMatchObject({ type: 'library-take', ok: true, entry: made.id, widget: 'runs' });
-    expect(world.hub.context.store.get('bob', 'runs')).toBeNull();
+    expect(await world.hub.context.store.get('bob', 'runs')).toBeNull();
     expect(records('bob')).toHaveLength(1);
     // The project is one of the person's projects, with who offered it.
     const listed = (await world.api('GET', '/api/projects', { as: 'bob' })).body.projects[0];
@@ -322,7 +322,7 @@ describe('taking a tile that runs a project', () => {
     expect(outcome.data).toMatchObject({ ok: false });
     expect(records('bob')).toEqual([]);
     await bobRunner.waitFor(isTrigger('project-remove'));
-    expect(world.hub.context.store.get('bob', 'runs')).toBeNull();
+    expect(await world.hub.context.store.get('bob', 'runs')).toBeNull();
   });
 
   it('a project made for a take that no longer waits is taken away when the runner is done', async () => {

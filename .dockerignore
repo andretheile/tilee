@@ -3,6 +3,7 @@
 **/node_modules
 **/dist
 target
+hub/native
 **/.git
 data
 dev-workspace

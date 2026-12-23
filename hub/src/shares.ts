@@ -303,7 +303,7 @@ export async function boardFrameHosts(ctx: HubContext, user: string): Promise<st
     }
     for (const widget of allPinnedWidgets(snapshot?.board.pinned ?? [])) refs.add(widget);
   }
-  for (const entry of boardNow(ctx, user)) refs.add(entry.widget);
+  for (const entry of boardNow(ctx, await ctx.store.today(user))) refs.add(entry.widget);
   for (const { owner, widget } of server.sharing.sharedWith(user)) refs.add(widgetRef(owner, widget));
   const others = [...refs].flatMap((ref) => parseWidgetRef(ref) ?? []).filter(({ owner }) => owner !== user);
   // The check reads the owner's published board, for each tile. An owner who allows no host has no embed

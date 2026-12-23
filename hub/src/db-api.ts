@@ -81,7 +81,7 @@ export async function afterUploadQueries(ctx: HubContext, user: string): Promise
   const server = ctx.server;
   if (!server) return;
   const [draft, published] = await Promise.all([server.snapshots.get(user, 'draft'), server.snapshots.get(user, 'published')]);
-  ctx.store.keepAnswersOnly(user, [...snapshotQueries(draft?.snapshot), ...snapshotQueries(published?.snapshot)]);
+  await ctx.store.keepAnswersOnly(user, [...snapshotQueries(draft?.snapshot), ...snapshotQueries(published?.snapshot)]);
   server.queries.forget(user);
 }
 
