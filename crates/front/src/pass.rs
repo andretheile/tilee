@@ -20,6 +20,7 @@ use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use tilee_log::Log;
 use tokio::net::UnixStream;
 use tokio::sync::Notify;
+use tokio::time::{Instant, sleep};
 
 use crate::files::Files;
 use crate::link::StreamId;
@@ -46,6 +47,11 @@ const OF_THE_CONNECTION: [HeaderName; 9] = [
 
 /// A connection to the hub that nothing uses is kept this long; the hub itself closes none.
 const IDLE: Duration = Duration::from_secs(60);
+
+/// A Unix socket whose queue is full refuses at once, where a port would let the caller wait. So a request
+/// asks again this often while the hub is busy, and gives up after `BUSY_MOST`.
+const BUSY: Duration = Duration::from_millis(20);
+const BUSY_MOST: Duration = Duration::from_secs(30);
 
 pub type AnswerBody = BoxBody<Bytes, hyper::Error>;
 
@@ -158,7 +164,15 @@ impl tower_service::Service<Uri> for Socket {
 
     fn call(&mut self, _: Uri) -> Self::Future {
         let path = self.0.clone();
-        Box::pin(async move { Ok(TokioIo::new(UnixStream::connect(&*path).await?)) })
+        Box::pin(async move {
+            let until = Instant::now() + BUSY_MOST;
+            loop {
+                match UnixStream::connect(&*path).await {
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock && Instant::now() < until => sleep(BUSY).await,
+                    connected => return connected.map(TokioIo::new),
+                }
+            }
+        })
     }
 }
 

@@ -783,6 +783,117 @@ describe('the inventory', () => {
   });
 });
 
+describe('several machines', () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+  /** An inventory of a machine with `places`, of which `handles` take some, and memory for them all. */
+  const roomFor = (machine: string, places: number, handles: string[] = []) => {
+    const inventory = inventoryOf(machine, handles) as { capacity: object };
+    return { ...inventory, capacity: { ...inventory.capacity, maxWorkspaces: places, memoryBudget: `${places * 1536}m` } };
+  };
+  /** Two machines that have reported how much room they have. */
+  async function two(main: Record<string, unknown>, east: Record<string, unknown>): Promise<{ main: StandInProvisioner; east: StandInProvisioner }> {
+    const stands = { main: await provisioner('main'), east: await provisioner('east') };
+    expect((await stands.main.inventory(main)).status).toBe(200);
+    expect((await stands.east.inventory(east)).status).toBe(200);
+    return stands;
+  }
+  const machineOf = (handle: string) => jobOf(handle).machine;
+  /** A create that ended well on whichever of the two it went to. */
+  async function made(handle: string, stands: { main: StandInProvisioner; east: StandInProvisioner }): Promise<void> {
+    await invited(handle);
+    await waitFor(() => (machineOf(handle) === null ? undefined : true));
+    const stand = stands[machineOf(handle) as 'main' | 'east'];
+    const job = await stand.waitForJob((j) => j.handle === handle);
+    await stand.steps(job.id);
+    expect((await stand.done(job.id, true)).status).toBe(200);
+  }
+
+  it('a new workspace goes where most more fit, counting those on their way there', async () => {
+    const stands = await two(roomFor('main', 3, ['a', 'b']), roomFor('east', 4, ['c']));
+    for (const handle of ['pia', 'quinn', 'rosa', 'sam']) await invited(handle);
+    // Three fit on east and one on main: east has more room until one is left on each, then the first connected.
+    expect(['pia', 'quinn', 'rosa', 'sam'].map(machineOf)).toEqual(['east', 'east', 'main', 'east']);
+    expect(stands.main.jobs.map((j) => j.handle)).toEqual(['rosa']);
+  });
+
+  it('memory counts as much as places', async () => {
+    const full = roomFor('main', 8, ['a']);
+    await two({ ...full, capacity: { ...full.capacity, memoryBudget: '2g' } }, roomFor('east', 2));
+    await invited('pia');
+    expect(machineOf('pia')).toBe('east');
+  });
+
+  it('a start, a stop and a removal go to the machine that has the workspace, and wait while it is away', async () => {
+    const stands = await two(roomFor('main', 2), roomFor('east', 4));
+    await made('pia', stands);
+    // Since then main has more room, and east names the workspace.
+    expect((await stands.main.inventory(roomFor('main', 9))).status).toBe(200);
+    expect((await stands.east.inventory(roomFor('east', 4, ['pia']))).status).toBe(200);
+    await stands.east.disconnect();
+    await waitFor(() => (provisioning().connectedTo('east') ? undefined : true));
+    expect(provisioning().noStopOf('pia')).toBe("its machine's provisioner is not connected");
+    expect(provisioning().queueRemove('pia', true)).toMatch(/^pj_/);
+    provisioning().sync();
+    await settle();
+    expect(stands.main.jobs).toEqual([]);
+    expect(jobOf('pia')).toMatchObject({ type: 'remove', state: 'queued', machine: null });
+    const back = await provisioner('east', stands.east.token);
+    expect(await back.waitForJob()).toMatchObject({ type: 'remove', handle: 'pia' });
+  });
+
+  it('without an inventory that names it, the machine its create ran on has it', async () => {
+    const stands = await two(roomFor('main', 2), roomFor('east', 9));
+    await made('pia', stands);
+    expect(machineOf('pia')).toBe('east');
+    const queued = provisioning().queueSleepJob('pia', 'stop');
+    expect(queued.ok).toBe(true);
+    expect(await stands.east.waitForJob((j) => j.type === 'stop')).toMatchObject({ handle: 'pia' });
+    expect(stands.main.jobs).toEqual([]);
+  });
+
+  it('a machine that connects gets no job of a workspace of another one that is away, until that one is forgotten', async () => {
+    const { east } = await two(roomFor('main', 2), roomFor('east', 4));
+    await provisioners[0]!.disconnect();
+    const { job } = await created('pia', east);
+    // Its script had begun when it failed, so east may hold a part of the workspace: the next try is for east.
+    await east.steps(job.id);
+    await east.inventory(roomFor('east', 4, ['pia']));
+    await east.disconnect();
+    await waitFor(() => (provisioning().connectedTo('east') ? undefined : true));
+    advance(16 * MIN);
+    provisioning().tick();
+    expect(jobOf('pia')).toMatchObject({ state: 'queued', code: 'timeout' });
+    advance(2 * MIN);
+    const main = await provisioner('main');
+    await settle();
+    expect(main.jobs).toEqual([]);
+    expect(admin('forget-inventory', 'east').code).toBe(0);
+    await main.disconnect();
+    provisioning().sync();
+    const again = await provisioner('main', main.token);
+    expect(await again.waitForJob()).toMatchObject({ type: 'create', handle: 'pia' });
+  });
+
+  it('a create a machine had no room for goes to the next one, and fails for good only when none has room', async () => {
+    const stands = await two(roomFor('main', 5), roomFor('east', 4));
+    const { cookie } = await created('pia', stands.main);
+    const id = jobOf('pia').id;
+    const first = stands.main.jobs[0]!.token!;
+    expect((await stands.main.done(id, false, 'memory_budget', 'no room here')).status).toBe(200);
+    const moved = await stands.east.waitForJob((j) => j.id === id);
+    expect(jobOf('pia')).toMatchObject({ state: 'sent', machine: 'east', attempts: 0 });
+    expect(tokenWorks(first)).toBe(false);
+    expect(tokenWorks(moved.token!)).toBe(true);
+    expect((await workspaceOf(cookie)).state).toBe('queued');
+    expect((await stands.east.done(id, false, 'full', 'no room here either')).status).toBe(200);
+    expect(jobOf('pia')).toMatchObject({ state: 'failed', code: 'full', machine: 'east', attempts: 1 });
+    expect(await workspaceOf(cookie)).toMatchObject({ state: 'failed', message: FAILED_TEXT });
+    // The administrators' retry asks both again: a machine that had no room holds nothing of it.
+    expect((await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'root' })).status).toBe(202);
+    expect(await stands.main.waitForJob((j) => j.id !== id)).toMatchObject({ handle: 'pia' });
+  });
+});
+
 describe('the times', () => {
   it('a job sent and not accepted within 2 minutes goes back to queued, and is written again only at the provisioner’s next connection', async () => {
     const stand = await provisioner();

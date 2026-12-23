@@ -1316,7 +1316,7 @@ describe('a yes does not wait for ever', () => {
     expect(await world.answer('alice', ask.id, true)).toBe(200);
     const stop = await nextJob('stop');
     await provisioner.disconnect();
-    await waitFor(() => (!server().provisioning!.connected() ? true : undefined));
+    await waitFor(() => (server().provisioning!.noStopOf('alice') === 'no provisioner is connected' ? true : undefined));
     advance(91_000);
     await tick();
     expect(state()).toBe('awake');
@@ -1330,7 +1330,7 @@ describe('a yes does not wait for ever', () => {
     await tick();
     const again = await nextTrigger('alice', 'sleep', 2);
     await provisioner.disconnect();
-    await waitFor(() => (!server().provisioning!.connected() ? true : undefined));
+    await waitFor(() => (server().provisioning!.noStopOf('alice') === 'no provisioner is connected' ? true : undefined));
     expect(await world.answer('alice', again.id, true)).toBe(200);
     await waitFor(() => (state() === 'awake' ? true : undefined));
     expect(rows("SELECT COUNT(*) AS n FROM workspace_jobs WHERE handle = 'alice' AND type = 'stop'")).toEqual([{ n: 1 }]);
@@ -1338,7 +1338,7 @@ describe('a yes does not wait for ever', () => {
 
   it('no runner is asked while no provisioner is connected, also not by hub admin sleep, which says why', async () => {
     await provisioner.disconnect();
-    await waitFor(() => (!server().provisioning!.connected() ? true : undefined));
+    await waitFor(() => (server().provisioning!.noStopOf('alice') === 'no provisioner is connected' ? true : undefined));
     await idle();
     expect(triggers('alice', 'sleep')).toHaveLength(0);
     expect(triggers('bob', 'sleep')).toHaveLength(0);

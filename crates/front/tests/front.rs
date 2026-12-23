@@ -13,7 +13,7 @@ use hyper_util::rt::TokioIo;
 use tempfile::TempDir;
 use tilee_log::Log;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream, UnixListener, UnixStream};
+use tokio::net::{TcpListener, TcpStream, UnixListener, UnixSocket, UnixStream};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
@@ -190,6 +190,27 @@ async fn a_file_of_the_build_is_answered_without_the_hub() {
     }
     let elsewhere = world.ask("GET /assets/a-1.js HTTP/1.1\r\nhost: y\r\nconnection: close\r\n\r\n").await;
     assert!(elsewhere.contains("page.sock GET /assets/a-1.js"), "{elsewhere}");
+}
+
+#[tokio::test]
+async fn requests_wait_for_a_hub_that_is_busy() {
+    let world = world().await;
+    let socket = world.folder.path().join("page.sock");
+    std::fs::remove_file(&socket).unwrap();
+    let short_queue = UnixSocket::new_stream().unwrap();
+    short_queue.bind(&socket).unwrap();
+    let listener = short_queue.listen(1).unwrap();
+    let mut callers = Vec::new();
+    for _ in 0..20 {
+        callers.push(world.connect("GET /api/x HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await);
+    }
+    // By now each of them has asked for its connection to the hub, which takes none.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    tokio::spawn(hub(listener, "page.sock"));
+    for caller in callers {
+        let answer = rest(caller).await;
+        assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");
+    }
 }
 
 #[tokio::test]

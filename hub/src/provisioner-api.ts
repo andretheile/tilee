@@ -19,7 +19,8 @@ import { z } from 'zod';
 import { USER_ID_PATTERN } from './config.ts';
 import type { HubContext } from './context.ts';
 import { apiError, readCapped } from './http.ts';
-import { cleanJobMessage, JOB_MESSAGE_MAX, JOB_STEPS, MACHINE_PATTERN, PROVISIONER_CODES, TOKEN_PREFIX_LENGTH, type JobReport, type ProvisionerInventory, type ProvisionHub } from './provisioning.ts';
+import type { ProvisionerInventory } from './machines.ts';
+import { cleanJobMessage, JOB_MESSAGE_MAX, JOB_STEPS, MACHINE_PATTERN, PROVISIONER_CODES, TOKEN_PREFIX_LENGTH, type JobReport, type ProvisionHub } from './provisioning.ts';
 
 /** The largest body of a job's report: a message of 500 characters, each escaped, and an image. */
 export const EVENT_BODY_MAX = 8 * 1024;

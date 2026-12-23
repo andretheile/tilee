@@ -63,8 +63,8 @@ export function buildKitOnly(text: string): string[] {
 describe('the Dockerfiles build with the classic builder (the server has no BuildKit)', () => {
   const files = fs.readdirSync(DOCKER_DIR).filter((f) => f.endsWith('.Dockerfile'));
 
-  it('finds every image\'s Dockerfile, the provisioner\'s and the embedding service\'s included', () => {
-    expect(files.sort()).toEqual(['embed.Dockerfile', 'hub.Dockerfile', 'provisioner.Dockerfile', 'workspace.Dockerfile']);
+  it('finds every image\'s Dockerfile, the provisioner\'s, the link\'s and the embedding service\'s included', () => {
+    expect(files.sort()).toEqual(['embed.Dockerfile', 'hub.Dockerfile', 'link.Dockerfile', 'provisioner.Dockerfile', 'workspace.Dockerfile']);
   });
 
   for (const file of files) {

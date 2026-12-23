@@ -9,6 +9,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | Crate | What it is |
 |---|---|
 | `crates/front` | The web front: the program that answers on the hub's two ports, sends the page's own files, passes requests on to the hub and holds the live connections |
+| `crates/link` | The link between the hub and the other machines that workspaces run on. A program, both ends of it in one image (`docker/link.Dockerfile`) |
 | `crates/log` | The log of every Rust program: one line per event, in the form the provisioner and the runner write |
 
 `rustup` installs the toolchain that `rust-toolchain.toml` names by itself, with the first `cargo` command in the repository. The hub does not run without the web front, so `pnpm dev`, `pnpm build` and `pnpm test` build it first (`pnpm front`, into `target/release/`, where the hub looks for it in its image too).

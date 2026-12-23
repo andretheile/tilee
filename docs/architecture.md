@@ -22,6 +22,7 @@ For a contributor: the parts of Tilee, what talks to what, where trust ends, and
 | Gallery | The starters, ideas in words, and the copy of the shared gallery | `gallery/` |
 | Publishing tools | Check and send a tile or site from another repository | `tools/publish/` |
 | Server scripts and images | Starting the hub, making and updating workspaces, backups; the Dockerfiles and their fixed configurations | `scripts/`, `docker/`, `compose*.yaml` |
+| Link | Carries the connections of a further machine's provisioner and workspaces to the hub, encrypted; one program for both ends, only with `compose.link.yaml` | `crates/link/` |
 | Parts in Rust | The backend moves to Rust one part at a time; what they share and the rules they follow are in [`rust.md`](rust.md) | `crates/` |
 | Browser tests | Playwright against the built hub, with a fake runner | `e2e/` |
 | Benchmark | Fixed tasks for the builder and the assistant, run against a hub as a test account and checked by program; a table across runs | `eval/` |
