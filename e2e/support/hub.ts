@@ -97,6 +97,12 @@ export interface ServerHub extends Omit<RunningHub, 'workspace'> {
   skipFirstVisit?(handle: string): void;
 }
 
+/** Where a hub listens on this machine, whatever its addresses say. */
+interface Ports {
+  port: number;
+  widgetPort: number;
+}
+
 /** What a run of the admin CLI ended with. */
 interface AdminRun {
   code: number | null;
@@ -126,7 +132,7 @@ function adminLater(env: NodeJS.ProcessEnv, args: string[]): Promise<AdminRun> {
  * their own, under the limit of 30 sign-in attempts per address. A request
  * without the header is counted under 127.0.0.1.
  */
-export async function startServerHub(extraEnv: Record<string, string> = {}, options: { oidc?: readonly object[] } = {}): Promise<{ hub: ServerHub; stop: () => Promise<void> }> {
+export async function startServerHub(extraEnv: Record<string, string> = {}, options: { oidc?: readonly object[] } = {}): Promise<{ hub: ServerHub & Ports; stop: () => Promise<void> }> {
   requireBuild();
   const temp = tempFolder('pa-e2e-server-');
   const dataDir = path.join(temp, 'data');
@@ -142,18 +148,18 @@ export async function startServerHub(extraEnv: Record<string, string> = {}, opti
     if (result.status !== 0) throw new Error(`admin ${args.join(' ')} failed (${result.status}):\n${result.stderr}`);
     return result.stdout.trim();
   };
-  return { hub: { url: hub.url, widgetOrigin: hub.widgetOrigin, dataDir: hub.dataDir, output: hub.output, admin, adminLater: (...args) => adminLater(env, args) }, stop };
+  return { hub: { ...hub, admin, adminLater: (...args) => adminLater(env, args) }, stop };
 }
 
 async function spawnHub(
   temp: string,
   extraEnv: Record<string, string>,
   fixed?: { port: number; widgetPort: number; publicOrigin?: string },
-): Promise<{ hub: Omit<RunningHub, 'workspace'>; env: NodeJS.ProcessEnv; stop: () => Promise<void>; kill: () => Promise<void> }> {
+): Promise<{ hub: Omit<RunningHub, 'workspace'> & Ports; env: NodeJS.ProcessEnv; stop: () => Promise<void>; kill: () => Promise<void> }> {
   const dataDir = extraEnv.DATA_DIR ?? path.join(temp, 'data');
   const [port, widgetPort] = fixed ? [fixed.port, fixed.widgetPort] : await freePorts(2);
-  const url = fixed?.publicOrigin ?? `http://localhost:${port}`;
-  const widgetOrigin = `http://localhost:${widgetPort}`;
+  const url = extraEnv.PUBLIC_ORIGIN ?? fixed?.publicOrigin ?? `http://localhost:${port}`;
+  const widgetOrigin = extraEnv.WIDGET_ORIGIN ?? `http://localhost:${widgetPort}`;
   let log = '';
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -196,7 +202,7 @@ async function spawnHub(
     await stop();
     throw error;
   }
-  return { hub: { url, widgetOrigin, dataDir, output }, env, stop, kill };
+  return { hub: { url, widgetOrigin, port, widgetPort, dataDir, output }, env, stop, kill };
 }
 
 /**

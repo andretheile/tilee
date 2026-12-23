@@ -216,6 +216,9 @@ impl Servers {
         match (said, reply) {
             (Said::Offer | Said::Accept | Said::End, Ok(_)) | (Said::End, Err(_)) => {
                 self.said(&to, &share, side, said)?;
+                if side == Side::Given {
+                    return Ok(self.given_share(&share)?.map(|share| News::Given { share }).into_iter().collect());
+                }
                 if said == Said::Accept {
                     self.wanted.insert((to, share));
                 }

@@ -111,7 +111,7 @@ pub struct Answer {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "news", rename_all = "snake_case")]
 pub enum News {
-    /// The other person took a tile, declined or left it, or it ended by itself.
+    /// The other person took a tile, declined or left it, it ended by itself, or their server has heard of the offer or its end.
     Given { share: Given },
     /// Somebody on another server offers a tile.
     Offered { share: Received },
