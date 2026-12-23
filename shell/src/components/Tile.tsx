@@ -9,6 +9,7 @@ import {
   type BoardResponse,
   type EmbedInfo,
   type EndedShare,
+  type GivenAway,
   type Problem,
   type SiteInfo,
   type RefreshStatus,
@@ -17,6 +18,7 @@ import {
   tokensForAnotherAccount,
   type ThemeTokens,
   type TilePeople,
+  type TileServer,
   type WidgetRoutine,
 } from '@tilee/hub/shared';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState, type WriteHow } from '../client.ts';
@@ -58,6 +60,7 @@ import { waitingWord } from './Waking.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
 import { useTileFiles } from './TileFiles.tsx';
 import { PeopleStep } from './People.tsx';
+import { farPerson, UnprovenMark } from './OtherServers.tsx';
 import { TileAsks } from './AskOthers.tsx';
 import { newsSwitch, tellsNews, TileNewsLine } from './TileNews.tsx';
 import { useAsks, useFrameAsks, usePreparedAsks, waitsForMe, type AskStart } from '../asks.ts';
@@ -88,6 +91,8 @@ interface TileProps {
   triggers?: readonly TriggerState[];
   /** Server mode, the user's own widgets: who sees it (a badge on every shared tile). */
   audience?: Audience;
+  /** The people on other servers it is shared with or offered to; they are in no audience of this server. */
+  away?: readonly GivenAway[];
   /** Server mode, the user's own widgets: opens the share dialog. */
   onShare?: (name: string) => void;
   /** Server mode: opens the settings at Secrets, for a widget whose script misses one. */
@@ -350,6 +355,7 @@ export function Tile(props: TileProps) {
       name={ref.name}
       title={shownTitle(info.manifest)}
       owner={info.shared.owner}
+      server={info.shared.server}
       revision={info.revision}
       url={info.url}
       tokens={tokens}
@@ -457,6 +463,7 @@ function OwnTile({
   zone,
   triggers = [],
   audience,
+  away = [],
   onShare,
   onSecrets,
   onProjects,
@@ -599,7 +606,7 @@ function OwnTile({
   const displayTitle = folderCover?.name ?? title;
   const currentFault = fault?.revision === info.revision ? fault.message : null;
   const currentError = runtimeError?.revision === info.revision ? runtimeError.message : null;
-  const shared = audience && (audience.persons?.length || audience.lists.length > 0 || audience.instance || audience.public !== null || audience.page) ? audience : null;
+  const shared = isShared(audience, away);
   const embed = info.embed;
   // A site of the account: no document and no data of its own.
   const site = info.manifest.kind === 'site' ? (info.site ?? { name: info.manifest.site ?? '', public: null }) : undefined;
@@ -631,7 +638,7 @@ function OwnTile({
       : refreshProblem?.kind === 'not-run' && refreshProblem.trigger.message
         ? saidText(refreshProblem.trigger.message, refreshProblem.trigger.messageSaid)
         : null;
-  const notes = [routineShown?.label ?? refreshShown?.label, refreshWords, windowShown, shared ? audienceTitle(shared) : null].filter((note): note is string => Boolean(note));
+  const notes = [routineShown?.label ?? refreshShown?.label, refreshWords, windowShown, shared ? audienceTitle(audience, away) : null].filter((note): note is string => Boolean(note));
   // A script that runs at the connector runs when the connector is there and has the yes.
   const refreshOnline = runsAt ? runsAt.state === 'approved' && runsAt.online : reachable;
   // Something of it is wrong: one mark in its bar; the notices say what.
@@ -717,7 +724,7 @@ function OwnTile({
         }
       >
         {embed && <EmbedNote embed={embed} />}
-        {shared && <AudienceBadge audience={shared} />}
+        {shared && <AudienceBadge audience={audience} away={away} />}
         {routineShown && !routineShown.waiting ? <RoutineStatus view={routineShown} /> : refreshShown && <RefreshStatus view={refreshShown} />}
       </TileBar>
       {refreshProblem && <RefreshProblem title={title} strip={refreshProblem} onSecrets={onSecrets} client={client} />}
@@ -870,6 +877,8 @@ interface SharedTileProps {
   name: string;
   title: string;
   owner: AccountUser;
+  /** The server it comes from, for a tile of somebody on another one. */
+  server?: TileServer;
   revision: string;
   url: string;
   tokens: ThemeTokens;
@@ -933,6 +942,7 @@ export function SharedTile({
   name,
   title,
   owner,
+  server,
   revision,
   url,
   tokens,
@@ -1022,6 +1032,7 @@ export function SharedTile({
         quiet={quiet}
         menu={folderCover ? folderCover.menu : <TileMenu title={title} site={site?.public ?? undefined} onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined} phone={phone} news={news} places={places} />}
       >
+        {server && <UnprovenMark server={server} />}
         {embed && <EmbedNote embed={embed} />}
         {place}
       </TileBar>
@@ -1140,7 +1151,7 @@ function NotSharedTile({
               <LockIcon size={15} />
             </span>
             <p className="tile-notice-heading">{ended ? endedSentence(ended) : t('This tile is not shared with you')}</p>
-            <p className="tile-notice-text">{ended ? endedText() : t('Somebody else’s tile stood here. They may have stopped sharing it.')}</p>
+            <p className="tile-notice-text">{ended ? endedText(ended) : t('Somebody else’s tile stood here. They may have stopped sharing it.')}</p>
             {takeOff && (
               <button
                 type="button"
@@ -1365,6 +1376,9 @@ function TileError({ heading, details, action, icon = <AlertIcon size={16} /> }:
 
 // --- the audience badge (server mode) -------------------------------------------------------
 
+/** Nobody on this server but its owner. */
+const NOBODY: Audience = { lists: [], instance: false, public: null, page: false };
+
 /** Who of an audience may change the widget's data: people, list names, and "everyone on this server". */
 function audienceEditors(audience: Audience): string[] {
   const editors = [...(audience.persons ?? []), ...audience.lists].filter((one) => one.access === 'edit').map((one) => one.name);
@@ -1380,9 +1394,14 @@ function editorsSentence(audience: Audience): string {
   return t('{who} can tick and add.', { who: `${who.charAt(0).toUpperCase()}${who.slice(1)}` });
 }
 
+/** Whether anybody else sees one of the user's own tiles, or was offered it. */
+function isShared(audience: Audience = NOBODY, away: readonly GivenAway[]): boolean {
+  return Boolean(audience.persons?.length || audience.lists.length > 0 || audience.instance || audience.public !== null || audience.page || away.length > 0);
+}
+
 /** "Shared with Theo Example, Family, everyone on this server and anyone with the link." */
-export function audienceSentence(audience: Audience): string {
-  const parts = [...(audience.persons ?? []), ...audience.lists].map((one) => one.name);
+export function audienceSentence(audience: Audience = NOBODY, away: readonly GivenAway[] = []): string {
+  const parts = [...[...(audience.persons ?? []), ...audience.lists].map((one) => one.name), ...away.map(farPerson)];
   // After "Shared with": German wants these in the dative.
   if (audience.instance) parts.push(t('everyone on this server#shared with'));
   if (audience.page) parts.push(t('everyone who opens your page'));
@@ -1392,8 +1411,8 @@ export function audienceSentence(audience: Audience): string {
 }
 
 /** Who sees one of the user's own tiles, and who of them may change its data. */
-function audienceTitle(audience: Audience): string {
-  return [audienceSentence(audience), editorsSentence(audience)].filter(Boolean).join(' ');
+function audienceTitle(audience: Audience = NOBODY, away: readonly GivenAway[]): string {
+  return [audienceSentence(audience, away), editorsSentence(audience)].filter(Boolean).join(' ');
 }
 
 /**
@@ -1401,9 +1420,9 @@ function audienceTitle(audience: Audience): string {
  * which (a link anyone can pass on, the page, everyone here, people and lists). Who sees it is in its name and
  * tooltip, and in the tile's menu, where Share changes it.
  */
-function AudienceBadge({ audience }: { audience: Audience }) {
+function AudienceBadge({ audience = NOBODY, away }: { audience?: Audience; away: readonly GivenAway[] }) {
   const Icon = audience.public ? LinkIcon : audience.page ? PageIcon : audience.instance ? GlobeIcon : UsersIcon;
-  const sentence = audienceTitle(audience);
+  const sentence = audienceTitle(audience, away);
   return (
     <span className="share-badge" role="img" data-public={audience.public || audience.page ? '' : undefined} aria-label={sentence} title={sentence}>
       <Icon size={13} />

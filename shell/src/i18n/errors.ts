@@ -123,6 +123,17 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   unknown_page_account: () => t('You manage no page account with this handle.'),
   unknown_user: () => t('Nobody here has that handle. Ask them for it: it starts with @.'),
   other_server: () => t('That address is on another server. Here you can only name people who have an account on this one.'),
+  // Tiles between servers.
+  no_address: () => t('Name somebody on another server by their full address, such as {example}.', { example: '@mira@tilee.example' }),
+  stays_here: () => t('Only a tile with a page of its own can go to another server.'),
+  server_unknown: () => t('That server did not answer as a Tilee that shares with others. Check the address, or ask the person for it.'),
+  server_doubted: () => t('That server shows another key than before. The administrator of this server has to look at it first.'),
+  server_changed: () => t('That server says it runs a changed Tilee, and those cannot share with others.'),
+  server_blocked: () => t('The administrator of this server does not allow sharing with that one.'),
+  already_shared: () => t('This tile is shared with that person or offered to them already.'),
+  too_many_far: () => t('This tile is shared with as many people on other servers as it can be.'),
+  confirm_late: () => t('That took too long, so nothing was shared. Look at it once more.'),
+  confirm_changed: () => t('The tile or the other server changed meanwhile, so nothing was shared. Look at it once more.'),
   onboarding_done: () => t('The first visit is over already.'),
   // Publishing.
   source_exists: () => t('There is a source of this name already: end it first, or choose another name.'),

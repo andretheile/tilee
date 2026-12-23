@@ -394,6 +394,83 @@ export const de = {
   'You always see your own tiles; add other people.': 'Deine eigenen Kacheln siehst du sowieso; füge andere Leute hinzu.',
   'You already have a list with that name.': 'Du hast schon eine Liste mit diesem Namen.',
 
+  // --- Tiles between servers (OtherServers.tsx) -----------------------------------------------------
+  '{name} (@{handle})': '{name} (@{handle})',
+  '{server} cannot prove that it runs an unchanged Tilee.': '{server} kann nicht nachweisen, dass dort ein unverändertes Tilee läuft.',
+  unproven: 'nicht nachgewiesen',
+  'official Tilee': 'offizielles Tilee',
+  'That is somebody on another server. They can only look, and you see everything once more before it is shared.':
+    'Diese Person ist auf einem anderen Server. Sie kann nur ansehen, und du siehst alles noch einmal, bevor geteilt wird.',
+  'Share with somebody on another server?': 'Mit jemandem auf einem anderen Server teilen?',
+  Tile: 'Kachel',
+  With: 'Mit',
+  'They may': 'Darf',
+  'look, and change nothing': 'ansehen, nichts ändern',
+  'Their server': 'Server',
+  'Whoever runs {server} can read what is in this tile too. You can stop at any time, but what they saw until then they have seen.':
+    'Wer {server} betreibt, kann den Inhalt dieser Kachel auch lesen. Du kannst das Teilen jederzeit beenden, aber was bis dahin zu sehen war, wurde gesehen.',
+  'This server cannot prove that it runs an unchanged Tilee, so share only what you would tell the person who runs it.':
+    'Dieser Server kann nicht nachweisen, dass dort ein unverändertes Tilee läuft. Teile nur, was du auch der Person sagen würdest, die ihn betreibt.',
+  'This counts for this tile and this person only. You confirm it here, on your own server, and nobody can ask you for it anywhere else.':
+    'Das gilt nur für diese Kachel und diese Person. Du bestätigst es hier, auf deinem eigenen Server, und nirgendwo sonst.',
+  'Yes, share it': 'Ja, teilen',
+  'On other servers': 'Auf anderen Servern',
+  'Their server has yet to hear of it': 'Der andere Server weiß noch nichts davon',
+  'Has not answered yet': 'Hat noch nicht geantwortet',
+  'Offered to {name}. They see it once they take it.': 'Für {name} angeboten. Zu sehen ist sie dort, sobald sie angenommen ist.',
+  'No longer shared with {name}.': 'Nicht mehr mit {name} geteilt.',
+  'Shared with you from another server': 'Von einem anderen Server mit dir geteilt',
+  'Offered from other servers': 'Von anderen Servern angeboten',
+  'Anybody may offer you a tile and choose any name, so look at the address. If you take it, your server fetches it from theirs, and they learn that you took it.':
+    'Jeder kann dir eine Kachel anbieten und sich dabei nennen, wie er will, darum schau auf die Adresse. Nimmst du sie an, holt dein Server sie vom anderen, und die Person erfährt, dass du sie angenommen hast.',
+  'Not here at the moment': 'Gerade nicht da',
+  'You took these tiles, and their servers have not sent them. They come back by themselves.':
+    'Diese Kacheln hast du angenommen, aber ihre Server haben sie nicht geschickt. Sie kommen von selbst wieder.',
+  'Take it': 'Annehmen',
+  'Take “{title}”': '„{title}“ annehmen',
+  'Decline “{title}”': '„{title}“ ablehnen',
+  'Give back': 'Zurückgeben',
+  'Give it back': 'Zurückgeben',
+  'Give “{title}” back to {name}': '„{title}“ an {name} zurückgeben',
+  '“{title}” from {name} is not here at the moment': '„{title}“ von {name} ist gerade nicht da',
+  'It is on another server, which has not sent it. It comes back by itself.': 'Sie ist auf einem anderen Server, der sie nicht geschickt hat. Sie kommt von selbst wieder.',
+  '{name} offers you “{title}”': '{name} bietet dir „{title}“ an',
+  'From @{address}.': 'Von @{address}.',
+  'With other servers': 'Mit anderen Servern',
+  'Every tile you shared with somebody on another server or were offered from one. The other server keeps the same list.':
+    'Jede Kachel, die du mit jemandem auf einem anderen Server geteilt oder von einem angeboten bekommen hast. Der andere Server führt dieselbe Liste.',
+  '{title} to {person}': '{title} an {person}',
+  '{title} from {person}': '{title} von {person}',
+  offered: 'angeboten',
+  'they took it': 'dort angenommen',
+  'you took it': 'von dir angenommen',
+  'you stopped it': 'von dir beendet',
+  'they stopped it': 'dort beendet',
+  'they declined it': 'dort abgelehnt',
+  'you declined it': 'von dir abgelehnt',
+  'they gave it back': 'dort zurückgegeben',
+  'you gave it back': 'von dir zurückgegeben',
+  'the tile is gone': 'die Kachel gibt es nicht mehr',
+  'the account is gone': 'das Konto gibt es nicht mehr',
+  'nobody answered in time': 'nicht rechtzeitig beantwortet',
+  'the administrator ended it': 'vom Admin beendet',
+  'the other server did not take it': 'vom anderen Server nicht angenommen',
+  'it was replaced by a newer one': 'durch ein neueres Angebot ersetzt',
+  // Warum es nicht geht (errors.ts)
+  'Name somebody on another server by their full address, such as {example}.': 'Gib für jemanden auf einem anderen Server die ganze Adresse an, etwa {example}.',
+  'Only a tile with a page of its own can go to another server.': 'Nur eine Kachel mit eigener Seite kann auf einen anderen Server.',
+  'That server did not answer as a Tilee that shares with others. Check the address, or ask the person for it.':
+    'Dieser Server hat nicht wie ein Tilee geantwortet, das mit anderen teilt. Prüf die Adresse oder frag die Person danach.',
+  'That server shows another key than before. The administrator of this server has to look at it first.':
+    'Dieser Server zeigt einen anderen Schlüssel als bisher. Das muss sich zuerst der Admin dieses Servers ansehen.',
+  'That server says it runs a changed Tilee, and those cannot share with others.': 'Dieser Server gibt an, dass dort ein verändertes Tilee läuft, und die können nicht mit anderen teilen.',
+  'The administrator of this server does not allow sharing with that one.': 'Der Admin dieses Servers erlaubt es nicht, mit jenem zu teilen.',
+  'This tile is shared with that person or offered to them already.': 'Diese Kachel ist mit dieser Person schon geteilt oder ihr schon angeboten.',
+  'This tile is shared with as many people on other servers as it can be.': 'Diese Kachel ist mit so vielen Leuten auf anderen Servern geteilt, wie es geht.',
+  'That took too long, so nothing was shared. Look at it once more.': 'Das hat zu lange gedauert, darum wurde nichts geteilt. Schau es dir noch einmal an.',
+  'The tile or the other server changed meanwhile, so nothing was shared. Look at it once more.':
+    'Die Kachel oder der andere Server hat sich inzwischen geändert, darum wurde nichts geteilt. Schau es dir noch einmal an.',
+
   // --- The share dialog (ShareDialog.tsx) ----------------------------------------------------------
   'Can look': 'Nur ansehen',
   'Can tick and add': 'Abhaken und ergänzen',
@@ -3935,6 +4012,7 @@ export const de = {
   '{ref} is not shared with you: sharing needs a hub in server mode': '{ref} ist nicht mit dir geteilt: Teilen braucht einen Server im Server-Modus',
   '{ref} is your own widget: write "{name}" instead': '{ref} ist dein eigenes Widget: Schreib stattdessen „{name}“',
   '{ref} is not shared with you': '{ref} ist nicht mit dir geteilt',
+  '{ref} cannot be shown at the moment: the server it is from has not sent it': '{ref} kann gerade nicht gezeigt werden: Der Server, von dem die Kachel ist, hat sie nicht geschickt',
   'nothing has been uploaded yet: the board appears once the workspace has started':
     'noch nichts hochgeladen: Das Board erscheint, sobald der Arbeitsbereich gestartet ist',
   "damaged on the server's disk, so it is left out; the next upload of the board brings it back":

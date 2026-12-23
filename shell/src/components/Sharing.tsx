@@ -16,6 +16,7 @@ import { PageFoot } from './Foot.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { PlaceButton } from './Place.tsx';
 import { BackIcon, CheckIcon, CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon, UsersIcon } from './icons.tsx';
+import { FarRecord, GiveBack, Offers, UnprovenMark } from './OtherServers.tsx';
 import { NotesShared } from './OthersNotes.tsx';
 import { initials } from './people.ts';
 import { unknownSentence } from './SharePerson.tsx';
@@ -45,8 +46,12 @@ function messageFor(error: unknown): string {
 
 /** Why the user sees a tile, from `via`: named by its owner (themself or on a list, never which), or as everyone here. */
 function viaText(via: readonly string[]): string {
+  if (via.includes('server')) return t('Shared with you from another server');
   return via.some((v) => v === 'person' || v === 'list') ? t('Shared with you') : t('Shared with everyone here');
 }
+
+/** The share between two servers that a tile came by, for giving it back. */
+const taken = (state: ClientState, ref: string) => state.otherServers?.received.find((share) => share.state === 'accepted' && share.ref === ref);
 
 /** "Nobody on it yet", "1 person", "3 people": who is on a list. */
 export function peopleText(count: number): string {
@@ -167,6 +172,7 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
                 name={opened.name}
                 title={shownTitle(opened.manifest)}
                 owner={opened.owner}
+                server={opened.server}
                 revision={opened.revision}
                 url={opened.url}
                 tokens={tokens}
@@ -188,7 +194,7 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
                 <h2 id={sheetTitleId} className="tile-title">
                   {ended ? endedSentence(ended) : t('Not shared with you')}
                 </h2>
-                <p>{state.shared ? (ended ? endedText() : t('This tile is not shared with you, or there is none at this address.')) : (state.sharedError ?? t('Loading…'))}</p>
+                <p>{state.shared ? (ended ? endedText(ended) : t('This tile is not shared with you, or there is none at this address.')) : (state.sharedError ?? t('Loading…'))}</p>
                 <button type="button" className="button" onClick={closeTile}>
                   {t('Close')}
                 </button>
@@ -207,6 +213,7 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
           })}
         </p>
       </div>
+      <Offers state={state} client={client} />
       {widgets === null ? (
         <p className="sub-empty">{state.sharedError ?? t('Loading…')}</p>
       ) : groups.length === 0 ? (
@@ -223,7 +230,9 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
               </span>
               <div className="owner-names">
                 <h2 className="owner-name">{owner.name}</h2>
-                <p className="owner-handle">@{owner.id}</p>
+                <p className="owner-handle">
+                  @{owner.id} {owned[0]?.server && <UnprovenMark server={owned[0].server} />}
+                </p>
               </div>
               <span className="owner-count">{t('{n} tile|{n} tiles', { n: owned.length })}</span>
             </header>
@@ -238,6 +247,7 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
                       name={widget.name}
                       title={shownTitle(widget.manifest)}
                       owner={widget.owner}
+                      server={widget.server}
                       revision={widget.revision}
                       url={widget.url}
                       tokens={tokens}
@@ -258,6 +268,7 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
                       <span>{viaText(widget.via)}</span>
                       <code>{widget.ref}</code>
                     </p>
+                    {taken(state, widget.ref) && <GiveBack share={taken(state, widget.ref)!} client={client} />}
                   </div>
                 );
               })}
@@ -326,6 +337,7 @@ export function ListsView({ board, tokens, state, client }: ListsProps) {
       </section>
 
       <ShareLog log={state.shareLog} board={board} />
+      <FarRecord state={state} />
     </SubPage>
   );
 }

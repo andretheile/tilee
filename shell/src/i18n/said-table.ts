@@ -328,6 +328,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'problem.not_shared_local': (v) => t('{ref} is not shared with you: sharing needs a hub in server mode', v),
   'problem.own_ref': (v) => t('{ref} is your own widget: write "{name}" instead', v),
   'problem.not_shared': (v) => t('{ref} is not shared with you', v),
+  'problem.server_waits': (v) => t('{ref} cannot be shown at the moment: the server it is from has not sent it', v),
   'problem.no_snapshot': () => t('nothing has been uploaded yet: the board appears once the workspace has started'),
   'problem.damaged': () => t('damaged on the server\'s disk, so it is left out; the next upload of the board brings it back'),
   'problem.library_not_served': (v) => t('{address} is not given to the tile: {reason}', v),

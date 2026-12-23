@@ -161,6 +161,10 @@ import {
   type SharedResponse,
   type SharePersonBody,
   type SharesResponse,
+  type GivenAway,
+  type OtherServersResponse,
+  type ShareProposal,
+  type TakenIn,
   type ShownAnswer,
   type ShownNotesResponse,
   type ShareAccess,
@@ -373,6 +377,8 @@ export interface ClientState {
   lists: ListsResponse | null;
   /** Server mode: what others share with the user; loaded with the "Shared with me" view. */
   shared: SharedResponse | null;
+  /** Server mode, where the server takes part between servers: the tiles the user shares with people on other servers, and those offered to them or taken from there. */
+  otherServers: OtherServersResponse | null;
   /** Server mode: the questions about tiles that the user asked, is asked, or that others ask about their tiles. */
   asks: AsksResponse | null;
   /** What the user wants no more questions from, loaded with the settings. */
@@ -1013,6 +1019,8 @@ const LOADS = {
   shareLog: { path: '/api/shares/log' },
   // The `shared` and `people` events load it again with more.
   shared: { path: '/api/shared', error: 'sharedError', resync: 'loaded' },
+  // What goes to other servers and comes from them: the `shares` and `shared` events load it again too.
+  otherServers: { path: '/api/other-servers', resync: 'loaded' },
   // Changes of tiles proposed, taken over or answered, here or in another tab; a tile that changed since moves them too (#proposedMoved).
   proposed: { path: '/api/proposed', event: 'proposed', on: 'always', resync: 'server' },
   // Questions about tiles: one asked, answered, settled or gone, here or by anyone they concern.
@@ -1072,6 +1080,7 @@ function firstState(): ClientState {
     proposed: null,
     fileReading: null,
     markNotice: null,
+    otherServers: null,
     sharedError: null,
     shareLog: null,
     agents: null,
@@ -1460,6 +1469,7 @@ export class BoardClient implements DataSource {
       for (const key of [...this.#data.keys()]) if (key.startsWith('@')) this.#data.delete(key);
       this.#boardMoved();
       if (this.#state.shared) void this.loadShared();
+      if (this.#state.otherServers) void this.#load('otherServers');
       // Whoever left a tile's people hears its people anew (none).
       for (const key of [...this.#people.keys()]) if (key.startsWith('@')) void this.#reloadPeople(key);
     });
@@ -1611,6 +1621,7 @@ export class BoardClient implements DataSource {
     void this.loadShares();
     if (this.#state.lists) void this.loadLists();
     if (this.#state.shareLog) void this.loadShareLog();
+    if (this.#state.otherServers) void this.#load('otherServers');
   }
 
   /** The session ended or never existed: forget everything that belongs to the user. */
@@ -1740,9 +1751,10 @@ export class BoardClient implements DataSource {
 
   async #loadMe(): Promise<void> {
     try {
-      const { user, timezone, actor, admin, language: chosen, address, server, workspaceMode, terms, noPassword, noBuilder } = await send<MeResponse>('GET', '/api/me');
+      const { user, timezone, actor, admin, language: chosen, address, server, workspaceMode, terms, noPassword, noBuilder, otherServers } = await send<MeResponse>('GET', '/api/me');
       this.#set({ me: user, timezone, actor: actor ?? null, admin: admin === true, address: address ?? null, server: server ?? null, terms: terms ?? null, workspaceMode: workspaceMode ?? null, noPassword: noPassword === true });
       this.#setNoBuilder(noBuilder === true);
+      if (otherServers) void this.#load('otherServers');
       // Whether mail is set up, for the account menu's address; the sign-ins through other services
       // where the server offers them, or where the account has nothing else to confirm with.
       void this.signinOptions().then(
@@ -2903,6 +2915,40 @@ export class BoardClient implements DataSource {
   /** Stops sharing a tile with one person; a list they are on still shows it to them. */
   async stopPerson(name: string, handle: string): Promise<void> {
     this.#setAudience(name, await this.#call<Audience>('DELETE', `/api/shares/${encodeURIComponent(name)}/people/${encodeURIComponent(handle)}`));
+  }
+
+  /** The first step of sharing a tile with somebody on another server, by their full address: what would be shared, for the user to look at. Nothing is shared yet. */
+  proposeFar(widget: string, person: string): Promise<ShareProposal> {
+    return this.#call<ShareProposal>('POST', '/api/other-servers/given', { widget, person });
+  }
+
+  /** The second step: the user looked at what the code stands for and shares exactly that. */
+  async confirmFar(code: string): Promise<GivenAway> {
+    const share = await this.#call<GivenAway>('POST', '/api/other-servers/given/confirm', { code });
+    await this.#load('otherServers');
+    return share;
+  }
+
+  /** Takes back what the user shares with somebody on another server, or offered to them. */
+  async stopFar(share: string): Promise<void> {
+    await this.#call('DELETE', `/api/other-servers/given/${encodeURIComponent(share)}`);
+    await this.#load('otherServers');
+  }
+
+  /** Takes a tile that somebody on another server offers. */
+  async takeFar(offer: TakenIn): Promise<void> {
+    await this.#call('POST', `${this.#receivedPath(offer)}/accept`);
+    await Promise.all([this.#load('otherServers'), this.#state.shared ? this.loadShared() : Promise.resolve()]);
+  }
+
+  /** Declines such an offer, or gives a tile back. */
+  async leaveFar(share: TakenIn): Promise<void> {
+    await this.#call('DELETE', this.#receivedPath(share));
+    await Promise.all([this.#load('otherServers'), this.#state.shared ? this.loadShared() : Promise.resolve()]);
+  }
+
+  #receivedPath(share: TakenIn): string {
+    return `/api/other-servers/received/${encodeURIComponent(share.server.name)}/${encodeURIComponent(share.share)}`;
   }
 
   /** The user no longer wants what `owner` shares with them one by one; a list of theirs is left by itself (removeMember). */
