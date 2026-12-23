@@ -4,6 +4,7 @@
 // zone on the account.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { serverName } from '../src/config.ts';
 import { routinePrompt } from '../src/chat.ts';
 import { DAILY_LIMIT, ROUTINES_MAX } from '../src/routines.ts';
 import type { ChatResponse, MeResponse, Routine, RoutinesResponse } from '../src/shared/types.ts';
@@ -179,9 +180,9 @@ describe('the API', () => {
 
 describe('the time zone', () => {
   it('is on the account, unset at first, and checked', async () => {
-    expect((await world.api<MeResponse>('GET', '/api/me', { as: 'alice' })).body).toEqual({ user: { id: 'alice', name: 'Alice Example' }, timezone: null, language: null, admin: false, onboarding: 'done', address: null, workspaceMode: 'provisioned' });
+    expect((await world.api<MeResponse>('GET', '/api/me', { as: 'alice' })).body).toEqual({ user: { id: 'alice', name: 'Alice Example' }, server: serverName(world.hub.config), timezone: null, language: null, admin: false, onboarding: 'done', address: null, workspaceMode: 'provisioned' });
     const set = await setZone('europe/berlin');
-    expect(set.body).toEqual({ user: { id: 'alice', name: 'Alice Example' }, timezone: 'Europe/Berlin', language: null, admin: false, onboarding: 'done', address: null, workspaceMode: 'provisioned' });
+    expect(set.body).toEqual({ user: { id: 'alice', name: 'Alice Example' }, server: serverName(world.hub.config), timezone: 'Europe/Berlin', language: null, admin: false, onboarding: 'done', address: null, workspaceMode: 'provisioned' });
     expect((await world.api<MeResponse>('GET', '/api/me', { as: 'alice' })).body.timezone).toBe('Europe/Berlin');
     expect((await list()).timezone).toBe('Europe/Berlin');
     for (const bad of ['Mars/Olympus', '', 'Europe/Berlin/../x']) {

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INVITATION_KEEP_MS } from '../src/accounts.ts';
 import { runAdmin } from '../src/admin-commands.ts';
-import { loadConfig } from '../src/config.ts';
+import { loadConfig, serverName } from '../src/config.ts';
 import type { HubConfig } from '../src/config.ts';
 import type { AdminAccountsResponse, NewAccountsResponse, NewInvitationResponse } from '../src/shared/types.ts';
 import { cookiesFrom, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
@@ -486,7 +486,7 @@ describe('accepting an invitation', () => {
     const made = (await make('Nora')).body;
     const res = await accept(codeOf(made.link), 'nora', 'Nora');
     expect(res.status).toBe(201);
-    expect(res.body).toEqual({ user: { id: 'nora', name: 'Nora' }, timezone: null, language: null, admin: false, onboarding: 'agent', address: null, workspaceMode: 'provisioned' });
+    expect(res.body).toEqual({ user: { id: 'nora', name: 'Nora' }, server: serverName(world.hub.config), timezone: null, language: null, admin: false, onboarding: 'agent', address: null, workspaceMode: 'provisioned' });
     expect((await list()).invitations[0]).toMatchObject({ id: made.invitation.id, state: 'used', account: { id: 'nora', name: 'Nora' } });
     expect((await world.api('GET', `/api/invites/${codeOf(made.link)}`)).body).toEqual({ valid: false, handle: null, address: false });
   });
