@@ -1,6 +1,7 @@
 // Types shared by the hub and the shell.
 
 import type { ThemeTokens } from './theme.ts';
+import type { TriggerType } from './triggers.ts';
 import type { WidgetSetupStep } from './setup.ts';
 import type { DataChanges } from '@tilee/rules/data-changes';
 import type { FitCannot, FitDays, FitGap, FitRule } from '@tilee/rules/fits';
@@ -2919,66 +2920,6 @@ export interface WidgetHistoryResponse {
   /** Newest first; the first is the current version. */
   commits: WidgetHistoryCommit[];
 }
-
-export type TriggerType =
-  | 'restore'
-  | 'refresh'
-  | 'sync'
-  | 'logout'
-  | 'login-start'
-  | 'login-code'
-  | 'login-cancel'
-  | 'agent-run'
-  | 'run-cancel'
-  | 'board-edit'
-  | 'access-set'
-  | 'pause'
-  | 'resume'
-  | 'secret-set'
-  | 'secret-delete'
-  // The mailbox: taken (its sign-in sealed for the runner), tried once, forgotten.
-  | 'mail-set'
-  | 'mail-test'
-  | 'mail-delete'
-  | 'connect-start'
-  | 'connect-code'
-  | 'connect-cancel'
-  | 'agent-check'
-  // The runner gets ready to sleep, or says it is in the middle of something.
-  | 'sleep'
-  // Answered on their own paths, never with a trigger result.
-  | 'db-query'
-  | 'db-info'
-  | 'job-start'
-  | 'job-stop'
-  // Taking an entry of the library or a starter of the gallery, and updating a tile taken so.
-  | 'library-take'
-  | 'library-update-check'
-  | 'library-update'
-  // The tile of what the assistant knows, put on the board by the person.
-  | 'memory-tile'
-  // A tile's instructions for the assistant switched off or on by the person.
-  | 'playbook-set'
-  // A source's publish, answered on its own path, never with a trigger result.
-  | 'publish'
-  // The person's yes to a project's request, and a project removed.
-  | 'project-apply'
-  | 'project-remove'
-  // A project's settings: the values the person set, for its programs.
-  | 'project-settings'
-  // The person's tables for the assistant, a look at one table, and the kept originals.
-  | 'db-assistant-grants'
-  | 'db-assistant-table'
-  | 'kept-list'
-  | 'kept-remove'
-  | 'kept-verify'
-  // The person looks at their assistants' notes, or changes something there.
-  | 'notes-list'
-  | 'notes-page'
-  | 'notes-entries'
-  | 'notes-change'
-  // A connector: the tiles it runs, or the addresses they reach, changed.
-  | 'tiles';
 
 /**
  * How a trigger ended: answered by the runner, or failed after 60 seconds without an answer. It
