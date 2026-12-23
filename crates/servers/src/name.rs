@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 use serde::{Deserialize, Serialize};
 
 /// The longest name DNS has.
@@ -44,6 +45,18 @@ fn is_label(label: &str) -> bool {
 impl fmt::Display for ServerName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
+    }
+}
+
+impl ToSql for ServerName {
+    fn to_sql(&self, to: Assign<'_>) -> rusqlite::Result<()> {
+        self.0.to_sql(to)
+    }
+}
+
+impl FromSql for ServerName {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        Self::parse(value.as_str()?).map_err(FromSqlError::other)
     }
 }
 

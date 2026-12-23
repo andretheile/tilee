@@ -7,6 +7,7 @@
 use aws_lc_rs::digest::{SHA256, digest};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use serde::{Deserialize, Serialize};
 
 use crate::keys::{KeyId, PublicKey, Random, ServerKey, Signature};
 use crate::name::ServerName;
@@ -20,11 +21,15 @@ const CARD_PARTS: &str = r#"("@status" "content-digest")"#;
 const LABEL: &str = "tilee=";
 const END: &str = r#";alg="ed25519";tag="tilee-servers-1""#;
 
-/// The three headers that sign a message.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+/// The three headers that sign a message, by their names. One that is missing is empty and holds for nothing.
+#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
 pub struct Headers {
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub content_digest: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub signature_input: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub signature: String,
 }
 
@@ -191,7 +196,6 @@ mod tests {
         assert_eq!(STANDARD.encode(signature), "wqcAqbmYJ2ji2glfAMaRy4gruYYnx2nEFN2HN6jrnDnQCK1u02Gb04v9EDgwUPiu4A0w6vuQv5lIp5WPpBKRCw==");
     }
 
-    /// RFC 9530, appendix D.
     #[test]
     fn a_digest_is_written_as_the_standard_does() {
         assert_eq!(digest_of(br#"{"hello": "world"}"#), "sha-256=:X48E9qOokqqrvdts8nOJRJN3OWDUoyWxBf7kbu9DBPE=:");

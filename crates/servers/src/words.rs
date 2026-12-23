@@ -14,21 +14,26 @@ const VERSION_MOST: usize = 200;
 /// A person as their own server names them to another one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Person {
+    /// The lasting id of their account. What is shared belongs to it, and it is no secret.
+    pub id: String,
     pub handle: String,
     /// What they call themselves. Anybody can call themselves anything.
     pub name: String,
-    /// The lasting number of their account, which a handle is not.
-    pub number: String,
 }
 
-/// What a tile is called, in each language it has a name in.
+/// What a tile is called, in each language it has a name in, as its manifest writes it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Titles {
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub en: Option<String>,
+    pub en: Option<Title>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub de: Option<String>,
+    pub de: Option<Title>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Title {
+    pub title: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,18 +151,18 @@ fn handle(text: &str) -> bool {
 impl Person {
     /// The person as this server may keep and show them, or nothing where that is no person.
     pub fn checked(self) -> Option<Self> {
-        let number = (1..=40).contains(&self.number.len()) && self.number.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        let id = (1..=40).contains(&self.id.len()) && self.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
         let name = line(&self.name, NAME_MOST);
-        (number && handle(&self.handle)).then(|| Self { name: if name.is_empty() { self.handle.clone() } else { name }, ..self })
+        (id && handle(&self.handle)).then(|| Self { name: if name.is_empty() { self.handle.clone() } else { name }, ..self })
     }
 }
 
 impl TileNamed {
     pub fn checked(self) -> Option<Self> {
         let title = line(&self.titles.title, TITLE_MOST);
-        let other = |text: Option<String>| text.map(|text| line(&text, TITLE_MOST)).filter(|text| !text.is_empty());
+        let other = |words: Option<Title>| words.map(|words| Title { title: line(&words.title, TITLE_MOST) }).filter(|words| !words.title.is_empty());
         let titles = Titles { title: if title.is_empty() { self.name.clone() } else { title }, en: other(self.titles.en), de: other(self.titles.de) };
-        (handle(&self.name) && !self.name.contains('_')).then(|| Self { name: self.name, titles })
+        (handle(&self.name) && !self.name.contains('_')).then_some(Self { name: self.name, titles })
     }
 }
 
@@ -190,13 +195,13 @@ mod tests {
     fn offer(to: &str, tile: &str, from: &str) -> Option<Say> {
         read_say(format!(r#"{{"say":"offer","share":"AAAAAAAAAAAAAAAAAAAAAA","to":"{to}","from":{from},"tile":{tile},"may":"look"}}"#).as_bytes())
     }
-    const ANDI: &str = r#"{"handle":"andi","name":"Andi","number":"482913750264819"}"#;
-    const BUDGET: &str = r#"{"name":"budget","title":"Budget","de":"Haushalt"}"#;
+    const ANDI: &str = r#"{"id":"482913750264819","handle":"andi","name":"Andi"}"#;
+    const BUDGET: &str = r#"{"name":"budget","title":"Budget","de":{"title":"Haushalt"}}"#;
 
     #[test]
     fn what_others_wrote_is_shown_on_one_line() {
         let Some(Say::Offer { from, tile, .. }) =
-            offer("mira", "{\"name\":\"budget\",\"title\":\" Bud\\u202eget\\n\\u200b\",\"de\":\"\\u200b\"}", r#"{"handle":"andi","name":"\u200b ","number":"1"}"#)
+            offer("mira", "{\"name\":\"budget\",\"title\":\" Bud\\u202eget\\n\\u200b\",\"de\":{\"title\":\"\\u200b\"}}", r#"{"id":"1","handle":"andi","name":"\u200b "}"#)
         else {
             panic!("an offer")
         };
@@ -212,8 +217,8 @@ mod tests {
             assert!(offer(to, BUDGET, ANDI).is_none(), "{to}");
         }
         assert!(offer("mira", r#"{"name":"../x","title":"x"}"#, ANDI).is_none());
-        assert!(offer("mira", BUDGET, r#"{"handle":"andi","name":"Andi","number":"1; DROP"}"#).is_none());
-        assert!(offer("mira", BUDGET, r#"{"handle":"andi","name":"Andi","number":7}"#).is_none());
+        assert!(offer("mira", BUDGET, r#"{"id":"1; DROP","handle":"andi","name":"Andi"}"#).is_none());
+        assert!(offer("mira", BUDGET, r#"{"id":7,"handle":"andi","name":"Andi"}"#).is_none());
         for body in [
             r#"{"say":"offer"}"#,
             r#"{"say":"sing","share":"AAAAAAAAAAAAAAAAAAAAAA"}"#,
@@ -230,7 +235,7 @@ mod tests {
 
     #[test]
     fn data_goes_through_as_it_was_written() {
-        let body = br#"{"from":{"handle":"andi","name":"Andi","number":"1"},"manifest":{"title":"Budget"},"data":{"version":"3","at":null,"value":{"n":12345678901234567890.10}}}"#;
+        let body = br#"{"from":{"id":"1","handle":"andi","name":"Andi"},"manifest":{"title":"Budget"},"data":{"version":"3","at":null,"value":{"n":12345678901234567890.10}}}"#;
         let tile = read_tile(body).unwrap();
         assert_eq!(tile.data.as_ref().unwrap().value.get(), r#"{"n":12345678901234567890.10}"#);
         assert!(String::from_utf8(serde_json::to_vec(&tile).unwrap()).unwrap().contains("12345678901234567890.10"));

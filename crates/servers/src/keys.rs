@@ -11,6 +11,7 @@ use aws_lc_rs::rand;
 use aws_lc_rs::signature::{ED25519, Ed25519KeyPair, KeyPair as _, UnparsedPublicKey};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 use serde::{Deserialize, Serialize};
 
 use crate::name::ServerName;
@@ -72,6 +73,18 @@ impl<const N: usize> TryFrom<String> for Bytes<N> {
 impl<const N: usize> From<Bytes<N>> for String {
     fn from(bytes: Bytes<N>) -> Self {
         bytes.to_string()
+    }
+}
+
+impl<const N: usize> ToSql for Bytes<N> {
+    fn to_sql(&self, to: Assign<'_>) -> rusqlite::Result<()> {
+        self.to_string().to_sql(to)
+    }
+}
+
+impl<const N: usize> FromSql for Bytes<N> {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        Self::parse(value.as_str()?).map_err(FromSqlError::other)
     }
 }
 
